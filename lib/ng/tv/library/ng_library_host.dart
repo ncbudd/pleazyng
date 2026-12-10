@@ -224,8 +224,19 @@ class NgLibraryHostState extends State<NgLibraryHost>
     final visible = _visible(all);
     final groups = prefs?.groupsFor(visible) ?? buildLibraryGroups(visible);
     final subject = _subjectFor(_key, all, groups);
+    final wasShowingNg = _showingNg;
     _showingNg = subject != null;
-    if (subject == null) _legacyMounted = true;
+    // Keith's screen only for a real classic choice: not while no library is chosen yet or the list is still
+    // loading (it used to mount then, take focus, and leave focus nowhere once the NG page replaced it).
+    if (subject == null && _key != null && (all.isNotEmpty || _key!.startsWith('source:'))) _legacyMounted = true;
+    if (_showingNg && !wasShowingNg) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_showingNg) return;
+        final focused = FocusManager.instance.primaryFocus;
+        // Focus lost (nothing, or a bare scope with no focused child): land on the NG page.
+        if (focused == null || focused.context == null || focused is FocusScopeNode) _ngKey.currentState?.focusFirst();
+      });
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
