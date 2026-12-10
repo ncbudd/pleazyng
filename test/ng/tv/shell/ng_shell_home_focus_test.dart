@@ -148,7 +148,7 @@ const _settings = NgRailEntry(
   tab: NavigationTabId.settings,
   bottom: true,
 );
-const _profile = NgRailEntry(id: 'profile', action: NgRailAction.profile, label: 'Profile', bottom: true);
+const _profile = NgRailEntry(id: 'profile', action: NgRailAction.profile, label: 'Profile');
 
 class _Harness {
   final frame = GlobalKey<NgShellFrameState>();
@@ -167,7 +167,7 @@ class _Harness {
       rebuild = setState;
       return NgShellFrame(
         key: frame,
-        entries: const [_home, _search, _movies, _settings, _profile],
+        entries: const [_profile, _search, _home, _movies, _settings],
         currentEntryId: current,
         homeEntryId: _home.id,
         content: NgHomeScreen(key: home, feed: feed, actions: actions, showClock: false),
@@ -204,6 +204,7 @@ Future<_Harness> _pump(WidgetTester tester) async {
 Future<void> _back(WidgetTester tester) => pressKey(tester, LogicalKeyboardKey.escape);
 
 void main() {
+  lateFocusTests();
   testWidgets('Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub', (
     tester,
   ) async {
@@ -253,7 +254,7 @@ void main() {
     expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
     expect(find.text('Search'), findsOneWidget);
 
-    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
     expect(focusedNgKey(tester), NgRailKeys.entry(_search.id));
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(h.frameState.isRailOpen, isFalse);
@@ -272,14 +273,21 @@ void main() {
   testWidgets('the rail moves Up and Down through the top and bottom groups and chooses with Select', (tester) async {
     final h = await _pump(tester);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
-    for (final id in [_search.id, _movies.id, _settings.id, _profile.id]) {
+    for (final id in [_movies.id, _settings.id]) {
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       expect(focusedNgKey(tester), NgRailKeys.entry(id));
     }
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id), reason: 'Down at the bottom stays');
+    expect(focusedNgKey(tester), NgRailKeys.entry(_settings.id), reason: 'Down at the bottom stays');
+    for (final id in [_movies.id, _home.id, _search.id, _profile.id]) {
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedNgKey(tester), NgRailKeys.entry(id));
+    }
     await pressKey(tester, LogicalKeyboardKey.arrowUp);
-    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id), reason: 'Up at the top stays');
+    for (var i = 0; i < 3; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    }
     expect(focusedNgKey(tester), NgRailKeys.entry(_movies.id));
 
     await pressKey(tester, LogicalKeyboardKey.select);
@@ -336,10 +344,9 @@ void main() {
   ) async {
     final h = await _pump(tester);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
-    for (var i = 0; i < 4; i++) {
-      await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    }
-    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id));
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id), reason: 'the profile is Up, Up from Home');
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(h.frameState.isPanelOpen, isTrue);
     expect(focusedNgKey(tester), NgMenuPanelKeys.item('switch'));
@@ -415,5 +422,55 @@ void main() {
       }
       expect(row.items.length, greaterThanOrEqualTo(6));
     }
+  });
+}
+
+class _LateSource extends ChangeNotifier implements HomeShelfSource {
+  @override
+  List<MediaItem> onDeck = const [];
+
+  @override
+  List<MediaHub> hubs = const [];
+
+  bool loading = true;
+
+  @override
+  bool get isOnDeckLoading => loading;
+
+  @override
+  bool get areHubsLoading => loading;
+
+  @override
+  Future<void> load() async {}
+
+  void land(List<MediaItem> deck) {
+    onDeck = deck;
+    loading = false;
+    notifyListeners();
+  }
+}
+
+void lateFocusTests() {
+  testWidgets('Home asked for focus before anything loaded takes the first Keep watching card when it lands', (
+    tester,
+  ) async {
+    final source = _LateSource();
+    final feed = HomeFeed(
+      source: source,
+      cache: MemoryHomeCacheStore(),
+      profileKey: 'late',
+      titles: _titles,
+      clock: () => DateTime(2026, 12, 10, 20),
+    );
+    final home = GlobalKey<NgHomeScreenState>();
+    await pumpNgTv(tester, NgHomeScreen(key: home, feed: feed, actions: _Actions(), showClock: false));
+    home.currentState!.focusActiveTabIfReady();
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), isNull);
+
+    source.land([_episode('kw1', 'a', offset: 300), _episode('kw2', 'b', offset: 200)]);
+    await tester.pumpAndSettle();
+    final row = feed.model.rows.first;
+    expect(focusedNgKey(tester), NgHomeKeys.item(row, row.items.first));
   });
 }

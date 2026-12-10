@@ -91,6 +91,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
   bool _tabVisible = true;
   bool _focusInHero = false;
   DateTime _lastInput = DateTime.now();
+
+  /// Home was asked for its first focus before Keep watching had loaded; it takes it when the row lands,
+  /// unless the viewer has pressed a key since.
+  bool _wantsFirstFocus = false;
   Timer? _rotation;
 
   static const _rowsPerStep = 3;
@@ -142,6 +146,15 @@ class NgHomeScreenState extends State<NgHomeScreen>
       final picks = _feed.model.spotlight.length;
       if (_heroIndex >= picks) _heroIndex = 0;
     });
+    final rows = _feed.model.rows;
+    if (_wantsFirstFocus && rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_wantsFirstFocus || !_tabVisible) return;
+        final primary = FocusManager.instance.primaryFocus;
+        final inHome = primary?.context?.findAncestorStateOfType<NgHomeScreenState>() == this;
+        if (primary == null || primary is FocusScopeNode || inHome) focusActiveTabIfReady();
+      });
+    }
   }
 
   // ---- Shell capabilities ----
@@ -183,6 +196,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (controller == null) return;
     final rows = _feed.model.rows;
     final first = rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching ? rows.first : null;
+    _wantsFirstFocus = first == null;
     if (first != null) {
       _rowScroll[first.id]?.jumpTo(0);
       if (controller.focus(NgHomeKeys.item(first, first.items.first))) return;
@@ -334,7 +348,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent || event is KeyRepeatEvent) _lastInput = DateTime.now();
+        if (event is KeyDownEvent || event is KeyRepeatEvent) {
+          _lastInput = DateTime.now();
+          _wantsFirstFocus = false;
+        }
         return KeyEventResult.ignored;
       },
       child: ColoredBox(

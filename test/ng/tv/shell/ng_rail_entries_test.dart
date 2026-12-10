@@ -56,8 +56,9 @@ void main() {
       );
 
       expect(entries.map((e) => e.id).toList(), [
-        'tab:discover',
+        'profile',
         'tab:search',
+        'tab:discover',
         'library:s1:m1',
         'library:s1:s1',
         'library:s1:a1',
@@ -68,9 +69,9 @@ void main() {
         'tab:requests',
         'tab:downloads',
         'tab:settings',
-        'profile',
       ]);
       expect(entries.map((e) => e.action).toList(), [
+        NgRailAction.profile,
         NgRailAction.tab,
         NgRailAction.tab,
         NgRailAction.library,
@@ -83,11 +84,11 @@ void main() {
         NgRailAction.tab,
         NgRailAction.tab,
         NgRailAction.tab,
-        NgRailAction.profile,
       ]);
       expect(entries.map((e) => e.tab).toList(), [
-        NavigationTabId.discover,
+        null,
         NavigationTabId.search,
+        NavigationTabId.discover,
         NavigationTabId.libraries,
         NavigationTabId.libraries,
         NavigationTabId.libraries,
@@ -98,11 +99,11 @@ void main() {
         NavigationTabId.requests,
         NavigationTabId.downloads,
         NavigationTabId.settings,
-        null,
       ]);
       expect(entries.map((e) => e.label).toList(), [
-        _tabLabel(visibleTabs, NavigationTabId.discover),
+        'Profile',
         _tabLabel(visibleTabs, NavigationTabId.search),
+        _tabLabel(visibleTabs, NavigationTabId.discover),
         'Movies',
         'TV Shows',
         'Albums',
@@ -113,10 +114,9 @@ void main() {
         _tabLabel(visibleTabs, NavigationTabId.requests),
         _tabLabel(visibleTabs, NavigationTabId.downloads),
         _tabLabel(visibleTabs, NavigationTabId.settings),
-        'Profile',
       ]);
-      expect(entries.where((e) => e.bottom).map((e) => e.id).toList(), ['tab:settings', 'profile']);
-      expect(entries.where((e) => !e.bottom).length, entries.length - 2);
+      expect(entries.where((e) => e.bottom).map((e) => e.id).toList(), ['tab:settings']);
+      expect(entries.where((e) => !e.bottom).length, entries.length - 1);
     });
 
     test('omits hidden optional tabs when not visible', () {
@@ -131,13 +131,13 @@ void main() {
       );
 
       expect(entries.map((e) => e.id).toList(), [
-        'tab:discover',
+        'profile',
         'tab:search',
+        'tab:discover',
         'library:s1:m1',
         'find-next',
         'tab:downloads',
         'tab:settings',
-        'profile',
       ]);
     });
 
@@ -177,13 +177,13 @@ void main() {
         words: _testVocabulary(),
       );
 
-      expect(entries.first.id, 'reconnect');
-      expect(entries.first.action, NgRailAction.reconnect);
-      expect(entries.first.tab, isNull);
-      expect(entries.first.label, 'Reconnect');
+      expect(entries[1].id, 'reconnect');
+      expect(entries[1].action, NgRailAction.reconnect);
+      expect(entries[1].tab, isNull);
+      expect(entries[1].label, 'Reconnect');
       expect(entries.any((e) => e.action == NgRailAction.music), isFalse);
       expect(entries.any((e) => e.action == NgRailAction.findNext), isFalse);
-      expect(entries.map((e) => e.id).toList(), ['reconnect', 'tab:downloads', 'tab:settings', 'profile']);
+      expect(entries.map((e) => e.id).toList(), ['profile', 'reconnect', 'tab:downloads', 'tab:settings']);
     });
 
     test('inserts non-focusable server headers only when grouping multiple servers', () {
@@ -211,8 +211,9 @@ void main() {
         (id: 'server:srv-2', label: 'Beta', tab: null),
       ]);
       expect(grouped.map((e) => e.id).toList(), [
-        'tab:discover',
+        'profile',
         'tab:search',
+        'tab:discover',
         'server:srv-1',
         'library:srv-1:m1',
         'library:srv-1:a1',
@@ -222,7 +223,6 @@ void main() {
         'find-next',
         'tab:downloads',
         'tab:settings',
-        'profile',
       ]);
 
       final singleServer = buildNgRailEntries(
@@ -240,7 +240,7 @@ void main() {
       expect(singleServer.any((e) => e.action == NgRailAction.serverHeader), isFalse);
     });
 
-    test('adds now-playing entry right after search when hasNowPlaying is true', () {
+    test('adds now-playing entry right after Home when hasNowPlaying is true', () {
       final visibleTabs = NavigationTab.getVisibleTabs(isOffline: false);
       final libraries = [_library(id: 'm1', title: 'Movies', kind: MediaKind.movie, serverId: 's1')];
 
@@ -253,8 +253,8 @@ void main() {
         words: _testVocabulary(),
       );
 
-      final searchIndex = withNowPlaying.indexWhere((e) => e.tab == NavigationTabId.search);
-      final nowPlayingEntry = withNowPlaying[searchIndex + 1];
+      final homeIndex = withNowPlaying.indexWhere((e) => e.tab == NavigationTabId.discover);
+      final nowPlayingEntry = withNowPlaying[homeIndex + 1];
       expect(nowPlayingEntry.id, 'now-playing');
       expect(nowPlayingEntry.action, NgRailAction.nowPlaying);
       expect(nowPlayingEntry.tab, isNull);
@@ -326,6 +326,35 @@ void main() {
       expect(currentNgRailEntryId(entries, tab: NavigationTabId.settings), 'tab:settings');
       expect(currentNgRailEntryId(entries, tab: NavigationTabId.liveTv), isNull);
       expect(currentNgRailEntryId(entries, tab: NavigationTabId.explore), isNull);
+    });
+
+    test('hidden libraries sit behind one expander row and show under it when open', () {
+      final visibleTabs = NavigationTab.getVisibleTabs(isOffline: false);
+      final shown = [_library(id: 'm1', title: 'Movies', kind: MediaKind.movie)];
+      final hidden = [
+        _library(id: 'h1', title: 'Home videos', kind: MediaKind.movie),
+        _library(id: 'h2', title: 'Old shows', kind: MediaKind.show),
+      ];
+      List<NgRailEntry> build({required bool open}) => buildNgRailEntries(
+        visibleTabs: visibleTabs,
+        libraries: shown,
+        hiddenLibraries: hidden,
+        showHiddenLibraries: open,
+        hiddenLibrariesLabel: (count) => 'Hidden libraries ($count)',
+        groupByServer: false,
+        isOffline: false,
+        hasNowPlaying: false,
+        words: _testVocabulary(),
+      );
+
+      final closed = build(open: false).map((e) => e.id).toList();
+      expect(closed.sublist(3, 5), ['library:s1:m1', 'hidden-libraries']);
+      expect(closed.contains('library:s1:h1'), isFalse);
+      expect(build(open: false)[4].label, 'Hidden libraries (2)');
+      expect(build(open: false)[4].action, NgRailAction.hiddenLibraries);
+
+      final open = build(open: true).map((e) => e.id).toList();
+      expect(open.sublist(3, 7), ['library:s1:m1', 'hidden-libraries', 'library:s1:h1', 'library:s1:h2']);
     });
   });
 }

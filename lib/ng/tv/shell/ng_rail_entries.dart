@@ -6,7 +6,7 @@ import '../../../navigation/navigation_tabs.dart';
 import '../../../utils/library_grouping.dart';
 
 /// What a rail entry does when chosen.
-enum NgRailAction { tab, library, music, findNext, nowPlaying, reconnect, profile, serverHeader }
+enum NgRailAction { tab, library, hiddenLibraries, music, findNext, nowPlaying, reconnect, profile, serverHeader }
 
 /// One entry of the TV rail.
 @immutable
@@ -78,12 +78,17 @@ class NgRailVocabulary {
   final IconData profileIcon;
 }
 
-/// The rail in TV-SPEC order: Home, Search, the libraries as the user ordered them (server headers when
-/// several servers are grouped), Music, Live TV, Explore, Find your next, Requests, Games, Downloads; at the
-/// bottom Settings and the profile. Only tabs the shell shows appear; offline adds Reconnect first.
+/// The rail in S1 order (CRITIQUE-1 5.1): the profile (Owner), Search, Home, the libraries as the user ordered
+/// them (server headers when several servers are grouped; hidden libraries behind one expander row), Music, Live
+/// TV, Explore, Find your next, Requests, Games, Downloads; Settings pinned at the bottom. Only tabs the shell
+/// shows appear; offline adds Reconnect after the profile.
 List<NgRailEntry> buildNgRailEntries({
   required List<NavigationTab> visibleTabs,
   required List<MediaLibrary> libraries,
+  List<MediaLibrary> hiddenLibraries = const [],
+  bool showHiddenLibraries = false,
+  String Function(int count)? hiddenLibrariesLabel,
+  IconData? hiddenLibrariesIcon,
   required bool groupByServer,
   required bool isOffline,
   required bool hasNowPlaying,
@@ -101,10 +106,12 @@ List<NgRailEntry> buildNgRailEntries({
   );
 
   final entries = <NgRailEntry>[
+    // Owner first (S1 5.1): from Home it is Up, Up.
+    NgRailEntry(id: 'profile', action: NgRailAction.profile, label: words.profileLabel, icon: words.profileIcon),
     if (isOffline)
       NgRailEntry(id: 'reconnect', action: NgRailAction.reconnect, label: words.reconnect, icon: words.reconnectIcon),
-    if (visible.contains(NavigationTabId.discover)) tab(NavigationTabId.discover),
     if (visible.contains(NavigationTabId.search)) tab(NavigationTabId.search),
+    if (visible.contains(NavigationTabId.discover)) tab(NavigationTabId.discover),
     if (hasNowPlaying)
       NgRailEntry(
         id: 'now-playing',
@@ -134,6 +141,18 @@ List<NgRailEntry> buildNgRailEntries({
     } else {
       entries.addAll(libraries.map((lib) => _library(lib, words)));
     }
+    // Hidden libraries stay reachable (parity 2.07): one expander row, the libraries under it when open.
+    if (hiddenLibraries.isNotEmpty && hiddenLibrariesLabel != null) {
+      entries.add(
+        NgRailEntry(
+          id: 'hidden-libraries',
+          action: NgRailAction.hiddenLibraries,
+          label: hiddenLibrariesLabel(hiddenLibraries.length),
+          icon: hiddenLibrariesIcon,
+        ),
+      );
+      if (showHiddenLibraries) entries.addAll(hiddenLibraries.map((lib) => _library(lib, words)));
+    }
   }
 
   final online = !isOffline;
@@ -149,13 +168,6 @@ List<NgRailEntry> buildNgRailEntries({
     if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
     if (visible.contains(NavigationTabId.downloads)) tab(NavigationTabId.downloads),
     if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
-    NgRailEntry(
-      id: 'profile',
-      action: NgRailAction.profile,
-      label: words.profileLabel,
-      icon: words.profileIcon,
-      bottom: true,
-    ),
   ]);
   return entries;
 }

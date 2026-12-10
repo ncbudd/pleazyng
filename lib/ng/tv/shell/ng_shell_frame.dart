@@ -213,6 +213,7 @@ class NgShellFrameState extends State<NgShellFrame> {
         _openPanel();
         return;
       case NgRailAction.reconnect:
+      case NgRailAction.hiddenLibraries:
         widget.onChoose(entry);
         return;
       case NgRailAction.tab:
@@ -293,7 +294,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                       child: AnimatedOpacity(
                         opacity: _railOpen ? 1 : 0,
                         duration: tokens.dim,
-                        child: const ColoredBox(color: Color(0x59000000)),
+                        child: ColoredBox(color: tokens.railDim),
                       ),
                     ),
                   ),

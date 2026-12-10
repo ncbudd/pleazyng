@@ -120,6 +120,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   bool _autoSwitchedToDownloads = false;
   bool _isReconnecting = false;
   bool _railOpen = false;
+  bool _showHiddenLibraries = false;
   bool _isOverlaySheetOpen = false;
   bool _routeIsCurrent = true;
 
@@ -700,6 +701,8 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         unawaited(openNowPlaying(context));
       case NgRailAction.reconnect:
         _triggerReconnect();
+      case NgRailAction.hiddenLibraries:
+        setState(() => _showHiddenLibraries = !_showHiddenLibraries);
       case NgRailAction.profile:
       case NgRailAction.serverHeader:
         break;
@@ -720,10 +723,18 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       hiddenKeys: hidden,
       hideEmpty: settings?.read(SettingsService.hideEmptyLibraries) ?? false,
     );
+    final hiddenLibraries = [
+      for (final lib in libraries)
+        if (hidden.contains(lib.globalKey)) lib,
+    ];
     final music = context.watch<MusicPlaybackService?>();
     return buildNgRailEntries(
       visibleTabs: _visibleTabs(_isOffline),
       libraries: visible,
+      hiddenLibraries: hiddenLibraries,
+      showHiddenLibraries: _showHiddenLibraries,
+      hiddenLibrariesLabel: (count) => t.libraries.hiddenLibrariesCount(count: count),
+      hiddenLibrariesIcon: Symbols.visibility_off_rounded,
       groupByServer: settings?.read(SettingsService.groupLibrariesByServer) ?? false,
       isOffline: _isOffline,
       hasNowPlaying: !_isOffline && music?.currentTrack != null,
