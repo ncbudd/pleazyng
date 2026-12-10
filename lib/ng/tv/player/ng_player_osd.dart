@@ -13,29 +13,30 @@ import '../kit/ng_pressable.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_player_scrim.dart';
 import '../../core/player/ng_player_model.dart';
+import '../../../i18n/strings.g.dart';
 
 /// Every user-facing string of the player overlay, in English. To be moved to i18n.
 abstract final class NgPlayerStrings {
-  static String get play => 'Play';
-  static String get pause => 'Pause';
-  static String get back10 => 'Back 10 seconds';
-  static String get forward30 => 'Forward 30 seconds';
-  static String get audioAndSubtitles => 'Audio & subtitles';
-  static String get chapters => 'Chapters';
-  static String get episodes => 'Episodes';
-  static String get more => 'More';
-  static String get timeline => 'Timeline';
-  static String get skipIntro => 'Skip intro';
-  static String get skipRecap => 'Skip recap';
-  static String get skipCredits => 'Skip credits';
-  static String get skipAd => 'Skip ad';
-  static String get paused => 'Paused';
-  static String get playing => 'Playing';
-  static String get am => 'AM';
-  static String get pm => 'PM';
+  static String get play => t.ng.s3c.player.osd.play;
+  static String get pause => t.ng.s3c.player.osd.pause;
+  static String get back10 => t.ng.s3c.player.osd.back10;
+  static String get forward30 => t.ng.s3c.player.osd.forward30;
+  static String get audioAndSubtitles => t.ng.s3c.player.osd.audioAndSubtitles;
+  static String get chapters => t.ng.s3c.player.osd.chapters;
+  static String get episodes => t.ng.s3c.player.osd.episodes;
+  static String get more => t.ng.s3c.player.osd.more;
+  static String get timeline => t.ng.s3c.player.osd.timeline;
+  static String get skipIntro => t.ng.s3c.player.osd.skipIntro;
+  static String get skipRecap => t.ng.s3c.player.osd.skipRecap;
+  static String get skipCredits => t.ng.s3c.player.osd.skipCredits;
+  static String get skipAd => t.ng.s3c.player.osd.skipAd;
+  static String get paused => t.ng.s3c.player.osd.paused;
+  static String get playing => t.ng.s3c.player.osd.playing;
+  static String get am => t.ng.s3c.player.osd.am;
+  static String get pm => t.ng.s3c.player.osd.pm;
 
   /// "Version · 4K".
-  static String version(String label) => 'Version · $label';
+  static String version(String label) => t.ng.s3c.player.osd.version(label: label);
 
   /// "7 · The Tree of Souls".
   static String chapter(int number, String title) => title.isEmpty ? 'Chapter $number' : '$number · $title';
@@ -51,17 +52,17 @@ abstract final class NgPlayerStrings {
   static String seekStep(int seconds) => seconds < 0 ? '−${-seconds} s' : '+$seconds s';
 
   /// The time left, with a minus sign: "−1:29:20".
-  static String remaining(String time) => '−$time';
+  static String remaining(String time) => t.ng.s3c.player.osd.remaining(time: time);
 
   /// "8:58 PM".
   static String clock(int hour12, String minutes, {required bool afternoon}) =>
       '$hour12:$minutes ${afternoon ? pm : am}';
 
   /// "Ends 10:27 PM".
-  static String ends(String time) => 'Ends $time';
+  static String ends(String time) => t.ng.s3c.player.osd.ends(time: time);
 
   /// The seek hint: "Back returns to 1:12:40".
-  static String backReturnsTo(String time) => 'Back returns to $time';
+  static String backReturnsTo(String time) => t.ng.s3c.player.osd.backReturnsTo(time: time);
 }
 
 /// "1:12:40", or "4:05" under an hour ([hours] forces the hour field so both ends of a long film match).

@@ -6233,6 +6233,53 @@
         "quickTag": "Quick tag",
         "refreshMetadata": "Refresh metadata",
         "fixMatch": "Fix match"
+      },
+      "player": {
+        "osd": {
+          "play": "Play",
+          "pause": "Pause",
+          "back10": "Back 10 seconds",
+          "forward30": "Forward 30 seconds",
+          "audioAndSubtitles": "Audio & subtitles",
+          "chapters": "Chapters",
+          "episodes": "Episodes",
+          "more": "More",
+          "timeline": "Timeline",
+          "skipIntro": "Skip intro",
+          "skipRecap": "Skip recap",
+          "skipCredits": "Skip credits",
+          "skipAd": "Skip ad",
+          "paused": "Paused",
+          "playing": "Playing",
+          "am": "AM",
+          "pm": "PM",
+          "version": "Version · ${label}",
+          "remaining": "−${time}",
+          "ends": "Ends ${time}",
+          "backReturnsTo": "Back returns to ${time}"
+        },
+        "panels": {
+          "tracksTitle": "Audio & subtitles",
+          "audio": "Audio",
+          "subtitles": "Subtitles",
+          "subtitlesOff": "Off",
+          "fineTune": "Fine-tune",
+          "subtitleTiming": "Subtitle timing",
+          "sizeAndStyle": "Size and style",
+          "audioTiming": "Audio timing",
+          "findSubtitlesOnline": "Find subtitles online",
+          "keyBack": "Back",
+          "closes": "closes",
+          "watchCredits": "Watch credits",
+          "chapters": "Chapters",
+          "upNext": "Up next",
+          "keyOk": "OK",
+          "jumpsThere": "jumps there",
+          "playsIt": "plays it",
+          "keyDown": "Down",
+          "backToControls": "back to the controls",
+          "playIn": "Play in ${seconds} s"
+        }
       }
     },
     "s3": {

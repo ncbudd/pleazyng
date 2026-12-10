@@ -8,6 +8,7 @@ import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/detail/ng_detail_route.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
+import 'tv/player/ng_player_adapter.dart';
 import 'tv/onboarding/ng_onb_routes.dart';
 import 'tv/settings/ng_settings.dart';
 import 'tv/shell/ng_tv_shell.dart';
@@ -87,6 +88,7 @@ const NgHookSet ngShippedHooks = NgHookSet(
   plexPinWait: buildS3PlexPinWait,
   pinEntry: buildS3PinEntry,
   tvScreens: ngTvScreens,
+  playerControls: ngPlayerControlsBuilder,
   settingsScreen: buildNgSettings,
   tvSettings: ngTvSettings,
 );

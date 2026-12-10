@@ -13,30 +13,31 @@ import '../kit/ng_pressable.dart';
 import '../kit/ng_rows.dart';
 import '../theme/ng_tokens.dart';
 import '../../core/player/ng_player_model.dart';
+import '../../../i18n/strings.g.dart';
 
 /// Every user-facing string of the player panels, in English (to be moved to i18n).
 class NgPanelStrings {
   const NgPanelStrings._();
 
   // Audio & subtitles sheet.
-  static String get tracksTitle => 'Audio & subtitles';
+  static String get tracksTitle => t.ng.s3c.player.panels.tracksTitle;
   static String tracksSubtitle(String title, String? version) => version == null || version.isEmpty
       ? '$title · changes apply right away'
       : '$title · $version copy · changes apply right away';
-  static String get audio => 'Audio';
-  static String get subtitles => 'Subtitles';
-  static String get subtitlesOff => 'Off';
-  static String get fineTune => 'Fine-tune';
-  static String get subtitleTiming => 'Subtitle timing';
-  static String get sizeAndStyle => 'Size and style';
-  static String get audioTiming => 'Audio timing';
-  static String get findSubtitlesOnline => 'Find subtitles online';
-  static String get keyBack => 'Back';
-  static String get closes => 'closes';
+  static String get audio => t.ng.s3c.player.panels.audio;
+  static String get subtitles => t.ng.s3c.player.panels.subtitles;
+  static String get subtitlesOff => t.ng.s3c.player.panels.subtitlesOff;
+  static String get fineTune => t.ng.s3c.player.panels.fineTune;
+  static String get subtitleTiming => t.ng.s3c.player.panels.subtitleTiming;
+  static String get sizeAndStyle => t.ng.s3c.player.panels.sizeAndStyle;
+  static String get audioTiming => t.ng.s3c.player.panels.audioTiming;
+  static String get findSubtitlesOnline => t.ng.s3c.player.panels.findSubtitlesOnline;
+  static String get keyBack => t.ng.s3c.player.panels.keyBack;
+  static String get closes => t.ng.s3c.player.panels.closes;
 
   // Up Next card.
-  static String playIn(int seconds) => 'Play in $seconds s';
-  static String get watchCredits => 'Watch credits';
+  static String playIn(int seconds) => t.ng.s3c.player.panels.playIn(seconds: seconds);
+  static String get watchCredits => t.ng.s3c.player.panels.watchCredits;
   static String length(Duration d) {
     final minutes = d.inMinutes;
     if (minutes < 60) return '$minutes min';
@@ -46,14 +47,14 @@ class NgPanelStrings {
   }
 
   // Chapter and queue strip.
-  static String get chapters => 'Chapters';
-  static String get upNext => 'Up next';
+  static String get chapters => t.ng.s3c.player.panels.chapters;
+  static String get upNext => t.ng.s3c.player.panels.upNext;
   static String chapterName(int number, String title) => title.isEmpty ? 'Chapter $number' : '$number · $title';
-  static String get keyOk => 'OK';
-  static String get jumpsThere => 'jumps there';
-  static String get playsIt => 'plays it';
-  static String get keyDown => 'Down';
-  static String get backToControls => 'back to the controls';
+  static String get keyOk => t.ng.s3c.player.panels.keyOk;
+  static String get jumpsThere => t.ng.s3c.player.panels.jumpsThere;
+  static String get playsIt => t.ng.s3c.player.panels.playsIt;
+  static String get keyDown => t.ng.s3c.player.panels.keyDown;
+  static String get backToControls => t.ng.s3c.player.panels.backToControls;
 
   /// "1:12:40" ([hours]) or "12:40".
   static String clock(Duration d, {required bool hours}) {
