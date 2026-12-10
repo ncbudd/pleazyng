@@ -413,7 +413,11 @@ void main() {
     // Focused: the poster grows by the card scale, the ring sits outside it.
     final grown = poster.width * (tokens.focus.cardScale - 1) / 2;
     final ringRight = poster.right + grown + tokens.focus.cardRingWidth;
-    expect(ringRight, lessThan(strip.left), reason: 'ring right ${ringRight.toStringAsFixed(1)} vs strip ${strip.left}');
+    expect(
+      ringRight,
+      lessThan(strip.left),
+      reason: 'ring right ${ringRight.toStringAsFixed(1)} vs strip ${strip.left}',
+    );
     expect(tester.getRect(badge).right, lessThan(strip.left));
   });
 

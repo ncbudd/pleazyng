@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../../../widgets/app_icon.dart';
 import '../../../focus/dpad_navigator.dart';
-import '../../../widgets/app_brand.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
@@ -94,64 +93,74 @@ class NgRail extends StatelessWidget {
     final bottom = entries.where((e) => e.bottom).toList();
     final inset = open ? tokens.railSheetInset : 0.0;
     // At rest no fill, no strip, no hairline: icons sit on the page. Open, a floating rounded sheet (S1 5.1).
-    return AnimatedContainer(
-      duration: tokens.railToggle,
-      curve: Curves.easeOut,
-      width: (open ? tokens.railOpenWidth : tokens.railRestWidth) + inset,
-      padding: EdgeInsets.fromLTRB(inset, inset, 0, inset),
+    // S2 rail icons are line glyphs (fill 0, light weight), not the app's default solid bold set.
+    return AppIconStyle(
+      fill: 0,
+      weight: 400,
       child: AnimatedContainer(
         duration: tokens.railToggle,
         curve: Curves.easeOut,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(open ? tokens.railSheetRadius : 0),
-          gradient: LinearGradient(
-            colors: open
-                ? [tokens.panelSurface, tokens.panelSurface]
-                : [tokens.base.withValues(alpha: 0), tokens.base.withValues(alpha: 0)],
+        width: (open ? tokens.railOpenWidth : tokens.railRestWidth) + inset,
+        padding: EdgeInsets.fromLTRB(inset, inset, 0, inset),
+        child: AnimatedContainer(
+          duration: tokens.railToggle,
+          curve: Curves.easeOut,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(open ? tokens.railSheetRadius : 0),
+            gradient: LinearGradient(
+              colors: open
+                  ? [tokens.panelSurface, tokens.panelSurface]
+                  : [tokens.base.withValues(alpha: 0), tokens.base.withValues(alpha: 0)],
+            ),
+            border: open ? Border.all(color: tokens.hairline) : null,
+            boxShadow: open ? const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))] : null,
           ),
-          border: open ? Border.all(color: tokens.hairline) : null,
-          boxShadow: open ? const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))] : null,
-        ),
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          minWidth: tokens.railOpenWidth,
-          maxWidth: tokens.railOpenWidth,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(height: open ? 12 : 22),
-              Padding(
-                padding: EdgeInsets.only(left: open ? 14 : 20),
-                child: Row(
-                  children: [
-                    AppBrandMark(size: tokens.railMarkSize, decorative: true),
-                    const SizedBox(width: 10),
-                    AnimatedOpacity(
-                      opacity: open ? 1 : 0,
-                      duration: tokens.railLabelFade,
-                      child: Image.asset(
-                        'assets/branding/pleazyng-wordmark-dark.webp',
-                        height: 15,
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: tokens.railOpenWidth,
+            maxWidth: tokens.railOpenWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // S2: the colour mark 24 at (20,16) at rest; open, mark 22 and "PleazyNG" 16/700 at (26,24).
+                SizedBox(height: open ? 14 : 16),
+                Padding(
+                  padding: EdgeInsets.only(left: open ? 16 : 20),
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        'assets/pleazyng.webp',
+                        width: open ? 22 : tokens.railMarkSize,
+                        height: open ? 22 : tokens.railMarkSize,
                         fit: BoxFit.contain,
                         filterQuality: FilterQuality.medium,
                         excludeFromSemantics: true,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 9),
+                      AnimatedOpacity(
+                        opacity: open ? 1 : 0,
+                        duration: tokens.railLabelFade,
+                        child: Text(
+                          'PleazyNG',
+                          style: tokens.text(16, 20, tokens.textPrimary, weight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  clipBehavior: Clip.hardEdge,
-                  child: Column(children: [for (final e in top) _entry(context, e, tokens)]),
+                SizedBox(height: open ? 12 : 18),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    clipBehavior: Clip.hardEdge,
+                    child: Column(children: [for (final e in top) _entry(context, e, tokens)]),
+                  ),
                 ),
-              ),
-              for (final e in bottom) _entry(context, e, tokens),
-              SizedBox(height: open ? 8 : 16),
-            ],
+                for (final e in bottom) _entry(context, e, tokens),
+                SizedBox(height: open ? 8 : 16),
+              ],
+            ),
           ),
         ),
       ),
@@ -160,11 +169,14 @@ class NgRail extends StatelessWidget {
 
   Widget _entry(BuildContext context, NgRailEntry entry, NgTokens tokens) {
     if (!entry.focusable) {
+      // Group headings only in the open sheet; at rest the icons keep their even 34 pitch.
       return AnimatedOpacity(
         opacity: open ? 1 : 0,
         duration: tokens.railLabelFade,
         child: Container(
-          height: 22,
+          height: open ? 22 : 0,
+          clipBehavior: Clip.hardEdge,
+          decoration: const BoxDecoration(),
           alignment: Alignment.bottomLeft,
           padding: const EdgeInsets.only(left: 22, bottom: 3),
           child: Text(
@@ -251,6 +263,7 @@ class _NgRailItemState extends State<_NgRailItem> {
                           widget.entry.icon,
                           size: tokens.railIconSize,
                           color: restCurrent ? tokens.textPrimary : tokens.textQuaternary,
+                          shadows: const [Shadow(color: Color(0x8C000000), blurRadius: 3, offset: Offset(0, 1))],
                         ),
                   ),
                 ),

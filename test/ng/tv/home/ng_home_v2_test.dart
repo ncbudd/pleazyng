@@ -130,6 +130,9 @@ class _FakeExtras extends ChangeNotifier implements HomeExtras {
   bool isLoading(HomeExtraKind kind) => false;
 
   @override
+  bool get isAnyLoading => false;
+
+  @override
   int get requestCount => asked.length;
 
   @override
@@ -230,8 +233,9 @@ void main() {
 
     Future<(GlobalKey<NgHomeScreenState>, _Source, _FakeExtras, HomeFeed)> pump(
       WidgetTester tester,
-      Map<HomeExtraKind, HomeRow> extraRows,
-    ) async {
+      Map<HomeExtraKind, HomeRow> extraRows, {
+      bool newProfile = false,
+    }) async {
       now = DateTime(2026, 12, 10, 20);
       final source = _Source();
       final feed = HomeFeed(
@@ -247,7 +251,7 @@ void main() {
         tester,
         NgHomeScreen(key: home, feed: feed, extras: extras, actions: _Actions(), showClock: false, clock: () => now),
       );
-      source.land(_deck(), _hubs());
+      source.land(newProfile ? const [] : _deck(), newProfile ? const [] : _hubs());
       await tester.pumpAndSettle();
       home.currentState!.focusActiveTabIfReady();
       await tester.pumpAndSettle();
@@ -295,6 +299,36 @@ void main() {
       expect(after.indexOf('genre'), lessThan(after.indexOf('collections')));
       expect(home.currentState!.rows.firstWhere((row) => row.id == 'collections').shape, HomeCardShape.collection);
 
+      await dispose(tester, feed);
+    });
+
+    testWidgets('a new profile (no history, no hubs) still gets library-wide rows, a spotlight and a full page', (
+      tester,
+    ) async {
+      final rows = <HomeExtraKind, HomeRow>{
+        HomeExtraKind.genreA: _row('genre', HomeRowKind.genre, [for (var i = 1; i <= 8; i++) _movie('g$i')]),
+        HomeExtraKind.topRated: _row('top-rated', HomeRowKind.topRated, [for (var i = 1; i <= 8; i++) _movie('t$i')]),
+        HomeExtraKind.discovery: _row('discovery', HomeRowKind.discovery, [for (var i = 1; i <= 8; i++) _movie('d$i')]),
+      };
+      final (home, _, extras, feed) = await pump(tester, rows, newProfile: true);
+      expect(extras.asked, isNotEmpty, reason: 'extra rows start even though the base rows came back empty');
+      while (extras.asked.length < 3 && home.currentState!.rows.length < 3) {
+        await extras.ensureLoaded(extras.asked.last + 3);
+        await tester.pumpAndSettle();
+      }
+      expect(home.currentState!.rows, isNotEmpty);
+      final spotlight = tester.widget<NgSpotlight>(find.byType(NgSpotlight));
+      expect(spotlight.picks, isNotEmpty, reason: 'picks come from the library-wide rows');
+      expect(find.text('Add some media to your libraries'), findsNothing);
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(tester.getSize(find.byType(NgHomeScreen)), screen, reason: 'Home always fills the page');
+      await dispose(tester, feed);
+    });
+
+    testWidgets('an empty Home still fills the whole page', (tester) async {
+      final (_, _, _, feed) = await pump(tester, const {}, newProfile: true);
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(tester.getSize(find.byType(NgHomeScreen)), screen);
       await dispose(tester, feed);
     });
 

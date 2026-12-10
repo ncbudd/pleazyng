@@ -10,11 +10,21 @@ import '../theme/ng_tokens.dart';
 /// An action pill (Play, Details, Search Movies): the rest fill with a 1 dp inner line; focused, the focus set's
 /// tint over the rest fill, a ring just outside the shape, bolder text, an apricot icon, a small scale and a lift.
 class NgPillButton extends StatelessWidget {
-  const NgPillButton({super.key, required this.label, required this.focused, this.icon, this.overArt = false});
+  const NgPillButton({
+    super.key,
+    required this.label,
+    required this.focused,
+    this.icon,
+    this.iconFill = 1,
+    this.overArt = false,
+  });
 
   final String label;
   final bool focused;
   final IconData? icon;
+
+  /// 1 for solid glyphs (Play), 0 for line glyphs (Details' info mark).
+  final double iconFill;
 
   /// Over a picture the rest fill is a little stronger (.13).
   final bool overArt;
@@ -41,8 +51,8 @@ class NgPillButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground, fill: 1),
-              const SizedBox(width: 8),
+              AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground, fill: iconFill),
+              const SizedBox(width: 7),
             ],
             Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
           ],
@@ -215,17 +225,18 @@ class NgFormatTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    // No `alignment` here: an aligned Container fills the width it is given, which stretched the tag across
+    // the spotlight on the Shield. The tag is as wide as its label.
     return Container(
       height: tokens.tagHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: ShapeDecoration(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.chipRadius),
-          side: BorderSide(color: tokens.textPrimary.withValues(alpha: 0.32)),
+          side: BorderSide(color: tokens.textPrimary.withValues(alpha: 0.38)),
         ),
       ),
-      child: Text(label, style: tokens.tag(tokens.textPrimary)),
+      child: Center(widthFactor: 1, child: Text(label, style: tokens.tag(tokens.textPrimary))),
     );
   }
 }

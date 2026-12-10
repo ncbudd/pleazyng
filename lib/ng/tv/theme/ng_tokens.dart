@@ -317,7 +317,7 @@ class NgTokens {
     heroLogoMaxHeight: 74,
     heroLogoMaxWidth: 340,
     heroArtHeight: 292,
-    heroHeight: 244,
+    heroHeight: 254,
     captionGap: 6,
     useTitleLogos: true,
     posterQualityMode: NgPosterQualityMode.badgeEach,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../focus/dpad_navigator.dart';
+import '../../../widgets/app_icon.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
@@ -75,33 +76,37 @@ class NgMenuPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return NgFocusRegion(
-      regionKey: NgMenuPanelKeys.region,
-      initial: items.isEmpty ? null : NgMenuPanelKeys.item(items.first.id),
-      remembered: false,
-      child: Container(
-        width: tokens.menuPanelWidth,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: tokens.panelSurface,
-          borderRadius: BorderRadius.circular(tokens.panelRadius),
-          border: Border.all(color: tokens.hairline),
-          boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))],
-        ),
-        // Scrolls when the rows are taller than the space the shell gives it (a long profile list);
-        // the focused row keeps itself in view.
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: header),
-              for (var i = 0; i < items.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                  child: _NgMenuRow(item: items[i], onKey: (event) => _onKey(context, i, event)),
-                ),
-            ],
+    return AppIconStyle(
+      fill: 0,
+      weight: 400,
+      child: NgFocusRegion(
+        regionKey: NgMenuPanelKeys.region,
+        initial: items.isEmpty ? null : NgMenuPanelKeys.item(items.first.id),
+        remembered: false,
+        child: Container(
+          width: tokens.menuPanelWidth,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: tokens.panelSurface,
+            borderRadius: BorderRadius.circular(tokens.panelRadius),
+            border: Border.all(color: tokens.hairline),
+            boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))],
+          ),
+          // Scrolls when the rows are taller than the space the shell gives it (a long profile list);
+          // the focused row keeps itself in view.
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: header),
+                for (var i = 0; i < items.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                    child: _NgMenuRow(item: items[i], onKey: (event) => _onKey(context, i, event)),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

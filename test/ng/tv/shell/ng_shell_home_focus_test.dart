@@ -415,34 +415,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Up from the first row reaches the spotlight; Left and Right past its buttons change the pick', (
-    tester,
-  ) async {
-    final h = await _pump(tester);
-    final picks = h.feed.model.spotlight;
-    await pressKey(tester, LogicalKeyboardKey.arrowUp);
-    expect(focusedNgKey(tester), NgSpotlightKeys.play);
-    expect(find.text(picks[0].displayTitle), findsOneWidget);
+  testWidgets(
+    'Up from the first row reaches the spotlight; Right past Details changes the pick, Left from Play opens the rail',
+    (tester) async {
+      final h = await _pump(tester);
+      final picks = h.feed.model.spotlight;
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedNgKey(tester), NgSpotlightKeys.play);
+      expect(find.text(picks[0].displayTitle), findsOneWidget);
 
-    await pressKey(tester, LogicalKeyboardKey.arrowRight);
-    expect(focusedNgKey(tester), NgSpotlightKeys.details);
-    await pressKey(tester, LogicalKeyboardKey.arrowRight);
-    expect(focusedNgKey(tester), NgSpotlightKeys.details);
-    expect(find.text(picks[1].displayTitle), findsOneWidget);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedNgKey(tester), NgSpotlightKeys.details);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedNgKey(tester), NgSpotlightKeys.details);
+      expect(find.text(picks[1].displayTitle), findsOneWidget);
 
-    await pressKey(tester, LogicalKeyboardKey.select);
-    expect(h.actions.calls.last, 'details:${picks[1].id}');
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(h.actions.calls.last, 'details:${picks[1].id}');
 
-    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
-    expect(focusedNgKey(tester), NgSpotlightKeys.play);
-    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
-    expect(find.text(picks[0].displayTitle), findsOneWidget);
-    await pressKey(tester, LogicalKeyboardKey.select);
-    expect(h.actions.calls.last, 'play:${picks[0].id}');
+      await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+      expect(focusedNgKey(tester), NgSpotlightKeys.play);
+      await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+      expect(
+        h.frameState.isRailOpen,
+        isTrue,
+        reason: 'S2: Left from hero Play opens the rail, like every first column',
+      );
+      expect(find.text(picks[1].displayTitle), findsOneWidget, reason: 'the pick did not change');
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(h.frameState.isRailOpen, isFalse);
+      expect(focusedNgKey(tester), NgSpotlightKeys.play);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(h.actions.calls.last, 'play:${picks[1].id}');
 
-    await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    expect(focusedNgKey(tester), h.card(0, 0));
-  });
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedNgKey(tester), h.card(0, 0));
+    },
+  );
 
   testWidgets('cards: Select opens (Keep watching as Continue Watching), Play plays, X opens the menu', (tester) async {
     final h = await _pump(tester);

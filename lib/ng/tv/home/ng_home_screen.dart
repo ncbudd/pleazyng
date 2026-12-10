@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_hub.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
 import '../../../mixins/refreshable.dart';
 import '../../../mixins/tab_visibility_aware.dart';
 import '../../../navigation/main_screen_scope.dart';
@@ -25,6 +26,7 @@ import '../../core/home/home_extras.dart';
 import '../../core/home/home_feed.dart';
 import '../../core/home/home_row.dart';
 import '../../core/home/home_title_key.dart';
+import '../../core/home/spotlight_picker.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
@@ -110,6 +112,17 @@ class NgHomeScreen extends StatefulWidget {
   };
 
   /// Base rows and extra rows in order, de-duplicated together against the spotlight.
+  /// S2 page vignette: #1E1A16 at 30% across the top, #121110 by 60%, #0D0C0B in the far corner.
+  static const RadialGradient vignette = RadialGradient(
+    center: Alignment(-0.4, -1),
+    radius: 1.6,
+    colors: [Color(0xFF1E1A16), Color(0xFF121110), Color(0xFF0D0C0B)],
+    stops: [0, 0.6, 1],
+  );
+
+  /// The spotlight art box height (S2: 960 x 292).
+  static const double artHeight = 292;
+
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;
     final ordered = <(int, int, HomeRow)>[];
@@ -140,6 +153,11 @@ class NgHomeScreenState extends State<NgHomeScreen>
   late final HomeFeed _feed;
   late final bool _ownsFeed;
   HomeExtras? _extras;
+
+  /// The spotlight picks: the feed's, or, when history and hubs give none (a new profile), picks from the
+  /// library-wide extra rows so Home is never bare.
+  List<MediaItem> _spotlight = const [];
+  String _seed = 'default';
   bool _ownsExtras = false;
   int _extrasWanted = 0;
   List<HomeRow> _rows = const [];
@@ -187,6 +205,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
         profiles.addListener(_onProfiles);
       }
       final profileId = profiles?.activeId ?? 'default';
+      _seed = profileId;
       _feed = HomeFeed(
         binding: _binding,
         source: DiscoverShelfSource(discover),
@@ -250,23 +269,41 @@ class NgHomeScreenState extends State<NgHomeScreen>
   /// Rebuilds the shown rows from the feed and the extra rows.
   void _compose() {
     final model = _feed.model;
-    _rows = NgHomeScreen.compose(model.rows, _extras?.rows ?? const [], spotlight: model.spotlight);
-    final signature = model.spotlight.map((item) => item.globalKey).join('|');
+    final extraRows = _extras?.rows ?? const <HomeExtraRow>[];
+    _spotlight = model.spotlight.isNotEmpty
+        ? model.spotlight
+        : pickSpotlight(
+            [
+              for (final extra in extraRows)
+                for (final item in extra.row.items)
+                  if (item.kind == MediaKind.movie || item.kind == MediaKind.show) item,
+            ],
+            day: _now(),
+            seed: _seed,
+          );
+    _rows = NgHomeScreen.compose(model.rows, extraRows, spotlight: _spotlight);
+    final signature = _spotlight.map((item) => item.globalKey).join('|');
     if (signature != _spotlightSignature) {
       _spotlightSignature = signature;
       _autoSteps = 0;
     }
-    // The first extra rows start once Home has something to show.
-    if (_extrasWanted == 0 && model.rows.isNotEmpty && _extras != null) _wantMoreExtras();
+    // The first extra rows start once Home has something to show, or once history and hubs came back
+    // empty (a new profile still gets a full Home from library-wide rows).
+    if (_extrasWanted == 0 && _extras != null && (model.rows.isNotEmpty || !_feed.isWaiting)) _wantMoreExtras();
   }
+
+  /// Extra rows asked for whose load has not started yet (the request runs in a microtask).
+  bool _extrasPending = false;
 
   void _wantMoreExtras() {
     final extras = _extras;
     if (extras == null || _extrasWanted >= extras.plan.length) return;
     _extrasWanted += _rowsPerStep;
     final wanted = _extrasWanted;
+    _extrasPending = true;
     // Outside the build: loading notifies synchronously.
     scheduleMicrotask(() {
+      _extrasPending = false;
       if (mounted) unawaited(extras.ensureLoaded(wanted));
     });
   }
@@ -306,7 +343,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   void _onFeed() {
     if (!mounted) return;
     setState(() {
-      final picks = _feed.model.spotlight.length;
+      final picks = _spotlight.length;
       if (_heroIndex >= picks) _heroIndex = 0;
       _compose();
     });
@@ -379,7 +416,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _rowScroll[first.id]?.jumpTo(0);
       if (controller.focus(NgHomeKeys.item(first, first.items.first))) return;
     }
-    if (_feed.model.spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
+    if (_spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
     if (rows.isNotEmpty) {
       controller.focusRegion(NgHomeKeys.row(rows.first));
     } else {
@@ -390,7 +427,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   // ---- Spotlight ----
 
   void _step(int delta) {
-    final picks = _feed.model.spotlight.length;
+    final picks = _spotlight.length;
     if (picks < 2) return;
     setState(() => _heroIndex = (_heroIndex + delta) % picks);
   }
@@ -404,7 +441,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   void _maybeRotate() {
     if (!mounted || !_tabVisible) return;
-    final picks = _feed.model.spotlight.length;
+    final picks = _spotlight.length;
     if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
     if (!_focusInRows) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
@@ -422,13 +459,16 @@ class NgHomeScreenState extends State<NgHomeScreen>
   List<HomeRow> get rows => _rows;
 
   bool _onSpotlightKey(NgSpotlightKey key) {
-    final picks = _feed.model.spotlight;
+    final picks = _spotlight;
     final item = picks.isEmpty ? null : picks[_heroIndex.clamp(0, picks.length - 1)];
     switch (key) {
       case NgSpotlightKey.down:
         final rows = _rows;
         if (rows.isEmpty) return true;
         return _focusRow(0);
+      case NgSpotlightKey.left:
+        MainScreenFocusScope.focusSidebarOf(context);
+        return true;
       case NgSpotlightKey.play:
         if (item != null) _actions.play(context, item);
         return true;
@@ -463,7 +503,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   double _rowTop(int index) {
     final tokens = NgTokens.tv;
-    var top = _feed.model.spotlight.isEmpty ? 56.0 : tokens.heroHeight;
+    var top = _spotlight.isEmpty ? 56.0 : tokens.heroHeight;
     final rows = _rows;
     for (var i = 0; i < index && i < rows.length; i++) {
       top += _rowHeight(rows[i], tokens);
@@ -508,7 +548,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
         return true;
       case NgCardKey.up:
         if (rowIndex == 0) {
-          if (_feed.model.spotlight.isNotEmpty) {
+          if (_spotlight.isNotEmpty) {
             if (_page.hasClients) {
               unawaited(_page.animateTo(0, duration: NgTokens.tv.pageScroll, curve: Curves.easeOutCubic));
             }
@@ -539,8 +579,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final model = _feed.model;
-    final picks = model.spotlight;
+    final picks = _spotlight;
     final heroItem = picks.isEmpty ? null : picks[_heroIndex.clamp(0, picks.length - 1)];
     final rows = _rows.take(_visibleRows).toList();
     // Page content sits right of the rail at rest; x positions in the spec are screen positions.
@@ -548,65 +587,74 @@ class NgHomeScreenState extends State<NgHomeScreen>
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      child: ColoredBox(
-        color: tokens.base,
-        child: Stack(
-          children: [
-            NgSpotlightBackdrop(
-              item: heroItem,
-              left: 300 - tokens.railRestWidth,
-              height: 320,
-              art: heroItem == null ? null : _actions.artworkFor(heroItem),
-            ),
-            NgFocusRegion(
-              regionKey: NgHomeKeys.root,
-              child: SingleChildScrollView(
-                controller: _page,
-                physics: const NeverScrollableScrollPhysics(),
-                clipBehavior: Clip.none,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (picks.isNotEmpty)
-                      Focus(
-                        canRequestFocus: false,
-                        skipTraversal: true,
-                        child: SizedBox(
-                          height: tokens.heroHeight - 8,
-                          child: Padding(
-                            padding: EdgeInsets.only(left: left),
-                            child: NgSpotlight(
-                              picks: picks,
-                              index: _heroIndex,
-                              kicker: (item) => _kickerFor(item),
-                              onKey: _onSpotlightKey,
-                              onStep: _step,
+      // Always the whole page, whatever is in it (an empty Home once drew as a small box mid-screen).
+      child: SizedBox.expand(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(gradient: NgHomeScreen.vignette),
+          child: Stack(
+            children: [
+              NgSpotlightBackdrop(
+                item: heroItem,
+                left: 0,
+                height: NgHomeScreen.artHeight,
+                art: heroItem == null ? null : _actions.artworkFor(heroItem),
+              ),
+              NgFocusRegion(
+                regionKey: NgHomeKeys.root,
+                child: SingleChildScrollView(
+                  controller: _page,
+                  physics: const NeverScrollableScrollPhysics(),
+                  clipBehavior: Clip.none,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (picks.isNotEmpty)
+                        Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          child: SizedBox(
+                            height: tokens.heroHeight,
+                            child: Padding(
+                              padding: EdgeInsets.only(left: left),
+                              child: NgSpotlight(
+                                picks: picks,
+                                index: _heroIndex,
+                                kicker: (item) => _kickerFor(item),
+                                onKey: _onSpotlightKey,
+                                onStep: _step,
+                              ),
                             ),
                           ),
+                        )
+                      else
+                        const SizedBox(height: 56),
+                      if (rows.isEmpty && (_feed.isWaiting || (_extras?.isAnyLoading ?? false) || _extrasPending))
+                        _NgPlaceholderRows(left: left),
+                      if (rows.isEmpty && !_feed.isWaiting && !(_extras?.isAnyLoading ?? false) && !_extrasPending)
+                        Padding(
+                          padding: EdgeInsets.only(left: left, top: 24),
+                          child: Text(t.discover.addMediaToLibraries, style: tokens.body),
                         ),
-                      )
-                    else
-                      const SizedBox(height: 56),
-                    if (picks.isNotEmpty) const SizedBox(height: 8),
-                    if (rows.isEmpty && _feed.isWaiting) _NgPlaceholderRows(left: left),
-                    if (rows.isEmpty && !_feed.isWaiting)
-                      Padding(
-                        padding: EdgeInsets.only(left: left, top: 24),
-                        child: Text(t.discover.addMediaToLibraries, style: tokens.body),
-                      ),
-                    for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, left, tokens),
-                    const SizedBox(height: 120),
-                  ],
+                      for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, left, tokens),
+                      const SizedBox(height: 120),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (widget.showClock)
-              Positioned(
-                top: 18,
-                right: tokens.contentRightInset,
-                child: SystemClock(style: tokens.meta),
-              ),
-          ],
+              if (widget.showClock)
+                Positioned(
+                  top: 20,
+                  right: tokens.contentRightInset,
+                  child: SystemClock(
+                    style: tokens
+                        .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                        .copyWith(
+                          shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                        ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

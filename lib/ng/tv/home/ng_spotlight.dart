@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -19,7 +21,7 @@ import '../widgets/ng_surfaces.dart';
 import 'ng_captions.dart';
 
 /// Keys the spotlight hands back to Home.
-enum NgSpotlightKey { down, play, details, menu }
+enum NgSpotlightKey { down, left, play, details, menu }
 
 /// Focus keys of the spotlight.
 abstract final class NgSpotlightKeys {
@@ -67,12 +69,8 @@ class _NgSpotlightState extends State<NgSpotlight> {
     bool handled;
     if (key == LogicalKeyboardKey.arrowLeft) {
       // TV-SPEC 9: Left/Right past the buttons move to the previous or next pick.
-      if (isPlay) {
-        widget.onStep(-1);
-        handled = true;
-      } else {
-        handled = _move(NgSpotlightKeys.play);
-      }
+      // S2: Left from Play opens the rail like every first column; only Right past Details changes the pick.
+      handled = isPlay ? widget.onKey(NgSpotlightKey.left) : _move(NgSpotlightKeys.play);
     } else if (key == LogicalKeyboardKey.arrowRight) {
       if (isPlay) {
         handled = _move(NgSpotlightKeys.details);
@@ -108,26 +106,29 @@ class _NgSpotlightState extends State<NgSpotlight> {
     final picks = widget.picks;
     if (picks.isEmpty) return const SizedBox.shrink();
     final item = picks[widget.index.clamp(0, picks.length - 1)];
+    final best = NgTitleFormat.of(item).best;
+    final playLabel = best?.resolution != null && ngResolutionWord(best!.resolution!) == '4K'
+        ? '${t.common.play} 4K'
+        : t.common.play;
+    // S2 home: every position is a screen y in dp (the spotlight starts at the top of the page); x 0 here is
+    // the content edge (x 92 on screen).
     return NgFocusRegion(
       regionKey: NgSpotlightKeys.region,
       initial: NgSpotlightKeys.play,
       remembered: false,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 18,
+          Positioned.fill(
             child: AnimatedSwitcher(
               duration: tokens.heroCrossfade,
-              layoutBuilder: (current, previous) =>
-                  Stack(alignment: Alignment.bottomLeft, children: [...previous, ?current]),
+              layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
               child: _SpotlightText(key: ValueKey(item.globalKey), item: item, kicker: widget.kicker(item)),
             ),
           ),
           Positioned(
             left: 0,
-            bottom: 0,
+            top: NgSpotlightLayout.pillsTop,
             child: Row(
               children: [
                 NgFocusTarget(
@@ -136,7 +137,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
                   onFocusChange: (focused) => setState(() => _playFocused = focused),
                   child: GestureDetector(
                     onTap: () => widget.onKey(NgSpotlightKey.play),
-                    child: NgPillButton(label: t.common.play, icon: Symbols.play_arrow_rounded, focused: _playFocused),
+                    child: NgPillButton(label: playLabel, icon: Symbols.play_arrow_rounded, focused: _playFocused),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -146,7 +147,12 @@ class _NgSpotlightState extends State<NgSpotlight> {
                   onFocusChange: (focused) => setState(() => _detailsFocused = focused),
                   child: GestureDetector(
                     onTap: () => widget.onKey(NgSpotlightKey.details),
-                    child: NgPillButton(label: t.discover.findNext.details, focused: _detailsFocused),
+                    child: NgPillButton(
+                      label: t.discover.findNext.details,
+                      icon: Symbols.info_rounded,
+                      iconFill: 0,
+                      focused: _detailsFocused,
+                    ),
                   ),
                 ),
               ],
@@ -155,18 +161,18 @@ class _NgSpotlightState extends State<NgSpotlight> {
           if (picks.length > 1)
             Positioned(
               right: tokens.contentRightInset,
-              bottom: 2,
+              top: NgSpotlightLayout.marksTop,
               child: Row(
                 children: [
                   for (var i = 0; i < picks.length; i++)
                     AnimatedContainer(
                       duration: tokens.heroCrossfade,
-                      margin: const EdgeInsets.only(left: 4),
-                      width: i == widget.index ? 16 : 6,
-                      height: 4,
-                      decoration: ShapeDecoration(
-                        color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.28),
-                        shape: const StadiumBorder(),
+                      margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
+                      width: 14,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.38),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                 ],
@@ -176,6 +182,21 @@ class _NgSpotlightState extends State<NgSpotlight> {
       ),
     );
   }
+}
+
+/// The S2 home spotlight positions (screen y, dp).
+abstract final class NgSpotlightLayout {
+  static const double kickerTop = 28;
+  static const double logoTop = 46;
+  static const double logoBottom = 110;
+  static const double metaTop = 118;
+  static const double synopsisTop = 142;
+  static const double synopsisWidth = 460;
+  static const double pillsTop = 194;
+  static const double marksTop = 226;
+
+  /// Rows start here: the Keep watching title at 254, its cards at 280.
+  static const double height = 254;
 }
 
 class _SpotlightText extends StatelessWidget {
@@ -198,75 +219,113 @@ class _SpotlightText extends StatelessWidget {
     ].take(3).toList();
     final meta = NgCaptions.heroMeta(item);
     final logo = item.clearLogoPath;
-    final title = Text(item.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.display);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: tokens.buttonHeight + 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(kicker, style: tokens.text(11, 14, tokens.textTertiary, weight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            if (tokens.useTitleLogos && logo != null && logo.isNotEmpty)
-              SizedBox(
-                height: tokens.heroLogoMaxHeight,
-                width: tokens.heroLogoMaxWidth,
-                child: OptimizedMediaImage(
-                  client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
-                  imagePath: logo,
-                  width: tokens.heroLogoMaxWidth,
-                  height: tokens.heroLogoMaxHeight,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.bottomLeft,
-                  imageType: ImageType.heroLogo,
-                  errorWidget: (context, url, error) => Align(alignment: Alignment.bottomLeft, child: title),
-                ),
-              )
-            else
-              title,
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+    const logoHeight = NgSpotlightLayout.logoBottom - NgSpotlightLayout.logoTop;
+    final title = Text(
+      item.displayTitle,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: tokens.display.copyWith(
+        shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
+      ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: 0,
+          top: NgSpotlightLayout.kickerTop,
+          child: Text(kicker, style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600)),
+        ),
+        // The logo sits bottom-left in its box; a text title ends on the same line (up to two lines, 480 wide).
+        if (tokens.useTitleLogos && logo != null && logo.isNotEmpty)
+          Positioned(
+            left: 0,
+            top: NgSpotlightLayout.logoTop,
+            width: tokens.heroLogoMaxWidth,
+            height: logoHeight,
+            child: OptimizedMediaImage(
+              client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
+              imagePath: logo,
+              width: tokens.heroLogoMaxWidth,
+              height: logoHeight,
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomLeft,
+              imageType: ImageType.heroLogo,
+              errorWidget: (context, url, error) => Align(alignment: Alignment.bottomLeft, child: title),
+            ),
+          )
+        else
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 480,
+            height: NgSpotlightLayout.logoBottom,
+            child: Align(alignment: Alignment.bottomLeft, child: title),
+          ),
+        Positioned(
+          left: 0,
+          top: NgSpotlightLayout.metaTop,
+          child: SizedBox(
+            height: 18,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (meta.isNotEmpty) Text(meta, style: tokens.meta),
-                for (final tag in tags) NgFormatTag(label: tag),
-                if (format.any3D && best?.is3D != true)
-                  Text(ngThreeDWord, style: tokens.text(12, 16, tokens.textTertiary)),
+                if (tags.isNotEmpty) const SizedBox(width: 10),
+                for (var i = 0; i < tags.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 5),
+                  NgFormatTag(label: tags[i]),
+                ],
+                if (format.any3D && best?.is3D != true) ...[
+                  const SizedBox(width: 9),
+                  Text(ngThreeDWord, style: tokens.text(13, 18, tokens.textTertiary, weight: FontWeight.w500)),
+                ],
               ],
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: 420,
-              child: Text(item.summary?.trim() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: tokens.body),
-            ),
-          ],
+          ),
         ),
-      ),
+        Positioned(
+          left: 0,
+          top: NgSpotlightLayout.synopsisTop,
+          width: NgSpotlightLayout.synopsisWidth,
+          child: Text(item.summary?.trim() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: tokens.body),
+        ),
+      ],
     );
   }
 }
 
-/// The spotlight art window: from [left] to the right edge and from the top to [height], faded into the
-/// page on the left and at the bottom so text never sits on the picture.
+/// The spotlight art window (S2 5.3): sharp art, cover-fit and anchored right 12% down; over it a frost (the
+/// same art decoded tiny, blurred, darkened) that covers the left half and the bottom, then the tone layer
+/// (rgba(18,17,16,[toneLeft]) at the left to clear at 72%), a soft scrim under the clock, and the whole box
+/// fading out from 72% of its height into the page vignette. Text never sits on raw art.
 class NgSpotlightBackdrop extends StatelessWidget {
-  const NgSpotlightBackdrop({super.key, required this.item, required this.left, required this.height, this.art});
+  const NgSpotlightBackdrop({
+    super.key,
+    required this.item,
+    required this.left,
+    required this.height,
+    this.art,
+    this.toneLeft = 0.90,
+  });
 
   final MediaItem? item;
   final double left;
   final double height;
 
-  /// Replaces the network backdrop (tests).
+  /// Replaces the network backdrop and its frost (tests).
   final Widget? art;
+
+  /// The tone at the left edge: .90 over light art, .78 over dark (S2 picks per board; .90 is the safe one).
+  final double toneLeft;
+
+  static const Alignment _anchor = Alignment(1, -0.76);
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final item = this.item;
-    final base = tokens.base;
+    const ink = Color(0xFF121110);
     return Positioned(
       left: left,
       top: 0,
@@ -277,55 +336,120 @@ class NgSpotlightBackdrop extends StatelessWidget {
           duration: tokens.heroCrossfade,
           child: item == null
               ? const SizedBox.expand()
-              : Stack(
+              : ShaderMask(
                   key: ValueKey(item.globalKey),
-                  fit: StackFit.expand,
-                  children: [
-                    art ??
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final candidates = item.heroArtCandidates(
-                              containerAspectRatio: constraints.maxWidth / constraints.maxHeight,
-                            );
-                            return OptimizedMediaImage(
-                              client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
-                              imagePath: candidates.isEmpty ? item.artPath : candidates.first,
-                              width: constraints.maxWidth,
-                              height: constraints.maxHeight,
-                              fit: BoxFit.cover,
-                              alignment: Alignment.topCenter,
-                              imageType: ImageType.art,
-                              fadeInDuration: tokens.heroCrossfade,
-                            );
-                          },
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                    stops: [0, 0.72, 1],
+                  ).createShader(rect),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final w = constraints.maxWidth;
+                      final h = constraints.maxHeight;
+                      final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
+                      final path = candidates.isEmpty ? item.artPath : candidates.first;
+                      final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+                      Widget image(double width, double height, {Duration? fade}) =>
+                          art ??
+                          OptimizedMediaImage(
+                            client: client,
+                            imagePath: path,
+                            width: width,
+                            height: height,
+                            fit: BoxFit.cover,
+                            alignment: _anchor,
+                            imageType: ImageType.art,
+                            fadeInDuration: fade ?? tokens.heroCrossfade,
+                          );
+                      // The frost: a 240-wide copy, blurred at that size and stretched, so the blur is cheap.
+                      const fw = 120.0;
+                      final fh = fw * h / w;
+                      final frost = SizedBox(
+                        width: w,
+                        height: h,
+                        child: FittedBox(
+                          fit: BoxFit.fill,
+                          child: SizedBox(
+                            width: fw,
+                            height: fh,
+                            child: ImageFiltered(
+                              imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6, tileMode: TileMode.clamp),
+                              child: ColorFiltered(colorFilter: _frostTone, child: image(fw, fh)),
+                            ),
+                          ),
                         ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            base,
-                            base.withValues(alpha: 0.82),
-                            base.withValues(alpha: 0.25),
-                            base.withValues(alpha: 0),
-                          ],
-                          stops: const [0, 0.18, 0.46, 0.64],
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [base.withValues(alpha: 0), base.withValues(alpha: 0.7), base],
-                          stops: const [0.45, 0.78, 1],
-                        ),
-                      ),
-                    ),
-                  ],
+                      );
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          image(w, h),
+                          // Frost over the left half (gone by 72% across) and the bottom (from 40% down).
+                          ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (rect) => const LinearGradient(
+                              colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                              stops: [0, 0.52, 0.72],
+                            ).createShader(rect),
+                            child: frost,
+                          ),
+                          ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (rect) => const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x00000000), Color(0x00000000), Color(0xFF000000)],
+                              stops: [0, 0.40, 0.62],
+                            ).createShader(rect),
+                            child: frost,
+                          ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  ink.withValues(alpha: toneLeft),
+                                  ink.withValues(alpha: 0.55),
+                                  ink.withValues(alpha: 0),
+                                ],
+                                stops: const [0, 0.5, 0.72],
+                              ),
+                            ),
+                          ),
+                          // Bright art under the clock: the tone reaches under it.
+                          const Align(
+                            alignment: Alignment.topRight,
+                            child: SizedBox(
+                              width: 320,
+                              height: 140,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: RadialGradient(
+                                    center: Alignment.topRight,
+                                    radius: 1.1,
+                                    colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
+                                    stops: [0, 0.45, 1],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
         ),
       ),
     );
   }
+
+  /// Brightness .45 and saturation 1.2, as the S2 frost bitmaps were made.
+  static const ColorFilter _frostTone = ColorFilter.matrix(<double>[
+    0.5209, -0.0644, -0.0065, 0, 0, //
+    -0.0191, 0.4756, -0.0065, 0, 0, //
+    -0.0191, -0.0644, 0.5335, 0, 0, //
+    0, 0, 0, 1, 0, //
+  ]);
 }

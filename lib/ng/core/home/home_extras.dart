@@ -173,6 +173,9 @@ class HomeExtras extends ChangeNotifier {
     return result;
   }
 
+  /// Whether any planned row is loading.
+  bool get isAnyLoading => _slots.values.any((slot) => slot.state == _SlotState.loading);
+
   /// Whether [kind] is currently loading or queued to load.
   bool isLoading(HomeExtraKind kind) => _slots[kind]?.state == _SlotState.loading;
 
