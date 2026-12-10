@@ -17,6 +17,7 @@ import 'package:plezy/ng/tv/shell/ng_menu_panel.dart';
 import 'package:plezy/ng/tv/shell/ng_rail.dart';
 import 'package:plezy/ng/tv/shell/ng_rail_entries.dart';
 import 'package:plezy/ng/tv/shell/ng_shell_frame.dart';
+import 'package:plezy/ng/tv/widgets/ng_surfaces.dart';
 
 import '../../../test_helpers/media_items.dart';
 import '../../harness/ng_tv_harness.dart';
@@ -297,6 +298,33 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(h.chosen, [_movies.id]);
     expect(h.frameState.isRailOpen, isFalse);
+  });
+
+  testWidgets('S2-SPEC rail-open geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(h.frameState.isRailOpen, isTrue);
+    await tester.pumpAndSettle();
+    void near(double actual, double spec, String what) =>
+        expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
+
+    // Sheet x 10 to 218; brand mark 22 at (26, 24); rows 30 tall, the owner first at y 60.
+    final rail = tester.getRect(find.byType(NgRail));
+    near(rail.right, 218, 'sheet right');
+    final mark = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pleazyng.webp',
+      ),
+    );
+    near(mark.left, 26, 'mark left');
+    near(mark.top, 24, 'mark top');
+    near(mark.width, 22, 'mark size');
+    final rows = find.descendant(of: find.byType(NgRail), matching: find.byType(NgListRow));
+    final owner = tester.getRect(rows.first);
+    near(owner.top, 60, 'owner row top');
+    near(owner.height, 30, 'row height');
+    near(tester.getRect(rows.at(1)).height, 30, 'second row height');
   });
 
   testWidgets('Back (TV-SPEC 18): the rail closes onto the card; from Home content, press twice to exit', (

@@ -22,6 +22,7 @@ import 'package:plezy/ng/tv/library/ng_library_actions.dart';
 import 'package:plezy/ng/tv/library/ng_library_screen.dart';
 import 'package:plezy/ng/tv/library/ng_library_search.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+import 'package:plezy/ng/tv/widgets/ng_surfaces.dart';
 import 'package:plezy/screens/libraries/alpha_jump_helper.dart';
 import 'package:plezy/screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
 
@@ -419,6 +420,43 @@ void main() {
       reason: 'ring right ${ringRight.toStringAsFixed(1)} vs strip ${strip.left}',
     );
     expect(tester.getRect(badge).right, lessThan(strip.left));
+  });
+
+  testWidgets('S2-SPEC library geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
+    final films = [
+      for (final film in _alphabet(_movies, 120))
+        testMediaItem(
+          id: film.id,
+          kind: MediaKind.movie,
+          title: film.title,
+          year: 2009,
+          serverId: 'tower',
+          libraryId: _movies.id,
+        ),
+    ];
+    await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}));
+    await _chooseTab(tester, LibraryTabType.browse);
+    await tester.pumpAndSettle();
+    // The page sits right of the rail at rest; the spec's x values are screen positions.
+    final rail = NgTokens.tv.railRestWidth;
+    Rect screen(Finder finder) => tester.getRect(finder).shift(Offset(rail, 0));
+    void near(double actual, double spec, String what) =>
+        expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
+
+    // Grid: 8 columns of 90 x 135 at a 102 x 189 pitch from (92, 116).
+    Rect cell(int i) => screen(
+      find.descendant(of: find.byKey(ValueKey('ng-grid-${films[i].globalKey}')), matching: find.byType(NgCardFrame)),
+    );
+    final first = cell(0);
+    near(first.left, 92, 'grid left');
+    near(first.top, 116, 'grid top');
+    near(first.width, 90, 'poster width');
+    near(first.height, 135, 'poster height');
+    near(cell(1).left - first.left, 102, 'column pitch');
+    near(cell(8).top - first.top, 189, 'row pitch');
+    near(cell(7).left, 92 + 7 * 102, 'eighth column');
+    // A-Z strip centred on x 916.
+    near(screen(find.byKey(const ValueKey('ng-alpha-strip'))).center.dx, 916, 'A-Z centre');
   });
 
   testWidgets('Jellyfin A-Z filters by letter; picking the same letter again clears it', (tester) async {
