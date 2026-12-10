@@ -6501,7 +6501,28 @@
           "startAfter": "Start after",
           "libraries": "Libraries"
         },
-        "playbackValue": "Original quality"
+        "playbackValue": "Original quality",
+        "audio": {
+          "title": "Audio and subtitles",
+          "subtitleLanguagesInOrder": "Subtitle languages, in order",
+          "subtitleStyle": "Subtitle style",
+          "soundChannels": "Sound channels",
+          "sendSoundUntouched": "Send sound untouched to the receiver",
+          "sendSoundUntouchedHint": "Dolby and DTS pass through",
+          "nightMode": "Night mode",
+          "nightModeHint": "Quieter bangs, clearer speech"
+        },
+        "language": {
+          "title": "Language and accessibility",
+          "appLanguage": "App language",
+          "textSize": "Text size",
+          "textSizeDefault": "Default",
+          "textSizeLarge": "Large",
+          "textSizeLarger": "Larger",
+          "reduceMotion": "Reduce motion",
+          "reduceMotionHint": "No growing or sliding; fades stay",
+          "advanced": "Advanced"
+        }
       }
     },
     "keepWatching": "Keep watching",

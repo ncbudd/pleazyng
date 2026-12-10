@@ -16,7 +16,6 @@ import '../../../screens/profile/add_local_profile_screen.dart';
 import '../../../screens/profile/borrow_connection_screen.dart';
 import '../../../screens/profile/profile_detail_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
-import '../../../screens/settings/accessibility_settings_screen.dart';
 import '../../../screens/settings/home_layout_settings_screen.dart';
 import '../../../screens/settings/parental_controls_screen.dart';
 import '../../../screens/settings/services_settings_screen.dart';
@@ -43,6 +42,8 @@ import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_settings_about.dart';
 import 'pages/ng_set_appearance.dart';
+import 'pages/ng_set_audio.dart';
+import 'pages/ng_set_language.dart';
 import 'pages/ng_set_playback.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
@@ -160,7 +161,7 @@ Widget? _hosted(BuildContext context, NgSettingsCategory category) => switch (ca
   NgSettingsCategory.liveTv => IptvSourcesSettingsScreen(profileId: context.read<ActiveProfileProvider?>()?.activeId),
   NgSettingsCategory.services => const ServicesSettingsScreen(),
   NgSettingsCategory.parental => const ParentalControlsScreen(),
-  NgSettingsCategory.language => const AccessibilitySettingsScreen(),
+  NgSettingsCategory.language => const NgSetLanguage(),
   NgSettingsCategory.about => const NgSettingsAbout(),
   _ => null,
 };
@@ -637,6 +638,9 @@ class _CategoryPane extends StatelessWidget {
     final state = NgSettingsScope.maybeOf(context)!.state;
     final hosted = _hosted(context, category);
     if (hosted != null) return hosted;
+    if (category == NgSettingsCategory.audio) {
+      return NgSetAudioSubs(accountRow: state.parts[TvSettingsPart.accountPreferences]);
+    }
     final entries = _entries(category, state.parts) ?? const [];
     final built = [for (final e in entries) e(context)];
     if (built.isEmpty) {
@@ -1075,7 +1079,7 @@ class NgSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = SliverPadding(
-      padding: const EdgeInsets.only(top: 2),
+      padding: EdgeInsets.zero,
       sliver: SliverList.list(
         children: [
           for (var i = 0; i < children.length; i++) ...[

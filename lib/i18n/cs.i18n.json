@@ -6186,7 +6186,28 @@
           "startAfter": "",
           "libraries": ""
         },
-        "playbackValue": ""
+        "playbackValue": "",
+        "audio": {
+          "title": "",
+          "subtitleLanguagesInOrder": "",
+          "subtitleStyle": "",
+          "soundChannels": "",
+          "sendSoundUntouched": "",
+          "sendSoundUntouchedHint": "",
+          "nightMode": "",
+          "nightModeHint": ""
+        },
+        "language": {
+          "title": "",
+          "appLanguage": "",
+          "textSize": "",
+          "textSizeDefault": "",
+          "textSizeLarge": "",
+          "textSizeLarger": "",
+          "reduceMotion": "",
+          "reduceMotionHint": "",
+          "advanced": ""
+        }
       }
     },
     "keepWatching": "",

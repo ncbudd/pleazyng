@@ -2010,6 +2010,23 @@
     "ng.s3.set.screensaver.libraries",
     "ng.s3.set.playbackVideo.decoderHint",
     "ng.s3.set.playbackVideo.dolbyVisionHint",
-    "ng.s3.set.playbackValue"
+    "ng.s3.set.playbackValue",
+    "ng.s3.set.audio.title",
+    "ng.s3.set.audio.subtitleLanguagesInOrder",
+    "ng.s3.set.audio.subtitleStyle",
+    "ng.s3.set.audio.soundChannels",
+    "ng.s3.set.audio.sendSoundUntouched",
+    "ng.s3.set.audio.sendSoundUntouchedHint",
+    "ng.s3.set.audio.nightMode",
+    "ng.s3.set.audio.nightModeHint",
+    "ng.s3.set.language.title",
+    "ng.s3.set.language.appLanguage",
+    "ng.s3.set.language.textSize",
+    "ng.s3.set.language.textSizeDefault",
+    "ng.s3.set.language.textSizeLarge",
+    "ng.s3.set.language.textSizeLarger",
+    "ng.s3.set.language.reduceMotion",
+    "ng.s3.set.language.reduceMotionHint",
+    "ng.s3.set.language.advanced"
   ]
 }

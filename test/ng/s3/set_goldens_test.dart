@@ -92,6 +92,10 @@ void main() {
     );
   });
 
+  testWidgets('set-06 audio and subtitles', (tester) async {
+    await _board(tester, 'set-06-audio-subs', NgSettingsCategory.audio, enter: true);
+  });
+
   testWidgets('set-10 appearance', (tester) async {
     await _board(tester, 'set-10-appearance', NgSettingsCategory.appearance, enter: true);
   });
