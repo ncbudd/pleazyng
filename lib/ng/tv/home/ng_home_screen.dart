@@ -10,16 +10,27 @@ import '../../../media/media_item.dart';
 import '../../../mixins/refreshable.dart';
 import '../../../mixins/tab_visibility_aware.dart';
 import '../../../navigation/main_screen_scope.dart';
+import '../../../media/media_library.dart';
 import '../../../profiles/active_profile_provider.dart';
 import '../../../providers/discover_provider.dart';
+import '../../../providers/hidden_libraries_provider.dart';
+import '../../../providers/libraries_provider.dart';
+import '../../../providers/multi_server_provider.dart';
+import '../../../services/settings_service.dart';
 import '../../../widgets/system_clock.dart';
+import '../../core/home/app_home_data_port.dart';
 import '../../core/home/home_cache.dart';
+import '../../core/home/home_deduper.dart';
+import '../../core/home/home_extras.dart';
 import '../../core/home/home_feed.dart';
 import '../../core/home/home_row.dart';
+import '../../core/home/home_title_key.dart';
+import '../../core/library/ng_library_prefs.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
 import 'ng_home_actions.dart';
 import 'ng_home_cards.dart';
 import 'ng_spotlight.dart';
@@ -63,16 +74,59 @@ abstract final class NgHomeKeys {
   static String _segment(String value) => value.replaceAll('/', '_');
 }
 
-/// The new TV Home (TV-SPEC §9): a rotating spotlight, then Keep watching, Just added, New episodes and the
-/// server's hubs, painted from the cache first. It plays the Home tab's part for the shell: refresh on
-/// return, full refresh after a rebind, and focus on the first Keep watching card when opened from the rail.
+/// The new TV Home (TV-SPEC §9, Home v2): a rotating spotlight, then Keep watching, Just added, New episodes,
+/// the Home v2 rows (because you watched, seasonal, genres, collections, highly rated not seen) between them and
+/// the server's hubs, and discovery last; painted from the cache first. It plays the Home tab's part for the
+/// shell: refresh on return, full refresh after a rebind, and focus on the first Keep watching card when opened
+/// from the rail.
+///
+/// The extra rows load lazily, three at a time as focus nears the end of what is shown. All rows are
+/// de-duplicated together: a title shows in at most one row besides Keep watching. The spotlight rotates every
+/// [NgTokens.heroInterval] only while focus is in the rows and the remote has been idle, never while focus is
+/// on it, and stops after [NgTokens.heroCycles] rounds.
 class NgHomeScreen extends StatefulWidget {
-  const NgHomeScreen({super.key, this.feed, this.actions, this.showClock = true});
+  const NgHomeScreen({super.key, this.feed, this.extras, this.actions, this.showClock = true});
 
   /// Overrides the feed (tests); by default one over `DiscoverProvider` with the on-device cache.
   final HomeFeed? feed;
+
+  /// Overrides the Home v2 rows (tests); by default loaded from the servers. Null with an injected [feed] means
+  /// no extra rows.
+  final HomeExtras? extras;
   final NgHomeActions? actions;
   final bool showClock;
+
+  /// Sort order of a base row among the extra rows ([HomeExtraKind.order]): Keep watching 0, movies 10,
+  /// episodes and shows 20, server hubs from 100.
+  static int baseOrder(HomeRow row, int hubIndex) => switch (row.kind) {
+    HomeRowKind.keepWatching => 0,
+    HomeRowKind.justAddedMovies => 10,
+    HomeRowKind.newEpisodes => 20,
+    HomeRowKind.justAddedShows => 21,
+    _ => 100 + hubIndex,
+  };
+
+  /// Base rows and extra rows in order, de-duplicated together against the spotlight.
+  static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
+    if (extras.isEmpty) return base;
+    final ordered = <(int, int, HomeRow)>[];
+    var hub = 0;
+    for (var i = 0; i < base.length; i++) {
+      final row = base[i];
+      final order = baseOrder(row, hub);
+      if (order >= 100) hub++;
+      ordered.add((order, i, row));
+    }
+    for (var i = 0; i < extras.length; i++) {
+      ordered.add((extras[i].order, base.length + i, extras[i].row));
+    }
+    ordered.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    return dedupeHomeRows(
+      [for (final entry in ordered) entry.$3],
+      heroKeys: {for (final item in spotlight) homeTitleKey(item)},
+      maxRows: 24,
+    );
+  }
 
   @override
   State<NgHomeScreen> createState() => NgHomeScreenState();
@@ -82,6 +136,14 @@ class NgHomeScreenState extends State<NgHomeScreen>
     with Refreshable, ManualRefreshable, FullRefreshable, TabVisibilityAware, FocusableTab {
   late final HomeFeed _feed;
   late final bool _ownsFeed;
+  HomeExtras? _extras;
+  bool _ownsExtras = false;
+  int _extrasWanted = 0;
+  List<HomeRow> _rows = const [];
+
+  /// Automatic spotlight steps since the picks last changed; rotation stops at picks x [NgTokens.heroCycles].
+  int _autoSteps = 0;
+  String _spotlightSignature = '';
   late final NgHomeActions _actions = widget.actions ?? const AppHomeActions();
   DiscoverProvider? _discover;
   final ScrollController _page = ScrollController();
@@ -89,7 +151,6 @@ class NgHomeScreenState extends State<NgHomeScreen>
   int _heroIndex = 0;
   int _visibleRows = 4;
   bool _tabVisible = true;
-  bool _focusInHero = false;
   DateTime _lastInput = DateTime.now();
 
   /// Home was asked for its first focus before Keep watching had loaded; it takes it when the row lands,
@@ -133,10 +194,75 @@ class NgHomeScreenState extends State<NgHomeScreen>
         ),
       );
       unawaited(discover.load());
+      _extras = _defaultExtras(profileId);
+      _ownsExtras = _extras != null;
     }
+    _extras ??= widget.extras;
+    _extras?.addListener(_onExtras);
     _feed.addListener(_onFeed);
     unawaited(_feed.start());
+    _compose();
     _rotation = Timer.periodic(NgTokens.tv.heroInterval, (_) => _maybeRotate());
+  }
+
+  HomeExtras? _defaultExtras(String profileId) {
+    final servers = context.read<MultiServerProvider?>();
+    final libraries = context.read<LibrariesProvider?>();
+    if (servers == null || libraries == null) return null;
+    final hidden = context.read<HiddenLibrariesProvider?>();
+    final prefs = context.read<NgLibraryPrefs?>();
+    List<MediaLibrary> visible() => visibleMediaLibraries(
+      libraries.libraries,
+      hiddenKeys: hidden?.hiddenLibraryKeys ?? const {},
+      hideEmpty: SettingsService.instanceOrNull?.read(SettingsService.hideEmptyLibraries) ?? false,
+    );
+    return HomeExtras(
+      port: AppHomeDataPort(servers: servers, libraries: visible, groupsFor: prefs?.groupsFor),
+      words: HomeExtrasWords(
+        becauseYouWatched: (title) => t.ng.becauseYouWatched(title: title),
+        genreForYou: (genre) => t.ng.genreForYou(genre: genre),
+        collections: t.ng.collections,
+        topRated: t.ng.topRated,
+        seasonal: (id) => switch (id) {
+          'christmas' => t.ng.forDecember,
+          'halloween' => t.ng.forHalloween,
+          'thanksgiving' => t.ng.forThanksgiving,
+          'valentines' => t.ng.forValentines,
+          _ => t.ng.forSummer,
+        },
+        discovery: t.ng.somethingDifferent,
+      ),
+      seed: profileId,
+    );
+  }
+
+  void _onExtras() {
+    if (!mounted) return;
+    setState(_compose);
+  }
+
+  /// Rebuilds the shown rows from the feed and the extra rows.
+  void _compose() {
+    final model = _feed.model;
+    _rows = NgHomeScreen.compose(model.rows, _extras?.rows ?? const [], spotlight: model.spotlight);
+    final signature = model.spotlight.map((item) => item.globalKey).join('|');
+    if (signature != _spotlightSignature) {
+      _spotlightSignature = signature;
+      _autoSteps = 0;
+    }
+    // The first extra rows start once Home has something to show.
+    if (_extrasWanted == 0 && model.rows.isNotEmpty && _extras != null) _wantMoreExtras();
+  }
+
+  void _wantMoreExtras() {
+    final extras = _extras;
+    if (extras == null || _extrasWanted >= extras.plan.length) return;
+    _extrasWanted += _rowsPerStep;
+    final wanted = _extrasWanted;
+    // Outside the build: loading notifies synchronously.
+    scheduleMicrotask(() {
+      if (mounted) unawaited(extras.ensureLoaded(wanted));
+    });
   }
 
   void _onProfiles() {
@@ -149,6 +275,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
     _rotation?.cancel();
     _feed.removeListener(_onFeed);
     if (_ownsFeed) _feed.dispose();
+    _extras?.removeListener(_onExtras);
+    if (_ownsExtras) _extras?.dispose();
     _profiles?.removeListener(_onProfiles);
     _binding.dispose();
     _page.dispose();
@@ -163,8 +291,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
     setState(() {
       final picks = _feed.model.spotlight.length;
       if (_heroIndex >= picks) _heroIndex = 0;
+      _compose();
     });
-    final rows = _feed.model.rows;
+    final rows = _rows;
     if (_wantsFirstFocus && rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_wantsFirstFocus || !_tabVisible) return;
@@ -186,10 +315,24 @@ class NgHomeScreenState extends State<NgHomeScreen>
   }
 
   @override
-  void manualRefresh() => unawaited(_discover?.refreshNow());
+  void manualRefresh() {
+    _resetExtras();
+    unawaited(_discover?.refreshNow());
+  }
 
   @override
-  void fullRefresh() => unawaited(_feed.source.load());
+  void fullRefresh() {
+    _resetExtras();
+    unawaited(_feed.source.load());
+  }
+
+  void _resetExtras() {
+    final extras = _extras;
+    if (extras == null) return;
+    extras.reset();
+    _extrasWanted = 0;
+    _compose();
+  }
 
   @override
   void primeRefresh() {
@@ -212,7 +355,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (_page.hasClients) _page.jumpTo(0);
     final controller = NgFocusScope.maybeOf(context);
     if (controller == null) return;
-    final rows = _feed.model.rows;
+    final rows = _rows;
     final first = rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching ? rows.first : null;
     _wantsFirstFocus = first == null;
     if (first != null) {
@@ -235,19 +378,38 @@ class NgHomeScreenState extends State<NgHomeScreen>
     setState(() => _heroIndex = (_heroIndex + delta) % picks);
   }
 
+  /// Whether focus is on a Home row (not the spotlight, the rail or a panel).
+  bool get _focusInRows {
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    if (focused == null) return false;
+    return focused.isWithin(NgHomeKeys.root) && !focused.isWithin(NgSpotlightKeys.region);
+  }
+
   void _maybeRotate() {
-    if (!mounted || !_tabVisible || _focusInHero) return;
+    if (!mounted || !_tabVisible) return;
+    final picks = _feed.model.spotlight.length;
+    if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
+    if (!_focusInRows) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
     if (DateTime.now().difference(_lastInput) < NgTokens.tv.heroIdle) return;
+    _autoSteps++;
     _step(1);
   }
+
+  /// Automatic spotlight steps taken (tests).
+  @visibleForTesting
+  int get autoSteps => _autoSteps;
+
+  /// The rows shown, in order (tests).
+  @visibleForTesting
+  List<HomeRow> get rows => _rows;
 
   bool _onSpotlightKey(NgSpotlightKey key) {
     final picks = _feed.model.spotlight;
     final item = picks.isEmpty ? null : picks[_heroIndex.clamp(0, picks.length - 1)];
     switch (key) {
       case NgSpotlightKey.down:
-        final rows = _feed.model.rows;
+        final rows = _rows;
         if (rows.isEmpty) return true;
         return _focusRow(0);
       case NgSpotlightKey.play:
@@ -264,7 +426,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   // ---- Rows ----
 
   bool _focusRow(int index) {
-    final rows = _feed.model.rows;
+    final rows = _rows;
     if (index < 0 || index >= rows.length) return false;
     _ensureRowsVisible(index);
     _scrollPageToRow(index);
@@ -274,23 +436,27 @@ class NgHomeScreenState extends State<NgHomeScreen>
   }
 
   void _ensureRowsVisible(int focusedRow) {
-    final total = _feed.model.rows.length;
+    final total = _rows.length;
     if (focusedRow >= _visibleRows - 2 && _visibleRows < total) {
       setState(() => _visibleRows = (_visibleRows + _rowsPerStep).clamp(0, total));
     }
+    // Near the end of what is loaded: the next extra rows.
+    if (focusedRow >= total - 3) _wantMoreExtras();
   }
 
   double _rowTop(int index) {
     final tokens = NgTokens.tv;
     var top = _feed.model.spotlight.isEmpty ? 56.0 : tokens.heroHeight;
-    final rows = _feed.model.rows;
+    final rows = _rows;
     for (var i = 0; i < index && i < rows.length; i++) {
       top += _rowHeight(rows[i], tokens);
     }
     return top;
   }
 
-  static double _rowHeight(HomeRow row, NgTokens tokens) => 20 + 4 + NgHomeCard.blockHeight(row.shape, tokens) + 20;
+  /// Title 20, 6 to the cards, the card block with its captions, then the gap to the next row.
+  static double _rowHeight(HomeRow row, NgTokens tokens) =>
+      20 + 6 + NgHomeCard.blockHeight(row.shape, tokens) + NgHomeCard.rowGap(row.shape);
 
   void _scrollPageToRow(int index) {
     if (!_page.hasClients) return;
@@ -308,7 +474,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   }
 
   bool _onCardKey(int rowIndex, int itemIndex, NgCardKey key) {
-    final rows = _feed.model.rows;
+    final rows = _rows;
     final row = rows[rowIndex];
     final item = row.items[itemIndex];
     final controller = NgFocusScope.of(context);
@@ -359,7 +525,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     final model = _feed.model;
     final picks = model.spotlight;
     final heroItem = picks.isEmpty ? null : picks[_heroIndex.clamp(0, picks.length - 1)];
-    final rows = model.rows.take(_visibleRows).toList();
+    final rows = _rows.take(_visibleRows).toList();
     // Page content sits right of the rail at rest; x positions in the spec are screen positions.
     final left = tokens.contentLeft - tokens.railRestWidth;
     return Focus(
@@ -395,7 +561,6 @@ class NgHomeScreenState extends State<NgHomeScreen>
                       Focus(
                         canRequestFocus: false,
                         skipTraversal: true,
-                        onFocusChange: (focused) => _focusInHero = focused,
                         child: SizedBox(
                           height: tokens.heroHeight - 8,
                           child: Padding(
@@ -439,7 +604,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   String _kickerFor(MediaItem item) {
     final justAdded =
-        _feed.model.rows.any((r) => r.kind == HomeRowKind.justAddedMovies) &&
+        _rows.any((r) => r.kind == HomeRowKind.justAddedMovies) &&
         item.addedAt != null &&
         DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(item.addedAt! * 1000)).inDays <= 7;
     return justAdded ? t.ng.heroJustAdded : t.ng.heroPick;
@@ -463,39 +628,41 @@ class NgHomeScreenState extends State<NgHomeScreen>
                 child: Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             SizedBox(
               height: NgHomeCard.blockHeight(row.shape, tokens),
               child: ClipRect(
                 clipper: const _RowClip(),
-                child: ListView.separated(
-                  controller: _scrollFor(row),
-                  scrollDirection: Axis.horizontal,
-                  physics: const NeverScrollableScrollPhysics(),
-                  clipBehavior: Clip.none,
-                  padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
-                  itemCount: row.items.length,
-                  separatorBuilder: (context, index) => SizedBox(width: tokens.cardGap),
-                  itemBuilder: (context, i) {
-                    final item = row.items[i];
-                    return _actions.decorate(
-                      context,
-                      item,
-                      keepWatching: keepWatching,
-                      onRemovedFromKeepWatching: () => unawaited(_discover?.refreshContinueWatching()),
-                      child: NgHomeCard(
-                        item: item,
-                        shape: row.shape,
-                        focusKey: NgHomeKeys.item(row, item),
-                        onKey: (key) => _onCardKey(rowIndex, i, key),
-                        onFocused: () {
-                          _ensureRowsVisible(rowIndex);
-                          _scrollRowTo(row, i);
-                        },
-                        artwork: _actions.artworkFor(item),
-                      ),
-                    );
-                  },
+                child: NgDimRow(
+                  child: ListView.separated(
+                    controller: _scrollFor(row),
+                    scrollDirection: Axis.horizontal,
+                    physics: const NeverScrollableScrollPhysics(),
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
+                    itemCount: row.items.length,
+                    separatorBuilder: (context, index) => SizedBox(width: tokens.cardGap),
+                    itemBuilder: (context, i) {
+                      final item = row.items[i];
+                      return _actions.decorate(
+                        context,
+                        item,
+                        keepWatching: keepWatching,
+                        onRemovedFromKeepWatching: () => unawaited(_discover?.refreshContinueWatching()),
+                        child: NgHomeCard(
+                          item: item,
+                          shape: row.shape,
+                          focusKey: NgHomeKeys.item(row, item),
+                          onKey: (key) => _onCardKey(rowIndex, i, key),
+                          onFocused: () {
+                            _ensureRowsVisible(rowIndex);
+                            _scrollRowTo(row, i);
+                          },
+                          artwork: _actions.artworkFor(item),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -528,19 +695,23 @@ class _NgPlaceholderRows extends StatelessWidget {
     final tokens = NgTokens.of(context);
     Widget row(Size size, int count) => Padding(
       padding: EdgeInsets.only(left: left, bottom: 44, top: 24),
-      child: Row(
-        children: [
-          for (var i = 0; i < count; i++)
-            Container(
-              width: size.width,
-              height: size.height,
-              margin: EdgeInsets.only(right: tokens.cardGap),
-              decoration: BoxDecoration(
-                color: tokens.placeholder,
-                borderRadius: BorderRadius.circular(tokens.landscapeRadius),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        child: Row(
+          children: [
+            for (var i = 0; i < count; i++)
+              Container(
+                width: size.width,
+                height: size.height,
+                margin: EdgeInsets.only(right: tokens.cardGap),
+                decoration: BoxDecoration(
+                  color: tokens.placeholder,
+                  borderRadius: BorderRadius.circular(tokens.landscapeRadius),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
     return Column(
