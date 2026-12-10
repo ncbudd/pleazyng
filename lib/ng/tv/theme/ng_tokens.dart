@@ -18,16 +18,24 @@ class NgTokens {
     required this.textBody,
     required this.textSecondary,
     required this.textTertiary,
+    required this.textQuaternary,
     required this.accent,
     required this.hairline,
     required this.focusFill,
     required this.focusOnFill,
     required this.restFill,
+    required this.currentFill,
     required this.focusGlow,
     required this.focusRing,
     required this.fontFamily,
     required this.railRestWidth,
     required this.railOpenWidth,
+    required this.railSheetInset,
+    required this.railSheetRadius,
+    required this.railMarkSize,
+    required this.railIconSize,
+    required this.railRowHeight,
+    required this.menuPanelWidth,
     required this.contentLeft,
     required this.contentRightInset,
     required this.cardGap,
@@ -37,11 +45,13 @@ class NgTokens {
     required this.landscapeRadius,
     required this.panelRadius,
     required this.chipRadius,
+    required this.tagHeight,
     required this.buttonHeight,
     required this.focusRingWidth,
     required this.focusGlowBlur,
     required this.focusScale,
     required this.buttonFocusScale,
+    required this.rowFocusScale,
     required this.heroTitleSize,
     required this.heroLogoMaxHeight,
     required this.heroLogoMaxWidth,
@@ -68,16 +78,24 @@ class NgTokens {
     textBody: Color(0xFFDED8CF),
     textSecondary: Color(0xFFCFC9C0),
     textTertiary: Color(0xFFA9A39A),
+    textQuaternary: Color(0xFF857F76),
     accent: Color(0xFFF2B48E),
     hairline: Color(0x14F6EFE7),
     focusFill: Color(0xFFF6EFE7),
     focusOnFill: Color(0xFF121110),
-    restFill: Color(0x1FF6EFE7),
-    focusGlow: Color(0x59F2B48E),
+    restFill: Color(0x1CF6EFE7),
+    currentFill: Color(0x1CF6EFE7),
+    focusGlow: Color(0x8C000000),
     focusRing: Color(0xFFF6EFE7),
     fontFamily: BundledFonts.uiFontFamily,
     railRestWidth: 64,
-    railOpenWidth: 208,
+    railOpenWidth: 204,
+    railSheetInset: 10,
+    railSheetRadius: 20,
+    railMarkSize: 24,
+    railIconSize: 18,
+    railRowHeight: 30,
+    menuPanelWidth: 260,
     contentLeft: 92,
     contentRightInset: 40,
     cardGap: 12,
@@ -86,20 +104,22 @@ class NgTokens {
     posterRadius: 10,
     landscapeRadius: 12,
     panelRadius: 18,
-    chipRadius: 6,
+    chipRadius: 5,
+    tagHeight: 17,
     buttonHeight: 30,
-    focusRingWidth: 2,
-    focusGlowBlur: 18,
-    focusScale: 1.06,
-    buttonFocusScale: 1.05,
+    focusRingWidth: 2.5,
+    focusGlowBlur: 36,
+    focusScale: 1.08,
+    buttonFocusScale: 1.06,
+    rowFocusScale: 1.03,
     heroTitleSize: 46,
     heroLogoMaxHeight: 72,
     heroLogoMaxWidth: 380,
-    heroHeight: 236,
+    heroHeight: 240,
     focusMove: Duration(milliseconds: 120),
     rowScroll: Duration(milliseconds: 180),
     pageScroll: Duration(milliseconds: 220),
-    railToggle: Duration(milliseconds: 160),
+    railToggle: Duration(milliseconds: 180),
     railLabelFade: Duration(milliseconds: 120),
     dim: Duration(milliseconds: 140),
     panel: Duration(milliseconds: 180),
@@ -125,7 +145,10 @@ class NgTokens {
   final Color textSecondary;
   final Color textTertiary;
 
-  /// Apricot: progress, the current-page mark and the focus glow.
+  /// Rail icons at rest.
+  final Color textQuaternary;
+
+  /// Apricot: progress and checks only; focus is shown by brightness, not colour.
   final Color accent;
   final Color hairline;
 
@@ -133,10 +156,13 @@ class NgTokens {
   final Color focusFill;
   final Color focusOnFill;
 
-  /// A resting button's fill.
+  /// A resting button's tonal fill.
   final Color restFill;
 
-  /// The soft glow under a focused card.
+  /// The tonal pill or circle behind the current page in the rail and the current tab.
+  final Color currentFill;
+
+  /// The neutral lift shadow under a focused card or pill (no coloured glow).
   final Color focusGlow;
 
   /// The rounded ring of a focused card.
@@ -145,6 +171,14 @@ class NgTokens {
 
   final double railRestWidth;
   final double railOpenWidth;
+
+  /// The open rail floats as a sheet this far in from the screen edges, with this radius.
+  final double railSheetInset;
+  final double railSheetRadius;
+  final double railMarkSize;
+  final double railIconSize;
+  final double railRowHeight;
+  final double menuPanelWidth;
 
   /// Left edge of page content beside the rail (rail 64 + gutter 28).
   final double contentLeft;
@@ -160,11 +194,15 @@ class NgTokens {
 
   /// Format tags.
   final double chipRadius;
+  final double tagHeight;
   final double buttonHeight;
   final double focusRingWidth;
   final double focusGlowBlur;
   final double focusScale;
   final double buttonFocusScale;
+
+  /// List rows in panels and the rail.
+  final double rowFocusScale;
 
   /// The spotlight title in text, when there is no logo art.
   final double heroTitleSize;
@@ -185,7 +223,7 @@ class NgTokens {
   final Duration heroInterval;
   final Duration heroIdle;
 
-  /// Fira Sans at [size] / [height] in [color], the one family the TV UI uses.
+  /// The UI family at [size] / [height] in [color], the one family the TV UI uses.
   TextStyle text(double size, double height, Color color, {FontWeight weight = FontWeight.w400}) => TextStyle(
     fontFamily: fontFamily,
     fontSize: size,
@@ -206,4 +244,10 @@ class NgTokens {
 
   /// Card captions (Caption 11.5/15).
   TextStyle get caption => text(11.5, 15, textTertiary);
+
+  /// Display 46/48 800: the spotlight title when there is no logo.
+  TextStyle get display => text(heroTitleSize, heroTitleSize + 2, textPrimary, weight: FontWeight.w800);
+
+  /// The lift under a focused card or pill.
+  List<BoxShadow> get lift => [BoxShadow(color: focusGlow, blurRadius: focusGlowBlur, offset: const Offset(0, 18))];
 }
