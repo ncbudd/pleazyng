@@ -1918,6 +1918,10 @@
     "ng.s3c.detail.sectionManage",
     "ng.s3c.detail.quickTag",
     "ng.s3c.detail.refreshMetadata",
-    "ng.s3c.detail.fixMatch"
+    "ng.s3c.detail.fixMatch",
+    "ng.titlesCount",
+    "ng.sortAToZ",
+    "ng.sortZToA",
+    "ng.sortFieldTitle"
   ]
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../focus/dpad_navigator.dart';
@@ -23,6 +24,7 @@ import '../../../utils/app_logger.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../../widgets/overlay_sheet.dart';
+import '../../../widgets/system_clock.dart';
 import '../../core/home/home_row.dart';
 import '../../core/library/library_tab_rule.dart';
 import '../../core/library/ng_browse_model.dart';
@@ -352,10 +354,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       switch (tab) {
         case LibraryTabType.recommended:
           final hubs = await widget.data.hubs(subject.primary);
-          _hubs = [
-            for (final hub in hubs)
-              if (hub.items.isNotEmpty) hub,
-          ];
+          _hubs = ngDedupeConsecutiveHubs(hubs);
         case LibraryTabType.collections:
           final lists = await Future.wait([
             for (final library in subject.members)
@@ -824,6 +823,17 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   String? get _sortLabel => _model.sort?.title;
 
+  /// "Title A to Z" / "Title Z to A" for a title sort (the default); other sorts by their name.
+  String? get _sortPhrase {
+    final sort = _model.sort;
+    final key = sort?.key ?? '';
+    if (sort == null || key.isEmpty || key.startsWith('titleSort') || key.toLowerCase().contains('name')) {
+      final field = sort?.title ?? t.ng.sortFieldTitle;
+      return _model.descending ? t.ng.sortZToA(field: field) : t.ng.sortAToZ(field: field);
+    }
+    return sort.title;
+  }
+
   void _openSortSheet() {
     SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
     final controller = OverlaySheetController.maybeOf(context);
@@ -1023,9 +1033,22 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(top: _tab == LibraryTabType.recommended ? 104 : 100, child: _body(tokens, left)),
-            Positioned(left: left, top: 24, right: tokens.contentRightInset, child: _head(tokens)),
+            // The head leaves room for the clock at the right (S2 library boards).
+            Positioned(left: left, top: 24, right: tokens.contentRightInset + 96, child: _head(tokens)),
             Positioned(left: left - 6, top: 68, child: _tabBar(tokens)),
-            Positioned(right: 64, top: 66, child: _pills(tokens)),
+            // The pill group ends on the clock's right edge (12-10 review), not 16 short of it.
+            Positioned(right: tokens.contentRightInset, top: 66, child: _pills(tokens)),
+            Positioned(
+              top: 27,
+              right: tokens.contentRightInset,
+              child: SystemClock(
+                style: tokens
+                    .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                    .copyWith(
+                      shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                    ),
+              ),
+            ),
             if (_tab == LibraryTabType.browse && _model.letters.isNotEmpty && !_selecting)
               Positioned(
                 left: MediaQuery.sizeOf(context).width - 64 - tokens.railRestWidth,
@@ -1064,11 +1087,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     if (!filtered && count > 0) _fullCount = count;
     final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
     final full = _model.unfilteredCount ?? _fullCount ?? (libraryTotal > 0 ? libraryTotal : null);
-    // With a filter on, the count says so: "673 of 1705" (12-10).
+    // S2 board: "1,678 titles"; with a filter on, "673 of 1,705" (12-10).
+    final number = NumberFormat.decimalPattern(Localizations.maybeLocaleOf(context)?.toLanguageTag());
     final countText = filtered && full != null && full != count
-        ? t.ng.countOf(count: count.toString(), total: full.toString())
-        : count.toString();
-    final sort = _tab == LibraryTabType.browse ? _sortLabel : null;
+        ? t.ng.countOf(count: number.format(count), total: number.format(full))
+        : t.ng.titlesCount(count: number.format(count));
+    // The sort, as the board words it ("Title A to Z"), wherever the page has one (not Recommended).
+    final sort = _tab == LibraryTabType.browse ? _sortPhrase : null;
     return Text.rich(
       TextSpan(
         children: [
@@ -1125,7 +1150,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     return width;
   }
 
-  /// Whether the tab row (from x 98) and the right-aligned pills (ending 64 from the page's right edge) would come
+  /// Whether the tab row (from x 98) and the right-aligned pills (ending 48 from the page's right edge) would come
   /// closer than 46 dp with full labels.
   bool _pillsWouldOverlap(NgTokens tokens, List<String> labels, List<IconData?> icons) {
     var tabs = 0.0;
@@ -1141,7 +1166,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     }
     final pageWidth = MediaQuery.sizeOf(context).width - tokens.railRestWidth;
     final tabsRight = tokens.contentLeft - tokens.railRestWidth - 6 + tabs;
-    final pillsLeft = pageWidth - 64 - pills;
+    final pillsLeft = pageWidth - tokens.contentRightInset - pills;
     return tabsRight + 46 > pillsLeft;
   }
 
@@ -1505,4 +1530,23 @@ class _NgGridPlaceholder extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Drops the posters a hub row repeats from the row just above it (12-10 review: "Trending" and "Recently released"
+/// shared most of their posters), keeping a row only while it still has [minItems]; empty hubs go.
+@visibleForTesting
+List<MediaHub> ngDedupeConsecutiveHubs(List<MediaHub> hubs, {int minItems = 4}) {
+  final result = <MediaHub>[];
+  Set<String> above = const {};
+  for (final hub in hubs) {
+    if (hub.items.isEmpty) continue;
+    final rest = [
+      for (final item in hub.items)
+        if (!above.contains(item.globalKey)) item,
+    ];
+    final kept = rest.length >= minItems ? hub.copyWith(items: rest) : hub;
+    result.add(kept);
+    above = {for (final item in kept.items) item.globalKey};
+  }
+  return result;
 }

@@ -6481,6 +6481,10 @@
     "switchTo": "Switch to",
     "onThisTv": "On this TV",
     "account": "Account",
-    "countOf": "${count} of ${total}"
+    "countOf": "${count} of ${total}",
+    "titlesCount": "${count} titles",
+    "sortAToZ": "${field} A to Z",
+    "sortZToA": "${field} Z to A",
+    "sortFieldTitle": "Title"
   }
 }

@@ -6127,6 +6127,10 @@
     "switchTo": "",
     "onThisTv": "",
     "account": "",
-    "countOf": ""
+    "countOf": "",
+    "titlesCount": "",
+    "sortAToZ": "",
+    "sortZToA": "",
+    "sortFieldTitle": ""
   }
 }
