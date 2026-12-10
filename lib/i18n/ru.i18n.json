@@ -5890,6 +5890,8 @@
     "titleCount(param=n)": {
       "one": "",
       "other": ""
-    }
+    },
+    "plexLinkStep": "",
+    "plexLinkScan": ""
   }
 }

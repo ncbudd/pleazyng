@@ -5,6 +5,7 @@ import '../services/bundled_fonts.dart';
 import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
+import 'tv/auth/ng_sign_in.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/shell/ng_tv_shell.dart';
 
@@ -15,7 +16,16 @@ const bool ngTvUiEnabled = bool.fromEnvironment('NG_TV_UI', defaultValue: true);
 /// The builders the new TV UI puts into [UiHooks]. A null builder leaves that seam on the existing screen.
 @immutable
 class NgHookSet {
-  const NgHookSet({this.tvShell, this.detailRoute, this.playerControls, this.settingsScreen, this.palette});
+  const NgHookSet({
+    this.tvShell,
+    this.detailRoute,
+    this.playerControls,
+    this.settingsScreen,
+    this.palette,
+    this.tvAuthFrame,
+    this.tvAuthChoices,
+    this.plexPinWait,
+  });
 
   /// Nothing installed: every seam keeps the existing screen.
   static const NgHookSet none = NgHookSet();
@@ -28,8 +38,20 @@ class NgHookSet {
   /// The palette every screen paints with while the new UI runs, so the existing screens it hosts match it.
   final PaletteOverride? palette;
 
+  /// The TV sign-in page, its choices and the Plex link wait.
+  final TvAuthFrameBuilder? tvAuthFrame;
+  final TvAuthChoicesBuilder? tvAuthChoices;
+  final PlexPinWaitBuilder? plexPinWait;
+
   bool get isEmpty =>
-      tvShell == null && detailRoute == null && playerControls == null && settingsScreen == null && palette == null;
+      tvShell == null &&
+      detailRoute == null &&
+      playerControls == null &&
+      settingsScreen == null &&
+      palette == null &&
+      tvAuthFrame == null &&
+      tvAuthChoices == null &&
+      plexPinWait == null;
 }
 
 /// The warm TV palette, whatever the stored theme resolves to.
@@ -37,7 +59,13 @@ MonoPalette? ngWarmPalette(MonoPalette? chosen) => MonoPalette.warm;
 
 /// The hooks each build phase has made live. Phases add their builder here as they ship (R1 the shell and
 /// the bridge palette, R3 the detail route, R4 the player controls, R6 settings).
-const NgHookSet ngShippedHooks = NgHookSet(tvShell: buildNgTvShell, palette: ngWarmPalette);
+const NgHookSet ngShippedHooks = NgHookSet(
+  tvShell: buildNgTvShell,
+  palette: ngWarmPalette,
+  tvAuthFrame: buildNgTvAuthFrame,
+  tvAuthChoices: buildNgTvAuthChoices,
+  plexPinWait: buildNgPlexPinWait,
+);
 
 /// Whether the new TV UI runs on this device: TV home layout, and not compiled out.
 bool get ngTvUiActive => ngTvUiEnabled && PlatformDetector.usesTvHomeLayout();
@@ -81,4 +109,7 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.playerControls = hooks.playerControls;
   UiHooks.settingsScreen = hooks.settingsScreen;
   UiHooks.palette = hooks.palette;
+  UiHooks.tvAuthFrame = hooks.tvAuthFrame;
+  UiHooks.tvAuthChoices = hooks.tvAuthChoices;
+  UiHooks.plexPinWait = hooks.plexPinWait;
 }

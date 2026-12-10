@@ -6199,6 +6199,8 @@
     "titleCount(param=n)": {
       "one": "${n} title",
       "other": "${n} titles"
-    }
+    },
+    "plexLinkStep": "Go to plex.tv/link and enter this code",
+    "plexLinkScan": "Or scan this with your phone"
   }
 }

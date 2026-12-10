@@ -1648,6 +1648,8 @@
     "ng.forSummer",
     "ng.somethingDifferent",
     "ng.loadFailed",
-    "ng.titleCount"
+    "ng.titleCount",
+    "ng.plexLinkStep",
+    "ng.plexLinkScan"
   ]
 }
