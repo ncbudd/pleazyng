@@ -16,6 +16,7 @@ import '../../../utils/app_logger.dart';
 import '../titles/library_roles.dart';
 import '../titles/title_group.dart';
 import 'merged_library_index.dart';
+import 'ng_copy_watch_sync.dart';
 import 'ng_library_data.dart';
 
 /// What a library page shows: one library, or a merged group of copies (Movies + Movies4k + Movies3D).
@@ -390,6 +391,8 @@ class NgBrowseModel extends ChangeNotifier {
   void _afterMergedChange(int epoch) {
     if (epoch != _epoch) return;
     final index = _index;
+    // Copies of one film, for shared watched state once everything is in.
+    if (index != null && index.isComplete) NgCopyRegistry.instance.addAll(index.titles);
     if (index != null && index.isComplete && _titleSort) _buildMergedLetters(index.titles);
     _notify();
   }

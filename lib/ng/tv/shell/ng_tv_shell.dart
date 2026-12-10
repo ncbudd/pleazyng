@@ -7,6 +7,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../widgets/app_icon.dart';
+import '../../../services/watch_actions.dart';
+import '../../core/library/ng_copy_watch_sync.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/titles/library_roles.dart';
 import '../library/ng_library_host.dart';
@@ -116,6 +118,9 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   late final NgLibraryPrefs _libraryPrefs = NgLibraryPrefs(settings: SettingsService.instanceOrNull)
     ..addListener(_onLibraryPrefs);
 
+  /// Marking or finishing one copy of a film marks its other copies (when watched state is shared).
+  late final NgCopyWatchSync _copyWatchSync;
+
   /// The merged groups of the visible libraries, as the rail shows them.
   List<NgLibraryGroup> _libraryGroups = const [];
 
@@ -165,6 +170,13 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     super.initState();
     _isOffline = widget.isOfflineMode;
     _offlineUntilConnected = widget.isOfflineMode;
+    _copyWatchSync = NgCopyWatchSync(
+      enabled: () => _libraryPrefs.shareWatched,
+      mark: (item, watched) async {
+        if (!mounted) return;
+        await WatchActions.setWatched(context, item, watched: watched);
+      },
+    );
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(handleScreensaverHardwareKey);
 
@@ -315,6 +327,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     _libraryPrefs
       ..removeListener(_onLibraryPrefs)
       ..dispose();
+    _copyWatchSync.dispose();
     releaseWatchTogetherCallback();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(handleScreensaverHardwareKey);
