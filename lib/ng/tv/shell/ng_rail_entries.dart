@@ -116,7 +116,7 @@ List<NgRailEntry> buildNgRailEntries({
     action: NgRailAction.tab,
     label: byId[id]!.getLabel(),
     // The S2 board draws Settings as a rayed gear (a ring with eight spokes), not the toothed cog.
-    icon: id == NavigationTabId.settings ? Symbols.light_mode_rounded : byId[id]!.icon,
+    icon: id == NavigationTabId.settings ? Symbols.settings_rounded : byId[id]!.icon,
     tab: id,
     bottom: bottom,
   );

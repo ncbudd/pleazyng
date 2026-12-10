@@ -17,6 +17,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_dither_mask.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_captions.dart';
@@ -185,24 +186,33 @@ class _NgSpotlightState extends State<NgSpotlight> {
   }
 }
 
-/// The S2 home spotlight positions (screen y, dp).
+/// The home spotlight positions (screen y, dp) on the 1200 x 675 canvas: the S2 home board's order and gaps, with
+/// the bigger logo box of the 12-10 decision (up to 520 x 150, bottom-aligned on the meta line).
 abstract final class NgSpotlightLayout {
-  // S2 home board: kicker y 18, logo box 36 to 110 (74 tall, up to 340 wide), anchored bottom left.
-  static const double kickerTop = 18;
-  static const double logoTop = 36;
+  /// The kicker sits 6 above the logo (or text title), whatever its height.
+  static const double kickerGap = 6;
 
-  /// A wide logo (3:1 or wider): kicker 28, box 46 to 110.
-  static const double kickerTopWide = 28;
-  static const double logoTopWide = 46;
-  static const double logoBottom = 110;
-  static const double metaTop = 118;
-  static const double synopsisTop = 142;
+  /// The logo box: up to 520 wide and 150 tall, its bottom at y 186; narrow and tall logos cap at 150 tall.
+  static const double logoMaxWidth = 520;
+  static const double logoMaxHeight = 150;
+  static const double logoBottom = 186;
+
+  /// S2 gaps: meta 8 under the logo, synopsis 24 under the meta (two lines, 460 wide), pills 52 under the synopsis.
+  static const double metaTop = 194;
+  static const double synopsisTop = 218;
   static const double synopsisWidth = 460;
-  static const double pillsTop = 194;
-  static const double marksTop = 226;
+  static const double pillsTop = 270;
+  static const double marksTop = 302;
 
-  /// Rows start here: the Keep watching title at 254, its cards at 280.
-  static const double height = 254;
+  /// Rows start here: the Keep watching title at 330, its cards at 356 (S2: 60 under the pills).
+  static const double height = 330;
+
+  /// The size a logo of [aspect] (width / height) takes in the box.
+  static Size logoSize(double aspect) {
+    if (aspect <= 0) return const Size(logoMaxWidth, logoMaxHeight);
+    final height = aspect * logoMaxHeight > logoMaxWidth ? logoMaxWidth / aspect : logoMaxHeight;
+    return Size(height * aspect, height);
+  }
 }
 
 class _SpotlightText extends StatelessWidget {
@@ -234,53 +244,66 @@ class _SpotlightText extends StatelessWidget {
       ),
     );
     final kickerText = Text(kicker, style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600));
-    // A failed logo or a long text title: shrunk to fit the logo box (two lines at 480 wide were clipped mid-line).
-    final fittedTitle = FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.bottomLeft,
-      child: SizedBox(width: 480, child: title),
+    // A failed logo or a text title: up to two lines in the logo box's width, shrunk to fit its height.
+    final textTitle = ConstrainedBox(
+      constraints: const BoxConstraints(
+        maxWidth: NgSpotlightLayout.logoMaxWidth,
+        maxHeight: NgSpotlightLayout.logoMaxHeight,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomLeft,
+        child: SizedBox(width: 520, child: title),
+      ),
+    );
+    // Kicker, then the logo or title, stacked up from the logo box's bottom (y 186), so the kicker always sits just
+    // above whatever height the logo takes.
+    Widget column(Widget head) => Positioned(
+      left: 0,
+      bottom: NgSpotlightLayout.height - NgSpotlightLayout.logoBottom,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          kickerText,
+          const SizedBox(height: NgSpotlightLayout.kickerGap),
+          head,
+        ],
+      ),
     );
     return Stack(
       clipBehavior: Clip.none,
       children: [
         if (tokens.useTitleLogos && logo != null && logo.isNotEmpty)
-          // The logo's shape picks the S2 layout once it is known (narrow: kicker 18, box 36 to 110; wide, 3:1 or
-          // more: kicker 28, box 46 to 110); kicker and logo fade in together, so nothing jumps.
+          // The logo's shape sizes it in the box once known; kicker and logo fade in together, so nothing jumps.
           Positioned.fill(
             child: NgLogoShape(
               path: logo,
               serverId: item.serverId,
-              builder: (context, shape) {
-                final wide = shape == NgLogoShapeKind.wide;
-                final top = wide ? NgSpotlightLayout.logoTopWide : NgSpotlightLayout.logoTop;
-                final boxHeight = NgSpotlightLayout.logoBottom - top;
+              builder: (context, shape, aspect) {
+                final size = NgSpotlightLayout.logoSize(aspect ?? 0);
                 return AnimatedOpacity(
                   opacity: shape == null ? 0 : 1,
                   duration: const Duration(milliseconds: 200),
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Positioned(
-                        left: 0,
-                        top: wide ? NgSpotlightLayout.kickerTopWide : NgSpotlightLayout.kickerTop,
-                        child: kickerText,
-                      ),
-                      Positioned(
-                        left: 0,
-                        top: top,
-                        width: tokens.heroLogoMaxWidth,
-                        height: boxHeight,
-                        child: shape == NgLogoShapeKind.failed
-                            ? fittedTitle
-                            : OptimizedMediaImage(
-                                client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
-                                imagePath: logo,
-                                width: tokens.heroLogoMaxWidth,
-                                height: boxHeight,
-                                fit: BoxFit.contain,
-                                alignment: Alignment.bottomLeft,
-                                imageType: ImageType.heroLogo,
-                                errorWidget: (context, url, error) => fittedTitle,
+                      column(
+                        shape == NgLogoShapeKind.failed
+                            ? textTitle
+                            : SizedBox(
+                                width: size.width,
+                                height: size.height,
+                                child: OptimizedMediaImage(
+                                  client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
+                                  imagePath: logo,
+                                  width: size.width,
+                                  height: size.height,
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.bottomLeft,
+                                  imageType: ImageType.heroLogo,
+                                  errorWidget: (context, url, error) => textTitle,
+                                ),
                               ),
                       ),
                     ],
@@ -289,17 +312,8 @@ class _SpotlightText extends StatelessWidget {
               },
             ),
           )
-        else ...[
-          Positioned(left: 0, top: NgSpotlightLayout.kickerTop, child: kickerText),
-          // A text title: up to two lines at 480 wide, shrunk to fit the logo box (36 to 110) when longer.
-          Positioned(
-            left: 0,
-            top: NgSpotlightLayout.logoTop,
-            width: 480,
-            height: NgSpotlightLayout.logoBottom - NgSpotlightLayout.logoTop,
-            child: fittedTitle,
-          ),
-        ],
+        else
+          column(textTitle),
         Positioned(
           left: 0,
           top: NgSpotlightLayout.metaTop,
@@ -333,10 +347,12 @@ class _SpotlightText extends StatelessWidget {
   }
 }
 
-/// The spotlight art window (R2 decision, 12-10): the backdrop WHOLE and sharp in a 16:9 box at the top right of the
-/// screen (x 480 to 960, y 0 to 270 dp), so the real cover art shows uncropped. Its left edge fades into the page
-/// over 140 dp and its bottom is gone by y 240; the text column sits on the flat page, never on the art. A soft scrim
-/// under the clock. With no backdrop, the poster sharp in the same box on a blurred fill. No frost (Nick 12-10).
+/// The spotlight art, as the S2 home board draws it (12-10, the 16:9 box reverted): the backdrop full-bleed across
+/// the top of the screen, behind the rail too, anchored right and 12% down. On the left it is the frost (the same
+/// art blurred and darkened) under the S2 tone (.78 at the left edge, .55 at half the width, gone by 72%), so the
+/// text column reads on a faint wash of the picture; between 52% and 72% the frost gives way to the sharp art; the
+/// bottom dissolves into the page from 66% of the height. All of it through dithered masks ([NgHeroMasked]), so no
+/// fade can band. No clock scrim (the clock carries its own shadow). With no backdrop, the poster on a blurred fill.
 class NgSpotlightBackdrop extends StatelessWidget {
   const NgSpotlightBackdrop({
     super.key,
@@ -357,12 +373,14 @@ class NgSpotlightBackdrop extends StatelessWidget {
   /// Replaces the network backdrop (tests).
   final Widget? art;
 
-  /// The box: x 480 to 960 and y 0 to 270 on the 960 x 540 screen, exactly 16:9.
-  static const double boxLeft = 480;
-  static const double boxHeight = 270;
+  /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
+  static const double boxHeight = 330;
 
-  /// A 16:9 backdrop fills the 16:9 box exactly; any other shape keeps its top right.
-  static const Alignment _anchor = Alignment.topRight;
+  /// S2: the picture anchored right, 12% down.
+  static const Alignment anchor = Alignment(1, -0.76);
+
+  /// The frost: the art 240 px wide, blurred, saturation 1.2, brightness .45 (S2 surfaces).
+  static const NgBlurRecipe frostRecipe = NgBlurRecipe(width: 240, sigma: 12, saturation: 1.2, brightness: 0.45);
 
   @override
   Widget build(BuildContext context) {
@@ -381,103 +399,71 @@ class NgSpotlightBackdrop extends StatelessWidget {
                 child: ClipRect(
                   child: AnimatedSwitcher(
                     duration: tokens.heroCrossfade,
+                    layoutBuilder: (current, previous) =>
+                        Stack(fit: StackFit.expand, children: [...previous, ?current]),
                     child: item == null
                         ? const SizedBox.expand()
-                        : ShaderMask(
-                            key: ValueKey(item.globalKey),
-                            blendMode: BlendMode.dstIn,
-                            shaderCallback: (rect) => const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                              // In the 270 box: opaque to y 130, gone by y 240 (above the first row title at 254).
-                              stops: [0, 0.48, 0.89],
-                            ).createShader(rect),
-                            // And in from the left over 140 dp, eased, so the box melts into the page with no edge.
-                            child: ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (rect) => LinearGradient(
-                                colors: const [
-                                  Color(0x00000000),
-                                  Color(0x1A000000),
-                                  Color(0x59000000),
-                                  Color(0xA6000000),
-                                  Color(0xE6000000),
-                                  Color(0xFF000000),
-                                ],
-                                stops: [
-                                  for (final f in const [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]) f * 140 / rect.width,
-                                ],
-                              ).createShader(rect),
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final w = constraints.maxWidth;
-                                  final h = constraints.maxHeight;
-                                  final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
-                                  final path = candidates.isEmpty ? item.artPath : candidates.first;
-                                  final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
-                                  final hasArt = path != null && path.isNotEmpty;
-                                  final List<Widget> picture;
-                                  if (art != null) {
-                                    picture = [art!];
-                                  } else if (hasArt) {
-                                    // The backdrop whole at its own 16:9, sharp and at full colour (Nick 12-10: show the cover art).
-                                    picture = [
-                                      OptimizedMediaImage(
-                                        client: client,
-                                        imagePath: path,
-                                        width: w,
-                                        height: h,
-                                        fit: BoxFit.cover,
-                                        alignment: _anchor,
-                                        imageType: ImageType.art,
-                                        fadeInDuration: tokens.heroCrossfade,
-                                      ),
-                                    ];
-                                  } else {
-                                    picture = [_PosterFallback(item: item, height: h)];
-                                  }
-                                  return Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      ...picture,
-                                      // Bright art under the clock: the tone reaches under it.
-                                      const Align(
-                                        alignment: Alignment.topRight,
-                                        child: SizedBox(
-                                          width: 320,
-                                          height: 140,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              gradient: RadialGradient(
-                                                center: Alignment.topRight,
-                                                radius: 1.1,
-                                                // Eased over seven stops so the falloff has no visible rings.
-                                                colors: [
-                                                  Color(0xE6121110),
-                                                  Color(0xCC121110),
-                                                  Color(0x9E121110),
-                                                  Color(0x66121110),
-                                                  Color(0x33121110),
-                                                  Color(0x12121110),
-                                                  Color(0x00121110),
-                                                ],
-                                                stops: [0, 0.2, 0.4, 0.6, 0.75, 0.9, 1],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
+                        : KeyedSubtree(key: ValueKey(item.globalKey), child: _art(context, item)),
                   ),
                 ),
               ),
       ),
+    );
+  }
+
+  Widget _art(BuildContext context, MediaItem item) {
+    final tokens = NgTokens.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.maxHeight;
+        if (art != null) return NgHeroMasked(kind: NgHeroMaskKind.sharp, child: art!);
+        final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
+        final path = candidates.isEmpty ? item.artPath : candidates.first;
+        if (path == null || path.isEmpty) {
+          return NgHeroMasked(
+            kind: NgHeroMaskKind.sharp,
+            child: _PosterFallback(item: item, height: h),
+          );
+        }
+        final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+        final frostUrl = MediaImageHelper.getOptimizedImageUrl(
+          client: client,
+          thumbPath: path,
+          maxWidth: 480,
+          maxHeight: 270,
+          pixelRatio: 1,
+          imageType: ImageType.art,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (frostUrl.isNotEmpty)
+              NgHeroMasked(
+                kind: NgHeroMaskKind.frost,
+                child: NgPreBlurredImage(
+                  cacheKey: frostUrl,
+                  provider: MediaImageHelper.serverArtworkProvider(imageUrl: frostUrl, memWidth: 480, memHeight: 270),
+                  recipe: frostRecipe,
+                  alignment: anchor,
+                ),
+              ),
+            NgHeroMasked(
+              kind: NgHeroMaskKind.sharp,
+              child: OptimizedMediaImage(
+                client: client,
+                imagePath: path,
+                width: w,
+                height: h,
+                fit: BoxFit.cover,
+                alignment: anchor,
+                imageType: ImageType.art,
+                fadeInDuration: tokens.heroCrossfade,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -545,7 +531,9 @@ class NgLogoShape extends StatefulWidget {
 
   final String path;
   final String? serverId;
-  final Widget Function(BuildContext context, NgLogoShapeKind? shape) builder;
+
+  /// Builds with the shape (null while unknown) and the logo's width / height (null when unknown).
+  final Widget Function(BuildContext context, NgLogoShapeKind? shape, double? aspect) builder;
 
   /// Wide from 3:1 (S2-SPEC: the 74 box is for logos narrower than 3:1).
   static NgLogoShapeKind kindOf(double aspect) => aspect >= 3 ? NgLogoShapeKind.wide : NgLogoShapeKind.narrow;
@@ -556,6 +544,7 @@ class NgLogoShape extends StatefulWidget {
 
 class _NgLogoShapeState extends State<NgLogoShape> {
   NgLogoShapeKind? _shape;
+  double? _aspect;
   ImageStream? _stream;
   ImageStreamListener? _listener;
   Timer? _timeout;
@@ -572,6 +561,7 @@ class _NgLogoShapeState extends State<NgLogoShape> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
       _shape = null;
+      _aspect = null;
       _resolve();
     }
   }
@@ -602,6 +592,7 @@ class _NgLogoShapeState extends State<NgLogoShape> {
     final listener = ImageStreamListener((info, _) {
       final w = info.image.width, h = info.image.height;
       info.dispose();
+      if (h > 0) _aspect = w / h;
       _settle(h > 0 ? NgLogoShape.kindOf(w / h) : NgLogoShapeKind.narrow);
     }, onError: (_, _) => _settle(NgLogoShapeKind.failed));
     stream.addListener(listener);
@@ -630,5 +621,5 @@ class _NgLogoShapeState extends State<NgLogoShape> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _shape);
+  Widget build(BuildContext context) => widget.builder(context, _shape, _aspect);
 }

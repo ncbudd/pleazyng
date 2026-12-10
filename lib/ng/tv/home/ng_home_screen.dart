@@ -112,7 +112,10 @@ class NgHomeScreen extends StatefulWidget {
   };
 
   /// Base rows and extra rows in order, de-duplicated together against the spotlight.
-  /// S2 page vignette: #1E1A16 at 30% across the top, #121110 by 60%, #0D0C0B in the far corner.
+  /// The solid page tone (12-10: the page vignette is gone; see [NgWarmVignette]).
+  static const Color pageTone = Color(0xFF121110);
+
+  /// The old S2 page vignette, kept only for the onboarding pages (B's; to move to [pageTone]).
   static const RadialGradient vignette = RadialGradient(
     center: Alignment(-0.4, -1),
     radius: 1.6,
@@ -500,7 +503,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   double _rowTop(int index) {
     final tokens = NgTokens.tv;
-    var top = _spotlight.isEmpty ? 56.0 : tokens.heroHeight;
+    var top = _spotlight.isEmpty ? 56.0 : NgSpotlightLayout.height;
     final rows = _rows;
     for (var i = 0; i < index && i < rows.length; i++) {
       top += _rowHeight(rows[i], tokens);
@@ -592,6 +595,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
       // rail's edge (S2: no strip behind the rail).
       child: SizedBox.expand(
         child: Stack(
+          // Unclipped: the art runs on under the rail, to the screen's left edge (S2).
+          clipBehavior: Clip.none,
           children: [
             // The backdrop belongs to the spotlight: it fades out as the page scrolls past it, so the rows below
             // sit on the calm page (S2 home-scrolled has no backdrop).
@@ -599,7 +604,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
               animation: _page,
               builder: (context, _) => NgSpotlightBackdrop(
                 item: heroItem,
-                left: NgSpotlightBackdrop.boxLeft - tokens.railRestWidth,
+                left: -tokens.railRestWidth,
                 height: NgSpotlightBackdrop.boxHeight,
                 opacity: _page.hasClients ? (1 - _page.offset / 180).clamp(0.0, 1.0) : 1.0,
                 art: heroItem == null ? null : _actions.artworkFor(heroItem),
@@ -619,7 +624,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                         canRequestFocus: false,
                         skipTraversal: true,
                         child: SizedBox(
-                          height: tokens.heroHeight,
+                          height: NgSpotlightLayout.height,
                           child: Padding(
                             padding: EdgeInsets.only(left: left),
                             child: NgSpotlight(
@@ -644,6 +649,24 @@ class NgHomeScreenState extends State<NgHomeScreen>
                     for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, left, tokens),
                     const SizedBox(height: 120),
                   ],
+                ),
+              ),
+            ),
+            // The row peeking at the bottom fades out over its last 24 dp, so the cut reads as meant.
+            Positioned(
+              left: -tokens.railRestWidth,
+              right: 0,
+              bottom: 0,
+              height: 24,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [tokens.base.withValues(alpha: 0), tokens.base],
+                    ),
+                  ),
                 ),
               ),
             ),

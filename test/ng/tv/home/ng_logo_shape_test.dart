@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/home/ng_spotlight.dart';
 
@@ -8,7 +9,9 @@ void main() {
     expect(NgLogoShape.kindOf(2.99), NgLogoShapeKind.narrow);
     expect(NgLogoShape.kindOf(3), NgLogoShapeKind.wide);
     expect(NgLogoShape.kindOf(6.5), NgLogoShapeKind.wide);
-    expect(NgSpotlightLayout.logoBottom - NgSpotlightLayout.logoTop, 74);
-    expect(NgSpotlightLayout.logoBottom - NgSpotlightLayout.logoTopWide, 64);
+    // The logo box: up to 520 x 150, aspect kept.
+    expect(NgSpotlightLayout.logoSize(6.5), const Size(520, 80));
+    expect(NgSpotlightLayout.logoSize(2), const Size(300, 150));
+    expect(NgSpotlightLayout.logoSize(0), const Size(520, 150));
   });
 }

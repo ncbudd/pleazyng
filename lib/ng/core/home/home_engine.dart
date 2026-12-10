@@ -51,6 +51,32 @@ class HomeContext {
   final HomeInputs inputs;
 
   late final Set<String> watchedShows = watchedShowKeys(inputs.onDeck, inputs.hubs);
+
+  late final ({List<MediaItem> items, bool personal}) newEpisodes = buildNewEpisodes(
+    inputs.hubs,
+    watchedShowKeys: watchedShows,
+  );
+
+  /// Keep watching: on deck first, then (12-10, a short row left half the screen empty) topped up to
+  /// [keepWatchingMin] cards with new episodes of the user's shows, else recently added episodes.
+  static const int keepWatchingMin = 5;
+
+  late final List<MediaItem> keepWatching = () {
+    final base = buildKeepWatching(inputs.onDeck);
+    if (base.isEmpty || base.length >= keepWatchingMin) return base;
+    final seen = {for (final item in base) homeTitleKey(item)};
+    final result = [...base];
+    for (final item in newEpisodes.items) {
+      if (result.length >= keepWatchingMin) break;
+      if (seen.add(homeTitleKey(item))) result.add(item);
+    }
+    return result;
+  }();
+
+  /// The cards Keep watching borrowed from the new episodes, so that row does not repeat them.
+  late final Set<String> keepWatchingKeys = {
+    for (final item in keepWatching.skip(buildKeepWatching(inputs.onDeck).length)) homeTitleKey(item),
+  };
 }
 
 /// One kind of Home row. R1 ships Keep watching, Just added movies, New episodes and the server's own hubs;
@@ -65,7 +91,7 @@ class KeepWatchingSource implements HomeRowSource {
 
   @override
   List<HomeRow> build(HomeContext context) {
-    final items = buildKeepWatching(context.inputs.onDeck);
+    final items = context.keepWatching;
     if (items.isEmpty) return const [];
     return [
       HomeRow(
@@ -99,14 +125,18 @@ class NewEpisodesSource implements HomeRowSource {
 
   @override
   List<HomeRow> build(HomeContext context) {
-    final result = buildNewEpisodes(context.inputs.hubs, watchedShowKeys: context.watchedShows);
+    final result = context.newEpisodes;
+    final items = [
+      for (final item in result.items)
+        if (!context.keepWatchingKeys.contains(homeTitleKey(item))) item,
+    ];
     return [
       HomeRow(
         id: result.personal ? 'new-episodes' : 'just-added-shows',
         kind: result.personal ? HomeRowKind.newEpisodes : HomeRowKind.justAddedShows,
         title: result.personal ? context.inputs.titles.newEpisodes : context.inputs.titles.justAddedShows,
         shape: HomeCardShape.landscape,
-        items: result.items,
+        items: items,
       ),
     ];
   }

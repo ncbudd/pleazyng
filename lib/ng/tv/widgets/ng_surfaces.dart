@@ -50,17 +50,18 @@ class NgPillButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: ShapeDecoration(
           color: focused ? Color.alphaBlend(focus.fill, Color.alphaBlend(rest, tokens.base)) : rest,
+          // No lift shadow on pills (12-10: it read as a dark square box behind the ring on the TV).
           shape: StadiumBorder(side: focused ? focus.outsideRing : BorderSide(color: tokens.innerLine)),
-          shadows: focused ? focus.lift : const [],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
               AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground, fill: iconFill),
-              const SizedBox(width: 7),
+              if (label.isNotEmpty) const SizedBox(width: 7),
             ],
-            Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
+            // An empty label is an icon-only pill (the library's compact pills).
+            if (label.isNotEmpty) Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
           ],
         ),
       ),
@@ -393,8 +394,9 @@ class NgTab extends StatelessWidget {
         const SizedBox(height: 3),
         Padding(
           padding: const EdgeInsets.only(left: 6),
+          // One indicator at a time: the underline hides while the tab has the focus ring (12-10).
           child: AnimatedOpacity(
-            opacity: chosen ? 1 : 0,
+            opacity: chosen && !focused ? 1 : 0,
             duration: tokens.focusMove,
             child: Container(
               width: 16,
@@ -443,27 +445,14 @@ class NgKey extends StatelessWidget {
   }
 }
 
-/// The warm vignette every NG page sits on (S2 "Surfaces"): radial from 30% x / 0% y, #1E1A16 to #121110 at 60%
-/// to #0D0C0B at the edge. Static; painted once for the whole screen, under the rail too, so there is never a
-/// strip behind the rail.
+/// The page every NG screen sits on: the solid S2 base tone (12-10 decision: no page vignette, because a
+/// large gradient over a few 8-bit levels shows as coloured rings on a TV). Painted once for the whole screen,
+/// under the rail too, so there is never a strip behind the rail.
 class NgWarmVignette extends StatelessWidget {
   const NgWarmVignette({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.base,
-        gradient: RadialGradient(
-          center: const Alignment(-0.4, -1),
-          radius: 1.6,
-          colors: [tokens.vignetteCentre, tokens.vignetteMid, tokens.vignetteEdge],
-          stops: const [0, 0.6, 1],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ColoredBox(color: NgTokens.of(context).base);
 }
 
 /// A thick-glass sheet without live blur (the Shield fallback): #1C1A18 at .95, a 1 dp inner line, radius 20 and a

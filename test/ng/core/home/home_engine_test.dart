@@ -194,8 +194,12 @@ void main() {
       );
 
       expect(model.rows.map((row) => row.kind).toList(), [HomeRowKind.keepWatching, HomeRowKind.justAddedShows]);
+      // Keep watching (3 shows) tops up to 5 with recently added episodes, which then leave the shows row.
+      expect(model.rows[0].items, hasLength(5));
       expect(model.rows[1].title, _titles.justAddedShows);
-      expect(model.rows[1].items, hasLength(8));
+      expect(model.rows[1].items, hasLength(6));
+      final borrowed = model.rows[0].items.skip(3).map((item) => item.id).toSet();
+      expect(model.rows[1].items.where((item) => borrowed.contains(item.id)), isEmpty);
     });
 
     test('picks at most 6 deterministic spotlight items excluded from non-keepWatching rows', () {
