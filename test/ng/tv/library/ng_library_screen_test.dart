@@ -548,6 +548,11 @@ void main() {
       expect(rig.state.isSearchOpen, isTrue);
       expect(find.byKey(const ValueKey('ng-search-panel')), findsOneWidget);
       expect(focusedNgKey(tester), NgSearchKeys.key(0));
+      // S3: the panel x 92 to 410 clears the rail; its first key sits on the content edge, x 104 (screen).
+      final rail = NgTokens.tv.railRestWidth;
+      final panel = tester.getRect(find.byKey(const ValueKey('ng-search-panel'))).shift(Offset(rail, 0));
+      expect((panel.left - 92).abs() <= 2 && (panel.right - 410).abs() <= 2, isTrue, reason: 'panel $panel');
+      expect((panel.top - 14).abs() <= 2 && (panel.bottom - 526).abs() <= 2, isTrue, reason: 'panel $panel');
 
       // a, then v (row 4, column 4).
       await pressKey(tester, LogicalKeyboardKey.select);

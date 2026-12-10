@@ -451,7 +451,15 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
           clipBehavior: Clip.none,
           children: [
             const Positioned.fill(child: NgWarmVignette()),
-            Positioned(left: 80 - rail, top: 16, width: 330, height: 508, child: _panel(tokens, title)),
+            // S3: the panel clears the rail (x 92 to 410, 14 from the top and bottom), so its keys start on the content
+            // edge (x 104) and five result columns from x 422 end on x 910.
+            Positioned(
+              left: tokens.contentLeft - 12 - rail,
+              top: 14,
+              width: 318,
+              height: 512,
+              child: _panel(tokens, title),
+            ),
             Positioned(left: 422 - rail, top: 58, child: _tabs(tokens)),
             Positioned.fill(left: 422 - rail, top: 102 - 6, child: _resultsBody(tokens)),
           ],
@@ -476,14 +484,14 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
           clipBehavior: Clip.none,
           children: [
             Positioned(
-              left: 18,
+              left: 12,
               top: 16,
-              right: 18,
+              right: 12,
               child: Text(title, style: tokens.panelTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
-            Positioned(left: 18, top: 64, child: _field(tokens, title)),
+            Positioned(left: 12, top: 64, child: _field(tokens, title)),
             Positioned(
-              left: 222,
+              left: 216,
               top: 64,
               child: NgFocusableBuilder(
                 focusKey: NgSearchKeys.voice,
@@ -494,7 +502,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
             ),
             for (var i = 0; i < keys.length; i++)
               Positioned(
-                left: 18 + (i % keyColumns) * keyPitch.dx,
+                left: 12 + (i % keyColumns) * keyPitch.dx,
                 top: 114 + (i ~/ keyColumns) * keyPitch.dy,
                 child: NgFocusableBuilder(
                   focusKey: NgSearchKeys.key(i),
@@ -505,7 +513,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
               ),
             for (var i = 0; i < 3; i++)
               Positioned(
-                left: 18 + i * 100,
+                left: 12 + i * 100,
                 top: 348,
                 child: NgFocusableBuilder(
                   focusKey: _actionKeys[i],
@@ -523,10 +531,10 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
                 ),
               ),
             if (_recentList.isNotEmpty) ...[
-              Positioned(left: 18, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
+              Positioned(left: 12, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
               for (var i = 0; i < _recentList.length; i++)
                 Positioned(
-                  left: 18,
+                  left: 12,
                   top: 416 + i * 30,
                   width: 294,
                   child: NgFocusableBuilder(
