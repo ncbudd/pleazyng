@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:plezy/widgets/media_context_menu.dart';
 import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -10,6 +11,7 @@ import 'package:plezy/media/media_version.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
 import 'package:plezy/ng/core/detail/ng_versions.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_actions.dart';
+import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
 
 import '../../test_helpers/media_items.dart';
 
@@ -79,6 +81,7 @@ MediaItem boardMovie({
   List<MediaRole> roles = const [],
   List<MediaRole> directors = const [],
   String? edition,
+  List<MediaVersion>? versions,
 }) {
   final item = testMediaItem(
     id: id,
@@ -97,7 +100,7 @@ MediaItem boardMovie({
     thumbPath: poster,
     roles: roles,
     directorRoles: directors,
-    mediaVersions: [version],
+    mediaVersions: versions ?? [version],
     libraryId: library.toLowerCase().replaceAll(' ', '-'),
     libraryTitle: library,
     serverId: 's1',
@@ -217,10 +220,58 @@ class FakeDetailActions implements NgDetailActions {
   void openItem(BuildContext context, MediaItem item) => calls.add('open ${item.id}');
 
   @override
-  void showMenu(BuildContext focusContext) => calls.add('menu');
+  void showMenu(BuildContext focusContext) {
+    calls.add('menu');
+    final more = lastMore;
+    if (more == null) return;
+    showNgMorePanel(
+      focusContext,
+      title: lastTitle ?? '',
+      info: more,
+      choices: menuChoices,
+    ).then((value) => calls.add('menu:$value'));
+  }
+
+  /// The app menu's entries for a movie as an admin sees them (the S2 more-panel board).
+  List<MediaMenuChoice> menuChoices = const [
+    MediaMenuChoice(value: 'play_from_beginning', label: 'Play from Beginning'),
+    MediaMenuChoice(value: 'play_trailer', label: 'Play trailer'),
+    MediaMenuChoice(value: 'watch', label: 'Mark as Watched'),
+    MediaMenuChoice(value: 'rate', label: 'Rate'),
+    MediaMenuChoice(value: 'edit_metadata', label: 'Edit Metadata'),
+    MediaMenuChoice(value: 'refresh_metadata', label: 'Refresh Metadata'),
+    MediaMenuChoice(value: 'quick_tag', label: 'Quick Tag'),
+    MediaMenuChoice(value: 'match', label: 'Fix Match'),
+    MediaMenuChoice(value: 'show_link', label: 'Show link'),
+    MediaMenuChoice(value: 'show_watch_link', label: 'Show watch link'),
+    MediaMenuChoice(value: 'play_version', label: 'Play Version...'),
+    MediaMenuChoice(value: 'fileinfo', label: 'File Info'),
+    MediaMenuChoice(value: 'play_external', label: 'Play in External Player'),
+    MediaMenuChoice(value: 'download', label: 'Download'),
+    MediaMenuChoice(value: 'toggle_watchlist', label: 'Add to Watchlist'),
+    MediaMenuChoice(value: 'add_to', label: 'Add to...'),
+    MediaMenuChoice(value: 'delete_media', label: 'Delete movie from server', destructive: true),
+  ];
 
   @override
-  Widget decorate(BuildContext context, MediaItem item, Widget child, {VoidCallback? onPlayTrailer}) => child;
+  Widget decorate(BuildContext context, MediaItem item, Widget child, {VoidCallback? onPlayTrailer, NgMoreInfo? more}) {
+    lastMore = more;
+    lastTitle = item.displayTitle;
+    return child;
+  }
+
+  NgMoreInfo? lastMore;
+  String? lastTitle;
+  int? saved;
+
+  @override
+  Future<int?> savedVersion(MediaItem copy) async => saved;
+
+  @override
+  Future<void> rememberVersion(MediaItem copy, int? index) async {
+    calls.add('remember:${copy.title}:$index');
+    saved = index;
+  }
 }
 
 // ---- The four S2 movie boards ----
@@ -632,4 +683,75 @@ extension on MediaItem {
       onDeckItem: episodes[3],
     ),
   );
+}
+
+/// One copy with two versions in its own file list (4K and 1080p): the case the app's remembered version is for.
+({MediaItem item, FakeDetailSource source}) movieTwoVersions() {
+  final uhd = boardVersion(
+    id: 'tv-4k',
+    height: 2160,
+    videoCodec: 'hevc',
+    audioCodec: 'truehd',
+    channels: 8,
+    audioTitle: 'TrueHD Atmos 7.1',
+    hdr: true,
+  );
+  final hd = boardVersion(id: 'tv-hd', height: 1080, videoCodec: 'h264', audioCodec: 'ac3', channels: 6);
+  final item = boardMovie(
+    id: 'two-versions',
+    title: 'Arrival',
+    year: 2016,
+    library: 'Movies',
+    version: uhd,
+    versions: [uhd, hd],
+  );
+  return (item: item, source: FakeDetailSource());
+}
+
+/// Copies whose line 2 runs long ("Dolby Vision · DTS-HD MA 7.1"): no tile may cut its sound format.
+({MediaItem item, FakeDetailSource source}) movieLongAudio() {
+  MediaItem copy(String id, String library, MediaVersion v) =>
+      boardMovie(id: id, guid: 'plex://movie/long', title: 'Long Audio', year: 2025, library: library, version: v);
+  final remux = copy(
+    'la-remux',
+    'Movies 4K',
+    boardVersion(
+      id: 'la-remux-v',
+      height: 2160,
+      videoCodec: 'hevc',
+      audioCodec: 'dca',
+      channels: 8,
+      audioTitle: 'DTS-HD MA 7.1',
+      dolbyVision: true,
+      file: 'Long Audio (2025) Remux-2160p.mkv',
+    ),
+  );
+  final web = copy(
+    'la-web',
+    'Movies 4K Web',
+    boardVersion(
+      id: 'la-web-v',
+      height: 2160,
+      videoCodec: 'hevc',
+      audioCodec: 'eac3',
+      channels: 6,
+      dolbyVision: true,
+      file: 'Long Audio (2025) WEBDL-2160p.mkv',
+    ),
+  );
+  final hd = copy(
+    'la-hd',
+    'Movies',
+    boardVersion(
+      id: 'la-hd-v',
+      height: 1080,
+      videoCodec: 'hevc',
+      audioCodec: 'dca',
+      channels: 8,
+      audioTitle: 'DTS-HD MA 7.1',
+      dolbyVision: true,
+      file: 'Long Audio (2025) Bluray-1080p.mkv',
+    ),
+  );
+  return (item: remux, source: FakeDetailSource(copyList: [web, hd]));
 }

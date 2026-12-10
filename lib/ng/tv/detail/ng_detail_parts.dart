@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
@@ -407,4 +409,39 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
   final oneLine = !painter.didExceedMaxLines;
   painter.dispose();
   return oneLine ? title : '${title.substring(0, colon + 1)}\n${title.substring(colon + 2)}';
+}
+
+/// How a row of play tiles is sized: each tile as wide as its text (184 to [maxWidth]); when a line 2 still does
+/// not fit at [maxWidth] it wraps, and every tile in the row is then 72 tall so the row stays even.
+({List<double> widths, double height, int subtitleLines}) ngPlayTileSizes(
+  List<({String title, String subtitle, String? tag})> tiles, {
+  double minWidth = 184,
+  double maxWidth = 264,
+}) {
+  double measure(String text, TextStyle style) {
+    final p = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+
+  final titleStyle = NgKit.text(16, 20, const Color(0xFFFFFFFF), weight: FontWeight.w700);
+  final subtitleStyle = NgKit.text(12, 16, const Color(0xFFFFFFFF), weight: FontWeight.w500);
+  final tagStyle = NgKit.text(11, 17, const Color(0xFFFFFFFF), weight: FontWeight.w700);
+  // Left padding 14, glyph 16, gap 10, right padding 10, and 2 to spare for rounding.
+  const chrome = 14 + 16 + 10 + 10 + 2;
+  var wraps = false;
+  final widths = <double>[];
+  for (final tile in tiles) {
+    final line1 = measure(tile.title, titleStyle) + (tile.tag == null ? 0 : 6 + 10 + measure(tile.tag!, tagStyle));
+    final line2 = measure(tile.subtitle, subtitleStyle);
+    final wanted = chrome + math.max(line1, line2);
+    if (wanted > maxWidth && line2 + chrome > maxWidth) wraps = true;
+    widths.add(wanted.clamp(minWidth, maxWidth).ceilToDouble());
+  }
+  return (widths: widths, height: wraps ? 72.0 : 56.0, subtitleLines: wraps ? 2 : 1);
 }

@@ -8,7 +8,9 @@ import '../../../i18n/strings.g.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_versions.dart';
+import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
@@ -19,6 +21,7 @@ import 'ng_compare_sheet.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_more_panel.dart';
 
 /// Board positions of the movie page (S2 movie-*, 960 x 540 dp), measured from the left and top. Right and bottom
 /// edges come from the canvas (any size; 1200 x 675 on TV).
@@ -69,6 +72,10 @@ class _NgMoviePageState extends State<NgMoviePage> {
   final ScrollController _castScroll = ScrollController();
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-movie');
   String? _startKey;
+  int? _savedVersion;
+
+  /// How much taller than 56 the play tiles are (their line 2 wraps); everything under them moves down by this.
+  double _tileExtra = 0;
   bool _userMoved = false;
   bool _relatedFocused = false;
 
@@ -78,7 +85,23 @@ class _NgMoviePageState extends State<NgMoviePage> {
   void initState() {
     super.initState();
     _c.addListener(_onController);
-    _startKey = ngStartOption(_c.options)?.key;
+    _startKey = _start()?.key;
+    unawaited(
+      widget.actions.savedVersion(_c.item).then((index) {
+        if (!mounted || index == null) return;
+        _savedVersion = index;
+        _onController();
+      }),
+    );
+  }
+
+  /// The tile Play starts on, honouring the viewer's remembered version of this copy.
+  NgVersionOption? _start() {
+    final saved = _savedVersion;
+    final preferred = saved == null
+        ? null
+        : _c.options.where((o) => o.copy.globalKey == _c.item.globalKey && o.mediaIndex == saved).firstOrNull;
+    return ngStartOption(_c.options, preferredKey: preferred?.key);
   }
 
   @override
@@ -97,7 +120,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     setState(() {});
     // Copies that arrive after the first frame can change which tile Play should start on; follow it until the
     // user has moved.
-    final start = ngStartOption(_c.options)?.key;
+    final start = _start()?.key;
     if (start != _startKey) {
       _startKey = start;
       if (!_userMoved && start != null) {
@@ -127,6 +150,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             _c.item,
             _page(context, size),
             onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
+            more: _moreInfo(),
           );
         },
       ),
@@ -136,7 +160,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
   /// How far the page moves up while More like this has focus: enough to show the posters and their captions
   /// above the safe line.
   double _relatedShift(Size size, NgTokens tokens) {
-    final bottom = NgMovieLayout.relatedTop + tokens.posterSize.height + 46 + 8;
+    final bottom = NgMovieLayout.relatedTop + _tileExtra + tokens.posterSize.height + 46 + 8;
     return math.max(0, bottom - (size.height - 27));
   }
 
@@ -169,7 +193,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
   List<Widget> _content(BuildContext context, Size size, NgTokens tokens) {
     final item = _c.item;
     final options = _c.options;
-    final start = ngStartOption(options);
+    final start = _start();
     return [
       // Logo bottom-left in 360 x 72, else the title 46/48 ending at y 104.
       Positioned(
@@ -206,7 +230,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       Positioned(
         key: const ValueKey('pills'),
         left: NgMovieLayout.controlLeft,
-        top: NgMovieLayout.pillsTop,
+        top: NgMovieLayout.pillsTop + _tileExtra,
         child: _pills(context),
       ),
       ..._castAndRelated(context, size, tokens),
@@ -337,18 +361,52 @@ class _NgMoviePageState extends State<NgMoviePage> {
         onPressed: () => widget.actions.playEpisode(context, _c.item),
       );
     }
-    final pitch = 184 + NgMovieLayout.tileGap;
-    final room = size.width - NgMovieLayout.controlLeft - NgMovieLayout.right + NgMovieLayout.tileGap;
-    final slots = math.max(1, (room / pitch).floor());
-    final overflow = options.length > slots;
-    final shown = overflow ? options.take(slots - 1).toList() : options;
     final single = options.length == 1;
+    final room = size.width - NgMovieLayout.controlLeft - NgMovieLayout.right;
+    final labels = [
+      for (final o in options)
+        ngTileLabels(o, single: single, resume: o.progress != null, sharedResolution: _sharesResolution(options, o)),
+    ];
+    final more = (
+      title: t.ng.s3c.detail.moreCopies(n: options.length),
+      subtitle: t.ng.s3c.detail.moreCopiesSub,
+      tag: null,
+    );
+    // As many tiles as fit at their own widths; when not all do, the last slot becomes "+N more".
+    final all = ngPlayTileSizes(labels);
+    var count = options.length;
+    double used(int n, {bool withMore = false}) {
+      var w = 0.0;
+      for (var i = 0; i < n; i++) {
+        w += all.widths[i] + (i > 0 ? NgMovieLayout.tileGap : 0);
+      }
+      return withMore ? w + (n > 0 ? NgMovieLayout.tileGap : 0) + 184 : w;
+    }
+
+    final overflow = used(count) > room;
+    if (overflow) {
+      count = options.length - 1;
+      while (count > 1 && used(count, withMore: true) > room) {
+        count--;
+      }
+    }
+    final shown = options.take(count).toList();
+    final sizes = ngPlayTileSizes([...labels.take(count), if (overflow) more]);
+    _tileExtra = sizes.height - 56;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final (i, o) in shown.indexed) ...[
           if (i > 0) const SizedBox(width: NgMovieLayout.tileGap),
-          _tile(context, o, single: single, options: options, autofocus: o.key == start?.key),
+          _tile(
+            context,
+            o,
+            labels: labels[i],
+            autofocus: o.key == start?.key,
+            width: sizes.widths[i],
+            height: sizes.height,
+            lines: sizes.subtitleLines,
+          ),
         ],
         if (overflow) ...[
           const SizedBox(width: NgMovieLayout.tileGap),
@@ -357,6 +415,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
             subtitle: t.ng.s3c.detail.moreCopiesSub,
             underlay: ngDetailUnderlay,
             growFromLeft: true,
+            width: sizes.widths.last,
+            height: sizes.height,
             onPressed: () => _openCompare(context),
           ),
         ],
@@ -367,28 +427,26 @@ class _NgMoviePageState extends State<NgMoviePage> {
   Widget _tile(
     BuildContext context,
     NgVersionOption o, {
-    required bool single,
-    required List<NgVersionOption> options,
+    required ({String title, String subtitle, String? tag}) labels,
     required bool autofocus,
+    required double width,
+    required double height,
+    required int lines,
   }) {
-    final progress = o.progress;
-    final labels = ngTileLabels(
-      o,
-      single: single,
-      resume: progress != null,
-      sharedResolution: _sharesResolution(options, o),
-    );
     return NgPlayTile(
       key: ValueKey('ng-tile-${o.key}'),
       title: labels.title,
       subtitle: labels.subtitle,
       tag: labels.tag,
       stereo3d: o.stereo3d,
-      resume: progress,
+      resume: o.progress,
       focusNode: _nodeFor(o.key),
       autofocus: autofocus,
       underlay: ngDetailUnderlay,
       growFromLeft: true,
+      width: width,
+      height: height,
+      subtitleLines: lines,
       onPressed: () => widget.actions.play(context, o),
     );
   }
@@ -441,6 +499,70 @@ class _NgMoviePageState extends State<NgMoviePage> {
     );
   }
 
+  /// The compare sheet's "When I press Play" row: the app's remembered version for this title. Only a copy with
+  /// several versions has one (the memory is per copy), so the row shows only then.
+  NgWhenPlay? _whenPlay(BuildContext context) {
+    final s = t.ng.s3c.detail;
+    final own = [
+      for (final o in _c.options)
+        if (o.copy.globalKey == _c.item.globalKey && !o.stereo3d) o,
+    ];
+    if (own.length < 2) return null;
+    String label(NgVersionOption o) {
+      final l = ngTileLabels(o, single: false, resume: false, sharedResolution: true);
+      final head = [?o.resolutionWord, ?l.tag].join(' ');
+      return [if (head.isNotEmpty) head, if (l.subtitle.isNotEmpty) l.subtitle].join(NgCaptions.separator);
+    }
+
+    final saved = own.where((o) => o.mediaIndex == _savedVersion).firstOrNull;
+    return NgWhenPlay(
+      value: saved == null ? s.rememberLast : s.lastChoice(title: label(saved)),
+      onPressed: (sheetContext) async {
+        final picked = await showNgChoiceDialog<int>(
+          sheetContext,
+          title: s.whenPlay,
+          current: saved?.mediaIndex ?? -1,
+          options: [
+            (-1, s.rememberLast),
+            for (final o in own) (o.mediaIndex, s.always(title: label(o))),
+          ],
+        );
+        if (picked == null || !mounted) return null;
+        final index = picked < 0 ? null : picked;
+        await widget.actions.rememberVersion(_c.item, index);
+        if (!mounted) return null;
+        setState(() => _savedVersion = index);
+        final now = own.where((o) => o.mediaIndex == index).firstOrNull;
+        return now == null ? s.rememberLast : s.lastChoice(title: label(now));
+      },
+    );
+  }
+
+  /// The More panel's subtitle ("2009 · Movie · 3 copies · 1h 29m left") and the entries the pills already offer.
+  NgMoreInfo _moreInfo() {
+    final s = t.ng.s3c.detail;
+    final item = _c.item;
+    final copies = _c.group.copies.length;
+    final start = _start();
+    final remaining = start?.progress == null ? 0 : (start!.copy.durationMs ?? 0) - (start.copy.viewOffsetMs ?? 0);
+    return NgMoreInfo(
+      subtitle: [
+        if (item.year != null) '${item.year}',
+        s.kindMovie,
+        if (copies > 1) s.copies(n: copies),
+        if (remaining > 0) s.timeLeft(time: ngDuration(remaining)),
+      ].join(NgCaptions.separator),
+      copies: copies,
+      userRating: item.userRating,
+      onPage: {
+        if (_c.trailer != null) 'play_trailer',
+        if (_c.inWatchlist != null) 'toggle_watchlist',
+        'watch',
+        'unwatch',
+      },
+    );
+  }
+
   Future<void> _toggleWatched(BuildContext context, bool watched) async {
     final copies = [for (final c in _c.group.copies) c.item];
     _c.applyWatched(watched);
@@ -454,7 +576,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
   }
 
   void _openCompare(BuildContext context) {
-    final start = ngStartOption(_c.options);
+    final start = _start();
     unawaited(
       showNgCompareSheet(
         context,
@@ -462,6 +584,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
         options: _c.options,
         focusKey: start?.key,
         onPlay: (o) => widget.actions.play(context, o),
+        whenPlay: _whenPlay(context),
       ),
     );
   }
@@ -475,13 +598,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
         Positioned(
           key: const ValueKey('cast-title'),
           left: NgMovieLayout.left,
-          top: NgMovieLayout.castTitleTop,
+          top: NgMovieLayout.castTitleTop + _tileExtra,
           child: NgRowTitle(s.cast),
         ),
         Positioned(
           key: const ValueKey('cast'),
           left: 0,
-          top: NgMovieLayout.castTop,
+          top: NgMovieLayout.castTop + _tileExtra,
           width: size.width,
           height: NgPersonTile.photo + 5 + 60 + 8,
           child: _CastRow(
@@ -497,13 +620,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
         Positioned(
           key: const ValueKey('related-title'),
           left: NgMovieLayout.left,
-          top: NgMovieLayout.relatedTitleTop,
+          top: NgMovieLayout.relatedTitleTop + _tileExtra,
           child: NgRowTitle(s.moreLikeThis),
         ),
         Positioned(
           key: const ValueKey('related'),
           left: 0,
-          top: NgMovieLayout.relatedTop - 12,
+          top: NgMovieLayout.relatedTop + _tileExtra - 12,
           width: size.width,
           height: tokens.posterSize.height + 46 + 24,
           child: Focus(

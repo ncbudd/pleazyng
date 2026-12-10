@@ -12,8 +12,18 @@ import '../kit/ng_buttons.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
+import '../kit/ng_rows.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_parts.dart';
+
+/// The "When I press Play" row of the compare sheet: the current choice, and what OK does (it returns the new
+/// value to show, or null to keep the old one).
+class NgWhenPlay {
+  const NgWhenPlay({required this.value, required this.onPressed});
+
+  final String value;
+  final Future<String?> Function(BuildContext sheetContext) onPressed;
+}
 
 /// Opens the Compare versions sheet (S2 movie-compare) over the movie page; focus starts on [focusKey]'s tile.
 Future<void> showNgCompareSheet(
@@ -22,6 +32,7 @@ Future<void> showNgCompareSheet(
   required List<NgVersionOption> options,
   required ValueChanged<NgVersionOption> onPlay,
   String? focusKey,
+  NgWhenPlay? whenPlay,
 }) => showNgOverlay<void>(
   context,
   name: 'ng-compare-versions',
@@ -31,6 +42,7 @@ Future<void> showNgCompareSheet(
     item: item,
     options: options,
     focusKey: focusKey,
+    whenPlay: whenPlay,
     onPlay: (o) {
       Navigator.of(overlayContext).pop();
       onPlay(o);
@@ -43,8 +55,16 @@ Future<void> showNgCompareSheet(
 /// 28 apart with a hairline above each. Sized to its columns, right edge 36 from the canvas edge; columns narrow
 /// when the canvas is too small for every tile at full width.
 class NgCompareSheet extends StatelessWidget {
-  const NgCompareSheet({super.key, required this.item, required this.options, required this.onPlay, this.focusKey});
+  const NgCompareSheet({
+    super.key,
+    required this.item,
+    required this.options,
+    required this.onPlay,
+    this.focusKey,
+    this.whenPlay,
+  });
 
+  final NgWhenPlay? whenPlay;
   final MediaItem item;
   final List<NgVersionOption> options;
   final ValueChanged<NgVersionOption> onPlay;
@@ -172,6 +192,13 @@ class NgCompareSheet extends StatelessWidget {
                   height: 1,
                   child: ColoredBox(color: hairline),
                 ),
+                if (whenPlay != null)
+                  Positioned(
+                    left: 14,
+                    right: 14,
+                    top: rulesTop + rows.length * rowPitch + 9,
+                    child: _WhenPlayRow(whenPlay: whenPlay!),
+                  ),
                 if (options.any((o) => o.stereo3d))
                   Positioned(
                     left: labelLeft,
@@ -300,4 +327,28 @@ class NgCompareSheet extends StatelessWidget {
   }
 
   static String? _library(MediaItem copy) => [?copy.libraryTitle, ?copy.serverName].join(NgCaptions.separator);
+}
+
+class _WhenPlayRow extends StatefulWidget {
+  const _WhenPlayRow({required this.whenPlay});
+
+  final NgWhenPlay whenPlay;
+
+  @override
+  State<_WhenPlayRow> createState() => _WhenPlayRowState();
+}
+
+class _WhenPlayRowState extends State<_WhenPlayRow> {
+  late String _value = widget.whenPlay.value;
+
+  @override
+  Widget build(BuildContext context) => NgRow(
+    key: const ValueKey('ng-compare-when-play'),
+    label: t.ng.s3c.detail.whenPlay,
+    end: NgRowEnd.value(_value),
+    onPressed: () async {
+      final now = await widget.whenPlay.onPressed(context);
+      if (now != null && mounted) setState(() => _value = now);
+    },
+  );
 }

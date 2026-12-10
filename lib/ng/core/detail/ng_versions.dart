@@ -63,7 +63,7 @@ String? ngAudioWords(MediaVersion version) {
   } else {
     name = switch (codec) {
       'truehd' => 'TrueHD',
-      'eac3' => 'Dolby Digital+',
+      'eac3' => 'DD+',
       'ac3' => 'Dolby Digital',
       'dca' || 'dts' => text.contains('ma') ? 'DTS-HD MA' : 'DTS',
       'aac' => 'AAC',
@@ -168,9 +168,9 @@ List<NgVersionOption> ngVersionOptions(TitleGroup group) {
   return [for (final e in indexed) e.$2];
 }
 
-/// The option to focus first: the copy last played (with progress or the latest view), else the first one;
-/// never a 3D option unless there is nothing else.
-NgVersionOption? ngStartOption(List<NgVersionOption> options) {
+/// The option to focus first: the copy last played (with progress or the latest view), else the viewer's
+/// remembered choice ([preferredKey]), else the first one; never a 3D option unless there is nothing else.
+NgVersionOption? ngStartOption(List<NgVersionOption> options, {String? preferredKey}) {
   if (options.isEmpty) return null;
   NgVersionOption? best;
   var bestAt = -1;
@@ -183,5 +183,7 @@ NgVersionOption? ngStartOption(List<NgVersionOption> options) {
     }
   }
   if (best != null) return best;
+  final preferred = options.where((o) => o.key == preferredKey && !o.stereo3d).firstOrNull;
+  if (preferred != null) return preferred;
   return options.firstWhere((o) => !o.stereo3d, orElse: () => options.first);
 }

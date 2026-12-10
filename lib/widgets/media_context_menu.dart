@@ -246,6 +246,20 @@ class MediaMenuExtraEntry {
   const MediaMenuExtraEntry({required this.icon, required this.label, required this.onSelected});
 }
 
+/// One entry of the item menu, as handed to a [MediaMenuPresenter].
+class MediaMenuChoice {
+  final String value;
+  final String label;
+  final bool destructive;
+
+  const MediaMenuChoice({required this.value, required this.label, this.destructive = false});
+}
+
+/// Shows the item menu in place of the default list and completes with the
+/// picked [MediaMenuChoice.value] (null when closed). The entries, their
+/// gates and what a pick does stay with [MediaContextMenu].
+typedef MediaMenuPresenter = Future<String?> Function(BuildContext context, String? title, List<MediaMenuChoice> choices);
+
 class MediaContextMenu extends StatefulWidget {
   /// Either a [MediaItem] or a [MediaPlaylist]. Typed as [Object] because
   /// Dart has no nominal union type — guarded at runtime via the
@@ -273,6 +287,9 @@ class MediaContextMenu extends StatefulWidget {
   /// Extra entries appended after the standard actions.
   final List<MediaMenuExtraEntry> extraEntries;
 
+  /// Presents the menu instead of the default list (see [MediaMenuPresenter]).
+  final MediaMenuPresenter? presenter;
+
   const MediaContextMenu({
     super.key,
     required this.item,
@@ -285,6 +302,7 @@ class MediaContextMenu extends StatefulWidget {
     this.collectionId,
     this.isOffline = false,
     this.extraEntries = const [],
+    this.presenter,
   });
 
   @override
@@ -466,14 +484,19 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     // below any screen-level OverlaySheetHost, while callers often pass a
     // screen context from ABOVE its host (which would skip the host and
     // fall back to a hostless modal sheet).
-    final selected = await showAdaptiveAppMenu<String>(
-      this.context,
-      title: _itemMenuTitle(),
-      entries: _menuEntries(menuActions),
-      position: position,
-      focusFirstItem: openedFromKeyboard,
-      isScrollControlled: true,
-    );
+    final presenter = widget.presenter;
+    final selected = presenter != null
+        ? await presenter(this.context, _itemMenuTitle(), [
+            for (final a in menuActions) MediaMenuChoice(value: a.value, label: a.label, destructive: a.destructive),
+          ])
+        : await showAdaptiveAppMenu<String>(
+            this.context,
+            title: _itemMenuTitle(),
+            entries: _menuEntries(menuActions),
+            position: position,
+            focusFirstItem: openedFromKeyboard,
+            isScrollControlled: true,
+          );
 
     final outcome = _MenuOutcome();
     try {

@@ -425,7 +425,13 @@ class NgPlayTileView extends StatelessWidget {
     this.tag,
     this.underlay,
     this.growFromLeft = false,
+    this.height = 56,
+    this.subtitleLines = 1,
   });
+
+  /// 56, or taller when line 2 wraps ([subtitleLines] 2): a long line 2 wraps before it is ever cut.
+  final double height;
+  final int subtitleLines;
 
   final String title;
   final String subtitle;
@@ -469,7 +475,7 @@ class NgPlayTileView extends StatelessWidget {
       curve: NgKit.ease,
       child: Container(
         width: width,
-        height: 56,
+        height: height,
         decoration: ShapeDecoration(
           color: underlay == null ? fill : Color.alphaBlend(fill, underlay!),
           shape: RoundedRectangleBorder(
@@ -515,8 +521,8 @@ class NgPlayTileView extends StatelessWidget {
                             ),
                             Text(
                               subtitle,
-                              maxLines: 1,
-                              softWrap: false,
+                              maxLines: subtitleLines,
+                              softWrap: subtitleLines > 1,
                               overflow: TextOverflow.ellipsis,
                               style: NgKit.text(12, 16, line2, weight: FontWeight.w500),
                             ),
@@ -597,6 +603,8 @@ class NgPlayTile extends StatelessWidget {
     this.growFromLeft = false,
     this.onFocusChange,
     this.width = 184,
+    this.height = 56,
+    this.subtitleLines = 1,
   });
 
   final String? tag;
@@ -604,6 +612,10 @@ class NgPlayTile extends StatelessWidget {
   final bool growFromLeft;
   final ValueChanged<bool>? onFocusChange;
   final double width;
+
+  /// See [NgPlayTileView.height] and [NgPlayTileView.subtitleLines].
+  final double height;
+  final int subtitleLines;
 
   final String title;
   final String subtitle;
@@ -636,6 +648,8 @@ class NgPlayTile extends StatelessWidget {
       underlay: underlay,
       growFromLeft: growFromLeft,
       width: width,
+      height: height,
+      subtitleLines: subtitleLines,
     ),
   );
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
@@ -6,6 +7,8 @@ import 'package:plezy/media/media_item.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
+import 'package:plezy/ng/tv/kit/ng_buttons.dart';
+import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
@@ -76,6 +79,14 @@ void main() {
         await expectCanvas('s3c-movie-four$suffix');
       });
 
+      testWidgets('movie-more$suffix', (tester) async {
+        await _pumpMovie(tester, movieVersions(), canvas: canvas, now: DateTime(2026, 12, 10, 20, 53), golden: true);
+        await tester.tap(find.text('More'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await expectCanvas('s3c-movie-more$suffix');
+      });
+
       testWidgets('movie-compare$suffix', (tester) async {
         await _pumpMovie(tester, movieVersions(), canvas: canvas, now: DateTime(2026, 12, 10, 20, 53), golden: true);
         await tester.tap(find.text('Compare versions'));
@@ -87,6 +98,85 @@ void main() {
   });
 
   group('movie page behaviour', () {
+    for (final (name, fixture) in [
+      ('single', movieSingle),
+      ('versions', movieVersions),
+      ('two4k', movieTwo4k),
+      ('four', movieFour),
+      ('long audio', movieLongAudio),
+    ]) {
+      testWidgets('no play tile cuts its text ($name)', (tester) async {
+        await _pumpMovie(tester, fixture());
+        final texts = find.descendant(of: find.byType(NgPlayTile), matching: find.byType(RichText));
+        expect(texts, findsWidgets);
+        for (final e in texts.evaluate()) {
+          final paragraph = e.renderObject! as RenderParagraph;
+          expect(paragraph.didExceedMaxLines, isFalse, reason: (e.widget as RichText).text.toPlainText());
+        }
+      });
+    }
+
+    testWidgets('long sound formats keep their words: DD+, DTS-HD MA', (tester) async {
+      await _pumpMovie(tester, movieLongAudio());
+      expect(find.textContaining('DD+ 5.1'), findsOneWidget);
+      expect(find.textContaining('DTS-HD MA 7.1'), findsWidgets);
+    });
+
+    testWidgets('More opens the More panel: no entries the pills have, focus on Play from the start, OK picks', (
+      tester,
+    ) async {
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, movieVersions(), actions: actions);
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      final s = t.ng.s3c.detail;
+      expect(find.text(s.playFromStart), findsOneWidget);
+      expect(find.text(s.sectionManage), findsOneWidget);
+      expect(find.text('Mark as Watched'), findsNothing);
+      expect(find.text('Play trailer'), findsNothing);
+      expect(find.text('Add to Watchlist'), findsNothing);
+      expect(find.text(s.copies(n: 3)), findsWidgets);
+      expect(find.text(s.notRated), findsOneWidget);
+      expect(
+        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<NgRow>()?.key,
+        const ValueKey('ng-more-play_from_beginning'),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(actions.calls, contains('menu:play_from_beginning'));
+    });
+
+    testWidgets('When I press Play shows for a copy with several versions and remembers the pick', (tester) async {
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, movieTwoVersions(), actions: actions);
+      final s = t.ng.s3c.detail;
+      await tester.tap(find.text(s.compare));
+      await tester.pumpAndSettle();
+      expect(find.text(s.whenPlay), findsOneWidget);
+      expect(find.text(s.rememberLast), findsOneWidget);
+      await tester.tap(find.text(s.whenPlay));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Always 1080p'));
+      await tester.pumpAndSettle();
+      expect(actions.calls, contains('remember:Arrival:1'));
+      expect(find.textContaining('Last choice: 1080p'), findsOneWidget);
+    });
+
+    testWidgets('Play starts on the remembered version', (tester) async {
+      final actions = FakeDetailActions()..saved = 1;
+      await _pumpMovie(tester, movieTwoVersions(), actions: actions);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, contains('two-versions'));
+      expect(FocusManager.instance.primaryFocus?.debugLabel, endsWith('#1'));
+    });
+
+    testWidgets('no When I press Play row when every copy has one version', (tester) async {
+      await _pumpMovie(tester, movieVersions());
+      await tester.tap(find.text(t.ng.s3c.detail.compare));
+      await tester.pumpAndSettle();
+      expect(find.text(t.ng.s3c.detail.whenPlay), findsNothing);
+    });
+
     testWidgets('one tile per copy, best first, 3D last; focus starts on the copy in progress', (tester) async {
       await _pumpMovie(tester, movieVersions());
       final tiles = ['Resume 4K', 'Play 1080p', 'Play 3D'];

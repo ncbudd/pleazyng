@@ -18,6 +18,7 @@ import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
 
 /// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
@@ -119,6 +120,7 @@ class _NgShowPageState extends State<NgShowPage> {
             ),
           ),
           onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
+          more: _moreInfo(),
         );
       },
     );
@@ -233,6 +235,22 @@ class _NgShowPageState extends State<NgShowPage> {
     );
   }
 
+  /// The More panel's subtitle ("2020–2023 · Show · 4 seasons") and the entries the pills already offer.
+  NgMoreInfo _moreInfo() {
+    final s = t.ng.s3c.detail;
+    final item = _c.item;
+    final seasons = _c.seasons.where((x) => (x.index ?? 1) > 0).length;
+    return NgMoreInfo(
+      subtitle: [
+        ?_yearRange(item),
+        s.kindShow,
+        if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
+      ].join(NgCaptions.separator),
+      userRating: item.userRating,
+      onPage: {if (_c.trailer != null) 'play_trailer', if (_c.inWatchlist != null) 'toggle_watchlist'},
+    );
+  }
+
   List<String> _facts() {
     final item = _c.item;
     final s = t.ng.s3c.detail;
@@ -326,12 +344,15 @@ class _NgShowPageState extends State<NgShowPage> {
       ].where((x) => x.isNotEmpty).join(NgCaptions.separator);
     }
     final progress = next == null ? null : NgCaptions.progress(next);
+    // As wide as "Play S2 E4" and the episode name need, up to 320 (no sound format to protect here).
+    final width = ngPlayTileSizes([(title: title, subtitle: subtitle, tag: null)], maxWidth: 320).widths.first;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         NgPlayTile(
           title: title,
           subtitle: subtitle,
+          width: width,
           resume: progress,
           focusNode: _playNode,
           autofocus: true,
