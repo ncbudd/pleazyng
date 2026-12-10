@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:plezy/ng/tv/auth/ng_sign_in.dart';
 import 'package:plezy/navigation/settings_shortcut.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_hooks.dart';
 import 'package:plezy/ng/tv/shell/ng_tv_shell.dart';
 import 'package:plezy/providers/theme_provider.dart';
 import 'package:plezy/screens/media_detail_screen.dart';
@@ -204,9 +204,10 @@ void main() {
       expect(ngShippedHooks.detailRoute, isNull);
       expect(ngShippedHooks.playerControls, isNull);
       expect(ngShippedHooks.settingsScreen, isNull);
-      expect(ngShippedHooks.tvAuthFrame, equals(buildNgTvAuthFrame));
-      expect(ngShippedHooks.tvAuthChoices, equals(buildNgTvAuthChoices));
-      expect(ngShippedHooks.plexPinWait, equals(buildNgPlexPinWait));
+      expect(ngShippedHooks.tvAuthFrame, equals(buildS3TvAuthFrame));
+      expect(ngShippedHooks.tvAuthChoices, equals(buildS3TvAuthChoices));
+      expect(ngShippedHooks.plexPinWait, equals(buildS3PlexPinWait));
+      expect(ngShippedHooks.pinEntry, equals(buildS3PinEntry));
     });
 
     test('installs nothing on TV when the set is empty', () async {

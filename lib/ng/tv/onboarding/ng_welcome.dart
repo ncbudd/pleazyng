@@ -1,0 +1,307 @@
+import 'package:flutter/material.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/media_backend.dart';
+import '../../../navigation/ui_hooks.dart';
+import '../../../widgets/backend_badge.dart';
+import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
+import '../kit/ng_rows.dart';
+import '../theme/ng_tokens.dart';
+import 'ng_onb_page.dart';
+
+/// What a welcome row connects to; it picks the glyph, the second line and the steps on the right.
+enum NgConnectKind { plex, plexAddress, mediaBrowser, files, foundServer, other }
+
+/// One way to connect on the welcome page.
+@immutable
+class NgWelcomeChoice {
+  const NgWelcomeChoice({required this.kind, required this.label, required this.onPressed, this.caption});
+
+  final NgConnectKind kind;
+  final String label;
+  final String? caption;
+
+  /// Null while busy (the row shows a spinner and stays focusable).
+  final VoidCallback? onPressed;
+}
+
+/// Turns the auth screen's TV choices into welcome rows: Plex first (the primary choice), found servers, Plex by
+/// address, one "Jellyfin or Emby" row (OK asks which), Files; the privacy link becomes [privacy].
+({List<NgWelcomeChoice> rows, VoidCallback? privacy}) ngWelcomeChoices(
+  BuildContext context,
+  List<TvAuthChoice> choices,
+) {
+  MediaBackend? backend(TvAuthChoice c) => c.badge is BackendBadge ? (c.badge! as BackendBadge).backend : null;
+  final s = t.ng.s3.onb;
+  NgWelcomeChoice? plex, address, files;
+  final found = <NgWelcomeChoice>[];
+  final mediaBrowsers = <TvAuthChoice>[];
+  final others = <NgWelcomeChoice>[];
+  VoidCallback? privacy;
+  var seenPrimary = false;
+  for (final c in choices) {
+    final b = backend(c);
+    if (c.quiet) {
+      privacy = c.onPressed;
+    } else if (c.primary) {
+      seenPrimary = true;
+      plex = NgWelcomeChoice(kind: NgConnectKind.plex, label: s.plex, caption: s.plexCaption, onPressed: c.onPressed);
+    } else if (b == MediaBackend.plex && !seenPrimary) {
+      found.add(
+        NgWelcomeChoice(
+          kind: NgConnectKind.foundServer,
+          label: c.label,
+          caption: s.foundCaption,
+          onPressed: c.onPressed,
+        ),
+      );
+    } else if (b == MediaBackend.plex) {
+      address = NgWelcomeChoice(
+        kind: NgConnectKind.plexAddress,
+        label: s.plexAddress,
+        caption: s.plexAddressCaption,
+        onPressed: c.onPressed,
+      );
+    } else if (b == MediaBackend.jellyfin || b == MediaBackend.emby) {
+      mediaBrowsers.add(c);
+    } else if (b == null && files == null) {
+      files = NgWelcomeChoice(
+        kind: NgConnectKind.files,
+        label: s.files,
+        caption: s.filesCaption,
+        onPressed: c.onPressed,
+      );
+    } else {
+      others.add(NgWelcomeChoice(kind: NgConnectKind.other, label: c.label, onPressed: c.onPressed));
+    }
+  }
+  NgWelcomeChoice? media;
+  if (mediaBrowsers.length == 1) {
+    final c = mediaBrowsers.single;
+    media = NgWelcomeChoice(
+      kind: NgConnectKind.mediaBrowser,
+      label: c.label,
+      caption: s.mediaBrowserCaption,
+      onPressed: c.onPressed,
+    );
+  } else if (mediaBrowsers.isNotEmpty) {
+    media = NgWelcomeChoice(
+      kind: NgConnectKind.mediaBrowser,
+      label: s.mediaBrowser,
+      caption: s.mediaBrowserCaption,
+      onPressed: () => _pickMediaBrowser(context, mediaBrowsers),
+    );
+  }
+  return (rows: [?plex, ...found, ?address, ?media, ?files, ...others], privacy: privacy);
+}
+
+Future<void> _pickMediaBrowser(BuildContext context, List<TvAuthChoice> choices) async {
+  final picked = await showNgOverlay<TvAuthChoice>(
+    context,
+    name: 'pick-media-browser',
+    builder: (context) => NgCentered(
+      child: NgDialogCard(
+        title: t.ng.s3.onb.whichServer,
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < choices.length; i++)
+                Padding(
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : ngRowGap),
+                  child: NgRow(
+                    label: choices[i].label,
+                    small: true,
+                    autofocus: i == 0,
+                    width: 372,
+                    leading: choices[i].badge,
+                    onPressed: choices[i].onPressed == null ? null : () => Navigator.of(context).pop(choices[i]),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  picked?.onPressed?.call();
+}
+
+/// The welcome page (onb-01): the large mark and name, one line, the ways to connect as two-line rows (x 48 to
+/// 504 from y 186, 58 apart), and on the right the steps for the focused row, which follow focus and are never
+/// focusable. Focus starts on Plex. [error] shows under the rows in coral.
+class NgWelcome extends StatefulWidget {
+  const NgWelcome({super.key, required this.choices, this.privacy, this.error, this.version, this.debugFocused});
+
+  final List<NgWelcomeChoice> choices;
+  final VoidCallback? privacy;
+  final String? error;
+  final String? version;
+
+  /// Goldens: the row drawn focused without real focus.
+  final int? debugFocused;
+
+  @override
+  State<NgWelcome> createState() => _NgWelcomeState();
+}
+
+class _NgWelcomeState extends State<NgWelcome> {
+  late int _focused = widget.debugFocused ?? 0;
+
+  static String _glyph(NgConnectKind k) => switch (k) {
+    NgConnectKind.plex => 'film',
+    NgConnectKind.plexAddress => 'link',
+    NgConnectKind.mediaBrowser => 'server',
+    NgConnectKind.files => 'folder',
+    NgConnectKind.foundServer => 'server',
+    NgConnectKind.other => 'plus',
+  };
+
+  (String, List<String>) _steps(NgConnectKind k) {
+    final s = t.ng.s3.onb;
+    return switch (k) {
+      NgConnectKind.plex => (s.stepsPlex, [s.stepPlex1, s.stepPlex2, s.stepWho]),
+      NgConnectKind.plexAddress => (s.stepsAddress, [s.stepAddress1, s.stepAddress2, s.stepWho]),
+      NgConnectKind.mediaBrowser => (s.stepsMediaBrowser, [s.stepMedia1, s.stepMedia2, s.stepWho]),
+      NgConnectKind.files => (s.stepsFiles, [s.stepFiles1, s.stepFiles2]),
+      NgConnectKind.foundServer => (s.stepsFound, [s.stepFound1, s.stepWho]),
+      NgConnectKind.other => (s.stepsOther, const []),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final s = t.ng.s3.onb;
+    final rows = widget.choices;
+    final focused = rows.isEmpty ? null : rows[_focused.clamp(0, rows.length - 1)];
+    final steps = focused == null ? null : _steps(focused.kind);
+    final listTop = 186.0;
+    final fits = rows.length <= 5;
+    return NgOnbPage(
+      name: 'onb-welcome',
+      brand: false,
+      hints: [(t.ng.s3.kit.keyBack, s.backLeaves)],
+      trailing: widget.version,
+      children: [
+        Positioned(left: 48, top: 62, child: const NgBigBrand()),
+        Positioned(
+          left: 48,
+          top: 126,
+          right: 48,
+          child: Text(s.welcomeLine, maxLines: 1, softWrap: false, style: NgKit.text(16, 22, tokens.textSecondary)),
+        ),
+        Positioned(
+          left: 48,
+          top: listTop,
+          width: 456,
+          height: fits ? null : 300,
+          child: (fits ? (Widget c) => c : (Widget c) => SingleChildScrollView(child: c))(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                    child: widget.debugFocused != null
+                        ? NgRowView(
+                            label: rows[i].label,
+                            caption: rows[i].caption,
+                            icon: _glyph(rows[i].kind),
+                            state: i == widget.debugFocused ? NgPartState.focus : NgPartState.rest,
+                            end: NgRowEnd.chevron(),
+                            width: 456,
+                          )
+                        : NgRow(
+                            label: rows[i].label,
+                            caption: rows[i].caption,
+                            icon: _glyph(rows[i].kind),
+                            autofocus: i == 0,
+                            width: 456,
+                            end: rows[i].onPressed == null ? NgRowEnd.spinner() : NgRowEnd.chevron(),
+                            onPressed: rows[i].onPressed ?? () {},
+                            onFocusChange: (f) {
+                              if (f && _focused != i) setState(() => _focused = i);
+                            },
+                          ),
+                  ),
+                if (widget.privacy != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: NgRow(
+                      label: s.privacy,
+                      small: true,
+                      icon: 'shield',
+                      width: 456,
+                      onPressed: widget.privacy,
+                      onFocusChange: (f) {
+                        if (f) setState(() => _focused = rows.length - 1);
+                      },
+                    ),
+                  ),
+                if (widget.error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, left: 12),
+                    child: Text(
+                      widget.error!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(13, 18, NgKit.error, weight: FontWeight.w500),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (steps != null)
+          Positioned(
+            left: 560,
+            top: 190,
+            width: 352,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 150),
+              child: Column(
+                key: ValueKey(focused!.kind),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(steps.$1, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                  for (var i = 0; i < steps.$2.length; i++)
+                    SizedBox(
+                      height: 34,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            child: Text(
+                              '${i + 1}',
+                              style: NgKit.text(14, 20, tokens.textTertiary, weight: FontWeight.w700, tabular: true),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              steps.$2[i],
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: NgKit.text(14, 20, tokens.textBody),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  SizedBox(height: 110 - steps.$2.length * 34.0),
+                  Text(s.privacyLine, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

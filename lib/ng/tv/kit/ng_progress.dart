@@ -154,10 +154,11 @@ class _NgSkeletonState extends State<NgSkeleton> with SingleTickerProviderStateM
 
 /// A busy row end or inline status: a spinner then a verb ("Checking…").
 class NgBusyLine extends StatelessWidget {
-  const NgBusyLine({super.key, required this.text, this.size = 16, this.frozen = false, this.style});
+  const NgBusyLine({super.key, required this.text, this.size = 16, this.frozen = false, this.style, this.gap = 7});
 
   final String text;
   final double size;
+  final double gap;
   final bool frozen;
   final TextStyle? style;
 
@@ -166,7 +167,7 @@ class NgBusyLine extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       NgSpinner(size: size, frozen: frozen),
-      const SizedBox(width: 7),
+      SizedBox(width: gap),
       Flexible(
         child: Text(
           text,

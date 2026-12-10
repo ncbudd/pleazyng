@@ -94,7 +94,16 @@ class NgStateBlock extends StatelessWidget {
               ),
             ),
           ],
-          if (actions.isNotEmpty) ...[const SizedBox(height: 18), NgPillRow(children: actions)],
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            // Pills may run past the block's text width (the boards let them), without clipping.
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              clipBehavior: Clip.none,
+              child: NgPillRow(children: actions),
+            ),
+          ],
           ?footer,
         ],
       ),

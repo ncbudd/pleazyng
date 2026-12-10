@@ -362,18 +362,18 @@ class NgQrExpiredTile extends StatelessWidget {
       width: size,
       height: size,
       decoration: ShapeDecoration(
-        color: NgKit.field,
+        color: const Color(0x1AF6EFE7),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: NgKit.fieldLine),
+          side: BorderSide(color: tokens.innerLine),
         ),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           NgGlyph('clock', size: 24, color: tokens.textTertiary),
-          const SizedBox(height: 8),
-          Text(label ?? t.ng.s3.kit.runOut, style: NgKit.text(14, 18, tokens.textTertiary, weight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Text(label ?? t.ng.s3.kit.runOut, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
         ],
       ),
     );

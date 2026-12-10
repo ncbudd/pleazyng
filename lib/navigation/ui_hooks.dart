@@ -110,6 +110,10 @@ class PlexPinWaitRequest {
 
 typedef PlexPinWaitBuilder = Widget? Function(BuildContext context, PlexPinWaitRequest request);
 
+/// Asks for a profile or parental PIN; resolves to the digits, or null when cancelled. [errorMessage] follows a
+/// wrong PIN. Returning null from the builder itself keeps the existing dialog.
+typedef PinEntryBuilder = Future<String?>? Function(BuildContext context, String userName, String? errorMessage);
+
 /// Wraps the app's root (inside `MaterialApp.builder`); null keeps it as is.
 typedef AppWrapper = Widget Function(BuildContext context, Widget child);
 
@@ -136,6 +140,7 @@ abstract final class UiHooks {
   static TvAuthFrameBuilder? tvAuthFrame;
   static TvAuthChoicesBuilder? tvAuthChoices;
   static PlexPinWaitBuilder? plexPinWait;
+  static PinEntryBuilder? pinEntry;
 
   /// Wraps the whole app (debug overlays of a front end).
   static AppWrapper? appWrapper;
@@ -171,6 +176,7 @@ abstract final class UiHooks {
     tvAuthFrame = null;
     tvAuthChoices = null;
     plexPinWait = null;
+    pinEntry = null;
     navigatorObservers = <NavigatorObserver>[];
   }
 }

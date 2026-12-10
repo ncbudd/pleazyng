@@ -293,7 +293,7 @@ class NgKeyView extends StatelessWidget {
 }
 
 /// What a keyboard key does.
-enum _KeyKind { char, chip, shift, symbols, space, delete, next, done }
+enum _KeyKind { char, chip, shift, symbols, space, delete, next, done, cancel }
 
 class _Key {
   _Key(this.kind, this.rect, {this.text = '', this.label = '', this.glyph});
@@ -331,7 +331,17 @@ class NgFormKeyboard extends StatefulWidget {
     this.initialKey,
     this.debugShift = false,
     this.debugSymbols = false,
+    this.doneGlyph = 'check',
+    this.onCancel,
+    this.cancelLabel,
   });
+
+  /// The Done pill's glyph (none for Save in dialogs).
+  final String? doneGlyph;
+
+  /// Adds a Cancel pill after Done (the input dialog, dlg-04).
+  final VoidCallback? onCancel;
+  final String? cancelLabel;
 
   final TextEditingController controller;
   final VoidCallback onDone;
@@ -471,14 +481,19 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
     var px = 0.0;
     if (widget.onNextField != null) {
       final next = widget.nextLabel ?? t.ng.s3.kit.nextField;
-      final w = _pillWidth(next, null);
-      keys.add(_Key(_KeyKind.next, Rect.fromLTWH(px, py, w, 36), label: next)..row = row);
+      final w = _pillWidth(next, 'down');
+      keys.add(_Key(_KeyKind.next, Rect.fromLTWH(px, py, w, 36), label: next, glyph: 'down')..row = row);
       px += w + ngPillGap;
     }
     final done = widget.doneLabel ?? t.ng.s3.kit.done;
-    keys.add(
-      _Key(_KeyKind.done, Rect.fromLTWH(px, py, _pillWidth(done, 'check'), 36), label: done, glyph: 'check')..row = row,
-    );
+    final doneGlyph = widget.doneGlyph;
+    final doneWidth = _pillWidth(done, doneGlyph);
+    keys.add(_Key(_KeyKind.done, Rect.fromLTWH(px, py, doneWidth, 36), label: done, glyph: doneGlyph)..row = row);
+    if (widget.onCancel != null) {
+      final cancel = widget.cancelLabel ?? t.ng.s3.kit.cancel;
+      px += doneWidth + ngPillGap;
+      keys.add(_Key(_KeyKind.cancel, Rect.fromLTWH(px, py, _pillWidth(cancel, null), 36), label: cancel)..row = row);
+    }
     _keys = keys;
   }
 
@@ -522,7 +537,7 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
         if (key.kind == _KeyKind.shift || key.kind == _KeyKind.symbols) {
           next = _keys.indexWhere((k) => k.kind == (widget.onNextField != null ? _KeyKind.next : _KeyKind.done));
         } else if (key.kind == _KeyKind.space || key.kind == _KeyKind.delete) {
-          next = _keys.indexWhere((k) => k.kind == _KeyKind.done);
+          next = _keys.indexWhere((k) => k.kind == (widget.onCancel != null ? _KeyKind.cancel : _KeyKind.done));
         } else if (key.row < lastRow) {
           next = _nearestInRow(key.row + 1, key.rect.center.dx);
         }
@@ -566,6 +581,8 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
         widget.onNextField?.call();
       case _KeyKind.done:
         widget.onDone();
+      case _KeyKind.cancel:
+        widget.onCancel?.call();
     }
   }
 
@@ -646,7 +663,7 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
       child: switch (key.kind) {
         _KeyKind.char => NgKeyView(size: key.rect.size, label: _charFor(key, i), state: state),
         _KeyKind.chip => NgKeyView(size: key.rect.size, label: key.label, state: state, fontSize: 13, radius: 14),
-        _KeyKind.next || _KeyKind.done => OverflowBox(
+        _KeyKind.next || _KeyKind.done || _KeyKind.cancel => OverflowBox(
           alignment: Alignment.centerLeft,
           maxWidth: double.infinity,
           child: NgPillView(label: key.label, icon: key.glyph, state: state),

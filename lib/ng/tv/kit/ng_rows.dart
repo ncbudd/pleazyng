@@ -41,6 +41,7 @@ class NgRowView extends StatelessWidget {
     this.width,
     this.height,
     this.labelStyle,
+    this.warn = false,
   });
 
   final String label;
@@ -62,6 +63,10 @@ class NgRowView extends StatelessWidget {
   final double? width;
   final double? height;
   final TextStyle? labelStyle;
+
+  /// Something needs attention (a server that does not answer): the label in t3, an amber alert before the
+  /// caption, the caption in t2.
+  final bool warn;
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +149,8 @@ class NgRowView extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: labelStyle ?? NgKit.text(14, 20, labelColor, weight: weight),
+                style:
+                    labelStyle ?? NgKit.text(14, 20, warn && !hot ? tokens.textTertiary : labelColor, weight: weight),
               ),
               if (error != null)
                 Row(
@@ -158,6 +164,22 @@ class NgRowView extends StatelessWidget {
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: NgKit.text(12, 16, NgKit.error, weight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                )
+              else if (caption != null && warn)
+                Row(
+                  children: [
+                    const NgGlyph('alert', size: 12, color: NgKit.warning),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        caption!,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500),
                       ),
                     ),
                   ],
@@ -507,9 +529,13 @@ class NgRow extends StatelessWidget {
     this.onFocusChange,
     this.width,
     this.height,
+    this.warn = false,
   });
 
   final String label;
+
+  /// See [NgRowView.warn].
+  final bool warn;
   final VoidCallback? onPressed;
   final VoidCallback? onMenu;
   final ValueChanged<bool>? onFocusChange;
@@ -549,6 +575,7 @@ class NgRow extends StatelessWidget {
           },
     semanticLabel: caption == null ? label : '$label, $caption',
     builder: (context, state) => NgRowView(
+      warn: warn,
       label: label,
       state: state,
       caption: caption,
