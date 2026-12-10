@@ -414,15 +414,17 @@ void main() {
     // Focused: the poster grows by the card scale, the ring sits outside it.
     final grown = poster.width * (tokens.focus.cardScale - 1) / 2;
     final ringRight = poster.right + grown + tokens.focus.cardRingWidth;
+    // S3 puts the strip box at x 896 to 912 with the letters centred on 904 (11/600, about 7 wide): the ring stays
+    // clear of the letters.
     expect(
       ringRight,
-      lessThan(strip.left),
+      lessThan(strip.center.dx - 4),
       reason: 'ring right ${ringRight.toStringAsFixed(1)} vs strip ${strip.left}',
     );
     expect(tester.getRect(badge).right, lessThan(strip.left));
   });
 
-  testWidgets('S2-SPEC library geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
+  testWidgets('S3-SPEC library geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
     final films = [
       for (final film in _alphabet(_movies, 120))
         testMediaItem(
@@ -443,20 +445,23 @@ void main() {
     void near(double actual, double spec, String what) =>
         expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
 
-    // Grid: 8 columns of 90 x 135 at a 102 x 189 pitch from (92, 116).
+    // S3 grid: 8 columns of 88 x 132 at a 100 x 186 pitch from (104, 118).
     Rect cell(int i) => screen(
       find.descendant(of: find.byKey(ValueKey('ng-grid-${films[i].globalKey}')), matching: find.byType(NgCardFrame)),
     );
     final first = cell(0);
-    near(first.left, 92, 'grid left');
-    near(first.top, 116, 'grid top');
-    near(first.width, 90, 'poster width');
-    near(first.height, 135, 'poster height');
-    near(cell(1).left - first.left, 102, 'column pitch');
-    near(cell(8).top - first.top, 189, 'row pitch');
-    near(cell(7).left, 92 + 7 * 102, 'eighth column');
-    // A-Z strip centred on x 916.
-    near(screen(find.byKey(const ValueKey('ng-alpha-strip'))).center.dx, 916, 'A-Z centre');
+    near(first.left, 104, 'grid left');
+    near(first.top, 118, 'grid top');
+    near(first.width, 88, 'poster width');
+    near(first.height, 132, 'poster height');
+    near(cell(1).left - first.left, 100, 'column pitch');
+    near(cell(8).top - first.top, 186, 'row pitch');
+    near(cell(7).left, 104 + 7 * 100, 'eighth column');
+    // A-Z strip x 896 to 912.
+    final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));
+    near(strip.left, 896, 'A-Z left');
+    near(strip.right, 912, 'A-Z right');
+    near(screen(find.textContaining(_movies.title, findRichText: true).first).left, 104, 'title left');
   });
 
   testWidgets('Jellyfin A-Z filters by letter; picking the same letter again clears it', (tester) async {

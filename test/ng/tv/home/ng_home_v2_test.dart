@@ -236,6 +236,7 @@ void main() {
       WidgetTester tester,
       Map<HomeExtraKind, HomeRow> extraRows, {
       bool newProfile = false,
+      bool besideRail = false,
     }) async {
       now = DateTime(2026, 12, 10, 20);
       final source = _Source();
@@ -250,7 +251,18 @@ void main() {
       final home = GlobalKey<NgHomeScreenState>();
       await pumpNgTv(
         tester,
-        NgHomeScreen(key: home, feed: feed, extras: extras, actions: _Actions(), showClock: false, clock: () => now),
+        // besideRail: the page where the shell puts it, right of the resting rail, so rects are screen positions.
+        Padding(
+          padding: EdgeInsets.only(left: besideRail ? NgTokens.tv.railRestWidth : 0),
+          child: NgHomeScreen(
+            key: home,
+            feed: feed,
+            extras: extras,
+            actions: _Actions(),
+            showClock: false,
+            clock: () => now,
+          ),
+        ),
       );
       source.land(newProfile ? const [] : _deck(), newProfile ? const [] : _hubs());
       await tester.pumpAndSettle();
@@ -380,32 +392,45 @@ void main() {
       await dispose(tester, feed);
     });
 
-    testWidgets('S2-SPEC home geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
-      final (_, _, _, feed) = await pump(tester, const {});
-      // Home is laid out right of the rail at rest; the spec's x values are screen positions.
-      final rail = NgTokens.tv.railRestWidth;
-      Rect screen(Finder finder) => tester.getRect(finder).shift(Offset(rail, 0));
+    testWidgets('S2-SPEC home geometry, with the S3 safe area, holds at 960 x 540 dp (within 2 dp)', (tester) async {
+      final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
+      Rect screen(Finder finder) => tester.getRect(finder);
       void near(double actual, double spec, String what) =>
           expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
 
-      // Spotlight: pills y 194 to 230 at x 92; meta y 118; synopsis y 142, 460 wide; title box ends at y 110.
+      // S3 deltas: content from x 104, pills 18 apart. S2: pills y 194 to 230; meta y 118; synopsis y 142, 460 wide.
       final pills = find.byType(NgPillButton);
       final play = screen(pills.first);
-      near(play.left, 92, 'Play left');
+      near(play.left, 104, 'Play left');
+      near(screen(pills.at(1)).left - play.right, 18, 'pill gap');
       near(play.top, 194, 'pills top');
       near(play.bottom, 230, 'pills bottom');
       near(screen(find.text(_summary)).top, 142, 'synopsis top');
       expect(screen(find.text(_summary)).width <= 462, isTrue, reason: 'synopsis at most 460 wide');
       near(screen(find.textContaining('2020').first).top, 118, 'meta top');
       expect(screen(find.byType(NgSpotlight)).top, 0);
+      // Kicker y 18 (S2 board); the art whole in a 16:9 box x 480 to 960, y 0 to 270, clear of the text column.
+      final kicker = find.descendant(
+        of: find.byType(NgSpotlight),
+        matching: find.textContaining(RegExp('pick|added', caseSensitive: false)),
+      );
+      near(screen(kicker.first).top, 18, 'kicker top');
+      final art = screen(find.byType(NgSpotlightBackdrop));
+      near(art.left, 480, 'art left');
+      near(art.right, 960, 'art right');
+      near(art.top, 0, 'art top');
+      near(art.bottom, 270, 'art bottom');
+      // The text column: 460 wide from x 104 (S3), so it ends by x 564, inside the art's 140 dp fade-in.
+      expect(screen(find.text(_summary)).right <= 566, isTrue, reason: 'the synopsis ends by x 564');
 
-      // Keep watching: title y 254; cards 176 x 99 at y 280, pitch 188, from x 92.
+      // Keep watching: title y 254; cards 176 x 99 at y 280, pitch 188, from x 104.
       near(screen(find.text('Keep watching')).top, 254, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
       final first = screen(kwFrames.at(0));
       final second = screen(kwFrames.at(1));
-      near(first.left, 92, 'first card left');
+      near(first.left, 104, 'first card left');
+      near(screen(find.text('Keep watching')).left, 104, 'row title left');
       near(first.top, 280, 'cards top');
       near(first.width, 176, 'card width');
       near(first.height, 99, 'card height');
@@ -419,7 +444,7 @@ void main() {
       near(poster.top, 462, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
-      near(poster.left, 92, 'posters left');
+      near(poster.left, 104, 'posters left');
       await dispose(tester, feed);
     });
   });

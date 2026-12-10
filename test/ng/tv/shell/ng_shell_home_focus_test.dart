@@ -300,29 +300,59 @@ void main() {
     expect(h.frameState.isRailOpen, isFalse);
   });
 
-  testWidgets('S2-SPEC rail-open geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
+  testWidgets('S3-SPEC rail geometry at rest holds at 960 x 540 dp (within 2 dp)', (tester) async {
+    await _pump(tester);
+    void near(double actual, double spec, String what) =>
+        expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S3 says $spec');
+    final mark = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pleazyng.webp',
+      ),
+    );
+    near(mark.left, 52, 'mark left');
+    near(mark.top, 27, 'mark top');
+    near(mark.width, 24, 'mark size');
+    // Icon circles x 48 to 80; the last (Settings) y 481 to 513.
+    final circles = find.descendant(
+      of: find.byType(NgRail),
+      matching: find.byWidgetPredicate(
+        (w) => w is Container && w.constraints?.maxWidth == 32 && w.constraints?.maxHeight == 32,
+      ),
+    );
+    final firstIcon = tester.getRect(circles.first);
+    near(firstIcon.left, 48, 'icon left');
+    near(firstIcon.right, 80, 'icon right');
+    near(firstIcon.top, 61, 'first icon top');
+    near(tester.getRect(circles.at(1)).top - firstIcon.top, 33, 'icon pitch');
+    final settings = tester.getRect(circles.last);
+    near(settings.top, 481, 'Settings top');
+    near(settings.bottom, 513, 'Settings bottom');
+  });
+
+  testWidgets('S3-SPEC rail-open geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
     final h = await _pump(tester);
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(h.frameState.isRailOpen, isTrue);
     await tester.pumpAndSettle();
     void near(double actual, double spec, String what) =>
-        expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
+        expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S3 says $spec');
 
-    // Sheet x 10 to 218; brand mark 22 at (26, 24); rows 30 tall, the owner first at y 60.
+    // S3: sheet x 36 to 244, top and bottom 14; brand mark 22 at (52, 27); rows 30 tall, the owner first at y 62.
     final rail = tester.getRect(find.byType(NgRail));
-    near(rail.right, 218, 'sheet right');
+    near(rail.right, 244, 'sheet right');
     final mark = tester.getRect(
       find.byWidgetPredicate(
         (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pleazyng.webp',
       ),
     );
-    near(mark.left, 26, 'mark left');
-    near(mark.top, 24, 'mark top');
+    near(mark.left, 52, 'mark left');
+    near(mark.top, 27, 'mark top');
     near(mark.width, 22, 'mark size');
     final rows = find.descendant(of: find.byType(NgRail), matching: find.byType(NgListRow));
     final owner = tester.getRect(rows.first);
-    near(owner.top, 60, 'owner row top');
+    near(owner.top, 62, 'owner row top');
+    near(owner.left, 44, 'row left');
     near(owner.height, 30, 'row height');
     near(tester.getRect(rows.at(1)).height, 30, 'second row height');
   });
