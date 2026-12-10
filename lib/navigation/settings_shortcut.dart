@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../screens/settings/settings_screen.dart';
 import '../utils/platform_detector.dart';
 import '../utils/video_player_navigation.dart';
+import 'ui_hooks.dart';
 
 /// Route name of a pushed [SettingsScreen] — lets the settings keyboard
 /// shortcut recognize settings already in the stack instead of stacking a
@@ -16,7 +17,7 @@ const String kSettingsRouteName = '/settings';
 MaterialPageRoute<void> buildSettingsRoute() {
   return MaterialPageRoute<void>(
     settings: const RouteSettings(name: kSettingsRouteName),
-    builder: (_) => const SettingsScreen(),
+    builder: (context) => UiHooks.buildSettingsScreen(context) ?? const SettingsScreen(),
   );
 }
 
