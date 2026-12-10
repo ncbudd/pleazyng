@@ -331,8 +331,10 @@ class NgSpotlightBackdrop extends StatelessWidget {
       top: 0,
       right: 0,
       height: height,
+      // Clipped: the frost's blur spreads ~140 dp past its box and showed under the rail and the first row.
       child: IgnorePointer(
-        child: AnimatedSwitcher(
+        child: ClipRect(
+          child: AnimatedSwitcher(
           duration: tokens.heroCrossfade,
           child: item == null
               ? const SizedBox.expand()
@@ -367,7 +369,8 @@ class NgSpotlightBackdrop extends StatelessWidget {
                       // The frost: a 240-wide copy, blurred at that size and stretched, so the blur is cheap.
                       const fw = 120.0;
                       final fh = fw * h / w;
-                      final frost = SizedBox(
+                      final frost = ClipRect(
+                        child: SizedBox(
                         width: w,
                         height: h,
                         child: FittedBox(
@@ -380,6 +383,7 @@ class NgSpotlightBackdrop extends StatelessWidget {
                               child: ColorFiltered(colorFilter: _frostTone, child: image(fw, fh)),
                             ),
                           ),
+                        ),
                         ),
                       );
                       return Stack(
@@ -440,6 +444,7 @@ class NgSpotlightBackdrop extends StatelessWidget {
                     },
                   ),
                 ),
+          ),
         ),
       ),
     );
