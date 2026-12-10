@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 7efa531809d61bd248b11e23ae1cda34ae3b8f56d73fc4785e71ada847e485a7
+// Packed translations v2; inputs-sha256: 7483edc19500a4fa4812e40d679de1e384af7fbbc4d79e57e5eba236be9ab835
 ///
 /// Generated file. Do not edit.
 ///
@@ -16525,6 +16525,9 @@ class Translations$ng$en {
 
 	/// en: 'Account'
 	String get account => _root.$packedText(4658, 'Account');
+
+	/// en: '${count} of ${total}'
+	String countOf({required Object count, required Object total}) => formatPackedTranslation(_root.$packedTemplate(442, const <Object>["", 0, " of ", 1, ""]), <Object>[count, total]);
 }
 
 // Path: appIcon.names
@@ -16797,10 +16800,10 @@ class Translations$hotkeys$actions$en {
 	String get volumeDown => _root.$packedText(4727, 'Volume Down');
 
 	/// en: 'Seek Forward (${seconds}s)'
-	String seekForward({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(442, const <Object>["Seek Forward (", 0, "s)"]), <Object>[seconds]);
+	String seekForward({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(443, const <Object>["Seek Forward (", 0, "s)"]), <Object>[seconds]);
 
 	/// en: 'Seek Backward (${seconds}s)'
-	String seekBackward({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(443, const <Object>["Seek Backward (", 0, "s)"]), <Object>[seconds]);
+	String seekBackward({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(444, const <Object>["Seek Backward (", 0, "s)"]), <Object>[seconds]);
 
 	/// en: 'Toggle Fullscreen'
 	String get fullscreenToggle => _root.$packedText(4728, 'Toggle Fullscreen');
@@ -16908,7 +16911,7 @@ class Translations$videoControls$pipErrors$en {
 	String get prepareFailed => _root.$packedText(4759, 'Picture-in-picture could not be prepared');
 
 	/// en: 'An error occurred: ${error}'
-	String unknown({required Object error}) => formatPackedTranslation(_root.$packedTemplate(444, const <Object>["An error occurred: ", 0, ""]), <Object>[error]);
+	String unknown({required Object error}) => formatPackedTranslation(_root.$packedTemplate(445, const <Object>["An error occurred: ", 0, ""]), <Object>[error]);
 }
 
 // Path: subtitlingStyling.assOverrideOptions
@@ -17238,7 +17241,7 @@ class Translations$discover$findNext$en {
 	String get beginVoting => _root.$packedText(4841, 'Start private voting');
 
 	/// en: 'Guest ${guest} of ${count}'
-	String guestProgress({required Object guest, required Object count}) => formatPackedTranslation(_root.$packedTemplate(445, const <Object>["Guest ", 0, " of ", 1, ""]), <Object>[guest, count]);
+	String guestProgress({required Object guest, required Object count}) => formatPackedTranslation(_root.$packedTemplate(446, const <Object>["Guest ", 0, " of ", 1, ""]), <Object>[guest, count]);
 
 	/// en: 'Maybe'
 	String get maybe => _root.$packedText(4842, 'Maybe');
@@ -17265,7 +17268,7 @@ class Translations$discover$findNext$en {
 	String get sharedPick => _root.$packedText(4849, 'You found a shared pick');
 
 	/// en: '${title} received the strongest shared approval.'
-	String sharedPickHint({required Object title}) => formatPackedTranslation(_root.$packedTemplate(446, const <Object>["", 0, " received the strongest shared approval."]), <Object>[title]);
+	String sharedPickHint({required Object title}) => formatPackedTranslation(_root.$packedTemplate(447, const <Object>["", 0, " received the strongest shared approval."]), <Object>[title]);
 
 	/// en: 'Put this pick on the deck'
 	String get useSharedPick => _root.$packedText(4850, 'Put this pick on the deck');
@@ -17349,16 +17352,16 @@ class Translations$discover$findNext$en {
 	String get read => _root.$packedText(4876, 'Read');
 
 	/// en: 'Finish in ${duration}'
-	String finishable({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(447, const <Object>["Finish in ", 0, ""]), <Object>[duration]);
+	String finishable({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(448, const <Object>["Finish in ", 0, ""]), <Object>[duration]);
 
 	/// en: 'About ${duration}'
-	String aboutDuration({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(448, const <Object>["About ", 0, ""]), <Object>[duration]);
+	String aboutDuration({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(449, const <Object>["About ", 0, ""]), <Object>[duration]);
 
 	/// en: 'Next chapter · ${duration}'
-	String nextUnit({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(449, const <Object>["Next chapter · ", 0, ""]), <Object>[duration]);
+	String nextUnit({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(450, const <Object>["Next chapter · ", 0, ""]), <Object>[duration]);
 
 	/// en: '${duration} total'
-	String totalDuration({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(450, const <Object>["", 0, " total"]), <Object>[duration]);
+	String totalDuration({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(451, const <Object>["", 0, " total"]), <Object>[duration]);
 
 	/// en: 'Timing varies'
 	String get timingVaries => _root.$packedText(4877, 'Timing varies');
@@ -17394,7 +17397,7 @@ class Translations$discover$findNext$en {
 	String get useThisVersion => _root.$packedText(4887, 'Use this version');
 
 	/// en: 'Saved picks · ${count}'
-	String savedCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(451, const <Object>["Saved picks · ", 0, ""]), <Object>[count]);
+	String savedCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(452, const <Object>["Saved picks · ", 0, ""]), <Object>[count]);
 
 	/// en: 'Undo'
 	String get undo => _root.$packedText(4888, 'Undo');
@@ -17424,10 +17427,10 @@ class Translations$discover$findNext$en {
 	String get refresh => _root.$packedText(4896, 'Find another mix');
 
 	/// en: 'From ${source}'
-	String sourceReason({required Object source}) => formatPackedTranslation(_root.$packedTemplate(452, const <Object>["From ", 0, ""]), <Object>[source]);
+	String sourceReason({required Object source}) => formatPackedTranslation(_root.$packedTemplate(453, const <Object>["From ", 0, ""]), <Object>[source]);
 
 	/// en: 'From ${library}'
-	String libraryReason({required Object library}) => formatPackedTranslation(_root.$packedTemplate(453, const <Object>["From ", 0, ""]), <Object>[library]);
+	String libraryReason({required Object library}) => formatPackedTranslation(_root.$packedTemplate(454, const <Object>["From ", 0, ""]), <Object>[library]);
 
 	/// en: 'From your library'
 	String get ownedReason => _root.$packedText(4897, 'From your library');
@@ -17526,10 +17529,10 @@ class Translations$discover$person$en {
 	String get birthplace => _root.$packedText(4925, 'Birthplace');
 
 	/// en: '${date} (age ${age})'
-	String dateWithAge({required Object date, required Object age}) => formatPackedTranslation(_root.$packedTemplate(454, const <Object>["", 0, " (age ", 1, ")"]), <Object>[date, age]);
+	String dateWithAge({required Object date, required Object age}) => formatPackedTranslation(_root.$packedTemplate(455, const <Object>["", 0, " (age ", 1, ")"]), <Object>[date, age]);
 
 	/// en: '${date} (aged ${age})'
-	String dateWithAgeAtDeath({required Object date, required Object age}) => formatPackedTranslation(_root.$packedTemplate(455, const <Object>["", 0, " (aged ", 1, ")"]), <Object>[date, age]);
+	String dateWithAgeAtDeath({required Object date, required Object age}) => formatPackedTranslation(_root.$packedTemplate(456, const <Object>["", 0, " (aged ", 1, ")"]), <Object>[date, age]);
 }
 
 // Path: libraries.tabs
@@ -17730,13 +17733,13 @@ class Translations$libraries$advancedFilters$en {
 	String get no => _root.$packedText(4976, 'No');
 
 	/// en: 'Not ${value}'
-	String not({required Object value}) => formatPackedTranslation(_root.$packedTemplate(456, const <Object>["Not ", 0, ""]), <Object>[value]);
+	String not({required Object value}) => formatPackedTranslation(_root.$packedTemplate(457, const <Object>["Not ", 0, ""]), <Object>[value]);
 
 	/// en: '${count} selected'
-	String valueCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(457, const <Object>["", 0, " selected"]), <Object>[count]);
+	String valueCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(458, const <Object>["", 0, " selected"]), <Object>[count]);
 
 	/// en: '${count} excluded'
-	String valueCountExcluded({required Object count}) => formatPackedTranslation(_root.$packedTemplate(458, const <Object>["", 0, " excluded"]), <Object>[count]);
+	String valueCountExcluded({required Object count}) => formatPackedTranslation(_root.$packedTemplate(459, const <Object>["", 0, " excluded"]), <Object>[count]);
 
 	/// en: 'Search values'
 	String get searchValues => _root.$packedText(4977, 'Search values');
@@ -17772,22 +17775,22 @@ class Translations$libraries$advancedFilters$en {
 	String get to => _root.$packedText(4987, 'To');
 
 	/// en: '${from} to ${to}'
-	String range({required Object from, required Object to}) => formatPackedTranslation(_root.$packedTemplate(459, const <Object>["", 0, " to ", 1, ""]), <Object>[from, to]);
+	String range({required Object from, required Object to}) => formatPackedTranslation(_root.$packedTemplate(460, const <Object>["", 0, " to ", 1, ""]), <Object>[from, to]);
 
 	/// en: '${value} and up'
-	String atLeast({required Object value}) => formatPackedTranslation(_root.$packedTemplate(460, const <Object>["", 0, " and up"]), <Object>[value]);
+	String atLeast({required Object value}) => formatPackedTranslation(_root.$packedTemplate(461, const <Object>["", 0, " and up"]), <Object>[value]);
 
 	/// en: 'Up to ${value}'
-	String atMost({required Object value}) => formatPackedTranslation(_root.$packedTemplate(461, const <Object>["Up to ", 0, ""]), <Object>[value]);
+	String atMost({required Object value}) => formatPackedTranslation(_root.$packedTemplate(462, const <Object>["Up to ", 0, ""]), <Object>[value]);
 
 	/// en: 'Last ${count} days'
-	String dateLastDays({required Object count}) => formatPackedTranslation(_root.$packedTemplate(462, const <Object>["Last ", 0, " days"]), <Object>[count]);
+	String dateLastDays({required Object count}) => formatPackedTranslation(_root.$packedTemplate(463, const <Object>["Last ", 0, " days"]), <Object>[count]);
 
 	/// en: 'Past year'
 	String get dateLastYear => _root.$packedText(4988, 'Past year');
 
 	/// en: 'Older than ${count} days'
-	String dateOlderThanDays({required Object count}) => formatPackedTranslation(_root.$packedTemplate(463, const <Object>["Older than ", 0, " days"]), <Object>[count]);
+	String dateOlderThanDays({required Object count}) => formatPackedTranslation(_root.$packedTemplate(464, const <Object>["Older than ", 0, " days"]), <Object>[count]);
 
 	/// en: 'Older than a year'
 	String get dateOlderThanYear => _root.$packedText(4989, 'Older than a year');
@@ -17805,7 +17808,7 @@ class Translations$libraries$selection$en {
 	String get selectItems => _root.$packedText(4990, 'Select items');
 
 	/// en: '${count} selected'
-	String selectedCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(464, const <Object>["", 0, " selected"]), <Object>[count]);
+	String selectedCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(465, const <Object>["", 0, " selected"]), <Object>[count]);
 
 	/// en: 'Selection actions'
 	String get actions => _root.$packedText(4991, 'Selection actions');
@@ -17817,13 +17820,13 @@ class Translations$libraries$selection$en {
 	String get confirmUnwatched => _root.$packedText(4993, 'This also clears playback progress for the selected items.');
 
 	/// en: 'Selected items: ${count}.'
-	String confirmCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(465, const <Object>["Selected items: ", 0, "."]), <Object>[count]);
+	String confirmCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(466, const <Object>["Selected items: ", 0, "."]), <Object>[count]);
 
 	/// en: 'Items updated: ${count}.'
-	String completed({required Object count}) => formatPackedTranslation(_root.$packedTemplate(466, const <Object>["Items updated: ", 0, "."]), <Object>[count]);
+	String completed({required Object count}) => formatPackedTranslation(_root.$packedTemplate(467, const <Object>["Items updated: ", 0, "."]), <Object>[count]);
 
 	/// en: 'Updated ${succeeded}; failed ${failed}. Failed items remain selected.'
-	String partialFailure({required Object succeeded, required Object failed}) => formatPackedTranslation(_root.$packedTemplate(467, const <Object>["Updated ", 0, "; failed ", 1, ". Failed items remain selected."]), <Object>[succeeded, failed]);
+	String partialFailure({required Object succeeded, required Object failed}) => formatPackedTranslation(_root.$packedTemplate(468, const <Object>["Updated ", 0, "; failed ", 1, ". Failed items remain selected."]), <Object>[succeeded, failed]);
 }
 
 // Path: explore.mdblistShelves
@@ -17865,10 +17868,10 @@ class Translations$explore$mdblistShelves$en {
 	String get save => _root.$packedText(5003, 'Save shelves');
 
 	/// en: 'Move ${title} up'
-	String moveUp({required Object title}) => formatPackedTranslation(_root.$packedTemplate(468, const <Object>["Move ", 0, " up"]), <Object>[title]);
+	String moveUp({required Object title}) => formatPackedTranslation(_root.$packedTemplate(469, const <Object>["Move ", 0, " up"]), <Object>[title]);
 
 	/// en: 'Move ${title} down'
-	String moveDown({required Object title}) => formatPackedTranslation(_root.$packedTemplate(469, const <Object>["Move ", 0, " down"]), <Object>[title]);
+	String moveDown({required Object title}) => formatPackedTranslation(_root.$packedTemplate(470, const <Object>["Move ", 0, " down"]), <Object>[title]);
 
 	/// en: 'This list is unavailable. Retry or remove its shelf in settings.'
 	String get unavailable => _root.$packedText(5004, 'This list is unavailable. Retry or remove its shelf in settings.');
@@ -17970,22 +17973,22 @@ class Translations$explore$badge$en {
 	// Translations
 
 	/// en: '#${n} popular'
-	String rankPopular({required Object n}) => formatPackedTranslation(_root.$packedTemplate(470, const <Object>["#", 0, " popular"]), <Object>[n]);
+	String rankPopular({required Object n}) => formatPackedTranslation(_root.$packedTemplate(471, const <Object>["#", 0, " popular"]), <Object>[n]);
 
 	/// en: '#${n} airing'
-	String rankAiring({required Object n}) => formatPackedTranslation(_root.$packedTemplate(471, const <Object>["#", 0, " airing"]), <Object>[n]);
+	String rankAiring({required Object n}) => formatPackedTranslation(_root.$packedTemplate(472, const <Object>["#", 0, " airing"]), <Object>[n]);
 
 	/// en: '#${n} rated'
-	String rankRated({required Object n}) => formatPackedTranslation(_root.$packedTemplate(472, const <Object>["#", 0, " rated"]), <Object>[n]);
+	String rankRated({required Object n}) => formatPackedTranslation(_root.$packedTemplate(473, const <Object>["#", 0, " rated"]), <Object>[n]);
 
 	/// en: '#${n} trending'
-	String rankTrending({required Object n}) => formatPackedTranslation(_root.$packedTemplate(473, const <Object>["#", 0, " trending"]), <Object>[n]);
+	String rankTrending({required Object n}) => formatPackedTranslation(_root.$packedTemplate(474, const <Object>["#", 0, " trending"]), <Object>[n]);
 
 	/// en: '#${n} in ${season}'
-	String rankSeasonal({required Object n, required Object season}) => formatPackedTranslation(_root.$packedTemplate(474, const <Object>["#", 0, " in ", 1, ""]), <Object>[n, season]);
+	String rankSeasonal({required Object n, required Object season}) => formatPackedTranslation(_root.$packedTemplate(475, const <Object>["#", 0, " in ", 1, ""]), <Object>[n, season]);
 
 	/// en: '${n} watching'
-	String watchingNow({required Object n}) => formatPackedTranslation(_root.$packedTemplate(475, const <Object>["", 0, " watching"]), <Object>[n]);
+	String watchingNow({required Object n}) => formatPackedTranslation(_root.$packedTemplate(476, const <Object>["", 0, " watching"]), <Object>[n]);
 
 	/// en: 'Available'
 	String get available => _root.$packedText(5028, 'Available');
@@ -18015,19 +18018,19 @@ class Translations$explore$badge$en {
 	String get requested4k => _root.$packedText(5036, '4K requested');
 
 	/// en: '${available}/${total} seasons'
-	String seasonsAvailable({required Object available, required Object total}) => formatPackedTranslation(_root.$packedTemplate(476, const <Object>["", 0, "/", 1, " seasons"]), <Object>[available, total]);
+	String seasonsAvailable({required Object available, required Object total}) => formatPackedTranslation(_root.$packedTemplate(477, const <Object>["", 0, "/", 1, " seasons"]), <Object>[available, total]);
 
 	/// en: 'Ep ${episode} in ${duration}'
-	String nextEpisodeIn({required Object episode, required Object duration}) => formatPackedTranslation(_root.$packedTemplate(477, const <Object>["Ep ", 0, " in ", 1, ""]), <Object>[episode, duration]);
+	String nextEpisodeIn({required Object episode, required Object duration}) => formatPackedTranslation(_root.$packedTemplate(478, const <Object>["Ep ", 0, " in ", 1, ""]), <Object>[episode, duration]);
 
 	/// en: 'Next in ${duration}'
-	String nextAiringIn({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(478, const <Object>["Next in ", 0, ""]), <Object>[duration]);
+	String nextAiringIn({required Object duration}) => formatPackedTranslation(_root.$packedTemplate(479, const <Object>["Next in ", 0, ""]), <Object>[duration]);
 
 	/// en: '${n} eps'
-	String episodesShort({required Object n}) => formatPackedTranslation(_root.$packedTemplate(479, const <Object>["", 0, " eps"]), <Object>[n]);
+	String episodesShort({required Object n}) => formatPackedTranslation(_root.$packedTemplate(480, const <Object>["", 0, " eps"]), <Object>[n]);
 
 	/// en: '${n} min/ep'
-	String minutesPerEpisode({required Object n}) => formatPackedTranslation(_root.$packedTemplate(480, const <Object>["", 0, " min/ep"]), <Object>[n]);
+	String minutesPerEpisode({required Object n}) => formatPackedTranslation(_root.$packedTemplate(481, const <Object>["", 0, " min/ep"]), <Object>[n]);
 
 	/// en: '18+'
 	String get adult => _root.$packedText(5037, '18+');
@@ -18042,31 +18045,31 @@ class Translations$explore$stats$en {
 	// Translations
 
 	/// en: '${n} listed'
-	String listed({required Object n}) => formatPackedTranslation(_root.$packedTemplate(481, const <Object>["", 0, " listed"]), <Object>[n]);
+	String listed({required Object n}) => formatPackedTranslation(_root.$packedTemplate(482, const <Object>["", 0, " listed"]), <Object>[n]);
 
 	/// en: '${n} watched today'
-	String viewersDay({required Object n}) => formatPackedTranslation(_root.$packedTemplate(482, const <Object>["", 0, " watched today"]), <Object>[n]);
+	String viewersDay({required Object n}) => formatPackedTranslation(_root.$packedTemplate(483, const <Object>["", 0, " watched today"]), <Object>[n]);
 
 	/// en: '${n} watched this week'
-	String viewersWeek({required Object n}) => formatPackedTranslation(_root.$packedTemplate(483, const <Object>["", 0, " watched this week"]), <Object>[n]);
+	String viewersWeek({required Object n}) => formatPackedTranslation(_root.$packedTemplate(484, const <Object>["", 0, " watched this week"]), <Object>[n]);
 
 	/// en: '${n} watched this month'
-	String viewersMonth({required Object n}) => formatPackedTranslation(_root.$packedTemplate(484, const <Object>["", 0, " watched this month"]), <Object>[n]);
+	String viewersMonth({required Object n}) => formatPackedTranslation(_root.$packedTemplate(485, const <Object>["", 0, " watched this month"]), <Object>[n]);
 
 	/// en: '${n} watched this year'
-	String viewersYear({required Object n}) => formatPackedTranslation(_root.$packedTemplate(485, const <Object>["", 0, " watched this year"]), <Object>[n]);
+	String viewersYear({required Object n}) => formatPackedTranslation(_root.$packedTemplate(486, const <Object>["", 0, " watched this year"]), <Object>[n]);
 
 	/// en: '${n} viewers'
-	String viewersAllTime({required Object n}) => formatPackedTranslation(_root.$packedTemplate(486, const <Object>["", 0, " viewers"]), <Object>[n]);
+	String viewersAllTime({required Object n}) => formatPackedTranslation(_root.$packedTemplate(487, const <Object>["", 0, " viewers"]), <Object>[n]);
 
 	/// en: '${n} planning to watch'
-	String planning({required Object n}) => formatPackedTranslation(_root.$packedTemplate(487, const <Object>["", 0, " planning to watch"]), <Object>[n]);
+	String planning({required Object n}) => formatPackedTranslation(_root.$packedTemplate(488, const <Object>["", 0, " planning to watch"]), <Object>[n]);
 
 	/// en: '${n} favorites'
-	String favorited({required Object n}) => formatPackedTranslation(_root.$packedTemplate(488, const <Object>["", 0, " favorites"]), <Object>[n]);
+	String favorited({required Object n}) => formatPackedTranslation(_root.$packedTemplate(489, const <Object>["", 0, " favorites"]), <Object>[n]);
 
 	/// en: '${percent} dropped it'
-	String dropRate({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(489, const <Object>["", 0, " dropped it"]), <Object>[percent]);
+	String dropRate({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(490, const <Object>["", 0, " dropped it"]), <Object>[percent]);
 
 	/// en: '(one) {${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} comment} (other) {${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} comments}'
 	String comments({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
@@ -18075,19 +18078,19 @@ class Translations$explore$stats$en {
 	);
 
 	/// en: '${n} votes'
-	String votes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(490, const <Object>["", 0, " votes"]), <Object>[n]);
+	String votes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(491, const <Object>["", 0, " votes"]), <Object>[n]);
 
 	/// en: '${n} watching it'
-	String watching({required Object n}) => formatPackedTranslation(_root.$packedTemplate(491, const <Object>["", 0, " watching it"]), <Object>[n]);
+	String watching({required Object n}) => formatPackedTranslation(_root.$packedTemplate(492, const <Object>["", 0, " watching it"]), <Object>[n]);
 
 	/// en: '${n} completed'
-	String completed({required Object n}) => formatPackedTranslation(_root.$packedTemplate(492, const <Object>["", 0, " completed"]), <Object>[n]);
+	String completed({required Object n}) => formatPackedTranslation(_root.$packedTemplate(493, const <Object>["", 0, " completed"]), <Object>[n]);
 
 	/// en: '${n} on hold'
-	String onHold({required Object n}) => formatPackedTranslation(_root.$packedTemplate(493, const <Object>["", 0, " on hold"]), <Object>[n]);
+	String onHold({required Object n}) => formatPackedTranslation(_root.$packedTemplate(494, const <Object>["", 0, " on hold"]), <Object>[n]);
 
 	/// en: '${n} dropped'
-	String dropped({required Object n}) => formatPackedTranslation(_root.$packedTemplate(494, const <Object>["", 0, " dropped"]), <Object>[n]);
+	String dropped({required Object n}) => formatPackedTranslation(_root.$packedTemplate(495, const <Object>["", 0, " dropped"]), <Object>[n]);
 }
 
 // Path: explore.season
@@ -18111,7 +18114,7 @@ class Translations$explore$season$en {
 	String get fall => _root.$packedText(5041, 'Fall');
 
 	/// en: '${season} ${year}'
-	String withYear({required Object season, required Object year}) => formatPackedTranslation(_root.$packedTemplate(495, const <Object>["", 0, " ", 1, ""]), <Object>[season, year]);
+	String withYear({required Object season, required Object year}) => formatPackedTranslation(_root.$packedTemplate(496, const <Object>["", 0, " ", 1, ""]), <Object>[season, year]);
 }
 
 // Path: explore.format
@@ -18279,7 +18282,7 @@ class Translations$explore$detail$en {
 	String get ended => _root.$packedText(5081, 'Ended');
 
 	/// en: 'Added ${date}'
-	String addedOn({required Object date}) => formatPackedTranslation(_root.$packedTemplate(496, const <Object>["Added ", 0, ""]), <Object>[date]);
+	String addedOn({required Object date}) => formatPackedTranslation(_root.$packedTemplate(497, const <Object>["Added ", 0, ""]), <Object>[date]);
 
 	/// en: 'Your rating'
 	String get yourRating => _root.$packedText(5082, 'Your rating');
@@ -18309,7 +18312,7 @@ class Translations$explore$detail$en {
 	String get watchTrailer => _root.$packedText(5090, 'Watch trailer');
 
 	/// en: 'Open on ${site}'
-	String openOn({required Object site}) => formatPackedTranslation(_root.$packedTemplate(497, const <Object>["Open on ", 0, ""]), <Object>[site]);
+	String openOn({required Object site}) => formatPackedTranslation(_root.$packedTemplate(498, const <Object>["Open on ", 0, ""]), <Object>[site]);
 
 	/// en: 'Couldn't open the trailer on this device'
 	String get trailerUnavailable => _root.$packedText(5091, 'Couldn\'t open the trailer on this device');
@@ -18333,16 +18336,16 @@ class Translations$explore$detail$en {
 	);
 
 	/// en: 'Recommended by ${who}'
-	String recommendedBy({required Object who}) => formatPackedTranslation(_root.$packedTemplate(498, const <Object>["Recommended by ", 0, ""]), <Object>[who]);
+	String recommendedBy({required Object who}) => formatPackedTranslation(_root.$packedTemplate(499, const <Object>["Recommended by ", 0, ""]), <Object>[who]);
 
 	/// en: 'Favorited by ${who}'
-	String favoritedBy({required Object who}) => formatPackedTranslation(_root.$packedTemplate(499, const <Object>["Favorited by ", 0, ""]), <Object>[who]);
+	String favoritedBy({required Object who}) => formatPackedTranslation(_root.$packedTemplate(500, const <Object>["Favorited by ", 0, ""]), <Object>[who]);
 
 	/// en: '${n} not aired yet'
-	String unairedEpisodes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(500, const <Object>["", 0, " not aired yet"]), <Object>[n]);
+	String unairedEpisodes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(501, const <Object>["", 0, " not aired yet"]), <Object>[n]);
 
 	/// en: 'Recommended by ${percent} of viewers'
-	String recommendedByPercent({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(501, const <Object>["Recommended by ", 0, " of viewers"]), <Object>[percent]);
+	String recommendedByPercent({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(502, const <Object>["Recommended by ", 0, " of viewers"]), <Object>[percent]);
 
 	/// en: 'Related titles'
 	String get relatedTitles => _root.$packedText(5096, 'Related titles');
@@ -18411,43 +18414,43 @@ class Translations$watchTogether$notices$en {
 	// Translations
 
 	/// en: '${name} pressed play'
-	String pressedPlay({required Object name}) => formatPackedTranslation(_root.$packedTemplate(502, const <Object>["", 0, " pressed play"]), <Object>[name]);
+	String pressedPlay({required Object name}) => formatPackedTranslation(_root.$packedTemplate(503, const <Object>["", 0, " pressed play"]), <Object>[name]);
 
 	/// en: 'Playback started'
 	String get playbackStarted => _root.$packedText(5109, 'Playback started');
 
 	/// en: '${name} paused'
-	String paused({required Object name}) => formatPackedTranslation(_root.$packedTemplate(503, const <Object>["", 0, " paused"]), <Object>[name]);
+	String paused({required Object name}) => formatPackedTranslation(_root.$packedTemplate(504, const <Object>["", 0, " paused"]), <Object>[name]);
 
 	/// en: 'Playback paused'
 	String get playbackPaused => _root.$packedText(5110, 'Playback paused');
 
 	/// en: '${name} jumped to ${position}'
-	String jumpedTo({required Object name, required Object position}) => formatPackedTranslation(_root.$packedTemplate(504, const <Object>["", 0, " jumped to ", 1, ""]), <Object>[name, position]);
+	String jumpedTo({required Object name, required Object position}) => formatPackedTranslation(_root.$packedTemplate(505, const <Object>["", 0, " jumped to ", 1, ""]), <Object>[name, position]);
 
 	/// en: 'Jumped to ${position}'
-	String roomJumpedTo({required Object position}) => formatPackedTranslation(_root.$packedTemplate(505, const <Object>["Jumped to ", 0, ""]), <Object>[position]);
+	String roomJumpedTo({required Object position}) => formatPackedTranslation(_root.$packedTemplate(506, const <Object>["Jumped to ", 0, ""]), <Object>[position]);
 
 	/// en: '${name} set the speed to ${speed}'
-	String changedSpeed({required Object name, required Object speed}) => formatPackedTranslation(_root.$packedTemplate(506, const <Object>["", 0, " set the speed to ", 1, ""]), <Object>[name, speed]);
+	String changedSpeed({required Object name, required Object speed}) => formatPackedTranslation(_root.$packedTemplate(507, const <Object>["", 0, " set the speed to ", 1, ""]), <Object>[name, speed]);
 
 	/// en: 'Speed set to ${speed}'
-	String speedChanged({required Object speed}) => formatPackedTranslation(_root.$packedTemplate(507, const <Object>["Speed set to ", 0, ""]), <Object>[speed]);
+	String speedChanged({required Object speed}) => formatPackedTranslation(_root.$packedTemplate(508, const <Object>["Speed set to ", 0, ""]), <Object>[speed]);
 
 	/// en: '${name} started ${title}'
-	String startedMedia({required Object name, required Object title}) => formatPackedTranslation(_root.$packedTemplate(508, const <Object>["", 0, " started ", 1, ""]), <Object>[name, title]);
+	String startedMedia({required Object name, required Object title}) => formatPackedTranslation(_root.$packedTemplate(509, const <Object>["", 0, " started ", 1, ""]), <Object>[name, title]);
 
 	/// en: 'Now playing ${title}'
-	String mediaStarted({required Object title}) => formatPackedTranslation(_root.$packedTemplate(509, const <Object>["Now playing ", 0, ""]), <Object>[title]);
+	String mediaStarted({required Object title}) => formatPackedTranslation(_root.$packedTemplate(510, const <Object>["Now playing ", 0, ""]), <Object>[title]);
 
 	/// en: '${name} stopped the video'
-	String stoppedMedia({required Object name}) => formatPackedTranslation(_root.$packedTemplate(510, const <Object>["", 0, " stopped the video"]), <Object>[name]);
+	String stoppedMedia({required Object name}) => formatPackedTranslation(_root.$packedTemplate(511, const <Object>["", 0, " stopped the video"]), <Object>[name]);
 
 	/// en: 'The video stopped'
 	String get mediaStopped => _root.$packedText(5111, 'The video stopped');
 
 	/// en: 'Waiting for ${name}...'
-	String waitingFor({required Object name}) => formatPackedTranslation(_root.$packedTemplate(511, const <Object>["Waiting for ", 0, "..."]), <Object>[name]);
+	String waitingFor({required Object name}) => formatPackedTranslation(_root.$packedTemplate(512, const <Object>["Waiting for ", 0, "..."]), <Object>[name]);
 
 	/// en: 'Waiting for someone to catch up...'
 	String get waitingForSomeone => _root.$packedText(5112, 'Waiting for someone to catch up...');
@@ -18456,16 +18459,16 @@ class Translations$watchTogether$notices$en {
 	String get finished => _root.$packedText(5113, 'Finished');
 
 	/// en: '${name} is now the host'
-	String hostChangedTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(512, const <Object>["", 0, " is now the host"]), <Object>[name]);
+	String hostChangedTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(513, const <Object>["", 0, " is now the host"]), <Object>[name]);
 
 	/// en: 'You are now the host'
 	String get youAreNowHost => _root.$packedText(5114, 'You are now the host');
 
 	/// en: '${name} joined'
-	String joined({required Object name}) => formatPackedTranslation(_root.$packedTemplate(513, const <Object>["", 0, " joined"]), <Object>[name]);
+	String joined({required Object name}) => formatPackedTranslation(_root.$packedTemplate(514, const <Object>["", 0, " joined"]), <Object>[name]);
 
 	/// en: '${name} left'
-	String left({required Object name}) => formatPackedTranslation(_root.$packedTemplate(514, const <Object>["", 0, " left"]), <Object>[name]);
+	String left({required Object name}) => formatPackedTranslation(_root.$packedTemplate(515, const <Object>["", 0, " left"]), <Object>[name]);
 
 	/// en: 'Only the host can control playback'
 	String get controlRefused => _root.$packedText(5115, 'Only the host can control playback');
@@ -18759,7 +18762,7 @@ class Translations$companionRemote$pairing$en {
 	String get authFailed => _root.$packedText(5193, 'Authentication failed. Both devices need the same Plex account.');
 
 	/// en: 'Failed to connect: ${error}'
-	String failedToConnect({required Object error}) => formatPackedTranslation(_root.$packedTemplate(515, const <Object>["Failed to connect: ", 0, ""]), <Object>[error]);
+	String failedToConnect({required Object error}) => formatPackedTranslation(_root.$packedTemplate(516, const <Object>["Failed to connect: ", 0, ""]), <Object>[error]);
 
 	/// en: 'Pairing code'
 	String get codeTitle => _root.$packedText(5194, 'Pairing code');
@@ -18798,7 +18801,7 @@ class Translations$companionRemote$remote$en {
 	String get reconnecting => _root.$packedText(5202, 'Reconnecting...');
 
 	/// en: 'Attempt ${current} of 5'
-	String attemptOf({required Object current}) => formatPackedTranslation(_root.$packedTemplate(516, const <Object>["Attempt ", 0, " of 5"]), <Object>[current]);
+	String attemptOf({required Object current}) => formatPackedTranslation(_root.$packedTemplate(517, const <Object>["Attempt ", 0, " of 5"]), <Object>[current]);
 
 	/// en: 'Retry Now'
 	String get retryNow => _root.$packedText(5203, 'Retry Now');
@@ -18888,10 +18891,10 @@ class Translations$companionRemote$errors$en {
 	String get authenticationFailed => _root.$packedText(5228, 'Authentication failed');
 
 	/// en: 'Failed to start remote server: ${error}'
-	String serverStartFailed({required Object error}) => formatPackedTranslation(_root.$packedTemplate(517, const <Object>["Failed to start remote server: ", 0, ""]), <Object>[error]);
+	String serverStartFailed({required Object error}) => formatPackedTranslation(_root.$packedTemplate(518, const <Object>["Failed to start remote server: ", 0, ""]), <Object>[error]);
 
 	/// en: 'Failed to send remote command: ${error}'
-	String commandFailed({required Object error}) => formatPackedTranslation(_root.$packedTemplate(518, const <Object>["Failed to send remote command: ", 0, ""]), <Object>[error]);
+	String commandFailed({required Object error}) => formatPackedTranslation(_root.$packedTemplate(519, const <Object>["Failed to send remote command: ", 0, ""]), <Object>[error]);
 
 	/// en: 'Timed out joining session'
 	String get joinTimedOut => _root.$packedText(5229, 'Timed out joining session');
@@ -18900,7 +18903,7 @@ class Translations$companionRemote$errors$en {
 	String get failedToConnectAnyAddress => _root.$packedText(5230, 'Failed to connect to any address');
 
 	/// en: 'Connection lost after ${attempts} attempts'
-	String connectionLostAfterAttempts({required Object attempts}) => formatPackedTranslation(_root.$packedTemplate(519, const <Object>["Connection lost after ", 0, " attempts"]), <Object>[attempts]);
+	String connectionLostAfterAttempts({required Object attempts}) => formatPackedTranslation(_root.$packedTemplate(520, const <Object>["Connection lost after ", 0, " attempts"]), <Object>[attempts]);
 
 	/// en: 'Connection lost'
 	String get connectionLost => _root.$packedText(5231, 'Connection lost');
@@ -18954,13 +18957,13 @@ class Translations$services$deviceCode$en {
 	// Translations
 
 	/// en: 'Activate Pleazyng on ${service}'
-	String title({required Object service}) => formatPackedTranslation(_root.$packedTemplate(520, const <Object>["Activate Pleazyng on ", 0, ""]), <Object>[service]);
+	String title({required Object service}) => formatPackedTranslation(_root.$packedTemplate(521, const <Object>["Activate Pleazyng on ", 0, ""]), <Object>[service]);
 
 	/// en: 'Scan the QR code, or visit the address below and enter this code:'
 	String get instructions => _root.$packedText(5239, 'Scan the QR code, or visit the address below and enter this code:');
 
 	/// en: 'Open ${service} to activate'
-	String openToActivate({required Object service}) => formatPackedTranslation(_root.$packedTemplate(521, const <Object>["Open ", 0, " to activate"]), <Object>[service]);
+	String openToActivate({required Object service}) => formatPackedTranslation(_root.$packedTemplate(522, const <Object>["Open ", 0, " to activate"]), <Object>[service]);
 
 	/// en: 'Copy activation code'
 	String get copyCode => _root.$packedText(5240, 'Copy activation code');
@@ -18981,13 +18984,13 @@ class Translations$services$oauthProxy$en {
 	// Translations
 
 	/// en: 'Sign in to ${service}'
-	String title({required Object service}) => formatPackedTranslation(_root.$packedTemplate(522, const <Object>["Sign in to ", 0, ""]), <Object>[service]);
+	String title({required Object service}) => formatPackedTranslation(_root.$packedTemplate(523, const <Object>["Sign in to ", 0, ""]), <Object>[service]);
 
 	/// en: 'Scan this QR code or open the URL on any device.'
 	String get body => _root.$packedText(5243, 'Scan this QR code or open the URL on any device.');
 
 	/// en: 'Open ${service} to sign in'
-	String openToSignIn({required Object service}) => formatPackedTranslation(_root.$packedTemplate(523, const <Object>["Open ", 0, " to sign in"]), <Object>[service]);
+	String openToSignIn({required Object service}) => formatPackedTranslation(_root.$packedTemplate(524, const <Object>["Open ", 0, " to sign in"]), <Object>[service]);
 }
 
 // Path: services.pendingAuth
@@ -19023,10 +19026,10 @@ class Translations$services$libraryFilter$en {
 	String get subtitleNoneSyncing => _root.$packedText(5248, 'Nothing syncing');
 
 	/// en: '${count} blocked'
-	String subtitleBlocked({required Object count}) => formatPackedTranslation(_root.$packedTemplate(524, const <Object>["", 0, " blocked"]), <Object>[count]);
+	String subtitleBlocked({required Object count}) => formatPackedTranslation(_root.$packedTemplate(525, const <Object>["", 0, " blocked"]), <Object>[count]);
 
 	/// en: '${count} allowed'
-	String subtitleAllowed({required Object count}) => formatPackedTranslation(_root.$packedTemplate(525, const <Object>["", 0, " allowed"]), <Object>[count]);
+	String subtitleAllowed({required Object count}) => formatPackedTranslation(_root.$packedTemplate(526, const <Object>["", 0, " allowed"]), <Object>[count]);
 
 	/// en: 'Filter mode'
 	String get mode => _root.$packedText(5249, 'Filter mode');
@@ -19329,7 +19332,7 @@ class Translations$ng$s3$onb$en {
 	String get addByAddress => _root.$packedText(5332, 'Add a server by address');
 
 	/// en: 'Signed in as ${name}'
-	String signedInAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(526, const <Object>["Signed in as ", 0, ""]), <Object>[name]);
+	String signedInAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(527, const <Object>["Signed in as ", 0, ""]), <Object>[name]);
 
 	/// en: 'Finding your servers'
 	String get findingServers => _root.$packedText(5333, 'Finding your servers');
@@ -19347,7 +19350,7 @@ class Translations$ng$s3$onb$en {
 	String get chooseServer => _root.$packedText(5337, 'Choose a server');
 
 	/// en: 'Signed in as ${name}. You can add or switch servers later in Settings.'
-	String chooseServerLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(527, const <Object>["Signed in as ", 0, ". You can add or switch servers later in Settings."]), <Object>[name]);
+	String chooseServerLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(528, const <Object>["Signed in as ", 0, ". You can add or switch servers later in Settings."]), <Object>[name]);
 
 	/// en: 'Online'
 	String get online => _root.$packedText(5338, 'Online');
@@ -19362,10 +19365,10 @@ class Translations$ng$s3$onb$en {
 	String get otherAccount => _root.$packedText(5341, 'Sign in with a different account');
 
 	/// en: 'Connecting to ${server}'
-	String connectingTo({required Object server}) => formatPackedTranslation(_root.$packedTemplate(528, const <Object>["Connecting to ", 0, ""]), <Object>[server]);
+	String connectingTo({required Object server}) => formatPackedTranslation(_root.$packedTemplate(529, const <Object>["Connecting to ", 0, ""]), <Object>[server]);
 
 	/// en: 'Still trying to reach ${server}'
-	String stillTrying({required Object server}) => formatPackedTranslation(_root.$packedTemplate(529, const <Object>["Still trying to reach ", 0, ""]), <Object>[server]);
+	String stillTrying({required Object server}) => formatPackedTranslation(_root.$packedTemplate(530, const <Object>["Still trying to reach ", 0, ""]), <Object>[server]);
 
 	/// en: 'It’s taking longer than usual. You can keep waiting or pick another way in.'
 	String get slowLine => _root.$packedText(5342, 'It’s taking longer than usual. You can keep waiting or pick another way in.');
@@ -19446,7 +19449,7 @@ class Translations$ng$s3$onb$en {
 	String get whoIsWatching => _root.$packedText(5367, 'Who’s watching?');
 
 	/// en: '${count} profiles on ${server}'
-	String profilesOn({required Object count, required Object server}) => formatPackedTranslation(_root.$packedTemplate(530, const <Object>["", 0, " profiles on ", 1, ""]), <Object>[count, server]);
+	String profilesOn({required Object count, required Object server}) => formatPackedTranslation(_root.$packedTemplate(531, const <Object>["", 0, " profiles on ", 1, ""]), <Object>[count, server]);
 
 	/// en: 'Manage profiles'
 	String get manageProfiles => _root.$packedText(5368, 'Manage profiles');
@@ -19464,10 +19467,10 @@ class Translations$ng$s3$onb$en {
 	String get editsOrRemoves => _root.$packedText(5372, 'edits or removes');
 
 	/// en: 'Row ${row} of ${rows}'
-	String rowOf({required Object row, required Object rows}) => formatPackedTranslation(_root.$packedTemplate(531, const <Object>["Row ", 0, " of ", 1, ""]), <Object>[row, rows]);
+	String rowOf({required Object row, required Object rows}) => formatPackedTranslation(_root.$packedTemplate(532, const <Object>["Row ", 0, " of ", 1, ""]), <Object>[row, rows]);
 
 	/// en: 'Enter ${name}’s PIN'
-	String enterPin({required Object name}) => formatPackedTranslation(_root.$packedTemplate(532, const <Object>["Enter ", 0, "’s PIN"]), <Object>[name]);
+	String enterPin({required Object name}) => formatPackedTranslation(_root.$packedTemplate(533, const <Object>["Enter ", 0, "’s PIN"]), <Object>[name]);
 
 	/// en: 'That PIN isn’t right'
 	String get pinWrong => _root.$packedText(5373, 'That PIN isn’t right');
@@ -19479,19 +19482,19 @@ class Translations$ng$s3$onb$en {
 	String get closesThis => _root.$packedText(5375, 'closes this');
 
 	/// en: 'Switching to ${name}'
-	String switchingTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(533, const <Object>["Switching to ", 0, ""]), <Object>[name]);
+	String switchingTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(534, const <Object>["Switching to ", 0, ""]), <Object>[name]);
 
 	/// en: 'Getting ${name}’s Home ready'
-	String gettingHomeReady({required Object name}) => formatPackedTranslation(_root.$packedTemplate(534, const <Object>["Getting ", 0, "’s Home ready"]), <Object>[name]);
+	String gettingHomeReady({required Object name}) => formatPackedTranslation(_root.$packedTemplate(535, const <Object>["Getting ", 0, "’s Home ready"]), <Object>[name]);
 
 	/// en: 'Stay as ${name}'
-	String stayAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(535, const <Object>["Stay as ", 0, ""]), <Object>[name]);
+	String stayAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(536, const <Object>["Stay as ", 0, ""]), <Object>[name]);
 
 	/// en: 'Waiting for you to sign in. Code runs out in ${time}.'
-	String waitingRunsOut({required Object time}) => formatPackedTranslation(_root.$packedTemplate(536, const <Object>["Waiting for you to sign in. Code runs out in ", 0, "."]), <Object>[time]);
+	String waitingRunsOut({required Object time}) => formatPackedTranslation(_root.$packedTemplate(537, const <Object>["Waiting for you to sign in. Code runs out in ", 0, "."]), <Object>[time]);
 
 	/// en: 'Trying again in ${seconds} s'
-	String retryingIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(537, const <Object>["Trying again in ", 0, " s"]), <Object>[seconds]);
+	String retryingIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(538, const <Object>["Trying again in ", 0, " s"]), <Object>[seconds]);
 
 	/// en: 'Network settings'
 	String get networkSettings => _root.$packedText(5376, 'Network settings');
@@ -19542,7 +19545,7 @@ class Translations$ng$s3$srv$en {
 	String get addConnection => _root.$packedText(5388, 'Add a connection');
 
 	/// en: 'For ${name} on this TV. Other profiles don’t see it unless they borrow it.'
-	String addConnectionLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(538, const <Object>["For ", 0, " on this TV. Other profiles don’t see it unless they borrow it."]), <Object>[name]);
+	String addConnectionLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(539, const <Object>["For ", 0, " on this TV. Other profiles don’t see it unless they borrow it."]), <Object>[name]);
 
 	/// en: 'returns to Servers and connections'
 	String get backServers => _root.$packedText(5389, 'returns to Servers and connections');
@@ -19566,7 +19569,7 @@ class Translations$ng$s3$srv$en {
 	String get borrow => _root.$packedText(5395, 'Borrow from another profile');
 
 	/// en: 'Use a server ${names} is signed in to'
-	String borrowCaption({required Object names}) => formatPackedTranslation(_root.$packedTemplate(539, const <Object>["Use a server ", 0, " is signed in to"]), <Object>[names]);
+	String borrowCaption({required Object names}) => formatPackedTranslation(_root.$packedTemplate(540, const <Object>["Use a server ", 0, " is signed in to"]), <Object>[names]);
 
 	/// en: 'Use a server another profile is signed in to'
 	String get borrowCaptionAny => _root.$packedText(5396, 'Use a server another profile is signed in to');
@@ -19620,10 +19623,10 @@ class Translations$ng$s3$srv$en {
 	String get borrowTitle => _root.$packedText(5412, 'Borrow a connection');
 
 	/// en: '${name} can use a server through another profile’s sign-in. Its owner can take it back at any time.'
-	String borrowLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(540, const <Object>["", 0, " can use a server through another profile’s sign-in. Its owner can take it back at any time."]), <Object>[name]);
+	String borrowLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(541, const <Object>["", 0, " can use a server through another profile’s sign-in. Its owner can take it back at any time."]), <Object>[name]);
 
 	/// en: 'Only these libraries from ${name}'
-	String onlyLibraries({required Object name}) => formatPackedTranslation(_root.$packedTemplate(541, const <Object>["Only these libraries from ", 0, ""]), <Object>[name]);
+	String onlyLibraries({required Object name}) => formatPackedTranslation(_root.$packedTemplate(542, const <Object>["Only these libraries from ", 0, ""]), <Object>[name]);
 
 	/// en: 'ticks or clears'
 	String get ticksOrClears => _root.$packedText(5413, 'ticks or clears');

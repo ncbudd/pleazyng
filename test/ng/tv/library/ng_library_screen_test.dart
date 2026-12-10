@@ -356,24 +356,25 @@ void main() {
       expect(focusedNgKey(tester), expected, reason: 'Up from column ${index + 1}');
     }
 
+    // Ten columns on the 1200 canvas; the controls are counted from the right edge.
     await upFrom(0, NgLibraryKeys.tab(LibraryTabType.browse));
-    await upFrom(3, NgLibraryKeys.tab(LibraryTabType.browse));
-    await upFrom(4, NgLibraryKeys.search);
-    await upFrom(5, NgLibraryKeys.search);
-    await upFrom(6, NgLibraryKeys.sort);
-    await upFrom(7, NgLibraryKeys.more);
+    await upFrom(5, NgLibraryKeys.tab(LibraryTabType.browse));
+    await upFrom(6, NgLibraryKeys.search);
+    await upFrom(7, NgLibraryKeys.search);
+    await upFrom(8, NgLibraryKeys.sort);
+    await upFrom(9, NgLibraryKeys.more);
 
     // Right along row one, then off its end onto the A-Z strip at the current letter; Left comes back.
     ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 0));
     await tester.pump();
-    for (var i = 1; i < 8; i++) {
+    for (var i = 1; i < 10; i++) {
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
     }
-    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 9));
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgLibraryKeys.letter('B'));
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
-    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 9));
 
     // Plex: OK on a letter jumps the grid to that letter's first title.
     final firstM = films.indexWhere((film) => film.title!.startsWith('M'));
@@ -404,9 +405,9 @@ void main() {
     ];
     await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}));
     await _chooseTab(tester, LibraryTabType.browse);
-    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 7));
+    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 9));
     await tester.pumpAndSettle();
-    final card = find.byKey(ValueKey('ng-grid-${films[7].globalKey}'));
+    final card = find.byKey(ValueKey('ng-grid-${films[9].globalKey}'));
     final badge = find.descendant(of: card, matching: find.byKey(const ValueKey('ng-quality-badges')));
     final strip = tester.getRect(find.byKey(const ValueKey('ng-alpha-strip')));
     final tokens = NgTokens.tv;
@@ -424,7 +425,7 @@ void main() {
     expect(tester.getRect(badge).right, lessThan(strip.left));
   });
 
-  testWidgets('S3-SPEC library geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
+  testWidgets('S3-SPEC library geometry holds on the 1200 x 675 canvas (within 2 dp)', (tester) async {
     final films = [
       for (final film in _alphabet(_movies, 120))
         testMediaItem(
@@ -445,7 +446,7 @@ void main() {
     void near(double actual, double spec, String what) =>
         expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
 
-    // S3 grid: 8 columns of 88 x 132 at a 100 x 186 pitch from (104, 118).
+    // S3 grid: 88 x 132 at a 100 x 186 pitch from (104, 118); 10 columns on the 1200 canvas.
     Rect cell(int i) => screen(
       find.descendant(of: find.byKey(ValueKey('ng-grid-${films[i].globalKey}')), matching: find.byType(NgCardFrame)),
     );
@@ -455,12 +456,12 @@ void main() {
     near(first.width, 88, 'poster width');
     near(first.height, 132, 'poster height');
     near(cell(1).left - first.left, 100, 'column pitch');
-    near(cell(8).top - first.top, 186, 'row pitch');
-    near(cell(7).left, 104 + 7 * 100, 'eighth column');
-    // A-Z strip x 896 to 912.
+    near(cell(10).top - first.top, 186, 'row pitch');
+    near(cell(9).left, 104 + 9 * 100, 'tenth column');
+    // A-Z strip 64 to 48 from the canvas's right edge.
     final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));
-    near(strip.left, 896, 'A-Z left');
-    near(strip.right, 912, 'A-Z right');
+    near(strip.left, 1200 - 64, 'A-Z left');
+    near(strip.right, 1200 - 48, 'A-Z right');
     near(screen(find.textContaining(_movies.title, findRichText: true).first).left, 104, 'title left');
   });
 
@@ -552,7 +553,7 @@ void main() {
       final rail = NgTokens.tv.railRestWidth;
       final panel = tester.getRect(find.byKey(const ValueKey('ng-search-panel'))).shift(Offset(rail, 0));
       expect((panel.left - 92).abs() <= 2 && (panel.right - 410).abs() <= 2, isTrue, reason: 'panel $panel');
-      expect((panel.top - 14).abs() <= 2 && (panel.bottom - 526).abs() <= 2, isTrue, reason: 'panel $panel');
+      expect((panel.top - 14).abs() <= 2 && (panel.bottom - (675 - 14)).abs() <= 2, isTrue, reason: 'panel $panel');
 
       // a, then v (row 4, column 4).
       await pressKey(tester, LogicalKeyboardKey.select);

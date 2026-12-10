@@ -491,10 +491,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// Focuses grid cell [index], scrolling its row into view (the focused row sits second from the top, so the
   /// row above stays in sight).
   void _focusCell(int index, {bool animate = true}) {
-    final tokens = NgTokens.of(context);
-    final row = index ~/ tokens.gridColumns;
+    final columns = NgTitleGrid.columnsFor(context);
+    final row = index ~/ columns;
     _scrollGridTo(row, animate: animate);
-    _model.ensureRange(index - tokens.gridColumns * 2, index + tokens.gridColumns * 3);
+    _model.ensureRange(index - columns * 2, index + columns * 3);
     final key = NgLibraryKeys.cell(LibraryTabType.browse, index);
     if (_focus?.focus(key) ?? false) return;
     // Built next frame (a far jump): try again then, a few times.
@@ -523,19 +523,24 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   // ---- Grid keys ----
 
+  /// The control above a grid column. The pills are right-aligned, so they are counted from the last column: More
+  /// over the last, Sort & filter the one before, Search the two before that, the tabs everything left of them
+  /// (columns 1-4, 5-6, 7, 8 on the 8-column canvas).
   NgFocusKey _controlAbove(int column) {
+    final fromRight = NgTitleGrid.columnsFor(context) - 1 - column;
     if (_selecting) {
-      return column < 4 ? NgLibraryKeys.tab(_tab) : _pillKeys[(column - 4).clamp(0, 2) ~/ 2 + (column == 7 ? 1 : 0)];
+      if (fromRight >= 4) return NgLibraryKeys.tab(_tab);
+      final keys = _pillKeys;
+      return keys[(fromRight >= 2 ? 0 : 2 - fromRight).clamp(0, keys.length - 1)];
     }
-    if (column <= 3) return NgLibraryKeys.tab(_tab);
-    if (column <= 5) return NgLibraryKeys.search;
-    if (column == 6) return NgLibraryKeys.sort;
+    if (fromRight >= 4) return NgLibraryKeys.tab(_tab);
+    if (fromRight >= 2) return NgLibraryKeys.search;
+    if (fromRight == 1) return NgLibraryKeys.sort;
     return NgLibraryKeys.more;
   }
 
   bool _onGridKey(int index, NgCardKey key) {
-    final tokens = NgTokens.of(context);
-    final columns = tokens.gridColumns;
+    final columns = NgTitleGrid.columnsFor(context);
     final count = _model.count;
     final column = index % columns;
     final title = _model.titleAt(index);
@@ -698,7 +703,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _focus?.focus(NgLibraryKeys.rowItem(row, item));
   }
 
-  static const double _recRowPitch = 218;
+  /// Title 26, posters 150, then 30 for the focused title line (12-10: the old 42 left a dead band under each row).
+  static const double _recRowPitch = 206;
 
   void _scrollRowsTo(int row) {
     if (!_rows.hasClients) return;
@@ -1022,7 +1028,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             Positioned(right: 64, top: 66, child: _pills(tokens)),
             if (_tab == LibraryTabType.browse && _model.letters.isNotEmpty && !_selecting)
               Positioned(
-                left: 896 - tokens.railRestWidth,
+                left: MediaQuery.sizeOf(context).width - 64 - tokens.railRestWidth,
                 top: 112,
                 child: NgAlphaStrip(
                   letters: _model.letters,
@@ -1049,8 +1055,19 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     );
   }
 
+  /// The title count without filters, remembered from when none were on (else the libraries' own item counts).
+  int? _fullCount;
+
   Widget _head(NgTokens tokens) {
     final count = _model.count;
+    final filtered = _model.activeFilterCount > 0 || _model.letterFilter != null;
+    if (!filtered && count > 0) _fullCount = count;
+    final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
+    final full = _fullCount ?? (libraryTotal > 0 ? libraryTotal : null);
+    // With a filter on, the count says so: "673 of 1705" (12-10).
+    final countText = filtered && full != null && full != count
+        ? t.ng.countOf(count: count.toString(), total: full.toString())
+        : count.toString();
     final sort = _tab == LibraryTabType.browse ? _sortLabel : null;
     return Text.rich(
       TextSpan(
@@ -1058,7 +1075,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           TextSpan(text: subject.title, style: tokens.pageTitle),
           if (count > 0)
             TextSpan(
-              text: '  ${count.toString()}',
+              text: '  $countText',
               style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
             ),
           if (sort != null)
@@ -1097,6 +1114,37 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     ),
   );
 
+  static double _textWidth(String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  /// Whether the tab row (from x 98) and the right-aligned pills (ending 64 from the page's right edge) would come
+  /// closer than 46 dp with full labels.
+  bool _pillsWouldOverlap(NgTokens tokens, List<String> labels, List<IconData?> icons) {
+    var tabs = 0.0;
+    for (var i = 0; i < _tabs.length; i++) {
+      tabs += _textWidth(_tabLabel(_tabs[i]), tokens.tabLabel(tokens.textPrimary, focused: false, chosen: true)) + 12;
+      if (i > 0) tabs += 16;
+    }
+    var pills = 0.0;
+    for (var i = 0; i < labels.length; i++) {
+      pills += _textWidth(labels[i], tokens.buttonLabel(tokens.textPrimary, focused: true)) + 32;
+      if (icons[i] != null) pills += 23;
+      if (i > 0) pills += 18;
+    }
+    final pageWidth = MediaQuery.sizeOf(context).width - tokens.railRestWidth;
+    final tabsRight = tokens.contentLeft - tokens.railRestWidth - 6 + tabs;
+    final pillsLeft = pageWidth - 64 - pills;
+    return tabsRight + 46 > pillsLeft;
+  }
+
   Widget _pills(NgTokens tokens) {
     final keys = _pillKeys;
     final labels = _selecting
@@ -1106,7 +1154,15 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             _model.activeFilterCount > 0 ? '${t.ng.sortAndFilter} · ${_model.activeFilterCount}' : t.ng.sortAndFilter,
             t.ng.more,
           ];
-    final icons = <IconData?>[_selecting ? null : Symbols.search_rounded, null, null];
+    var icons = <IconData?>[_selecting ? null : Symbols.search_rounded, null, null];
+    // The tab row and the pills never overlap: when they would not keep 46 apart, Search and Sort & filter become
+    // icon-only pills (12-10).
+    final shown = [...labels];
+    if (!_selecting && _pillsWouldOverlap(tokens, labels, icons)) {
+      shown[0] = '';
+      shown[1] = _model.activeFilterCount > 0 ? '${_model.activeFilterCount}' : '';
+      icons = [Symbols.search_rounded, Symbols.tune_rounded, null];
+    }
     return NgFocusRegion(
       regionKey: NgLibraryKeys.pills,
       child: Row(
@@ -1118,7 +1174,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               onKey: (key) => _onPillKey(i, key),
               // A right-aligned row: a focused pill grows from its right edge (S3).
               builder: (context, focused) =>
-                  NgPillButton(label: labels[i], focused: focused, icon: icons[i], growFrom: Alignment.centerRight),
+                  NgPillButton(label: shown[i], focused: focused, icon: icons[i], growFrom: Alignment.centerRight),
             ),
           ],
         ],
@@ -1203,7 +1259,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                   child: Text(hub.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
                 ),
               ),
-              // S2 row pitch 218: the title, then the posters and their captions in what is left.
+              // Row pitch 206: the title, then the posters and the focused title line in what is left.
               Expanded(
                 child: NgDimRow(
                   child: ListView.separated(
@@ -1248,7 +1304,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           : _NgGridPlaceholder(left: left);
     }
     if (collections.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
-    final columns = tokens.gridColumns;
+    final columns = NgTitleGrid.columnsFor(context);
     return Padding(
       padding: EdgeInsets.only(left: left),
       child: NgTitleGrid(
@@ -1434,7 +1490,7 @@ class _NgGridPlaceholder extends StatelessWidget {
       padding: EdgeInsets.only(left: left, top: 16),
       child: Row(
         children: [
-          for (var i = 0; i < tokens.gridColumns; i++) ...[
+          for (var i = 0; i < NgTitleGrid.columnsFor(context); i++) ...[
             if (i > 0) SizedBox(width: tokens.cardGap),
             Container(
               width: size.width,

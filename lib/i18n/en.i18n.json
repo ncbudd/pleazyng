@@ -6382,6 +6382,7 @@
     "plexLinkScan": "Or scan this with your phone",
     "switchTo": "Switch to",
     "onThisTv": "On this TV",
-    "account": "Account"
+    "account": "Account",
+    "countOf": "${count} of ${total}"
   }
 }

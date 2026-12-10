@@ -1823,6 +1823,7 @@
     "ng.s3.srv.inStep",
     "ng.s3.srv.sendCopy",
     "ng.s3.srv.codeForNewTv",
-    "ng.s3.srv.codeNote"
+    "ng.s3.srv.codeNote",
+    "ng.countOf"
   ]
 }
