@@ -1,0 +1,253 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../widgets/app_icon.dart';
+import '../../../focus/dpad_navigator.dart';
+import '../../../widgets/app_brand.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_scope.dart';
+import '../focus/ng_focus_target.dart';
+import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
+import 'ng_rail_entries.dart';
+
+/// Focus keys of the rail.
+abstract final class NgRailKeys {
+  static final NgFocusKey region = NgFocusKey('rail');
+
+  static NgFocusKey entry(String id) => region.child(id);
+}
+
+/// The TV rail (TV-SPEC §3): a slim icon strip at rest that nothing can focus, opened to a labelled list laid
+/// over the content when the shell focuses it. Up and Down move along it, Right and Select hand back to the
+/// shell; Back is the shell's.
+class NgRail extends StatelessWidget {
+  const NgRail({
+    super.key,
+    required this.entries,
+    required this.currentId,
+    required this.open,
+    required this.onChoose,
+    required this.onClose,
+    this.profileLeading,
+  });
+
+  final List<NgRailEntry> entries;
+  final String? currentId;
+  final bool open;
+  final ValueChanged<NgRailEntry> onChoose;
+
+  /// Right: back to the content.
+  final VoidCallback onClose;
+
+  /// Replaces the profile entry's icon (the avatar).
+  final Widget? profileLeading;
+
+  List<NgRailEntry> get _focusOrder => [
+    ...entries.where((e) => e.focusable && !e.bottom),
+    ...entries.where((e) => e.focusable && e.bottom),
+  ];
+
+  bool _move(BuildContext context, NgRailEntry from, int delta) {
+    final order = _focusOrder;
+    final index = order.indexWhere((e) => e.id == from.id);
+    final next = index + delta;
+    if (index < 0 || next < 0 || next >= order.length) return true;
+    NgFocusScope.of(context).focus(NgRailKeys.entry(order[next].id));
+    return true;
+  }
+
+  KeyEventResult _onKey(BuildContext context, NgRailEntry entry, KeyEvent event) {
+    if (event is KeyUpEvent) {
+      return SelectKeyUpSuppressor.consumeIfSuppressed(event) ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowUp) return _handled(_move(context, entry, -1));
+    if (key == LogicalKeyboardKey.arrowDown) return _handled(_move(context, entry, 1));
+    if (key == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.arrowRight) {
+      onClose();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent && key.isSelectKey) {
+      SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
+      onChoose(entry);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  static KeyEventResult _handled(bool value) => value ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final top = entries.where((e) => !e.bottom).toList();
+    final bottom = entries.where((e) => e.bottom).toList();
+    final inset = open ? tokens.railSheetInset : 0.0;
+    // At rest a soft scrim strip; open, a floating rounded sheet over the content (TV-SPEC 3, "The rail").
+    return AnimatedContainer(
+      duration: tokens.railToggle,
+      curve: Curves.easeOut,
+      width: (open ? tokens.railOpenWidth : tokens.railRestWidth) + inset,
+      padding: EdgeInsets.fromLTRB(inset, inset, 0, inset),
+      child: AnimatedContainer(
+        duration: tokens.railToggle,
+        curve: Curves.easeOut,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(open ? tokens.railSheetRadius : 0),
+          gradient: LinearGradient(
+            colors: open
+                ? [tokens.panelSurface, tokens.panelSurface]
+                : [tokens.base.withValues(alpha: 0.92), tokens.base.withValues(alpha: 0)],
+          ),
+          border: open ? Border.all(color: tokens.hairline) : null,
+          boxShadow: open ? const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))] : null,
+        ),
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: tokens.railOpenWidth,
+          maxWidth: tokens.railOpenWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: open ? 12 : 22),
+              Padding(
+                padding: EdgeInsets.only(left: open ? 14 : 20),
+                child: Row(
+                  children: [
+                    AppBrandMark(size: tokens.railMarkSize, decorative: true),
+                    const SizedBox(width: 10),
+                    AnimatedOpacity(
+                      opacity: open ? 1 : 0,
+                      duration: tokens.railLabelFade,
+                      child: Image.asset(
+                        'assets/branding/pleazyng-wordmark-dark.webp',
+                        height: 15,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  clipBehavior: Clip.hardEdge,
+                  child: Column(children: [for (final e in top) _entry(context, e, tokens)]),
+                ),
+              ),
+              for (final e in bottom) _entry(context, e, tokens),
+              SizedBox(height: open ? 8 : 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _entry(BuildContext context, NgRailEntry entry, NgTokens tokens) {
+    if (!entry.focusable) {
+      return AnimatedOpacity(
+        opacity: open ? 1 : 0,
+        duration: tokens.railLabelFade,
+        child: Container(
+          height: 22,
+          alignment: Alignment.bottomLeft,
+          padding: const EdgeInsets.only(left: 22, bottom: 3),
+          child: Text(
+            entry.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.text(11, 14, tokens.textTertiary, weight: FontWeight.w500),
+          ),
+        ),
+      );
+    }
+    return _NgRailItem(
+      key: ValueKey(entry.id),
+      entry: entry,
+      current: entry.id == currentId,
+      open: open,
+      leading: entry.action == NgRailAction.profile ? profileLeading : null,
+      onKey: (event) => _onKey(context, entry, event),
+      onTap: () => onChoose(entry),
+    );
+  }
+}
+
+class _NgRailItem extends StatefulWidget {
+  const _NgRailItem({
+    super.key,
+    required this.entry,
+    required this.current,
+    required this.open,
+    required this.onKey,
+    required this.onTap,
+    this.leading,
+  });
+
+  final NgRailEntry entry;
+  final bool current;
+  final bool open;
+  final KeyEventResult Function(KeyEvent event) onKey;
+  final VoidCallback onTap;
+  final Widget? leading;
+
+  @override
+  State<_NgRailItem> createState() => _NgRailItemState();
+}
+
+class _NgRailItemState extends State<_NgRailItem> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final restCurrent = widget.current && !widget.open;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: widget.open ? 8 : 16, vertical: 1),
+      child: NgFocusTarget(
+        focusKey: NgRailKeys.entry(widget.entry.id),
+        canRequestFocus: widget.open,
+        onKeyEvent: (node, event) => widget.onKey(event),
+        onFocusChange: (focused) {
+          setState(() => _focused = focused);
+          if (focused) Scrollable.ensureVisible(context, alignment: 0.5, duration: tokens.focusMove);
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: widget.open
+              ? NgListRow(
+                  focused: _focused,
+                  current: widget.current,
+                  label: widget.entry.label,
+                  icon: widget.entry.icon,
+                  leading: widget.leading,
+                  height: tokens.railRowHeight,
+                )
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: restCurrent ? tokens.currentFill : null),
+                    child:
+                        widget.leading ??
+                        AppIcon(
+                          widget.entry.icon,
+                          size: tokens.railIconSize,
+                          color: restCurrent ? tokens.textPrimary : tokens.textQuaternary,
+                        ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}

@@ -5,6 +5,7 @@ import '../services/bundled_fonts.dart';
 import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
+import 'tv/shell/ng_tv_shell.dart';
 
 /// Compile-time switch for our own debugging: `--dart-define=NG_TV_UI=false` skips [ngBootstrap] entirely.
 /// Never a setting, and never off in a build handed to anyone.
@@ -35,7 +36,7 @@ MonoPalette? ngWarmPalette(MonoPalette? chosen) => MonoPalette.warm;
 
 /// The hooks each build phase has made live. Phases add their builder here as they ship (R1 the shell and
 /// the bridge palette, R3 the detail route, R4 the player controls, R6 settings).
-const NgHookSet ngShippedHooks = NgHookSet(palette: ngWarmPalette);
+const NgHookSet ngShippedHooks = NgHookSet(tvShell: buildNgTvShell, palette: ngWarmPalette);
 
 /// Whether the new TV UI runs on this device: TV home layout, and not compiled out.
 bool get ngTvUiActive => ngTvUiEnabled && PlatformDetector.usesTvHomeLayout();

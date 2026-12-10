@@ -1,0 +1,183 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../media/media_kind.dart';
+import '../../../media/media_library.dart';
+import '../../../navigation/navigation_tabs.dart';
+import '../../../utils/library_grouping.dart';
+
+/// What a rail entry does when chosen.
+enum NgRailAction { tab, library, music, findNext, nowPlaying, reconnect, profile, serverHeader }
+
+/// One entry of the TV rail.
+@immutable
+class NgRailEntry {
+  const NgRailEntry({
+    required this.id,
+    required this.action,
+    required this.label,
+    this.icon,
+    this.tab,
+    this.libraryKey,
+    this.bottom = false,
+  });
+
+  /// Stable focus id, also the focus-memory key.
+  final String id;
+  final NgRailAction action;
+  final String label;
+  final IconData? icon;
+  final NavigationTabId? tab;
+  final String? libraryKey;
+
+  /// Pinned to the bottom group (Settings, profile).
+  final bool bottom;
+
+  bool get focusable => action != NgRailAction.serverHeader;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NgRailEntry &&
+      other.id == id &&
+      other.action == action &&
+      other.label == label &&
+      other.tab == tab &&
+      other.libraryKey == libraryKey &&
+      other.bottom == bottom;
+
+  @override
+  int get hashCode => Object.hash(id, action, label, tab, libraryKey, bottom);
+}
+
+/// Labels and icons the rail needs, resolved by the caller (translations, icon set).
+@immutable
+class NgRailVocabulary {
+  const NgRailVocabulary({
+    required this.libraryIcon,
+    required this.music,
+    required this.musicIcon,
+    required this.findNext,
+    required this.findNextIcon,
+    required this.nowPlaying,
+    required this.nowPlayingIcon,
+    required this.reconnect,
+    required this.reconnectIcon,
+    required this.profileLabel,
+    required this.profileIcon,
+  });
+
+  final IconData Function(MediaLibrary library) libraryIcon;
+  final String music;
+  final IconData musicIcon;
+  final String findNext;
+  final IconData findNextIcon;
+  final String nowPlaying;
+  final IconData nowPlayingIcon;
+  final String reconnect;
+  final IconData reconnectIcon;
+  final String profileLabel;
+  final IconData profileIcon;
+}
+
+/// The rail in TV-SPEC order: Home, Search, the libraries as the user ordered them (server headers when
+/// several servers are grouped), Music, Live TV, Explore, Find your next, Requests, Games, Downloads; at the
+/// bottom Settings and the profile. Only tabs the shell shows appear; offline adds Reconnect first.
+List<NgRailEntry> buildNgRailEntries({
+  required List<NavigationTab> visibleTabs,
+  required List<MediaLibrary> libraries,
+  required bool groupByServer,
+  required bool isOffline,
+  required bool hasNowPlaying,
+  required NgRailVocabulary words,
+}) {
+  final byId = {for (final tab in visibleTabs) tab.id: tab};
+  final visible = byId.keys.toSet();
+  NgRailEntry tab(NavigationTabId id, {bool bottom = false}) => NgRailEntry(
+    id: 'tab:${id.name}',
+    action: NgRailAction.tab,
+    label: byId[id]!.getLabel(),
+    icon: byId[id]!.icon,
+    tab: id,
+    bottom: bottom,
+  );
+
+  final entries = <NgRailEntry>[
+    if (isOffline)
+      NgRailEntry(id: 'reconnect', action: NgRailAction.reconnect, label: words.reconnect, icon: words.reconnectIcon),
+    if (visible.contains(NavigationTabId.discover)) tab(NavigationTabId.discover),
+    if (visible.contains(NavigationTabId.search)) tab(NavigationTabId.search),
+    if (hasNowPlaying)
+      NgRailEntry(
+        id: 'now-playing',
+        action: NgRailAction.nowPlaying,
+        label: words.nowPlaying,
+        icon: words.nowPlayingIcon,
+      ),
+  ];
+
+  if (visible.contains(NavigationTabId.libraries)) {
+    final serverIds = {for (final lib in libraries) lib.serverId ?? ''};
+    if (groupByServer && serverIds.length > 1) {
+      final grouped = groupLibrariesByFirstAppearance(libraries);
+      for (final serverKey in grouped.serverOrder) {
+        final bucket = grouped.byServer[serverKey]!;
+        if (serverKey.isNotEmpty) {
+          entries.add(
+            NgRailEntry(
+              id: 'server:$serverKey',
+              action: NgRailAction.serverHeader,
+              label: bucket.first.serverName ?? serverKey,
+            ),
+          );
+        }
+        entries.addAll(bucket.map((lib) => _library(lib, words)));
+      }
+    } else {
+      entries.addAll(libraries.map((lib) => _library(lib, words)));
+    }
+  }
+
+  final online = !isOffline;
+  final hasMusicLibrary = libraries.any((lib) => lib.kind == MediaKind.artist);
+  entries.addAll([
+    if (online && hasMusicLibrary)
+      NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
+    if (visible.contains(NavigationTabId.liveTv)) tab(NavigationTabId.liveTv),
+    if (visible.contains(NavigationTabId.explore)) tab(NavigationTabId.explore),
+    if (online && visible.contains(NavigationTabId.discover))
+      NgRailEntry(id: 'find-next', action: NgRailAction.findNext, label: words.findNext, icon: words.findNextIcon),
+    if (visible.contains(NavigationTabId.requests)) tab(NavigationTabId.requests),
+    if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
+    if (visible.contains(NavigationTabId.downloads)) tab(NavigationTabId.downloads),
+    if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
+    NgRailEntry(
+      id: 'profile',
+      action: NgRailAction.profile,
+      label: words.profileLabel,
+      icon: words.profileIcon,
+      bottom: true,
+    ),
+  ]);
+  return entries;
+}
+
+NgRailEntry _library(MediaLibrary lib, NgRailVocabulary words) => NgRailEntry(
+  id: 'library:${lib.globalKey.replaceAll('/', '_')}',
+  action: NgRailAction.library,
+  label: lib.title,
+  icon: words.libraryIcon(lib),
+  tab: NavigationTabId.libraries,
+  libraryKey: lib.globalKey,
+);
+
+/// The entry that marks the current page: the selected library on the Libraries tab, else the tab's entry.
+String? currentNgRailEntryId(List<NgRailEntry> entries, {required NavigationTabId tab, String? libraryKey}) {
+  if (tab == NavigationTabId.libraries) {
+    for (final entry in entries) {
+      if (entry.action == NgRailAction.library && entry.libraryKey == libraryKey) return entry.id;
+    }
+  }
+  for (final entry in entries) {
+    if (entry.action == NgRailAction.tab && entry.tab == tab) return entry.id;
+  }
+  return null;
+}

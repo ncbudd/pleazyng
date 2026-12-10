@@ -1,0 +1,419 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/media_hub.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/navigation/navigation_tabs.dart';
+import 'package:plezy/ng/core/home/home_cache.dart';
+import 'package:plezy/ng/core/home/home_feed.dart';
+import 'package:plezy/ng/core/home/home_row.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_key.dart';
+import 'package:plezy/ng/tv/home/ng_home_actions.dart';
+import 'package:plezy/ng/tv/home/ng_home_screen.dart';
+import 'package:plezy/ng/tv/home/ng_spotlight.dart';
+import 'package:plezy/ng/tv/shell/ng_menu_panel.dart';
+import 'package:plezy/ng/tv/shell/ng_rail.dart';
+import 'package:plezy/ng/tv/shell/ng_rail_entries.dart';
+import 'package:plezy/ng/tv/shell/ng_shell_frame.dart';
+
+import '../../../test_helpers/media_items.dart';
+import '../../harness/ng_tv_harness.dart';
+
+const _titles = HomeRowTitles(
+  keepWatching: 'Keep watching',
+  justAddedMovies: 'Just added: movies',
+  newEpisodes: 'New episodes of your shows',
+  justAddedShows: 'Just added: TV',
+);
+
+const _summary = 'A long enough synopsis for the spotlight, well past the sixty characters it asks for.';
+
+class _Source extends ChangeNotifier implements HomeShelfSource {
+  _Source(this.onDeck, this.hubs);
+
+  @override
+  final List<MediaItem> onDeck;
+
+  @override
+  final List<MediaHub> hubs;
+
+  @override
+  bool get isOnDeckLoading => false;
+
+  @override
+  bool get areHubsLoading => false;
+
+  @override
+  Future<void> load() async {}
+}
+
+class _Actions implements NgHomeActions {
+  final List<String> calls = [];
+
+  @override
+  void open(BuildContext context, MediaItem item, {required bool keepWatching}) =>
+      calls.add('open:${item.id}:$keepWatching');
+
+  @override
+  void play(BuildContext context, MediaItem item) => calls.add('play:${item.id}');
+
+  @override
+  void details(BuildContext context, MediaItem item) => calls.add('details:${item.id}');
+
+  @override
+  void showMenu(BuildContext focusContext) => calls.add('menu');
+
+  @override
+  Widget decorate(
+    BuildContext context,
+    MediaItem item, {
+    required bool keepWatching,
+    required VoidCallback onRemovedFromKeepWatching,
+    required Widget child,
+  }) => child;
+
+  @override
+  Widget? artworkFor(MediaItem item) => const ColoredBox(color: Color(0xFF333333));
+}
+
+MediaItem _episode(String id, String show, {int? offset}) => testMediaItem(
+  id: id,
+  kind: MediaKind.episode,
+  title: 'Episode $id',
+  grandparentId: show,
+  grandparentTitle: 'Show $show',
+  parentIndex: 1,
+  index: 2,
+  serverId: 's1',
+  durationMs: 1000,
+  viewOffsetMs: offset,
+);
+
+MediaItem _movie(String id, {bool spotlight = false, int addedAt = 0}) => testMediaItem(
+  id: id,
+  kind: MediaKind.movie,
+  title: 'Movie $id',
+  year: 2020,
+  serverId: 's1',
+  addedAt: addedAt,
+  summary: spotlight ? _summary : null,
+  artPath: spotlight ? '/art/$id' : null,
+);
+
+HomeFeed _feed() {
+  final onDeck = [
+    _episode('kw1', 'a', offset: 300),
+    _episode('kw2', 'b', offset: 500),
+    _episode('kw3', 'c', offset: 200),
+  ];
+  final recent = MediaHub(
+    id: 'recent',
+    identifier: 'movie.recentlyadded',
+    title: 'Recently Added Movies',
+    type: 'movie',
+    serverId: 's1',
+    items: [for (var i = 1; i <= 14; i++) _movie('new$i', spotlight: true, addedAt: 1000 + i)],
+  );
+  final top = MediaHub(
+    id: 'top',
+    identifier: 'movie.topwatched',
+    title: 'Top in Movies',
+    type: 'movie',
+    serverId: 's1',
+    items: [for (var i = 1; i <= 8; i++) _movie('top$i')],
+  );
+  return HomeFeed(
+    source: _Source(onDeck, [recent, top]),
+    cache: MemoryHomeCacheStore(),
+    profileKey: 'test',
+    titles: _titles,
+    clock: () => DateTime(2026, 12, 10, 20),
+  );
+}
+
+const _home = NgRailEntry(id: 'tab:discover', action: NgRailAction.tab, label: 'Home', tab: NavigationTabId.discover);
+const _search = NgRailEntry(id: 'tab:search', action: NgRailAction.tab, label: 'Search', tab: NavigationTabId.search);
+const _movies = NgRailEntry(
+  id: 'library:movies',
+  action: NgRailAction.library,
+  label: 'Movies',
+  tab: NavigationTabId.libraries,
+  libraryKey: 'movies',
+);
+const _settings = NgRailEntry(
+  id: 'tab:settings',
+  action: NgRailAction.tab,
+  label: 'Settings',
+  tab: NavigationTabId.settings,
+  bottom: true,
+);
+const _profile = NgRailEntry(id: 'profile', action: NgRailAction.profile, label: 'Profile', bottom: true);
+
+class _Harness {
+  final frame = GlobalKey<NgShellFrameState>();
+  final home = GlobalKey<NgHomeScreenState>();
+  final actions = _Actions();
+  final chosen = <String>[];
+  final panelRuns = <String>[];
+  late final HomeFeed feed = _feed();
+  String current = _home.id;
+  int goHome = 0;
+  int exitBacks = 0;
+  late StateSetter rebuild;
+
+  Widget build() => StatefulBuilder(
+    builder: (context, setState) {
+      rebuild = setState;
+      return NgShellFrame(
+        key: frame,
+        entries: const [_home, _search, _movies, _settings, _profile],
+        currentEntryId: current,
+        homeEntryId: _home.id,
+        content: NgHomeScreen(key: home, feed: feed, actions: actions, showClock: false),
+        onChoose: (entry) => chosen.add(entry.id),
+        onGoHome: () {
+          goHome++;
+          setState(() => current = _home.id);
+        },
+        onBackAtHome: () => exitBacks++,
+        onContentNeedsFocus: () => home.currentState?.focusActiveTabIfReady(),
+        profileMenu: () => [
+          NgMenuItem(id: 'switch', label: 'Switch profile', onSelect: () => panelRuns.add('switch')),
+          NgMenuItem(id: 'refresh', label: 'Refresh libraries', onSelect: () => panelRuns.add('refresh')),
+        ],
+      );
+    },
+  );
+
+  NgShellFrameState get frameState => frame.currentState!;
+
+  List<HomeRow> get rows => feed.model.rows;
+
+  NgFocusKey card(int row, int item) => NgHomeKeys.item(rows[row], rows[row].items[item]);
+}
+
+Future<_Harness> _pump(WidgetTester tester) async {
+  final h = _Harness();
+  await pumpNgTv(tester, h.build());
+  h.home.currentState!.focusActiveTabIfReady();
+  await tester.pumpAndSettle();
+  return h;
+}
+
+Future<void> _back(WidgetTester tester) => pressKey(tester, LogicalKeyboardKey.escape);
+
+void main() {
+  testWidgets('Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    expect(h.rows.map((r) => r.kind).toList(), [
+      HomeRowKind.keepWatching,
+      HomeRowKind.justAddedMovies,
+      HomeRowKind.serverHub,
+    ]);
+    expect(h.feed.model.spotlight, hasLength(6));
+    expect(focusedNgKey(tester), h.card(0, 0));
+    expect(find.text('Keep watching'), findsOneWidget);
+  });
+
+  testWidgets('Up and Down between rows come back to the card each row was left on', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), h.card(0, 1));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), h.card(1, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), h.card(1, 2));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), h.card(0, 1));
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), h.card(1, 2));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), h.card(2, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), h.card(2, 0), reason: 'Down on the last row stays put');
+  });
+
+  testWidgets('Left on a first card opens the rail on the current page; Right returns to that card', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedNgKey(tester), h.card(1, 0));
+    expect(h.frameState.isRailOpen, isFalse, reason: 'Left inside a row moves along the row');
+
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(h.frameState.isRailOpen, isTrue);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+    expect(find.text('Search'), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_search.id));
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(focusedNgKey(tester), h.card(1, 0));
+  });
+
+  testWidgets('the rail at rest cannot take focus', (tester) async {
+    final h = await _pump(tester);
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(h.frameState.ladder, isNotNull);
+    // Nothing in the rail is focusable while it is closed: focusing an entry is refused.
+    expect(ngTvController.focus(NgRailKeys.entry(_search.id)), isFalse);
+    expect(focusedNgKey(tester), h.card(0, 0));
+  });
+
+  testWidgets('the rail moves Up and Down through the top and bottom groups and chooses with Select', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    for (final id in [_search.id, _movies.id, _settings.id, _profile.id]) {
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedNgKey(tester), NgRailKeys.entry(id));
+    }
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id), reason: 'Down at the bottom stays');
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_movies.id));
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.chosen, [_movies.id]);
+    expect(h.frameState.isRailOpen, isFalse);
+  });
+
+  testWidgets('Back: from the content opens the rail, from the rail at Home asks to exit', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await _back(tester);
+    expect(h.frameState.isRailOpen, isTrue);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+    expect(h.exitBacks, 0);
+
+    await _back(tester);
+    expect(h.exitBacks, 1);
+    expect(h.frameState.isRailOpen, isTrue);
+    await _back(tester);
+    expect(h.exitBacks, 2, reason: 'the second press goes to the shell, which exits inside its window');
+  });
+
+  testWidgets('Back from the rail on another page goes Home and keeps the rail on Home', (tester) async {
+    final h = await _pump(tester);
+    h.rebuild(() => h.current = _movies.id);
+    await tester.pumpAndSettle();
+    await _back(tester);
+    expect(h.frameState.isRailOpen, isTrue);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_movies.id));
+
+    await _back(tester);
+    expect(h.goHome, 1);
+    expect(h.exitBacks, 0);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+
+    await _back(tester);
+    expect(h.exitBacks, 1);
+  });
+
+  testWidgets('choosing Home from the rail goes back to the first Keep watching card', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await _back(tester);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.chosen, [_home.id]);
+    expect(focusedNgKey(tester), h.card(0, 0));
+  });
+
+  testWidgets('the profile entry opens its panel; Back closes it onto the entry; a row runs and closes all', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    for (var i = 0; i < 4; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    }
+    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id));
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.frameState.isPanelOpen, isTrue);
+    expect(focusedNgKey(tester), NgMenuPanelKeys.item('switch'));
+
+    await _back(tester);
+    expect(h.frameState.isPanelOpen, isFalse);
+    expect(h.frameState.isRailOpen, isTrue);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id));
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgMenuPanelKeys.item('refresh'));
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.panelRuns, ['refresh']);
+    expect(h.frameState.isPanelOpen, isFalse);
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(focusedNgKey(tester), h.card(0, 0));
+  });
+
+  testWidgets('Up from the first row reaches the spotlight; Left and Right past its buttons change the pick', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    final picks = h.feed.model.spotlight;
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgSpotlightKeys.play);
+    expect(find.text(picks[0].displayTitle), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgSpotlightKeys.details);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgSpotlightKeys.details);
+    expect(find.text(picks[1].displayTitle), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.actions.calls.last, 'details:${picks[1].id}');
+
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedNgKey(tester), NgSpotlightKeys.play);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(find.text(picks[0].displayTitle), findsOneWidget);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.actions.calls.last, 'play:${picks[0].id}');
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), h.card(0, 0));
+  });
+
+  testWidgets('cards: Select opens (Keep watching as Continue Watching), Play plays, X opens the menu', (tester) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.actions.calls.last, 'open:${h.rows[0].items[0].id}:true');
+    await pressKey(tester, LogicalKeyboardKey.mediaPlay);
+    expect(h.actions.calls.last, 'play:${h.rows[0].items[0].id}');
+    await pressKey(tester, LogicalKeyboardKey.gameButtonX);
+    expect(h.actions.calls.last, 'menu');
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.actions.calls.last, 'open:${h.rows[1].items[0].id}:false');
+  });
+
+  testWidgets('a title shows at most once outside Keep watching, and spotlight picks are not repeated in rows', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    final heroIds = {for (final p in h.feed.model.spotlight) p.id};
+    final seen = <String>{};
+    for (final row in h.rows.where((r) => r.kind != HomeRowKind.keepWatching)) {
+      for (final item in row.items) {
+        expect(heroIds.contains(item.id), isFalse);
+        expect(seen.add(item.id), isTrue);
+      }
+      expect(row.items.length, greaterThanOrEqualTo(6));
+    }
+  });
+}

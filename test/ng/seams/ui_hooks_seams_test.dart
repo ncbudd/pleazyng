@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/navigation/settings_shortcut.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
+import 'package:plezy/ng/tv/shell/ng_tv_shell.dart';
 import 'package:plezy/providers/theme_provider.dart';
 import 'package:plezy/screens/media_detail_screen.dart';
 import 'package:plezy/screens/settings/settings_screen.dart';
@@ -196,7 +197,8 @@ void main() {
   });
 
   group('ngBootstrap', () {
-    test('R1 ships the bridge palette', () {
+    test('R1 ships the TV shell and the bridge palette', () {
+      expect(ngShippedHooks.tvShell, equals(buildNgTvShell));
       expect(ngShippedHooks.palette, equals(ngWarmPalette));
       expect(ngShippedHooks.detailRoute, isNull);
       expect(ngShippedHooks.playerControls, isNull);
