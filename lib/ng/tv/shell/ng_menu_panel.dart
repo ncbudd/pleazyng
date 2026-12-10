@@ -8,7 +8,9 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
-import '../widgets/ng_surfaces.dart';
+import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
+import '../kit/ng_rows.dart';
 
 /// One row of an [NgMenuPanel].
 @immutable
@@ -83,15 +85,12 @@ class NgMenuPanel extends StatelessWidget {
         regionKey: NgMenuPanelKeys.region,
         initial: items.isEmpty ? null : NgMenuPanelKeys.item(items.first.id),
         remembered: false,
-        child: Container(
+        // S3 kit: the floating surface (glass .94 over the page's art, radius 20, the surface line and shadow) with
+        // 12 inner padding; small kit rows, 32 tall on a 34 pitch.
+        child: NgSurfaceBox(
+          over: NgSurfaceOver.art,
           width: tokens.menuPanelWidth,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: tokens.panelSurface,
-            borderRadius: BorderRadius.circular(tokens.panelRadius),
-            border: Border.all(color: tokens.hairline),
-            boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))],
-          ),
+          padding: const EdgeInsets.all(12),
           // Scrolls when the rows are taller than the space the shell gives it (a long profile list);
           // the focused row keeps itself in view.
           child: SingleChildScrollView(
@@ -99,10 +98,10 @@ class NgMenuPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: header),
+                if (header != null) Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 10), child: header),
                 for (var i = 0; i < items.length; i++)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                    padding: const EdgeInsets.symmetric(vertical: 1),
                     child: _NgMenuRow(item: items[i], onKey: (event) => _onKey(context, i, event)),
                   ),
               ],
@@ -138,14 +137,20 @@ class _NgMenuRowState extends State<_NgMenuRow> {
       },
       child: GestureDetector(
         onTap: widget.item.onSelect,
-        child: NgListRow(
-          focused: _focused,
+        child: NgRowView(
+          small: true,
+          state: _focused ? NgPartState.focus : NgPartState.rest,
           label: widget.item.label,
-          icon: widget.item.icon,
-          leading: widget.item.leading,
-          trailing: widget.item.trailing,
-          showLabel: true,
-          height: 34,
+          leading:
+              widget.item.leading ??
+              (widget.item.icon == null
+                  ? null
+                  : AppIcon(
+                      widget.item.icon!,
+                      size: 16,
+                      color: _focused ? NgTokens.of(context).accent : NgTokens.of(context).textTertiary,
+                    )),
+          end: widget.item.trailing,
         ),
       ),
     );

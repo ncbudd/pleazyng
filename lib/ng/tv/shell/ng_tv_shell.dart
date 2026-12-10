@@ -73,6 +73,7 @@ import '../../core/memory/ng_memory_store.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
 import '../widgets/ng_surfaces.dart';
+import '../kit/ng_identity.dart';
 import 'ng_menu_panel.dart';
 import 'ng_rail_entries.dart';
 import 'ng_shell_rules.dart';
@@ -854,7 +855,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         NgMenuItem(
           id: 'profile:${p.id}',
           label: p.displayName,
-          leading: NgProfileDisc(name: p.displayName, size: 20),
+          leading: NgAvatar(name: p.displayName, size: 22),
           trailing: p.isPinProtected ? const AppIcon(Symbols.lock_rounded, size: 14, fill: 1) : null,
           onSelect: () => unawaited(switchProfileFromUi(context, p)),
         ),
