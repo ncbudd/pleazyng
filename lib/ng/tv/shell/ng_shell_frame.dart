@@ -391,11 +391,12 @@ class NgShellFrameState extends State<NgShellFrame> {
                     right: 0,
                     child: FocusScope(node: _contentScope, child: widget.content),
                   ),
-                  // The open rail dims the whole page evenly (S2: .58); one flat dim, no gradient (12-10).
+                  // The open rail, or the profile side panel, dims the whole page evenly (S2: .58); one flat dim, no
+                  // gradient (12-10).
                   Positioned.fill(
                     child: IgnorePointer(
                       child: AnimatedOpacity(
-                        opacity: _railOpen ? 1 : 0,
+                        opacity: _railOpen || (panelItems != null && _panelTitle != null) ? 1 : 0,
                         duration: tokens.dim,
                         child: Stack(
                           fit: StackFit.expand,
@@ -422,7 +423,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                     ),
                   ),
                   if (panelItems != null && _panelTitle != null)
-                    // The side panel places itself on the screen (the kit sheet frame: x 584 to 924, y 14 to 526).
+                    // The side panel places itself on the screen (the kit sheet frame: 36 from the right, 14 from top and bottom).
                     Positioned.fill(
                       child: FocusScope(node: _panelScope, child: _menuPanel(panelItems)),
                     )

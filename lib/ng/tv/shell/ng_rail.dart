@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../navigation/navigation_tabs.dart';
 
 import '../../../widgets/app_icon.dart';
 import '../../../focus/dpad_navigator.dart';
@@ -114,10 +115,11 @@ class NgRail extends StatelessWidget {
             // Open: an opaque sheet (12-10: the page must not show through it).
             gradient: LinearGradient(
               colors: open
-                  ? [tokens.panelSurface.withValues(alpha: 1), tokens.panelSurface.withValues(alpha: 1)]
+                  ? [_sheetSurface(tokens), _sheetSurface(tokens)]
                   : [tokens.base.withValues(alpha: 0), tokens.base.withValues(alpha: 0)],
             ),
-            border: open ? Border.all(color: tokens.hairline) : null,
+            // A 1 dp edge at 12% white, so the sheet separates from the dimmed page (12-10 review).
+            border: open ? Border.all(color: const Color(0x1FFFFFFF)) : null,
             boxShadow: open ? const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))] : null,
           ),
           child: OverflowBox(
@@ -164,7 +166,16 @@ class NgRail extends StatelessWidget {
                   child: SingleChildScrollView(
                     physics: const NeverScrollableScrollPhysics(),
                     clipBehavior: Clip.hardEdge,
-                    child: Column(children: [for (final e in top) _entry(context, e, tokens)]),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < top.length; i++) ...[
+                          // The open sheet groups its rows (12-10 review): 8 more after Home, and after the library
+                          // block, as on S2 rail-open.
+                          if (open && i > 0 && _groupBreak(top[i - 1], top[i])) const SizedBox(height: 8),
+                          _entry(context, top[i], tokens),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
                 for (final e in bottom) _entry(context, e, tokens),
@@ -176,6 +187,17 @@ class NgRail extends StatelessWidget {
       ),
     );
   }
+
+  /// The panel surface, opaque and lifted a little above the page (12-10 review).
+  static Color _sheetSurface(NgTokens tokens) =>
+      Color.alphaBlend(const Color(0x0AFFFFFF), tokens.panelSurface.withValues(alpha: 1));
+
+  static bool _isLibrary(NgRailEntry e) =>
+      e.action == NgRailAction.library || e.action == NgRailAction.music || e.action == NgRailAction.hiddenLibraries;
+
+  /// A gap between [a] and [b]: right after Home, and where the library block ends.
+  static bool _groupBreak(NgRailEntry a, NgRailEntry b) =>
+      a.tab == NavigationTabId.discover || (_isLibrary(a) && !_isLibrary(b));
 
   Widget _entry(BuildContext context, NgRailEntry entry, NgTokens tokens) {
     if (!entry.focusable) {
@@ -193,7 +215,7 @@ class NgRail extends StatelessWidget {
             entry.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tokens.text(11, 14, tokens.textTertiary, weight: FontWeight.w500),
+            style: tokens.text(12, 15, tokens.textTertiary, weight: FontWeight.w500),
           ),
         ),
       );
@@ -260,6 +282,7 @@ class _NgRailItemState extends State<_NgRailItem> {
                   icon: widget.entry.icon,
                   leading: widget.leading,
                   height: tokens.railRowHeight,
+                  scaleOnFocus: false,
                   // S2 rail-open: "Switch profile" right of the owner's name, 12 t3.
                   trailing: widget.entry.action == NgRailAction.profile
                       ? Flexible(
@@ -268,7 +291,7 @@ class _NgRailItemState extends State<_NgRailItem> {
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.fade,
-                            style: tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                            style: tokens.text(14, 18, const Color(0xCCFFFFFF), weight: FontWeight.w500),
                           ),
                         )
                       : null,
@@ -285,7 +308,7 @@ class _NgRailItemState extends State<_NgRailItem> {
                         AppIcon(
                           widget.entry.icon,
                           size: tokens.railIconSize,
-                          color: restCurrent ? tokens.textPrimary : tokens.textQuaternary,
+                          color: restCurrent ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.72),
                           shadows: const [Shadow(color: Color(0x8C000000), blurRadius: 3, offset: Offset(0, 1))],
                         ),
                   ),

@@ -261,6 +261,7 @@ class NgListRow extends StatelessWidget {
     this.trailing,
     this.showLabel = true,
     this.height = 32,
+    this.scaleOnFocus = true,
   });
 
   final bool focused;
@@ -271,6 +272,9 @@ class NgListRow extends StatelessWidget {
   final Widget? trailing;
   final bool showLabel;
   final double height;
+
+  /// Whether the focused row grows (off in the rail sheet, where the grown row shifted sideways; 12-10 review).
+  final bool scaleOnFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -287,7 +291,7 @@ class NgListRow extends StatelessWidget {
       side: focused ? focus.ringSide : BorderSide.none,
     );
     return AnimatedScale(
-      scale: focused ? focus.rowScale : 1,
+      scale: focused && scaleOnFocus ? focus.rowScale : 1,
       duration: tokens.focusMove,
       child: Container(
         height: height,
