@@ -17,3 +17,34 @@ const bundledFontAssets = <PackedAsset>[
     packedSha256Digest: '333501a182f729553681770c60d7bce51e652e0ca271ecc3748e9e60c2b94c7a',
   ),
 ];
+
+const bundledUiFontAssets = <PackedAsset>[
+  PackedAsset(
+    asset: 'assets/fira-sans-regular.ttf.xz',
+    length: 456996,
+    sha256Digest: 'c29556a2719bf613ef3d5e070e40d903a8965d9c081beca1375dc1e6e0f93c23',
+    packedLength: 149576,
+    packedSha256Digest: '13dec10b8432872d5d0d9f36786da99d113e7c59fe1314832f9ef87758f5cb69',
+  ),
+  PackedAsset(
+    asset: 'assets/fira-sans-medium.ttf.xz',
+    length: 457248,
+    sha256Digest: 'cbc1842cbed8c1d1146ba7c9db97d8f28c9bedfd25f41c5b0e1259ca48622328',
+    packedLength: 151860,
+    packedSha256Digest: '214fcba531dd0f1b7c6bf3ef0f3536dae042b8e17c16714fb7cdbfaf3636ffc4',
+  ),
+  PackedAsset(
+    asset: 'assets/fira-sans-semibold.ttf.xz',
+    length: 489028,
+    sha256Digest: 'db0321f83eb3e9f527b8af384a1b3fefdc1039cf2b06fd39b3f61492bda9561c',
+    packedLength: 159444,
+    packedSha256Digest: '78ce4bf20c2afe698273b6e7c723b2d71486c45d6bb169016c17797d7e51bdca',
+  ),
+  PackedAsset(
+    asset: 'assets/fira-sans-bold.ttf.xz',
+    length: 489720,
+    sha256Digest: 'a4d8e149ecdd4874a0726eb0af894488b3b31c423d6b0017c8f415ed1b795b45',
+    packedLength: 159472,
+    packedSha256Digest: '081a875fb3a67b3ae6b3b41670cf57b9019d8857768d38e79da8a7cb00729425',
+  ),
+];
