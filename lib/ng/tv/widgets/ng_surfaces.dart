@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../utils/initials_palette.dart';
 import '../../../widgets/app_icon.dart';
 import '../theme/ng_tokens.dart';
 
@@ -17,6 +18,7 @@ class NgPillButton extends StatelessWidget {
     this.icon,
     this.iconFill = 1,
     this.overArt = false,
+    this.growFrom = Alignment.centerLeft,
   });
 
   final String label;
@@ -29,6 +31,9 @@ class NgPillButton extends StatelessWidget {
   /// Over a picture the rest fill is a little stronger (.13).
   final bool overArt;
 
+  /// The edge a focused pill grows from (S3: the left edge; the right edge in a right-aligned row).
+  final Alignment growFrom;
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
@@ -37,6 +42,7 @@ class NgPillButton extends StatelessWidget {
     final rest = overArt ? tokens.restFillOverArt : tokens.restFill;
     return AnimatedScale(
       scale: focused ? focus.buttonScale : 1,
+      alignment: growFrom,
       duration: tokens.focusMove,
       curve: const Cubic(0.2, 0, 0, 1),
       child: Container(
@@ -484,6 +490,32 @@ class NgSheet extends StatelessWidget {
         shadows: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))],
       ),
       child: child,
+    );
+  }
+}
+
+/// The profile in the rail (S2): a muted dark-brown 22 disc with the bold initial, the same for every profile, so the
+/// rail stays calm next to the art (Plex's own avatar pictures are bright initial tiles).
+class NgProfileDisc extends StatelessWidget {
+  const NgProfileDisc({super.key, required this.name, this.size = 22});
+
+  final String name;
+  final double size;
+
+  static const Color fill = Color(0xFF5A4638);
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: fill, shape: BoxShape.circle),
+      child: Text(
+        initialOf(name),
+        style: tokens.text(size * 12 / 22, size * 14 / 22, tokens.textPrimary, weight: FontWeight.w700),
+      ),
     );
   }
 }

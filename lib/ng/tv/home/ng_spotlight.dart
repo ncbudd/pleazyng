@@ -110,7 +110,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
         ? '${t.common.play} 4K'
         : t.common.play;
     // S2 home: every position is a screen y in dp (the spotlight starts at the top of the page); x 0 here is
-    // the content edge (x 92 on screen).
+    // the content edge (x 104 on screen).
     return NgFocusRegion(
       regionKey: NgSpotlightKeys.region,
       initial: NgSpotlightKeys.play,
@@ -139,7 +139,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
                     child: NgPillButton(label: playLabel, icon: Symbols.play_arrow_rounded, focused: _playFocused),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 18),
                 NgFocusTarget(
                   focusKey: NgSpotlightKeys.details,
                   onKeyEvent: (node, event) => _key(event, isPlay: false),
@@ -185,8 +185,9 @@ class _NgSpotlightState extends State<NgSpotlight> {
 
 /// The S2 home spotlight positions (screen y, dp).
 abstract final class NgSpotlightLayout {
-  static const double kickerTop = 28;
-  static const double logoTop = 46;
+  // S2 home board: kicker y 18, logo box 36 to 110 (74 tall, up to 340 wide), anchored bottom left.
+  static const double kickerTop = 18;
+  static const double logoTop = 36;
   static const double logoBottom = 110;
   static const double metaTop = 118;
   static const double synopsisTop = 142;
@@ -294,10 +295,10 @@ class _SpotlightText extends StatelessWidget {
   }
 }
 
-/// The spotlight art window: the backdrop sharp and at full colour, cover-fit to the full-height box and anchored
-/// top right; over it only the tone layer (rgba(18,17,16,[toneLeft]) at the left to clear at 72%) and a soft
-/// scrim under the clock; the box fades in from the left edge and out between 30% and 50% of its height into the page
-/// vignette. No frost (Nick 12-10). With no backdrop, the poster: blurred fill plus the poster sharp.
+/// The spotlight art window (R2 decision, 12-10): the backdrop WHOLE and sharp in a 16:9 box at the top right of the
+/// screen (x 480 to 960, y 0 to 270 dp), so the real cover art shows uncropped. Its left edge fades into the page
+/// over 140 dp and its bottom is gone by y 240; the text column sits on the flat page, never on the art. A soft scrim
+/// under the clock. With no backdrop, the poster sharp in the same box on a blurred fill. No frost (Nick 12-10).
 class NgSpotlightBackdrop extends StatelessWidget {
   const NgSpotlightBackdrop({
     super.key,
@@ -305,7 +306,6 @@ class NgSpotlightBackdrop extends StatelessWidget {
     required this.left,
     required this.height,
     this.art,
-    this.toneLeft = 0.90,
     this.opacity = 1,
   });
 
@@ -319,17 +319,17 @@ class NgSpotlightBackdrop extends StatelessWidget {
   /// Replaces the network backdrop (tests).
   final Widget? art;
 
-  /// The tone at the left edge: .90 over light art, .78 over dark (S2 picks per board; .90 is the safe one).
-  final double toneLeft;
+  /// The box: x 480 to 960 and y 0 to 270 on the 960 x 540 screen, exactly 16:9.
+  static const double boxLeft = 480;
+  static const double boxHeight = 270;
 
-  /// S2: anchored top right. In the full-height box a 16:9 backdrop only loses a strip at its left.
+  /// A 16:9 backdrop fills the 16:9 box exactly; any other shape keeps its top right.
   static const Alignment _anchor = Alignment.topRight;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final item = this.item;
-    const ink = Color(0xFF121110);
     return Positioned(
       left: left,
       top: 0,
@@ -352,16 +352,24 @@ class NgSpotlightBackdrop extends StatelessWidget {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                              // Opaque to y 162, page colour by y 270: at the first row title (y 254) the art is under 15%.
-                              stops: [0, 0.30, 0.50],
+                              // In the 270 box: opaque to y 130, gone by y 240 (above the first row title at 254).
+                              stops: [0, 0.48, 0.89],
                             ).createShader(rect),
-                            // And in from the left over the first 12%, so the box melts into the page's vignette with no
-                            // step at the rail's edge.
+                            // And in from the left over 140 dp, eased, so the box melts into the page with no edge.
                             child: ShaderMask(
                               blendMode: BlendMode.dstIn,
-                              shaderCallback: (rect) => const LinearGradient(
-                                colors: [Color(0x00000000), Color(0xFF000000)],
-                                stops: [0, 0.12],
+                              shaderCallback: (rect) => LinearGradient(
+                                colors: const [
+                                  Color(0x00000000),
+                                  Color(0x1A000000),
+                                  Color(0x59000000),
+                                  Color(0xA6000000),
+                                  Color(0xE6000000),
+                                  Color(0xFF000000),
+                                ],
+                                stops: [
+                                  for (final f in const [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]) f * 140 / rect.width,
+                                ],
                               ).createShader(rect),
                               child: LayoutBuilder(
                                 builder: (context, constraints) {
@@ -375,9 +383,7 @@ class NgSpotlightBackdrop extends StatelessWidget {
                                   if (art != null) {
                                     picture = [art!];
                                   } else if (hasArt) {
-                                    // The backdrop at its own 16:9, sharp and at full colour, cover-fit to the full-height box (nothing
-                                    // zoomed in). No frost over it: the left tone and the bottom fade carry the text (Nick 12-10: the
-                                    // frost read as a grey veil over the hero art).
+                                    // The backdrop whole at its own 16:9, sharp and at full colour (Nick 12-10: show the cover art).
                                     picture = [
                                       OptimizedMediaImage(
                                         client: client,
@@ -397,18 +403,6 @@ class NgSpotlightBackdrop extends StatelessWidget {
                                     fit: StackFit.expand,
                                     children: [
                                       ...picture,
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              ink.withValues(alpha: toneLeft),
-                                              ink.withValues(alpha: 0.55),
-                                              ink.withValues(alpha: 0),
-                                            ],
-                                            stops: const [0, 0.5, 0.72],
-                                          ),
-                                        ),
-                                      ),
                                       // Bright art under the clock: the tone reaches under it.
                                       const Align(
                                         alignment: Alignment.topRight,
@@ -450,7 +444,7 @@ class NgSpotlightBackdrop extends StatelessWidget {
   }
 }
 
-/// No backdrop: the poster blurred and dark across the box, and the poster itself, sharp, on the right.
+/// No backdrop: the poster blurred and dark across the box, and the poster itself, sharp, ending on x 912.
 class _PosterFallback extends StatelessWidget {
   const _PosterFallback({required this.item, required this.height});
 
@@ -471,7 +465,7 @@ class _PosterFallback extends StatelessWidget {
       maxHeight: 240,
       pixelRatio: 1,
     );
-    const posterHeight = 230.0;
+    const posterHeight = 190.0;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -482,8 +476,8 @@ class _PosterFallback extends StatelessWidget {
             recipe: _fill,
           ),
         Positioned(
-          right: 64,
-          top: 52,
+          right: 48,
+          top: 14,
           height: posterHeight,
           width: posterHeight * 2 / 3,
           child: ClipRRect(

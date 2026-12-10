@@ -30,7 +30,6 @@ import '../../../profiles/active_profile_provider.dart';
 import '../../../profiles/plex_home_service.dart';
 import '../../../profiles/profile.dart';
 import '../../../profiles/profile_activation.dart';
-import '../../../profiles/profile_avatar.dart';
 import '../../../providers/account_preferences_controller.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/hidden_libraries_provider.dart';
@@ -73,6 +72,7 @@ import '../../../widgets/tv_virtual_keyboard.dart';
 import '../../core/memory/ng_memory_store.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
+import '../widgets/ng_surfaces.dart';
 import 'ng_menu_panel.dart';
 import 'ng_rail_entries.dart';
 import 'ng_shell_rules.dart';
@@ -824,7 +824,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       isOffline: _isOffline,
       hasNowPlaying: !_isOffline && music?.currentTrack != null,
       words: NgRailVocabulary(
-        libraryIcon: (lib) => ContentTypeHelper.getLibraryIcon(lib.kind.id),
+        // S2 board: Movies is a film strip.
+        libraryIcon: (lib) => lib.kind.id == ContentTypes.movie
+            ? Symbols.theaters_rounded
+            : ContentTypeHelper.getLibraryIcon(lib.kind.id),
         music: t.musicTools.home,
         musicIcon: Symbols.library_music_rounded,
         findNext: t.discover.findNext.open,
@@ -851,7 +854,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         NgMenuItem(
           id: 'profile:${p.id}',
           label: p.displayName,
-          leading: ProfileAvatar(profile: p, size: 20, avatarUrl: activeProvider.avatarUrlFor(p.id)),
+          leading: NgProfileDisc(name: p.displayName, size: 20),
           trailing: p.isPinProtected ? const AppIcon(Symbols.lock_rounded, size: 14, fill: 1) : null,
           onSelect: () => unawaited(switchProfileFromUi(context, p)),
         ),
@@ -1174,13 +1177,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                         onRailOpenChanged: _onRailOpenChanged,
                         onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
                         profileMenu: _profileMenu,
-                        profileLeading: active == null
-                            ? null
-                            : ProfileAvatar(
-                                profile: active,
-                                size: 20,
-                                avatarUrl: activeProvider.avatarUrlFor(active.id),
-                              ),
+                        profileLeading: active == null ? null : NgProfileDisc(name: active.displayName),
                         selectLibrary: _selectLibrary,
                         openSettings: _openSettings,
                         overlay: hasPlex

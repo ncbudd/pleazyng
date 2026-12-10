@@ -9,7 +9,7 @@ import '../home/ng_home_cards.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
-/// The poster grid of the library and search pages (S2 library.png): 8 columns of 90 x 135 at a 102 x 189 pitch,
+/// The poster grid of the library and search pages (S2 library.png, S3 sizes): 8 columns of 88 x 132 at a 100 x 186 pitch,
 /// one [NgDimRow] per line so the focused poster's row-mates dim. Rows are built lazily; a title whose page has not
 /// arrived shows a quiet placeholder that cannot take focus.
 class NgTitleGrid extends StatelessWidget {
@@ -164,7 +164,7 @@ class _NgSelectionMark extends StatelessWidget {
   }
 }
 
-/// The A-Z strip right of the grid (S2: x 908 to 924, centre 916, 15.2 pitch from y 112): letters 11/600, the
+/// The A-Z strip right of the grid (S3: x 896 to 912, centre 904, 15.2 pitch from y 112): letters 11/600, the
 /// current one in the primary tone with the accent dot; focused, a small tinted key with the ring.
 class NgAlphaStrip extends StatelessWidget {
   const NgAlphaStrip({

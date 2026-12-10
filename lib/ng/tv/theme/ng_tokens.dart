@@ -206,6 +206,8 @@ class NgTokens {
     required this.railRestWidth,
     required this.railOpenWidth,
     required this.railSheetInset,
+    required this.railSheetLeft,
+    required this.floatingRightInset,
     required this.railSheetRadius,
     required this.railMarkSize,
     required this.railIconSize,
@@ -283,22 +285,25 @@ class NgTokens {
     vignetteEdge: Color(0xFF0D0C0B),
     focus: NgFocusStyle.emberEdge,
     fontFamily: BundledFonts.uiFontFamily,
-    railRestWidth: 64,
+    // S3 safe area: rail icons x 48 to 80, content from x 104, right edge x 912, floating surfaces end on x 924.
+    railRestWidth: 96,
     railOpenWidth: 208,
-    railSheetInset: 10,
+    railSheetInset: 14,
+    railSheetLeft: 36,
+    floatingRightInset: 36,
     railSheetRadius: 20,
     railMarkSize: 24,
     railIconSize: 18,
     railRowHeight: 30,
     railFadeWidth: 72,
     menuPanelWidth: 260,
-    contentLeft: 92,
-    contentRightInset: 40,
+    contentLeft: 104,
+    contentRightInset: 48,
     cardGap: 12,
     posterSize: Size(100, 150),
     landscapeSize: Size(176, 99),
-    gridPosterSize: Size(90, 135),
-    gridRowPitch: 189,
+    gridPosterSize: Size(88, 132),
+    gridRowPitch: 186,
     gridColumns: 8,
     collectionTileSize: Size(268, 86),
     posterRadius: 10,
@@ -401,8 +406,14 @@ class NgTokens {
   final double railRestWidth;
   final double railOpenWidth;
 
-  /// The open rail floats as a sheet this far in from the screen edges, with this radius.
+  /// The open rail floats as a sheet this far from the screen's top and bottom (S3: 14), with this radius.
   final double railSheetInset;
+
+  /// Where the open rail sheet starts (S3: x 36).
+  final double railSheetLeft;
+
+  /// Floating surfaces (menus, side panels) end this far from the screen's right edge (S3: x 924).
+  final double floatingRightInset;
   final double railSheetRadius;
   final double railMarkSize;
   final double railIconSize;

@@ -1022,7 +1022,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             Positioned(right: 64, top: 66, child: _pills(tokens)),
             if (_tab == LibraryTabType.browse && _model.letters.isNotEmpty && !_selecting)
               Positioned(
-                left: 916 - 8 - tokens.railRestWidth,
+                left: 896 - tokens.railRestWidth,
                 top: 112,
                 child: NgAlphaStrip(
                   letters: _model.letters,
@@ -1112,11 +1112,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       child: Row(
         children: [
           for (var i = 0; i < keys.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
+            if (i > 0) const SizedBox(width: 18),
             NgFocusableBuilder(
               focusKey: keys[i],
               onKey: (key) => _onPillKey(i, key),
-              builder: (context, focused) => NgPillButton(label: labels[i], focused: focused, icon: icons[i]),
+              // A right-aligned row: a focused pill grows from its right edge (S3).
+              builder: (context, focused) =>
+                  NgPillButton(label: labels[i], focused: focused, icon: icons[i], growFrom: Alignment.centerRight),
             ),
           ],
         ],

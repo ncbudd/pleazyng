@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../media/media_kind.dart';
@@ -114,7 +115,8 @@ List<NgRailEntry> buildNgRailEntries({
     id: 'tab:${id.name}',
     action: NgRailAction.tab,
     label: byId[id]!.getLabel(),
-    icon: byId[id]!.icon,
+    // The S2 board draws Settings as a rayed gear (a ring with eight spokes), not the toothed cog.
+    icon: id == NavigationTabId.settings ? Symbols.light_mode_rounded : byId[id]!.icon,
     tab: id,
     bottom: bottom,
   );

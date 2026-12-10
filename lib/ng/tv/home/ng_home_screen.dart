@@ -120,10 +120,6 @@ class NgHomeScreen extends StatefulWidget {
     stops: [0, 0.6, 1],
   );
 
-  /// The spotlight art box height: the full screen, so a 16:9 backdrop shows whole (S2 drew 960 x 292, which
-  /// cover-cropped every backdrop to a strip; Nick 12-10: show the real art, never zoomed in).
-  static const double artHeight = 540;
-
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;
     final ordered = <(int, int, HomeRow)>[];
@@ -603,8 +599,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
               animation: _page,
               builder: (context, _) => NgSpotlightBackdrop(
                 item: heroItem,
-                left: 0,
-                height: NgHomeScreen.artHeight,
+                left: NgSpotlightBackdrop.boxLeft - tokens.railRestWidth,
+                height: NgSpotlightBackdrop.boxHeight,
                 opacity: _page.hasClients ? (1 - _page.offset / 180).clamp(0.0, 1.0) : 1.0,
                 art: heroItem == null ? null : _actions.artworkFor(heroItem),
               ),
@@ -653,7 +649,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
             ),
             if (widget.showClock)
               Positioned(
-                top: 20,
+                top: 27,
                 right: tokens.contentRightInset,
                 child: SystemClock(
                   style: tokens

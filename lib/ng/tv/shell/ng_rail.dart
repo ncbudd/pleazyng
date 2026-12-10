@@ -92,6 +92,7 @@ class NgRail extends StatelessWidget {
     final top = entries.where((e) => !e.bottom).toList();
     final bottom = entries.where((e) => e.bottom).toList();
     final inset = open ? tokens.railSheetInset : 0.0;
+    final left = open ? tokens.railSheetLeft : 0.0;
     // At rest no fill, no strip, no hairline: icons sit on the page. Open, a floating rounded sheet (S1 5.1).
     // S2 rail icons are line glyphs (fill 0, light weight), not the app's default solid bold set.
     return AppIconStyle(
@@ -100,8 +101,8 @@ class NgRail extends StatelessWidget {
       child: AnimatedContainer(
         duration: tokens.railToggle,
         curve: Curves.easeOut,
-        width: (open ? tokens.railOpenWidth : tokens.railRestWidth) + inset,
-        padding: EdgeInsets.fromLTRB(inset, inset, 0, inset),
+        width: (open ? tokens.railOpenWidth : tokens.railRestWidth) + left,
+        padding: EdgeInsets.fromLTRB(left, inset, 0, inset),
         child: AnimatedContainer(
           duration: tokens.railToggle,
           curve: Curves.easeOut,
@@ -123,10 +124,10 @@ class NgRail extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // S2: the colour mark 24 at (20,16) at rest; open, mark 22 and "PleazyNG" 16/700 at (26,24).
-                SizedBox(height: open ? 14 : 16),
+                // S3: the colour mark 24 at (52,27) at rest; open, mark 22 and "PleazyNG" 16/700 at (52,27).
+                SizedBox(height: open ? 13 : 27),
                 Padding(
-                  padding: EdgeInsets.only(left: open ? 16 : 20),
+                  padding: EdgeInsets.only(left: open ? 16 : 52),
                   child: Row(
                     children: [
                       Image.asset(
@@ -138,18 +139,24 @@ class NgRail extends StatelessWidget {
                         excludeFromSemantics: true,
                       ),
                       const SizedBox(width: 9),
-                      AnimatedOpacity(
-                        opacity: open ? 1 : 0,
-                        duration: tokens.railLabelFade,
-                        child: Text(
-                          'PleazyNG',
-                          style: tokens.text(16, 20, tokens.textPrimary, weight: FontWeight.w700),
+                      // Flexible: at rest the mark sits 52 in, so the hidden word would run past the 208 box.
+                      Flexible(
+                        child: AnimatedOpacity(
+                          opacity: open ? 1 : 0,
+                          duration: tokens.railLabelFade,
+                          child: Text(
+                            'PleazyNG',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                            style: tokens.text(16, 20, tokens.textPrimary, weight: FontWeight.w700),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                SizedBox(height: open ? 12 : 18),
+                SizedBox(height: open ? 12 : 9.5),
                 Expanded(
                   child: SingleChildScrollView(
                     physics: const NeverScrollableScrollPhysics(),
@@ -158,7 +165,7 @@ class NgRail extends StatelessWidget {
                   ),
                 ),
                 for (final e in bottom) _entry(context, e, tokens),
-                SizedBox(height: open ? 8 : 16),
+                SizedBox(height: open ? 8 : 26.5),
               ],
             ),
           ),
@@ -230,7 +237,8 @@ class _NgRailItemState extends State<_NgRailItem> {
     final tokens = NgTokens.of(context);
     final restCurrent = widget.current && !widget.open;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: widget.open ? 8 : 16, vertical: 1),
+      // At rest the 32 icon circles sit at x 48 to 80 on a 33 pitch (S3); open, rows 30 tall on a 32 pitch.
+      padding: EdgeInsets.symmetric(horizontal: widget.open ? 8 : 48, vertical: widget.open ? 1 : 0.5),
       child: NgFocusTarget(
         focusKey: NgRailKeys.entry(widget.entry.id),
         canRequestFocus: widget.open,

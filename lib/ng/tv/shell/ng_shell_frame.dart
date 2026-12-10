@@ -363,7 +363,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                             Positioned(
                               top: 0,
                               bottom: 0,
-                              left: tokens.railOpenWidth + tokens.railSheetInset,
+                              left: tokens.railSheetLeft + tokens.railOpenWidth,
                               width: tokens.railFadeWidth,
                               child: DecoratedBox(
                                 key: const ValueKey('ng-rail-fade'),
@@ -401,11 +401,11 @@ class NgShellFrameState extends State<NgShellFrame> {
                   ),
                   if (panelItems != null)
                     Positioned(
-                      left: _panelRight ? null : tokens.railOpenWidth + tokens.railSheetInset * 2,
-                      right: _panelRight ? tokens.railSheetInset + 4 : null,
+                      left: _panelRight ? null : tokens.railSheetLeft + tokens.railOpenWidth + 10,
+                      right: _panelRight ? tokens.floatingRightInset : null,
                       // Both edges are set so a long menu (many profiles) scrolls inside the screen
                       // instead of running off the top.
-                      top: tokens.railSheetInset + (_panelRight ? 4 : 0),
+                      top: tokens.railSheetInset,
                       bottom: tokens.railSheetInset,
                       child: Align(
                         alignment: _panelRight ? Alignment.topRight : Alignment.bottomLeft,
