@@ -11,6 +11,7 @@ import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_player_scrim.dart';
 import '../../core/player/ng_player_model.dart';
 
 /// Every user-facing string of the player overlay, in English. To be moved to i18n.
@@ -688,14 +689,14 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               right: 0,
               top: 0,
               height: NgPlayerLayout.topScrim,
-              child: _Scrim(strength: .70, fromTop: true),
+              child: NgFadeScrim(strength: .70, fromTop: true),
             ),
             const Positioned(
               left: 0,
               right: 0,
               bottom: 0,
               height: NgPlayerLayout.bottomScrim,
-              child: _Scrim(strength: .88, fromTop: false),
+              child: NgFadeScrim(strength: .88, fromTop: false),
             ),
             // Logo bottom-left in 220 x 40, else the title 30/36.
             Positioned(
@@ -936,7 +937,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           right: 0,
           bottom: 0,
           height: NgPlayerLayout.bottomScrim,
-          child: _Scrim(strength: .88, fromTop: false),
+          child: NgFadeScrim(strength: .88, fromTop: false),
         ),
         // 192 x 108, radius 12, a 2 dp warm-white ring; a dark box when the server has no thumbnail.
         Positioned(
@@ -1087,41 +1088,6 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
             child: IgnorePointer(child: NgBar(fraction: left.toDouble(), height: 2)),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A scrim that fades from [strength] at its outer edge to nothing, through eased stops so it never bands.
-class _Scrim extends StatelessWidget {
-  const _Scrim({required this.strength, required this.fromTop});
-
-  final double strength;
-  final bool fromTop;
-
-  static const Color _color = Color(0xFF0C0B0A);
-  static const int _steps = 10;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = <Color>[];
-    final stops = <double>[];
-    for (var i = 0; i <= _steps; i++) {
-      final t = i / _steps;
-      final eased = t * t * (3 - 2 * t);
-      colors.add(_color.withValues(alpha: strength * (1 - eased)));
-      stops.add(t);
-    }
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: fromTop ? Alignment.topCenter : Alignment.bottomCenter,
-            end: fromTop ? Alignment.bottomCenter : Alignment.topCenter,
-            colors: colors,
-            stops: stops,
-          ),
-        ),
       ),
     );
   }

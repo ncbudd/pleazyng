@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/kit/ng_kit_theme.dart';
 import 'package:plezy/ng/tv/parts/ng_art.dart';
 import 'package:plezy/ng/tv/widgets/ng_frost.dart';
+import 'package:plezy/ng/tv/widgets/ng_dither_mask.dart';
 
 /// Screen goldens for engineer C's pages at any canvas: the board canvas (960 x 540 dp) and the TV canvas
 /// (1200 x 675 dp, the 0.8 scale), both at a device pixel ratio of 2, so the PNGs are 1920 x 1080 and 2400 x 1350.
@@ -84,6 +85,7 @@ Future<void> settleArt(WidgetTester tester) async {
 /// Pumps [page] on [canvas] for a golden (motion frozen, real soft shadows).
 /// [golden]: real soft shadows (flutter_test draws them unblurred); [expectCanvas] puts the test default back.
 Future<void> pumpCanvas(WidgetTester tester, Widget page, {Size canvas = boardCanvas, bool golden = false}) async {
+  NgHeroMaskCache.debugSynchronous = true;
   NgKit.debugFreezeMotion = true;
   addTearDown(() => NgKit.debugFreezeMotion = false);
   if (golden) debugDisableShadows = false;
@@ -114,6 +116,8 @@ Future<void> pumpCanvas(WidgetTester tester, Widget page, {Size canvas = boardCa
       ),
     ),
   );
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+  await tester.pump();
 }
 
 /// Compares the capture with `test/ng/goldens/<name>.png`.

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/player/ng_player_scrim.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/ng/core/player/ng_player_model.dart';
 import 'package:plezy/ng/tv/player/ng_player_panels.dart';
@@ -118,15 +119,7 @@ Future<_Strip> _pumpStrip(WidgetTester tester, {Size canvas = boardCanvas, bool 
           right: 0,
           bottom: 0,
           height: 300,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Color(0xE0121110), Color(0x00121110)],
-              ),
-            ),
-          ),
+          child: NgFadeScrim(strength: .88, fromTop: false),
         ),
         Positioned.fill(
           child: NgChapterStrip(
@@ -199,7 +192,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump(const Duration(milliseconds: 200));
       expect(focusLabel(), 'ng-tracks-sub-s-en');
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 2; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump(const Duration(milliseconds: 200));
       }
@@ -226,7 +219,7 @@ void main() {
   group('Chapter strip', () {
     testWidgets('opens on the chapter playing; Right then OK seeks to the next chapter and closes', (tester) async {
       final strip = await _pumpStrip(tester);
-      expect(find.text('The Tree of Souls'), findsOneWidget);
+      expect(find.text('7 · The Tree of Souls'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
