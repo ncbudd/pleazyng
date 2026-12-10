@@ -4,6 +4,7 @@ import '../../../media/media_kind.dart';
 import '../../../media/media_library.dart';
 import '../../../navigation/navigation_tabs.dart';
 import '../../../utils/library_grouping.dart';
+import '../../core/titles/library_roles.dart';
 
 /// What a rail entry does when chosen.
 enum NgRailAction { tab, library, hiddenLibraries, music, findNext, nowPlaying, reconnect, profile, serverHeader }
@@ -93,7 +94,20 @@ List<NgRailEntry> buildNgRailEntries({
   required bool isOffline,
   required bool hasNowPlaying,
   required NgRailVocabulary words,
+  List<NgLibraryGroup> groups = const [],
 }) {
+  // Copy libraries of one title set show as one entry (the group, at its primary's place); the others go.
+  final groupOfPrimary = {for (final group in groups) group.primary.globalKey: group};
+  final folded = {
+    for (final group in groups)
+      for (final member in group.members)
+        if (member.globalKey != group.primary.globalKey) member.globalKey,
+  };
+  NgRailEntry libraryEntry(MediaLibrary lib) {
+    final group = groupOfPrimary[lib.globalKey];
+    return group == null ? _library(lib, words) : _group(group, words);
+  }
+
   final byId = {for (final tab in visibleTabs) tab.id: tab};
   final visible = byId.keys.toSet();
   NgRailEntry tab(NavigationTabId id, {bool bottom = false}) => NgRailEntry(
@@ -136,10 +150,10 @@ List<NgRailEntry> buildNgRailEntries({
             ),
           );
         }
-        entries.addAll(bucket.map((lib) => _library(lib, words)));
+        entries.addAll(bucket.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
       }
     } else {
-      entries.addAll(libraries.map((lib) => _library(lib, words)));
+      entries.addAll(libraries.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
     }
     // Hidden libraries stay reachable (parity 2.07): one expander row, the libraries under it when open.
     if (hiddenLibraries.isNotEmpty && hiddenLibrariesLabel != null) {
@@ -181,11 +195,33 @@ NgRailEntry _library(MediaLibrary lib, NgRailVocabulary words) => NgRailEntry(
   libraryKey: lib.globalKey,
 );
 
+/// The rail entry of a merged group: one row for Movies, Movies4k and Movies3D, opening the group.
+NgRailEntry _group(NgLibraryGroup group, NgRailVocabulary words) => NgRailEntry(
+  id: 'library:${group.key.replaceAll('/', '_')}',
+  action: NgRailAction.library,
+  label: group.title,
+  icon: words.libraryIcon(group.primary),
+  tab: NavigationTabId.libraries,
+  libraryKey: group.key,
+);
+
 /// The entry that marks the current page: the selected library on the Libraries tab, else the tab's entry.
-String? currentNgRailEntryId(List<NgRailEntry> entries, {required NavigationTabId tab, String? libraryKey}) {
+String? currentNgRailEntryId(
+  List<NgRailEntry> entries, {
+  required NavigationTabId tab,
+  String? libraryKey,
+  String? Function(String libraryKey)? groupKeyOf,
+}) {
   if (tab == NavigationTabId.libraries) {
     for (final entry in entries) {
       if (entry.action == NgRailAction.library && entry.libraryKey == libraryKey) return entry.id;
+    }
+    // A single library of a merged group (opened from its long-press menu) lights the group's entry.
+    final groupKey = libraryKey == null ? null : groupKeyOf?.call(libraryKey);
+    if (groupKey != null) {
+      for (final entry in entries) {
+        if (entry.action == NgRailAction.library && entry.libraryKey == groupKey) return entry.id;
+      }
     }
   }
   for (final entry in entries) {

@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../utils/desktop_window_padding.dart';
 import '../focus/ng_back_ladder.dart';
+import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
 import 'ng_menu_panel.dart';
 import 'ng_rail.dart';
 import 'ng_rail_entries.dart';
@@ -35,6 +37,7 @@ class NgShellFrame extends StatefulWidget {
     this.onRailOpenChanged,
     this.onBeforeBack,
     this.selectLibrary,
+    this.libraryMenu,
     this.openSettings,
     this.overlay,
   });
@@ -68,6 +71,9 @@ class NgShellFrame extends StatefulWidget {
   /// Consulted before the ladder (a fold detail page closing); returns whether it handled Back.
   final bool Function()? onBeforeBack;
   final void Function(String libraryGlobalKey)? selectLibrary;
+
+  /// Rows for the menu on a rail entry (the context-menu button), or null for none.
+  final List<NgMenuItem>? Function(NgRailEntry entry)? libraryMenu;
   final VoidCallback? openSettings;
 
   /// Painted above everything (the hidden server activity anchor).
@@ -86,6 +92,11 @@ class NgShellFrameState extends State<NgShellFrame> {
   bool _railOpen = false;
   bool _railHadFocus = false;
   List<NgMenuItem>? _panelItems;
+
+  /// Where an open content menu (More, a library's copies) sits and where focus goes back when it closes.
+  bool _panelRight = false;
+  NgFocusKey? _panelReturn;
+  Widget? _panelHeader;
 
   bool get isRailOpen => _railOpen;
   bool get isPanelOpen => _panelItems != null;
@@ -232,30 +243,78 @@ class NgShellFrameState extends State<NgShellFrame> {
     }
   }
 
+  void _onRailMenu(NgRailEntry entry) {
+    final items = widget.libraryMenu?.call(entry);
+    if (items == null || items.isEmpty) return;
+    openMenu(items, returnTo: NgRailKeys.entry(entry.id));
+  }
+
   void _openPanel() {
     final build = widget.profileMenu;
     if (build == null) return;
-    setState(() => _panelItems = build());
+    setState(() {
+      _panelItems = build();
+      _panelRight = false;
+      _panelReturn = null;
+      _panelHeader = null;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _panelItems == null) return;
       NgFocusScope.maybeOf(context)?.focusRegion(NgMenuPanelKeys.region);
     });
   }
 
-  /// Closes the profile panel, back to the profile entry.
+  /// Opens a menu panel from the page or the rail: [items] as rows, at the right edge ([right]) or beside the rail
+  /// sheet. Back or Left closes it and focus goes back to [returnTo] (else the rail's profile entry).
+  void openMenu(List<NgMenuItem> items, {bool right = false, NgFocusKey? returnTo, Widget? header}) {
+    setState(() {
+      _panelItems = items;
+      _panelRight = right;
+      _panelReturn = returnTo;
+      _panelHeader = header;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _panelItems == null) return;
+      NgFocusScope.maybeOf(context)?.focusRegion(NgMenuPanelKeys.region);
+    });
+  }
+
+  /// Closes the panel: back to where it was opened from (the profile entry for the profile menu).
   void closePanel() {
     if (_panelItems == null) return;
-    setState(() => _panelItems = null);
+    final returnTo = _panelReturn;
+    setState(() {
+      _panelItems = null;
+      _panelReturn = null;
+      _panelHeader = null;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_railOpen) NgFocusScope.maybeOf(context)?.focus(NgRailKeys.entry('profile'));
+      final controller = NgFocusScope.maybeOf(context);
+      if (returnTo != null) {
+        controller?.focus(returnTo);
+      } else if (_railOpen) {
+        controller?.focus(NgRailKeys.entry('profile'));
+      }
     });
   }
 
   void _runPanelItem(NgMenuItem item) {
-    setState(() => _panelItems = null);
-    closeRail();
+    final returnTo = _panelReturn;
+    setState(() {
+      _panelItems = null;
+      _panelReturn = null;
+      _panelHeader = null;
+    });
+    if (returnTo == null || _railOpen) closeRail(restore: returnTo == null);
     item.onSelect();
+    if (returnTo == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _panelItems != null) return;
+      final primary = FocusManager.instance.primaryFocus;
+      final lost = primary == null || primary is FocusScopeNode || _panelScope.hasFocus;
+      if (lost) NgFocusScope.maybeOf(context)?.focus(returnTo);
+    });
   }
 
   @override
@@ -281,7 +340,8 @@ class NgShellFrameState extends State<NgShellFrame> {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  Positioned.fill(child: ColoredBox(color: tokens.base)),
+                  // One warm vignette under everything, the rail included: no strip behind the rail (S2).
+                  const Positioned.fill(child: NgWarmVignette()),
                   Positioned(
                     top: 0,
                     bottom: 0,
@@ -289,13 +349,36 @@ class NgShellFrameState extends State<NgShellFrame> {
                     right: 0,
                     child: FocusScope(node: _contentScope, child: widget.content),
                   ),
-                  // The open rail dims the page a little; purely visual.
+                  // The open rail dims the page (S2: .58) and fades the 72 dp beside the sheet, so words cut off
+                  // next to it do not read; purely visual.
                   Positioned.fill(
                     child: IgnorePointer(
                       child: AnimatedOpacity(
                         opacity: _railOpen ? 1 : 0,
                         duration: tokens.dim,
-                        child: ColoredBox(color: tokens.railDim),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: tokens.railDim),
+                            Positioned(
+                              top: 0,
+                              bottom: 0,
+                              left: tokens.railOpenWidth + tokens.railSheetInset,
+                              width: tokens.railFadeWidth,
+                              child: DecoratedBox(
+                                key: const ValueKey('ng-rail-fade'),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      tokens.railDim.withValues(alpha: 0.5),
+                                      tokens.railDim.withValues(alpha: 0),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -311,17 +394,21 @@ class NgShellFrameState extends State<NgShellFrame> {
                         open: _railOpen,
                         onChoose: _choose,
                         onClose: () => closeRail(),
+                        onMenu: widget.libraryMenu == null ? null : _onRailMenu,
                         profileLeading: widget.profileLeading,
                       ),
                     ),
                   ),
                   if (panelItems != null)
                     Positioned(
-                      left: tokens.railOpenWidth + tokens.railSheetInset * 2,
+                      left: _panelRight ? null : tokens.railOpenWidth + tokens.railSheetInset * 2,
+                      right: _panelRight ? tokens.railSheetInset + 4 : null,
+                      top: _panelRight ? tokens.railSheetInset + 4 : null,
                       bottom: tokens.railSheetInset,
                       child: FocusScope(
                         node: _panelScope,
                         child: NgMenuPanel(
+                          header: _panelHeader,
                           items: [
                             for (final item in panelItems)
                               NgMenuItem(

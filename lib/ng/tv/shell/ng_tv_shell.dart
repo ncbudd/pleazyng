@@ -7,6 +7,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../widgets/app_icon.dart';
+import '../../core/library/ng_library_prefs.dart';
+import '../../core/titles/library_roles.dart';
+import '../library/ng_library_host.dart';
 import '../../../focus/back_press.dart';
 import '../../../focus/covered_route_focus_boundary.dart';
 import '../../../i18n/strings.g.dart';
@@ -36,7 +39,6 @@ import '../../../screens/discovery/find_next_screen.dart';
 import '../../../screens/downloads/downloads_screen.dart';
 import '../../../screens/explore_screen.dart';
 import '../../../screens/games/games_screen.dart';
-import '../../../screens/libraries/libraries_screen.dart';
 import '../../../screens/livetv/live_tv_screen.dart';
 import '../../../screens/music/music_home_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
@@ -109,6 +111,13 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   final GlobalKey<ServerActivitiesButtonState> _serverActivities = GlobalKey();
   final Map<NavigationTabId, GlobalKey> _screenKeys = {for (final id in NavigationTabId.values) id: GlobalKey()};
   final NgRouteMemory _focusMemory = NgRouteMemory();
+
+  /// Copies as one title and shared watched state (the Libraries choices); provided to the pages below.
+  late final NgLibraryPrefs _libraryPrefs = NgLibraryPrefs(settings: SettingsService.instanceOrNull)
+    ..addListener(_onLibraryPrefs);
+
+  /// The merged groups of the visible libraries, as the rail shows them.
+  List<NgLibraryGroup> _libraryGroups = const [];
 
   NavigationTabId _currentTab = NavigationTabId.discover;
   String? _selectedLibraryGlobalKey;
@@ -303,6 +312,9 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
 
   @override
   void dispose() {
+    _libraryPrefs
+      ..removeListener(_onLibraryPrefs)
+      ..dispose();
     releaseWatchTogetherCallback();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(handleScreensaverHardwareKey);
@@ -673,6 +685,57 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     });
   }
 
+  void _onLibraryPrefs() {
+    if (mounted) setState(() {});
+  }
+
+  /// "Search everything" from a library's search: the search page with the typed text.
+  void _searchEverywhere(String query) {
+    _selectTab(NavigationTabId.search, focusSearchInput: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      submitShellSearchQuery(query);
+      _onScreen<FocusableTab>(NavigationTabId.search, (screen) => screen.focusActiveTabIfReady());
+    });
+  }
+
+  /// Menu on a rail library entry (the context-menu button): a merged group's single libraries, or the group of
+  /// a single copy library, and the Libraries choices.
+  List<NgMenuItem>? _railLibraryMenu(NgRailEntry entry) {
+    final key = entry.libraryKey;
+    if (entry.action != NgRailAction.library || key == null) return null;
+    void open(String libraryKey) {
+      _frame.currentState?.closeRail(restore: false);
+      _selectLibrary(libraryKey);
+    }
+
+    final group = _libraryGroups.where((g) => g.key == key).firstOrNull ?? groupContaining(_libraryGroups, key);
+    return [
+      if (group != null && group.key == key) ...[
+        NgMenuItem(
+          id: 'all:${group.key}',
+          label: t.ng.allCopies(title: group.title),
+          icon: Symbols.layers_rounded,
+          onSelect: () => open(group.key),
+        ),
+        for (final member in group.members)
+          NgMenuItem(
+            id: 'only:${member.globalKey}',
+            label: t.ng.onlyLibrary(title: member.title),
+            icon: Symbols.video_library_rounded,
+            onSelect: () => open(member.globalKey),
+          ),
+      ] else if (group != null)
+        NgMenuItem(
+          id: 'all:${group.key}',
+          label: t.ng.allCopies(title: group.title),
+          icon: Symbols.layers_rounded,
+          onSelect: () => open(group.key),
+        ),
+      ...ngLibraryPrefsItems(_libraryPrefs),
+    ];
+  }
+
   void _handleLibrariesScreenSelected(String libraryGlobalKey) {
     if (_selectedLibraryGlobalKey == libraryGlobalKey) return;
     setState(() => _selectedLibraryGlobalKey = libraryGlobalKey);
@@ -728,7 +791,9 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         if (hidden.contains(lib.globalKey)) lib,
     ];
     final music = context.watch<MusicPlaybackService?>();
+    _libraryGroups = _libraryPrefs.groupsFor(visible);
     return buildNgRailEntries(
+      groups: _libraryGroups,
       visibleTabs: _visibleTabs(_isOffline),
       libraries: visible,
       hiddenLibraries: hiddenLibraries,
@@ -788,6 +853,8 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
           icon: Symbols.refresh_rounded,
           onSelect: () => _onScreen<ManualRefreshable>(NavigationTabId.discover, (s) => s.manualRefresh()),
         ),
+        // The Libraries choices live here until Settings has its library page (R6).
+        ...ngLibraryPrefsItems(_libraryPrefs),
         NgMenuItem(
           id: 'watch-together',
           label: t.ng.watchTogether,
@@ -967,10 +1034,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     return switch (tab) {
       NavigationTabId.discover => NgHomeScreen(key: key),
       NavigationTabId.explore => ExploreScreen(key: key),
-      NavigationTabId.libraries => LibrariesScreen(
+      NavigationTabId.libraries => NgLibraryHost(
         key: key,
         onLibraryOrderChanged: () => context.read<LibrariesProvider>().refresh(),
         onLibrarySelected: _handleLibrariesScreenSelected,
+        onSearchEverywhere: _searchEverywhere,
+        selectLibrary: _selectLibrary,
       ),
       NavigationTabId.liveTv => LiveTvScreen(key: key),
       NavigationTabId.search => SearchScreen(key: key),
@@ -1015,67 +1084,72 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final activeProvider = context.watch<ActiveProfileProvider>();
     final active = activeProvider.active;
     final hasPlex = context.select<MultiServerProvider, bool>((p) => p.hasOnlinePlexServers);
-    return CoveredRouteFocusBoundary(
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: (node, event) {
-          if (event is KeyDownEvent || event is KeyRepeatEvent) recordScreensaverActivity();
-          return KeyEventResult.ignored;
-        },
-        child: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) => recordScreensaverActivity(),
-          onPointerMove: (_) => recordScreensaverActivity(),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              OverlaySheetHost(
-                onOpenChanged: _handleOverlaySheetOpenChanged,
-                canPop: false,
-                onBack: () => _frame.currentState?.handleBack(),
-                child: NgFocusScope(
-                  memory: _focusMemory,
-                  child: NgShellFrame(
-                    key: _frame,
-                    entries: entries,
-                    currentEntryId: currentNgRailEntryId(
-                      entries,
-                      tab: _currentTab,
-                      libraryKey: _selectedLibraryGlobalKey,
-                    ),
-                    homeEntryId: homeEntryId,
-                    content: _buildPages(),
-                    onChoose: _onRailChoose,
-                    onGoHome: _goHome,
-                    onBackAtHome: handleBackAtHomeRoot,
-                    onContentNeedsFocus: _focusCurrentPage,
-                    onRailOpenChanged: _onRailOpenChanged,
-                    onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
-                    profileMenu: _profileMenu,
-                    profileLeading: active == null
-                        ? null
-                        : ProfileAvatar(profile: active, size: 20, avatarUrl: activeProvider.avatarUrlFor(active.id)),
-                    selectLibrary: _selectLibrary,
-                    openSettings: _openSettings,
-                    overlay: hasPlex
-                        ? Positioned(
-                            top: 12,
-                            right: 40,
-                            // The activity panel opens below its own button; this one is never seen or focused,
-                            // the profile menu's Server activity row opens it.
-                            child: ExcludeFocus(
-                              child: IgnorePointer(
-                                child: Opacity(opacity: 0, child: ServerActivitiesButton(key: _serverActivities)),
+    return ChangeNotifierProvider<NgLibraryPrefs>.value(
+      value: _libraryPrefs,
+      child: CoveredRouteFocusBoundary(
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent || event is KeyRepeatEvent) recordScreensaverActivity();
+            return KeyEventResult.ignored;
+          },
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => recordScreensaverActivity(),
+            onPointerMove: (_) => recordScreensaverActivity(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                OverlaySheetHost(
+                  onOpenChanged: _handleOverlaySheetOpenChanged,
+                  canPop: false,
+                  onBack: () => _frame.currentState?.handleBack(),
+                  child: NgFocusScope(
+                    memory: _focusMemory,
+                    child: NgShellFrame(
+                      key: _frame,
+                      entries: entries,
+                      currentEntryId: currentNgRailEntryId(
+                        entries,
+                        tab: _currentTab,
+                        libraryKey: _selectedLibraryGlobalKey,
+                        groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
+                      ),
+                      libraryMenu: _railLibraryMenu,
+                      homeEntryId: homeEntryId,
+                      content: _buildPages(),
+                      onChoose: _onRailChoose,
+                      onGoHome: _goHome,
+                      onBackAtHome: handleBackAtHomeRoot,
+                      onContentNeedsFocus: _focusCurrentPage,
+                      onRailOpenChanged: _onRailOpenChanged,
+                      onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
+                      profileMenu: _profileMenu,
+                      profileLeading: active == null
+                          ? null
+                          : ProfileAvatar(profile: active, size: 20, avatarUrl: activeProvider.avatarUrlFor(active.id)),
+                      selectLibrary: _selectLibrary,
+                      openSettings: _openSettings,
+                      overlay: hasPlex
+                          ? Positioned(
+                              top: 12,
+                              right: 40,
+                              // The activity panel opens below its own button; this one is never seen or focused,
+                              // the profile menu's Server activity row opens it.
+                              child: ExcludeFocus(
+                                child: IgnorePointer(
+                                  child: Opacity(opacity: 0, child: ServerActivitiesButton(key: _serverActivities)),
+                                ),
                               ),
-                            ),
-                          )
-                        : null,
+                            )
+                          : null,
+                    ),
                   ),
                 ),
-              ),
-              if (showContentScreensaver) _buildContentScreensaver(),
-            ],
+                if (showContentScreensaver) _buildContentScreensaver(),
+              ],
+            ),
           ),
         ),
       ),

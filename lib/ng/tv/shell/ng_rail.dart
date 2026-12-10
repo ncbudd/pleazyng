@@ -30,6 +30,7 @@ class NgRail extends StatelessWidget {
     required this.onChoose,
     required this.onClose,
     this.profileLeading,
+    this.onMenu,
   });
 
   final List<NgRailEntry> entries;
@@ -42,6 +43,9 @@ class NgRail extends StatelessWidget {
 
   /// Replaces the profile entry's icon (the avatar).
   final Widget? profileLeading;
+
+  /// The context-menu button on an entry (a library's choices).
+  final ValueChanged<NgRailEntry>? onMenu;
 
   List<NgRailEntry> get _focusOrder => [
     ...entries.where((e) => e.focusable && !e.bottom),
@@ -67,6 +71,10 @@ class NgRail extends StatelessWidget {
     if (key == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
     if (key == LogicalKeyboardKey.arrowRight) {
       onClose();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent && key.isContextMenuKey && onMenu != null) {
+      onMenu!(entry);
       return KeyEventResult.handled;
     }
     if (event is KeyDownEvent && key.isSelectKey) {
