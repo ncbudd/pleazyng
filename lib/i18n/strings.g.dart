@@ -4,7 +4,7 @@
 /// To regenerate, run: `dart run slang`
 ///
 /// Locales: 37
-/// Strings: 145002 (3918 per locale)
+/// Strings: 145042 (3920 per locale)
 
 // coverage:ignore-file
 // ignore_for_file: type=lint, unused_import
@@ -54,7 +54,6 @@ import 'strings_fr_CA.g.dart' deferred as l_fr_CA;
 import 'strings_pt_BR.g.dart' deferred as l_pt_BR;
 import 'strings_pt_PT.g.dart' deferred as l_pt_PT;
 import 'strings_zh_Hant.g.dart' deferred as l_zh_Hant;
-import 'package:plezy/utils/apple_store_profile.dart';
 part 'strings_en.g.dart';
 
 /// Supported locales.
