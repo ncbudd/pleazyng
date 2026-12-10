@@ -5,8 +5,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import 'package:provider/provider.dart';
 
+import '../navigation/ui_hooks.dart';
 import '../connection/connection.dart';
 import '../connection/connection_registry.dart';
 import '../connection/plex_account_setup.dart';
@@ -393,6 +395,8 @@ class _AuthScreenState extends State<AuthScreen> {
     final size = MediaQuery.sizeOf(context);
     final scale = _authUiScale(size);
     final qrMaxSize = _tvAuthQrMaxSize(size, scale);
+    final framed = UiHooks.tvAuthFrame?.call(context, _buildAuthBody(qrMaxSize: qrMaxSize));
+    if (framed != null) return framed;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -470,6 +474,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _buildInitialButtons(BuildContext context, VoidCallback startBrowser, VoidCallback startQr, bool busy) {
     final isTV = PlatformDetector.isTV();
+    if (isTV && UiHooks.tvAuthChoices != null) {
+      final hooked = UiHooks.tvAuthChoices!(context, _tvAuthChoices(startQr, busy), _errorMessage);
+      if (hooked != null) return hooked;
+    }
     final scale = _authUiScale(MediaQuery.sizeOf(context));
     final theme = Theme.of(context);
     final buttonHeight = (56 * scale).clamp(56.0, 88.0).toDouble();
@@ -644,6 +652,52 @@ class _AuthScreenState extends State<AuthScreen> {
         ],
       ],
     );
+  }
+}
+
+extension on _AuthScreenState {
+  /// The same ways to sign in as the buttons below, for a TV front end to draw.
+  List<TvAuthChoice> _tvAuthChoices(VoidCallback startQr, bool busy) {
+    const jellyfin = MediaBrowserDialect.jellyfin;
+    const emby = MediaBrowserDialect.emby;
+    return [
+      for (final server in _discoveredPlexServers)
+        TvAuthChoice(
+          label: t.auth.connectToMediaBrowser(product: server.name),
+          badge: const BackendBadge(backend: MediaBackend.plex, size: 18),
+          onPressed: busy ? null : () => unawaited(_connectToDiscoveredPlexServer(server)),
+        ),
+      TvAuthChoice(
+        label: t.auth.signInWithPlex,
+        badge: const BackendBadge(backend: MediaBackend.plex, size: 18),
+        primary: true,
+        onPressed: busy ? null : () => unawaited(_startPlexAfterRecovery(startQr)),
+      ),
+      TvAuthChoice(
+        label: t.auth.connectToMediaBrowser(product: jellyfin.productName),
+        badge: const BackendBadge(backend: MediaBackend.jellyfin, size: 18),
+        onPressed: () => unawaited(_connectToMediaBrowser(jellyfin)),
+      ),
+      TvAuthChoice(
+        label: t.auth.connectToMediaBrowser(product: emby.productName),
+        badge: const BackendBadge(backend: MediaBackend.emby, size: 18),
+        onPressed: () => unawaited(_connectToMediaBrowser(emby)),
+      ),
+      TvAuthChoice(
+        label: t.auth.connectToDirectPlex,
+        badge: const BackendBadge(backend: MediaBackend.plex, size: 18),
+        onPressed: () => unawaited(_connectToDirectPlex()),
+      ),
+      TvAuthChoice(
+        label: t.fileSources.useFiles,
+        onPressed: busy ? null : () => unawaited(sourceAction(context, _connectToFiles)),
+      ),
+      TvAuthChoice(
+        label: t.about.privacyPolicy,
+        quiet: true,
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen())),
+      ),
+    ];
   }
 }
 

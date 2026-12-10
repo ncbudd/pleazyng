@@ -55,6 +55,61 @@ typedef SettingsScreenBuilder = Widget? Function(BuildContext context);
 /// theme resolves to (null for System).
 typedef PaletteOverride = MonoPalette? Function(MonoPalette? chosen);
 
+/// One way to sign in on the TV sign-in screen.
+@immutable
+class TvAuthChoice {
+  const TvAuthChoice({
+    required this.label,
+    required this.onPressed,
+    this.badge,
+    this.primary = false,
+    this.quiet = false,
+  });
+
+  final String label;
+
+  /// Null while busy.
+  final VoidCallback? onPressed;
+
+  /// The service's mark (Plex, Jellyfin, Emby), if any.
+  final Widget? badge;
+
+  /// The first way to sign in; gets focus first.
+  final bool primary;
+
+  /// A minor link (privacy policy), drawn smaller.
+  final bool quiet;
+}
+
+/// The ways to sign in, with the error to show under them (if any).
+typedef TvAuthChoicesBuilder = Widget? Function(BuildContext context, List<TvAuthChoice> choices, String? error);
+
+/// The whole TV sign-in page around [body] (the choices, the Plex wait, or the progress state).
+typedef TvAuthFrameBuilder = Widget? Function(BuildContext context, Widget body);
+
+/// What the Plex PIN wait shows on TV.
+@immutable
+class PlexPinWaitRequest {
+  const PlexPinWaitRequest({
+    required this.code,
+    required this.authUrl,
+    required this.onRetry,
+    required this.onCancel,
+    this.error,
+  });
+
+  /// The code a person types at plex.tv/link (4 characters on TV).
+  final String code;
+
+  /// The auth web app URL for the QR code.
+  final String authUrl;
+  final VoidCallback onRetry;
+  final VoidCallback onCancel;
+  final String? error;
+}
+
+typedef PlexPinWaitBuilder = Widget? Function(BuildContext context, PlexPinWaitRequest request);
+
 /// Wraps the app's root (inside `MaterialApp.builder`); null keeps it as is.
 typedef AppWrapper = Widget Function(BuildContext context, Widget child);
 
@@ -76,6 +131,11 @@ abstract final class UiHooks {
   /// Replaces the palette the stored theme resolves to, so a front end can keep
   /// one look on every screen it hosts.
   static PaletteOverride? palette;
+
+  /// The TV sign-in screen: its page, its list of choices, and the Plex PIN wait.
+  static TvAuthFrameBuilder? tvAuthFrame;
+  static TvAuthChoicesBuilder? tvAuthChoices;
+  static PlexPinWaitBuilder? plexPinWait;
 
   /// Wraps the whole app (debug overlays of a front end).
   static AppWrapper? appWrapper;
@@ -108,6 +168,9 @@ abstract final class UiHooks {
     settingsScreen = null;
     palette = null;
     appWrapper = null;
+    tvAuthFrame = null;
+    tvAuthChoices = null;
+    plexPinWait = null;
     navigatorObservers = <NavigatorObserver>[];
   }
 }
