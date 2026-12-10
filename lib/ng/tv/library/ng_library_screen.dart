@@ -1063,7 +1063,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     final filtered = _model.activeFilterCount > 0 || _model.letterFilter != null;
     if (!filtered && count > 0) _fullCount = count;
     final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
-    final full = _fullCount ?? (libraryTotal > 0 ? libraryTotal : null);
+    final full = _model.unfilteredCount ?? _fullCount ?? (libraryTotal > 0 ? libraryTotal : null);
     // With a filter on, the count says so: "673 of 1705" (12-10).
     final countText = filtered && full != null && full != count
         ? t.ng.countOf(count: count.toString(), total: full.toString())

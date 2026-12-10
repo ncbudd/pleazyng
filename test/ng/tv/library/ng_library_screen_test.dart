@@ -446,7 +446,7 @@ void main() {
     void near(double actual, double spec, String what) =>
         expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
 
-    // S3 grid: 88 x 132 at a 100 x 186 pitch from (104, 118); 10 columns on the 1200 canvas.
+    // S3 grid: 88 x 132 at a 100 x 172 pitch from (104, 118); 10 columns on the 1200 canvas.
     Rect cell(int i) => screen(
       find.descendant(of: find.byKey(ValueKey('ng-grid-${films[i].globalKey}')), matching: find.byType(NgCardFrame)),
     );
@@ -456,7 +456,7 @@ void main() {
     near(first.width, 88, 'poster width');
     near(first.height, 132, 'poster height');
     near(cell(1).left - first.left, 100, 'column pitch');
-    near(cell(10).top - first.top, 186, 'row pitch');
+    near(cell(10).top - first.top, 172, 'row pitch (132 + the focused title line; 12-10)');
     near(cell(9).left, 104 + 9 * 100, 'tenth column');
     // A-Z strip 64 to 48 from the canvas's right edge.
     final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));

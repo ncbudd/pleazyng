@@ -259,7 +259,42 @@ class NgBrowseModel extends ChangeNotifier {
         : base;
   }
 
+  /// How many titles the library holds with no filter or letter (null until known; loaded once a filter is on).
+  int? get unfilteredCount => _unfilteredCount;
+  int? _unfilteredCount;
+  bool _unfilteredLoading = false;
+
+  Future<void> _loadUnfilteredCount() async {
+    if (_unfilteredCount != null || _unfilteredLoading) return;
+    _unfilteredLoading = true;
+    try {
+      var total = 0;
+      final members = subject.isMerged && !_mergeTooLarge ? subject.members : [subject.primary];
+      for (final library in members) {
+        final base = libraryQueryFromSelection(
+          clauses: const [],
+          libraryKind: library.kind,
+          sortParam: null,
+          alphaPrefix: null,
+          offset: 0,
+          limit: 1,
+        );
+        final query = base.kind == null && library.defaultBrowseKinds.isNotEmpty
+            ? base.copyWith(includeKinds: library.defaultBrowseKinds)
+            : base;
+        total += (await data.page(library, query)).totalCount;
+      }
+      _unfilteredCount = total;
+      _notify();
+    } catch (error) {
+      appLogger.w('NG library: unfiltered count failed', error: error);
+    } finally {
+      _unfilteredLoading = false;
+    }
+  }
+
   Future<void> _reload() async {
+    if (_filters.isNotEmpty || _prefix != null) unawaited(_loadUnfilteredCount());
     final epoch = ++_epoch;
     _loading = true;
     _error = null;
