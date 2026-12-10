@@ -1,8 +1,8 @@
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
-import '../../../utils/formatters.dart';
 import '../../core/media/ng_format.dart';
+import '../../core/media/ng_duration.dart';
 
 /// Caption text for Home cards (TV-SPEC §3 card sizes and §5).
 abstract final class NgCaptions {
@@ -40,7 +40,7 @@ abstract final class NgCaptions {
   /// Line one of a landscape card: the show for an episode, else the title.
   static String landscapeTitle(MediaItem item) => item.displayTitle;
 
-  /// Line two of a landscape card, ending in the quality (S2): "S2 E4 · Next episode · 4K", "9m left · 1080p".
+  /// Line two of a landscape card, ending in the quality (S2): "S2 E4 · Next episode · 4K", "9 min left · 1080p".
   static String landscapeMeta(MediaItem item) {
     final parts = <String>[];
     if (item.kind == MediaKind.episode && item.parentIndex != null && item.index != null) {
@@ -48,7 +48,7 @@ abstract final class NgCaptions {
     }
     final remaining = remainingMs(item);
     if (remaining != null) {
-      parts.add(t.ng.timeLeft(time: formatDurationTextual(remaining)));
+      parts.add(t.ng.timeLeft(time: ngRuntime(remaining)));
     } else if (item.kind == MediaKind.episode) {
       parts.add(t.ng.nextEpisode);
     }
@@ -74,8 +74,7 @@ abstract final class NgCaptions {
   static String heroMeta(MediaItem item) => [
     if (item.year != null) '${item.year}',
     if (item.contentRating != null && item.contentRating!.isNotEmpty) item.contentRating!,
-    if (item.durationMs != null && item.durationMs! > 0 && item.kind == MediaKind.movie)
-      formatDurationTextual(item.durationMs!),
+    if (item.durationMs != null && item.durationMs! > 0 && item.kind == MediaKind.movie) ngRuntime(item.durationMs!),
     if (item.genres != null && item.genres!.isNotEmpty) item.genres!.first,
   ].join(separator);
 }

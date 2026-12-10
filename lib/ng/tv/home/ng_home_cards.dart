@@ -282,7 +282,14 @@ class _NgHomeCardState extends State<NgHomeCard> {
           left: 0,
           top: size.height + 8 + shift,
           width: size.width,
-          child: NgFitText(NgCaptions.landscapeTitle(widget.item), style: tokens.captionTitle(tokens.textPrimary)),
+          // The full card width, cut by character (12-10 review: the word-boundary cut left room unused).
+          child: Text(
+            NgCaptions.landscapeTitle(widget.item),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.captionTitle(tokens.textPrimary),
+          ),
         ),
         Positioned(
           left: 0,
@@ -340,7 +347,7 @@ class NgQualityBadges extends StatelessWidget {
               border: Border.all(color: const Color(0x38F6EFE7)),
               boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 4, offset: Offset(0, 1))],
             ),
-            child: Text(labels[i], style: tokens.text(11, 13, tokens.textPrimary, weight: FontWeight.w700)),
+            child: Text(labels[i], style: tokens.text(12, 14, tokens.textPrimary, weight: FontWeight.w700)),
           ),
         ],
       ],

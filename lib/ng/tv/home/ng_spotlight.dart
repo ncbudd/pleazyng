@@ -187,25 +187,26 @@ class _NgSpotlightState extends State<NgSpotlight> {
 }
 
 /// The home spotlight positions (screen y, dp) on the 1200 x 675 canvas: the S2 home board's order and gaps, with
-/// the bigger logo box of the 12-10 decision (up to 520 x 150, bottom-aligned on the meta line).
+/// the logo box Nick settled on (12-10: up to 420 x 120, bottom-aligned on the meta line) and a three-line synopsis.
 abstract final class NgSpotlightLayout {
   /// The kicker sits 6 above the logo (or text title), whatever its height.
   static const double kickerGap = 6;
 
-  /// The logo box: up to 520 wide and 150 tall, its bottom at y 186; narrow and tall logos cap at 150 tall.
-  static const double logoMaxWidth = 520;
-  static const double logoMaxHeight = 150;
-  static const double logoBottom = 186;
+  /// The logo box: up to 420 wide and 120 tall, its bottom at y 150; narrow and tall logos cap at 120 tall.
+  static const double logoMaxWidth = 420;
+  static const double logoMaxHeight = 120;
+  static const double logoBottom = 150;
 
-  /// S2 gaps: meta 8 under the logo, synopsis 24 under the meta (two lines, 460 wide), pills 52 under the synopsis.
-  static const double metaTop = 194;
-  static const double synopsisTop = 218;
+  /// S2 gaps: meta 8 under the logo, synopsis 24 under the meta (three lines, 460 wide), pills 14 under the synopsis.
+  static const double metaTop = 158;
+  static const double synopsisTop = 182;
   static const double synopsisWidth = 460;
-  static const double pillsTop = 270;
-  static const double marksTop = 302;
+  static const int synopsisLines = 3;
+  static const double pillsTop = 262;
+  static const double marksTop = 294;
 
-  /// Rows start here: the Keep watching title at 330, its cards at 356 (S2: 60 under the pills).
-  static const double height = 330;
+  /// Rows start here: the Keep watching title 24 under the pills (S2), its cards 26 lower.
+  static const double height = 322;
 
   /// The size a logo of [aspect] (width / height) takes in the box.
   static Size logoSize(double aspect) {
@@ -253,10 +254,10 @@ class _SpotlightText extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.bottomLeft,
-        child: SizedBox(width: 520, child: title),
+        child: SizedBox(width: NgSpotlightLayout.logoMaxWidth, child: title),
       ),
     );
-    // Kicker, then the logo or title, stacked up from the logo box's bottom (y 186), so the kicker always sits just
+    // Kicker, then the logo or title, stacked up from the logo box's bottom (y 150), so the kicker always sits just
     // above whatever height the logo takes.
     Widget column(Widget head) => Positioned(
       left: 0,
@@ -340,7 +341,12 @@ class _SpotlightText extends StatelessWidget {
           left: 0,
           top: NgSpotlightLayout.synopsisTop,
           width: NgSpotlightLayout.synopsisWidth,
-          child: Text(item.summary?.trim() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: tokens.body),
+          child: Text(
+            item.summary?.trim() ?? '',
+            maxLines: NgSpotlightLayout.synopsisLines,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.body,
+          ),
         ),
       ],
     );
@@ -374,7 +380,7 @@ class NgSpotlightBackdrop extends StatelessWidget {
   final Widget? art;
 
   /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
-  static const double boxHeight = 330;
+  static const double boxHeight = 322;
 
   /// S2: the picture anchored right, 12% down.
   static const Alignment anchor = Alignment(1, -0.76);
