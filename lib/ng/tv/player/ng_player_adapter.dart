@@ -1,0 +1,1468 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:provider/provider.dart';
+
+import '../../../database/app_database.dart';
+import '../../../focus/dpad_navigator.dart';
+import '../../../focus/focusable_wrapper.dart';
+import '../../../focus/transport_keys.dart';
+import '../../../i18n/strings.g.dart';
+import '../../../media/ids.dart';
+import '../../../media/media_item.dart';
+import '../../../media/media_item_labels.dart';
+import '../../../media/media_kind.dart';
+import '../../../media/media_source_info.dart';
+import '../../../media/media_version.dart';
+import '../../../models/transcode_quality_preset.dart';
+import '../../../mpv/mpv.dart';
+import '../../../providers/multi_server_provider.dart';
+import '../../../providers/playback_state_provider.dart';
+import '../../../screens/video_player_screen.dart';
+import '../../../services/episode_file_boundaries.dart';
+import '../../../services/fullscreen_state_manager.dart';
+import '../../../services/playback_initialization_types.dart';
+import '../../../services/playback_subtitle_resolver.dart';
+import '../../../services/player_sync_offsets.dart';
+import '../../../services/scoped_player_prefs.dart';
+import '../../../services/scrub_preview_source.dart';
+import '../../../services/settings_service.dart';
+import '../../../services/track_selection_service.dart';
+import '../../../theme/mono_tokens.dart' as mono;
+import '../../../utils/error_message_utils.dart';
+import '../../../utils/media_image_helper.dart';
+import '../../../utils/provider_extensions.dart';
+import '../../../utils/resolution_label.dart';
+import '../../../utils/snackbar_helper.dart';
+import '../../../utils/track_label_builder.dart';
+import '../../../watch_together/providers/watch_together_provider.dart';
+import '../../../widgets/app_icon.dart';
+import '../../../widgets/overlay_sheet.dart';
+import '../../../widgets/video_controls/helpers/track_filter_helper.dart';
+import '../../../widgets/video_controls/models/track_controls_state.dart';
+import '../../../widgets/video_controls/playback_extras_loader.dart';
+import '../../../widgets/video_controls/sheets/base_video_control_sheet.dart';
+import '../../../widgets/video_controls/sheets/subtitle_search_sheet.dart';
+import '../../../widgets/video_controls/sheets/subtitle_style_sheet.dart';
+import '../../../widgets/video_controls/sheets/version_quality_sheet.dart';
+import '../../../widgets/video_controls/sheets/video_settings_sheet.dart';
+import '../../../widgets/video_controls/video_controls.dart';
+import '../../../widgets/video_controls/widgets/sync_offset_control.dart';
+import '../../core/detail/ng_versions.dart';
+import '../../core/media/ng_format.dart';
+import '../../core/player/ng_player_model.dart';
+import '../home/ng_captions.dart';
+import '../kit/ng_kit_theme.dart';
+import '../parts/ng_art.dart';
+import '../theme/ng_tokens.dart';
+import 'ng_player_osd.dart';
+import 'ng_player_panels.dart';
+
+/// Adapts [PlexVideoControls] for the TV [NgPlayerOsd] hook when eligible, or returns `null` to keep
+/// [defaultControls].
+///
+/// Live TV (`defaultControls.isLive`) and Watch Together / restricted playback keep the legacy controls.
+/// Watch Together is detected via both the authority gates passed into `PlexVideoControls`
+/// (`!defaultControls.canControl || !defaultControls.canNavigateMediaItems`) and `WatchTogetherProvider.isInSession`
+/// (which is `true` for every participant in an active Watch Together room, including the host), read defensively
+/// so isolated widget tests without `WatchTogetherProvider` still mount the host.
+Widget? ngPlayerControlsBuilder(BuildContext context, Widget defaultControls) {
+  if (defaultControls is! PlexVideoControls) return null;
+  var watchTogetherActive = false;
+  try {
+    watchTogetherActive = context.select<WatchTogetherProvider, bool>((wt) => wt.isInSession);
+  } catch (_) {
+    // WatchTogetherProvider may be absent in isolated player tests.
+  }
+  if (defaultControls.isLive ||
+      !defaultControls.canControl ||
+      !defaultControls.canNavigateMediaItems ||
+      watchTogetherActive) {
+    return null;
+  }
+  return NgPlayerControlsHost(controls: defaultControls);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pure state mapping helpers (tested directly without a real Player)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Maps a server/chapter [MediaMarker] type to the NG [NgSkipKind], or `null` when unsupported.
+NgSkipKind? ngSkipKindForMarker(MediaMarker marker) {
+  if (marker.isCredits) return NgSkipKind.credits;
+  if (marker.isCommercial) return NgSkipKind.commercial;
+  return switch (marker.type.trim().toLowerCase()) {
+    'recap' => NgSkipKind.recap,
+    'intro' => NgSkipKind.intro,
+    _ => null,
+  };
+}
+
+/// Resolves the viewer's configured [SkipMarkerMode] for [marker], matching `PlexVideoControls._skipModeFor`.
+SkipMarkerMode ngSkipModeForMarker(MediaMarker marker, SettingsService settings) {
+  if (marker.isCommercial) return settings.read(SettingsService.skipAdsMode);
+  if (marker.isCredits) return settings.read(SettingsService.skipCreditsMode);
+  return settings.read(SettingsService.skipIntroMode);
+}
+
+/// Whether [marker] is a credits marker reaching within 1 second of [duration].
+bool ngMarkerRunsToEnd(MediaMarker marker, Duration duration) =>
+    marker.isCredits && duration > Duration.zero && (duration - marker.endTime).inMilliseconds <= 1000;
+
+/// Resolves the active [MediaMarker] and [NgSkipOffer] at [position], honouring skip-mode settings and
+/// end-of-item credits rules.
+({MediaMarker marker, NgSkipOffer offer})? ngResolveActiveSkipOffer({
+  required List<MediaMarker> markers,
+  required Duration position,
+  required Duration duration,
+  required SkipMarkerMode Function(MediaMarker marker) modeForMarker,
+  bool hasCompletionTarget = true,
+}) {
+  for (final marker in markers) {
+    final kind = ngSkipKindForMarker(marker);
+    if (kind == null) continue;
+    if (modeForMarker(marker) == SkipMarkerMode.off) continue;
+    if (ngMarkerRunsToEnd(marker, duration) && !hasCompletionTarget) continue;
+    if (!marker.containsPosition(position)) continue;
+    return (
+      marker: marker,
+      offer: NgSkipOffer(kind: kind, end: marker.endTime, shownFrom: marker.startTime, shownUntil: marker.endTime),
+    );
+  }
+  return null;
+}
+
+/// Maps [markers] to the active [NgSkipOffer] at [position], or `null` when none should show.
+NgSkipOffer? ngMapSkipOffer({
+  required List<MediaMarker> markers,
+  required Duration position,
+  required Duration duration,
+  required SkipMarkerMode Function(MediaMarker marker) modeForMarker,
+  bool hasCompletionTarget = true,
+}) => ngResolveActiveSkipOffer(
+  markers: markers,
+  position: position,
+  duration: duration,
+  modeForMarker: modeForMarker,
+  hasCompletionTarget: hasCompletionTarget,
+)?.offer;
+
+/// Maps server [chapters] into [NgPlayerChapter] entries, falling back to a localized chapter number when untitled.
+List<NgPlayerChapter> ngMapChapters(List<MediaChapter> chapters) => [
+  for (var i = 0; i < chapters.length; i++)
+    NgPlayerChapter(
+      start: chapters[i].startTime,
+      title: (chapters[i].title?.trim().isNotEmpty ?? false)
+          ? chapters[i].title!.trim()
+          : t.common.chapterNumber(number: (chapters[i].index ?? i) + 1),
+      thumbPath: (chapters[i].thumb?.trim().isNotEmpty ?? false) ? chapters[i].thumb!.trim() : null,
+    ),
+];
+
+/// Maps source audio tracks (or native fallback tracks when source tracks are absent) to [NgPlayerTrack] rows.
+List<NgPlayerTrack> ngMapAudioTracks({
+  required List<MediaAudioTrack> sourceTracks,
+  int? selectedSourceStreamId,
+  bool isTranscoding = false,
+  List<AudioTrack> nativeTracks = const [],
+  AudioTrack? selectedNativeTrack,
+}) {
+  if (sourceTracks.isNotEmpty) {
+    final int? selectedId;
+    final hasExplicitId = selectedSourceStreamId != null && sourceTracks.any((track) => track.id == selectedSourceStreamId);
+    final hasNativeSelection =
+        selectedNativeTrack != null &&
+        selectedNativeTrack.id != AudioTrack.auto.id &&
+        selectedNativeTrack.id != AudioTrack.off.id;
+    if (!isTranscoding && hasNativeSelection) {
+      selectedId =
+          playingSourceAudioTrack(
+            selectedMpvTrack: selectedNativeTrack,
+            mpvTracks: nativeTracks,
+            sourceTracks: sourceTracks,
+          )?.id ??
+          (hasExplicitId ? selectedSourceStreamId : sourceTracks.where((track) => track.selected).firstOrNull?.id);
+    } else if (hasExplicitId) {
+      selectedId = selectedSourceStreamId;
+    } else {
+      selectedId = sourceTracks.where((track) => track.selected).firstOrNull?.id;
+    }
+
+    return [
+      for (final track in sourceTracks)
+        () {
+          final label = track.label;
+          return NgPlayerTrack(
+            id: track.id.toString(),
+            label: label.primary,
+            detail: label.secondary,
+            selected: track.id == selectedId,
+          );
+        }(),
+    ];
+  }
+
+  final filtered = TrackFilterHelper.filterTracks<AudioTrack>(nativeTracks);
+  return [
+    for (var i = 0; i < filtered.length; i++)
+      () {
+        final track = filtered[i];
+        final label = TrackLabelBuilder.audioLabel(
+          title: track.title,
+          language: track.language,
+          codec: track.codec,
+          codecProfile: track.codecProfile,
+          channels: track.channelsCount,
+          index: i,
+        );
+        return NgPlayerTrack(
+          id: track.id,
+          label: label.primary,
+          detail: label.secondary,
+          selected: selectedNativeTrack != null && selectedNativeTrack.id == track.id,
+        );
+      }(),
+  ];
+}
+
+/// Maps source subtitle tracks (or native fallback tracks) to [NgPlayerTrack] rows, excluding the synthetic Off row
+/// rendered by [NgTracksSheet].
+List<NgPlayerTrack> ngMapSubtitleTracks({
+  required List<MediaSubtitleTrack> sourceTracks,
+  PlaybackSourceSubtitleChoice? selectedChoice,
+  bool burnsSelectedSubtitle = false,
+  List<SubtitleTrack> nativeTracks = const [],
+  SubtitleTrack? selectedNativeTrack,
+}) {
+  if (sourceTracks.isNotEmpty) {
+    final int? selectedId;
+    if (burnsSelectedSubtitle) {
+      selectedId = selectedChoice == null
+          ? sourceTracks.where((track) => track.selected).firstOrNull?.id
+          : (selectedChoice.isOff ? null : selectedChoice.sourceStreamId);
+    } else if (selectedNativeTrack != null) {
+      if (selectedNativeTrack.id == SubtitleTrack.off.id) {
+        selectedId = null;
+      } else {
+        selectedId =
+            findPlexTrackForMpvSubtitle(selectedNativeTrack, sourceTracks, allMpvTracks: nativeTracks)?.id ??
+            (selectedChoice?.isOff == true ? null : selectedChoice?.sourceStreamId);
+      }
+    } else if (selectedChoice != null) {
+      selectedId = selectedChoice.isOff ? null : selectedChoice.sourceStreamId;
+    } else {
+      selectedId = sourceTracks.where((track) => track.selected).firstOrNull?.id;
+    }
+
+    return [
+      for (var i = 0; i < sourceTracks.length; i++)
+        () {
+          final track = sourceTracks[i];
+          final label = track.labelForIndex(i);
+          return NgPlayerTrack(
+            id: track.id.toString(),
+            label: label.primary,
+            detail: label.secondary,
+            selected: track.id == selectedId,
+          );
+        }(),
+    ];
+  }
+
+  final filtered = TrackFilterHelper.filterTracks<SubtitleTrack>(nativeTracks);
+  return [
+    for (var i = 0; i < filtered.length; i++)
+      () {
+        final track = filtered[i];
+        final label = TrackLabelBuilder.subtitleLabel(
+          title: track.title,
+          language: track.language,
+          codec: track.codec,
+          forced: track.isForced,
+          index: i,
+        );
+        return NgPlayerTrack(
+          id: track.id,
+          label: label.primary,
+          detail: label.secondary,
+          selected:
+              selectedNativeTrack != null &&
+              selectedNativeTrack.id != SubtitleTrack.off.id &&
+              selectedNativeTrack.id == track.id,
+        );
+      }(),
+  ];
+}
+
+String? _versionResolutionLabel(MediaVersion version) {
+  final res = ngResolutionOf(version);
+  if (res != null) return ngResolutionWord(res);
+  final raw = version.videoResolution?.trim();
+  if (raw == null || raw.isEmpty) return null;
+  return resolutionDisplayLabel(raw);
+}
+
+MediaVersion? _selectedVersion(MediaItem metadata, List<MediaVersion> availableVersions, int selectedMediaIndex) {
+  final versions = availableVersions.isNotEmpty
+      ? availableVersions
+      : (metadata.mediaVersions ?? const <MediaVersion>[]);
+  if (versions.isEmpty) return null;
+  final index = (selectedMediaIndex >= 0 && selectedMediaIndex < versions.length) ? selectedMediaIndex : 0;
+  return versions[index];
+}
+
+/// Short label for the active version when more than one copy exists (e.g. `"4K"`), or `null` for single-version titles.
+String? ngBuildVersionLabel({
+  required MediaItem metadata,
+  required List<MediaVersion> availableVersions,
+  required int selectedMediaIndex,
+}) {
+  final versions = availableVersions.isNotEmpty
+      ? availableVersions
+      : (metadata.mediaVersions ?? const <MediaVersion>[]);
+  if (versions.length <= 1) return null;
+  final index = (selectedMediaIndex >= 0 && selectedMediaIndex < versions.length) ? selectedMediaIndex : 0;
+  final version = versions[index];
+  final resLabel = _versionResolutionLabel(version);
+  final is3d = ngIs3D(version, libraryTitle: metadata.libraryTitle);
+  final techLabel = switch ((resLabel, is3d)) {
+    (final r?, true) => '$r${NgCaptions.separator}$ngThreeDWord',
+    (final r?, false) => r,
+    (null, true) => ngThreeDWord,
+    (null, false) => null,
+  };
+  final name = version.name?.trim();
+  if (name != null && name.isNotEmpty) {
+    if (techLabel == null) return name;
+    final duplicateCount = versions
+        .where(
+          (candidate) =>
+              _versionResolutionLabel(candidate) == resLabel &&
+              ngIs3D(candidate, libraryTitle: metadata.libraryTitle) == is3d,
+        )
+        .length;
+    if (duplicateCount > 1) return name;
+  }
+  return techLabel ?? version.displayLabel;
+}
+
+/// Builds the facts line under the title (e.g. `"4K · HDR10 · English TrueHD 7.1"` or `"S2 E4 · Title · ..."`).
+String ngBuildPlayerFacts({
+  required MediaItem metadata,
+  required List<MediaVersion> availableVersions,
+  required int selectedMediaIndex,
+  List<NgPlayerTrack> audio = const [],
+}) {
+  final parts = <String>[];
+  if (metadata.kind == MediaKind.episode) {
+    if (metadata.parentIndex != null && metadata.index != null) {
+      parts.add(t.ng.seasonEpisode(season: metadata.parentIndex!, episode: metadata.index!));
+    }
+    final episodeTitle = metadata.title?.trim();
+    if (episodeTitle != null && episodeTitle.isNotEmpty) {
+      parts.add(episodeTitle);
+    }
+  }
+
+  final version = _selectedVersion(metadata, availableVersions, selectedMediaIndex);
+  if (version != null) {
+    final format = NgCopyFormat.of(version, libraryTitle: metadata.libraryTitle);
+    final resLabel = _versionResolutionLabel(version);
+    if (resLabel != null) parts.add(resLabel);
+    if (format.is3D) parts.add(ngThreeDWord);
+    if (format.dynamicRange != null) {
+      final rangeWord = ngRangeWord(format, version);
+      if (rangeWord != null) parts.add(rangeWord);
+    }
+  }
+
+  final selectedAudio = audio.where((track) => track.selected).firstOrNull;
+  if (selectedAudio != null) {
+    final detail = selectedAudio.detail?.replaceAll(NgCaptions.separator, ' ').trim();
+    final summary = detail == null || detail.isEmpty ? selectedAudio.label : '${selectedAudio.label} $detail';
+    if (summary.isNotEmpty) parts.add(summary);
+  } else if (version != null) {
+    final audioWords = ngAudioWords(version);
+    if (audioWords != null && audioWords.isNotEmpty) parts.add(audioWords);
+  }
+
+  return parts.join(NgCaptions.separator);
+}
+
+/// Maps loaded queue [items] into [NgQueueEntry] items for the strip's Up Next tab.
+List<NgQueueEntry> ngMapQueue({
+  required List<MediaItem> items,
+  int? Function(MediaItem item)? queueItemIdFor,
+  int? currentQueueItemId,
+}) {
+  if (items.isEmpty) return const [];
+  final currentIndex = currentQueueItemId == null || queueItemIdFor == null
+      ? -1
+      : items.indexWhere((item) => queueItemIdFor(item) == currentQueueItemId);
+  final visible = currentIndex >= 0 ? items.skip(currentIndex + 1) : items;
+  return [
+    for (final item in visible)
+      NgQueueEntry(
+        id: queueItemIdFor?.call(item)?.toString() ?? item.globalKey,
+        title: (item.title?.trim().isNotEmpty ?? false) ? item.title!.trim() : item.displayTitle,
+        subtitle: formatQueueItemSubtitle(item),
+        thumbPath: item.thumbPath ?? item.posterThumb(),
+      ),
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Host widget + command adapter
+// ---------------------------------------------------------------------------------------------------------------
+
+enum _NgPlayerPanel { none, tracks, chapters }
+
+/// Hosts [NgPlayerOsd] and its overlay panels against a configured [PlexVideoControls] widget.
+class NgPlayerControlsHost extends StatefulWidget {
+  const NgPlayerControlsHost({super.key, required this.controls});
+
+  final PlexVideoControls controls;
+
+  @override
+  State<NgPlayerControlsHost> createState() => _NgPlayerControlsHostState();
+}
+
+class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
+  static const Duration _positionPublishInterval = Duration(milliseconds: 250);
+
+  late final ValueNotifier<NgPlayerState> _state;
+  late final _AdapterPlayerCommands _commands;
+
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<bool>? _playingSub;
+  StreamSubscription<bool>? _bufferingSub;
+  StreamSubscription<Tracks>? _tracksSub;
+  StreamSubscription<TrackSelection>? _trackSub;
+
+  Timer? _positionThrottleTimer;
+  DateTime? _lastPositionPublishAt;
+
+  Timer? _autoSkipTimer;
+  MediaMarker? _autoSkipMarker;
+  bool _autoSkipScheduled = false;
+
+  SettingsService? _settingsService;
+  Listenable? _skipSettingsListenable;
+  PlaybackStateProvider? _playbackState;
+
+  List<MediaChapter> _chapters = const [];
+  List<MediaMarker> _markers = const [];
+  List<MediaChapter> _unclippedChapters = const [];
+  bool _isLoadingExtras = false;
+  String? _extrasLoadKey;
+
+  _NgPlayerPanel _panel = _NgPlayerPanel.none;
+  FocusNode? _tracksReturnFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _commands = _AdapterPlayerCommands(this);
+    _chapters = const [];
+    _markers = const [];
+    _unclippedChapters = _chapters;
+    _state = ValueNotifier<NgPlayerState>(_buildSnapshot());
+    _subscribePlayer(widget.controls.player);
+    widget.controls.hasFirstFrame?.addListener(_onFirstFrameChanged);
+    _attachSettings();
+    unawaited(_loadPlaybackExtras());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    PlaybackStateProvider? nextPlaybackState;
+    try {
+      nextPlaybackState = context.read<PlaybackStateProvider>();
+    } catch (_) {
+      nextPlaybackState = null;
+    }
+    if (!identical(nextPlaybackState, _playbackState)) {
+      _playbackState?.removeListener(_onPlaybackStateChanged);
+      _playbackState = nextPlaybackState;
+      _playbackState?.addListener(_onPlaybackStateChanged);
+      _publishState();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant NgPlayerControlsHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldControls = oldWidget.controls;
+    final nextControls = widget.controls;
+
+    if (!identical(oldControls.hasFirstFrame, nextControls.hasFirstFrame)) {
+      oldControls.hasFirstFrame?.removeListener(_onFirstFrameChanged);
+      nextControls.hasFirstFrame?.addListener(_onFirstFrameChanged);
+    }
+
+    if (!identical(oldControls.player, nextControls.player)) {
+      _cancelPlayerSubscriptions();
+      _positionThrottleTimer?.cancel();
+      _positionThrottleTimer = null;
+      _lastPositionPublishAt = null;
+      _cancelAutoSkip();
+      _subscribePlayer(nextControls.player);
+    }
+
+    if (oldControls.metadata.globalKey != nextControls.metadata.globalKey ||
+        oldControls.isEpisodeSegment != nextControls.isEpisodeSegment) {
+      _cancelAutoSkip();
+      _chapters = const [];
+      _markers = const [];
+      _unclippedChapters = _chapters;
+      unawaited(_loadPlaybackExtras());
+    }
+
+    _publishState();
+  }
+
+  @override
+  void dispose() {
+    _cancelPlayerSubscriptions();
+    _positionThrottleTimer?.cancel();
+    _positionThrottleTimer = null;
+    _cancelAutoSkip();
+    widget.controls.hasFirstFrame?.removeListener(_onFirstFrameChanged);
+    _skipSettingsListenable?.removeListener(_onSettingsChanged);
+    _playbackState?.removeListener(_onPlaybackStateChanged);
+    _state.dispose();
+    super.dispose();
+  }
+
+  void _attachSettings() {
+    final immediate = SettingsService.instanceOrNull;
+    if (immediate != null) {
+      _bindSettings(immediate);
+      return;
+    }
+    unawaited(
+      SettingsService.getInstance()
+          .then((service) {
+            if (mounted) _bindSettings(service);
+          })
+          .catchError((Object _) {}),
+    );
+  }
+
+  void _bindSettings(SettingsService service) {
+    if (identical(_settingsService, service)) return;
+    _skipSettingsListenable?.removeListener(_onSettingsChanged);
+    _settingsService = service;
+    final listenable = service.listenableOfAll([
+      SettingsService.skipIntroMode,
+      SettingsService.skipCreditsMode,
+      SettingsService.skipAdsMode,
+      SettingsService.autoSkipDelay,
+    ]);
+    _skipSettingsListenable = listenable;
+    listenable.addListener(_onSettingsChanged);
+    _publishState();
+  }
+
+  void _subscribePlayer(Player player) {
+    _positionSub = player.streams.position.listen(_onPosition);
+    _durationSub = player.streams.duration.listen((_) => _publishState());
+    _playingSub = player.streams.playing.listen((_) => _publishState());
+    _bufferingSub = player.streams.buffering.listen((_) => _publishState());
+    _tracksSub = player.streams.tracks.listen((_) => _publishState());
+    _trackSub = player.streams.track.listen((_) => _publishState());
+  }
+
+  void _cancelPlayerSubscriptions() {
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    _playingSub?.cancel();
+    _bufferingSub?.cancel();
+    _tracksSub?.cancel();
+    _trackSub?.cancel();
+    _positionSub = null;
+    _durationSub = null;
+    _playingSub = null;
+    _bufferingSub = null;
+    _tracksSub = null;
+    _trackSub = null;
+  }
+
+  void _onPosition(Duration _) {
+    final now = DateTime.now();
+    if (_lastPositionPublishAt == null || now.difference(_lastPositionPublishAt!) >= _positionPublishInterval) {
+      _positionThrottleTimer?.cancel();
+      _positionThrottleTimer = null;
+      _lastPositionPublishAt = now;
+      _publishState();
+      return;
+    }
+    if (_positionThrottleTimer != null) return;
+    final remaining = _positionPublishInterval - now.difference(_lastPositionPublishAt!);
+    _positionThrottleTimer = Timer(remaining, () {
+      _positionThrottleTimer = null;
+      if (!mounted) return;
+      _lastPositionPublishAt = DateTime.now();
+      _publishState();
+    });
+  }
+
+  void _onSettingsChanged() => _publishState();
+
+  void _onPlaybackStateChanged() => _publishState();
+
+  void _onFirstFrameChanged() => _publishState();
+
+  Future<void> _loadPlaybackExtras({bool forceRefresh = false}) async {
+    final controls = widget.controls;
+    if (controls.isLive) return;
+    final loadKey = controls.metadata.globalKey;
+    if (_isLoadingExtras && _extrasLoadKey == loadKey) return;
+    _isLoadingExtras = true;
+    _extrasLoadKey = loadKey;
+
+    final metadata = controls.metadata;
+    final serverId = metadata.serverId;
+    final client = serverId != null ? context.tryGetMediaClientForServer(ServerId(serverId)) : null;
+    AppDatabase? database;
+    try {
+      database = context.read<AppDatabase>();
+    } catch (_) {
+      database = null;
+    }
+
+    try {
+      if (database == null) return;
+      final extras = await VideoControlsPlaybackExtrasLoader(
+        metadata: metadata,
+        database: database,
+        client: client,
+      ).load(forceRefresh: forceRefresh);
+      if (extras != null && mounted && widget.controls.metadata.globalKey == loadKey) {
+        _applyPlaybackExtras(extras);
+      }
+    } finally {
+      if (_extrasLoadKey == loadKey) _isLoadingExtras = false;
+    }
+  }
+
+  void _applyPlaybackExtras(PlaybackExtras extras) {
+    if (!mounted) return;
+    final controls = widget.controls;
+    _unclippedChapters = extras.chapters;
+    final presented = controls.isEpisodeSegment
+        ? EpisodeFileBounds.clipExtras(
+            extras,
+            startMs: -controls.player.timelineOffset.inMilliseconds,
+            durationMs: controls.player.state.duration.inMilliseconds,
+          )
+        : extras;
+    _chapters = presented.chapters;
+    _markers = presented.markers;
+    _publishState();
+  }
+
+  SkipMarkerMode _skipModeFor(MediaMarker marker) {
+    final settings = _settingsService ?? SettingsService.instanceOrNull;
+    if (settings == null) return SkipMarkerMode.button;
+    return ngSkipModeForMarker(marker, settings);
+  }
+
+  bool get _hasCompletionTarget => widget.controls.onNext != null || widget.controls.onReachedEnd != null;
+
+  ({MediaMarker marker, NgSkipOffer offer})? _resolveCurrentSkip() {
+    final hasFirstFrame = widget.controls.hasFirstFrame?.value ?? true;
+    if (!hasFirstFrame || _markers.isEmpty) return null;
+    final playerState = widget.controls.player.state;
+    return ngResolveActiveSkipOffer(
+      markers: _markers,
+      position: playerState.position,
+      duration: playerState.duration,
+      modeForMarker: _skipModeFor,
+      hasCompletionTarget: _hasCompletionTarget,
+    );
+  }
+
+  void _syncAutoSkip(({MediaMarker marker, NgSkipOffer offer})? active) {
+    if (active == null) {
+      _cancelAutoSkip();
+      return;
+    }
+    final mode = _skipModeFor(active.marker);
+    if (mode != SkipMarkerMode.auto) {
+      _cancelAutoSkip();
+      return;
+    }
+    if (_autoSkipMarker == active.marker && (_autoSkipTimer != null || _autoSkipScheduled)) return;
+
+    _cancelAutoSkip();
+    _autoSkipMarker = active.marker;
+    final settings = _settingsService ?? SettingsService.instanceOrNull;
+    final delaySeconds = settings?.read(SettingsService.autoSkipDelay) ?? SettingsService.autoSkipDelay.defaultValue;
+    if (delaySeconds <= 0) {
+      _autoSkipScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _autoSkipScheduled = false;
+        if (mounted && _autoSkipMarker == active.marker) {
+          _commands._performSkip(autoSkipped: true);
+        }
+      });
+      return;
+    }
+    _autoSkipTimer = Timer(Duration(seconds: delaySeconds), () {
+      _autoSkipTimer = null;
+      if (!mounted || _autoSkipMarker != active.marker) return;
+      _commands._performSkip(autoSkipped: true);
+    });
+  }
+
+  void _cancelAutoSkip() {
+    _autoSkipTimer?.cancel();
+    _autoSkipTimer = null;
+    _autoSkipMarker = null;
+    _autoSkipScheduled = false;
+  }
+
+  NgPlayerState _buildSnapshot() {
+    final controls = widget.controls;
+    final metadata = controls.metadata;
+    final playerState = controls.player.state;
+    // ignore: invalid_use_of_visible_for_testing_member
+    final versionQuality = effectiveVersionQualityControls(
+      isOfflinePlayback: controls.isOfflinePlayback,
+      availableVersions: controls.availableVersions,
+      serverSupportsTranscoding: controls.serverSupportsTranscoding,
+      isTranscoding: controls.isTranscoding,
+      sourceAudioTracks: controls.sourceAudioTracks,
+      selectedAudioStreamId: controls.selectedAudioStreamId,
+      sourceSubtitleTracks: controls.sourceSubtitleTracks,
+      selectedSubtitleChoice: controls.selectedSubtitleChoice,
+    );
+    final burnsSelectedSubtitle = PlaybackSubtitleResolver.burnsCurrentSelection(
+      isTranscoding: controls.isTranscoding,
+      isLive: controls.isLive,
+      choice: versionQuality.selectedSubtitleChoice,
+      sidecars: controls.sourceSubtitleSidecars,
+    );
+
+    final audio = ngMapAudioTracks(
+      sourceTracks: versionQuality.sourceAudioTracks,
+      selectedSourceStreamId: versionQuality.selectedAudioStreamId,
+      isTranscoding: versionQuality.isTranscoding,
+      nativeTracks: playerState.tracks.audio,
+      selectedNativeTrack: playerState.track.audio,
+    );
+    final subtitles = ngMapSubtitleTracks(
+      sourceTracks: versionQuality.sourceSubtitleTracks,
+      selectedChoice: versionQuality.selectedSubtitleChoice,
+      burnsSelectedSubtitle: burnsSelectedSubtitle,
+      nativeTracks: playerState.tracks.subtitle,
+      selectedNativeTrack: playerState.track.subtitle,
+    );
+    final chapters = ngMapChapters(_chapters);
+    final activeSkip = _resolveCurrentSkip();
+    _syncAutoSkip(activeSkip);
+
+    final playbackState = _playbackState;
+    final queue = (playbackState != null && playbackState.isQueueActive && controls.canNavigateMediaItems)
+        ? ngMapQueue(
+            items: playbackState.loadedItems,
+            queueItemIdFor: playbackState.playQueueItemIdFor,
+            currentQueueItemId: playbackState.currentPlayQueueItemID,
+          )
+        : const <NgQueueEntry>[];
+
+    return NgPlayerState(
+      title: metadata.displayTitle,
+      logoPath: metadata.clearLogoPath,
+      facts: ngBuildPlayerFacts(
+        metadata: metadata,
+        availableVersions: controls.availableVersions,
+        selectedMediaIndex: controls.selectedMediaIndex,
+        audio: audio,
+      ),
+      position: playerState.position,
+      duration: playerState.duration,
+      playing: playerState.playing,
+      buffering: playerState.buffering,
+      chapters: chapters,
+      versionLabel: ngBuildVersionLabel(
+        metadata: metadata,
+        availableVersions: controls.availableVersions,
+        selectedMediaIndex: controls.selectedMediaIndex,
+      ),
+      isEpisode: metadata.kind == MediaKind.episode,
+      audio: audio,
+      subtitles: subtitles,
+      skip: activeSkip?.offer,
+      // Up Next is rendered by VideoPlayerScreen (VideoPlayerPlayNextOverlay), not by PlexVideoControls.
+      upNext: null,
+      queue: queue,
+    );
+  }
+
+  void _publishState() {
+    if (!mounted) return;
+    _state.value = _buildSnapshot();
+  }
+
+  void _openTracks() {
+    if (_panel == _NgPlayerPanel.tracks) return;
+    _tracksReturnFocus = FocusManager.instance.primaryFocus;
+    setState(() => _panel = _NgPlayerPanel.tracks);
+  }
+
+  void _openChapters() {
+    if (_panel == _NgPlayerPanel.chapters) return;
+    setState(() => _panel = _NgPlayerPanel.chapters);
+  }
+
+  void _closePanel() {
+    if (_panel == _NgPlayerPanel.none) return;
+    final wasTracks = _panel == _NgPlayerPanel.tracks;
+    final returnFocus = _tracksReturnFocus;
+    _tracksReturnFocus = null;
+    setState(() => _panel = _NgPlayerPanel.none);
+    if (wasTracks && returnFocus != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && returnFocus.context != null && returnFocus.canRequestFocus) {
+          returnFocus.requestFocus();
+        }
+      });
+    }
+  }
+
+  Widget _buildLogoImage(BuildContext context, String path) {
+    final provider = ngArtProvider(
+      context,
+      path: path,
+      serverId: widget.controls.metadata.serverId,
+      width: NgPlayerLayout.logoBox.width,
+      height: NgPlayerLayout.logoBox.height,
+      type: ImageType.logo,
+    );
+    Widget titleFallback() => Text(
+      _state.value.title,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: NgKit.text(30, 36, NgTokens.of(context).textPrimary, weight: FontWeight.w700),
+    );
+    if (provider == null) return titleFallback();
+    return Image(
+      image: provider,
+      fit: BoxFit.contain,
+      alignment: Alignment.bottomLeft,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => titleFallback(),
+    );
+  }
+
+  Widget _buildStripThumbImage(BuildContext context, String path) {
+    return NgArt(
+      path: path,
+      serverId: widget.controls.metadata.serverId,
+      width: NgChapterStrip.cardWidth,
+      height: NgChapterStrip.cardHeight,
+      type: ImageType.thumb,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: _panel == _NgPlayerPanel.tracks,
+            child: NgPlayerOsd(
+              state: _state,
+              commands: _commands,
+              sheetLayer: _panel == _NgPlayerPanel.chapters
+                  ? NgChapterStrip(
+                      state: _state,
+                      commands: _commands,
+                      onClose: _closePanel,
+                      image: _buildStripThumbImage,
+                    )
+                  : null,
+              image: _buildLogoImage,
+              onOpenTracks: _openTracks,
+              onOpenChapters: _openChapters,
+            ),
+          ),
+          if (_panel == _NgPlayerPanel.tracks)
+            Positioned.fill(
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: (_, event) {
+                  if (event is KeyDownEvent && event.logicalKey.isBackKey) {
+                    _closePanel();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: ColoredBox(
+                  color: NgKit.sheetDim,
+                  child: NgTracksSheet(state: _state, commands: _commands),
+                ),
+              ),
+            ),
+          ValueListenableBuilder<NgPlayerState>(
+            valueListenable: _state,
+            builder: (context, state, _) {
+              final upNext = state.upNext;
+              if (upNext == null) return const SizedBox.shrink();
+              return NgUpNextCard.positioned(
+                context,
+                constraints.biggest,
+                NgUpNextCard(upNext: upNext, commands: _commands, image: _buildStripThumbImage),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdapterPlayerCommands implements NgPlayerCommands {
+  _AdapterPlayerCommands(this._host);
+
+  final _NgPlayerControlsHostState _host;
+
+  PlexVideoControls get _controls => _host.widget.controls;
+
+  @override
+  void playPause() {
+    final handler = _controls.onPlayPauseRequested;
+    if (handler != null) {
+      unawaited(handler(TransportCommand.toggle));
+    } else {
+      unawaited(_controls.player.playOrPause());
+    }
+  }
+
+  @override
+  void seekTo(Duration position) {
+    unawaited(_seekAndNotify(position));
+  }
+
+  Future<void> _seekAndNotify(Duration position) async {
+    final requested = _controls.onSeekRequested;
+    if (requested != null) {
+      await requested(position);
+    } else {
+      await _controls.player.seek(position);
+    }
+    _controls.onSeekCompleted?.call(position);
+    if (_host.mounted) _host._publishState();
+  }
+
+  @override
+  void skip() => _performSkip(autoSkipped: false);
+
+  void _performSkip({required bool autoSkipped}) {
+    final active = _host._resolveCurrentSkip();
+    _host._cancelAutoSkip();
+    if (active == null) return;
+
+    final marker = active.marker;
+    final runsToEnd = ngMarkerRunsToEnd(marker, _controls.player.state.duration);
+    if (runsToEnd) {
+      if (!autoSkipped && _controls.onNext != null) {
+        _controls.onNext!();
+      } else {
+        _controls.onReachedEnd?.call(skipAutoPlayCountdown: autoSkipped);
+      }
+      return;
+    }
+
+    seekTo(active.offer.end);
+  }
+
+  @override
+  void playNext() => _controls.onNext?.call();
+
+  @override
+  void dismissUpNext() {
+    // Up Next is managed directly by VideoPlayerScreen.
+  }
+
+  @override
+  void playQueueEntry(String id) {
+    if (!_controls.canNavigateMediaItems) return;
+    PlaybackStateProvider? playbackState;
+    try {
+      playbackState = _host.context.read<PlaybackStateProvider>();
+    } catch (_) {
+      playbackState = null;
+    }
+    if (playbackState == null) return;
+
+    final provider = playbackState;
+    final item = provider.loadedItems
+        .where((candidate) => (provider.playQueueItemIdFor(candidate)?.toString() ?? candidate.globalKey) == id)
+        .firstOrNull;
+    if (item == null) return;
+
+    final screenState = _host.context.findAncestorStateOfType<VideoPlayerScreenState>();
+    screenState?.navigateToQueueItem(item);
+  }
+
+  @override
+  void selectAudio(String id) {
+    final sourceTracks = _controls.sourceAudioTracks;
+    final sourceId = int.tryParse(id);
+    if (sourceTracks.isNotEmpty && sourceId != null) {
+      final sourceTrack = sourceTracks.where((track) => track.id == sourceId).firstOrNull;
+      if (sourceTrack != null) {
+        final canReload = _controls.onPlaybackSourceChanged != null && !_controls.isOfflinePlayback;
+        if (_controls.isTranscoding || sourceTrack.isExternal) {
+          if (canReload) {
+            unawaited(_switchSource(newAudioStreamId: sourceTrack.id));
+          }
+          return;
+        }
+        final mpvTrack = findMpvTrackForPlexAudio(
+          sourceTrack,
+          _controls.player.state.tracks.audio,
+          allPlexTracks: sourceTracks,
+        );
+        if (mpvTrack != null) {
+          unawaited(_controls.player.selectAudioTrack(mpvTrack));
+          _controls.onAudioTrackChanged?.call(mpvTrack);
+          _host._publishState();
+          return;
+        }
+        if (canReload) {
+          unawaited(_switchSource(newAudioStreamId: sourceTrack.id));
+        }
+        return;
+      }
+    }
+
+    final nativeTrack = TrackFilterHelper.filterTracks<AudioTrack>(
+      _controls.player.state.tracks.audio,
+    ).where((track) => track.id == id).firstOrNull;
+    if (nativeTrack == null) return;
+    unawaited(_controls.player.selectAudioTrack(nativeTrack));
+    _controls.onAudioTrackChanged?.call(nativeTrack);
+    _host._publishState();
+  }
+
+  @override
+  void selectSubtitle(String? id) {
+    final canReload = _controls.onPlaybackSourceChanged != null && !_controls.isOfflinePlayback;
+    if (id == null) {
+      if ((_controls.isTranscoding || _controls.isLive) && canReload) {
+        unawaited(_switchSource(newSubtitleChoice: const PlaybackSourceSubtitleChoice.off()));
+        return;
+      }
+      unawaited(_controls.player.selectSubtitleTrack(SubtitleTrack.off));
+      _controls.onSubtitleTrackChanged?.call(SubtitleTrack.off);
+      _host._publishState();
+      return;
+    }
+
+    final sourceTracks = _controls.sourceSubtitleTracks;
+    final sourceId = int.tryParse(id);
+    if (sourceTracks.isNotEmpty && sourceId != null) {
+      final sourceTrack = sourceTracks.where((track) => track.id == sourceId).firstOrNull;
+      if (sourceTrack != null) {
+        if ((_controls.isTranscoding || _controls.isLive) && canReload) {
+          unawaited(_switchSource(newSubtitleChoice: PlaybackSourceSubtitleChoice.source(sourceTrack.id)));
+          return;
+        }
+        final sidecar = _controls.sourceSubtitleSidecars
+            .where((entry) => entry.sourceStreamId == sourceTrack.id)
+            .firstOrNull;
+        final nativeTrack = PlaybackSubtitleResolver.nativeTrackForSource(
+          sourceTrack: sourceTrack,
+          nativeTracks: _controls.player.state.tracks.subtitle,
+          allSourceTracks: sourceTracks,
+          isResolvedSidecar: sidecar != null,
+          isContainerSidecar: sidecar?.track.isContainer ?? false,
+          currentSourceStreamId: _controls.selectedSubtitleChoice?.sourceStreamId,
+          selectedNativeTrack: _controls.player.state.track.subtitle,
+        );
+        if (nativeTrack != null) {
+          unawaited(_controls.player.setProperty('sub-visibility', 'yes'));
+          unawaited(_controls.player.selectSubtitleTrack(nativeTrack));
+          _controls.onSubtitleTrackChanged?.call(nativeTrack);
+          _host._publishState();
+          return;
+        }
+        if (canReload) {
+          unawaited(_switchSource(newSubtitleChoice: PlaybackSourceSubtitleChoice.source(sourceTrack.id)));
+        }
+        return;
+      }
+    }
+
+    final nativeTrack = TrackFilterHelper.filterTracks<SubtitleTrack>(
+      _controls.player.state.tracks.subtitle,
+    ).where((track) => track.id == id).firstOrNull;
+    if (nativeTrack == null) return;
+    unawaited(_controls.player.setProperty('sub-visibility', 'yes'));
+    unawaited(_controls.player.selectSubtitleTrack(nativeTrack));
+    _controls.onSubtitleTrackChanged?.call(nativeTrack);
+    _host._publishState();
+  }
+
+  Future<void> _switchSource({
+    int? newMediaIndex,
+    TranscodeQualityPreset? newPreset,
+    int? newAudioStreamId,
+    PlaybackSourceSubtitleChoice? newSubtitleChoice,
+  }) async {
+    final handler = _controls.onPlaybackSourceChanged;
+    if (handler == null) return;
+    try {
+      await handler(
+        newMediaIndex: newMediaIndex,
+        newPreset: newPreset,
+        newAudioStreamId: newAudioStreamId,
+        newSubtitleChoice: newSubtitleChoice,
+      );
+    } catch (error) {
+      if (_host.mounted) {
+        showErrorSnackBar(_host.context, t.messages.errorLoading(error: localizedErrorReason(error)));
+      }
+    }
+  }
+
+  bool _supportsSubtitleSearch(BuildContext context) {
+    try {
+      final serverId = _controls.metadata.serverId;
+      if (serverId == null) return false;
+      final client = context.read<MultiServerProvider>().serverManager.getClient(ServerId(serverId));
+      return client?.capabilities.externalSubtitleSearch ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  TrackControlsState _buildTrackControlsState(BuildContext context) {
+    PlaybackStateProvider? playbackState;
+    try {
+      playbackState = context.read<PlaybackStateProvider>();
+    } catch (_) {
+      playbackState = null;
+    }
+    // ignore: invalid_use_of_visible_for_testing_member
+    final versionQuality = effectiveVersionQualityControls(
+      isOfflinePlayback: _controls.isOfflinePlayback,
+      availableVersions: _controls.availableVersions,
+      serverSupportsTranscoding: _controls.serverSupportsTranscoding,
+      isTranscoding: _controls.isTranscoding,
+      sourceAudioTracks: _controls.sourceAudioTracks,
+      selectedAudioStreamId: _controls.selectedAudioStreamId,
+      sourceSubtitleTracks: _controls.sourceSubtitleTracks,
+      selectedSubtitleChoice: _controls.selectedSubtitleChoice,
+    );
+    final canSwitchSourceSubtitles = versionQuality.canSwitch && versionQuality.sourceSubtitleTracks.isNotEmpty;
+    final offsets = PlayerSyncOffsets.of(_controls.player);
+    final settings = _host._settingsService ?? SettingsService.instanceOrNull;
+
+    return TrackControlsState(
+      availableVersions: versionQuality.availableVersions,
+      selectedMediaIndex: _controls.selectedMediaIndex,
+      selectedQualityPreset: _controls.selectedQualityPreset,
+      serverSupportsTranscoding: versionQuality.serverSupportsTranscoding,
+      isTranscoding: versionQuality.isTranscoding,
+      sourceAudioTracks: versionQuality.sourceAudioTracks,
+      selectedAudioStreamId: versionQuality.selectedAudioStreamId,
+      sourceSubtitleTracks: canSwitchSourceSubtitles
+          ? versionQuality.sourceSubtitleTracks
+          : const <MediaSubtitleTrack>[],
+      selectedSubtitleChoice: canSwitchSourceSubtitles ? versionQuality.selectedSubtitleChoice : null,
+      selectedSecondarySubtitleStreamId: canSwitchSourceSubtitles ? _controls.selectedSecondarySubtitleStreamId : null,
+      sourceSubtitleSidecars: canSwitchSourceSubtitles
+          ? _controls.sourceSubtitleSidecars
+          : const <PlaybackSubtitleSidecar>[],
+      sourcePartId: _controls.sourcePartId,
+      episodeChapters: _host._unclippedChapters,
+      onEpisodeBoundaryMarked: _controls.onEpisodeBoundaryMarked,
+      sourceDurationMs: _controls.metadata.durationMs,
+      boxFitMode: _controls.boxFitMode,
+      videoZoomScale: _controls.videoZoomScale,
+      audioSyncOffset: offsets.audioMs,
+      subtitleSyncOffset: offsets.subtitleMs,
+      secondarySubtitleSyncOffset: offsets.secondarySubtitleMs,
+      isRotationLocked: settings?.read(SettingsService.rotationLocked) ?? false,
+      isFullscreen: FullscreenStateManager().isFullscreen,
+      onTogglePIPMode: _controls.onTogglePIPMode,
+      onPlayOn: _controls.onPlayOn,
+      pipActionLabel: _controls.pipActionLabel,
+      onCycleBoxFitMode: _controls.onCycleBoxFitMode,
+      onVideoZoomChanged: _controls.onVideoZoomChanged,
+      onResetVideoZoom: _controls.onResetVideoZoom,
+      onSwitchVersion: versionQuality.canSwitch ? (i) => unawaited(_switchSource(newMediaIndex: i)) : null,
+      onSwitchQualityPreset: versionQuality.canSwitch ? (p) => unawaited(_switchSource(newPreset: p)) : null,
+      onSwitchAudioStreamId: versionQuality.canSwitch ? (id) => _switchSource(newAudioStreamId: id) : null,
+      onSwitchSubtitle: canSwitchSourceSubtitles ? (c) => _switchSource(newSubtitleChoice: c) : null,
+      onAudioTrackChanged: _controls.onAudioTrackChanged,
+      onSubtitleTrackChanged: _controls.onSubtitleTrackChanged,
+      onSecondarySubtitleTrackChanged: _controls.onSecondarySubtitleTrackChanged,
+      onRateRequested: _controls.onRateRequested,
+      serverId: _controls.metadata.serverId,
+      metadata: _controls.metadata,
+      shaderService: _controls.shaderService,
+      onShaderChanged: _controls.onShaderChanged,
+      onMotionClarityChanged: _host._publishState,
+      canControl: _controls.canControl,
+      isLive: _controls.isLive,
+      showQueueButton: (playbackState?.isQueueActive ?? false) && _controls.canNavigateMediaItems,
+      onQueueItemSelected: (playbackState?.isQueueActive ?? false) && _controls.canNavigateMediaItems
+          ? (item) => context.findAncestorStateOfType<VideoPlayerScreenState>()?.navigateToQueueItem(item)
+          : null,
+      ratingKey: _controls.metadata.id,
+      mediaTitle: _controls.metadata.title,
+      subtitleSearchSupported: _supportsSubtitleSearch(context),
+      autoSubtitleFetch: _controls.autoSubtitleFetch,
+    );
+  }
+
+  @override
+  void openVersions(BuildContext context) {
+    // ignore: invalid_use_of_visible_for_testing_member
+    final versionQuality = effectiveVersionQualityControls(
+      isOfflinePlayback: _controls.isOfflinePlayback,
+      availableVersions: _controls.availableVersions,
+      serverSupportsTranscoding: _controls.serverSupportsTranscoding,
+      isTranscoding: _controls.isTranscoding,
+      sourceAudioTracks: _controls.sourceAudioTracks,
+      selectedAudioStreamId: _controls.selectedAudioStreamId,
+      sourceSubtitleTracks: _controls.sourceSubtitleTracks,
+      selectedSubtitleChoice: _controls.selectedSubtitleChoice,
+    );
+    if (!versionQuality.canSwitch) return;
+    final showVersions = versionQuality.availableVersions.length > 1;
+    final showQuality = versionQuality.serverSupportsTranscoding;
+    if (!showVersions && !showQuality) return;
+
+    unawaited(
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        builder: (_) => BaseVideoControlSheet(
+          title: versionQualityPickerTitle(showVersions: showVersions, showQuality: showQuality),
+          icon: Symbols.art_track_rounded,
+          child: VersionQualityPicker(
+            availableVersions: versionQuality.availableVersions,
+            selectedMediaIndex: _controls.selectedMediaIndex,
+            selectedQualityPreset: _controls.selectedQualityPreset,
+            serverSupportsTranscoding: versionQuality.serverSupportsTranscoding,
+            sourceDurationMs: _controls.metadata.durationMs,
+            onVersionSelected: (index) => unawaited(_switchSource(newMediaIndex: index)),
+            onQualitySelected: (preset) => unawaited(_switchSource(newPreset: preset)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void openMore(BuildContext context) {
+    final trackControlsState = _buildTrackControlsState(context);
+    unawaited(
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        builder: (_) => VideoSettingsSheet(player: _controls.player, trackControlsState: trackControlsState),
+      ),
+    );
+  }
+
+  @override
+  void openSubtitleTiming(BuildContext context) => _openSyncBar(context, isSubtitle: true);
+
+  @override
+  void openAudioTiming(BuildContext context) => _openSyncBar(context, isSubtitle: false);
+
+  void _openSyncBar(BuildContext context, {required bool isSubtitle}) {
+    if (!isSubtitle && !_controls.player.canAdjustAudioDelay) return;
+    final offsets = PlayerSyncOffsets.of(_controls.player);
+    final metadata = _controls.metadata;
+    final sliderFocusNode = FocusNode(debugLabel: isSubtitle ? 'ng-sub-sync-slider' : 'ng-audio-sync-slider');
+
+    unawaited(
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        alignment: Alignment.topCenter,
+        constraints: const BoxConstraints(maxHeight: 80, maxWidth: 900),
+        initialFocusNode: sliderFocusNode,
+        builder: (_) => _AdapterSyncBar(
+          title: isSubtitle ? t.videoSettings.subtitleSync : t.videoSettings.audioSync,
+          icon: isSubtitle ? Symbols.subtitles_rounded : Symbols.sync_rounded,
+          player: _controls.player,
+          propertyName: isSubtitle ? PlayerSyncOffsets.subtitleProperty : PlayerSyncOffsets.audioProperty,
+          contentIdentity: metadata.globalKey,
+          initialOffset: isSubtitle ? offsets.subtitleMs : offsets.audioMs,
+          initialSubtitleRate: isSubtitle
+              ? ScopedPlayerPrefs.resolve(ScopedPlayerPrefs.subtitleSyncRate, metadata)
+              : 1.0,
+          onSubtitleRateChanged: isSubtitle
+              ? (rate) => ScopedPlayerPrefs.write(ScopedPlayerPrefs.subtitleSyncRate, metadata, rate)
+              : null,
+          onOffsetChanged: (offset) => ScopedPlayerPrefs.write(
+            isSubtitle ? ScopedPlayerPrefs.subtitleSyncOffset : ScopedPlayerPrefs.audioSyncOffset,
+            metadata,
+            offset,
+          ),
+          sliderFocusNode: sliderFocusNode,
+        ),
+      ).whenComplete(sliderFocusNode.dispose),
+    );
+  }
+
+  @override
+  void openSubtitleStyle(BuildContext context) {
+    unawaited(
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        builder: (_) => InPlayerSubtitleStyleSheet(player: _controls.player),
+      ),
+    );
+  }
+
+  @override
+  void findSubtitles(BuildContext context) {
+    final serverId = _controls.metadata.serverId;
+    final ratingKey = _controls.metadata.id;
+    if (serverId == null || serverId.isEmpty || ratingKey.isEmpty) return;
+
+    unawaited(
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        builder: (_) => SubtitleSearchSheet(
+          ratingKey: ratingKey,
+          serverId: serverId,
+          mediaIndex: _controls.selectedMediaIndex,
+          mediaTitle: _controls.metadata.title,
+        ),
+      ),
+    );
+  }
+
+  @override
+  ImageProvider? thumbnailAt(Duration at) {
+    final frame = _controls.thumbnailDataBuilder?.call(at);
+    return switch (frame) {
+      BytesScrubFrame(:final bytes) => MemoryImage(bytes),
+      // ImageProvider cannot express a tile sub-rect inside a Jellyfin sprite sheet.
+      SheetScrubFrame() || null => null,
+    };
+  }
+
+  @override
+  void exit() {
+    final onBack = _controls.onBack;
+    if (onBack != null) {
+      onBack();
+      return;
+    }
+    unawaited(Navigator.maybePop(_host.context));
+  }
+}
+
+void _closeSheet(BuildContext context) {
+  final sheet = OverlaySheetController.maybeOf(context);
+  if (sheet != null) {
+    sheet.close();
+  } else {
+    Navigator.maybePop(context);
+  }
+}
+
+class _AdapterSyncBar extends StatefulWidget {
+  const _AdapterSyncBar({
+    required this.title,
+    required this.icon,
+    required this.player,
+    required this.propertyName,
+    required this.contentIdentity,
+    required this.initialOffset,
+    required this.initialSubtitleRate,
+    required this.onSubtitleRateChanged,
+    required this.onOffsetChanged,
+    required this.sliderFocusNode,
+  });
+
+  final String title;
+  final IconData icon;
+  final Player player;
+  final String propertyName;
+  final String? contentIdentity;
+  final int initialOffset;
+  final double initialSubtitleRate;
+  final Future<void> Function(double rate)? onSubtitleRateChanged;
+  final Future<void> Function(int offset) onOffsetChanged;
+  final FocusNode sliderFocusNode;
+
+  @override
+  State<_AdapterSyncBar> createState() => _AdapterSyncBarState();
+}
+
+class _AdapterSyncBarState extends State<_AdapterSyncBar> {
+  final _resetFocusNode = FocusNode(debugLabel: 'ng-sync-reset');
+  final _closeFocusNode = FocusNode(debugLabel: 'ng-sync-close');
+
+  @override
+  void dispose() {
+    _resetFocusNode.dispose();
+    _closeFocusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = mono.tokens(context).textMuted;
+    return Row(
+      children: [
+        const SizedBox(width: 16),
+        AppIcon(widget.icon, fill: 1, color: muted, size: 20),
+        const SizedBox(width: 8),
+        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        Expanded(
+          child: SyncOffsetControl(
+            player: widget.player,
+            propertyName: widget.propertyName,
+            contentIdentity: widget.contentIdentity,
+            initialOffset: widget.initialOffset,
+            initialSubtitleRate: widget.initialSubtitleRate,
+            onSubtitleRateChanged: widget.onSubtitleRateChanged,
+            onOffsetChanged: widget.onOffsetChanged,
+            sliderFocusNode: widget.sliderFocusNode,
+            resetFocusNode: _resetFocusNode,
+            closeFocusNode: _closeFocusNode,
+          ),
+        ),
+        const SizedBox(width: 8),
+        FocusableWrapper(
+          focusNode: _closeFocusNode,
+          onSelect: () => _closeSheet(context),
+          onNavigateLeft: () => _resetFocusNode.requestFocus(),
+          borderRadius: 18,
+          autoScroll: false,
+          useBackgroundFocus: true,
+          child: GestureDetector(
+            onTap: () => _closeSheet(context),
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              child: AppIcon(Symbols.close_rounded, fill: 1, color: muted, size: 22),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+      ],
+    );
+  }
+}
