@@ -651,9 +651,12 @@ List<Widget> _grouped(List<Widget> widgets) {
 
 /// A page opened from the pane: the same frame, the list drawn but not focusable, "Parent › Page" over the pane.
 class _SubPage extends StatefulWidget {
-  const _SubPage({required this.request});
+  const _SubPage({required this.request, this.help = true});
 
   final TvSettingsPageRequest request;
+
+  /// Keith's page: the rows' explanations go to the hint line.
+  final bool help;
 
   @override
   State<_SubPage> createState() => _SubPageState();
@@ -690,7 +693,7 @@ class _SubPageState extends State<_SubPage> {
   @override
   Widget build(BuildContext context) {
     final state = NgSettingsScope.maybeOf(context)!.state;
-    final title = _plain(widget.request.title) ?? '';
+    final title = ngSentenceCase(_plain(widget.request.title) ?? '');
     final route = ModalRoute.of(context);
     state.setTitle(route, title);
     final parent = state.parentTitle(route);
@@ -702,7 +705,9 @@ class _SubPageState extends State<_SubPage> {
         onKeyEvent: (node, event) => _key(state, node, event),
         child: _PageTitle(
           title: title,
-          child: _PaneScroll(slivers: widget.request.slivers),
+          child: widget.help
+              ? _HelpHost(child: _PaneScroll(slivers: widget.request.slivers))
+              : _PaneScroll(slivers: widget.request.slivers),
         ),
       ),
     );
@@ -1040,10 +1045,204 @@ class NgSettingsLocked extends StatelessWidget {
 // ---------------------------------------------------------------------------------------------------------------
 // Keith's widgets inside the settings page
 
-Widget? _page(BuildContext context, TvSettingsPageRequest request) {
+/// A settings page drawn from its set-* board: [children] are S3 rows ([ngRowGap] apart) and [NgSettingsLabel]s.
+/// In the pane it is the category's page; pushed from a row it is a sub-page shown as "Parent › [title]".
+class NgSettingsPage extends StatelessWidget {
+  const NgSettingsPage({super.key, required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = SliverPadding(
+      padding: const EdgeInsets.only(top: 2),
+      sliver: SliverList.list(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0 && children[i] is! NgSettingsLabel) const SizedBox(height: ngRowGap),
+            children[i],
+          ],
+        ],
+      ),
+    );
+    return _page(context, TvSettingsPageRequest(title: Text(title), slivers: [list]), help: false) ??
+        CustomScrollView(slivers: [list]);
+  }
+}
+
+/// A group label inside a settings page: 12/600 t3 in 30 of space (S3-SPEC §6).
+class NgSettingsLabel extends StatelessWidget {
+  const NgSettingsLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 2), child: NgGroupLabel(text));
+}
+
+Widget? _page(BuildContext context, TvSettingsPageRequest request, {bool help = true}) {
   if (NgSettingsScope.maybeOf(context) == null) return null;
-  if (_PaneRoot.maybeOf(context) != null) return _PaneScroll(slivers: request.slivers);
-  return _SubPage(request: request);
+  if (_PaneRoot.maybeOf(context) != null) {
+    final scroll = _PaneScroll(slivers: request.slivers);
+    return help ? _HelpHost(child: scroll) : scroll;
+  }
+  return _SubPage(request: request, help: help);
+}
+
+/// Keith's pages explain their rows in a line under each; on TV the focused row's explanation sits in the hint
+/// line at the foot of the pane instead (S3-SPEC §6: hints at (428, 493)), and the rows stay one line.
+class _HelpHost extends StatefulWidget {
+  const _HelpHost({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_HelpHost> createState() => _HelpHostState();
+}
+
+class _HelpHostState extends State<_HelpHost> {
+  final ValueNotifier<String?> _help = ValueNotifier(null);
+
+  @override
+  void dispose() {
+    _help.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return _HelpScope(
+      help: _help,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: widget.child),
+          SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: ValueListenableBuilder<String?>(
+                valueListenable: _help,
+                builder: (context, help, _) => Text(
+                  help ?? '',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HelpScope extends InheritedWidget {
+  const _HelpScope({required this.help, required super.child});
+
+  final ValueNotifier<String?> help;
+
+  static ValueNotifier<String?>? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_HelpScope>()?.help;
+
+  @override
+  bool updateShouldNotify(_HelpScope oldWidget) => help != oldWidget.help;
+}
+
+/// Puts [caption] in the page's hint line while [child] (a row) has focus.
+Widget _withHelp(BuildContext context, String? caption, Widget child) {
+  final help = _HelpScope.maybeOf(context);
+  if (help == null || caption == null) return child;
+  return Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (focused) {
+      if (focused) {
+        help.value = caption;
+      } else if (help.value == caption) {
+        help.value = null;
+      }
+    },
+    child: child,
+  );
+}
+
+const Set<String> _properWords = {
+  'Plex',
+  'Jellyfin',
+  'Emby',
+  'Dolby',
+  'Vision',
+  'Atmos',
+  'Trakt',
+  'Seerr',
+  'Overseerr',
+  'Jellyseerr',
+  'Simkl',
+  'AniList',
+  'MyAnimeList',
+  'MDBList',
+  'Hardcover',
+  'Letterboxd',
+  'Android',
+  'Google',
+  'Apple',
+  'Windows',
+  'Linux',
+  'Bluetooth',
+  'English',
+  'Chromecast',
+  'Kodi',
+  'Nextcloud',
+  'Discord',
+  'Tautulli',
+  'Shield',
+  'Nvidia',
+  'YouTube',
+  'Spotify',
+  'Sonarr',
+  'Radarr',
+  'Lidarr',
+  'Tidal',
+  'Deezer',
+  'Qobuz',
+  'Infuse',
+  'PleazyNG',
+  'Pleazyng',
+  'Plezy',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+  'TorBox',
+  'Stremio',
+  'Hue',
+};
+
+/// Keith's Title Case labels in plain sentence case ("Hardware Decoding" → "Hardware decoding"); names of things
+/// and words written in capitals (HDR, mpv, AV1) stay as they are.
+String ngSentenceCase(String label) {
+  final words = label.split(' ');
+  var start = true;
+  for (var i = 0; i < words.length; i++) {
+    final w = words[i];
+    if (w.isEmpty) continue;
+    if (!start) {
+      final core = w.replaceAll(RegExp(r'^[(\["“]+|[)\]"”:,.!?]+$'), '');
+      if (RegExp(r'^[A-Z][a-z]+(-[A-Z]?[a-z]+)*$').hasMatch(core) && !_properWords.contains(core)) {
+        words[i] = w.replaceFirst(core, core.toLowerCase());
+      }
+    }
+    start = w.endsWith(':') || w.endsWith('.') || w.endsWith('?') || w.endsWith('!');
+  }
+  return words.join(' ');
 }
 
 Widget? _group(BuildContext context, TvSettingsGroupRequest request) {
@@ -1056,7 +1255,7 @@ Widget? _group(BuildContext context, TvSettingsGroupRequest request) {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showTitle) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 6), child: NgGroupLabel(title)),
+        if (showTitle) NgSettingsLabel(ngSentenceCase(title)),
         for (var i = 0; i < request.children.length; i++) ...[
           if (i > 0) const SizedBox(height: 2),
           request.children[i],
@@ -1068,7 +1267,7 @@ Widget? _group(BuildContext context, TvSettingsGroupRequest request) {
 
 Widget? _row(BuildContext context, TvSettingsRowRequest r) {
   if (NgSettingsScope.maybeOf(context) == null) return null;
-  final label = _plain(r.title) ?? '';
+  final label = ngSentenceCase(_plain(r.title) ?? '');
   var caption = _plain(r.subtitle);
   String? value;
   final hint = r.subtitle;
@@ -1084,47 +1283,63 @@ Widget? _row(BuildContext context, TvSettingsRowRequest r) {
   final switchValue = r.switchValue;
   if (switchValue != null) {
     if (r.checkbox) {
-      return NgCheckRow(
+      return _withHelp(
+        context,
+        caption,
+        NgCheckRow(
+          label: label,
+          value: switchValue,
+          onChanged: r.onSwitch,
+          enabled: r.enabled,
+          focusNode: r.focusNode,
+          autofocus: r.autofocus,
+        ),
+      );
+    }
+    return _withHelp(
+      context,
+      caption,
+      NgSwitchRow(
         label: label,
         value: switchValue,
         onChanged: r.onSwitch,
-        caption: caption,
         enabled: r.enabled,
         focusNode: r.focusNode,
         autofocus: r.autofocus,
-      );
-    }
-    return NgSwitchRow(
+      ),
+    );
+  }
+  // A row whose second line is its own identity (a server's address, a profile's kind) keeps it only when there is
+  // no hint line to carry it.
+  final keep = _HelpScope.maybeOf(context) == null ? caption : null;
+  return _withHelp(
+    context,
+    caption,
+    NgRow(
       label: label,
-      value: switchValue,
-      onChanged: r.onSwitch,
-      caption: caption,
+      caption: keep,
+      end: r.info ? null : _end(r.trailing, value),
+      current: r.selected,
       enabled: r.enabled,
       focusNode: r.focusNode,
       autofocus: r.autofocus,
-    );
-  }
-  return NgRow(
-    label: label,
-    caption: caption,
-    end: r.info ? null : _end(r.trailing, value),
-    current: r.selected,
-    enabled: r.enabled,
-    focusNode: r.focusNode,
-    autofocus: r.autofocus,
-    onMenu: r.onLongPress,
-    onPressed: r.onTap ?? () {},
+      onMenu: r.onLongPress,
+      onPressed: r.onTap ?? () {},
+    ),
   );
 }
 
 Widget? _segmented(BuildContext context, TvSettingsSegmentedRequest r) {
   if (NgSettingsScope.maybeOf(context) == null) return null;
-  return NgSegmentedRow(
-    label: r.title,
-    caption: r.description.isEmpty ? null : r.description,
-    options: r.labels,
-    index: r.selected < 0 ? 0 : r.selected,
-    onChanged: r.onSelect,
+  return _withHelp(
+    context,
+    r.description.isEmpty ? null : r.description,
+    NgSegmentedRow(
+      label: ngSentenceCase(r.title),
+      options: r.labels,
+      index: r.selected < 0 ? 0 : r.selected,
+      onChanged: r.onSelect,
+    ),
   );
 }
 
@@ -1140,7 +1355,7 @@ Widget? _slider(BuildContext context, TvSettingsSliderRequest r) {
   double valueAt(int i) => r.min + span * i / steps;
   final index = span <= 0 ? 0 : (((r.value - r.min) / span) * steps).round().clamp(0, steps);
   return NgSliderRow(
-    label: r.label ?? '',
+    label: ngSentenceCase(r.label ?? ''),
     index: index,
     count: steps + 1,
     enabled: r.onChanged != null,

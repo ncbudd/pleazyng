@@ -1,0 +1,204 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../services/settings_mutation_service.dart';
+import '../../../services/settings_service.dart';
+import '../../../utils/snackbar_helper.dart';
+import '../kit/ng_dialogs.dart';
+import '../kit/ng_rows.dart';
+
+/// Rows of a set-* board bound to Keith's settings: each reads a [Pref] live and writes through
+/// [SettingsMutationService], so a change applies at once and runs the same side effects as Keith's tiles.
+
+/// Saves [value] under [pref] the way Keith's tiles do; a declined effect shows its message.
+Future<void> ngWritePref<T>(BuildContext context, Pref<T> pref, T value) async {
+  final failure = await const SettingsMutationService().write(context, pref, value);
+  if (failure != null && context.mounted) showErrorSnackBar(context, failure.display);
+}
+
+/// Opens [builder] as a sub-page of the settings page ("Parent › Page"); Back returns to the row.
+Future<void> ngOpenSettingsPage(BuildContext context, WidgetBuilder builder) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: builder));
+
+class _PrefBuilder<T> extends StatelessWidget {
+  const _PrefBuilder({required this.pref, required this.builder});
+
+  final Pref<T> pref;
+  final Widget Function(BuildContext context, T value) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<T>(
+    valueListenable: SettingsService.instance.listenable(pref),
+    builder: (context, value, _) => builder(context, value),
+  );
+}
+
+/// A switch row: OK flips [pref].
+class NgPrefSwitch extends StatelessWidget {
+  const NgPrefSwitch({super.key, required this.pref, required this.label, this.enabled = true, this.invert = false});
+
+  final Pref<bool> pref;
+  final String label;
+  final bool enabled;
+
+  /// The row reads "on" when the setting is false (a "Disable …" setting worded as what it keeps).
+  final bool invert;
+
+  @override
+  Widget build(BuildContext context) => _PrefBuilder<bool>(
+    pref: pref,
+    builder: (context, value) => NgSwitchRow(
+      label: label,
+      value: value != invert,
+      enabled: enabled,
+      onChanged: (on) => unawaited(ngWritePref(context, pref, on != invert)),
+    ),
+  );
+}
+
+/// A value row: the current choice at the right with a chevron; OK opens the choice dialog (kit 5).
+class NgPrefChoice<T> extends StatelessWidget {
+  const NgPrefChoice({
+    super.key,
+    required this.pref,
+    required this.label,
+    required this.options,
+    this.enabled = true,
+    this.onChanged,
+  });
+
+  final Pref<T> pref;
+  final String label;
+  final List<(T value, String label)> options;
+  final bool enabled;
+
+  /// Runs after the choice is saved (Keith's follow-on writes).
+  final FutureOr<void> Function(T value)? onChanged;
+
+  @override
+  Widget build(BuildContext context) => _PrefBuilder<T>(
+    pref: pref,
+    builder: (context, value) {
+      final current = options.where((o) => o.$1 == value).firstOrNull;
+      return NgRow(
+        label: label,
+        enabled: enabled,
+        end: current == null ? NgRowEnd.chevron() : NgRowEnd.value(current.$2),
+        onPressed: () async {
+          final picked = await showNgChoiceDialog<T>(context, title: label, options: options, current: value);
+          if (picked == null || picked == value || !context.mounted) return;
+          await ngWritePref(context, pref, picked);
+          if (onChanged != null) await onChanged!(picked);
+        },
+      );
+    },
+  );
+}
+
+/// A stepper row over [values]: OK enters adjust mode, Left/Right step, the value saves at once.
+class NgPrefStepper<T> extends StatelessWidget {
+  const NgPrefStepper({
+    super.key,
+    required this.pref,
+    required this.label,
+    required this.values,
+    required this.format,
+    this.enabled = true,
+  });
+
+  final Pref<T> pref;
+  final String label;
+  final List<T> values;
+  final String Function(T value) format;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => _PrefBuilder<T>(
+    pref: pref,
+    builder: (context, value) {
+      final at = values.indexOf(value);
+      final list = at < 0 ? [...values, value] : values;
+      return NgStepperRow(
+        label: label,
+        index: at < 0 ? list.length - 1 : at,
+        count: list.length,
+        enabled: enabled,
+        valueLabel: (i) => format(list[i]),
+        onChanged: (i) => unawaited(ngWritePref(context, pref, list[i])),
+      );
+    },
+  );
+}
+
+/// A segmented row over [options]: OK enters adjust mode, Left/Right choose.
+class NgPrefSegmented<T> extends StatelessWidget {
+  const NgPrefSegmented({
+    super.key,
+    required this.pref,
+    required this.label,
+    required this.options,
+    this.enabled = true,
+  });
+
+  final Pref<T> pref;
+  final String label;
+  final List<(T value, String label)> options;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => _PrefBuilder<T>(
+    pref: pref,
+    builder: (context, value) => NgSegmentedRow(
+      label: label,
+      options: [for (final o in options) o.$2],
+      index: options.indexWhere((o) => o.$1 == value).clamp(0, options.length - 1),
+      enabled: enabled,
+      onChanged: (i) => unawaited(ngWritePref(context, pref, options[i].$1)),
+    ),
+  );
+}
+
+/// A row that opens a sub-page ([page]) or runs [onPressed]; [value] shows at the right before the chevron.
+class NgPageRow extends StatelessWidget {
+  const NgPageRow({
+    super.key,
+    required this.label,
+    this.value,
+    this.page,
+    this.onPressed,
+    this.destructive = false,
+    this.external = false,
+    this.enabled = true,
+  });
+
+  final String label;
+  final String? value;
+  final WidgetBuilder? page;
+  final VoidCallback? onPressed;
+
+  /// A coral row (opens a destructive confirm).
+  final bool destructive;
+
+  /// Leaves the app (a browser, another app): the "ext" mark instead of a chevron.
+  final bool external;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = this.page;
+    return NgRow(
+      label: label,
+      destructive: destructive,
+      enabled: enabled,
+      end: destructive
+          ? null
+          : value != null
+          ? NgRowEnd.value(value!, chevron: page != null)
+          : page != null
+          ? NgRowEnd.chevron()
+          : null,
+      onPressed: page != null ? () => unawaited(ngOpenSettingsPage(context, page)) : onPressed,
+    );
+  }
+}
