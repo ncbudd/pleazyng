@@ -5,6 +5,7 @@ import '../services/bundled_fonts.dart';
 import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
+import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/shell/ng_tv_shell.dart';
 
 /// Compile-time switch for our own debugging: `--dart-define=NG_TV_UI=false` skips [ngBootstrap] entirely.
@@ -57,6 +58,7 @@ bool ngInstallLook({NgHookSet hooks = ngShippedHooks}) {
 Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = const Duration(seconds: 1)}) async {
   if (!ngTvUiActive || hooks.isEmpty) return false;
   installNgHooks(hooks);
+  if (ngLegacyTags) installNgLegacyDetector();
   try {
     await BundledFonts.registerUiFont().timeout(fontWait, onTimeout: () {});
   } catch (error, stackTrace) {
@@ -64,6 +66,12 @@ Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = 
     appLogger.w('TV UI font could not be registered', error: error, stackTrace: stackTrace);
   }
   return true;
+}
+
+/// With the `NG_LEGACY_TAGS` build flag: tags every route, dialog and sheet that is not built from lib/ng.
+void installNgLegacyDetector() {
+  UiHooks.appWrapper = (context, child) => NgLegacyRouteTags(child: child);
+  if (!UiHooks.navigatorObservers.contains(ngLegacyObserver)) UiHooks.navigatorObservers.add(ngLegacyObserver);
 }
 
 /// Puts [hooks] into [UiHooks], replacing whatever was there. Tests use this directly.

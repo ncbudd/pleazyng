@@ -20,6 +20,7 @@ import '../../core/library/ng_library_data.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/titles/library_roles.dart';
 import '../shell/ng_menu_panel.dart';
+import '../debug/ng_legacy_detector.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_library_actions.dart';
 import 'ng_library_screen.dart';
@@ -235,16 +236,19 @@ class NgLibraryHostState extends State<NgLibraryHost>
               excluding: subject != null,
               child: TickerMode(
                 enabled: subject == null,
-                child: ColoredBox(
-                  color: Colors.transparent,
-                  child: LibrariesScreen(
-                    key: _legacyKey,
-                    onLibraryOrderChanged: widget.onLibraryOrderChanged,
-                    onLibrarySelected: (key) {
-                      // Keith's screen restores its own last library when it first loads; only follow it while
-                      // it is the page shown.
-                      if (!_showingNg) widget.onLibrarySelected?.call(key);
-                    },
+                child: NgLegacy(
+                  name: 'LibrariesScreen',
+                  child: ColoredBox(
+                    color: Colors.transparent,
+                    child: LibrariesScreen(
+                      key: _legacyKey,
+                      onLibraryOrderChanged: widget.onLibraryOrderChanged,
+                      onLibrarySelected: (key) {
+                        // Keith's screen restores its own last library when it first loads; only follow it while
+                        // it is the page shown.
+                        if (!_showingNg) widget.onLibrarySelected?.call(key);
+                      },
+                    ),
                   ),
                 ),
               ),

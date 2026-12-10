@@ -11,6 +11,7 @@ import '../../../services/watch_actions.dart';
 import '../../core/library/ng_copy_watch_sync.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/titles/library_roles.dart';
+import '../debug/ng_legacy_detector.dart';
 import '../library/ng_library_host.dart';
 import '../../../focus/back_press.dart';
 import '../../../focus/covered_route_focus_boundary.dart';
@@ -1046,7 +1047,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final key = _screenKeys[tab];
     return switch (tab) {
       NavigationTabId.discover => NgHomeScreen(key: key),
-      NavigationTabId.explore => ExploreScreen(key: key),
+      NavigationTabId.explore => NgLegacy(
+        name: 'ExploreScreen',
+        child: ExploreScreen(key: key),
+      ),
       NavigationTabId.libraries => NgLibraryHost(
         key: key,
         onLibraryOrderChanged: () => context.read<LibrariesProvider>().refresh(),
@@ -1054,12 +1058,35 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         onSearchEverywhere: _searchEverywhere,
         selectLibrary: _selectLibrary,
       ),
-      NavigationTabId.liveTv => LiveTvScreen(key: key),
-      NavigationTabId.search => SearchScreen(key: key),
-      NavigationTabId.downloads => DownloadsScreen(key: key),
-      NavigationTabId.settings => UiHooks.buildSettingsScreen(context) ?? SettingsScreen(key: key),
-      NavigationTabId.games => appleStoreRestricted ? const SizedBox.shrink() : GamesScreen(key: key),
-      NavigationTabId.requests => RequestsScreen(key: key),
+      NavigationTabId.liveTv => NgLegacy(
+        name: 'LiveTvScreen',
+        child: LiveTvScreen(key: key),
+      ),
+      NavigationTabId.search => NgLegacy(
+        name: 'SearchScreen',
+        child: SearchScreen(key: key),
+      ),
+      NavigationTabId.downloads => NgLegacy(
+        name: 'DownloadsScreen',
+        child: DownloadsScreen(key: key),
+      ),
+      NavigationTabId.settings =>
+        UiHooks.buildSettingsScreen(context) ??
+            NgLegacy(
+              name: 'SettingsScreen',
+              child: SettingsScreen(key: key),
+            ),
+      NavigationTabId.games =>
+        appleStoreRestricted
+            ? const SizedBox.shrink()
+            : NgLegacy(
+                name: 'GamesScreen',
+                child: GamesScreen(key: key),
+              ),
+      NavigationTabId.requests => NgLegacy(
+        name: 'RequestsScreen',
+        child: RequestsScreen(key: key),
+      ),
     };
   }
 
@@ -1097,71 +1124,78 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final activeProvider = context.watch<ActiveProfileProvider>();
     final active = activeProvider.active;
     final hasPlex = context.select<MultiServerProvider, bool>((p) => p.hasOnlinePlexServers);
-    return ChangeNotifierProvider<NgLibraryPrefs>.value(
-      value: _libraryPrefs,
-      child: CoveredRouteFocusBoundary(
-        child: Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onKeyEvent: (node, event) {
-            if (event is KeyDownEvent || event is KeyRepeatEvent) recordScreensaverActivity();
-            return KeyEventResult.ignored;
-          },
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => recordScreensaverActivity(),
-            onPointerMove: (_) => recordScreensaverActivity(),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                OverlaySheetHost(
-                  onOpenChanged: _handleOverlaySheetOpenChanged,
-                  canPop: false,
-                  onBack: () => _frame.currentState?.handleBack(),
-                  child: NgFocusScope(
-                    memory: _focusMemory,
-                    child: NgShellFrame(
-                      key: _frame,
-                      entries: entries,
-                      currentEntryId: currentNgRailEntryId(
-                        entries,
-                        tab: _currentTab,
-                        libraryKey: _selectedLibraryGlobalKey,
-                        groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
-                      ),
-                      libraryMenu: _railLibraryMenu,
-                      homeEntryId: homeEntryId,
-                      content: _buildPages(),
-                      onChoose: _onRailChoose,
-                      onGoHome: _goHome,
-                      onBackAtHome: handleBackAtHomeRoot,
-                      onContentNeedsFocus: _focusCurrentPage,
-                      onRailOpenChanged: _onRailOpenChanged,
-                      onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
-                      profileMenu: _profileMenu,
-                      profileLeading: active == null
-                          ? null
-                          : ProfileAvatar(profile: active, size: 20, avatarUrl: activeProvider.avatarUrlFor(active.id)),
-                      selectLibrary: _selectLibrary,
-                      openSettings: _openSettings,
-                      overlay: hasPlex
-                          ? Positioned(
-                              top: 12,
-                              right: 40,
-                              // The activity panel opens below its own button; this one is never seen or focused,
-                              // the profile menu's Server activity row opens it.
-                              child: ExcludeFocus(
-                                child: IgnorePointer(
-                                  child: Opacity(opacity: 0, child: ServerActivitiesButton(key: _serverActivities)),
-                                ),
+    return NgSurface(
+      name: 'shell',
+      child: ChangeNotifierProvider<NgLibraryPrefs>.value(
+        value: _libraryPrefs,
+        child: CoveredRouteFocusBoundary(
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (node, event) {
+              if (event is KeyDownEvent || event is KeyRepeatEvent) recordScreensaverActivity();
+              return KeyEventResult.ignored;
+            },
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => recordScreensaverActivity(),
+              onPointerMove: (_) => recordScreensaverActivity(),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  OverlaySheetHost(
+                    onOpenChanged: _handleOverlaySheetOpenChanged,
+                    canPop: false,
+                    onBack: () => _frame.currentState?.handleBack(),
+                    child: NgFocusScope(
+                      memory: _focusMemory,
+                      child: NgShellFrame(
+                        key: _frame,
+                        entries: entries,
+                        currentEntryId: currentNgRailEntryId(
+                          entries,
+                          tab: _currentTab,
+                          libraryKey: _selectedLibraryGlobalKey,
+                          groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
+                        ),
+                        libraryMenu: _railLibraryMenu,
+                        homeEntryId: homeEntryId,
+                        content: _buildPages(),
+                        onChoose: _onRailChoose,
+                        onGoHome: _goHome,
+                        onBackAtHome: handleBackAtHomeRoot,
+                        onContentNeedsFocus: _focusCurrentPage,
+                        onRailOpenChanged: _onRailOpenChanged,
+                        onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
+                        profileMenu: _profileMenu,
+                        profileLeading: active == null
+                            ? null
+                            : ProfileAvatar(
+                                profile: active,
+                                size: 20,
+                                avatarUrl: activeProvider.avatarUrlFor(active.id),
                               ),
-                            )
-                          : null,
+                        selectLibrary: _selectLibrary,
+                        openSettings: _openSettings,
+                        overlay: hasPlex
+                            ? Positioned(
+                                top: 12,
+                                right: 40,
+                                // The activity panel opens below its own button; this one is never seen or focused,
+                                // the profile menu's Server activity row opens it.
+                                child: ExcludeFocus(
+                                  child: IgnorePointer(
+                                    child: Opacity(opacity: 0, child: ServerActivitiesButton(key: _serverActivities)),
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
                     ),
                   ),
-                ),
-                if (showContentScreensaver) _buildContentScreensaver(),
-              ],
+                  if (showContentScreensaver) _buildContentScreensaver(),
+                ],
+              ),
             ),
           ),
         ),

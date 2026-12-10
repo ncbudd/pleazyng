@@ -335,115 +335,115 @@ class NgSpotlightBackdrop extends StatelessWidget {
       child: IgnorePointer(
         child: ClipRect(
           child: AnimatedSwitcher(
-          duration: tokens.heroCrossfade,
-          child: item == null
-              ? const SizedBox.expand()
-              : ShaderMask(
-                  key: ValueKey(item.globalKey),
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                    stops: [0, 0.72, 1],
-                  ).createShader(rect),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final w = constraints.maxWidth;
-                      final h = constraints.maxHeight;
-                      final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
-                      final path = candidates.isEmpty ? item.artPath : candidates.first;
-                      final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
-                      Widget image(double width, double height, {Duration? fade}) =>
-                          art ??
-                          OptimizedMediaImage(
-                            client: client,
-                            imagePath: path,
-                            width: width,
-                            height: height,
-                            fit: BoxFit.cover,
-                            alignment: _anchor,
-                            imageType: ImageType.art,
-                            fadeInDuration: fade ?? tokens.heroCrossfade,
-                          );
-                      // The frost: a 240-wide copy, blurred at that size and stretched, so the blur is cheap.
-                      const fw = 120.0;
-                      final fh = fw * h / w;
-                      final frost = ClipRect(
-                        child: SizedBox(
-                        width: w,
-                        height: h,
-                        child: FittedBox(
-                          fit: BoxFit.fill,
+            duration: tokens.heroCrossfade,
+            child: item == null
+                ? const SizedBox.expand()
+                : ShaderMask(
+                    key: ValueKey(item.globalKey),
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                      stops: [0, 0.72, 1],
+                    ).createShader(rect),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final w = constraints.maxWidth;
+                        final h = constraints.maxHeight;
+                        final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
+                        final path = candidates.isEmpty ? item.artPath : candidates.first;
+                        final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+                        Widget image(double width, double height, {Duration? fade}) =>
+                            art ??
+                            OptimizedMediaImage(
+                              client: client,
+                              imagePath: path,
+                              width: width,
+                              height: height,
+                              fit: BoxFit.cover,
+                              alignment: _anchor,
+                              imageType: ImageType.art,
+                              fadeInDuration: fade ?? tokens.heroCrossfade,
+                            );
+                        // The frost: a 240-wide copy, blurred at that size and stretched, so the blur is cheap.
+                        const fw = 120.0;
+                        final fh = fw * h / w;
+                        final frost = ClipRect(
                           child: SizedBox(
-                            width: fw,
-                            height: fh,
-                            child: ImageFiltered(
-                              imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6, tileMode: TileMode.clamp),
-                              child: ColorFiltered(colorFilter: _frostTone, child: image(fw, fh)),
-                            ),
-                          ),
-                        ),
-                        ),
-                      );
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          image(w, h),
-                          // Frost over the left half (gone by 72% across) and the bottom (from 40% down).
-                          ShaderMask(
-                            blendMode: BlendMode.dstIn,
-                            shaderCallback: (rect) => const LinearGradient(
-                              colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                              stops: [0, 0.52, 0.72],
-                            ).createShader(rect),
-                            child: frost,
-                          ),
-                          ShaderMask(
-                            blendMode: BlendMode.dstIn,
-                            shaderCallback: (rect) => const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x00000000), Color(0x00000000), Color(0xFF000000)],
-                              stops: [0, 0.40, 0.62],
-                            ).createShader(rect),
-                            child: frost,
-                          ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  ink.withValues(alpha: toneLeft),
-                                  ink.withValues(alpha: 0.55),
-                                  ink.withValues(alpha: 0),
-                                ],
-                                stops: const [0, 0.5, 0.72],
-                              ),
-                            ),
-                          ),
-                          // Bright art under the clock: the tone reaches under it.
-                          const Align(
-                            alignment: Alignment.topRight,
-                            child: SizedBox(
-                              width: 320,
-                              height: 140,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: RadialGradient(
-                                    center: Alignment.topRight,
-                                    radius: 1.1,
-                                    colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
-                                    stops: [0, 0.45, 1],
-                                  ),
+                            width: w,
+                            height: h,
+                            child: FittedBox(
+                              fit: BoxFit.fill,
+                              child: SizedBox(
+                                width: fw,
+                                height: fh,
+                                child: ImageFiltered(
+                                  imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6, tileMode: TileMode.clamp),
+                                  child: ColorFiltered(colorFilter: _frostTone, child: image(fw, fh)),
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      );
-                    },
+                        );
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            image(w, h),
+                            // Frost over the left half (gone by 72% across) and the bottom (from 40% down).
+                            ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (rect) => const LinearGradient(
+                                colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                                stops: [0, 0.52, 0.72],
+                              ).createShader(rect),
+                              child: frost,
+                            ),
+                            ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (rect) => const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0x00000000), Color(0x00000000), Color(0xFF000000)],
+                                stops: [0, 0.40, 0.62],
+                              ).createShader(rect),
+                              child: frost,
+                            ),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    ink.withValues(alpha: toneLeft),
+                                    ink.withValues(alpha: 0.55),
+                                    ink.withValues(alpha: 0),
+                                  ],
+                                  stops: const [0, 0.5, 0.72],
+                                ),
+                              ),
+                            ),
+                            // Bright art under the clock: the tone reaches under it.
+                            const Align(
+                              alignment: Alignment.topRight,
+                              child: SizedBox(
+                                width: 320,
+                                height: 140,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      center: Alignment.topRight,
+                                      radius: 1.1,
+                                      colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
+                                      stops: [0, 0.45, 1],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ),
           ),
         ),
       ),
