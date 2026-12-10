@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -188,6 +190,10 @@ abstract final class NgSpotlightLayout {
   // S2 home board: kicker y 18, logo box 36 to 110 (74 tall, up to 340 wide), anchored bottom left.
   static const double kickerTop = 18;
   static const double logoTop = 36;
+
+  /// A wide logo (3:1 or wider): kicker 28, box 46 to 110.
+  static const double kickerTopWide = 28;
+  static const double logoTopWide = 46;
   static const double logoBottom = 110;
   static const double metaTop = 118;
   static const double synopsisTop = 142;
@@ -219,7 +225,6 @@ class _SpotlightText extends StatelessWidget {
     ].take(3).toList();
     final meta = NgCaptions.heroMeta(item);
     final logo = item.clearLogoPath;
-    const logoHeight = NgSpotlightLayout.logoBottom - NgSpotlightLayout.logoTop;
     final title = Text(
       item.displayTitle,
       maxLines: 2,
@@ -228,46 +233,73 @@ class _SpotlightText extends StatelessWidget {
         shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
       ),
     );
+    final kickerText = Text(kicker, style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600));
+    // A failed logo or a long text title: shrunk to fit the logo box (two lines at 480 wide were clipped mid-line).
+    final fittedTitle = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.bottomLeft,
+      child: SizedBox(width: 480, child: title),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned(
-          left: 0,
-          top: NgSpotlightLayout.kickerTop,
-          child: Text(kicker, style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600)),
-        ),
-        // The logo sits bottom-left in its box; a text title ends on the same line (up to two lines, 480 wide).
         if (tokens.useTitleLogos && logo != null && logo.isNotEmpty)
+          // The logo's shape picks the S2 layout once it is known (narrow: kicker 18, box 36 to 110; wide, 3:1 or
+          // more: kicker 28, box 46 to 110); kicker and logo fade in together, so nothing jumps.
+          Positioned.fill(
+            child: NgLogoShape(
+              path: logo,
+              serverId: item.serverId,
+              builder: (context, shape) {
+                final wide = shape == NgLogoShapeKind.wide;
+                final top = wide ? NgSpotlightLayout.logoTopWide : NgSpotlightLayout.logoTop;
+                final boxHeight = NgSpotlightLayout.logoBottom - top;
+                return AnimatedOpacity(
+                  opacity: shape == null ? 0 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        top: wide ? NgSpotlightLayout.kickerTopWide : NgSpotlightLayout.kickerTop,
+                        child: kickerText,
+                      ),
+                      Positioned(
+                        left: 0,
+                        top: top,
+                        width: tokens.heroLogoMaxWidth,
+                        height: boxHeight,
+                        child: shape == NgLogoShapeKind.failed
+                            ? fittedTitle
+                            : OptimizedMediaImage(
+                                client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
+                                imagePath: logo,
+                                width: tokens.heroLogoMaxWidth,
+                                height: boxHeight,
+                                fit: BoxFit.contain,
+                                alignment: Alignment.bottomLeft,
+                                imageType: ImageType.heroLogo,
+                                errorWidget: (context, url, error) => fittedTitle,
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          )
+        else ...[
+          Positioned(left: 0, top: NgSpotlightLayout.kickerTop, child: kickerText),
+          // A text title: up to two lines at 480 wide, shrunk to fit the logo box (36 to 110) when longer.
           Positioned(
             left: 0,
             top: NgSpotlightLayout.logoTop,
-            width: tokens.heroLogoMaxWidth,
-            height: logoHeight,
-            child: OptimizedMediaImage(
-              client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
-              imagePath: logo,
-              width: tokens.heroLogoMaxWidth,
-              height: logoHeight,
-              fit: BoxFit.contain,
-              alignment: Alignment.bottomLeft,
-              imageType: ImageType.heroLogo,
-              // A logo that fails to load: the text title, shrunk to fit the 340 x 74 logo box (two lines at 480 wide
-              // did not fit and were clipped mid-line).
-              errorWidget: (context, url, error) => FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomLeft,
-                child: SizedBox(width: 480, child: title),
-              ),
-            ),
-          )
-        else
-          Positioned(
-            left: 0,
-            top: 0,
             width: 480,
-            height: NgSpotlightLayout.logoBottom,
-            child: Align(alignment: Alignment.bottomLeft, child: title),
+            height: NgSpotlightLayout.logoBottom - NgSpotlightLayout.logoTop,
+            child: fittedTitle,
           ),
+        ],
         Positioned(
           left: 0,
           top: NgSpotlightLayout.metaTop,
@@ -501,4 +533,102 @@ class _PosterFallback extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What [NgLogoShape] found: a logo narrower than 3:1, a wide one, or none (failed or too slow).
+enum NgLogoShapeKind { narrow, wide, failed }
+
+/// Fetches a small copy of a title logo to learn its shape, then builds with it; null while unknown. After 3 s
+/// without an answer it settles on narrow so the logo still shows.
+class NgLogoShape extends StatefulWidget {
+  const NgLogoShape({super.key, required this.path, required this.serverId, required this.builder});
+
+  final String path;
+  final String? serverId;
+  final Widget Function(BuildContext context, NgLogoShapeKind? shape) builder;
+
+  /// Wide from 3:1 (S2-SPEC: the 74 box is for logos narrower than 3:1).
+  static NgLogoShapeKind kindOf(double aspect) => aspect >= 3 ? NgLogoShapeKind.wide : NgLogoShapeKind.narrow;
+
+  @override
+  State<NgLogoShape> createState() => _NgLogoShapeState();
+}
+
+class _NgLogoShapeState extends State<NgLogoShape> {
+  NgLogoShapeKind? _shape;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  Timer? _timeout;
+  String? _resolvedFor;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(NgLogoShape oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _shape = null;
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    if (_resolvedFor == widget.path) return;
+    _resolvedFor = widget.path;
+    _stop();
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.serverId));
+    final url = MediaImageHelper.getOptimizedImageUrl(
+      client: client,
+      thumbPath: widget.path,
+      maxWidth: 160,
+      maxHeight: 80,
+      pixelRatio: 1,
+      imageType: ImageType.heroLogo,
+    );
+    if (client == null || url.isEmpty) {
+      // No client to ask yet: show it in the narrow box and let the image widget find its own way.
+      _shape = NgLogoShapeKind.narrow;
+      return;
+    }
+    final stream = MediaImageHelper.serverArtworkProvider(
+      imageUrl: url,
+      memWidth: 160,
+      memHeight: 80,
+    ).resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((info, _) {
+      final w = info.image.width, h = info.image.height;
+      info.dispose();
+      _settle(h > 0 ? NgLogoShape.kindOf(w / h) : NgLogoShapeKind.narrow);
+    }, onError: (_, _) => _settle(NgLogoShapeKind.failed));
+    stream.addListener(listener);
+    _stream = stream;
+    _listener = listener;
+    _timeout = Timer(const Duration(seconds: 3), () => _settle(NgLogoShapeKind.narrow));
+  }
+
+  void _settle(NgLogoShapeKind shape) {
+    _timeout?.cancel();
+    if (!mounted || _shape != null) return;
+    setState(() => _shape = shape);
+  }
+
+  void _stop() {
+    _timeout?.cancel();
+    if (_stream != null && _listener != null) _stream!.removeListener(_listener!);
+    _stream = null;
+    _listener = null;
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _shape);
 }
