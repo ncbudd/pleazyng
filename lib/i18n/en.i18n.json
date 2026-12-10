@@ -6519,6 +6519,9 @@
     "titlesCount": "${count} titles",
     "sortAToZ": "${field} A to Z",
     "sortZToA": "${field} Z to A",
-    "sortFieldTitle": "Title"
+    "sortFieldTitle": "Title",
+    "searchResultsLoading": "Searching…",
+    "searchNotHere": "Not here?",
+    "searchRequestTitle": "Request a title"
   }
 }

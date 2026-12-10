@@ -1952,6 +1952,9 @@
     "ng.s3.set.lockedBody",
     "ng.s3.set.unlock",
     "ng.s3.set.on",
-    "ng.s3.set.off"
+    "ng.s3.set.off",
+    "ng.searchResultsLoading",
+    "ng.searchNotHere",
+    "ng.searchRequestTitle"
   ]
 }

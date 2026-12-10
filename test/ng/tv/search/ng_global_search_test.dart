@@ -1,0 +1,390 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/media/media_library.dart';
+import 'package:plezy/media/media_version.dart';
+import 'package:plezy/ng/core/search/global_search.dart';
+import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
+import 'package:plezy/ng/tv/library/ng_library_actions.dart';
+import 'package:plezy/ng/tv/search/ng_global_search.dart';
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+
+import '../../../test_helpers/media_items.dart';
+import '../../../test_helpers/prefs.dart';
+import '../../harness/ng_tv_harness.dart';
+
+const _hd = [MediaVersion(id: 'hd', width: 1920, height: 1080)];
+const _uhd = [MediaVersion(id: 'uhd', width: 3840, height: 2160)];
+
+MediaItem _movie(
+  String id,
+  String title, {
+  String serverId = 'tower',
+  String libraryId = '1',
+  String? guid,
+  List<MediaVersion> versions = _hd,
+  int year = 2009,
+}) => testMediaItem(
+  id: id,
+  kind: MediaKind.movie,
+  title: title,
+  year: year,
+  guid: guid ?? 'plex://movie/$id',
+  serverId: serverId,
+  libraryId: libraryId,
+  mediaVersions: versions,
+);
+
+MediaItem _show(String id, String title, {String serverId = 'tower', String libraryId = '2', int year = 2005}) =>
+    testMediaItem(
+      id: id,
+      kind: MediaKind.show,
+      title: title,
+      year: year,
+      guid: 'plex://show/$id',
+      serverId: serverId,
+      libraryId: libraryId,
+    );
+
+MediaItem _collection(String id, String title, {int count = 3}) => testMediaItem(
+  id: id,
+  kind: MediaKind.collection,
+  title: title,
+  childCount: count,
+  serverId: 'tower',
+  libraryId: '1',
+);
+
+class _FakeSearchSource implements NgSearchSource {
+  _FakeSearchSource(this.handler);
+
+  final Future<List<MediaItem>> Function(String query) handler;
+  final List<String> queries = [];
+
+  @override
+  Future<List<MediaItem>> search(String query) {
+    queries.add(query);
+    return handler(query);
+  }
+}
+
+class _Actions implements NgLibraryActions {
+  final List<Object> opened = [];
+  final List<MediaItem> played = [];
+
+  @override
+  void open(BuildContext context, Object item) => opened.add(item);
+
+  @override
+  void play(BuildContext context, MediaItem item) => played.add(item);
+
+  @override
+  void showMenu(BuildContext focusContext) {}
+
+  @override
+  Widget decorate(BuildContext context, MediaItem item, Widget child) => child;
+
+  @override
+  Widget? artworkFor(MediaItem item) => ColoredBox(color: NgTokens.tv.placeholder);
+
+  @override
+  Future<bool> markWatched(BuildContext context, List<MediaItem> items, {required bool watched}) async => true;
+
+  @override
+  void manageLibraries(BuildContext context) {}
+
+  @override
+  void karaoke(BuildContext context) {}
+
+  @override
+  void findNext(BuildContext context, String libraryGlobalKey) {}
+
+  @override
+  void filesAndFolders(BuildContext context) {}
+
+  @override
+  Future<void> playRandom(BuildContext context, MediaLibrary library) async {}
+
+  @override
+  bool canShuffle(MediaLibrary library) => false;
+
+  @override
+  Future<void> shuffle(BuildContext context, MediaLibrary library) async {}
+}
+
+class _Rig {
+  _Rig(this.screen, this.ladder, this.source, this.actions, this.requests);
+
+  final GlobalKey<NgGlobalSearchScreenState> screen;
+  final NgBackLadder ladder;
+  final _FakeSearchSource source;
+  final _Actions actions;
+  final List<String> requests;
+
+  NgGlobalSearchScreenState get state => screen.currentState!;
+}
+
+Future<_Rig> _pump(
+  WidgetTester tester,
+  _FakeSearchSource source, {
+  bool canRequest = false,
+  List<String>? requests,
+  Duration debounce = const Duration(milliseconds: 500),
+}) async {
+  final screen = GlobalKey<NgGlobalSearchScreenState>();
+  final ladder = NgBackLadder(onExit: () {});
+  final actions = _Actions();
+  final capturedRequests = requests ?? <String>[];
+  await pumpNgTv(
+    tester,
+    NgBackLadderScope(
+      ladder: ladder,
+      child: NgGlobalSearchScreen(
+        key: screen,
+        source: source,
+        actions: actions,
+        canRequest: canRequest,
+        onRequest: requests == null && !canRequest ? null : capturedRequests.add,
+        debounce: debounce,
+      ),
+    ),
+  );
+  screen.currentState!.focusFirst();
+  await tester.pumpAndSettle();
+  return _Rig(screen, ladder, source, actions, capturedRequests);
+}
+
+Future<void> _typeAv(WidgetTester tester) async {
+  // 'a' is key 0 (already focused at start).
+  await pressKey(tester, LogicalKeyboardKey.select);
+  // 'v' is key 21 (row 3, col 3).
+  ngTvController.focus(NgGlobalSearchKeys.keyboard.key(21));
+  await tester.pump();
+  await pressKey(tester, LogicalKeyboardKey.select);
+}
+
+void main() {
+  setUp(() {
+    resetSharedPreferencesForTest();
+    ngResetGlobalSearchRecents();
+  });
+
+  testWidgets('opens on keyboard key a and preserves panel/tab geometry on 1200x675 canvas', (tester) async {
+    final source = _FakeSearchSource((_) async => [_movie('m1', 'Avatar')]);
+    final rig = await _pump(tester, source);
+
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.keyboard.key(0));
+    expect(find.text(t.ng.typeToSearch), findsOneWidget);
+
+    final rail = NgTokens.tv.railRestWidth;
+    final panel = tester.getRect(find.byKey(const ValueKey('ng-search-panel'))).shift(Offset(rail, 0));
+    expect((panel.left - 92).abs() <= 2, isTrue, reason: 'panel left ${panel.left}');
+    expect((panel.right - 410).abs() <= 2, isTrue, reason: 'panel right ${panel.right}');
+    expect((panel.top - 14).abs() <= 2, isTrue, reason: 'panel top ${panel.top}');
+    expect((panel.bottom - (675 - 14)).abs() <= 2, isTrue, reason: 'panel bottom ${panel.bottom}');
+
+    rig.state.searchFor('av');
+    await tester.pumpAndSettle();
+
+    final firstTab = tester.getRect(find.byKey(const ValueKey('ng-search-tab-all'))).shift(Offset(rail, 0));
+    expect((firstTab.left - 422).abs() <= 2, isTrue, reason: 'tab left ${firstTab.left}');
+    expect((firstTab.top - 58).abs() <= 2, isTrue, reason: 'tab top ${firstTab.top}');
+  });
+
+  testWidgets('typing "av" searches once after debounce, merges copies, and hides empty tabs', (tester) async {
+    final avatarHd = _movie('m1', 'Avatar', serverId: 'tower', libraryId: '1', guid: 'plex://movie/avatar');
+    final avatar4k = _movie(
+      'm2',
+      'Avatar',
+      serverId: 'nas',
+      libraryId: '1',
+      guid: 'plex://movie/avatar',
+      versions: _uhd,
+    );
+    final alien = _movie('m3', 'Alien', year: 1979);
+    final airbender = _show('s1', 'Avatar: The Last Airbender');
+    final source = _FakeSearchSource((_) async => [avatarHd, avatar4k, alien, airbender]);
+
+    await _pump(tester, source);
+    await _typeAv(tester);
+    expect(find.text('av'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(source.queries, ['av']);
+
+    // Tabs show counts (Avatar copies merged -> 2 movies + 1 show = 3) and hide empty Collections.
+    final allTab = find.byKey(const ValueKey('ng-search-tab-all'));
+    final moviesTab = find.byKey(const ValueKey('ng-search-tab-movies'));
+    final showsTab = find.byKey(const ValueKey('ng-search-tab-shows'));
+    expect(allTab, findsOneWidget);
+    expect(moviesTab, findsOneWidget);
+    expect(showsTab, findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-search-tab-collections')), findsNothing);
+    expect(find.descendant(of: allTab, matching: find.textContaining('3', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: moviesTab, matching: find.textContaining('2', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: showsTab, matching: find.textContaining('1', findRichText: true)), findsOneWidget);
+  });
+
+  testWidgets('focus moves: Right to first movie, Up to tabs, Right to Movies grid, Back to keyboard', (tester) async {
+    final avatar = _movie('m1', 'Avatar');
+    final wayOfWater = _movie('m2', 'Avatar: The Way of Water', year: 2022);
+    final airbender = _show('s1', 'Avatar: The Last Airbender');
+    final source = _FakeSearchSource((_) async => [avatar, wayOfWater, airbender]);
+
+    final rig = await _pump(tester, source);
+    await _typeAv(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+
+    // Key 'v' is index 21 (col 3): 3 Right presses cross col 4, col 5, and exit to the first movie.
+    for (var i = 0; i < 3; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+
+    await pressKey(tester, LogicalKeyboardKey.mediaPlay);
+    expect(rig.actions.played.length, 1);
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(rig.actions.opened.length, 1);
+
+    // Up from first row reaches the All tab; Right switches to Movies and shows the grid.
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.tab(null));
+    expect(rig.state.tab, isNull);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.tab(NgSearchKind.movies));
+    expect(rig.state.tab, NgSearchKind.movies);
+    expect(find.byKey(const ValueKey('ng-search-grid-movies')), findsOneWidget);
+
+    // Down from the Movies tab enters the grid; Left from col 0 returns to the keyboard.
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedNgKey(tester)?.isWithin(NgGlobalSearchKeys.keyboard.keyboard), isTrue);
+
+    // Back from results returns to the keyboard.
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    rig.ladder.handleBack();
+    await tester.pump();
+    expect(focusedNgKey(tester)?.isWithin(NgGlobalSearchKeys.keyboard.keyboard), isTrue);
+  });
+
+  testWidgets('All tab renders Movies, TV Shows, Collections sections and Up/Down walks rows', (tester) async {
+    final source = _FakeSearchSource(
+      (_) async => [
+        _movie('m1', 'Avatar'),
+        _show('s1', 'Avatar: The Last Airbender'),
+        _collection('c1', 'Avatar Collection', count: 3),
+      ],
+    );
+    final rig = await _pump(tester, source);
+    rig.state.searchFor('av');
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('ng-search-section-movies')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-search-section-shows')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-search-section-collections')), findsOneWidget);
+    expect(find.text('Avatar Collection'), findsOneWidget);
+    expect(find.text(t.ng.titleCount(n: 3)), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowRight); // a -> b
+    for (var i = 0; i < 5; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.shows, 0));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.collections, 0));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.shows, 0));
+  });
+
+  testWidgets('request tile appears only with canRequest and calls onRequest with the query', (tester) async {
+    final noRequestSource = _FakeSearchSource((_) async => [_movie('m1', 'Avatar')]);
+    final noRequestRig = await _pump(tester, noRequestSource, canRequest: false);
+    noRequestRig.state.searchFor('av');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ng-search-request')), findsNothing);
+
+    final requests = <String>[];
+    final withRequestSource = _FakeSearchSource((q) async => q == 'empty' ? const [] : [_movie('m1', 'Avatar')]);
+    final rig = await _pump(tester, withRequestSource, canRequest: true, requests: requests);
+    rig.state.searchFor('av');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ng-search-request')), findsOneWidget);
+
+    // On Movies tab, the request tile also appears in the grid.
+    ngTvController.focus(NgGlobalSearchKeys.tab(NgSearchKind.movies));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ng-search-request')), findsOneWidget);
+
+    // Back to All tab, exit keyboard to movie 0, Right to the request tile, OK requests.
+    ngTvController.focus(NgGlobalSearchKeys.tab(null));
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.request);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(requests, ['av']);
+
+    // Empty results also offer the lone request tile.
+    rig.state.searchFor('empty');
+    await tester.pumpAndSettle();
+    expect(find.text(t.ng.noResults), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-search-request')), findsOneWidget);
+    ngTvController.focus(NgGlobalSearchKeys.request);
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(requests, ['av', 'empty']);
+  });
+
+  testWidgets('searchFor fills query and searches immediately, dropping stale answers', (tester) async {
+    final slow = Completer<List<MediaItem>>();
+    final fast = Completer<List<MediaItem>>();
+    final source = _FakeSearchSource((q) => q == 'ab' ? slow.future : fast.future);
+    final rig = await _pump(tester, source);
+
+    rig.state.searchFor('ab');
+    expect(rig.state.text, 'ab');
+    expect(source.queries, ['ab']);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('ng-search-loading')), findsOneWidget);
+
+    rig.state.searchFor('dune');
+    expect(rig.state.text, 'dune');
+    expect(source.queries, ['ab', 'dune']);
+
+    fast.complete([_movie('d1', 'Dune'), _movie('d2', 'Dune: Part Two')]);
+    await tester.pumpAndSettle();
+    expect(rig.state.search.total, 2);
+
+    // Late answer from older 'ab' query is dropped.
+    slow.complete([_movie('a1', 'Abandoned')]);
+    await tester.pumpAndSettle();
+    expect(rig.state.search.total, 2);
+    expect(rig.state.search.movies.first.display.title, 'Dune');
+  });
+
+  testWidgets('source error shows loadFailed', (tester) async {
+    final source = _FakeSearchSource((_) async => throw StateError('offline'));
+    final rig = await _pump(tester, source);
+    rig.state.searchFor('av');
+    await tester.pumpAndSettle();
+    expect(find.text(t.ng.loadFailed), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-search-request')), findsNothing);
+  });
+}

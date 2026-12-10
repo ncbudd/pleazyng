@@ -47,7 +47,6 @@ import '../../../screens/music/music_home_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
 import '../../../screens/profile/profile_teardown.dart';
 import '../../../screens/requests/requests_screen.dart';
-import '../../../screens/search_screen.dart';
 import '../../../screens/settings/settings_screen.dart';
 import '../../../services/music/music_endpoint_mode.dart';
 import '../../../services/music/music_playback_service.dart';
@@ -72,6 +71,8 @@ import '../../../widgets/tv_virtual_keyboard.dart';
 import '../../core/memory/ng_memory_store.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
+import '../search/ng_global_search.dart';
+import '../search/ng_search_source.dart';
 import '../widgets/ng_surfaces.dart';
 import '../kit/ng_identity.dart';
 import 'ng_menu_panel.dart';
@@ -715,7 +716,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     _selectTab(NavigationTabId.search, focusSearchInput: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      submitShellSearchQuery(query);
+      _onScreen<NgGlobalSearchScreenState>(NavigationTabId.search, (screen) => screen.searchFor(query));
       _onScreen<FocusableTab>(NavigationTabId.search, (screen) => screen.focusActiveTabIfReady());
     });
   }
@@ -1093,9 +1094,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         name: 'LiveTvScreen',
         child: LiveTvScreen(key: key),
       ),
-      NavigationTabId.search => NgLegacy(
-        name: 'SearchScreen',
-        child: SearchScreen(key: key),
+      NavigationTabId.search => NgGlobalSearchScreen(
+        key: key,
+        source: NgAppSearchSource.of(context),
+        shareWatched: _libraryPrefs.shareWatched,
+        canRequest: _hasRequests,
+        onRequest: (_) => _selectTab(NavigationTabId.requests),
       ),
       NavigationTabId.downloads => NgLegacy(
         name: 'DownloadsScreen',
