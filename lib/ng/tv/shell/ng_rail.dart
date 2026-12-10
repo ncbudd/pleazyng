@@ -291,7 +291,7 @@ class _NgRailItemState extends State<_NgRailItem> {
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.fade,
-                            style: tokens.text(14, 18, const Color(0xCCFFFFFF), weight: FontWeight.w500),
+                            style: tokens.text(12, 16, const Color(0xCCFFFFFF), weight: FontWeight.w500),
                           ),
                         )
                       : null,
