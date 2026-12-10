@@ -20,7 +20,6 @@ import '../../../screens/settings/home_layout_settings_screen.dart';
 import '../../../screens/settings/parental_controls_screen.dart';
 import '../../../screens/settings/services_settings_screen.dart';
 import '../../../screens/settings/settings_screen.dart';
-import '../../../screens/settings/subtitle_styling_screen.dart';
 import '../../../i18n/app_locale_utils.dart';
 import '../../../models/transcode_quality_preset.dart';
 import '../../../services/settings_service.dart';
@@ -129,15 +128,6 @@ List<_PaneEntry>? _entries(NgSettingsCategory category, Map<TvSettingsPart, Widg
       (_) => const _PickerAtStartRow(),
     ],
     NgSettingsCategory.servers => pick([TvSettingsPart.addConnection, TvSettingsPart.manageLibraries]),
-    NgSettingsCategory.audio => [
-      (_) => SettingNavigationTile(
-        icon: Symbols.subtitles_rounded,
-        title: t.settings.subtitleStyling,
-        subtitle: t.settings.subtitleStylingDescription,
-        destinationBuilder: (_) => const SubtitleStylingScreen(),
-      ),
-      ...pick([TvSettingsPart.accountPreferences]),
-    ],
     NgSettingsCategory.remote => pick([TvSettingsPart.controls]),
     NgSettingsCategory.downloads => pick([TvSettingsPart.downloads, TvSettingsPart.screenshots]),
     NgSettingsCategory.notifications => pick([TvSettingsPart.newEpisodes]),

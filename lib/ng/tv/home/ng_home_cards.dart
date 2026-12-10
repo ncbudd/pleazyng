@@ -11,6 +11,7 @@ import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../core/home/home_row.dart';
 import '../../core/media/ng_format.dart';
+import '../../core/prefs/ng_prefs.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
@@ -31,7 +32,7 @@ class NgPosterQualityScope extends InheritedWidget {
 
   static NgPosterQualityMode of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<NgPosterQualityScope>()?.mode ??
-      NgTokens.of(context).posterQualityMode;
+      (NgPrefs.qualityBadges ? NgTokens.of(context).posterQualityMode : NgPosterQualityMode.off);
 
   @override
   bool updateShouldNotify(NgPosterQualityScope oldWidget) => mode != oldWidget.mode;

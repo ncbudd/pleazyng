@@ -1,6 +1,8 @@
+// ignore_for_file: prefer_initializing_formals
 import 'package:flutter/widgets.dart';
 
 import '../../../services/bundled_fonts.dart';
+import '../../core/prefs/ng_prefs.dart';
 
 /// How focus is drawn, as one swappable set (S2-SPEC §2 "Focus"). The default is "Ember edge": an apricot ring
 /// around the shape on a warm tinted fill, light text, a small scale-up and a black lift. Cards carry the S2
@@ -148,6 +150,29 @@ class NgFocusStyle {
   BorderSide get outsideRing => ringWidth <= 0
       ? BorderSide.none
       : BorderSide(color: ring, width: ringWidth, strokeAlign: BorderSide.strokeAlignOutside);
+
+  /// The same style with a thicker ring ("Stronger focus outline").
+  NgFocusStyle stronger() => NgFocusStyle(
+    fill: fill,
+    onFill: onFill,
+    iconOnFill: iconOnFill,
+    ring: ring,
+    ringWidth: ringWidth > 0 ? ringWidth + 2 : ringWidth,
+    cardRingWidth: cardRingWidth + 2,
+    cardKeyline: cardKeyline,
+    cardKeylineWidth: cardKeylineWidth,
+    rowMateBrightness: rowMateBrightness,
+    buttonScale: buttonScale,
+    rowScale: rowScale,
+    cardScale: cardScale,
+    landscapeCardScale: landscapeCardScale,
+    liftColor: liftColor,
+    liftBlur: liftBlur,
+    liftOffset: liftOffset,
+    cardLiftColor: cardLiftColor,
+    cardLiftBlur: cardLiftBlur,
+    cardLiftOffset: cardLiftOffset,
+  );
 }
 
 /// Where a poster's quality ("4K", "3D", "720p") shows at rest (S2 "Poster badges"). "1080p is silent" in every
@@ -179,7 +204,7 @@ class NgTokens {
   const NgTokens({
     required this.base,
     required this.placeholder,
-    required this.panelSurface,
+    required Color panelSurface,
     required this.keyboardSurface,
     required this.textPrimary,
     required this.textBody,
@@ -201,7 +226,7 @@ class NgTokens {
     required this.vignetteCentre,
     required this.vignetteMid,
     required this.vignetteEdge,
-    required this.focus,
+    required NgFocusStyle focus,
     required this.fontFamily,
     required this.railRestWidth,
     required this.railOpenWidth,
@@ -255,7 +280,9 @@ class NgTokens {
     required this.heroInterval,
     required this.heroIdle,
     required this.heroCycles,
-  });
+  }) :
+       _focus = focus,
+       _panelSurface = panelSurface;
 
   /// The values in use now (S2).
   static const NgTokens tv = NgTokens(
@@ -350,7 +377,10 @@ class NgTokens {
   final Color placeholder;
 
   /// Thick glass without the blur (#1C1A18 at .95): rail sheet, menus, More, Sort & filter.
-  final Color panelSurface;
+  final Color _panelSurface;
+
+  /// Opaque when "Reduce transparency" is on.
+  Color get panelSurface => NgPrefs.reduceTransparency ? _panelSurface.withValues(alpha: 1) : _panelSurface;
 
   /// The search keyboard panel: always the opaque fallback.
   final Color keyboardSurface;
@@ -400,7 +430,10 @@ class NgTokens {
   final Color vignetteEdge;
 
   /// How focus is drawn; swap the whole set to try another treatment.
-  final NgFocusStyle focus;
+  final NgFocusStyle _focus;
+
+  /// Focus drawing; "Stronger focus outline" (NgPrefs) thickens the ring.
+  NgFocusStyle get focus => NgPrefs.strongFocus ? _focus.stronger() : _focus;
   final String fontFamily;
 
   final double railRestWidth;

@@ -28,6 +28,7 @@ import '../../core/home/home_row.dart';
 import '../../core/home/home_title_key.dart';
 import '../../core/home/spotlight_picker.dart';
 import '../../core/library/ng_library_prefs.dart';
+import '../../core/prefs/ng_prefs.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
@@ -666,12 +667,14 @@ class NgHomeScreenState extends State<NgHomeScreen>
               Positioned(
                 top: 27,
                 right: tokens.contentRightInset,
-                child: SystemClock(
-                  style: tokens
-                      .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
-                      .copyWith(
-                        shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
-                      ),
+                child: _ClockFormat(
+                  child: SystemClock(
+                    style: tokens
+                        .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                        .copyWith(
+                          shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                        ),
+                  ),
                 ),
               ),
           ],
@@ -802,4 +805,20 @@ class _NgPlaceholderRows extends StatelessWidget {
       children: [row(tokens.landscapeSize, 5), row(tokens.posterSize, 8)],
     );
   }
+}
+
+/// Applies the clock choice of [NgPrefs] (12 or 24 hours) to the clock inside; "system" leaves it alone.
+class _ClockFormat extends StatelessWidget {
+  const _ClockFormat({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (NgPrefs.clock) {
+    NgClockFormat.system => child,
+    final f => MediaQuery(
+      data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: f == NgClockFormat.h24),
+      child: child,
+    ),
+  };
 }

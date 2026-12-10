@@ -12,6 +12,7 @@ import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../core/media/ng_format.dart';
+import '../../core/prefs/ng_prefs.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
@@ -235,7 +236,7 @@ class _SpotlightText extends StatelessWidget {
       if (best?.dtsX ?? false) 'DTS:X',
     ].take(3).toList();
     final meta = NgCaptions.heroMeta(item);
-    final logo = item.clearLogoPath;
+    final logo = NgPrefs.titleLogos ? item.clearLogoPath : null;
     final title = Text(
       item.displayTitle,
       maxLines: 2,

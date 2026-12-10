@@ -14,6 +14,7 @@ import '../../../../utils/platform_detector.dart';
 import '../../../../utils/quality_preset_labels.dart';
 import '../../../../widgets/motion_smoothing_labels.dart';
 import '../../../../widgets/settings_builder.dart';
+import '../../../core/prefs/ng_prefs.dart';
 import '../../kit/ng_dialogs.dart';
 import '../../kit/ng_rows.dart';
 import '../ng_settings.dart';
@@ -35,6 +36,11 @@ class NgSetPlayback extends StatelessWidget {
     return NgSettingsPage(
       title: p.title,
       children: [
+        NgPrefChoice<NgPlayChoice>(
+          pref: NgPrefs.playChoicePref,
+          label: p.whenPlay,
+          options: [(NgPlayChoice.bestAvailable, p.whenPlayBest), (NgPlayChoice.lastChoice, p.whenPlayLast)],
+        ),
         NgPrefChoice<TranscodeQualityPreset>(
           pref: SettingsService.defaultQualityPreset,
           label: p.qualityAtHome,

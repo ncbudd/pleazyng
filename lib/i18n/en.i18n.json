@@ -6461,7 +6461,10 @@
           "skipBack": "Skip back",
           "videoAndHdr": "Video and HDR",
           "soundOutput": "Sound output",
-          "advanced": "Advanced"
+          "advanced": "Advanced",
+          "whenPlay": "When I press Play",
+          "whenPlayBest": "Best available",
+          "whenPlayLast": "Last choice"
         },
         "playbackVideo": {
           "decoder": "Decoder",
@@ -6494,7 +6497,10 @@
           "screensaverOff": "Off",
           "screensaverArtworkAfter": "Artwork, after",
           "fitPicture": "Fit the picture to this screen",
-          "advanced": "Advanced"
+          "advanced": "Advanced",
+          "titleLogos": "Title logos",
+          "qualityBadges": "Quality badges on posters",
+          "reduceTransparency": "Reduce transparency"
         },
         "screensaver": {
           "showArtwork": "Show artwork when idle",
@@ -6521,7 +6527,13 @@
           "textSizeLarger": "Larger",
           "reduceMotion": "Reduce motion",
           "reduceMotionHint": "No growing or sliding; fades stay",
-          "advanced": "Advanced"
+          "advanced": "Advanced",
+          "reduceTransparency": "Reduce transparency",
+          "strongFocus": "Stronger focus outline",
+          "clock": "Clock",
+          "clockSystem": "System",
+          "clock12": "12 hour",
+          "clock24": "24 hour"
         }
       }
     },

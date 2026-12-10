@@ -6098,7 +6098,10 @@
           "skipBack": "",
           "videoAndHdr": "",
           "soundOutput": "",
-          "advanced": ""
+          "advanced": "",
+          "whenPlay": "",
+          "whenPlayBest": "",
+          "whenPlayLast": ""
         },
         "playbackVideo": {
           "decoder": "",
@@ -6131,7 +6134,10 @@
           "screensaverOff": "",
           "screensaverArtworkAfter": "",
           "fitPicture": "",
-          "advanced": ""
+          "advanced": "",
+          "titleLogos": "",
+          "qualityBadges": "",
+          "reduceTransparency": ""
         },
         "screensaver": {
           "showArtwork": "",
@@ -6158,7 +6164,13 @@
           "textSizeLarger": "",
           "reduceMotion": "",
           "reduceMotionHint": "",
-          "advanced": ""
+          "advanced": "",
+          "reduceTransparency": "",
+          "strongFocus": "",
+          "clock": "",
+          "clockSystem": "",
+          "clock12": "",
+          "clock24": ""
         }
       }
     },

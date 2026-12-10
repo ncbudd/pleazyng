@@ -11,6 +11,7 @@ import '../../../../screens/settings/theme_settings_screen.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../widgets/projector_viewport.dart';
 import '../../../../widgets/settings_builder.dart';
+import '../../../core/prefs/ng_prefs.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
@@ -36,6 +37,8 @@ class NgSetAppearance extends StatelessWidget {
     return NgSettingsPage(
       title: a.title,
       children: [
+        NgPrefSwitch(pref: NgPrefs.titleLogosPref, label: a.titleLogos),
+        NgPrefSwitch(pref: NgPrefs.qualityBadgesPref, label: a.qualityBadges),
         NgPrefChoice<int>(
           pref: SettingsService.libraryDensity,
           label: a.posterSize,
@@ -54,6 +57,7 @@ class NgSetAppearance extends StatelessWidget {
               NgPageRow(label: a.screensaver, value: _screensaverValue(), page: (_) => const NgSetScreensaver()),
         ),
         NgPageRow(label: a.fitPicture, page: (_) => const ProjectorSetupScreen()),
+        NgPrefSwitch(pref: NgPrefs.reduceTransparencyPref, label: a.reduceTransparency),
         NgPageRow(label: a.advanced, page: (_) => const AppearanceSettingsScreen()),
       ],
     );

@@ -6,6 +6,7 @@ import '../../../../i18n/app_locale_utils.dart';
 import '../../../../i18n/strings.g.dart';
 import '../../../../screens/settings/accessibility_settings_screen.dart';
 import '../../../../services/settings_service.dart';
+import '../../../core/prefs/ng_prefs.dart';
 import '../../kit/ng_rows.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
@@ -30,6 +31,17 @@ class NgSetLanguage extends StatelessWidget {
         ),
         _TextSizeRow(label: p.textSize),
         _ReduceMotionSwitch(label: p.reduceMotion, caption: p.reduceMotionHint),
+        NgPrefSwitch(pref: NgPrefs.reduceTransparencyPref, label: p.reduceTransparency),
+        NgPrefSwitch(pref: NgPrefs.strongFocusPref, label: p.strongFocus),
+        NgPrefSegmented<NgClockFormat>(
+          pref: NgPrefs.clockPref,
+          label: p.clock,
+          options: [
+            (NgClockFormat.system, p.clockSystem),
+            (NgClockFormat.h12, p.clock12),
+            (NgClockFormat.h24, p.clock24),
+          ],
+        ),
         NgPageRow(label: p.advanced, page: (_) => const AccessibilitySettingsScreen()),
       ],
     );
