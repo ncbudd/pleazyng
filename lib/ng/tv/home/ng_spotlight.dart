@@ -251,7 +251,13 @@ class _SpotlightText extends StatelessWidget {
               fit: BoxFit.contain,
               alignment: Alignment.bottomLeft,
               imageType: ImageType.heroLogo,
-              errorWidget: (context, url, error) => Align(alignment: Alignment.bottomLeft, child: title),
+              // A logo that fails to load: the text title, shrunk to fit the 340 x 74 logo box (two lines at 480 wide
+              // did not fit and were clipped mid-line).
+              errorWidget: (context, url, error) => FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.bottomLeft,
+                child: SizedBox(width: 480, child: title),
+              ),
             ),
           )
         else
