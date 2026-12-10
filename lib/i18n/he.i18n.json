@@ -6097,7 +6097,58 @@
         "lockedBody": "",
         "unlock": "",
         "on": "",
-        "off": ""
+        "off": "",
+        "playback": {
+          "title": "",
+          "qualityAtHome": "",
+          "qualityAwayFromHome": "",
+          "playNextEpisodeByItself": "",
+          "skipIntrosByItself": "",
+          "skipForward": "",
+          "skipBack": "",
+          "videoAndHdr": "",
+          "soundOutput": "",
+          "advanced": ""
+        },
+        "playbackVideo": {
+          "decoder": "",
+          "hardware": "",
+          "software": "",
+          "dolbyVision": "",
+          "hdrOnNonHdrScreen": "",
+          "matchFrameRate": "",
+          "matchResolution": "",
+          "motionSmoothing": "",
+          "decoderHint": "",
+          "dolbyVisionHint": ""
+        },
+        "playbackSound": {
+          "passthrough": "",
+          "receiverAc3": "",
+          "channelLimit": "",
+          "dialogueBoost": "",
+          "downmixNormalize": "",
+          "volumeLimit": ""
+        },
+        "appearance": {
+          "title": "",
+          "posterSize": "",
+          "posterSizeFairlyCompact": "",
+          "posterSizeBalanced": "",
+          "posterSizeFairlyComfortable": "",
+          "theme": "",
+          "screensaver": "",
+          "screensaverOff": "",
+          "screensaverArtworkAfter": "",
+          "fitPicture": "",
+          "advanced": ""
+        },
+        "screensaver": {
+          "showArtwork": "",
+          "startAfter": "",
+          "libraries": ""
+        },
+        "playbackValue": ""
       }
     },
     "keepWatching": "",

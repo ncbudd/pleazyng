@@ -17,14 +17,15 @@ import '../../../screens/profile/borrow_connection_screen.dart';
 import '../../../screens/profile/profile_detail_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
 import '../../../screens/settings/accessibility_settings_screen.dart';
-import '../../../screens/settings/appearance_settings_screen.dart';
 import '../../../screens/settings/home_layout_settings_screen.dart';
 import '../../../screens/settings/parental_controls_screen.dart';
-import '../../../screens/settings/playback_settings_screen.dart';
 import '../../../screens/settings/services_settings_screen.dart';
 import '../../../screens/settings/settings_screen.dart';
 import '../../../screens/settings/subtitle_styling_screen.dart';
+import '../../../i18n/app_locale_utils.dart';
+import '../../../models/transcode_quality_preset.dart';
 import '../../../services/settings_service.dart';
+import '../../../utils/quality_preset_labels.dart';
 import '../../../utils/platform_detector.dart';
 import '../../../widgets/app_icon.dart';
 import '../../../widgets/setting_tile.dart';
@@ -41,6 +42,8 @@ import '../kit/ng_states.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_settings_about.dart';
+import 'pages/ng_set_appearance.dart';
+import 'pages/ng_set_playback.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
 Widget? buildNgSettings(BuildContext context, {Key? key}) => PlatformDetector.isTV() ? SettingsScreen(key: key) : null;
@@ -151,9 +154,9 @@ List<_PaneEntry>? _entries(NgSettingsCategory category, Map<TvSettingsPart, Widg
 
 /// A Keith settings screen that fills a category's pane by itself.
 Widget? _hosted(BuildContext context, NgSettingsCategory category) => switch (category) {
-  NgSettingsCategory.playback => const PlaybackSettingsScreen(),
+  NgSettingsCategory.playback => const NgSetPlayback(),
   NgSettingsCategory.home => const HomeLayoutSettingsScreen(),
-  NgSettingsCategory.appearance => const AppearanceSettingsScreen(),
+  NgSettingsCategory.appearance => const NgSetAppearance(),
   NgSettingsCategory.liveTv => IptvSourcesSettingsScreen(profileId: context.read<ActiveProfileProvider?>()?.activeId),
   NgSettingsCategory.services => const ServicesSettingsScreen(),
   NgSettingsCategory.parental => const ParentalControlsScreen(),
@@ -171,7 +174,17 @@ bool _shown(NgSettingsCategory category, Map<TvSettingsPart, WidgetBuilder> part
 };
 
 String? _categoryValue(BuildContext context, NgSettingsCategory category) {
-  if (category != NgSettingsCategory.profiles) return null;
+  switch (category) {
+    case NgSettingsCategory.playback:
+      final preset = SettingsService.instance.read(SettingsService.defaultQualityPreset);
+      return preset == TranscodeQualityPreset.original ? t.ng.s3.set.playbackValue : qualityPresetLabel(preset);
+    case NgSettingsCategory.language:
+      return LocaleSettings.currentLocale.nativeName;
+    case NgSettingsCategory.profiles:
+      break;
+    default:
+      return null;
+  }
   final profiles = context.watch<ActiveProfileProvider?>();
   final active = profiles?.active;
   if (profiles == null || active == null) return null;
@@ -582,22 +595,28 @@ class _CategoryList extends StatelessWidget {
             for (final c in cats)
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
-                child: NgRow(
-                  label: c.label,
-                  icon: c.glyph,
-                  small: true,
-                  height: 30,
-                  width: 300,
-                  current: c == scope.category,
-                  focusNode: owner ? state._catNodes[c] : null,
-                  end: switch (_categoryValue(context, c)) {
-                    final v? => NgRowEnd.value(v, chevron: false),
-                    null => null,
-                  },
-                  onFocusChange: (f) {
-                    if (f) state._focusedCategory(c);
-                  },
-                  onPressed: () => state.enterPane(c),
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    SettingsService.instance.listenable(SettingsService.defaultQualityPreset),
+                    SettingsService.instance.listenable(SettingsService.appLocale),
+                  ]),
+                  builder: (context, _) => NgRow(
+                    label: c.label,
+                    icon: c.glyph,
+                    small: true,
+                    height: 30,
+                    width: 300,
+                    current: c == scope.category,
+                    focusNode: owner ? state._catNodes[c] : null,
+                    end: switch (_categoryValue(context, c)) {
+                      final v? => NgRowEnd.value(v, chevron: false),
+                      null => null,
+                    },
+                    onFocusChange: (f) {
+                      if (f) state._focusedCategory(c);
+                    },
+                    onPressed: () => state.enterPane(c),
+                  ),
                 ),
               ),
           ],

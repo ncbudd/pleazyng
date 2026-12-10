@@ -65,11 +65,15 @@ class NgPrefChoice<T> extends StatelessWidget {
     required this.label,
     required this.options,
     this.enabled = true,
+    this.caption,
     this.onChanged,
   });
 
   final Pref<T> pref;
   final String label;
+
+  /// A second line under the label, only where the board has one.
+  final String? caption;
   final List<(T value, String label)> options;
   final bool enabled;
 
@@ -83,6 +87,7 @@ class NgPrefChoice<T> extends StatelessWidget {
       final current = options.where((o) => o.$1 == value).firstOrNull;
       return NgRow(
         label: label,
+        caption: caption,
         enabled: enabled,
         end: current == null ? NgRowEnd.chevron() : NgRowEnd.value(current.$2),
         onPressed: () async {

@@ -66,6 +66,32 @@ void main() {
     await _board(tester, 'set-04-playback', NgSettingsCategory.playback, enter: true);
   });
 
+  testWidgets('set-05 playback, video and HDR', (tester) async {
+    await _board(
+      tester,
+      'set-05-playback-video',
+      NgSettingsCategory.playback,
+      enter: true,
+      then: (tester) async {
+        await tester.tap(find.text(t.ng.s3.set.playback.videoAndHdr));
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  testWidgets('set-04 sound output sub-page', (tester) async {
+    await _board(
+      tester,
+      'set-04-sound-output',
+      NgSettingsCategory.playback,
+      enter: true,
+      then: (tester) async {
+        await tester.tap(find.text(t.ng.s3.set.playback.soundOutput));
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+
   testWidgets('set-10 appearance', (tester) async {
     await _board(tester, 'set-10-appearance', NgSettingsCategory.appearance, enter: true);
   });

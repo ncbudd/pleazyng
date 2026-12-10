@@ -6450,7 +6450,58 @@
         "lockedBody": "Type this profile’s PIN to change settings.",
         "unlock": "Unlock",
         "on": "On",
-        "off": "Off"
+        "off": "Off",
+        "playback": {
+          "title": "Playback",
+          "qualityAtHome": "Quality at home",
+          "qualityAwayFromHome": "Quality away from home",
+          "playNextEpisodeByItself": "Play the next episode by itself",
+          "skipIntrosByItself": "Skip intros by itself",
+          "skipForward": "Skip forward",
+          "skipBack": "Skip back",
+          "videoAndHdr": "Video and HDR",
+          "soundOutput": "Sound output",
+          "advanced": "Advanced"
+        },
+        "playbackVideo": {
+          "decoder": "Decoder",
+          "hardware": "Hardware",
+          "software": "Software",
+          "dolbyVision": "Dolby Vision",
+          "hdrOnNonHdrScreen": "HDR on a non-HDR screen",
+          "matchFrameRate": "Match the TV to the film’s frame rate",
+          "matchResolution": "Match the TV to the film’s resolution",
+          "motionSmoothing": "Motion smoothing",
+          "decoderHint": "Software is slower but plays odd files",
+          "dolbyVisionHint": "Auto picks what this TV can show"
+        },
+        "playbackSound": {
+          "passthrough": "Pass surround sound to the receiver",
+          "receiverAc3": "Dolby Digital 5.1 for the receiver",
+          "channelLimit": "Most channels to play",
+          "dialogueBoost": "Dialogue boost in stereo",
+          "downmixNormalize": "Even out the volume when mixing down",
+          "volumeLimit": "Loudest volume"
+        },
+        "appearance": {
+          "title": "Appearance",
+          "posterSize": "Poster size",
+          "posterSizeFairlyCompact": "Fairly compact",
+          "posterSizeBalanced": "Balanced",
+          "posterSizeFairlyComfortable": "Fairly comfortable",
+          "theme": "Theme",
+          "screensaver": "Screensaver",
+          "screensaverOff": "Off",
+          "screensaverArtworkAfter": "Artwork, after",
+          "fitPicture": "Fit the picture to this screen",
+          "advanced": "Advanced"
+        },
+        "screensaver": {
+          "showArtwork": "Show artwork when idle",
+          "startAfter": "Start after",
+          "libraries": "Libraries"
+        },
+        "playbackValue": "Original quality"
       }
     },
     "keepWatching": "Keep watching",
