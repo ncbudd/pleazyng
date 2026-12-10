@@ -5787,5 +5787,22 @@
   "bookmarkMigration": {
     "unassigned": "Segnalibri di una versione non identificata",
     "assignToVersion": "Assegna a questa versione"
+  },
+  "ng": {
+    "keepWatching": "",
+    "justAddedMovies": "",
+    "newEpisodes": "",
+    "justAddedShows": "",
+    "timeLeft": "",
+    "nextEpisode": "",
+    "seasonEpisode": "",
+    "heroPick": "",
+    "heroJustAdded": "",
+    "phoneRemote": "",
+    "serverActivity": "",
+    "refreshLibraries": "",
+    "switchProfile": "",
+    "watchTogether": "",
+    "profile": ""
   }
 }

@@ -5778,5 +5778,22 @@
   "bookmarkMigration": {
     "unassigned": "Bokmärken från en okänd version",
     "assignToVersion": "Koppla till den här versionen"
+  },
+  "ng": {
+    "keepWatching": "",
+    "justAddedMovies": "",
+    "newEpisodes": "",
+    "justAddedShows": "",
+    "timeLeft": "",
+    "nextEpisode": "",
+    "seasonEpisode": "",
+    "heroPick": "",
+    "heroJustAdded": "",
+    "phoneRemote": "",
+    "serverActivity": "",
+    "refreshLibraries": "",
+    "switchProfile": "",
+    "watchTogether": "",
+    "profile": ""
   }
 }

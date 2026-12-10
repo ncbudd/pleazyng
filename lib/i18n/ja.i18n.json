@@ -5773,5 +5773,22 @@
   "bookmarkMigration": {
     "unassigned": "バージョン不明のブックマーク",
     "assignToVersion": "このバージョンに割り当てる"
+  },
+  "ng": {
+    "keepWatching": "",
+    "justAddedMovies": "",
+    "newEpisodes": "",
+    "justAddedShows": "",
+    "timeLeft": "",
+    "nextEpisode": "",
+    "seasonEpisode": "",
+    "heroPick": "",
+    "heroJustAdded": "",
+    "phoneRemote": "",
+    "serverActivity": "",
+    "refreshLibraries": "",
+    "switchProfile": "",
+    "watchTogether": "",
+    "profile": ""
   }
 }

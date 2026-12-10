@@ -5778,5 +5778,22 @@
   "bookmarkMigration": {
     "unassigned": "Azonosítatlan verzióból származó könyvjelzők",
     "assignToVersion": "Hozzárendelés ehhez a verzióhoz"
+  },
+  "ng": {
+    "keepWatching": "",
+    "justAddedMovies": "",
+    "newEpisodes": "",
+    "justAddedShows": "",
+    "timeLeft": "",
+    "nextEpisode": "",
+    "seasonEpisode": "",
+    "heroPick": "",
+    "heroJustAdded": "",
+    "phoneRemote": "",
+    "serverActivity": "",
+    "refreshLibraries": "",
+    "switchProfile": "",
+    "watchTogether": "",
+    "profile": ""
   }
 }

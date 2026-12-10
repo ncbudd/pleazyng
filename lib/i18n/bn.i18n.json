@@ -5778,5 +5778,22 @@
   "bookmarkMigration": {
     "unassigned": "অজানা সংস্করণের বুকমার্ক",
     "assignToVersion": "এই সংস্করণের সঙ্গে যুক্ত করুন"
+  },
+  "ng": {
+    "keepWatching": "",
+    "justAddedMovies": "",
+    "newEpisodes": "",
+    "justAddedShows": "",
+    "timeLeft": "",
+    "nextEpisode": "",
+    "seasonEpisode": "",
+    "heroPick": "",
+    "heroJustAdded": "",
+    "phoneRemote": "",
+    "serverActivity": "",
+    "refreshLibraries": "",
+    "switchProfile": "",
+    "watchTogether": "",
+    "profile": ""
   }
 }

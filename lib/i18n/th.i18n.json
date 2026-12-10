@@ -5751,5 +5751,22 @@
   "bookmarkMigration": {
     "unassigned": "บุ๊กมาร์กจากเวอร์ชันที่ระบุไม่ได้",
     "assignToVersion": "เชื่อมโยงกับเวอร์ชันนี้"
+  },
+  "ng": {
+    "keepWatching": "",
+    "justAddedMovies": "",
+    "newEpisodes": "",
+    "justAddedShows": "",
+    "timeLeft": "",
+    "nextEpisode": "",
+    "seasonEpisode": "",
+    "heroPick": "",
+    "heroJustAdded": "",
+    "phoneRemote": "",
+    "serverActivity": "",
+    "refreshLibraries": "",
+    "switchProfile": "",
+    "watchTogether": "",
+    "profile": ""
   }
 }

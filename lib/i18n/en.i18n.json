@@ -6141,5 +6141,22 @@
   "bookmarkMigration": {
     "unassigned": "Bookmarks from an unidentified version",
     "assignToVersion": "Assign to this version"
+  },
+  "ng": {
+    "keepWatching": "Keep watching",
+    "justAddedMovies": "Just added: movies",
+    "newEpisodes": "New episodes of your shows",
+    "justAddedShows": "Just added: TV",
+    "timeLeft": "${time} left",
+    "nextEpisode": "Next episode",
+    "seasonEpisode": "S${season} E${episode}",
+    "heroPick": "Tonight's pick",
+    "heroJustAdded": "Just added",
+    "phoneRemote": "Phone remote",
+    "serverActivity": "Server activity",
+    "refreshLibraries": "Refresh libraries",
+    "switchProfile": "Switch profile",
+    "watchTogether": "Watch together",
+    "profile": "Profile"
   }
 }

@@ -5765,5 +5765,20 @@
   "musicDevices.relayHint": "04b45d9a183d3957",
   "musicDevices.relayInvalid": "ac9aa40be144e464",
   "bookmarkMigration.unassigned": "43daea990dccc44e",
-  "bookmarkMigration.assignToVersion": "5086b04351b89a49"
+  "bookmarkMigration.assignToVersion": "5086b04351b89a49",
+  "ng.keepWatching": "ae7bb91771fe96dd",
+  "ng.justAddedMovies": "0fbb14a08a346762",
+  "ng.newEpisodes": "94602765ca57fb65",
+  "ng.justAddedShows": "91598475930ada3c",
+  "ng.timeLeft": "be9f28e09c581fab",
+  "ng.nextEpisode": "859db4632b4a100e",
+  "ng.seasonEpisode": "19474bd303618af8",
+  "ng.heroPick": "6face3d4a24390b3",
+  "ng.heroJustAdded": "3bdde6a4c4d37d46",
+  "ng.phoneRemote": "67e9d1c28fd5974d",
+  "ng.serverActivity": "d15a0427d53e509b",
+  "ng.refreshLibraries": "23a3253c60b1fefc",
+  "ng.switchProfile": "3ac275b8e56a5223",
+  "ng.watchTogether": "592a7c512994f0f9",
+  "ng.profile": "96ad4bd0f7baa40e"
 }
