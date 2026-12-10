@@ -1,0 +1,372 @@
+import 'package:flutter/material.dart';
+
+import '../../../media/media_item.dart';
+import '../../core/home/home_row.dart';
+import '../../core/titles/title_group.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_target.dart';
+import '../home/ng_home_cards.dart';
+import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
+
+/// The poster grid of the library and search pages (S2 library.png): 8 columns of 90 x 135 at a 102 x 189 pitch,
+/// one [NgDimRow] per line so the focused poster's row-mates dim. Rows are built lazily; a title whose page has not
+/// arrived shows a quiet placeholder that cannot take focus.
+class NgTitleGrid extends StatelessWidget {
+  const NgTitleGrid({
+    super.key,
+    required this.count,
+    required this.titleAt,
+    required this.keyFor,
+    required this.onKey,
+    required this.controller,
+    this.onFocused,
+    this.artworkFor,
+    this.shareWatched = true,
+    this.isSelected,
+    this.trailing,
+    this.topPadding = 0,
+    this.columns,
+  });
+
+  final int count;
+  final TitleGroup? Function(int index) titleAt;
+  final NgFocusKey Function(int index) keyFor;
+  final bool Function(int index, NgCardKey key) onKey;
+  final ScrollController controller;
+  final ValueChanged<int>? onFocused;
+
+  final Widget? Function(MediaItem item)? artworkFor;
+  final bool shareWatched;
+
+  /// Selection mode: whether the title at an index is selected (null = not selecting).
+  final bool Function(int index)? isSelected;
+
+  /// A tile after the last title (search: "Search everything").
+  final Widget? trailing;
+  final double topPadding;
+
+  /// Columns (the search results use 5); defaults to [NgTokens.gridColumns].
+  final int? columns;
+
+  static int columnsOf(NgTokens tokens) => tokens.gridColumns;
+
+  /// The pitch between columns.
+  static double columnPitch(NgTokens tokens) => tokens.gridPosterSize.width + tokens.cardGap;
+
+  /// Where the trailing tile goes: it spans two columns, so it starts a new row when only one is left.
+  int _trailingIndex(int columns) => trailingIndexOf(count, columns);
+
+  /// The cell index of the trailing tile for [count] titles in [columns].
+  static int trailingIndexOf(int count, int columns) => count % columns == columns - 1 ? count + 1 : count;
+
+  int _rows(NgTokens tokens) {
+    final columns = this.columns ?? tokens.gridColumns;
+    final slots = trailing == null ? count : _trailingIndex(columns) + 2;
+    return (slots / columns).ceil();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final columns = this.columns ?? tokens.gridColumns;
+    final rows = _rows(tokens);
+    return ListView.builder(
+      controller: controller,
+      physics: const NeverScrollableScrollPhysics(),
+      clipBehavior: Clip.none,
+      padding: EdgeInsets.only(top: topPadding, bottom: 200),
+      itemExtent: tokens.gridRowPitch,
+      itemCount: rows,
+      itemBuilder: (context, row) {
+        return NgDimRow(
+          key: ValueKey('ng-grid-row-$row'),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var column = 0; column < columns; column++)
+                if (trailing == null || row * columns + column != _trailingIndex(columns) + 1) ...[
+                  if (column > 0) SizedBox(width: tokens.cardGap),
+                  _cell(context, tokens, row * columns + column, column, columns),
+                ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _cell(BuildContext context, NgTokens tokens, int index, int column, int columns) {
+    final size = tokens.gridPosterSize;
+    if (trailing != null && index == _trailingIndex(columns)) {
+      return SizedBox(
+        width: size.width * 2 + tokens.cardGap,
+        child: Align(alignment: Alignment.topLeft, child: trailing),
+      );
+    }
+    if (index >= count) return SizedBox(width: size.width);
+    final title = titleAt(index);
+    if (title == null) {
+      return Container(
+        width: size.width,
+        height: size.height,
+        decoration: BoxDecoration(color: tokens.placeholder, borderRadius: BorderRadius.circular(tokens.posterRadius)),
+      );
+    }
+    final item = title.watchItem(shared: shareWatched);
+    final selected = isSelected?.call(index);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        NgHomeCard(
+          key: ValueKey('ng-grid-${title.key}'),
+          item: item,
+          shape: HomeCardShape.poster,
+          size: size,
+          format: title.format,
+          progress: shareWatched ? title.progress : null,
+          focusKey: keyFor(index),
+          alignCaptionEnd: column >= columns - 2,
+          artwork: artworkFor?.call(item),
+          onKey: (key) => onKey(index, key),
+          onFocused: () => onFocused?.call(index),
+        ),
+        if (selected != null)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: IgnorePointer(child: _NgSelectionMark(selected: selected)),
+          ),
+      ],
+    );
+  }
+}
+
+class _NgSelectionMark extends StatelessWidget {
+  const _NgSelectionMark({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Container(
+      key: ValueKey(selected ? 'ng-selected' : 'ng-unselected'),
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? tokens.accent : const Color(0xB3121110),
+        border: Border.all(color: tokens.textPrimary.withValues(alpha: 0.6), width: 1.5),
+      ),
+      child: selected ? Icon(Icons.check_rounded, size: 14, color: tokens.accentInk) : null,
+    );
+  }
+}
+
+/// The A-Z strip right of the grid (S2: x 908 to 924, centre 916, 15.2 pitch from y 112): letters 11/600, the
+/// current one in the primary tone with the accent dot; focused, a small tinted key with the ring.
+class NgAlphaStrip extends StatelessWidget {
+  const NgAlphaStrip({
+    super.key,
+    required this.letters,
+    required this.current,
+    required this.keyFor,
+    required this.onKey,
+    this.pitch = 15.2,
+  });
+
+  final List<String> letters;
+  final String? current;
+  final NgFocusKey Function(String letter) keyFor;
+  final bool Function(int index, NgCardKey key) onKey;
+  final double pitch;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final available = MediaQuery.sizeOf(context).height - 112 - 16;
+    final step = letters.length * pitch > available && letters.isNotEmpty ? available / letters.length : pitch;
+    return SizedBox(
+      width: 16,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < letters.length; i++)
+            SizedBox(
+              height: step,
+              child: _NgAlphaLetter(
+                letter: letters[i],
+                current: letters[i] == current,
+                focusKey: keyFor(letters[i]),
+                onKey: (key) => onKey(i, key),
+                tokens: tokens,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NgAlphaLetter extends StatefulWidget {
+  const _NgAlphaLetter({
+    required this.letter,
+    required this.current,
+    required this.focusKey,
+    required this.onKey,
+    required this.tokens,
+  });
+
+  final String letter;
+  final bool current;
+  final NgFocusKey focusKey;
+  final bool Function(NgCardKey key) onKey;
+  final NgTokens tokens;
+
+  @override
+  State<_NgAlphaLetter> createState() => _NgAlphaLetterState();
+}
+
+class _NgAlphaLetterState extends State<_NgAlphaLetter> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = widget.tokens;
+    final focus = tokens.focus;
+    final color = _focused
+        ? focus.onFill
+        : widget.current
+        ? tokens.textPrimary
+        : tokens.textTertiary;
+    return NgFocusTarget(
+      focusKey: widget.focusKey,
+      onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: GestureDetector(
+        onTap: () => widget.onKey(NgCardKey.select),
+        child: OverflowBox(
+          maxWidth: 22,
+          maxHeight: 20,
+          child: Container(
+            width: 22,
+            height: 18,
+            alignment: Alignment.center,
+            decoration: _focused
+                ? ShapeDecoration(
+                    color: Color.alphaBlend(focus.fill, tokens.restFill),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(5),
+                      side: focus.outsideRing.copyWith(width: 2),
+                    ),
+                  )
+                : null,
+            child: Text(widget.letter, style: tokens.alphaLetter(color)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A focusable tile with a label (genres, "Search everything"): the rest fill and an inner line, radius 12;
+/// focused, the tint and the outside ring.
+class NgLabelTile extends StatefulWidget {
+  const NgLabelTile({
+    super.key,
+    required this.focusKey,
+    required this.size,
+    required this.onKey,
+    required this.child,
+    this.onFocused,
+  });
+
+  final NgFocusKey focusKey;
+  final Size size;
+  final bool Function(NgCardKey key) onKey;
+  final VoidCallback? onFocused;
+  final Widget child;
+
+  @override
+  State<NgLabelTile> createState() => _NgLabelTileState();
+}
+
+class _NgLabelTileState extends State<NgLabelTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final focus = tokens.focus;
+    return NgFocusTarget(
+      focusKey: widget.focusKey,
+      onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) widget.onFocused?.call();
+      },
+      child: GestureDetector(
+        onTap: () => widget.onKey(NgCardKey.select),
+        child: AnimatedScale(
+          scale: _focused ? focus.buttonScale : 1,
+          duration: tokens.focusMove,
+          child: Container(
+            width: widget.size.width,
+            height: widget.size.height,
+            decoration: ShapeDecoration(
+              color: _focused ? Color.alphaBlend(focus.fill, tokens.restFill) : tokens.restFill,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(tokens.collectionRadius),
+                side: _focused ? focus.outsideRing : BorderSide(color: tokens.innerLine),
+              ),
+              shadows: _focused ? focus.lift : const [],
+            ),
+            child: DefaultTextStyle(
+              style: tokens.text(14, 18, _focused ? focus.onFill : tokens.textPrimary, weight: FontWeight.w600),
+              child: IconTheme(
+                data: IconThemeData(color: _focused ? focus.iconOnFill : tokens.textPrimary, size: 18),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A focus target that hands its focused state to [builder] and routes the D-pad through [onKey] (tabs, pills,
+/// keyboard keys, recents).
+class NgFocusableBuilder extends StatefulWidget {
+  const NgFocusableBuilder({
+    super.key,
+    required this.focusKey,
+    required this.onKey,
+    required this.builder,
+    this.onFocused,
+  });
+
+  final NgFocusKey focusKey;
+  final bool Function(NgCardKey key) onKey;
+  final Widget Function(BuildContext context, bool focused) builder;
+  final VoidCallback? onFocused;
+
+  @override
+  State<NgFocusableBuilder> createState() => _NgFocusableBuilderState();
+}
+
+class _NgFocusableBuilderState extends State<NgFocusableBuilder> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => NgFocusTarget(
+    focusKey: widget.focusKey,
+    onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
+    onFocusChange: (focused) {
+      setState(() => _focused = focused);
+      if (focused) widget.onFocused?.call();
+    },
+    child: GestureDetector(onTap: () => widget.onKey(NgCardKey.select), child: widget.builder(context, _focused)),
+  );
+}

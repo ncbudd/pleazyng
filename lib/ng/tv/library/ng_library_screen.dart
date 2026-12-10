@@ -1,0 +1,1450 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+
+import '../../../focus/dpad_navigator.dart';
+import '../../../i18n/strings.g.dart';
+import '../../../karaoke/karaoke_strings.dart';
+import '../../../media/library_query.dart' show LibraryFilter;
+import '../../../media/library_genre.dart';
+import '../../../media/media_hub.dart';
+import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../../media/media_playlist.dart';
+import '../../../media/media_sort.dart';
+import '../../../navigation/main_screen_scope.dart';
+import '../../../screens/libraries/filters_bottom_sheet.dart';
+import '../../../screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
+import '../../../screens/libraries/sort_bottom_sheet.dart';
+import '../../../services/storage_service.dart';
+import '../../../utils/app_logger.dart';
+import '../../../utils/media_image_helper.dart';
+import '../../../widgets/optimized_media_image.dart';
+import '../../../widgets/overlay_sheet.dart';
+import '../../core/home/home_row.dart';
+import '../../core/library/library_tab_rule.dart';
+import '../../core/library/ng_browse_model.dart';
+import '../../core/library/ng_library_data.dart';
+import '../../core/titles/title_group.dart';
+import '../focus/ng_back_ladder.dart';
+import '../focus/ng_focus_controller.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_region.dart';
+import '../focus/ng_focus_scope.dart';
+import '../home/ng_home_cards.dart';
+import '../shell/ng_menu_panel.dart';
+import '../shell/ng_shell_frame.dart';
+import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
+import 'ng_library_actions.dart';
+import 'ng_library_grid.dart';
+import 'ng_library_search.dart';
+
+/// Focus keys of the library page.
+abstract final class NgLibraryKeys {
+  static final NgFocusKey root = NgFocusKey('library');
+  static final NgFocusKey tabs = root.child('tabs');
+  static final NgFocusKey pills = root.child('pills');
+  static final NgFocusKey body = root.child('body');
+  static final NgFocusKey alpha = root.child('az');
+
+  static NgFocusKey tab(LibraryTabType tab) => tabs.child(tab.name);
+  static final NgFocusKey search = pills.child('search');
+  static final NgFocusKey sort = pills.child('sort');
+  static final NgFocusKey more = pills.child('more');
+  static final NgFocusKey markWatched = pills.child('mark-watched');
+  static final NgFocusKey markUnwatched = pills.child('mark-unwatched');
+  static final NgFocusKey done = pills.child('done');
+
+  static NgFocusKey region(LibraryTabType tab) => body.child(tab.name);
+
+  /// A grid cell (Browse, Collections) by position.
+  static NgFocusKey cell(LibraryTabType tab, int index) => region(tab).child('i$index');
+
+  /// A card of a Recommended row.
+  static NgFocusKey rowItem(int row, int item) => region(LibraryTabType.recommended).child('r$row').child('i$item');
+  static NgFocusKey row(int row) => region(LibraryTabType.recommended).child('r$row');
+  static NgFocusKey letter(String letter) => alpha.child('l${letter.codeUnits.join('-')}');
+}
+
+/// How the page was opened (TV-SPEC §14 tab rule): from the rail it always opens on the first tab (Recommended);
+/// coming back to a page that stayed alive restores everything by itself.
+enum NgLibraryOpen { rail, other }
+
+/// The NG library page (S2 library.png / library-recommended.png): the title with its count and sort, the tabs,
+/// Search / Sort & filter / More on the right, then the tab: Recommended rows, the Browse grid with the A-Z strip,
+/// Collections, Playlists or Genres.
+///
+/// D-pad (S2 §4): the page opens on the current tab; Down goes to the first row or the grid's remembered poster;
+/// Up from the grid's first row goes to the control above the column (columns 1-4 the tab, 5-6 Search, 7 Sort &
+/// filter, 8 More); Right from the tabs reaches the pills, Right from the last column the A-Z strip. Back: grid to
+/// tabs to rail. Selection mode (from More) marks titles; Back leaves it.
+class NgLibraryScreen extends StatefulWidget {
+  const NgLibraryScreen({
+    super.key,
+    required this.subject,
+    required this.data,
+    this.actions = const AppLibraryActions(),
+    this.store = const AppBrowseStore(),
+    this.shareWatched = true,
+    this.onSearchEverywhere,
+    this.onOpenClassic,
+    this.libraryMenu,
+  });
+
+  final NgLibrarySubject subject;
+  final NgLibraryData data;
+  final NgLibraryActions actions;
+  final NgBrowseStore store;
+  final bool shareWatched;
+
+  /// "Search everything" with the typed text (the shell's search page).
+  final ValueChanged<String>? onSearchEverywhere;
+
+  /// Opens Keith's library screen for this library (folders, list view, grouping).
+  final VoidCallback? onOpenClassic;
+
+  /// Extra rows for the More panel (single libraries of a merged group, the Libraries choices).
+  final List<NgMenuItem> Function()? libraryMenu;
+
+  @override
+  State<NgLibraryScreen> createState() => NgLibraryScreenState();
+}
+
+class NgLibraryScreenState extends State<NgLibraryScreen> {
+  late NgBrowseModel _model;
+  late List<LibraryTabType> _tabs;
+  late LibraryTabType _tab;
+  final ScrollController _grid = ScrollController();
+  final ScrollController _rows = ScrollController();
+  final Map<LibraryTabType, ScrollController> _tileScroll = {};
+  final Map<int, ScrollController> _rowScroll = {};
+  final List<VoidCallback> _removeSteps = [];
+  final FocusNode _pageFocus = FocusNode(debugLabel: 'NG library', canRequestFocus: false, skipTraversal: true);
+
+  /// The grid position the viewer last focused, by position and by title, so a merged list that grows keeps
+  /// focus on the same film.
+  int _gridIndex = 0;
+  String? _gridTitleKey;
+
+  bool _selecting = false;
+  final Set<String> _selected = {};
+  bool _searchOpen = false;
+
+  // Lazily loaded tabs.
+  List<MediaHub>? _hubs;
+  List<TitleGroup>? _collections;
+  List<MediaPlaylist>? _playlists;
+  List<LibraryGenre>? _genres;
+  final Set<LibraryTabType> _loading = {};
+  final Set<LibraryTabType> _failed = {};
+
+  NgLibrarySubject get subject => widget.subject;
+  LibraryTabType get currentTab => _tab;
+  bool get isSelecting => _selecting;
+  bool get isSearchOpen => _searchOpen;
+  NgBrowseModel get model => _model;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = visibleLibraryTabs(subject.primary);
+    _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
+    _model = _newModel();
+    unawaited(_loadTab(_tab));
+  }
+
+  NgBrowseModel _newModel() {
+    final model = NgBrowseModel(data: widget.data, subject: subject, store: widget.store)..addListener(_onModel);
+    unawaited(model.start());
+    return model;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_removeSteps.isEmpty) _registerBackSteps();
+  }
+
+  @override
+  void didUpdateWidget(NgLibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.subject != widget.subject) {
+      _model.removeListener(_onModel);
+      _model.dispose();
+      _resetForSubject();
+      _model = _newModel();
+      unawaited(_loadTab(_tab));
+    }
+  }
+
+  void _resetForSubject() {
+    _tabs = visibleLibraryTabs(subject.primary);
+    _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
+    _hubs = null;
+    _collections = null;
+    _playlists = null;
+    _genres = null;
+    _loading.clear();
+    _failed.clear();
+    _gridIndex = 0;
+    _gridTitleKey = null;
+    _selecting = false;
+    _selected.clear();
+    _searchOpen = false;
+    if (_grid.hasClients) _grid.jumpTo(0);
+    if (_rows.hasClients) _rows.jumpTo(0);
+  }
+
+  /// The rail opened this library again: back to the first tab, top of the page (the tab rule).
+  void openFromRail() {
+    setState(() {
+      _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
+      _selecting = false;
+      _selected.clear();
+      _searchOpen = false;
+    });
+    unawaited(_loadTab(_tab));
+    if (_rows.hasClients) _rows.jumpTo(0);
+  }
+
+  @override
+  void dispose() {
+    for (final remove in _removeSteps) {
+      remove();
+    }
+    _model.removeListener(_onModel);
+    _model.dispose();
+    _grid.dispose();
+    _rows.dispose();
+    for (final c in [..._tileScroll.values, ..._rowScroll.values]) {
+      c.dispose();
+    }
+    _pageFocus.dispose();
+    super.dispose();
+  }
+
+  void _onModel() {
+    if (!mounted) return;
+    // A merged list that grew can move the focused film: follow it.
+    final key = _gridTitleKey;
+    if (key != null && _tab == LibraryTabType.browse && _focusIn(NgLibraryKeys.region(LibraryTabType.browse))) {
+      final at = _indexOfTitleKey(key);
+      if (at >= 0 && at != _gridIndex) {
+        _gridIndex = at;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _focusCell(at, animate: false));
+      }
+    }
+    setState(() {});
+  }
+
+  int _indexOfTitleKey(String key) {
+    final limit = _model.count;
+    for (var i = (_gridIndex - 30).clamp(0, limit); i < limit && i < _gridIndex + 400; i++) {
+      final title = _model.titleAt(i);
+      if (title != null && title.key == key) return i;
+    }
+    return -1;
+  }
+
+  NgFocusController? get _focus => NgFocusScope.maybeOf(context);
+
+  bool _focusIn(NgFocusKey region) => _focus?.focusedKey?.isWithin(region) ?? false;
+
+  bool get _hasFocus => _pageFocus.hasFocus;
+
+  // ---- Back ----
+
+  void _registerBackSteps() {
+    final ladder = NgBackLadderScope.maybeOf(context);
+    if (ladder == null) return;
+    _removeSteps
+      ..add(
+        ladder.add(
+          NgBackStep(
+            rung: NgBackRung.closeOverlay,
+            isActive: () => _hasFocus && _searchOpen,
+            run: () => _searchKey.currentState?.back(),
+            debugLabel: 'library search',
+          ),
+        ),
+      )
+      ..add(
+        ladder.add(
+          NgBackStep(
+            rung: NgBackRung.leaveMode,
+            isActive: () => _hasFocus && _selecting,
+            run: _endSelection,
+            debugLabel: 'library selection',
+          ),
+        ),
+      )
+      ..add(
+        ladder.add(
+          NgBackStep(
+            rung: NgBackRung.returnToFirstRegion,
+            isActive: () => _hasFocus && (_focusIn(NgLibraryKeys.body) || _focusIn(NgLibraryKeys.alpha)),
+            run: _focusCurrentTab,
+            debugLabel: 'library grid to tabs',
+          ),
+        ),
+      )
+      ..add(
+        ladder.add(
+          NgBackStep(
+            rung: NgBackRung.focusRail,
+            isActive: () => _hasFocus && (_focusIn(NgLibraryKeys.tabs) || _focusIn(NgLibraryKeys.pills)),
+            run: () => MainScreenFocusScope.focusSidebarOf(context),
+            debugLabel: 'library tabs to rail',
+          ),
+        ),
+      );
+  }
+
+  // ---- Shell ----
+
+  /// The page's first focus: the current tab.
+  void focusFirst() => _focusCurrentTab();
+
+  void _focusCurrentTab() {
+    _focus?.focus(NgLibraryKeys.tab(_tab));
+  }
+
+  // ---- Tabs ----
+
+  Future<void> _chooseTab(LibraryTabType tab) async {
+    if (tab == _tab) return;
+    setState(() => _tab = tab);
+    unawaited(_saveTab(tab));
+    await _loadTab(tab);
+  }
+
+  Future<void> _saveTab(LibraryTabType tab) async {
+    try {
+      final storage = await StorageService.getInstance();
+      await storage.saveLibraryTab(subject.primary.globalKey, tab.name);
+    } catch (_) {
+      // Tab memory is a convenience.
+    }
+  }
+
+  Future<void> _loadTab(LibraryTabType tab, {bool force = false}) async {
+    if (_loading.contains(tab)) return;
+    final loaded = switch (tab) {
+      LibraryTabType.recommended => _hubs != null,
+      LibraryTabType.browse => true,
+      LibraryTabType.collections => _collections != null,
+      LibraryTabType.playlists => _playlists != null,
+      LibraryTabType.genres => _genres != null,
+    };
+    if (loaded && !force) return;
+    if (tab == LibraryTabType.browse) {
+      if (force) await _model.reload();
+      return;
+    }
+    setState(() {
+      _loading.add(tab);
+      _failed.remove(tab);
+    });
+    try {
+      switch (tab) {
+        case LibraryTabType.recommended:
+          final hubs = await widget.data.hubs(subject.primary);
+          _hubs = [
+            for (final hub in hubs)
+              if (hub.items.isNotEmpty) hub,
+          ];
+        case LibraryTabType.collections:
+          final lists = await Future.wait([
+            for (final library in subject.members)
+              widget.data.collections(library).catchError((Object _) => const <MediaItem>[]),
+          ]);
+          final seen = <String>{};
+          _collections = [
+            for (final list in lists)
+              for (final item in list)
+                if (seen.add('${(item.title ?? '').toLowerCase()}|${item.serverId}')) TitleGroup.single(item),
+          ];
+        case LibraryTabType.playlists:
+          _playlists = await widget.data.playlists(subject.primary);
+        case LibraryTabType.genres:
+          _genres = await widget.data.genres(subject.primary);
+        case LibraryTabType.browse:
+          break;
+      }
+    } catch (error) {
+      appLogger.w('NG library: ${tab.name} failed', error: error);
+      _failed.add(tab);
+    } finally {
+      _loading.remove(tab);
+      if (mounted) setState(() {});
+    }
+  }
+
+  String _tabLabel(LibraryTabType tab) => switch (tab) {
+    LibraryTabType.recommended => t.libraries.tabs.recommended,
+    LibraryTabType.browse => t.libraries.tabs.browse,
+    LibraryTabType.collections => t.libraries.tabs.collections,
+    LibraryTabType.genres => t.libraries.tabs.genres,
+    LibraryTabType.playlists => t.libraries.tabs.playlists,
+  };
+
+  bool _onTabKey(int index, NgCardKey key) {
+    switch (key) {
+      case NgCardKey.left:
+        if (index == 0) {
+          MainScreenFocusScope.focusSidebarOf(context);
+        } else {
+          _focus?.focus(NgLibraryKeys.tab(_tabs[index - 1]));
+        }
+        return true;
+      case NgCardKey.right:
+        if (index + 1 < _tabs.length) {
+          _focus?.focus(NgLibraryKeys.tab(_tabs[index + 1]));
+        } else {
+          _focus?.focus(_pillKeys.first);
+        }
+        return true;
+      case NgCardKey.down:
+        _focusBody();
+        return true;
+      case NgCardKey.up:
+        return true;
+      case NgCardKey.select:
+        unawaited(_chooseTab(_tabs[index]));
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return false;
+    }
+  }
+
+  // ---- Pills ----
+
+  List<NgFocusKey> get _pillKeys => _selecting
+      ? [NgLibraryKeys.markWatched, NgLibraryKeys.markUnwatched, NgLibraryKeys.done]
+      : [NgLibraryKeys.search, NgLibraryKeys.sort, NgLibraryKeys.more];
+
+  bool _onPillKey(int index, NgCardKey key) {
+    final keys = _pillKeys;
+    switch (key) {
+      case NgCardKey.left:
+        if (index == 0) {
+          _focus?.focus(NgLibraryKeys.tab(_tabs.last));
+        } else {
+          _focus?.focus(keys[index - 1]);
+        }
+        return true;
+      case NgCardKey.right:
+        if (index + 1 < keys.length) _focus?.focus(keys[index + 1]);
+        return true;
+      case NgCardKey.down:
+        _focusBody();
+        return true;
+      case NgCardKey.up:
+        return true;
+      case NgCardKey.select:
+        _runPill(keys[index]);
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return false;
+    }
+  }
+
+  void _runPill(NgFocusKey key) {
+    if (key == NgLibraryKeys.search) {
+      _openSearch();
+    } else if (key == NgLibraryKeys.sort) {
+      _openSortAndFilter();
+    } else if (key == NgLibraryKeys.more) {
+      _openMore();
+    } else if (key == NgLibraryKeys.markWatched) {
+      unawaited(_markSelection(true));
+    } else if (key == NgLibraryKeys.markUnwatched) {
+      unawaited(_markSelection(false));
+    } else if (key == NgLibraryKeys.done) {
+      _endSelection();
+    }
+  }
+
+  // ---- Body focus ----
+
+  void _focusBody() {
+    final focus = _focus;
+    if (focus == null) return;
+    switch (_tab) {
+      case LibraryTabType.browse:
+        if (_model.count == 0) return;
+        _focusCell(_gridIndex.clamp(0, _model.count - 1));
+      case LibraryTabType.recommended:
+        focus.focusRegion(NgLibraryKeys.region(LibraryTabType.recommended));
+      case LibraryTabType.collections:
+      case LibraryTabType.playlists:
+      case LibraryTabType.genres:
+        focus.focusRegion(NgLibraryKeys.region(_tab));
+    }
+  }
+
+  /// Focuses grid cell [index], scrolling its row into view (the focused row sits second from the top, so the
+  /// row above stays in sight).
+  void _focusCell(int index, {bool animate = true}) {
+    final tokens = NgTokens.of(context);
+    final row = index ~/ tokens.gridColumns;
+    _scrollGridTo(row, animate: animate);
+    _model.ensureRange(index - tokens.gridColumns * 2, index + tokens.gridColumns * 3);
+    final key = NgLibraryKeys.cell(LibraryTabType.browse, index);
+    if (_focus?.focus(key) ?? false) return;
+    // Built next frame (a far jump): try again then, a few times.
+    var tries = 0;
+    void retry(Duration _) {
+      if (!mounted || tries++ > 6) return;
+      if (!(_focus?.focus(key) ?? false)) WidgetsBinding.instance.addPostFrameCallback(retry);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(retry);
+  }
+
+  void _scrollGridTo(int row, {required bool animate}) {
+    if (!_grid.hasClients) return;
+    final tokens = NgTokens.of(context);
+    final target = ((row - 1).clamp(0, 1 << 30) * tokens.gridRowPitch).toDouble();
+    final max = _grid.position.maxScrollExtent;
+    final clamped = target > max ? max : target;
+    if ((_grid.offset - clamped).abs() < 1) return;
+    if (animate) {
+      unawaited(_grid.animateTo(clamped, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
+    } else {
+      _grid.jumpTo(clamped);
+    }
+  }
+
+  // ---- Grid keys ----
+
+  NgFocusKey _controlAbove(int column) {
+    if (_selecting) {
+      return column < 4 ? NgLibraryKeys.tab(_tab) : _pillKeys[(column - 4).clamp(0, 2) ~/ 2 + (column == 7 ? 1 : 0)];
+    }
+    if (column <= 3) return NgLibraryKeys.tab(_tab);
+    if (column <= 5) return NgLibraryKeys.search;
+    if (column == 6) return NgLibraryKeys.sort;
+    return NgLibraryKeys.more;
+  }
+
+  bool _onGridKey(int index, NgCardKey key) {
+    final tokens = NgTokens.of(context);
+    final columns = tokens.gridColumns;
+    final count = _model.count;
+    final column = index % columns;
+    final title = _model.titleAt(index);
+    switch (key) {
+      case NgCardKey.left:
+        if (column == 0) {
+          MainScreenFocusScope.focusSidebarOf(context);
+        } else {
+          _focusCell(index - 1);
+        }
+        return true;
+      case NgCardKey.right:
+        if (column == columns - 1 || index == count - 1) {
+          _focusAlpha(index);
+        } else {
+          _focusCell(index + 1);
+        }
+        return true;
+      case NgCardKey.up:
+        if (index < columns) {
+          _focus?.focus(_controlAbove(column));
+        } else {
+          _focusCell(index - columns);
+        }
+        return true;
+      case NgCardKey.down:
+        final next = index + columns;
+        if (next < count) {
+          _focusCell(next);
+        } else if ((count - 1) ~/ columns > index ~/ columns) {
+          _focusCell(count - 1);
+        }
+        return true;
+      case NgCardKey.select:
+        if (title == null) return true;
+        if (_selecting) {
+          setState(() => _selected.contains(title.key) ? _selected.remove(title.key) : _selected.add(title.key));
+        } else {
+          widget.actions.open(context, title.watchItem(shared: widget.shareWatched));
+        }
+        return true;
+      case NgCardKey.play:
+        if (title != null && !_selecting) widget.actions.play(context, title.watchItem(shared: widget.shareWatched));
+        return true;
+      case NgCardKey.menu:
+        if (_selecting) return true;
+        final focusContext = FocusManager.instance.primaryFocus?.context;
+        if (focusContext != null) widget.actions.showMenu(focusContext);
+        return true;
+    }
+  }
+
+  void _onGridFocused(int index) {
+    _gridIndex = index;
+    _gridTitleKey = _model.titleAt(index)?.key;
+    setState(() {});
+  }
+
+  // ---- A-Z ----
+
+  void _focusAlpha(int fromIndex) {
+    final letters = _model.letters;
+    if (letters.isEmpty) return;
+    final current = _model.letterAt(fromIndex);
+    final letter = current != null && letters.contains(current) ? current : letters.first;
+    _focus?.focus(NgLibraryKeys.letter(letter));
+  }
+
+  bool _onAlphaKey(int index, NgCardKey key) {
+    final letters = _model.letters;
+    switch (key) {
+      case NgCardKey.up:
+        if (index > 0) _focus?.focus(NgLibraryKeys.letter(letters[index - 1]));
+        return true;
+      case NgCardKey.down:
+        if (index + 1 < letters.length) _focus?.focus(NgLibraryKeys.letter(letters[index + 1]));
+        return true;
+      case NgCardKey.left:
+        if (_model.count > 0) _focusCell(_gridIndex.clamp(0, _model.count - 1));
+        return true;
+      case NgCardKey.right:
+        return true;
+      case NgCardKey.select:
+        unawaited(_pickLetter(letters[index]));
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return false;
+    }
+  }
+
+  Future<void> _pickLetter(String letter) async {
+    final target = await _model.pickLetter(letter);
+    if (!mounted) return;
+    if (target == null) {
+      // Letter filter (Jellyfin, Emby): the grid reloaded from the top; focus stays on the strip.
+      _gridIndex = 0;
+      _gridTitleKey = null;
+      if (_grid.hasClients) _grid.jumpTo(0);
+      return;
+    }
+    _gridIndex = target;
+    _gridTitleKey = null;
+    _focusCell(target, animate: false);
+  }
+
+  // ---- Recommended ----
+
+  ScrollController _rowScrollFor(int row) => _rowScroll.putIfAbsent(row, ScrollController.new);
+
+  bool _onRowKey(int row, int item, NgCardKey key) {
+    final hubs = _hubs ?? const [];
+    final items = hubs[row].items;
+    switch (key) {
+      case NgCardKey.left:
+        if (item == 0) {
+          MainScreenFocusScope.focusSidebarOf(context);
+        } else {
+          _focusRowItem(row, item - 1);
+        }
+        return true;
+      case NgCardKey.right:
+        if (item + 1 < items.length) _focusRowItem(row, item + 1);
+        return true;
+      case NgCardKey.up:
+        if (row == 0) {
+          _focusCurrentTab();
+        } else {
+          _scrollRowsTo(row - 1);
+          _focus?.focusRegion(NgLibraryKeys.row(row - 1));
+        }
+        return true;
+      case NgCardKey.down:
+        if (row + 1 < hubs.length) {
+          _scrollRowsTo(row + 1);
+          _focus?.focusRegion(NgLibraryKeys.row(row + 1));
+        }
+        return true;
+      case NgCardKey.select:
+        widget.actions.open(context, _enriched(items[item]).watchItem(shared: widget.shareWatched));
+        return true;
+      case NgCardKey.play:
+        widget.actions.play(context, items[item]);
+        return true;
+      case NgCardKey.menu:
+        final focusContext = FocusManager.instance.primaryFocus?.context;
+        if (focusContext != null) widget.actions.showMenu(focusContext);
+        return true;
+    }
+  }
+
+  void _focusRowItem(int row, int item) {
+    final tokens = NgTokens.of(context);
+    final controller = _rowScroll[row];
+    if (controller != null && controller.hasClients) {
+      final pitch = tokens.posterSize.width + tokens.cardGap;
+      final target = (item * pitch).clamp(0.0, controller.position.maxScrollExtent);
+      unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
+    }
+    _focus?.focus(NgLibraryKeys.rowItem(row, item));
+  }
+
+  static const double _recRowPitch = 218;
+
+  void _scrollRowsTo(int row) {
+    if (!_rows.hasClients) return;
+    final target = (row * _recRowPitch).clamp(0.0, _rows.position.maxScrollExtent + _recRowPitch);
+    unawaited(_rows.animateTo(target, duration: NgTokens.of(context).pageScroll, curve: Curves.easeOutCubic));
+  }
+
+  /// A Recommended card's title with every copy, when the merged index knows it.
+  TitleGroup _enriched(MediaItem item) {
+    if (!subject.isMerged) return TitleGroup.single(item, role: subject.roleOf(subject.primary));
+    final at = _model.indexOfItem(item);
+    final title = at >= 0 ? _model.titleAt(at) : null;
+    return title ?? TitleGroup.single(item);
+  }
+
+  // ---- Tiles (collections, playlists, genres) ----
+
+  ScrollController _tileScrollFor(LibraryTabType tab) => _tileScroll.putIfAbsent(tab, ScrollController.new);
+
+  bool _onTileKey(LibraryTabType tab, int index, int count, int columns, NgCardKey key, VoidCallback open) {
+    final column = index % columns;
+    NgFocusKey cell(int i) => NgLibraryKeys.cell(tab, i);
+    void go(int i) {
+      final controller = _tileScrollFor(tab);
+      final pitch = tab == LibraryTabType.collections
+          ? NgTokens.of(context).gridRowPitch
+          : NgTokens.of(context).collectionTileSize.height + 16;
+      if (controller.hasClients) {
+        final row = i ~/ columns;
+        final target = ((row - 1).clamp(0, 1 << 30) * pitch).clamp(0.0, controller.position.maxScrollExtent);
+        unawaited(controller.animateTo(target, duration: NgTokens.of(context).rowScroll, curve: Curves.easeOutCubic));
+      }
+      _focus?.focus(cell(i));
+    }
+
+    switch (key) {
+      case NgCardKey.left:
+        column == 0 ? MainScreenFocusScope.focusSidebarOf(context) : go(index - 1);
+        return true;
+      case NgCardKey.right:
+        if (column < columns - 1 && index + 1 < count) go(index + 1);
+        return true;
+      case NgCardKey.up:
+        index < columns ? _focusCurrentTab() : go(index - columns);
+        return true;
+      case NgCardKey.down:
+        if (index + columns < count) {
+          go(index + columns);
+        } else if ((count - 1) ~/ columns > index ~/ columns) {
+          go(count - 1);
+        }
+        return true;
+      case NgCardKey.select:
+        open();
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return false;
+    }
+  }
+
+  Future<void> _openGenre(LibraryGenre genre) async {
+    await _model.applyGenre(genre.filterValue);
+    if (!mounted) return;
+    setState(() {
+      _tab = LibraryTabType.browse;
+      _gridIndex = 0;
+      _gridTitleKey = null;
+    });
+    if (_grid.hasClients) _grid.jumpTo(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusCurrentTab());
+  }
+
+  // ---- Search ----
+
+  final GlobalKey<NgLibrarySearchPanelState> _searchKey = GlobalKey();
+  NgFocusKey? _searchReturn;
+
+  void _openSearch() {
+    _searchReturn = _focus?.focusedKey ?? NgLibraryKeys.search;
+    setState(() => _searchOpen = true);
+  }
+
+  void _closeSearch() {
+    setState(() => _searchOpen = false);
+    final back = _searchReturn ?? NgLibraryKeys.search;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus?.focus(back));
+  }
+
+  // ---- Sort & filter ----
+
+  void _openSortAndFilter() {
+    final frame = context.findAncestorStateOfType<NgShellFrameState>();
+    final items = <NgMenuItem>[
+      NgMenuItem(
+        id: 'sort',
+        label: t.libraries.sort,
+        icon: Symbols.sort_rounded,
+        trailing: _sortLabel == null ? null : _MenuValue(_sortLabel!),
+        onSelect: _openSortSheet,
+      ),
+      NgMenuItem(
+        id: 'filters',
+        label: _model.activeFilterCount == 0
+            ? t.libraries.filters
+            : t.libraries.filtersWithCount(count: _model.activeFilterCount),
+        icon: Symbols.filter_alt_rounded,
+        onSelect: _openFiltersSheet,
+      ),
+    ];
+    if (frame == null) {
+      _openSortSheet();
+      return;
+    }
+    frame.openMenu(items, right: true, returnTo: NgLibraryKeys.sort);
+  }
+
+  String? get _sortLabel => _model.sort?.title;
+
+  void _openSortSheet() {
+    SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
+    final controller = OverlaySheetController.maybeOf(context);
+    if (controller == null) return;
+    MediaSort? pendingSort = _model.sort;
+    var pendingDescending = _model.descending;
+    var cleared = false;
+    controller
+        .show<void>(
+          builder: (_) => SortBottomSheet(
+            sortOptions: _model.sortOptions,
+            selectedSort: _model.sort,
+            isSortDescending: _model.descending,
+            onSortChanged: (sort, descending) {
+              pendingSort = sort;
+              pendingDescending = descending;
+              cleared = false;
+            },
+            onClear: () {
+              pendingSort = null;
+              pendingDescending = false;
+              cleared = true;
+            },
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            unawaited(_model.applySort(cleared ? null : pendingSort, descending: pendingDescending));
+            _resetGridPosition();
+            _focus?.focus(NgLibraryKeys.sort);
+          });
+        });
+  }
+
+  void _openFiltersSheet() {
+    SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
+    final controller = OverlaySheetController.maybeOf(context);
+    final serverId = subject.primary.serverId;
+    if (controller == null || serverId == null) return;
+    var pending = _model.filters;
+    final defs = _model.filterDefinitions;
+    controller
+        .show<void>(
+          builder: (_) => FiltersBottomSheet(
+            filters: defs.filters,
+            selectedFilters: _model.filters,
+            serverId: serverId,
+            libraryKey: subject.primary.globalKey,
+            loadFilterValues: (_) async => const [],
+            cachedValues: defs.cachedValues.isEmpty ? null : defs.cachedValues,
+            onFiltersChanged: (filters) => pending = filters,
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || listEquals<LibraryFilter>(pending, _model.filters)) return;
+            unawaited(_model.applyFilters(pending));
+            _resetGridPosition();
+            _focus?.focus(NgLibraryKeys.sort);
+          });
+        });
+  }
+
+  void _resetGridPosition() {
+    _gridIndex = 0;
+    _gridTitleKey = null;
+    if (_grid.hasClients) _grid.jumpTo(0);
+  }
+
+  // ---- More ----
+
+  void _openMore() {
+    final frame = context.findAncestorStateOfType<NgShellFrameState>();
+    if (frame == null) return;
+    final primary = subject.primary;
+    final items = <NgMenuItem>[
+      if (_tab == LibraryTabType.browse && _model.count > 0)
+        NgMenuItem(id: 'select', label: t.ng.select, icon: Symbols.check_box_rounded, onSelect: _startSelection),
+      ...?widget.libraryMenu?.call(),
+      if (primary.kind == MediaKind.movie)
+        NgMenuItem(
+          id: 'random',
+          label: t.libraries.playRandomMovie,
+          icon: Symbols.casino_rounded,
+          onSelect: () => unawaited(widget.actions.playRandom(context, primary)),
+        ),
+      if (widget.actions.canShuffle(primary))
+        NgMenuItem(
+          id: 'shuffle',
+          label: t.common.shuffle,
+          icon: Symbols.shuffle_rounded,
+          onSelect: () => unawaited(widget.actions.shuffle(context, primary)),
+        ),
+      NgMenuItem(
+        id: 'find-next',
+        label: t.discover.findNext.open,
+        icon: Symbols.auto_awesome_rounded,
+        onSelect: () => widget.actions.findNext(context, primary.globalKey),
+      ),
+      NgMenuItem(
+        id: 'refresh',
+        label: t.common.refresh,
+        icon: Symbols.refresh_rounded,
+        onSelect: () => unawaited(refresh()),
+      ),
+      if (widget.onOpenClassic != null)
+        NgMenuItem(
+          id: 'classic',
+          label: t.ng.classicView,
+          icon: Symbols.view_list_rounded,
+          onSelect: widget.onOpenClassic!,
+        ),
+      NgMenuItem(
+        id: 'manage',
+        label: t.libraries.manageLibraries,
+        icon: Symbols.edit_rounded,
+        onSelect: () => widget.actions.manageLibraries(context),
+      ),
+      NgMenuItem(
+        id: 'files',
+        label: t.fileSources.title,
+        icon: Symbols.folder_open_rounded,
+        onSelect: () => widget.actions.filesAndFolders(context),
+      ),
+      NgMenuItem(
+        id: 'karaoke',
+        label: karaokeText(context, 'title'),
+        icon: Symbols.mic_rounded,
+        onSelect: () => widget.actions.karaoke(context),
+      ),
+    ];
+    frame.openMenu(items, right: true, returnTo: NgLibraryKeys.more);
+  }
+
+  /// Reloads the current tab (More > Refresh, the shell's refresh).
+  Future<void> refresh() async {
+    _hubs = null;
+    _collections = null;
+    _playlists = null;
+    _genres = null;
+    await Future.wait([_model.reload(), _loadTab(_tab, force: true)]);
+  }
+
+  // ---- Selection ----
+
+  void _startSelection() {
+    setState(() {
+      _selecting = true;
+      _selected.clear();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_model.count > 0) _focusCell(_gridIndex.clamp(0, _model.count - 1));
+    });
+  }
+
+  void _endSelection() {
+    setState(() {
+      _selecting = false;
+      _selected.clear();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_model.count > 0) _focusCell(_gridIndex.clamp(0, _model.count - 1));
+    });
+  }
+
+  Future<void> _markSelection(bool watched) async {
+    final items = <MediaItem>[];
+    for (var i = 0; i < _model.count; i++) {
+      final title = _model.titleAt(i);
+      if (title != null && _selected.contains(title.key)) {
+        // Every copy: one card is one film (shared watched state), else the card's own copy.
+        items.addAll(widget.shareWatched ? title.items : [title.display]);
+      }
+    }
+    if (items.isEmpty) return;
+    final changed = await widget.actions.markWatched(context, items, watched: watched);
+    if (!mounted || !changed) return;
+    _endSelection();
+    unawaited(_model.reload());
+  }
+
+  // ---- Build ----
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final left = tokens.contentLeft - tokens.railRestWidth;
+    return Focus(
+      focusNode: _pageFocus,
+      child: NgFocusRegion(
+        regionKey: NgLibraryKeys.root,
+        initial: NgLibraryKeys.tab(_tab),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(top: _tab == LibraryTabType.recommended ? 104 : 100, child: _body(tokens, left)),
+            Positioned(left: left, top: 24, right: tokens.contentRightInset, child: _head(tokens)),
+            Positioned(left: left - 6, top: 68, child: _tabBar(tokens)),
+            Positioned(right: 64, top: 66, child: _pills(tokens)),
+            if (_tab == LibraryTabType.browse && _model.letters.isNotEmpty && !_selecting)
+              Positioned(
+                left: 916 - 8 - tokens.railRestWidth,
+                top: 112,
+                child: NgAlphaStrip(
+                  letters: _model.letters,
+                  current: _model.letterFilter ?? _model.letterAt(_gridIndex),
+                  keyFor: NgLibraryKeys.letter,
+                  onKey: _onAlphaKey,
+                ),
+              ),
+            if (_searchOpen)
+              Positioned.fill(
+                child: NgLibrarySearchPanel(
+                  key: _searchKey,
+                  subject: subject,
+                  data: widget.data,
+                  actions: widget.actions,
+                  shareWatched: widget.shareWatched,
+                  onClose: _closeSearch,
+                  onSearchEverywhere: widget.onSearchEverywhere,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _head(NgTokens tokens) {
+    final count = _model.count;
+    final sort = _tab == LibraryTabType.browse ? _sortLabel : null;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: subject.title, style: tokens.pageTitle),
+          if (count > 0)
+            TextSpan(
+              text: '  ${count.toString()}',
+              style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
+            ),
+          if (sort != null)
+            TextSpan(
+              text: '  ·  $sort',
+              style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
+            ),
+          if (_selecting)
+            TextSpan(
+              text: '  ·  ${t.ng.selectedCount(count: _selected.length)}',
+              style: tokens.text(14, 32, tokens.accent, weight: FontWeight.w600),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  Widget _tabBar(NgTokens tokens) => NgFocusRegion(
+    regionKey: NgLibraryKeys.tabs,
+    initial: NgLibraryKeys.tab(_tab),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < _tabs.length; i++) ...[
+          if (i > 0) const SizedBox(width: 16),
+          NgFocusableBuilder(
+            focusKey: NgLibraryKeys.tab(_tabs[i]),
+            onKey: (key) => _onTabKey(i, key),
+            builder: (context, focused) =>
+                NgTab(label: _tabLabel(_tabs[i]), focused: focused, chosen: _tabs[i] == _tab),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _pills(NgTokens tokens) {
+    final keys = _pillKeys;
+    final labels = _selecting
+        ? [t.mediaMenu.markAsWatched, t.mediaMenu.markAsUnwatched, t.ng.done]
+        : [
+            t.ng.searchIn(title: subject.title),
+            _model.activeFilterCount > 0 ? '${t.ng.sortAndFilter} · ${_model.activeFilterCount}' : t.ng.sortAndFilter,
+            t.ng.more,
+          ];
+    final icons = <IconData?>[_selecting ? null : Symbols.search_rounded, null, null];
+    return NgFocusRegion(
+      regionKey: NgLibraryKeys.pills,
+      child: Row(
+        children: [
+          for (var i = 0; i < keys.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            NgFocusableBuilder(
+              focusKey: keys[i],
+              onKey: (key) => _onPillKey(i, key),
+              builder: (context, focused) => NgPillButton(label: labels[i], focused: focused, icon: icons[i]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _body(NgTokens tokens, double left) {
+    final region = NgLibraryKeys.region(_tab);
+    final child = switch (_tab) {
+      LibraryTabType.browse => _browse(tokens, left),
+      LibraryTabType.recommended => _recommended(tokens, left),
+      LibraryTabType.collections => _collectionsBody(tokens, left),
+      LibraryTabType.playlists => _playlistsBody(tokens, left),
+      LibraryTabType.genres => _genresBody(tokens, left),
+    };
+    return ClipRect(
+      clipper: const _BodyClip(),
+      child: NgFocusRegion(key: ValueKey('ng-library-body-${_tab.name}'), regionKey: region, child: child),
+    );
+  }
+
+  Widget _message(NgTokens tokens, double left, String text) => Padding(
+    padding: EdgeInsets.only(left: left, top: 24),
+    child: Text(text, style: tokens.body),
+  );
+
+  Widget _browse(NgTokens tokens, double left) {
+    if (_model.isLoading && _model.count == 0) return _NgGridPlaceholder(left: left);
+    if (_model.error != null && _model.count == 0) return _message(tokens, left, t.ng.loadFailed);
+    if (_model.count == 0) return _message(tokens, left, t.hubDetail.noItemsFound);
+    return Padding(
+      padding: EdgeInsets.only(left: left),
+      child: NgTitleGrid(
+        key: const ValueKey('ng-library-grid'),
+        count: _model.count,
+        titleAt: _model.titleAt,
+        keyFor: (index) => NgLibraryKeys.cell(LibraryTabType.browse, index),
+        onKey: _onGridKey,
+        onFocused: _onGridFocused,
+        controller: _grid,
+        topPadding: 16,
+        shareWatched: widget.shareWatched,
+        artworkFor: widget.actions.artworkFor,
+        isSelected: _selecting
+            ? (index) {
+                final title = _model.titleAt(index);
+                return title != null && _selected.contains(title.key);
+              }
+            : null,
+      ),
+    );
+  }
+
+  Widget _recommended(NgTokens tokens, double left) {
+    final hubs = _hubs;
+    if (hubs == null) {
+      return _failed.contains(LibraryTabType.recommended)
+          ? _message(tokens, left, t.ng.loadFailed)
+          : _NgGridPlaceholder(left: left);
+    }
+    if (hubs.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
+    final size = tokens.posterSize;
+    return ListView.builder(
+      controller: _rows,
+      physics: const NeverScrollableScrollPhysics(),
+      clipBehavior: Clip.none,
+      padding: const EdgeInsets.only(top: 8, bottom: 200),
+      itemExtent: _recRowPitch,
+      itemCount: hubs.length,
+      itemBuilder: (context, r) {
+        final hub = hubs[r];
+        return NgFocusRegion(
+          regionKey: NgLibraryKeys.row(r),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(left: left),
+                child: SizedBox(
+                  height: 26,
+                  child: Text(hub.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
+                ),
+              ),
+              SizedBox(
+                height: NgHomeCard.blockHeight(HomeCardShape.poster, tokens),
+                child: NgDimRow(
+                  child: ListView.separated(
+                    controller: _rowScrollFor(r),
+                    scrollDirection: Axis.horizontal,
+                    physics: const NeverScrollableScrollPhysics(),
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
+                    itemCount: hub.items.length,
+                    separatorBuilder: (context, index) => SizedBox(width: tokens.cardGap),
+                    itemBuilder: (context, i) {
+                      final title = _enriched(hub.items[i]);
+                      final item = title.watchItem(shared: widget.shareWatched);
+                      return widget.actions.decorate(
+                        context,
+                        item,
+                        NgHomeCard(
+                          item: item,
+                          shape: HomeCardShape.poster,
+                          format: title.format,
+                          focusKey: NgLibraryKeys.rowItem(r, i),
+                          artwork: widget.actions.artworkFor(item),
+                          onKey: (key) => _onRowKey(r, i, key),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _collectionsBody(NgTokens tokens, double left) {
+    final collections = _collections;
+    if (collections == null) {
+      return _failed.contains(LibraryTabType.collections)
+          ? _message(tokens, left, t.ng.loadFailed)
+          : _NgGridPlaceholder(left: left);
+    }
+    if (collections.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
+    final columns = tokens.gridColumns;
+    return Padding(
+      padding: EdgeInsets.only(left: left),
+      child: NgTitleGrid(
+        count: collections.length,
+        titleAt: (index) => collections[index],
+        keyFor: (index) => NgLibraryKeys.cell(LibraryTabType.collections, index),
+        controller: _tileScrollFor(LibraryTabType.collections),
+        topPadding: 16,
+        artworkFor: widget.actions.artworkFor,
+        onKey: (index, key) => _onTileKey(
+          LibraryTabType.collections,
+          index,
+          collections.length,
+          columns,
+          key,
+          () => widget.actions.open(context, collections[index].display),
+        ),
+      ),
+    );
+  }
+
+  Widget _playlistsBody(NgTokens tokens, double left) {
+    final playlists = _playlists;
+    if (playlists == null) {
+      return _failed.contains(LibraryTabType.playlists)
+          ? _message(tokens, left, t.ng.loadFailed)
+          : _NgGridPlaceholder(left: left);
+    }
+    if (playlists.isEmpty) return _message(tokens, left, t.playlists.noPlaylists);
+    return _tileList(
+      tokens,
+      left,
+      LibraryTabType.playlists,
+      playlists.length,
+      (index) => _PlaylistTileBody(playlist: playlists[index], size: tokens.collectionTileSize),
+      (index) => widget.actions.open(context, playlists[index]),
+    );
+  }
+
+  Widget _genresBody(NgTokens tokens, double left) {
+    final genres = _genres;
+    if (genres == null) {
+      return _failed.contains(LibraryTabType.genres)
+          ? _message(tokens, left, t.ng.loadFailed)
+          : _NgGridPlaceholder(left: left);
+    }
+    if (genres.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
+    return _tileList(
+      tokens,
+      left,
+      LibraryTabType.genres,
+      genres.length,
+      (index) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(genres[index].title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      ),
+      (index) => unawaited(_openGenre(genres[index])),
+    );
+  }
+
+  /// Wide tiles three to a row (playlists, genres).
+  Widget _tileList(
+    NgTokens tokens,
+    double left,
+    LibraryTabType tab,
+    int count,
+    Widget Function(int index) body,
+    void Function(int index) open,
+  ) {
+    const columns = 3;
+    final size = tokens.collectionTileSize;
+    final rows = (count / columns).ceil();
+    return ListView.builder(
+      controller: _tileScrollFor(tab),
+      physics: const NeverScrollableScrollPhysics(),
+      clipBehavior: Clip.none,
+      padding: EdgeInsets.only(left: left, top: 18, bottom: 200),
+      itemExtent: size.height + 16,
+      itemCount: rows,
+      itemBuilder: (context, row) => Row(
+        children: [
+          for (var column = 0; column < columns; column++) ...[
+            if (column > 0) SizedBox(width: tokens.cardGap),
+            if (row * columns + column < count)
+              NgLabelTile(
+                focusKey: NgLibraryKeys.cell(tab, row * columns + column),
+                size: size,
+                onKey: (key) => _onTileKey(tab, row * columns + column, count, columns, key, () {
+                  open(row * columns + column);
+                }),
+                child: body(row * columns + column),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Clips the page body under the head while leaving room above for a focused first row's ring and lift.
+class _BodyClip extends CustomClipper<Rect> {
+  const _BodyClip();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-64, 4, size.width + 40, size.height + 40);
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
+}
+
+class _MenuValue extends StatelessWidget {
+  const _MenuValue(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Text(text, style: tokens.text(13, 16, tokens.textTertiary, weight: FontWeight.w500));
+  }
+}
+
+class _PlaylistTileBody extends StatelessWidget {
+  const _PlaylistTileBody({required this.playlist, required this.size});
+
+  final MediaPlaylist playlist;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final art = Size(size.height - 20, size.height - 20);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox.fromSize(
+              size: art,
+              child: OptimizedMediaImage(
+                client: null,
+                imagePath: playlist.displayImagePath,
+                width: art.width,
+                height: art.height,
+                fit: BoxFit.cover,
+                imageType: ImageType.square,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(playlist.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (playlist.leafCount != null)
+                  Text(t.playlists.itemCount(count: playlist.leafCount!), style: tokens.meta),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Quiet static poster stand-ins while the first titles load; never a shimmer.
+class _NgGridPlaceholder extends StatelessWidget {
+  const _NgGridPlaceholder({required this.left});
+
+  final double left;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final size = tokens.gridPosterSize;
+    return Padding(
+      padding: EdgeInsets.only(left: left, top: 16),
+      child: Row(
+        children: [
+          for (var i = 0; i < tokens.gridColumns; i++) ...[
+            if (i > 0) SizedBox(width: tokens.cardGap),
+            Container(
+              width: size.width,
+              height: size.height,
+              decoration: BoxDecoration(
+                color: tokens.placeholder,
+                borderRadius: BorderRadius.circular(tokens.posterRadius),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
