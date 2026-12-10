@@ -5806,7 +5806,8 @@
         "dismiss": "",
         "runOut": "",
         "cancel": "",
-        "save": ""
+        "save": "",
+        "back": ""
       },
       "onb": {
         "welcomeLine": "",
@@ -5920,7 +5921,10 @@
         "supporterCaption": "",
         "leaveReview": "",
         "reviewCaption": "",
-        "addIsLast": ""
+        "addIsLast": "",
+        "signedIn": "",
+        "gettingCode": "",
+        "backGoesBack": ""
       },
       "srv": {
         "addConnection": "",
@@ -5964,7 +5968,10 @@
         "inStep": "",
         "sendCopy": "",
         "codeForNewTv": "",
-        "codeNote": ""
+        "codeNote": "",
+        "pinOn": "",
+        "pinOff": "",
+        "fromProfile": ""
       }
     },
     "keepWatching": "",

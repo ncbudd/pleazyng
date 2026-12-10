@@ -3,6 +3,9 @@ import 'package:flutter/widgets.dart';
 import '../media/media_item.dart';
 import '../theme/mono_theme.dart';
 import '../utils/platform_detector.dart';
+import 'tv_screen_hooks.dart';
+
+export 'tv_screen_hooks.dart';
 
 /// What the profile navigator would hand `MainScreen`; a replacement shell
 /// gets the same.
@@ -96,6 +99,7 @@ class PlexPinWaitRequest {
     required this.onRetry,
     required this.onCancel,
     this.error,
+    this.expiresAt,
   });
 
   /// The code a person types at plex.tv/link (4 characters on TV).
@@ -106,6 +110,12 @@ class PlexPinWaitRequest {
   final VoidCallback onRetry;
   final VoidCallback onCancel;
   final String? error;
+
+  /// When the code runs out (null when unknown).
+  final DateTime? expiresAt;
+
+  /// No code yet: the page waits for one.
+  bool get gettingCode => code.isEmpty && error == null;
 }
 
 typedef PlexPinWaitBuilder = Widget? Function(BuildContext context, PlexPinWaitRequest request);
@@ -142,6 +152,9 @@ abstract final class UiHooks {
   static PlexPinWaitBuilder? plexPinWait;
   static PinEntryBuilder? pinEntry;
 
+  /// Whole-screen replacements on TV (sign-in, servers, profiles and more); see [TvScreenHooks].
+  static TvScreenHooks? tvScreens;
+
   /// Wraps the whole app (debug overlays of a front end).
   static AppWrapper? appWrapper;
 
@@ -177,6 +190,7 @@ abstract final class UiHooks {
     tvAuthChoices = null;
     plexPinWait = null;
     pinEntry = null;
+    tvScreens = null;
     navigatorObservers = <NavigatorObserver>[];
   }
 }

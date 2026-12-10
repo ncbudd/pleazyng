@@ -105,6 +105,9 @@ class NgNewProfile extends StatefulWidget {
     this.pinValue,
     this.initialName = '',
     this.initialTone = 0,
+    this.nameController,
+    this.choosesLook = true,
+    this.busy = false,
   });
 
   final List<NgConnectionEntry> connections;
@@ -118,6 +121,13 @@ class NgNewProfile extends StatefulWidget {
   final String initialName;
   final int initialTone;
 
+  /// The screen's own name controller (else the page keeps its own).
+  final TextEditingController? nameController;
+
+  /// The picture tones and the Kids switch; off where the profile store has neither.
+  final bool choosesLook;
+  final bool busy;
+
   static const int toneCount = 7;
 
   @override
@@ -125,7 +135,7 @@ class NgNewProfile extends StatefulWidget {
 }
 
 class _NgNewProfileState extends State<NgNewProfile> {
-  late final TextEditingController _name = TextEditingController(text: widget.initialName);
+  late final TextEditingController _name = widget.nameController ?? TextEditingController(text: widget.initialName);
   late int _tone = widget.initialTone;
   bool _kids = false;
   late final Set<String> _connections = {...widget.initialConnections};
@@ -133,7 +143,7 @@ class _NgNewProfileState extends State<NgNewProfile> {
 
   @override
   void dispose() {
-    _name.dispose();
+    if (widget.nameController == null) _name.dispose();
     super.dispose();
   }
 
@@ -204,54 +214,56 @@ class _NgNewProfileState extends State<NgNewProfile> {
               ),
             ),
           ),
-          Positioned(left: 48, top: 204, child: Text(s.picture, style: _glabel(tokens))),
-          Positioned(
-            left: 48,
-            top: 226,
-            child: Focus(
-              onKeyEvent: _toneKey,
-              onFocusChange: (f) => setState(() => _toneFocused = f),
-              child: Semantics(
-                label: s.picture,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < NgNewProfile.toneCount; i++)
-                      Padding(
-                        padding: EdgeInsets.only(left: i == 0 ? 0 : 10),
-                        child: _toneFocused && i == _tone
-                            ? NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i], ring: true)
-                            : DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  boxShadow: i == _tone
-                                      ? [
-                                          BoxShadow(color: tokens.textSecondary, spreadRadius: 4),
-                                          const BoxShadow(color: Color(0xFF121110), spreadRadius: 2),
-                                        ]
-                                      : null,
+          if (widget.choosesLook) Positioned(left: 48, top: 204, child: Text(s.picture, style: _glabel(tokens))),
+          if (widget.choosesLook)
+            Positioned(
+              left: 48,
+              top: 226,
+              child: Focus(
+                onKeyEvent: _toneKey,
+                onFocusChange: (f) => setState(() => _toneFocused = f),
+                child: Semantics(
+                  label: s.picture,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < NgNewProfile.toneCount; i++)
+                        Padding(
+                          padding: EdgeInsets.only(left: i == 0 ? 0 : 10),
+                          child: _toneFocused && i == _tone
+                              ? NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i], ring: true)
+                              : DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    boxShadow: i == _tone
+                                        ? [
+                                            BoxShadow(color: tokens.textSecondary, spreadRadius: 4),
+                                            const BoxShadow(color: Color(0xFF121110), spreadRadius: 2),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i]),
                                 ),
-                                child: NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i]),
-                              ),
-                      ),
-                  ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           Positioned(
             left: 48,
-            top: 282,
+            top: widget.choosesLook ? 282 : 204,
             width: 354,
             child: Column(
               children: [
-                NgRow(
-                  label: s.kidsProfile,
-                  caption: s.kidsCaption,
-                  width: 354,
-                  end: NgRowEnd.toggle(_kids),
-                  onPressed: () => setState(() => _kids = !_kids),
-                ),
-                const SizedBox(height: 2),
+                if (widget.choosesLook)
+                  NgRow(
+                    label: s.kidsProfile,
+                    caption: s.kidsCaption,
+                    width: 354,
+                    end: NgRowEnd.toggle(_kids),
+                    onPressed: () => setState(() => _kids = !_kids),
+                  ),
+                if (widget.choosesLook) const SizedBox(height: 2),
                 NgRow(
                   label: s.pin,
                   width: 354,
@@ -285,6 +297,7 @@ class _NgNewProfileState extends State<NgNewProfile> {
                     label: s.createProfile,
                     icon: 'check',
                     enabled: _name.text.trim().isNotEmpty,
+                    busy: widget.busy,
                     onPressed: () => widget.onCreate((
                       name: _name.text.trim(),
                       tone: _tone,
@@ -326,10 +339,16 @@ class NgBorrowConnection extends StatefulWidget {
     this.initial = const {},
     this.librariesFor,
     this.onPickLibraries,
+    this.singleChoice = false,
+    this.busy = false,
   });
 
   final String profileName;
   final List<NgConnectionEntry> connections;
+
+  /// One connection at a time: ticking one clears the others.
+  final bool singleChoice;
+  final bool busy;
   final Set<String> initial;
   final ValueChanged<Set<String>> onSave;
   final VoidCallback onCancel;
@@ -380,8 +399,11 @@ class _NgBorrowConnectionState extends State<NgBorrowConnection> {
                         tone: ngAvatarTone(rows[i].ownerId ?? rows[i].ownerName!),
                       ),
                 end: NgRowEnd.checkbox(_ticked.contains(rows[i].id)),
-                onPressed: () =>
-                    setState(() => _ticked.contains(rows[i].id) ? _ticked.remove(rows[i].id) : _ticked.add(rows[i].id)),
+                onPressed: () => setState(() {
+                  if (_ticked.remove(rows[i].id)) return;
+                  if (widget.singleChoice) _ticked.clear();
+                  _ticked.add(rows[i].id);
+                }),
               ),
             ),
           if (first != null && widget.librariesFor != null)
@@ -401,7 +423,13 @@ class _NgBorrowConnectionState extends State<NgBorrowConnection> {
             child: NgPillRow(
               inset: 0,
               children: [
-                NgPill(label: t.ng.s3.kit.save, icon: 'check', onPressed: () => widget.onSave({..._ticked})),
+                NgPill(
+                  label: t.ng.s3.kit.save,
+                  icon: 'check',
+                  busy: widget.busy,
+                  enabled: _ticked.isNotEmpty || !widget.singleChoice,
+                  onPressed: () => widget.onSave({..._ticked}),
+                ),
                 NgPill(label: t.ng.s3.kit.cancel, onPressed: widget.onCancel),
               ],
             ),

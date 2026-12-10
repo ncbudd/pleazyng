@@ -2993,7 +2993,18 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
+  Widget build(BuildContext context) =>
+      UiHooks.tvScreens?.starting?.call(
+        context,
+        TvStartingRequest(
+          status: _statusMessage,
+          servers: [for (final (name, connected) in _serverStatus.values) (name: name, connected: connected)],
+          onWatchDownloads: _enteringOffline ? null : () => unawaited(_enterOfflineMode()),
+        ),
+      ) ??
+      _buildDefault(context);
+
+  Widget _buildDefault(BuildContext context) => ColoredBox(
     color: Theme.of(context).scaffoldBackgroundColor,
     child: SafeArea(
       child: LayoutBuilder(

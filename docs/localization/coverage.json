@@ -1,226 +1,226 @@
 {
   "locales": {
     "ar": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 314,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "az": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 352,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "bg": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 313,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "bn": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 312,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "cs": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 357,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "da": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 435,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "de": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 456,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "en": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
-      "sameAsEnglish": 5837,
+      "sameAsEnglish": 6000,
       "englishFallbacks": 0
     },
     "es": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 383,
-      "englishFallbacks": 1563
+      "englishFallbacks": 1726
     },
     "es-419": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": "es",
       "sameAsEnglish": 377,
-      "englishFallbacks": 1563
+      "englishFallbacks": 1726
     },
     "fa": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 316,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "fr": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 419,
-      "englishFallbacks": 1636
+      "englishFallbacks": 1799
     },
     "fr-CA": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": "fr",
       "sameAsEnglish": 412,
-      "englishFallbacks": 1636
+      "englishFallbacks": 1799
     },
     "he": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 320,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "hi": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 307,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "hu": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 355,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "id": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 360,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "it": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 414,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "ja": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 327,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "kk": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 330,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "ko": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 329,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "ms": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 345,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "nb": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 397,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "nl": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 462,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "pl": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 369,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "pt": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 392,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "pt-BR": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": "pt",
       "sameAsEnglish": 380,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "pt-PT": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": "pt",
       "sameAsEnglish": 378,
-      "englishFallbacks": 1659
+      "englishFallbacks": 1822
     },
     "ru": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 311,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "sv": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 404,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "th": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 317,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "tr": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 344,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "uk": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 305,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "uz": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 366,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "vi": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 334,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "zh": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 317,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     },
     "zh-Hant": {
-      "messages": 5837,
+      "messages": 6000,
       "inheritedFrom": null,
       "sameAsEnglish": 313,
-      "englishFallbacks": 1663
+      "englishFallbacks": 1826
     }
   },
   "errors": []

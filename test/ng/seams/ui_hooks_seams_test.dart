@@ -4,6 +4,7 @@ import 'package:plezy/navigation/settings_shortcut.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_hooks.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/ng/tv/shell/ng_tv_shell.dart';
 import 'package:plezy/providers/theme_provider.dart';
 import 'package:plezy/screens/media_detail_screen.dart';
@@ -208,6 +209,7 @@ void main() {
       expect(ngShippedHooks.tvAuthChoices, equals(buildS3TvAuthChoices));
       expect(ngShippedHooks.plexPinWait, equals(buildS3PlexPinWait));
       expect(ngShippedHooks.pinEntry, equals(buildS3PinEntry));
+      expect(ngShippedHooks.tvScreens, same(ngTvScreens));
     });
 
     test('installs nothing on TV when the set is empty', () async {
@@ -259,6 +261,7 @@ void main() {
           playerControls: controls,
           settingsScreen: settingsScreen,
           palette: ngWarmPalette,
+          tvScreens: ngTvScreens,
         ),
       );
       expect(UiHooks.tvShell, equals(shell));
@@ -266,7 +269,9 @@ void main() {
       expect(UiHooks.playerControls, equals(controls));
       expect(UiHooks.settingsScreen, equals(settingsScreen));
       expect(UiHooks.palette, equals(ngWarmPalette));
+      expect(UiHooks.tvScreens, same(ngTvScreens));
       installNgHooks(NgHookSet.none);
+      expect(UiHooks.tvScreens, isNull);
       expect(UiHooks.tvShell, isNull);
       expect(UiHooks.palette, isNull);
     });

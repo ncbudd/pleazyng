@@ -66,6 +66,7 @@ class NgPlexLink extends StatelessWidget {
     mode: r.error == null ? NgPlexLinkMode.waiting : (r.code.isEmpty ? NgPlexLinkMode.offline : NgPlexLinkMode.expired),
     message: r.error,
     onAddressInstead: r.onCancel,
+    expiresAt: r.expiresAt,
   );
 
   Widget _pill(int i, String label, String? icon, VoidCallback onPressed, bool autofocus) => debugFocus != null
@@ -145,7 +146,7 @@ class NgPlexLink extends StatelessWidget {
         Positioned(
           left: 48,
           top: 228,
-          child: NgCodeBoxes(code: code, dim: expired),
+          child: NgCodeBoxes(code: code.isEmpty ? '    ' : code, dim: expired),
         ),
         Positioned(
           left: 48,
@@ -160,7 +161,11 @@ class NgPlexLink extends StatelessWidget {
                 )
               : _EverySecond(
                   builder: (context) => NgBusyLine(
-                    text: expiresAt == null ? s.waitingSignIn : s.waitingRunsOut(time: _mmss(_left(expiresAt!))),
+                    text: code.isEmpty
+                        ? s.gettingCode
+                        : expiresAt == null
+                        ? s.waitingSignIn
+                        : s.waitingRunsOut(time: _mmss(_left(expiresAt!))),
                     size: 16,
                     gap: 8,
                     style: NgKit.text(14, 20, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
@@ -194,7 +199,11 @@ class NgPlexLink extends StatelessWidget {
         Positioned(
           left: 540,
           top: 160,
-          child: expired ? NgQrExpiredTile(label: s.runOut) : NgQrTile(data: authUrl),
+          child: expired
+              ? NgQrExpiredTile(label: s.runOut)
+              : authUrl.isEmpty
+              ? const NgSkeleton(width: 252, height: 252, radius: 12)
+              : NgQrTile(data: authUrl),
         ),
       ],
     );

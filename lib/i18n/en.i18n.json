@@ -6160,7 +6160,8 @@
         "dismiss": "Dismiss",
         "runOut": "Run out",
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save",
+        "back": "Back"
       },
       "onb": {
         "welcomeLine": "Your movies, shows and music on the big screen. Connect a library to begin.",
@@ -6274,7 +6275,10 @@
         "supporterCaption": "Enter a gift or supporter code",
         "leaveReview": "Leave a review",
         "reviewCaption": "Opens the store page",
-        "addIsLast": "Add profile is the last tile"
+        "addIsLast": "Add profile is the last tile",
+        "signedIn": "Signed in to Plex",
+        "gettingCode": "Getting a code…",
+        "backGoesBack": "goes back"
       },
       "srv": {
         "addConnection": "Add a connection",
@@ -6318,7 +6322,10 @@
         "inStep": "In step",
         "sendCopy": "Send it a copy",
         "codeForNewTv": "Code for a new TV",
-        "codeNote": "Type it on the other TV within 5 minutes. Nothing leaves your home network."
+        "codeNote": "Type it on the other TV within 5 minutes. Nothing leaves your home network.",
+        "pinOn": "On",
+        "pinOff": "Off",
+        "fromProfile": "From ${name}"
       }
     },
     "keepWatching": "Keep watching",

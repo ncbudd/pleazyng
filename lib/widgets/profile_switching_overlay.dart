@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../i18n/strings.g.dart';
+import '../navigation/ui_hooks.dart';
 
 /// Modal Stack child shown while a profile activation is rebinding servers.
 class ProfileSwitchingOverlay extends StatelessWidget {
@@ -8,6 +9,8 @@ class ProfileSwitchingOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvScreens?.profileSwitching?.call(context, const TvProfileSwitchingRequest());
+    if (hooked != null) return Positioned.fill(child: hooked);
     return Positioned.fill(
       child: Stack(
         children: [

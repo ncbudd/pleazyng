@@ -9,6 +9,7 @@ import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
 import '../../media/media_backend.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../profiles/profile.dart';
 import '../../profiles/profile_activation.dart';
@@ -75,6 +76,32 @@ class _ProfileSwitchScreenState extends State<ProfileSwitchScreen> with MountedS
     final profiles = activeProvider.profiles;
     _pruneProfileFocusResources(profiles.map((p) => p.id).toSet());
     final activeId = activeProvider.activeId;
+    final ngPicker = UiHooks.tvScreens?.profilePicker?.call(
+      context,
+      TvProfilePickerRequest(
+        profiles: profiles,
+        activeId: activeId,
+        loading: loading,
+        switching: _switching,
+        requireSelection: widget.requireSelection,
+        avatarUrlFor: activeProvider.avatarUrlFor,
+        onPick: _switchTo,
+        onAdd: _addLocalProfile,
+        onManage: _manageProfile,
+        onShowLink: _showProfileLink,
+        onDelete: _deleteProfile,
+        onSignOut: _signOutPlexAccount,
+      ),
+    );
+    if (ngPicker != null) {
+      return PopScope(
+        canPop: !widget.requireSelection || _allowPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && widget.requireSelection) unawaited(AppExitService.requestExit());
+        },
+        child: ngPicker,
+      );
+    }
     return PopScope(
       canPop: !widget.requireSelection || _allowPop,
       onPopInvokedWithResult: (didPop, _) {

@@ -14,7 +14,15 @@ import 'ng_onb_page.dart';
 /// One two-line row on a full-width choice page.
 @immutable
 class NgListEntry {
-  const NgListEntry({required this.icon, required this.label, this.caption, this.value, this.onPressed});
+  const NgListEntry({
+    required this.icon,
+    required this.label,
+    this.caption,
+    this.value,
+    this.onPressed,
+    this.warn = false,
+    this.enabled = true,
+  });
 
   final String icon;
   final String label;
@@ -22,7 +30,15 @@ class NgListEntry {
 
   /// A value at the right (with a chevron); a bare chevron when null.
   final String? value;
+
+  /// Null: an information row (no chevron, not focusable).
   final VoidCallback? onPressed;
+
+  /// An amber alert before the caption.
+  final bool warn;
+
+  /// False: shown dimmed (still focusable) while the action is unavailable.
+  final bool enabled;
 }
 
 /// A full-width page of two-line rows (onb-15 access gate, srv-01 add a connection): title and one line, rows x 48
@@ -57,18 +73,23 @@ class NgRowListPage extends StatelessWidget {
       sub: sub,
       hints: [(t.ng.s3.kit.keyBack, backHint)],
       children: [
+        // Rows past the hint line scroll; focus moving down brings them up.
         Positioned(
           left: 48,
           top: 162,
           width: 520,
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++)
-                Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 0 : pitch - 54),
-                  child: _row(i),
-                ),
-            ],
+          bottom: 60,
+          child: SingleChildScrollView(
+            clipBehavior: Clip.none,
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : pitch - 54),
+                    child: _row(i),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
@@ -85,14 +106,19 @@ class NgRowListPage extends StatelessWidget {
 
   Widget _row(int i) {
     final r = rows[i];
-    final end = r.value != null ? NgRowEnd.value(r.value!) : NgRowEnd.chevron();
-    if (debugFocused != null) {
+    final end = r.value != null
+        ? NgRowEnd.value(r.value!)
+        : r.onPressed == null
+        ? null
+        : NgRowEnd.chevron();
+    if (debugFocused != null || r.onPressed == null) {
       return NgRowView(
         label: r.label,
         caption: r.caption,
         icon: r.icon,
         end: end,
         width: 520,
+        warn: r.warn,
         state: i == debugFocused ? NgPartState.focus : NgPartState.rest,
       );
     }
@@ -102,8 +128,9 @@ class NgRowListPage extends StatelessWidget {
       icon: r.icon,
       end: end,
       width: 520,
-      autofocus: i == 0,
-      enabled: r.onPressed != null,
+      warn: r.warn,
+      autofocus: i == rows.indexWhere((e) => e.onPressed != null),
+      enabled: r.enabled,
       onPressed: r.onPressed,
     );
   }
@@ -112,9 +139,10 @@ class NgRowListPage extends StatelessWidget {
 /// onb-05: signed in, looking for servers. The tick line, a 44 spinner with "Finding your servers", three row
 /// skeletons and Cancel (the only control). Back is Cancel.
 class NgFindingServers extends StatelessWidget {
-  const NgFindingServers({super.key, required this.userName, required this.onCancel, this.debugFocus = false});
+  const NgFindingServers({super.key, this.userName, required this.onCancel, this.debugFocus = false});
 
-  final String userName;
+  /// The Plex account name; null when not known yet.
+  final String? userName;
   final VoidCallback onCancel;
   final bool debugFocus;
 
@@ -140,7 +168,7 @@ class NgFindingServers extends StatelessWidget {
                 NgGlyph('check', size: 18, color: NgKit.done, strokeWidth: 2.4),
                 const SizedBox(width: 9),
                 Text(
-                  s.signedInAs(name: userName),
+                  userName == null ? s.signedIn : s.signedInAs(name: userName!),
                   style: NgKit.text(16, 20, tokens.textPrimary, weight: FontWeight.w600),
                 ),
               ],
@@ -402,6 +430,7 @@ class NgStarting extends StatefulWidget {
   const NgStarting({
     super.key,
     required this.serverName,
+    this.status,
     this.onSwitchServer,
     this.onWatchDownloads,
     this.slowAfter = const Duration(seconds: 8),
@@ -409,6 +438,9 @@ class NgStarting extends StatefulWidget {
   });
 
   final String serverName;
+
+  /// Shown instead of "Connecting to …" when no server is named yet.
+  final String? status;
   final VoidCallback? onSwitchServer;
   final VoidCallback? onWatchDownloads;
   final Duration slowAfter;
@@ -460,7 +492,11 @@ class _NgStartingState extends State<NgStarting> {
               const NgSpinner(size: 20),
               const SizedBox(width: 10),
               Text(
-                _slow ? s.stillTrying(server: widget.serverName) : s.connectingTo(server: widget.serverName),
+                widget.serverName.isEmpty
+                    ? widget.status ?? ''
+                    : _slow
+                    ? s.stillTrying(server: widget.serverName)
+                    : s.connectingTo(server: widget.serverName),
                 style: NgKit.text(
                   14,
                   20,

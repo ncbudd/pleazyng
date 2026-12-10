@@ -59,24 +59,29 @@ class NgAvatar extends StatelessWidget {
         ),
       );
     } else {
-      face = DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tone ?? ngAvatarTone(name),
-          image: image == null ? null : DecorationImage(image: image!, fit: BoxFit.cover),
+      final letter = Center(
+        child: Text(
+          initial,
+          style: NgKit.text((size * .4).roundToDouble(), size * .5, tokens.textPrimary, weight: FontWeight.w700),
         ),
-        child: image != null
-            ? null
-            : Center(
-                child: Text(
-                  initial,
-                  style: NgKit.text(
-                    (size * .4).roundToDouble(),
-                    size * .5,
-                    tokens.textPrimary,
-                    weight: FontWeight.w700,
+      );
+      // The initial stays under the picture until it loads, and when it fails.
+      face = DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, color: tone ?? ngAvatarTone(name)),
+        child: image == null
+            ? letter
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  letter,
+                  ClipOval(
+                    child: Image(
+                      image: image!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                    ),
                   ),
-                ),
+                ],
               ),
       );
     }

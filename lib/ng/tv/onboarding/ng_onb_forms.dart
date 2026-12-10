@@ -35,10 +35,22 @@ class NgMediaBrowserForm extends StatefulWidget {
     this.onQuickConnect,
     this.initialAddress = '',
     this.debugEditing,
+    this.controllers,
+    this.busy = false,
+    this.error,
   });
 
   final String title;
   final Future<NgFormError?> Function(String address, String user, String password) onConnect;
+
+  /// The screen's own address, user and password controllers (else the form keeps its own).
+  final List<TextEditingController>? controllers;
+
+  /// Work the screen runs itself (checking the address, signing in).
+  final bool busy;
+
+  /// An error the screen reports itself.
+  final NgFormError? error;
   final VoidCallback onBack;
 
   /// Jellyfin only; hidden for Emby.
@@ -53,11 +65,9 @@ class NgMediaBrowserForm extends StatefulWidget {
 }
 
 class _NgMediaBrowserFormState extends State<NgMediaBrowserForm> {
-  late final List<TextEditingController> _fields = [
-    TextEditingController(text: widget.initialAddress),
-    TextEditingController(),
-    TextEditingController(),
-  ];
+  late final List<TextEditingController> _fields =
+      widget.controllers ??
+      [TextEditingController(text: widget.initialAddress), TextEditingController(), TextEditingController()];
   final List<FocusNode> _nodes = List.generate(3, (i) => FocusNode(debugLabel: 'onb-field-$i'));
   late int? _editing = widget.debugEditing;
   NgFormError? _error;
@@ -67,14 +77,24 @@ class _NgMediaBrowserFormState extends State<NgMediaBrowserForm> {
   void initState() {
     super.initState();
     for (final c in _fields) {
-      c.addListener(() => setState(() {}));
+      c.addListener(_changed);
     }
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void didUpdateWidget(NgMediaBrowserForm old) {
+    super.didUpdateWidget(old);
+    final error = widget.error;
+    if (error != null && error != old.error) _nodes[error.field.clamp(0, 2)].requestFocus();
   }
 
   @override
   void dispose() {
     for (final c in _fields) {
-      c.dispose();
+      c.removeListener(_changed);
+      if (widget.controllers == null) c.dispose();
     }
     for (final n in _nodes) {
       n.dispose();
@@ -117,7 +137,8 @@ class _NgMediaBrowserFormState extends State<NgMediaBrowserForm> {
     final editing = _editing;
     final debug = widget.debugEditing != null;
     Widget field(int i) {
-      final error = _error?.field == i ? _error!.message : null;
+      final shown = _error ?? widget.error;
+      final error = shown?.field == i ? shown!.message : null;
       if (debug) {
         return NgFieldView(
           text: _fields[i].text,
@@ -170,7 +191,12 @@ class _NgMediaBrowserFormState extends State<NgMediaBrowserForm> {
                 if (debug)
                   NgPillView(label: s.connect)
                 else
-                  NgPill(label: s.connect, busy: _busy, enabled: canConnect, onPressed: () => unawaited(_connect())),
+                  NgPill(
+                    label: s.connect,
+                    busy: _busy || widget.busy,
+                    enabled: canConnect,
+                    onPressed: () => unawaited(_connect()),
+                  ),
                 if (widget.onQuickConnect != null)
                   debug
                       ? NgPillView(label: s.useQuickConnect, icon: 'qr')
@@ -327,12 +353,22 @@ class NgPlexByAddress extends StatefulWidget {
     required this.onBack,
     this.searching = false,
     this.debugFocused,
+    this.addressController,
+    this.tokenController,
+    this.busy = false,
+    this.error,
   });
 
   final List<NgFoundServer> found;
   final Future<String?> Function(String address, String token) onConnect;
   final VoidCallback onBack;
   final bool searching;
+
+  /// The screen's own controllers (else the page keeps its own).
+  final TextEditingController? addressController;
+  final TextEditingController? tokenController;
+  final bool busy;
+  final String? error;
   final int? debugFocused;
 
   @override
@@ -340,15 +376,15 @@ class NgPlexByAddress extends StatefulWidget {
 }
 
 class _NgPlexByAddressState extends State<NgPlexByAddress> {
-  final TextEditingController _address = TextEditingController();
-  final TextEditingController _token = TextEditingController();
+  late final TextEditingController _address = widget.addressController ?? TextEditingController();
+  late final TextEditingController _token = widget.tokenController ?? TextEditingController();
   String? _error;
   bool _busy = false;
 
   @override
   void dispose() {
-    _address.dispose();
-    _token.dispose();
+    if (widget.addressController == null) _address.dispose();
+    if (widget.tokenController == null) _token.dispose();
     super.dispose();
   }
 
@@ -410,7 +446,7 @@ class _NgPlexByAddressState extends State<NgPlexByAddress> {
             icon: icon,
             width: 330,
             autofocus: autofocus,
-            error: c == _address ? _error : null,
+            error: c == _address ? _error ?? widget.error : null,
             onOpenKeyboard: () => unawaited(_edit(c, title, obscure: c == _token)),
           );
 
@@ -475,7 +511,7 @@ class _NgPlexByAddressState extends State<NgPlexByAddress> {
                     listenable: _address,
                     builder: (context, _) => NgPill(
                       label: s.connect,
-                      busy: _busy,
+                      busy: _busy || widget.busy,
                       enabled: _address.text.trim().isNotEmpty,
                       onPressed: () => unawaited(_connect()),
                     ),

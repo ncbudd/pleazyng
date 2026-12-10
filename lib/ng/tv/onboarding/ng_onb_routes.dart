@@ -1,0 +1,364 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../navigation/ui_hooks.dart';
+import '../../../profiles/active_profile_provider.dart';
+import '../../../profiles/profile.dart';
+import '../../../utils/media_image_helper.dart';
+import '../kit/ng_dialogs.dart';
+import '../kit/ng_progress.dart';
+import '../kit/ng_states.dart';
+import '../kit/ng_buttons.dart';
+import '../theme/ng_tokens.dart';
+import '../kit/ng_kit_theme.dart';
+import 'ng_onb_forms.dart';
+import 'ng_onb_page.dart';
+import 'ng_onb_screens.dart';
+import 'ng_profiles.dart';
+import 'ng_srv.dart';
+
+/// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
+const TvScreenHooks ngTvScreens = TvScreenHooks(
+  profilePicker: _profilePicker,
+  profileSwitching: _profileSwitching,
+  addConnection: _addConnection,
+  addPlexAccount: _addPlexAccount,
+  addDirectPlex: _addDirectPlex,
+  addMediaBrowser: _addMediaBrowser,
+  addLocalProfile: _addLocalProfile,
+  borrowConnection: _borrowConnection,
+  listPage: _listPage,
+  accessGate: _accessGate,
+  starting: _starting,
+);
+
+ImageProvider? _avatar(String? url) => url == null || url.isEmpty
+    ? null
+    : MediaImageHelper.serverArtworkProvider(imageUrl: url, memWidth: 192, memHeight: 192);
+
+NgProfileEntry _entry(Profile p, String? Function(String id) avatarUrlFor) =>
+    NgProfileEntry(id: p.id, name: p.displayName, locked: p.isPinProtected, image: _avatar(avatarUrlFor(p.id)));
+
+Widget _profilePicker(BuildContext context, TvProfilePickerRequest r) => _NgProfilePickerRoute(request: r);
+
+/// Remembers which profile was picked, so the switching page can name it while the screen switches.
+class _NgProfilePickerRoute extends StatefulWidget {
+  const _NgProfilePickerRoute({required this.request});
+
+  final TvProfilePickerRequest request;
+
+  @override
+  State<_NgProfilePickerRoute> createState() => _NgProfilePickerRouteState();
+}
+
+class _NgProfilePickerRouteState extends State<_NgProfilePickerRoute> {
+  Profile? _picked;
+
+  Profile? _byId(String id) => widget.request.profiles.where((p) => p.id == id).firstOrNull;
+
+  void _pick(NgProfileEntry e) {
+    final r = widget.request;
+    final p = _byId(e.id);
+    if (p == null || r.switching) return;
+    if (p.id == r.activeId && !r.requireSelection) {
+      unawaited(Navigator.of(context).maybePop());
+      return;
+    }
+    setState(() => _picked = p);
+    r.onPick(p);
+  }
+
+  Future<void> _menu(NgProfileEntry e) async {
+    final r = widget.request;
+    final p = _byId(e.id);
+    if (p == null) return;
+    final action = await showNgChoiceDialog<void Function(Profile)>(
+      context,
+      title: p.displayName,
+      options: [
+        (r.onManage, t.profiles.manage),
+        (r.onShowLink, t.deepLinks.showProfileLink),
+        if (p.isLocal) (r.onDelete, t.profiles.delete),
+        if (p.isPlexHome && p.parentConnectionId != null) (r.onSignOut, t.profiles.signOut),
+      ],
+    );
+    if (action != null && mounted) action(p);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.request;
+    final picked = _picked;
+    if (r.switching && picked != null) {
+      final from = r.activeId == null ? null : _byId(r.activeId!);
+      return NgSwitchingProfile(profile: _entry(picked, r.avatarUrlFor), fromName: from?.displayName);
+    }
+    if (r.loading) return const NgOnbPage(name: 'srv-profiles-loading', children: [_Loading()]);
+    final actions = !r.requireSelection && !r.switching;
+    return NgProfilePicker(
+      profiles: [for (final p in r.profiles) _entry(p, r.avatarUrlFor)],
+      initialId: r.activeId,
+      onPick: _pick,
+      onAdd: r.switching ? null : r.onAdd,
+      onMenu: actions ? (e) => unawaited(_menu(e)) : null,
+      loadingId: r.switching ? picked?.id : null,
+    );
+  }
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 48,
+    top: 162,
+    child: NgBusyLine(text: t.common.loading, style: NgKit.text(14, 20, NgTokens.of(context).textSecondary)),
+  );
+}
+
+Widget _profileSwitching(BuildContext context, TvProfileSwitchingRequest r) {
+  final provider = Provider.of<ActiveProfileProvider?>(context, listen: false);
+  final profile = r.profile ?? provider?.active;
+  if (profile == null) return const NgOnbPage(name: 'srv-switching', clock: false, children: [_Loading()]);
+  return NgSwitchingProfile(
+    profile: NgProfileEntry(
+      id: profile.id,
+      name: profile.displayName,
+      image: _avatar(r.avatarUrl ?? provider?.avatarUrlFor(profile.id)),
+    ),
+  );
+}
+
+Widget _addConnection(BuildContext context, TvAddConnectionRequest r) {
+  VoidCallback? of(TvConnectionKind kind) => r.options.where((o) => o.kind == kind).firstOrNull?.open;
+  final browsers = r.options
+      .where((o) => o.kind == TvConnectionKind.jellyfin || o.kind == TvConnectionKind.emby)
+      .toList();
+  return NgAddConnection(
+    profileName: r.profileName ?? '',
+    onPlex: of(TvConnectionKind.plexAccount),
+    onPlexAddress: of(TvConnectionKind.plexAddress),
+    onMediaBrowser: browsers.isEmpty
+        ? null
+        : browsers.length == 1
+        ? browsers.single.open
+        : () => unawaited(_pickBrowser(context, browsers)),
+    onLiveTv: of(TvConnectionKind.liveTv),
+    onBorrow: of(TvConnectionKind.borrow),
+  );
+}
+
+Future<void> _pickBrowser(BuildContext context, List<TvConnectionOption> browsers) async {
+  final picked = await showNgChoiceDialog<TvConnectionOption>(
+    context,
+    title: t.ng.s3.onb.whichServer,
+    options: [for (final b in browsers) (b, b.kind == TvConnectionKind.jellyfin ? 'Jellyfin' : 'Emby')],
+  );
+  picked?.open();
+}
+
+Widget _addPlexAccount(BuildContext context, TvAddPlexAccountRequest r) {
+  if (r.busy) return NgFindingServers(onCancel: () => unawaited(Navigator.of(context).maybePop()));
+  return r.flow(idle: (context, _) => const _LeaveOnBuild());
+}
+
+/// Back on the code page stops the code; here that means leaving the screen (other ways are on the page below).
+class _LeaveOnBuild extends StatefulWidget {
+  const _LeaveOnBuild();
+
+  @override
+  State<_LeaveOnBuild> createState() => _LeaveOnBuildState();
+}
+
+class _LeaveOnBuildState extends State<_LeaveOnBuild> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Navigator.of(context).maybePop());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+Widget _addDirectPlex(BuildContext context, TvAddDirectPlexRequest r) => NgPlexByAddress(
+  found: [for (final f in r.found) NgFoundServer(name: f.name, caption: f.caption, onConnect: f.onUse)],
+  searching: r.searching,
+  addressController: r.address,
+  tokenController: r.token,
+  busy: r.busy,
+  error: r.error,
+  onConnect: (_, _) async {
+    r.onConnect();
+    return null;
+  },
+  onBack: () => unawaited(Navigator.of(context).maybePop()),
+);
+
+Widget _addMediaBrowser(BuildContext context, TvAddMediaBrowserRequest r) {
+  final title = t.addServer.addMediaBrowserTitle(product: r.product);
+  final code = r.quickConnectCode;
+  if (code != null) {
+    return NgQuickConnect(
+      title: title,
+      serverLine: r.serverLine ?? '',
+      code: code,
+      error: r.error,
+      onPasswordInstead: r.onCancelQuickConnect ?? () {},
+      onNewCode: r.onQuickConnect ?? () {},
+    );
+  }
+  final error = r.error;
+  return NgMediaBrowserForm(
+    title: title,
+    controllers: [r.address, r.username, r.password],
+    busy: r.busy,
+    error: error == null ? null : (field: r.serverLine == null ? 0 : 1, message: error),
+    onQuickConnect: r.onQuickConnect,
+    onConnect: (_, _, _) async {
+      r.onSignIn();
+      return null;
+    },
+    onBack: () => unawaited(Navigator.of(context).maybePop()),
+  );
+}
+
+Widget _addLocalProfile(BuildContext context, TvAddLocalProfileRequest r) => NgNewProfile(
+  connections: const [],
+  nameController: r.name,
+  choosesLook: false,
+  busy: r.busy,
+  pinValue: r.hasPin ? t.ng.s3.srv.pinOn : t.ng.s3.srv.pinOff,
+  onPin: r.busy ? null : r.onSetPin,
+  onCreate: (_) => r.onCreate(),
+  onCancel: r.onCancel,
+);
+
+Widget _borrowConnection(BuildContext context, TvBorrowConnectionRequest r) {
+  void back() => unawaited(Navigator.of(context).maybePop());
+  final s = t.ng.s3.srv;
+  if (r.loading || r.failed || r.candidates.isEmpty) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) => didPop ? null : back(),
+      child: NgOnbPage(
+        name: 'srv-borrow',
+        title: s.borrowTitle,
+        sub: s.borrowLine(name: r.profileName),
+        children: [
+          if (r.loading)
+            const _Loading()
+          else
+            Positioned(
+              left: 48,
+              top: 162,
+              child: r.failed
+                  ? NgStateBlock(
+                      icon: 'alert',
+                      kind: NgStateKind.error,
+                      title: t.profiles.borrowLoadFailed,
+                      actions: [NgPill(label: t.common.retry, autofocus: true, onPressed: r.onRetry)],
+                    )
+                  : NgStateBlock(
+                      icon: 'link',
+                      title: t.profiles.borrowEmpty,
+                      body: t.profiles.borrowEmptySubtitle,
+                      actions: [NgPill(label: t.ng.s3.kit.back, autofocus: true, onPressed: back)],
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+  final byId = {for (var i = 0; i < r.candidates.length; i++) '$i': r.candidates[i]};
+  return NgBorrowConnection(
+    profileName: r.profileName,
+    singleChoice: true,
+    busy: r.busy,
+    connections: [
+      for (final e in byId.entries)
+        NgConnectionEntry(
+          id: e.key,
+          name: e.value.label,
+          caption: s.fromProfile(name: e.value.ownerName),
+          ownerName: e.value.ownerName,
+          ownerId: e.value.ownerId,
+        ),
+    ],
+    onSave: (ids) {
+      if (ids.isNotEmpty) byId[ids.first]?.onBorrow();
+    },
+    onCancel: back,
+  );
+}
+
+Widget _listPage(BuildContext context, TvListPageRequest r) => NgRowListPage(
+  name: r.name,
+  title: r.title,
+  sub: r.sub,
+  backHint: t.ng.s3.onb.backGoesBack,
+  rows: [
+    for (final section in r.sections)
+      for (final row in section.rows)
+        NgListEntry(
+          icon: row.icon,
+          label: row.label,
+          caption: row.caption,
+          value: row.value,
+          warn: row.warn,
+          onPressed: row.onPressed,
+        ),
+  ],
+);
+
+Widget _accessGate(BuildContext context, TvAccessGateRequest r) {
+  if (r.loading) return const NgOnbPage(name: 'onb-access-gate', clock: false, children: [_Loading()]);
+  final s = t.ng.s3.onb;
+  final note = r.error ?? r.note;
+  return NgRowListPage(
+    name: 'onb-access-gate',
+    title: r.trialEnded ? s.unlockTitle : t.appAccess.title,
+    sub: note == null ? r.description : '${r.description}\n$note',
+    backHint: s.backLeaves,
+    rows: [
+      if (r.offerTrial)
+        NgListEntry(
+          icon: 'play',
+          label: t.appAccess.startTrial,
+          enabled: r.onTrial != null,
+          onPressed: r.onTrial ?? () {},
+        ),
+      if (r.onRetryPrice != null)
+        NgListEntry(icon: 'refresh', label: t.appAccess.retryPrice, onPressed: r.onRetryPrice)
+      else
+        NgListEntry(
+          icon: 'bolt',
+          label: s.unlockForGood,
+          caption: s.unlockCaption,
+          value: r.price ?? t.appAccess.loadingPrice,
+          enabled: r.onBuy != null,
+          onPressed: r.onBuy ?? () {},
+        ),
+      NgListEntry(
+        icon: 'refresh',
+        label: s.restorePurchase,
+        caption: s.restoreCaption,
+        enabled: r.onRestore != null,
+        onPressed: r.onRestore ?? () {},
+      ),
+      if (r.onRecoveryCode != null)
+        NgListEntry(icon: 'key', label: t.appAccess.lgRecoveryImportTitle, onPressed: r.onRecoveryCode),
+    ],
+  );
+}
+
+Widget _starting(BuildContext context, TvStartingRequest r) {
+  final waiting = r.servers.where((s) => s.connected == null).map((s) => s.name).firstOrNull;
+  return NgStarting(serverName: waiting ?? '', status: r.status, onWatchDownloads: r.onWatchDownloads);
+}

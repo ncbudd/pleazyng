@@ -8,6 +8,7 @@ import '../../connection/connection_registry.dart';
 import '../../connection/plex_account_setup.dart';
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_binder.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../profiles/plex_home_service.dart';
@@ -135,6 +136,18 @@ class _AddPlexAccountScreenState extends State<AddPlexAccountScreen> with AsyncF
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ng = UiHooks.tvScreens?.addPlexAccount?.call(
+      context,
+      TvAddPlexAccountRequest(
+        flow: ({idle}) => PlexPinAuthFlow(
+          onTokenReceived: _onTokenReceived,
+          initialButtonsBuilder: idle == null ? null : (context, _, startQr, _) => idle(context, startQr),
+        ),
+        busy: busy,
+        error: errorText,
+      ),
+    );
+    if (ng != null) return ng;
     return FocusedScrollScaffold(
       title: Text(t.addServer.addPlexTitle),
       slivers: [

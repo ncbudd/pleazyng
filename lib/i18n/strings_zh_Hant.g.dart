@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 7483edc19500a4fa4812e40d679de1e384af7fbbc4d79e57e5eba236be9ab835
+// Packed translations v2; inputs-sha256: 0e813ea843574d8e9b66b586997c0e36d0e032eb73cfd83868c6f3b7d8d7e1dc
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'strings_zh.g.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'zh_Hant',
-  entryCount: 5426,
-  length: 131843,
-  sha256Digest: '0bb1a13a873b91322fbc219236182ca0663dcf0c883c9d9af7b029d8afc6122d',
+  entryCount: 5432,
+  length: 131873,
+  sha256Digest: '807cf8d5df405a77e3ae3301525b02483cb5adec8ca77bee0f487c9ff89e7ee4',
   packedLength: 39008,
-  packedSha256Digest: 'b6a79fd1c4391de287b5290e44e9c188496d3d63671e73c64e1abf691f3f767d',
+  packedSha256Digest: 'd6b8124bbf96a9ac826a3f9e1f16b26d03a4cceada4fc2182c271d662fef03a8',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4gMCmB9dAC2ImSlluBxlKDB+ltyAmrtqd/rwvYE20HSMkVW5hhiig/hwcoYEpvbUeN6z'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4gMgmB9dAC2ImSlluBxlKDB+ltyAmrtqd/rwvYE20HSMkVW5hhiig/hwcoYEpvbUeN6z'
     'llllypEyX6kof9KF0UmmCBlMPRW0qLhgO6mVagSgoPb+sXWU3JR+IY0nnGVPltc0U8XUJLcdlr2OJRxUjikALLxrfXMhYF+tsyAW'
     '80SOQsHy6+s4fvSajfwV8hX4beq8dhQaghwJoWvViF9B7ANiO6zyL17xqCpAVwVVGtxZ3rCdTkrmTp/7+ixA8U/uvLbP93acUX2G'
     'AsKeGVtiMIWHEgJn1JfJCygLo1uXAf6Es9P2JHOjbZTmPgf5GbO4CXJyvwyNzIY3GmF9Sxig/951QKtZMAYjJ98/VxrqOtUpQzRm'
@@ -541,19 +541,19 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'tVqfaXfwCSjsZGcSe4tmXmtk9Yu3/SV7BbiVloKFr1EkRlKoUXxRmlTCi7j4LBhI8iiqgkWjM8Yw2Jo5YEevzAK51T5ObL2sGXkZ'
     'w1oZNyjUXbS4WKEjp+OG/ewWo37OnlmsfKsNaIomCgi0w7ZU0juKg8d0VVugWiDlY5csWfhFEG7Z8+Bxlc57xnAPHgq6RhA9ffJZ'
     'yAmnKInt5W28gRKA9Yt8gnUlPD6904cl/gLAIsEGQq1vtwjhm6lV4N27NTga18AF6yAMgt/Gp7JssT7hLghZJI/UT/aQcxP2g/ka'
-    '/4XFQt/fTXf0JAaka4Ry6oQUdNmCUMXRA30FqGyRWRQ/SFKni5NaCWfBWXguL7nbRAAA1AT6iuDE3/4AAbuwAoOGCNLl54mxxGf7'
+    '/4XFQt/fTXf0JAaka4Ry6oQUdNmCUMXRA30FqGyRWRQ/SFKni5NaCWfBWmMY59hbyAAA83/l0dYKT7cAAbuwAqGGCFx3LrKxxGf7'
     'AgAAAAAEWVo=',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
   locale: 'zh_Hant',
-  entryCount: 543,
-  length: 13631,
-  sha256Digest: '6e5b58f8cfa126b97df7d58b3e506ee9fc6febe181c1c1f553f633f7d26fe4eb',
+  entryCount: 544,
+  length: 13636,
+  sha256Digest: '58d8492548460c616c1d0e864afccdc977b2f328a8ddb68e59cd5df59bb2d505',
   packedLength: 4284,
-  packedSha256Digest: 'f732c854a51395b1c8849f722c9bc8d441943174be9870b07ea5188af6b5d9c9',
+  packedSha256Digest: '7173bbe5f82c045b4b293d38404c73d305541a7dad8b5e1dc858267fe7afb8d3',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DU+EHxdAC3ghc6svRsy31/zU+WmDHYWxaiOwr9ydd6tdgbsl4WuZLh/1daNJYpBMFxM'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DVDEHxdAC3ghc6svRsy31/zU+WmDHYWxaiOwr9ydd6tdgbsl4WuZLh/1daNJYpBMFxM'
     'q0pCFoWWoHHjiHPAztkxUnJOECA9KKp8k/59Pm8vlo2qSQdSfJvb3mG00wU2lAZlQLoLDHK7SIXP8N15osTTCtEJd2r8wekuWtuK'
     'Pep82c1vrXMhAul48SND1ByICrK3sodlvK/N8ShLvde3J1m1GorOlDApwASfii2DJy805ZJP4MHfIfTU7mkV+Qkn4EKmBPxVM2mr'
     '3QZFoWF8+lmQsHBggtXxUOU7iYrXBI9tNhj//2N4EctXv+qwRd4BvAtT7XOqmtdlWctlSECqJj58YPK3NnrBXwBp8IJa5d3kaCdR'
@@ -609,7 +609,7 @@ final _templateCatalog = PackedTranslationTemplateCatalog(
     'h1kc9ixE3YFdKW3VlWyvfZrm5G/Hey9k6wjS316uFQlSoY9RSTi9J56qm3TjUBIHOUptclWZEc/OBeMiH4eKrtgA3mfoAZOiWw7Z'
     'ghV5d4EsDt83mtHrCbHjOMod3woLniBwaJQOKgHdI5KMqEU95cvZH2w/rNteN1c/1yWdrGSD3tllgeXr1rKJfkQno5xNeZbes/Gc'
     'X08jmqmBhOYKcwKBdVE0fopkHIMQzHQwC8KnelSQHdP10LdErm+QBYqAUvmelESBrWHMb3g1egqNYd8hbxFtAxIDPFEugPNCx2yP'
-    'G3k4dPalY0jSlmwXez52fyAUt3l5yID5RSPVySLVFGZh+7HdGo6jOkEzmsCN9bHSeAAAAE12kztYZlkeAAGYIb9qAAB9VpDOscRn'
+    'G3k4dPalY0jSlmwXez52fyAUt3l5yID5RSPVySLVFGZh+7HdGo6jOkEzmt8MEZku9AAAAG6L4baoguZ0AAGYIcRqAADgca5yscRn'
     '+wIAAAAABFla',
 );
 

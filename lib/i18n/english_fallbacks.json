@@ -1824,6 +1824,13 @@
     "ng.s3.srv.sendCopy",
     "ng.s3.srv.codeForNewTv",
     "ng.s3.srv.codeNote",
-    "ng.countOf"
+    "ng.countOf",
+    "ng.s3.onb.signedIn",
+    "ng.s3.onb.gettingCode",
+    "ng.s3.onb.backGoesBack",
+    "ng.s3.srv.pinOn",
+    "ng.s3.srv.pinOff",
+    "ng.s3.srv.fromProfile",
+    "ng.s3.kit.back"
   ]
 }

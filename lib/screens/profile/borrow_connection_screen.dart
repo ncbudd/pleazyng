@@ -8,6 +8,7 @@ import '../../connection/connection.dart';
 import '../../connection/connection_registry.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_binder.dart';
 import '../../profiles/plex_home_service.dart';
 import '../../profiles/plex_home_switch.dart';
@@ -228,6 +229,28 @@ class _BorrowConnectionScreenState extends State<BorrowConnectionScreen> {
           }
         }
 
+        final ng = UiHooks.tvScreens?.borrowConnection?.call(
+          context,
+          TvBorrowConnectionRequest(
+            profileName: widget.targetProfile.displayName,
+            loading: snapshot.connectionState != ConnectionState.done,
+            failed: snapshot.hasError,
+            busy: _busy,
+            onRetry: _retryCandidates,
+            candidates: [
+              if (snapshot.connectionState == ConnectionState.done && snapshot.hasData)
+                for (final cand in snapshot.requireData)
+                  TvBorrowCandidate(
+                    ownerName: cand.source.displayName,
+                    ownerId: cand.source.id,
+                    label: cand.connectionLabel,
+                    backend: cand.connection.backend,
+                    onBorrow: () => _borrow(cand),
+                  ),
+            ],
+          ),
+        );
+        if (ng != null) return ng;
         return FocusedScrollScaffold(
           title: Text(t.profiles.borrowAddTo(displayName: widget.targetProfile.displayName)),
           slivers: [

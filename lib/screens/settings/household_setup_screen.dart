@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../media/ids.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../sources/source_controller.dart';
@@ -49,6 +50,68 @@ class HouseholdSetupScreen extends StatelessWidget {
         ? t.profiles.summaryMultiple(count: profiles.profiles.length)
         : t.profiles.summarySingle;
 
+    void push(WidgetBuilder builder) => Navigator.of(context).push(MaterialPageRoute<void>(builder: builder));
+    final ng = UiHooks.tvScreens?.listPage?.call(
+      context,
+      TvListPageRequest(
+        name: 'household-setup',
+        title: t.householdSetup.title,
+        sections: [
+          TvListSection(
+            label: t.connections.sectionTitle,
+            rows: [
+              TvListRow(
+                icon: isReady ? 'check' : 'alert',
+                warn: !isReady,
+                label: active?.displayName ?? t.profiles.noConnections,
+                caption: active == null
+                    ? t.profiles.noConnectionsHint
+                    : '$onlineServers / $expectedServers · $connectionDetail',
+              ),
+              TvListRow(icon: 'users', label: t.profiles.sectionTitle, caption: profileDetail),
+              TvListRow(icon: 'folder', label: t.fileSources.title, caption: sourceDetail),
+            ],
+          ),
+          TvListSection(
+            rows: [
+              TvListRow(
+                icon: 'link',
+                label: authErrors.isNotEmpty ? t.connections.signInAgain : t.connections.addConnection,
+                caption: active == null
+                    ? t.connections.addConnectionSubtitleNoProfile
+                    : t.connections.addConnectionSubtitleScoped(displayName: active.displayName),
+                onPressed: () => push((_) => AddConnectionScreen(targetProfile: active)),
+              ),
+              TvListRow(
+                icon: 'users',
+                label: t.profiles.manage,
+                caption: profileDetail,
+                onPressed: () => push((_) => const ProfileSwitchScreen()),
+              ),
+              TvListRow(
+                icon: 'folder',
+                label: t.fileSources.title,
+                caption: sourceDetail,
+                onPressed: () => openFileSourcesSession(context, createIfEmpty: true),
+              ),
+              TvListRow(
+                icon: 'list',
+                label: t.settings.viewLogs,
+                caption: t.settings.viewLogsDescription,
+                onPressed: () => push((_) => const LogsScreen()),
+              ),
+              TvListRow(
+                icon: 'qr',
+                label: t.issueReport.title,
+                caption: t.issueReport.instructions,
+                onPressed: () => push((_) => const IssueReportScreen()),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (ng != null) return ng;
     return FocusedScrollScaffold(
       title: Text(t.householdSetup.title),
       slivers: [
