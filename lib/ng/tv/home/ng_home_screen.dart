@@ -85,7 +85,7 @@ abstract final class NgHomeKeys {
 /// [NgTokens.heroInterval] only while focus is in the rows and the remote has been idle, never while focus is
 /// on it, and stops after [NgTokens.heroCycles] rounds.
 class NgHomeScreen extends StatefulWidget {
-  const NgHomeScreen({super.key, this.feed, this.extras, this.actions, this.showClock = true});
+  const NgHomeScreen({super.key, this.feed, this.extras, this.actions, this.showClock = true, this.clock});
 
   /// Overrides the feed (tests); by default one over `DiscoverProvider` with the on-device cache.
   final HomeFeed? feed;
@@ -95,6 +95,9 @@ class NgHomeScreen extends StatefulWidget {
   final HomeExtras? extras;
   final NgHomeActions? actions;
   final bool showClock;
+
+  /// The time source for the spotlight's idle rule (tests); defaults to the wall clock.
+  final DateTime Function()? clock;
 
   /// Sort order of a base row among the extra rows ([HomeExtraKind.order]): Keep watching 0, movies 10,
   /// episodes and shows 20, server hubs from 100.
@@ -151,7 +154,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   int _heroIndex = 0;
   int _visibleRows = 4;
   bool _tabVisible = true;
-  DateTime _lastInput = DateTime.now();
+  late DateTime _lastInput;
 
   /// Home was asked for its first focus before Keep watching had loaded; it takes it when the row lands,
   /// unless the viewer has pressed a key since.
@@ -167,6 +170,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
   @override
   void initState() {
     super.initState();
+    _lastInput = _now();
+    // Every key counts as input, including the ones a card or the rail handles (they never bubble up here).
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
     final injected = widget.feed;
     _ownsFeed = injected == null;
     if (injected != null) {
@@ -265,6 +271,16 @@ class NgHomeScreenState extends State<NgHomeScreen>
     });
   }
 
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  bool _onAnyKey(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _lastInput = _now();
+      _wantsFirstFocus = false;
+    }
+    return false;
+  }
+
   void _onProfiles() {
     final profiles = _profiles;
     if (profiles != null) _binding.value = profiles.isBinding;
@@ -273,6 +289,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   @override
   void dispose() {
     _rotation?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
     _feed.removeListener(_onFeed);
     if (_ownsFeed) _feed.dispose();
     _extras?.removeListener(_onExtras);
@@ -391,7 +408,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
     if (!_focusInRows) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
-    if (DateTime.now().difference(_lastInput) < NgTokens.tv.heroIdle) return;
+    if (_now().difference(_lastInput) < NgTokens.tv.heroIdle) return;
     _autoSteps++;
     _step(1);
   }
@@ -531,13 +548,6 @@ class NgHomeScreenState extends State<NgHomeScreen>
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent || event is KeyRepeatEvent) {
-          _lastInput = DateTime.now();
-          _wantsFirstFocus = false;
-        }
-        return KeyEventResult.ignored;
-      },
       child: ColoredBox(
         color: tokens.base,
         child: Stack(

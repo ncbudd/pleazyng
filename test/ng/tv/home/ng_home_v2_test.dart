@@ -1,0 +1,348 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/media_hub.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/ng/core/home/home_cache.dart';
+import 'package:plezy/ng/core/home/home_extras.dart';
+import 'package:plezy/ng/core/home/home_feed.dart';
+import 'package:plezy/ng/core/home/home_row.dart';
+import 'package:plezy/ng/tv/home/ng_home_actions.dart';
+import 'package:plezy/ng/tv/home/ng_home_screen.dart';
+import 'package:plezy/ng/tv/home/ng_spotlight.dart';
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+
+import '../../../test_helpers/media_items.dart';
+import '../../harness/ng_tv_harness.dart';
+
+/// R2 Home v2: the extra rows slot in between the base rows by order and load three at a time as focus goes down;
+/// all rows are de-duplicated together (Keep watching exempt, one more appearance at most); the spotlight
+/// rotates only while focus is in the rows and the remote is idle, and stops after two rounds.
+
+const _titles = HomeRowTitles(
+  keepWatching: 'Keep watching',
+  justAddedMovies: 'Just added: movies',
+  newEpisodes: 'New episodes of your shows',
+  justAddedShows: 'Just added: TV',
+);
+
+const _summary = 'A long enough synopsis for the spotlight, well past the sixty characters it asks for.';
+
+MediaItem _movie(String id, {int addedAt = 0}) => testMediaItem(
+  id: id,
+  kind: MediaKind.movie,
+  title: 'Movie $id',
+  year: 2020,
+  serverId: 'tower',
+  addedAt: addedAt,
+  summary: _summary,
+  artPath: '/art/$id',
+);
+
+MediaItem _episode(String id) => testMediaItem(
+  id: id,
+  kind: MediaKind.episode,
+  title: 'Episode $id',
+  grandparentId: 'show-$id',
+  grandparentTitle: 'Show $id',
+  parentIndex: 1,
+  index: 2,
+  serverId: 'tower',
+  durationMs: 1000,
+  viewOffsetMs: 300,
+  summary: _summary,
+  artPath: '/art/$id',
+);
+
+HomeRow _row(String id, HomeRowKind kind, List<MediaItem> items, {HomeCardShape shape = HomeCardShape.poster}) =>
+    HomeRow(id: id, kind: kind, title: id, shape: shape, items: items);
+
+class _Source extends ChangeNotifier implements HomeShelfSource {
+  @override
+  List<MediaItem> onDeck = const [];
+
+  @override
+  List<MediaHub> hubs = const [];
+
+  @override
+  bool isOnDeckLoading = true;
+
+  @override
+  bool areHubsLoading = true;
+
+  @override
+  Future<void> load() async {}
+
+  void land(List<MediaItem> deck, List<MediaHub> value) {
+    onDeck = deck;
+    hubs = value;
+    isOnDeckLoading = false;
+    areHubsLoading = false;
+    notifyListeners();
+  }
+}
+
+class _Actions implements NgHomeActions {
+  @override
+  void open(BuildContext context, MediaItem item, {required bool keepWatching}) {}
+
+  @override
+  void play(BuildContext context, MediaItem item) {}
+
+  @override
+  void details(BuildContext context, MediaItem item) {}
+
+  @override
+  void showMenu(BuildContext focusContext) {}
+
+  @override
+  Widget decorate(
+    BuildContext context,
+    MediaItem item, {
+    required bool keepWatching,
+    required VoidCallback onRemovedFromKeepWatching,
+    required Widget child,
+  }) => child;
+
+  @override
+  Widget? artworkFor(MediaItem item) => const ColoredBox(color: Color(0xFF333333));
+}
+
+/// Extra rows on demand: [ensureLoaded] records how far Home asked and "loads" the rows of [available] up to it.
+class _FakeExtras extends ChangeNotifier implements HomeExtras {
+  _FakeExtras(this.available);
+
+  final Map<HomeExtraKind, HomeRow> available;
+  final List<int> asked = [];
+  int _loaded = 0;
+
+  @override
+  List<HomeExtraKind> get plan => HomeExtraKind.values;
+
+  @override
+  List<HomeExtraRow> get rows => [
+    for (final kind in plan.take(_loaded))
+      if (available[kind] != null) HomeExtraRow(kind: kind, order: kind.order, row: available[kind]!),
+  ];
+
+  @override
+  bool isLoading(HomeExtraKind kind) => false;
+
+  @override
+  int get requestCount => asked.length;
+
+  @override
+  Future<void> ensureLoaded(int upTo) async {
+    asked.add(upTo);
+    _loaded = upTo;
+    notifyListeners();
+  }
+
+  @override
+  void reset() {
+    _loaded = 0;
+    notifyListeners();
+  }
+}
+
+List<MediaHub> _hubs() => [
+  MediaHub(
+    id: 'recent',
+    identifier: 'movie.recentlyadded',
+    title: 'Recently Added Movies',
+    type: 'movie',
+    serverId: 'tower',
+    items: [for (var i = 1; i <= 8; i++) _movie('new$i', addedAt: 1000 + i)],
+  ),
+  MediaHub(
+    id: 'top',
+    identifier: 'movie.topwatched',
+    title: 'Top in Movies',
+    type: 'movie',
+    serverId: 'tower',
+    items: [for (var i = 1; i <= 8; i++) _movie('top$i')],
+  ),
+];
+
+List<MediaItem> _deck() => [_episode('kw1'), _episode('kw2'), _movie('kwm')];
+
+void main() {
+  group('compose', () {
+    final kw = _row('kw', HomeRowKind.keepWatching, [_movie('kwm'), _episode('e1')]);
+    final justAdded = _row('movies', HomeRowKind.justAddedMovies, [for (var i = 1; i <= 8; i++) _movie('m$i')]);
+    final hub = _row('hub', HomeRowKind.serverHub, [_movie('m1'), for (var i = 1; i <= 7; i++) _movie('h$i')]);
+
+    test('extra rows go between the base rows by order; discovery last', () {
+      final because = _row('because', HomeRowKind.becauseYouWatched, [for (var i = 1; i <= 8; i++) _movie('b$i')]);
+      final discovery = _row('discovery', HomeRowKind.discovery, [for (var i = 1; i <= 8; i++) _movie('d$i')]);
+      final rows = NgHomeScreen.compose(
+        [kw, justAdded, hub],
+        [
+          HomeExtraRow(kind: HomeExtraKind.discovery, order: HomeExtraKind.discovery.order, row: discovery),
+          HomeExtraRow(
+            kind: HomeExtraKind.becauseYouWatched,
+            order: HomeExtraKind.becauseYouWatched.order,
+            row: because,
+          ),
+        ],
+      );
+      expect(rows.map((row) => row.id), ['kw', 'movies', 'because', 'hub', 'discovery']);
+    });
+
+    test('a title shows in Keep watching and one more row at most; short rows hide', () {
+      final because = _row('because', HomeRowKind.becauseYouWatched, [
+        _movie('kwm'), // In Keep watching: allowed once more.
+        _movie('m2'), // Already in Just added: dropped.
+        for (var i = 1; i <= 6; i++) _movie('b$i'),
+      ]);
+      final genre = _row('genre', HomeRowKind.genre, [
+        _movie('kwm'), // Its one more appearance went to the row above.
+        for (var i = 1; i <= 5; i++) _movie('b$i'), // All shown above: the row falls under six and hides.
+        _movie('g1'),
+      ]);
+      final rows = NgHomeScreen.compose(
+        [kw, justAdded, hub],
+        [
+          HomeExtraRow(kind: HomeExtraKind.becauseYouWatched, order: 30, row: because),
+          HomeExtraRow(kind: HomeExtraKind.genreA, order: 50, row: genre),
+        ],
+      );
+      final byId = {for (final row in rows) row.id: row};
+      expect(byId['because']!.items.map((item) => item.id), ['kwm', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
+      expect(byId.containsKey('genre'), isFalse);
+      expect(byId['hub']!.items.map((item) => item.id), isNot(contains('m1')), reason: 'm1 is in Just added');
+    });
+
+    test('the spotlight titles are not repeated in the rows below it', () {
+      final because = _row('because', HomeRowKind.becauseYouWatched, [for (var i = 1; i <= 8; i++) _movie('b$i')]);
+      final rows = NgHomeScreen.compose(
+        [kw, justAdded],
+        [HomeExtraRow(kind: HomeExtraKind.becauseYouWatched, order: 30, row: because)],
+        spotlight: [_movie('b1')],
+      );
+      expect(rows.firstWhere((row) => row.id == 'because').items.map((item) => item.id), isNot(contains('b1')));
+    });
+  });
+
+  group('screen', () {
+    late DateTime now;
+
+    Future<(GlobalKey<NgHomeScreenState>, _Source, _FakeExtras, HomeFeed)> pump(
+      WidgetTester tester,
+      Map<HomeExtraKind, HomeRow> extraRows,
+    ) async {
+      now = DateTime(2026, 12, 10, 20);
+      final source = _Source();
+      final feed = HomeFeed(
+        source: source,
+        cache: MemoryHomeCacheStore(),
+        profileKey: 'v2',
+        titles: _titles,
+        clock: () => DateTime(2026, 12, 10, 20),
+      );
+      final extras = _FakeExtras(extraRows);
+      final home = GlobalKey<NgHomeScreenState>();
+      await pumpNgTv(
+        tester,
+        NgHomeScreen(key: home, feed: feed, extras: extras, actions: _Actions(), showClock: false, clock: () => now),
+      );
+      source.land(_deck(), _hubs());
+      await tester.pumpAndSettle();
+      home.currentState!.focusActiveTabIfReady();
+      await tester.pumpAndSettle();
+      return (home, source, extras, feed);
+    }
+
+    Future<void> dispose(WidgetTester tester, HomeFeed feed) async {
+      await tester.pumpWidget(const SizedBox());
+      feed.dispose();
+    }
+
+    testWidgets('extra rows load three at a time as focus nears the end; collections use their tile', (tester) async {
+      final rows = <HomeExtraKind, HomeRow>{
+        HomeExtraKind.becauseYouWatched: _row('because', HomeRowKind.becauseYouWatched, [
+          for (var i = 1; i <= 8; i++) _movie('b$i'),
+        ]),
+        HomeExtraKind.genreA: _row('genre', HomeRowKind.genre, [for (var i = 1; i <= 8; i++) _movie('g$i')]),
+        HomeExtraKind.collections: _row('collections', HomeRowKind.collections, [
+          for (var i = 1; i <= 6; i++)
+            testMediaItem(id: 'c$i', kind: MediaKind.collection, title: 'Collection $i', serverId: 'tower'),
+        ], shape: HomeCardShape.collection),
+        HomeExtraKind.topRated: _row('top-rated', HomeRowKind.topRated, [for (var i = 1; i <= 8; i++) _movie('t$i')]),
+      };
+      final (home, _, extras, feed) = await pump(tester, rows);
+      expect(extras.asked, [3], reason: 'the first three extra kinds start once Home has rows');
+      final ids = home.currentState!.rows.map((row) => row.id).toList();
+      expect(ids.indexOf('because'), greaterThan(ids.indexOf(home.currentState!.rows[1].id)));
+      expect(ids.indexOf('because'), lessThan(ids.indexOf('genre')));
+      expect(ids, isNot(contains('collections')), reason: 'the fourth extra kind waits for the next step');
+
+      // Walk down the rows: near the end of what is loaded, the next three are asked for.
+      while (extras.asked.length < 2) {
+        final before = home.currentState!.rows.length;
+        final focusedRow = home.currentState!.rows.indexWhere(
+          (row) => focusedNgKey(tester)!.isWithin(NgHomeKeys.row(row)),
+        );
+        await pressKey(tester, LogicalKeyboardKey.arrowDown);
+        if (extras.asked.length == 2) {
+          expect(focusedRow + 1, greaterThanOrEqualTo(before - 3), reason: 'asked only near the end');
+        }
+      }
+      expect(extras.asked, [3, 6]);
+      final after = home.currentState!.rows.map((row) => row.id).toList();
+      expect(after, containsAll(['collections', 'top-rated']));
+      expect(after.indexOf('genre'), lessThan(after.indexOf('collections')));
+      expect(home.currentState!.rows.firstWhere((row) => row.id == 'collections').shape, HomeCardShape.collection);
+
+      await dispose(tester, feed);
+    });
+
+    testWidgets('spotlight: rotates only with focus in the rows and the remote idle; stops after two rounds', (
+      tester,
+    ) async {
+      final (home, _, _, feed) = await pump(tester, const {});
+      final interval = NgTokens.tv.heroInterval;
+      int index() => (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).index;
+      final picks = (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).picks.length;
+      expect(picks, greaterThanOrEqualTo(2));
+      expect(focusedNgKey(tester)?.isWithin(NgHomeKeys.root), isTrue);
+      expect(focusedNgKey(tester)?.isWithin(NgSpotlightKeys.region), isFalse);
+
+      // Idle in the rows: the next pick.
+      expect(index(), 0);
+      expect(home.currentState!.autoSteps, 0);
+      now = now.add(const Duration(seconds: 10));
+      await tester.pump(interval);
+      expect(index(), 1);
+      expect(home.currentState!.autoSteps, 1);
+
+      // A key press just now: the rows are busy, no step.
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await tester.pump(interval);
+      expect(index(), 1, reason: 'the remote was used less than three seconds ago');
+
+      // Focus on the spotlight itself: it holds still however long it waits.
+      ngTvController.focus(NgSpotlightKeys.play);
+      await tester.pump();
+      now = now.add(const Duration(seconds: 30));
+      await tester.pump(interval);
+      await tester.pump(interval);
+      expect(index(), 1, reason: 'never rotates under focus');
+
+      // Back in the rows: it goes on, and stops after picks x two automatic steps.
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      for (var i = 0; i < picks * 2 + 3; i++) {
+        now = now.add(const Duration(seconds: 10));
+        await tester.pump(interval);
+      }
+      expect(home.currentState!.autoSteps, picks * NgTokens.tv.heroCycles);
+      final stoppedAt = index();
+      now = now.add(const Duration(seconds: 10));
+      await tester.pump(interval);
+      expect(index(), stoppedAt);
+
+      await dispose(tester, feed);
+    });
+  });
+}
