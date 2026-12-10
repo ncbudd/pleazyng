@@ -6522,6 +6522,9 @@
     "sortFieldTitle": "Title",
     "searchResultsLoading": "Searching…",
     "searchNotHere": "Not here?",
-    "searchRequestTitle": "Request a title"
+    "searchRequestTitle": "Request a title",
+    "exploreFromSource": "From ${source}",
+    "exploreServerNote": "A badge means it’s on your server. No badge: OK opens the title with Request and Where to watch.",
+    "exploreOnServer": "On server"
   }
 }

@@ -1,0 +1,313 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/models/catalog/catalog_item.dart';
+import 'package:plezy/models/catalog/catalog_metadata.dart';
+import 'package:plezy/navigation/main_screen_scope.dart';
+import 'package:plezy/ng/tv/explore/ng_explore_screen.dart';
+import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
+import 'package:plezy/ng/tv/home/ng_home_cards.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+import 'package:plezy/providers/catalog_sources_provider.dart';
+import 'package:plezy/providers/explore_provider.dart';
+import 'package:plezy/services/catalog/catalog_source.dart';
+
+import '../../../test_helpers/prefs.dart';
+import '../../harness/ng_tv_harness.dart';
+
+class _FakeCatalogSource implements CatalogSource {
+  _FakeCatalogSource({required this.id, required this.displayName, required this.rows, this.totals = const {}});
+
+  @override
+  final CatalogSourceId id;
+
+  @override
+  final String displayName;
+
+  final Map<CatalogRowId, List<CatalogItem>> rows;
+  final Map<CatalogRowId, int> totals;
+  final WatchlistChangeNotifier _watchlistChanges = WatchlistChangeNotifier();
+
+  @override
+  List<CatalogRowId> get supportedRows => rows.keys.toList();
+
+  @override
+  bool get supportsWatchlist => false;
+
+  @override
+  Listenable get watchlistChanges => _watchlistChanges;
+
+  @override
+  Future<CatalogPage> fetchRow(CatalogRowId row, {int page = 1, int limit = 25}) async {
+    final items = rows[row] ?? const <CatalogItem>[];
+    return CatalogPage(items: items, totalResults: totals[row]);
+  }
+
+  @override
+  void dispose() => _watchlistChanges.dispose();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCatalogSourcesProvider extends CatalogSourcesProvider {
+  _FakeCatalogSourcesProvider(this._sources);
+
+  final List<CatalogSource> _sources;
+  CatalogSourceId? _activeId;
+
+  @override
+  List<CatalogSource> get connectedSources => _sources;
+
+  @override
+  CatalogSource? get activeSource {
+    for (final source in _sources) {
+      if (source.id == _activeId) return source;
+    }
+    return _sources.isEmpty ? null : _sources.first;
+  }
+
+  @override
+  Future<void> setActiveSource(CatalogSourceId? id, {void Function()? checkCurrent}) async {
+    checkCurrent?.call();
+    if (_activeId == id) return;
+    _activeId = id;
+    notifyListeners();
+  }
+}
+
+class _FakeExploreActions extends NgExploreActions {
+  final List<MediaItem> opened = [];
+  final List<CatalogItem> menus = [];
+
+  @override
+  Future<void> open(BuildContext context, MediaItem item) async {
+    opened.add(item);
+  }
+
+  @override
+  Future<void> showMenu(BuildContext context, CatalogItem item) async {
+    menus.add(item);
+  }
+
+  @override
+  void manageMdblistShelves(BuildContext context) {}
+
+  @override
+  Widget? artworkFor(MediaItem item) => ColoredBox(color: NgTokens.tv.placeholder);
+}
+
+CatalogItem _catalogMovie(CatalogSourceId source, int id, String title, {CatalogServerState? serverState}) =>
+    CatalogItem(
+      source: source,
+      kind: MediaKind.movie,
+      title: title,
+      year: 2024,
+      ids: CatalogItemIds(tmdb: id),
+      serverState: serverState,
+    );
+
+class _Rig {
+  _Rig({
+    required this.screenKey,
+    required this.ladder,
+    required this.sources,
+    required this.explore,
+    required this.actions,
+    required this.railFocusCount,
+    required this.searchCalls,
+    required this.exits,
+  });
+
+  final GlobalKey<NgExploreScreenState> screenKey;
+  final NgBackLadder ladder;
+  final _FakeCatalogSourcesProvider sources;
+  final ExploreProvider explore;
+  final _FakeExploreActions actions;
+  int Function() railFocusCount;
+  int Function() searchCalls;
+  int Function() exits;
+}
+
+Future<_Rig> _pumpExplore(WidgetTester tester) async {
+  final trakt = _FakeCatalogSource(
+    id: CatalogSourceId.trakt,
+    displayName: 'Trakt',
+    rows: {
+      CatalogRowId.trendingMovies: [
+        _catalogMovie(CatalogSourceId.trakt, 101, 'Solar Horizon'),
+        _catalogMovie(CatalogSourceId.trakt, 102, 'Deep Harbor'),
+      ],
+      CatalogRowId.watchlist: [
+        _catalogMovie(
+          CatalogSourceId.trakt,
+          201,
+          'Orbit Watch',
+          serverState: const CatalogServerState(availability4k: CatalogAvailability.available),
+        ),
+        _catalogMovie(
+          CatalogSourceId.trakt,
+          202,
+          'Copper Valley',
+          serverState: const CatalogServerState(availability: CatalogAvailability.available),
+        ),
+      ],
+    },
+    totals: {CatalogRowId.watchlist: 23},
+  );
+  final simkl = _FakeCatalogSource(
+    id: CatalogSourceId.simkl,
+    displayName: 'Simkl',
+    rows: {
+      CatalogRowId.popularMovies: [_catalogMovie(CatalogSourceId.simkl, 301, 'Simkl Beacon')],
+    },
+  );
+  final sources = _FakeCatalogSourcesProvider([trakt, simkl]);
+  final explore = ExploreProvider(sources);
+
+  final actions = _FakeExploreActions();
+  final screenKey = GlobalKey<NgExploreScreenState>();
+  var railCalls = 0;
+  var searchCalls = 0;
+  var exits = 0;
+  final ladder = NgBackLadder(onExit: () => exits++);
+
+  await pumpNgTv(
+    tester,
+    NgBackLadderScope(
+      ladder: ladder,
+      child: MainScreenFocusScope(
+        focusSidebar: () => railCalls++,
+        sideNavigationWidth: NgTokens.tv.railRestWidth,
+        child: Padding(
+          padding: EdgeInsets.only(left: NgTokens.tv.railRestWidth),
+          child: NgExploreScreen(
+            key: screenKey,
+            explore: explore,
+            sources: sources,
+            actions: actions,
+            onSearch: () => searchCalls++,
+            showClock: false,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  await explore.load();
+  await tester.pumpAndSettle();
+  screenKey.currentState!.focusActiveTabIfReady();
+  await tester.pumpAndSettle();
+
+  return _Rig(
+    screenKey: screenKey,
+    ladder: ladder,
+    sources: sources,
+    explore: explore,
+    actions: actions,
+    railFocusCount: () => railCalls,
+    searchCalls: () => searchCalls,
+    exits: () => exits,
+  );
+}
+
+void main() {
+  setUp(() {
+    resetSharedPreferencesForTest();
+  });
+
+  testWidgets('opens on first poster, draws two rows with server badge and note, OK opens detail', (tester) async {
+    final rig = await _pumpExplore(tester);
+
+    expect(focusedNgKey(tester), NgExploreKeys.item(0, 0));
+    expect(find.textContaining(t.explore.title), findsOneWidget);
+    expect(find.textContaining(t.ng.exploreFromSource(source: 'Trakt')), findsOneWidget);
+    expect(find.text(t.explore.rows.trendingMovies), findsOneWidget);
+    expect(find.textContaining(t.explore.rows.watchlist), findsOneWidget);
+    expect(find.text(t.ng.exploreServerNote), findsOneWidget);
+    expect(find.byType(NgQualityBadges), findsNWidgets(2));
+    expect(find.text('4K'), findsOneWidget);
+    expect(find.text(t.ng.exploreOnServer), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(rig.actions.opened.map((e) => e.title), ['Solar Horizon']);
+  });
+
+  testWidgets('Up reaches source pill, Right reaches Search pill and invokes search, Left reaches rail', (
+    tester,
+  ) async {
+    final rig = await _pumpExplore(tester);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgExploreKeys.searchPill);
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(rig.searchCalls(), 1);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(rig.railFocusCount(), 1);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgExploreKeys.item(0, 0));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgExploreKeys.item(1, 0));
+
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(rig.railFocusCount(), 2);
+  });
+
+  testWidgets('OK on source pill opens picker sheet and switches active source', (tester) async {
+    final rig = await _pumpExplore(tester);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(find.byType(NgSheetFrame), findsOneWidget);
+    expect(find.text(t.explore.selectSource), findsOneWidget);
+    expect(find.text('Simkl'), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.select);
+
+    expect(find.byType(NgSheetFrame), findsNothing);
+    expect(rig.sources.activeSource?.id, CatalogSourceId.simkl);
+    expect(find.text(t.explore.rows.popularMovies), findsOneWidget);
+    expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
+  });
+
+  testWidgets('Back ladder closes picker first, returns to first poster from pills, and exits at root', (tester) async {
+    final rig = await _pumpExplore(tester);
+
+    // Picker open: Back closes it without changing source and restores sourcePill focus.
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(find.byType(NgSheetFrame), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.escape);
+    expect(find.byType(NgSheetFrame), findsNothing);
+    expect(rig.sources.activeSource?.id, CatalogSourceId.trakt);
+    expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
+
+    // Back from pills returns to first poster before allowing shell goHome/exit.
+    expect(rig.ladder.handleBack(), NgBackOutcome.handled);
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), NgExploreKeys.item(0, 0));
+
+    // At initial position, Back falls through to the shell's exit/goHome handling.
+    expect(rig.ladder.handleBack(), NgBackOutcome.exitArmed);
+    expect(rig.ladder.handleBack(), NgBackOutcome.exit);
+    expect(rig.exits(), 1);
+  });
+}

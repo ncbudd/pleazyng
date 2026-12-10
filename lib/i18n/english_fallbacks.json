@@ -1955,6 +1955,9 @@
     "ng.s3.set.off",
     "ng.searchResultsLoading",
     "ng.searchNotHere",
-    "ng.searchRequestTitle"
+    "ng.searchRequestTitle",
+    "ng.exploreFromSource",
+    "ng.exploreServerNote",
+    "ng.exploreOnServer"
   ]
 }

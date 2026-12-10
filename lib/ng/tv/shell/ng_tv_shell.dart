@@ -40,7 +40,6 @@ import '../../../providers/seerr_account_provider.dart';
 import '../../../screens/companion_remote/mobile_remote_screen.dart';
 import '../../../screens/discovery/find_next_screen.dart';
 import '../../../screens/downloads/downloads_screen.dart';
-import '../../../screens/explore_screen.dart';
 import '../../../screens/games/games_screen.dart';
 import '../../../screens/livetv/live_tv_screen.dart';
 import '../../../screens/music/music_home_screen.dart';
@@ -69,6 +68,7 @@ import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/server_activities_button.dart';
 import '../../../widgets/tv_virtual_keyboard.dart';
 import '../../core/memory/ng_memory_store.dart';
+import '../explore/ng_explore_screen.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
 import '../search/ng_global_search.dart';
@@ -1079,10 +1079,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final key = _screenKeys[tab];
     return switch (tab) {
       NavigationTabId.discover => NgHomeScreen(key: key),
-      NavigationTabId.explore => NgLegacy(
-        name: 'ExploreScreen',
-        child: ExploreScreen(key: key),
-      ),
+      NavigationTabId.explore => NgExploreScreen(key: key, onSearch: () => _selectTab(NavigationTabId.search)),
       NavigationTabId.libraries => NgLibraryHost(
         key: key,
         onLibraryOrderChanged: () => context.read<LibrariesProvider>().refresh(),
