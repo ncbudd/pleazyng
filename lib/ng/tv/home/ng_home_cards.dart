@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../focus/dpad_navigator.dart';
+import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
@@ -9,16 +10,39 @@ import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../core/home/home_row.dart';
+import '../../core/media/ng_format.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
+import '../widgets/ng_text_fit.dart';
 import 'ng_captions.dart';
 
 /// Directional and action keys a card hands back to its row.
 enum NgCardKey { left, right, up, down, select, play, menu }
 
-/// One Home card: poster (caption only when focused) or landscape (caption always).
+/// Overrides where a poster's resting quality shows (tests, and a setting later); defaults to
+/// [NgTokens.posterQualityMode].
+class NgPosterQualityScope extends InheritedWidget {
+  const NgPosterQualityScope({super.key, required this.mode, required super.child});
+
+  final NgPosterQualityMode mode;
+
+  static NgPosterQualityMode of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NgPosterQualityScope>()?.mode ??
+      NgTokens.of(context).posterQualityMode;
+
+  @override
+  bool updateShouldNotify(NgPosterQualityScope oldWidget) => mode != oldWidget.mode;
+}
+
+/// One card of a row or grid (S2 card captions): a poster, a landscape card or a collection tile.
+///
+/// Poster: the resting quality ("4K · 3D", silent for 1080p) as a line under the art or a badge on it; focused,
+/// line 1 names the quality including 1080p and line 2 is "Title · year" (title clamped at a word, year always
+/// kept, at most 200 wide; right-aligned to the poster in a grid's last two columns). Landscape: title and line
+/// two always, 6 lower when focused. Collection: name and count inside the tile.
 class NgHomeCard extends StatefulWidget {
   const NgHomeCard({
     super.key,
@@ -28,6 +52,10 @@ class NgHomeCard extends StatefulWidget {
     required this.onKey,
     this.onFocused,
     this.artwork,
+    this.size,
+    this.format,
+    this.progress,
+    this.alignCaptionEnd = false,
   });
 
   final MediaItem item;
@@ -41,58 +69,86 @@ class NgHomeCard extends StatefulWidget {
   /// Replaces the network artwork (tests).
   final Widget? artwork;
 
-  /// Height a card takes under its row title, caption included.
-  static double blockHeight(HomeCardShape shape, NgTokens tokens) => switch (shape) {
-    HomeCardShape.poster => tokens.posterSize.height + 6 + 34,
-    HomeCardShape.landscape => tokens.landscapeSize.height + 6 + 34,
+  /// Replaces the shape's token size (grid posters are 90 x 135).
+  final Size? size;
+
+  /// The formats to caption, when the card stands for several copies (a merged title); else the item's own.
+  final NgTitleFormat? format;
+
+  /// The watched fraction to draw, when it comes from another copy; else the item's own.
+  final double? progress;
+
+  /// Right-align the focused title line to the card (a grid's last two columns).
+  final bool alignCaptionEnd;
+
+  /// Most a focused poster's title line may take.
+  static const double captionMaxWidth = 200;
+
+  /// The caption slot under a card's art (focused lines included).
+  static double captionSlot(HomeCardShape shape) => switch (shape) {
+    HomeCardShape.poster => 46,
+    HomeCardShape.landscape => 47,
+    HomeCardShape.collection => 0,
   };
 
-  static Size sizeOf(HomeCardShape shape, NgTokens tokens) =>
-      shape == HomeCardShape.poster ? tokens.posterSize : tokens.landscapeSize;
+  /// The clear space under a card's caption slot before the next row title.
+  static double rowGap(HomeCardShape shape) => switch (shape) {
+    HomeCardShape.poster => 12,
+    HomeCardShape.landscape => 10,
+    HomeCardShape.collection => 20,
+  };
+
+  /// Height a card takes under its row title, caption included.
+  static double blockHeight(HomeCardShape shape, NgTokens tokens, {Size? size}) =>
+      (size ?? sizeOf(shape, tokens)).height + captionSlot(shape);
+
+  static Size sizeOf(HomeCardShape shape, NgTokens tokens) => switch (shape) {
+    HomeCardShape.poster => tokens.posterSize,
+    HomeCardShape.landscape => tokens.landscapeSize,
+    HomeCardShape.collection => tokens.collectionTileSize,
+  };
 
   @override
   State<NgHomeCard> createState() => _NgHomeCardState();
 }
 
+/// Maps a key event to the card key it means, or null.
+NgCardKey? ngCardKeyOf(KeyEvent event) {
+  final key = event.logicalKey;
+  final repeat = event is KeyRepeatEvent;
+  if (key == LogicalKeyboardKey.arrowLeft) return NgCardKey.left;
+  if (key == LogicalKeyboardKey.arrowRight) return NgCardKey.right;
+  if (key == LogicalKeyboardKey.arrowUp) return NgCardKey.up;
+  if (key == LogicalKeyboardKey.arrowDown) return NgCardKey.down;
+  if (repeat) return null;
+  if (key.isSelectKey) return NgCardKey.select;
+  if (key == LogicalKeyboardKey.mediaPlay || key == LogicalKeyboardKey.mediaPlayPause) return NgCardKey.play;
+  if (key.isContextMenuKey) return NgCardKey.menu;
+  return null;
+}
+
+/// The shared key handler of NG cards and tiles: arrows repeat, select suppresses its key-up, others once.
+KeyEventResult ngHandleCardKey(KeyEvent event, bool Function(NgCardKey key) onKey) {
+  if (event is KeyUpEvent) {
+    return SelectKeyUpSuppressor.consumeIfSuppressed(event) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+  final mapped = ngCardKeyOf(event);
+  if (mapped == null) return KeyEventResult.ignored;
+  if (mapped == NgCardKey.select) SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
+  return onKey(mapped) ? KeyEventResult.handled : KeyEventResult.ignored;
+}
+
 class _NgHomeCardState extends State<NgHomeCard> {
   bool _focused = false;
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) {
-      return SelectKeyUpSuppressor.consumeIfSuppressed(event) ? KeyEventResult.handled : KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    final repeat = event is KeyRepeatEvent;
-    NgCardKey? mapped;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      mapped = NgCardKey.left;
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      mapped = NgCardKey.right;
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      mapped = NgCardKey.up;
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      mapped = NgCardKey.down;
-    } else if (!repeat && key.isSelectKey) {
-      mapped = NgCardKey.select;
-    } else if (!repeat && (key == LogicalKeyboardKey.mediaPlay || key == LogicalKeyboardKey.mediaPlayPause)) {
-      mapped = NgCardKey.play;
-    } else if (!repeat && key.isContextMenuKey) {
-      mapped = NgCardKey.menu;
-    }
-    if (mapped == null) return KeyEventResult.ignored;
-    if (mapped == NgCardKey.select) SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
-    return widget.onKey(mapped) ? KeyEventResult.handled : KeyEventResult.ignored;
-  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final size = NgHomeCard.sizeOf(widget.shape, tokens);
-    final poster = widget.shape == HomeCardShape.poster;
-    final progress = NgCaptions.progress(widget.item);
+    final size = widget.size ?? NgHomeCard.sizeOf(widget.shape, tokens);
+    final dimmed = NgDimRow.of(context);
     return NgFocusTarget(
       focusKey: widget.focusKey,
-      onKeyEvent: _handleKey,
+      onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
       onFocusChange: (focused) {
         setState(() => _focused = focused);
         if (focused) widget.onFocused?.call();
@@ -102,71 +158,269 @@ class _NgHomeCardState extends State<NgHomeCard> {
         onLongPress: () => widget.onKey(NgCardKey.menu),
         child: SizedBox(
           width: size.width,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          height: size.height + NgHomeCard.captionSlot(widget.shape),
+          child: switch (widget.shape) {
+            HomeCardShape.poster => _poster(context, tokens, size, dimmed),
+            HomeCardShape.landscape => _landscape(context, tokens, size, dimmed),
+            HomeCardShape.collection => _collection(context, tokens, size, dimmed),
+          },
+        ),
+      ),
+    );
+  }
+
+  NgTitleFormat get _format => widget.format ?? NgTitleFormat.of(widget.item);
+
+  Widget _art(Size size) => widget.artwork ?? _NgCardArt(item: widget.item, shape: widget.shape, size: size);
+
+  Widget _poster(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
+    final mode = NgPosterQualityScope.of(context);
+    final format = _format;
+    final resting = NgCaptions.quality(format);
+    final badges = switch (mode) {
+      NgPosterQualityMode.badgeEach => NgCaptions.badges(format),
+      NgPosterQualityMode.badgeBest => NgCaptions.badges(format, bestOnly: true),
+      _ => const <String>[],
+    };
+    // (b): the chips already say everything, so a focused poster carries the title line only.
+    final focusedQualityLine = mode != NgPosterQualityMode.badgeEach;
+    final progress = widget.progress ?? NgCaptions.progress(widget.item);
+    final growth = size.height * (tokens.focus.cardScale - 1);
+    final year = NgCaptions.year(widget.item);
+    final focusedTop = size.height + tokens.captionGap + growth;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        NgCardFrame(
+          size: size,
+          radius: tokens.posterRadius,
+          focused: _focused,
+          dimmed: dimmed,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              NgCardFrame(
-                size: size,
-                radius: poster ? tokens.posterRadius : tokens.landscapeRadius,
-                focused: _focused,
-                child: Stack(
-                  fit: StackFit.expand,
+              _art(size),
+              if (progress != null)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: NgProgressBar(fraction: progress),
+                ),
+              if (badges.isNotEmpty)
+                Positioned(
+                  left: 5,
+                  bottom: progress != null ? 18 : 5,
+                  child: NgQualityBadges(labels: badges),
+                ),
+            ],
+          ),
+        ),
+        if (!_focused && mode == NgPosterQualityMode.line && resting.isNotEmpty)
+          Positioned(
+            left: 0,
+            top: size.height + tokens.captionGap,
+            width: size.width,
+            child: NgFitText(resting, style: tokens.qualityLine(tokens.textSecondary)),
+          ),
+        if (_focused) ...[
+          if (focusedQualityLine)
+            Positioned(
+              left: 0,
+              top: focusedTop,
+              width: size.width,
+              child: NgFitText(
+                NgCaptions.quality(format, name1080p: true),
+                style: tokens.qualityLine(tokens.textSecondary),
+              ),
+            ),
+          Positioned(
+            left: widget.alignCaptionEnd ? null : 0,
+            right: widget.alignCaptionEnd ? 0 : null,
+            top: focusedTop + (focusedQualityLine ? 16 : 0),
+            child: NgTitleYearText(
+              key: const ValueKey('ng-card-title-line'),
+              title: widget.item.displayTitle,
+              year: year,
+              titleStyle: tokens.captionTitle(tokens.textPrimary),
+              yearStyle: tokens.text(13, 16, tokens.textSecondary, weight: FontWeight.w500),
+              maxWidth: NgHomeCard.captionMaxWidth,
+              alignEnd: widget.alignCaptionEnd,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _landscape(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
+    final progress = widget.progress ?? NgCaptions.progress(widget.item);
+    final shift = _focused ? 6.0 : 0.0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        NgCardFrame(
+          size: size,
+          radius: tokens.landscapeRadius,
+          focused: _focused,
+          dimmed: dimmed,
+          landscape: true,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _art(size),
+              if (progress != null)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: NgProgressBar(fraction: progress),
+                ),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 0,
+          top: size.height + 8 + shift,
+          width: size.width,
+          child: NgFitText(NgCaptions.landscapeTitle(widget.item), style: tokens.captionTitle(tokens.textPrimary)),
+        ),
+        Positioned(
+          left: 0,
+          top: size.height + 25 + shift,
+          width: size.width,
+          child: NgFitText(NgCaptions.landscapeMeta(widget.item), style: tokens.caption),
+        ),
+      ],
+    );
+  }
+
+  Widget _collection(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
+    final count = widget.item.childCount ?? widget.item.leafCount;
+    return NgCardFrame(
+      size: size,
+      radius: tokens.collectionRadius,
+      focused: _focused,
+      dimmed: dimmed,
+      landscape: true,
+      child: NgCollectionTileBody(
+        item: widget.item,
+        size: size,
+        artwork: widget.artwork,
+        subtitle: count == null ? null : t.ng.titleCount(n: count),
+      ),
+    );
+  }
+}
+
+/// A poster's quality badges (S2 "Poster badges"): chips 15 tall, 5 side padding, radius 5, #121110 at .82 with a
+/// 1 dp light hairline and a soft black shadow, label 11/700; stacked with a 2 gap, first on top. Part of the card:
+/// it scales with the focused poster and dims with the row-mates.
+class NgQualityBadges extends StatelessWidget {
+  const NgQualityBadges({super.key, required this.labels});
+
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Column(
+      key: const ValueKey('ng-quality-badges'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < labels.length; i++) ...[
+          if (i > 0) const SizedBox(height: 2),
+          Container(
+            height: 15,
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xD1121110),
+              borderRadius: BorderRadius.circular(tokens.chipRadius),
+              border: Border.all(color: const Color(0x38F6EFE7)),
+              boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 4, offset: Offset(0, 1))],
+            ),
+            child: Text(labels[i], style: tokens.text(11, 13, tokens.textPrimary, weight: FontWeight.w700)),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The inside of a collection or "search elsewhere" tile: the item's own art pre-blurred small and darkened,
+/// its poster on the left, the name and a count (S2 "Collection and search elsewhere tiles").
+class NgCollectionTileBody extends StatelessWidget {
+  const NgCollectionTileBody({
+    super.key,
+    required this.item,
+    required this.size,
+    this.title,
+    this.subtitle,
+    this.artwork,
+    this.leading,
+  });
+
+  final MediaItem? item;
+  final Size size;
+  final String? title;
+  final String? subtitle;
+  final Widget? artwork;
+
+  /// Replaces the poster on the left (an icon for "Search everything").
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final item = this.item;
+    final posterHeight = (size.height - 20).clamp(40.0, 160.0);
+    final posterSize = Size(posterHeight * 2 / 3, posterHeight);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (artwork == null && item != null) NgTileFrost(item: item),
+        if (artwork != null) Opacity(opacity: 0.3, child: artwork),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: tokens.innerLine),
+            borderRadius: BorderRadius.circular(tokens.collectionRadius),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              if (leading != null)
+                SizedBox(width: posterSize.width, child: leading)
+              else if (item != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox.fromSize(
+                    size: posterSize,
+                    child: artwork ?? _NgCardArt(item: item, shape: HomeCardShape.poster, size: posterSize),
+                  ),
+                ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    widget.artwork ?? _NgCardArt(item: widget.item, shape: widget.shape, size: size),
-                    if (progress != null)
-                      Align(
-                        alignment: Alignment.bottomCenter,
-                        child: NgProgressBar(fraction: progress),
-                      ),
+                    Text(
+                      title ?? item?.displayTitle ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.text(15, 19, tokens.textPrimary, weight: FontWeight.w600),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, maxLines: 1, style: tokens.meta),
+                    ],
                   ],
                 ),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                width: size.width,
-                height: 34,
-                child: poster && !_focused && tokens.posterQualityLine
-                    ? Align(
-                        alignment: Alignment.topLeft,
-                        child: Text(
-                          NgCaptions.posterQuality(widget.item),
-                          maxLines: 1,
-                          style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600),
-                        ),
-                      )
-                    : !poster || _focused
-                    ? OverflowBox(
-                        alignment: Alignment.topLeft,
-                        maxWidth: poster ? size.width * 2 : size.width,
-                        maxHeight: 34,
-                        child: SizedBox(
-                          width: poster ? size.width * 2 : size.width,
-                          height: 34,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                poster ? widget.item.displayTitle : NgCaptions.landscapeTitle(widget.item),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.captionTitle(tokens.textPrimary),
-                              ),
-                              Text(
-                                poster ? NgCaptions.posterMeta(widget.item) : NgCaptions.landscapeMeta(widget.item),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.caption,
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : null,
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -181,7 +435,7 @@ class _NgCardArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
-    if (shape == HomeCardShape.poster) {
+    if (shape != HomeCardShape.landscape) {
       return OptimizedMediaImage.poster(
         client: client,
         imagePath: item.posterThumb(),

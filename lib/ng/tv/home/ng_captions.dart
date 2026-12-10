@@ -8,26 +8,34 @@ import '../../core/media/ng_format.dart';
 abstract final class NgCaptions {
   static const String separator = ' · ';
 
-  /// Line two of a focused poster: "2014 · 4K · 3D".
-  static String posterMeta(MediaItem item) {
-    final format = NgTitleFormat.of(item);
+  /// The quality line of a poster from its formats ([NgTitleFormat], one item or every copy of a merged title).
+  /// At rest "1080p is silent, everything else is named" ("4K", "4K · 3D", "3D", "720p", "SD", or empty for plain
+  /// 1080p); focused ([name1080p]) the line names 1080p too ("1080p · 3D").
+  static String quality(NgTitleFormat format, {bool name1080p = false}) {
+    final resolution = format.resolution;
     return [
-      if (item.year != null) '${item.year}',
-      if (format.resolution != null) ngResolutionWord(format.resolution!),
+      if (resolution != null && (name1080p || resolution != NgResolution.fullHd)) ngResolutionWord(resolution),
       if (format.any3D) ngThreeDWord,
     ].join(separator);
   }
 
-  /// The always-on quality line under a poster (S1 5.8, behind [NgTokens.posterQualityLine]): "1080p is
-  /// silent, everything else is named": "4K", "4K · 3D", "3D", "720p", "SD"; empty for plain 1080p.
-  static String posterQuality(MediaItem item) {
-    final format = NgTitleFormat.of(item);
+  /// The badges on a poster (S2 "Poster badges"), top to bottom: (b) one per special copy, resolution above 3D
+  /// ("4K", "3D"); [bestOnly] (a) just the best copy, or "3D" when 3D is the only special copy. 1080p is silent.
+  static List<String> badges(NgTitleFormat format, {bool bestOnly = false}) {
     final resolution = format.resolution;
-    return [
-      if (resolution != null && resolution != NgResolution.fullHd) ngResolutionWord(resolution),
-      if (format.any3D) ngThreeDWord,
-    ].join(separator);
+    final named = resolution != null && resolution != NgResolution.fullHd;
+    final all = [if (named) ngResolutionWord(resolution), if (format.any3D) ngThreeDWord];
+    return bestOnly ? all.take(1).toList() : all;
   }
+
+  /// The resting quality line under a poster (S2 card captions, behind [NgTokens.posterQualityLine]).
+  static String posterQuality(MediaItem item) => quality(NgTitleFormat.of(item));
+
+  /// Line one of a focused poster: the quality, now naming 1080p.
+  static String focusedQuality(MediaItem item) => quality(NgTitleFormat.of(item), name1080p: true);
+
+  /// The year shown after a focused poster's title, or null.
+  static String? year(MediaItem item) => item.year == null ? null : '${item.year}';
 
   /// Line one of a landscape card: the show for an episode, else the title.
   static String landscapeTitle(MediaItem item) => item.displayTitle;

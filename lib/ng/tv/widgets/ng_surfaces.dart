@@ -3,34 +3,38 @@ import 'package:flutter/material.dart';
 import '../../../widgets/app_icon.dart';
 import '../theme/ng_tokens.dart';
 
-/// Small presentational pieces of the TV UI. Logic never paints; it hands these a state (focused, current)
-/// and they draw it from [NgTokens] (focus from [NgTokens.focus]), so the visual design can change here
-/// without touching behaviour.
+/// Small presentational pieces of the TV UI. Logic never paints; it hands these a state (focused, current, chosen)
+/// and they draw it from [NgTokens] (focus from [NgTokens.focus]), so the visual design can change here without
+/// touching behaviour (S2-SPEC §2).
 
-/// An action pill (Play, Details): a translucent fill at rest; focused, the focus set's tint, ring, scale and
-/// lift.
+/// An action pill (Play, Details, Search Movies): the rest fill with a 1 dp inner line; focused, the focus set's
+/// tint over the rest fill, a ring just outside the shape, bolder text, an apricot icon, a small scale and a lift.
 class NgPillButton extends StatelessWidget {
-  const NgPillButton({super.key, required this.label, required this.focused, this.icon});
+  const NgPillButton({super.key, required this.label, required this.focused, this.icon, this.overArt = false});
 
   final String label;
   final bool focused;
   final IconData? icon;
+
+  /// Over a picture the rest fill is a little stronger (.13).
+  final bool overArt;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final focus = tokens.focus;
     final foreground = focused ? focus.onFill : tokens.textPrimary;
+    final rest = overArt ? tokens.restFillOverArt : tokens.restFill;
     return AnimatedScale(
       scale: focused ? focus.buttonScale : 1,
       duration: tokens.focusMove,
-      curve: Curves.easeOutCubic,
+      curve: const Cubic(0.2, 0, 0, 1),
       child: Container(
         height: tokens.buttonHeight,
-        padding: EdgeInsets.symmetric(horizontal: icon == null ? 18 : 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: ShapeDecoration(
-          color: focused ? Color.alphaBlend(focus.fill, tokens.base) : tokens.restFill,
-          shape: StadiumBorder(side: focused ? focus.ringSide : BorderSide(color: tokens.hairline)),
+          color: focused ? Color.alphaBlend(focus.fill, Color.alphaBlend(rest, tokens.base)) : rest,
+          shape: StadiumBorder(side: focused ? focus.outsideRing : BorderSide(color: tokens.innerLine)),
           shadows: focused ? focus.lift : const [],
         ),
         child: Row(
@@ -38,7 +42,7 @@ class NgPillButton extends StatelessWidget {
           children: [
             if (icon != null) ...[
               AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground, fill: 1),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
             ],
             Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
           ],
@@ -48,13 +52,65 @@ class NgPillButton extends StatelessWidget {
   }
 }
 
-/// The frame of a card: rounded art; focused, a hard ring that follows the radius, a small scale and a black lift.
+/// Whether the row a card sits in holds focus, so its other cards dim (S2: row-mates at 68%).
+///
+/// Wrap one horizontal row (a Home row, one line of a grid) in [NgDimRow]; cards read [NgDimRow.of].
+class NgDimRow extends StatefulWidget {
+  const NgDimRow({super.key, required this.child});
+
+  final Widget child;
+
+  /// Whether focus is inside the nearest row; false when there is none.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_NgDimRowScope>()?.notifier?.value ?? false;
+
+  @override
+  State<NgDimRow> createState() => _NgDimRowState();
+}
+
+class _NgDimRowState extends State<NgDimRow> {
+  final ValueNotifier<bool> _focused = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _focused.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (value) => _focused.value = value,
+    child: _NgDimRowScope(notifier: _focused, child: widget.child),
+  );
+}
+
+class _NgDimRowScope extends InheritedNotifier<ValueNotifier<bool>> {
+  const _NgDimRowScope({required super.notifier, required super.child});
+}
+
+/// The frame of a card: rounded art; focused, a ring just outside the shape with a dark keyline just inside it
+/// over the art's edge, a small scale and a black lift. [dimmed] lays black over the art so it reads at the focus
+/// set's row-mate brightness.
 class NgCardFrame extends StatelessWidget {
-  const NgCardFrame({super.key, required this.size, required this.radius, required this.focused, required this.child});
+  const NgCardFrame({
+    super.key,
+    required this.size,
+    required this.radius,
+    required this.focused,
+    required this.child,
+    this.dimmed = false,
+    this.landscape = false,
+  });
 
   final Size size;
   final double radius;
   final bool focused;
+  final bool dimmed;
+
+  /// Landscape cards scale less ([NgFocusStyle.landscapeCardScale]).
+  final bool landscape;
   final Widget child;
 
   @override
@@ -62,10 +118,11 @@ class NgCardFrame extends StatelessWidget {
     final tokens = NgTokens.of(context);
     final focus = tokens.focus;
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+    final dim = (1 - focus.rowMateBrightness).clamp(0.0, 1.0);
     return AnimatedScale(
-      scale: focused ? focus.cardScale : 1,
+      scale: focused ? (landscape ? focus.landscapeCardScale : focus.cardScale) : 1,
       duration: tokens.focusMove,
-      curve: Curves.easeOutCubic,
+      curve: const Cubic(0.2, 0, 0, 1),
       child: Container(
         width: size.width,
         height: size.height,
@@ -87,7 +144,30 @@ class NgCardFrame extends StatelessWidget {
             : null,
         child: ClipPath(
           clipper: ShapeBorderClipper(shape: shape),
-          child: child,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              child,
+              if (dim > 0)
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: dimmed && !focused ? dim : 0,
+                    duration: tokens.dim,
+                    child: const ColoredBox(color: Color(0xFF000000)),
+                  ),
+                ),
+              if (focused && focus.cardKeylineWidth > 0)
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: shape.copyWith(
+                        side: BorderSide(color: focus.cardKeyline, width: focus.cardKeylineWidth),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -126,7 +206,7 @@ class NgProgressBar extends StatelessWidget {
   }
 }
 
-/// An outlined format tag ([4K] [Dolby Vision] [Atmos]).
+/// An outlined format tag ([4K] [HDR] [DTS:X]): 11 dp in a 17 dp outline, radius 5.
 class NgFormatTag extends StatelessWidget {
   const NgFormatTag({super.key, required this.label});
 
@@ -142,7 +222,7 @@ class NgFormatTag extends StatelessWidget {
       decoration: ShapeDecoration(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.chipRadius),
-          side: BorderSide(color: tokens.textPrimary.withValues(alpha: 0.28)),
+          side: BorderSide(color: tokens.textPrimary.withValues(alpha: 0.32)),
         ),
       ),
       child: Text(label, style: tokens.tag(tokens.textPrimary)),
@@ -150,8 +230,8 @@ class NgFormatTag extends StatelessWidget {
   }
 }
 
-/// One row of the rail or a panel: a rounded rectangle with an icon and a label; focused, the focus set's tint,
-/// ring and a small scale; the current page gets a tonal fill.
+/// One row of the rail or a panel: no fill at rest; focused, the focus set's tint with the ring drawn inside the
+/// row (S2 choice 1c) and bolder text, no scale; the current page or chosen value gets the tonal fill.
 class NgListRow extends StatelessWidget {
   const NgListRow({
     super.key,
@@ -162,7 +242,7 @@ class NgListRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.showLabel = true,
-    this.height = 34,
+    this.height = 32,
   });
 
   final bool focused;
@@ -183,14 +263,14 @@ class NgListRow extends StatelessWidget {
         : current
         ? tokens.textPrimary
         : tokens.textBody;
+    final radius = height >= 40 ? tokens.tallRowRadius : tokens.rowRadius;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(tokens.rowRadius),
+      borderRadius: BorderRadius.circular(radius),
       side: focused ? focus.ringSide : BorderSide.none,
     );
     return AnimatedScale(
       scale: focused ? focus.rowScale : 1,
       duration: tokens.focusMove,
-      curve: Curves.easeOutCubic,
       child: Container(
         height: height,
         decoration: ShapeDecoration(
@@ -200,7 +280,6 @@ class NgListRow extends StatelessWidget {
               ? tokens.currentFill
               : Colors.transparent,
           shape: shape,
-          shadows: focused ? focus.lift : const [],
         ),
         padding: const EdgeInsets.symmetric(horizontal: 11),
         child: Row(
@@ -238,6 +317,162 @@ class NgListRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A tab: text only at rest (t3 500); chosen, t1 600 with a 2 x 16 apricot bar under it; focused, the tint and an
+/// outside ring at radius 8, bolder, no scale. [count] follows the label in the tertiary tone ("In Movies  7").
+class NgTab extends StatelessWidget {
+  const NgTab({super.key, required this.label, required this.focused, required this.chosen, this.count});
+
+  final String label;
+  final bool focused;
+  final bool chosen;
+  final String? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final focus = tokens.focus;
+    final color = focused
+        ? focus.onFill
+        : chosen
+        ? tokens.textPrimary
+        : tokens.textTertiary;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AnimatedContainer(
+          duration: tokens.focusMove,
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: focused ? Color.alphaBlend(focus.fill, tokens.restFill) : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(tokens.tabFocusRadius),
+              side: focused ? focus.outsideRing : BorderSide.none,
+            ),
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: label,
+                  style: tokens.tabLabel(color, focused: focused, chosen: chosen),
+                ),
+                if (count != null)
+                  TextSpan(
+                    text: '  $count',
+                    style: tokens.text(13, 18, tokens.textTertiary, weight: FontWeight.w500),
+                  ),
+              ],
+            ),
+            maxLines: 1,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: AnimatedOpacity(
+            opacity: chosen ? 1 : 0,
+            duration: tokens.focusMove,
+            child: Container(
+              width: 16,
+              height: 2,
+              decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(1)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// An on-screen keyboard key: the rest fill with an inner line, radius 10; focused, the tint and an outside ring,
+/// no scale (keys sit at a 50 dp pitch).
+class NgKey extends StatelessWidget {
+  const NgKey({super.key, required this.focused, required this.child, this.size = const Size(44, 33)});
+
+  final bool focused;
+  final Widget child;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final focus = tokens.focus;
+    return Container(
+      width: size.width,
+      height: size.height,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: focused ? Color.alphaBlend(focus.fill, tokens.restFill) : tokens.restFill,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.keyRadius),
+          side: focused ? focus.outsideRing : BorderSide(color: tokens.innerLine),
+        ),
+      ),
+      child: DefaultTextStyle(
+        style: tokens.text(15, 18, focused ? focus.onFill : tokens.textPrimary, weight: FontWeight.w600),
+        child: IconTheme(
+          data: IconThemeData(color: focused ? focus.iconOnFill : tokens.textPrimary, size: 16),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The warm vignette every NG page sits on (S2 "Surfaces"): radial from 30% x / 0% y, #1E1A16 to #121110 at 60%
+/// to #0D0C0B at the edge. Static; painted once for the whole screen, under the rail too, so there is never a
+/// strip behind the rail.
+class NgWarmVignette extends StatelessWidget {
+  const NgWarmVignette({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.base,
+        gradient: RadialGradient(
+          center: const Alignment(-0.4, -1),
+          radius: 1.6,
+          colors: [tokens.vignetteCentre, tokens.vignetteMid, tokens.vignetteEdge],
+          stops: const [0, 0.6, 1],
+        ),
+      ),
+    );
+  }
+}
+
+/// A thick-glass sheet without live blur (the Shield fallback): #1C1A18 at .95, a 1 dp inner line, radius 20 and a
+/// black shadow.
+class NgSheet extends StatelessWidget {
+  const NgSheet({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.width});
+
+  final Widget child;
+  final EdgeInsets padding;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Container(
+      width: width,
+      padding: padding,
+      decoration: ShapeDecoration(
+        color: tokens.panelSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.panelRadius),
+          side: BorderSide(color: tokens.hairline),
+        ),
+        shadows: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))],
+      ),
+      child: child,
     );
   }
 }
