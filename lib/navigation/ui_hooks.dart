@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../media/media_item.dart';
+import '../theme/mono_theme.dart';
 import '../utils/platform_detector.dart';
 
 /// What the profile navigator would hand `MainScreen`; a replacement shell
@@ -50,8 +51,13 @@ typedef PlayerControlsBuilder = Widget? Function(BuildContext context, Widget de
 /// Builds the screen of the settings route; null keeps `SettingsScreen`.
 typedef SettingsScreenBuilder = Widget? Function(BuildContext context);
 
+/// The palette the app paints with instead of [chosen], the one the stored
+/// theme resolves to (null for System).
+typedef PaletteOverride = MonoPalette? Function(MonoPalette? chosen);
+
 /// Optional replacements for a few app-wide choke points: the profile shell,
-/// the media detail route, the player controls and the settings screen.
+/// the media detail route, the player controls, the settings screen and the
+/// palette.
 ///
 /// Every builder is null by default, and then each choke point builds exactly
 /// what it built before. A different front end for a device class can set
@@ -64,6 +70,10 @@ abstract final class UiHooks {
   static PlayerControlsBuilder? playerControls;
   static SettingsScreenBuilder? settingsScreen;
 
+  /// Replaces the palette the stored theme resolves to, so a front end can keep
+  /// one look on every screen it hosts.
+  static PaletteOverride? palette;
+
   static Widget? buildTvShell(BuildContext context, TvShellRequest request) {
     final builder = tvShell;
     if (builder == null || !PlatformDetector.usesTvHomeLayout()) return null;
@@ -74,12 +84,18 @@ abstract final class UiHooks {
 
   static Widget? buildSettingsScreen(BuildContext context) => settingsScreen?.call(context);
 
+  static MonoPalette? resolvePalette(MonoPalette? chosen) {
+    final override = palette;
+    return override == null ? chosen : override(chosen);
+  }
+
   /// Clears every hook.
   static void reset() {
     tvShell = null;
     detailRoute = null;
     playerControls = null;
     settingsScreen = null;
+    palette = null;
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../navigation/ui_hooks.dart';
 import '../services/bundled_fonts.dart';
+import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
 
@@ -12,7 +13,7 @@ const bool ngTvUiEnabled = bool.fromEnvironment('NG_TV_UI', defaultValue: true);
 /// The builders the new TV UI puts into [UiHooks]. A null builder leaves that seam on the existing screen.
 @immutable
 class NgHookSet {
-  const NgHookSet({this.tvShell, this.detailRoute, this.playerControls, this.settingsScreen});
+  const NgHookSet({this.tvShell, this.detailRoute, this.playerControls, this.settingsScreen, this.palette});
 
   /// Nothing installed: every seam keeps the existing screen.
   static const NgHookSet none = NgHookSet();
@@ -22,23 +23,41 @@ class NgHookSet {
   final PlayerControlsBuilder? playerControls;
   final SettingsScreenBuilder? settingsScreen;
 
-  bool get isEmpty => tvShell == null && detailRoute == null && playerControls == null && settingsScreen == null;
+  /// The palette every screen paints with while the new UI runs, so the existing screens it hosts match it.
+  final PaletteOverride? palette;
+
+  bool get isEmpty =>
+      tvShell == null && detailRoute == null && playerControls == null && settingsScreen == null && palette == null;
 }
 
-/// The hooks each build phase has made live. Phases add their builder here as they ship (R1 the shell,
-/// R3 the detail route, R4 the player controls, R6 settings). Empty until then.
-const NgHookSet ngShippedHooks = NgHookSet.none;
+/// The warm TV palette, whatever the stored theme resolves to.
+MonoPalette? ngWarmPalette(MonoPalette? chosen) => MonoPalette.warm;
+
+/// The hooks each build phase has made live. Phases add their builder here as they ship (R1 the shell and
+/// the bridge palette, R3 the detail route, R4 the player controls, R6 settings).
+const NgHookSet ngShippedHooks = NgHookSet(palette: ngWarmPalette);
+
+/// Whether the new TV UI runs on this device: TV home layout, and not compiled out.
+bool get ngTvUiActive => ngTvUiEnabled && PlatformDetector.usesTvHomeLayout();
+
+/// Installs only the palette of [hooks], synchronously, on a TV device. The startup theme frame calls this
+/// before it resolves its theme so the first frame already paints the TV palette. Returns whether it did.
+bool ngInstallLook({NgHookSet hooks = ngShippedHooks}) {
+  if (!ngTvUiActive || hooks.palette == null) return false;
+  UiHooks.palette = hooks.palette;
+  return true;
+}
 
 /// Starts the new TV UI: on a TV device (and only there) registers the UI font and installs [hooks] into
 /// [UiHooks]. Returns whether it installed anything. Call once, after `TvDetectionService` has resolved.
 ///
-/// Not called from `main.dart` yet; while nothing calls it, or while [hooks] is empty, the app runs exactly
-/// as it does without the new UI.
-Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks}) async {
-  if (!ngTvUiEnabled || !PlatformDetector.usesTvHomeLayout() || hooks.isEmpty) return false;
+/// Off TV, or while [hooks] is empty, the app runs exactly as it does without the new UI. The font load is
+/// capped at [fontWait]; text re-lays out in the font when it lands.
+Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = const Duration(seconds: 1)}) async {
+  if (!ngTvUiActive || hooks.isEmpty) return false;
   installNgHooks(hooks);
   try {
-    await BundledFonts.registerUiFont();
+    await BundledFonts.registerUiFont().timeout(fontWait, onTimeout: () {});
   } catch (error, stackTrace) {
     // The platform font keeps painting; the UI itself still works.
     appLogger.w('TV UI font could not be registered', error: error, stackTrace: stackTrace);
@@ -52,4 +71,5 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.detailRoute = hooks.detailRoute;
   UiHooks.playerControls = hooks.playerControls;
   UiHooks.settingsScreen = hooks.settingsScreen;
+  UiHooks.palette = hooks.palette;
 }

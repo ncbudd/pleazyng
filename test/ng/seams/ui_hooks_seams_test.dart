@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/navigation/settings_shortcut.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
+import 'package:plezy/providers/theme_provider.dart';
 import 'package:plezy/screens/media_detail_screen.dart';
 import 'package:plezy/screens/settings/settings_screen.dart';
+import 'package:plezy/services/settings_service.dart' as settings;
+import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/utils/platform_detector.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -193,13 +196,16 @@ void main() {
   });
 
   group('ngBootstrap', () {
-    test('ships no hooks in R0', () {
-      expect(ngShippedHooks.isEmpty, isTrue);
+    test('R1 ships the bridge palette', () {
+      expect(ngShippedHooks.palette, equals(ngWarmPalette));
+      expect(ngShippedHooks.detailRoute, isNull);
+      expect(ngShippedHooks.playerControls, isNull);
+      expect(ngShippedHooks.settingsScreen, isNull);
     });
 
-    test('installs nothing on TV while the shipped set is empty', () async {
+    test('installs nothing on TV when the set is empty', () async {
       await _forceTv(true);
-      expect(await ngBootstrap(), isFalse);
+      expect(await ngBootstrap(hooks: NgHookSet.none), isFalse);
       expect(UiHooks.tvShell, isNull);
       expect(UiHooks.detailRoute, isNull);
       expect(UiHooks.playerControls, isNull);
@@ -213,20 +219,49 @@ void main() {
       expect(UiHooks.settingsScreen, isNull);
     });
 
+    test('on TV the shipped palette paints every stored theme warm; off TV nothing changes', () async {
+      await _forceTv(false);
+      expect(ngInstallLook(), isFalse);
+      expect(ThemeProvider.resolve(settings.ThemeMode.oled, null, unlocked: true).palette, MonoPalette.oled);
+
+      await _forceTv(true);
+      expect(ngInstallLook(), isTrue);
+      for (final mode in [settings.ThemeMode.system, settings.ThemeMode.light, settings.ThemeMode.oled]) {
+        final choice = ThemeProvider.resolve(mode, null, unlocked: true);
+        expect(choice.palette, MonoPalette.warm, reason: mode.name);
+        expect(choice.mode, mode, reason: 'the stored choice is kept, only the paint changes');
+      }
+      UiHooks.reset();
+      expect(ThemeProvider.resolve(settings.ThemeMode.oled, null, unlocked: true).palette, MonoPalette.oled);
+    });
+
+    test('the warm palette names the bundled UI font; no other palette does', () {
+      expect(monoTheme(MonoPalette.warm).textTheme.bodyMedium?.fontFamily, uiFontFamily);
+      expect(monoTheme(MonoPalette.oled).textTheme.bodyMedium?.fontFamily, isNot(uiFontFamily));
+    });
+
     test('installNgHooks puts each builder in its seam', () {
       Widget? shell(BuildContext c, TvShellRequest r) => null;
       PageRoute<bool>? detail(DetailRouteRequest r) => null;
       Widget? controls(BuildContext c, Widget d) => d;
-      Widget? settings(BuildContext c) => null;
+      Widget? settingsScreen(BuildContext c) => null;
       installNgHooks(
-        NgHookSet(tvShell: shell, detailRoute: detail, playerControls: controls, settingsScreen: settings),
+        NgHookSet(
+          tvShell: shell,
+          detailRoute: detail,
+          playerControls: controls,
+          settingsScreen: settingsScreen,
+          palette: ngWarmPalette,
+        ),
       );
       expect(UiHooks.tvShell, equals(shell));
       expect(UiHooks.detailRoute, equals(detail));
       expect(UiHooks.playerControls, equals(controls));
-      expect(UiHooks.settingsScreen, equals(settings));
+      expect(UiHooks.settingsScreen, equals(settingsScreen));
+      expect(UiHooks.palette, equals(ngWarmPalette));
       installNgHooks(NgHookSet.none);
       expect(UiHooks.tvShell, isNull);
+      expect(UiHooks.palette, isNull);
     });
   });
 }

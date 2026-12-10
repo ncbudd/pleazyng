@@ -23,6 +23,7 @@ import 'connection/connection_bootstrap.dart';
 import 'connection/connection_registry.dart';
 import 'navigation/profile_navigation_scope.dart';
 import 'navigation/profile_session_screen.dart';
+import 'ng/ng_bootstrap.dart';
 import 'profiles/active_profile_binder.dart';
 import 'profiles/active_profile_provider.dart';
 import 'profiles/profile.dart';
@@ -356,6 +357,7 @@ Future<void> _bootstrapApp() async {
 Future<StartupThemeResolution> _resolveStartupTheme() async {
   final settings = await SettingsService.getInstance();
   await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
+  ngInstallLook();
   final palette = ThemeProvider.resolveStored(settings, unlocked: SupporterService.startupUnlocked(settings)).palette;
   ThemeProvider.applyWindowChromeBrightness(
     ThemeProvider.isDarkFor(palette, WidgetsBinding.instance.platformDispatcher.platformBrightness),
@@ -1178,6 +1180,8 @@ Future<_StartupDependencies> _initializeStartup(SettingsService settings, {File?
         VideoDecodeCapabilities.getInstance(),
       ).wait;
     });
+    // The new TV UI (lib/ng) installs its hooks once TV detection has answered; elsewhere it does nothing.
+    await _optionalGatePhase(StartupPhase.deviceCapabilities, () => ngBootstrap());
 
     if (userAuthorities != null) {
       await _optionalGatePhase(StartupPhase.certificateTrust, () => userAuthorities);
