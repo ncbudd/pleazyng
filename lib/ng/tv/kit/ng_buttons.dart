@@ -427,7 +427,16 @@ class NgPlayTileView extends StatelessWidget {
     this.growFromLeft = false,
     this.height = 56,
     this.subtitleLines = 1,
+    this.focusScale,
+    this.roomy = false,
   });
+
+  /// The focused scale in place of the theme's (a row of tiles caps it so a neighbour keeps its gap).
+  final double? focusScale;
+
+  /// Detail pages: a 22 play glyph with balanced room around the content (12 before the glyph box, whose mark
+  /// starts 7 in; 5 to the text; 20 after it).
+  final bool roomy;
 
   /// 56, or taller when line 2 wraps ([subtitleLines] 2): a long line 2 wraps before it is ever cut.
   final double height;
@@ -469,7 +478,7 @@ class NgPlayTileView extends StatelessWidget {
         ? tokens.textPrimary
         : tokens.textSecondary;
     return AnimatedScale(
-      scale: focusedScale ? tokens.focus.buttonScale : 1,
+      scale: focusedScale ? (focusScale ?? tokens.focus.buttonScale) : 1,
       alignment: growFromLeft ? Alignment.centerLeft : Alignment.center,
       duration: tokens.focusMove,
       curve: NgKit.ease,
@@ -490,11 +499,13 @@ class NgPlayTileView extends StatelessWidget {
           children: [
             Positioned.fill(
               child: Padding(
-                padding: const EdgeInsets.only(left: 14, right: 10),
+                padding: roomy
+                    ? const EdgeInsets.only(left: 12, right: 20)
+                    : const EdgeInsets.only(left: 14, right: 10),
                 child: Row(
                   children: [
-                    NgGlyph(stereo3d ? 'cube' : 'play', size: 16, color: glyph),
-                    const SizedBox(width: 10),
+                    NgGlyph(stereo3d ? 'cube' : 'play', size: roomy ? 22 : 16, color: glyph),
+                    SizedBox(width: roomy ? 5 : 10),
                     Expanded(
                       child: Transform.translate(
                         offset: Offset(0, resume != null ? -3 : 0),
@@ -605,6 +616,8 @@ class NgPlayTile extends StatelessWidget {
     this.width = 184,
     this.height = 56,
     this.subtitleLines = 1,
+    this.focusScale,
+    this.roomy = false,
   });
 
   final String? tag;
@@ -612,6 +625,10 @@ class NgPlayTile extends StatelessWidget {
   final bool growFromLeft;
   final ValueChanged<bool>? onFocusChange;
   final double width;
+
+  /// See [NgPlayTileView.focusScale] and [NgPlayTileView.roomy].
+  final double? focusScale;
+  final bool roomy;
 
   /// See [NgPlayTileView.height] and [NgPlayTileView.subtitleLines].
   final double height;
@@ -650,6 +667,8 @@ class NgPlayTile extends StatelessWidget {
       width: width,
       height: height,
       subtitleLines: subtitleLines,
+      focusScale: focusScale,
+      roomy: roomy,
     ),
   );
 }

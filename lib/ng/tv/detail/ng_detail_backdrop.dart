@@ -43,7 +43,15 @@ class NgDetailBackdrop extends StatelessWidget {
     final path = ngDetailBackdropPath(item, size);
     Color a(double o) => base.withValues(alpha: o);
     final vertical = switch (tone) {
-      NgDetailTone.movie => (stops: const [0.0, 0.45, 0.62, 0.8, 1.0], alphas: const [0.0, 0.0, 0.28, 0.66, 0.96]),
+      // Movies: eased from y 200 to the full page tone by y 372, just under the Cast & crew header (368), so no
+      // art glows behind the cast row on any canvas.
+      NgDetailTone.movie => (
+        stops: [
+          0.0,
+          for (final y in const [200.0, 250.0, 290.0, 325.0, 352.0, 372.0]) math.min(1.0, y / size.height),
+        ],
+        alphas: const [0.0, 0.0, 0.2, 0.5, 0.78, 0.94, 1.0],
+      ),
       NgDetailTone.show => (stops: const [0.0, 0.3, 0.5, 0.75, 1.0], alphas: const [0.0, 0.0, 0.74, 0.9, 0.97]),
     };
     return IgnorePointer(

@@ -27,7 +27,9 @@ import 'ng_more_panel.dart';
 /// edges come from the canvas (any size; 1200 x 675 on TV).
 abstract final class NgMovieLayout {
   static const double left = 48;
-  static const double controlLeft = 51;
+
+  /// Play tiles and pills rest on the text edge; focus growth goes outward from it.
+  static const double controlLeft = left;
   static const double logoTop = 32;
   static const double logoBottom = 104;
   static const Size logoBox = Size(360, 72);
@@ -37,7 +39,14 @@ abstract final class NgMovieLayout {
   static const double metaTop = 116;
   static const double synopsisTop = 142;
   static const double synopsisWidth = 460;
-  static const double lastLineTop = 214;
+  static const int synopsisLines = 4;
+
+  /// The last-played line sits 12 under the synopsis and 8 above the tiles (its label); without it the tiles sit
+  /// 24 under the synopsis. [tilesTop] is the board's place (three synopsis lines and the line).
+  static const double lastLineGap = 12;
+  static const double lastLineHeight = 18;
+  static const double lastLineToTiles = 8;
+  static const double synopsisToTiles = 24;
   static const double tilesTop = 240;
   static const double tileGap = 12;
   static const double pillsTop = 308;
@@ -74,8 +83,10 @@ class _NgMoviePageState extends State<NgMoviePage> {
   String? _startKey;
   int? _savedVersion;
 
-  /// How much taller than 56 the play tiles are (their line 2 wraps); everything under them moves down by this.
-  double _tileExtra = 0;
+  /// How far the tiles sit under the board's place (synopsis lines, the last-played line), plus how much taller
+  /// than 56 they are (their line 2 wraps); everything under them moves down by this.
+  double _below = 0;
+  double _tilesTop = NgMovieLayout.tilesTop;
   bool _userMoved = false;
   bool _relatedFocused = false;
 
@@ -160,7 +171,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
   /// How far the page moves up while More like this has focus: enough to show the posters and their captions
   /// above the safe line.
   double _relatedShift(Size size, NgTokens tokens) {
-    final bottom = NgMovieLayout.relatedTop + _tileExtra + tokens.posterSize.height + 46 + 8;
+    final bottom = NgMovieLayout.relatedTop + _below + tokens.posterSize.height + 46 + 8;
     return math.max(0, bottom - (size.height - 27));
   }
 
@@ -194,6 +205,25 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final item = _c.item;
     final options = _c.options;
     final start = _start();
+    // The text column flows: synopsis (up to four lines), the last-played line, then the tiles.
+    final synopsisStyle = NgKit.text(14, 20, tokens.textBody);
+    final summary = item.summary ?? '';
+    var textBottom = NgMovieLayout.metaTop + 18;
+    if (summary.isNotEmpty) {
+      final fitted = ngFitLines(summary, synopsisStyle, NgMovieLayout.synopsisWidth, NgMovieLayout.synopsisLines);
+      final painter = TextPainter(
+        text: TextSpan(text: fitted, style: synopsisStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: NgMovieLayout.synopsisLines,
+      )..layout(maxWidth: NgMovieLayout.synopsisWidth);
+      textBottom = NgMovieLayout.synopsisTop + painter.computeLineMetrics().length * 20;
+      painter.dispose();
+    }
+    final last = _lastLine(options, start);
+    final lastTop = textBottom + NgMovieLayout.lastLineGap;
+    _tilesTop = last != null
+        ? lastTop + NgMovieLayout.lastLineHeight + NgMovieLayout.lastLineToTiles
+        : textBottom + NgMovieLayout.synopsisToTiles;
     return [
       // Logo bottom-left in 360 x 72, else the title 46/48 ending at y 104.
       Positioned(
@@ -217,20 +247,19 @@ class _NgMoviePageState extends State<NgMoviePage> {
           left: NgMovieLayout.left,
           top: NgMovieLayout.synopsisTop,
           width: NgMovieLayout.synopsisWidth,
-          child: NgFitLines(item.summary!, maxLines: 3, style: NgKit.text(14, 20, tokens.textBody)),
+          child: NgFitLines(item.summary!, maxLines: NgMovieLayout.synopsisLines, style: synopsisStyle),
         ),
-      if (_lastLine(options, start) case final line?)
-        Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: NgMovieLayout.lastLineTop, child: line),
+      if (last != null) Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: lastTop, child: last),
       Positioned(
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,
-        top: NgMovieLayout.tilesTop,
+        top: _tilesTop,
         child: _tiles(context, size, options, start),
       ),
       Positioned(
         key: const ValueKey('pills'),
         left: NgMovieLayout.controlLeft,
-        top: NgMovieLayout.pillsTop + _tileExtra,
+        top: NgMovieLayout.pillsTop + _below,
         child: _pills(context),
       ),
       ..._castAndRelated(context, size, tokens),
@@ -351,13 +380,15 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _tiles(BuildContext context, Size size, List<NgVersionOption> options, NgVersionOption? start) {
     if (options.isEmpty) {
+      _below = _tilesTop - NgMovieLayout.tilesTop;
       // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
         subtitle: '',
         autofocus: true,
         underlay: ngDetailUnderlay,
-        growFromLeft: true,
+        roomy: true,
+        focusScale: ngTileFocusScale(184, NgTokens.of(context).focus.buttonScale, gap: NgMovieLayout.tileGap),
         onPressed: () => widget.actions.playEpisode(context, _c.item),
       );
     }
@@ -392,7 +423,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     }
     final shown = options.take(count).toList();
     final sizes = ngPlayTileSizes([...labels.take(count), if (overflow) more]);
-    _tileExtra = sizes.height - 56;
+    _below = _tilesTop - NgMovieLayout.tilesTop + sizes.height - 56;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -414,7 +445,12 @@ class _NgMoviePageState extends State<NgMoviePage> {
             title: t.ng.s3c.detail.moreCopies(n: options.length - shown.length),
             subtitle: t.ng.s3c.detail.moreCopiesSub,
             underlay: ngDetailUnderlay,
-            growFromLeft: true,
+            roomy: true,
+            focusScale: ngTileFocusScale(
+              sizes.widths.last,
+              NgTokens.of(context).focus.buttonScale,
+              gap: NgMovieLayout.tileGap,
+            ),
             width: sizes.widths.last,
             height: sizes.height,
             onPressed: () => _openCompare(context),
@@ -443,7 +479,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
       focusNode: _nodeFor(o.key),
       autofocus: autofocus,
       underlay: ngDetailUnderlay,
-      growFromLeft: true,
+      roomy: true,
+      focusScale: ngTileFocusScale(width, NgTokens.of(context).focus.buttonScale, gap: NgMovieLayout.tileGap),
       width: width,
       height: height,
       subtitleLines: lines,
@@ -598,13 +635,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
         Positioned(
           key: const ValueKey('cast-title'),
           left: NgMovieLayout.left,
-          top: NgMovieLayout.castTitleTop + _tileExtra,
+          top: NgMovieLayout.castTitleTop + _below,
           child: NgRowTitle(s.cast),
         ),
         Positioned(
           key: const ValueKey('cast'),
           left: 0,
-          top: NgMovieLayout.castTop + _tileExtra,
+          top: NgMovieLayout.castTop + _below,
           width: size.width,
           height: NgPersonTile.photo + 5 + 60 + 8,
           child: _CastRow(
@@ -620,13 +657,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
         Positioned(
           key: const ValueKey('related-title'),
           left: NgMovieLayout.left,
-          top: NgMovieLayout.relatedTitleTop + _tileExtra,
+          top: NgMovieLayout.relatedTitleTop + _below,
           child: NgRowTitle(s.moreLikeThis),
         ),
         Positioned(
           key: const ValueKey('related'),
           left: 0,
-          top: NgMovieLayout.relatedTop + _tileExtra - 12,
+          top: NgMovieLayout.relatedTop + _below - 12,
           width: size.width,
           height: tokens.posterSize.height + 46 + 24,
           child: Focus(

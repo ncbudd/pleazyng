@@ -7,6 +7,7 @@ import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_versions.dart';
+import '../../core/media/ng_duration.dart';
 import '../../core/media/ng_format.dart';
 import '../focus/ng_focus_key.dart';
 import '../../core/home/home_row.dart';
@@ -65,16 +66,8 @@ class NgFactsLine extends StatelessWidget {
   }
 }
 
-String _hm(int ms) {
-  final minutes = (ms / 60000).round();
-  final h = minutes ~/ 60;
-  final m = minutes % 60;
-  if (h == 0) return '$m min';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
-}
-
-/// "2h 42m", "1h", "35m".
-String ngDuration(int? ms) => ms == null || ms <= 0 ? '' : _hm(ms);
+/// "2h 42m", "1h", "35 min" (the shared [ngRuntime]).
+String ngDuration(int? ms) => ngRuntime(ms);
 
 /// The audience score in percent, when the server has one.
 int? ngAudiencePercent(MediaItem item) {
@@ -205,7 +198,14 @@ class _NgPersonTileState extends State<NgPersonTile> {
               photo,
               if (!widget.peek) ...[
                 const SizedBox(height: 5),
-                NgFitLines(p.name, maxLines: 2, style: textStyle),
+                // A fixed two-line name block, so every role line in the row sits on one baseline.
+                SizedBox(
+                  height: 2 * (textStyle.height! * textStyle.fontSize!),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: NgFitLines(p.name, maxLines: 2, style: textStyle),
+                  ),
+                ),
                 if (role != null && role.isNotEmpty) NgFitLines(role, maxLines: 2, style: roleStyle),
               ],
             ],
@@ -432,8 +432,8 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
   final titleStyle = NgKit.text(16, 20, const Color(0xFFFFFFFF), weight: FontWeight.w700);
   final subtitleStyle = NgKit.text(12, 16, const Color(0xFFFFFFFF), weight: FontWeight.w500);
   final tagStyle = NgKit.text(11, 17, const Color(0xFFFFFFFF), weight: FontWeight.w700);
-  // Left padding 14, glyph 16, gap 10, right padding 10, and 2 to spare for rounding.
-  const chrome = 14 + 16 + 10 + 10 + 2;
+  // The roomy tile: left padding 12, glyph 22, gap 5, right padding 20, and 2 to spare for rounding.
+  const chrome = 12 + 22 + 5 + 20 + 2;
   var wraps = false;
   final widths = <double>[];
   for (final tile in tiles) {
@@ -445,3 +445,7 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
   }
   return (widths: widths, height: wraps ? 72.0 : 56.0, subtitleLines: wraps ? 2 : 1);
 }
+
+/// The focused scale of a play tile [width] wide in a row with [gap] between tiles: the theme's [scale], capped so
+/// the tile grows at most gap - 8 on each side (it scales about its centre) and a neighbour always keeps 8.
+double ngTileFocusScale(double width, double scale, {double gap = 12}) => math.min(scale, 1 + 2 * (gap - 8) / width);
