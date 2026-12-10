@@ -848,18 +848,20 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   List<NgMenuItem> _profileMenu() {
     final activeProvider = context.read<ActiveProfileProvider>();
     final active = activeProvider.active;
-    final switchable = activeProvider.profiles.where((p) => p.id != active?.id).toList();
+    final profiles = activeProvider.profiles;
     final hasPlex = context.read<MultiServerProvider>().hasOnlinePlexServers;
     // S3 side panel (dlg-05 pattern) in four groups: Switch to, Libraries, On this TV, Account.
     return [
-      for (final p in switchable)
+      // Every profile, the active one marked; the panel opens on it (12-10: never on a PIN profile at the top).
+      for (final p in profiles)
         NgMenuItem(
           id: 'profile:${p.id}',
           group: t.ng.switchTo,
           label: p.displayName,
+          current: p.id == active?.id,
           leading: NgAvatar(name: p.displayName, size: 22),
           trailing: p.isPinProtected ? const AppIcon(Symbols.lock_rounded, size: 14, fill: 1) : null,
-          onSelect: () => unawaited(switchProfileFromUi(context, p)),
+          onSelect: p.id == active?.id ? () {} : () => unawaited(switchProfileFromUi(context, p)),
         ),
       NgMenuItem(
         id: 'manage-profiles',

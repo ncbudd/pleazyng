@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../i18n/strings.g.dart';
+
 import '../../../widgets/app_icon.dart';
 import '../../../focus/dpad_navigator.dart';
 import '../focus/ng_focus_key.dart';
@@ -109,9 +111,10 @@ class NgRail extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(open ? tokens.railSheetRadius : 0),
+            // Open: an opaque sheet (12-10: the page must not show through it).
             gradient: LinearGradient(
               colors: open
-                  ? [tokens.panelSurface, tokens.panelSurface]
+                  ? [tokens.panelSurface.withValues(alpha: 1), tokens.panelSurface.withValues(alpha: 1)]
                   : [tokens.base.withValues(alpha: 0), tokens.base.withValues(alpha: 0)],
             ),
             border: open ? Border.all(color: tokens.hairline) : null,
@@ -257,6 +260,18 @@ class _NgRailItemState extends State<_NgRailItem> {
                   icon: widget.entry.icon,
                   leading: widget.leading,
                   height: tokens.railRowHeight,
+                  // S2 rail-open: "Switch profile" right of the owner's name, 12 t3.
+                  trailing: widget.entry.action == NgRailAction.profile
+                      ? Flexible(
+                          child: Text(
+                            t.ng.switchProfile,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.fade,
+                            style: tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                          ),
+                        )
+                      : null,
                 )
               : Align(
                   alignment: Alignment.centerLeft,

@@ -25,6 +25,7 @@ class NgMenuItem {
     this.trailing,
     this.group,
     this.checked,
+    this.current = false,
   });
 
   final String id;
@@ -40,6 +41,9 @@ class NgMenuItem {
   /// A checkbox row: the kit checkbox at the right, ticked when true.
   final bool? checked;
 
+  /// The current choice (the active profile): marked, and where focus starts when the panel opens.
+  final bool current;
+
   NgMenuItem copyWith({VoidCallback? onSelect, bool? checked}) => NgMenuItem(
     id: id,
     label: label,
@@ -49,6 +53,7 @@ class NgMenuItem {
     trailing: trailing,
     group: group,
     checked: checked ?? this.checked,
+    current: current,
   );
 }
 
@@ -147,7 +152,9 @@ class NgMenuPanel extends StatelessWidget {
         weight: 400,
         child: NgFocusRegion(
           regionKey: NgMenuPanelKeys.region,
-          initial: items.isEmpty ? null : NgMenuPanelKeys.item(items.first.id),
+          initial: items.isEmpty
+              ? null
+              : NgMenuPanelKeys.item(items.firstWhere((i) => i.current, orElse: () => items.first).id),
           remembered: false,
           child: _side(context),
         ),
@@ -214,6 +221,7 @@ class _NgMenuRowState extends State<_NgMenuRow> {
         onTap: widget.item.onSelect,
         child: NgRowView(
           small: true,
+          current: widget.item.current,
           state: _focused ? NgPartState.focus : NgPartState.rest,
           label: widget.item.label,
           // Icons sit in the avatar's 22 box so every label starts on one edge.

@@ -391,8 +391,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                     right: 0,
                     child: FocusScope(node: _contentScope, child: widget.content),
                   ),
-                  // The open rail dims the page (S2: .58) and fades the 72 dp beside the sheet, so words cut off
-                  // next to it do not read; purely visual.
+                  // The open rail dims the whole page evenly (S2: .58); one flat dim, no gradient (12-10).
                   Positioned.fill(
                     child: IgnorePointer(
                       child: AnimatedOpacity(
@@ -400,26 +399,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                         duration: tokens.dim,
                         child: Stack(
                           fit: StackFit.expand,
-                          children: [
-                            ColoredBox(color: tokens.railDim),
-                            Positioned(
-                              top: 0,
-                              bottom: 0,
-                              left: tokens.railSheetLeft + tokens.railOpenWidth,
-                              width: tokens.railFadeWidth,
-                              child: DecoratedBox(
-                                key: const ValueKey('ng-rail-fade'),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      tokens.railDim.withValues(alpha: 0.5),
-                                      tokens.railDim.withValues(alpha: 0),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          children: [ColoredBox(color: tokens.railDim)],
                         ),
                       ),
                     ),
