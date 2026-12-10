@@ -120,8 +120,9 @@ class NgHomeScreen extends StatefulWidget {
     stops: [0, 0.6, 1],
   );
 
-  /// The spotlight art box height (S2: 960 x 292).
-  static const double artHeight = 292;
+  /// The spotlight art box height: the full screen, so a 16:9 backdrop shows whole (S2 drew 960 x 292, which
+  /// cover-cropped every backdrop to a strip; Nick 12-10: show the real art, never zoomed in).
+  static const double artHeight = 540;
 
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;

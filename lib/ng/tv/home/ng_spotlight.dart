@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -17,6 +15,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_captions.dart';
 
@@ -319,7 +318,8 @@ class NgSpotlightBackdrop extends StatelessWidget {
   /// The tone at the left edge: .90 over light art, .78 over dark (S2 picks per board; .90 is the safe one).
   final double toneLeft;
 
-  static const Alignment _anchor = Alignment(1, -0.76);
+  /// S2: anchored top right. In the full-height box a 16:9 backdrop only loses a strip at its left.
+  static const Alignment _anchor = Alignment.topRight;
 
   @override
   Widget build(BuildContext context) {
@@ -345,103 +345,102 @@ class NgSpotlightBackdrop extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                      stops: [0, 0.72, 1],
+                      stops: [0, 0.5, 0.92],
                     ).createShader(rect),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final w = constraints.maxWidth;
-                        final h = constraints.maxHeight;
-                        final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
-                        final path = candidates.isEmpty ? item.artPath : candidates.first;
-                        final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
-                        Widget image(double width, double height, {Duration? fade}) =>
-                            art ??
-                            OptimizedMediaImage(
+                    // And in from the left over the first 12%, so the box melts into the page's vignette with no
+                    // step at the rail's edge.
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (rect) => const LinearGradient(
+                        colors: [Color(0x00000000), Color(0xFF000000)],
+                        stops: [0, 0.12],
+                      ).createShader(rect),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final w = constraints.maxWidth;
+                          final h = constraints.maxHeight;
+                          final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
+                          final path = candidates.isEmpty ? item.artPath : candidates.first;
+                          final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+                          final hasArt = path != null && path.isNotEmpty;
+                          final List<Widget> picture;
+                          if (art != null) {
+                            picture = [art!];
+                          } else if (hasArt) {
+                            // The backdrop at its own 16:9, cover-fit to the full-height box (so nothing is zoomed in),
+                            // with the S2 frost: one 240-wide copy pre-blurred once and cached, its mask baked in,
+                            // drawn scaled up (never a live blur).
+                            final frostUrl = MediaImageHelper.getOptimizedImageUrl(
                               client: client,
-                              imagePath: path,
-                              width: width,
-                              height: height,
-                              fit: BoxFit.cover,
-                              alignment: _anchor,
-                              imageType: ImageType.art,
-                              fadeInDuration: fade ?? tokens.heroCrossfade,
+                              thumbPath: path,
+                              maxWidth: 480,
+                              maxHeight: 270,
+                              pixelRatio: 1,
                             );
-                        // The frost: a 240-wide copy, blurred at that size and stretched, so the blur is cheap.
-                        const fw = 120.0;
-                        final fh = fw * h / w;
-                        final frost = ClipRect(
-                          child: SizedBox(
-                            width: w,
-                            height: h,
-                            child: FittedBox(
-                              fit: BoxFit.fill,
-                              child: SizedBox(
-                                width: fw,
-                                height: fh,
-                                child: ImageFiltered(
-                                  imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6, tileMode: TileMode.clamp),
-                                  child: ColorFiltered(colorFilter: _frostTone, child: image(fw, fh)),
+                            picture = [
+                              OptimizedMediaImage(
+                                client: client,
+                                imagePath: path,
+                                width: w,
+                                height: h,
+                                fit: BoxFit.cover,
+                                alignment: _anchor,
+                                imageType: ImageType.art,
+                                fadeInDuration: tokens.heroCrossfade,
+                              ),
+                              if (frostUrl.isNotEmpty)
+                                NgPreBlurredImage(
+                                  cacheKey: frostUrl,
+                                  provider: MediaImageHelper.serverArtworkProvider(
+                                    imageUrl: frostUrl,
+                                    memWidth: 480,
+                                    memHeight: 270,
+                                  ),
+                                  recipe: NgBlurRecipe.frost,
+                                  alignment: _anchor,
+                                ),
+                            ];
+                          } else {
+                            picture = [_PosterFallback(item: item, height: h)];
+                          }
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ...picture,
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      ink.withValues(alpha: toneLeft),
+                                      ink.withValues(alpha: 0.55),
+                                      ink.withValues(alpha: 0),
+                                    ],
+                                    stops: const [0, 0.5, 0.72],
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        );
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            image(w, h),
-                            // Frost over the left half (gone by 72% across) and the bottom (from 40% down).
-                            ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (rect) => const LinearGradient(
-                                colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                                stops: [0, 0.52, 0.72],
-                              ).createShader(rect),
-                              child: frost,
-                            ),
-                            ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (rect) => const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Color(0x00000000), Color(0x00000000), Color(0xFF000000)],
-                                stops: [0, 0.40, 0.62],
-                              ).createShader(rect),
-                              child: frost,
-                            ),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    ink.withValues(alpha: toneLeft),
-                                    ink.withValues(alpha: 0.55),
-                                    ink.withValues(alpha: 0),
-                                  ],
-                                  stops: const [0, 0.5, 0.72],
-                                ),
-                              ),
-                            ),
-                            // Bright art under the clock: the tone reaches under it.
-                            const Align(
-                              alignment: Alignment.topRight,
-                              child: SizedBox(
-                                width: 320,
-                                height: 140,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: RadialGradient(
-                                      center: Alignment.topRight,
-                                      radius: 1.1,
-                                      colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
-                                      stops: [0, 0.45, 1],
+                              // Bright art under the clock: the tone reaches under it.
+                              const Align(
+                                alignment: Alignment.topRight,
+                                child: SizedBox(
+                                  width: 320,
+                                  height: 140,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: RadialGradient(
+                                        center: Alignment.topRight,
+                                        radius: 1.1,
+                                        colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
+                                        stops: [0, 0.45, 1],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
           ),
@@ -449,12 +448,57 @@ class NgSpotlightBackdrop extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Brightness .45 and saturation 1.2, as the S2 frost bitmaps were made.
-  static const ColorFilter _frostTone = ColorFilter.matrix(<double>[
-    0.5209, -0.0644, -0.0065, 0, 0, //
-    -0.0191, 0.4756, -0.0065, 0, 0, //
-    -0.0191, -0.0644, 0.5335, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]);
+/// No backdrop: the poster blurred and dark across the box, and the poster itself, sharp, on the right.
+class _PosterFallback extends StatelessWidget {
+  const _PosterFallback({required this.item, required this.height});
+
+  final MediaItem item;
+  final double height;
+
+  static const NgBlurRecipe _fill = NgBlurRecipe(width: 120, sigma: 8, saturation: 1.1, brightness: 0.5);
+
+  @override
+  Widget build(BuildContext context) {
+    final path = item.posterThumb();
+    if (path == null || path.isEmpty) return const SizedBox.expand();
+    final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+    final url = MediaImageHelper.getOptimizedImageUrl(
+      client: client,
+      thumbPath: path,
+      maxWidth: 160,
+      maxHeight: 240,
+      pixelRatio: 1,
+    );
+    const posterHeight = 230.0;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (url.isNotEmpty)
+          NgPreBlurredImage(
+            cacheKey: url,
+            provider: MediaImageHelper.serverArtworkProvider(imageUrl: url, memWidth: 160, memHeight: 240),
+            recipe: _fill,
+          ),
+        Positioned(
+          right: 64,
+          top: 52,
+          height: posterHeight,
+          width: posterHeight * 2 / 3,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(NgTokens.of(context).chipRadius * 2),
+            child: OptimizedMediaImage(
+              client: client,
+              imagePath: path,
+              width: posterHeight * 2 / 3,
+              height: posterHeight,
+              fit: BoxFit.cover,
+              imageType: ImageType.poster,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
