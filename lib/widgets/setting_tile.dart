@@ -176,7 +176,10 @@ class SettingNumberTile extends StatelessWidget {
       builder: (_, value, _) => _SettingRow(
         icon: icon,
         title: title,
-        subtitle: SettingsHelpHint(text: _settingSummary(subtitleBuilder(value), description)),
+        subtitle: SettingsHelpHint(
+          text: _settingSummary(subtitleBuilder(value), description),
+          value: subtitleBuilder(value),
+        ),
         onTap: () => showNumericInputDialog(
           context: context,
           title: title,
@@ -230,7 +233,10 @@ class SettingSelectionTile<T> extends StatelessWidget {
           focusNode: focusNode,
           icon: icon,
           title: title,
-          subtitle: SettingsHelpHint(text: _settingSummary(subtitleBuilder(value), description)),
+          subtitle: SettingsHelpHint(
+            text: _settingSummary(subtitleBuilder(value), description),
+            value: subtitleBuilder(value),
+          ),
           onTap: () async {
             final picked = await showSelectionDialog<T>(
               context: context,

@@ -1102,7 +1102,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         child: DownloadsScreen(key: key),
       ),
       NavigationTabId.settings =>
-        UiHooks.buildSettingsScreen(context) ??
+        UiHooks.buildSettingsScreen(context, key: key) ??
             NgLegacy(
               name: 'SettingsScreen',
               child: SettingsScreen(key: key),

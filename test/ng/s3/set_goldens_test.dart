@@ -1,0 +1,124 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
+import 'package:plezy/ng/tv/settings/ng_settings.dart';
+import 'package:plezy/ng/tv/settings/ng_settings_about.dart';
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/utils/platform_detector.dart';
+
+import '../../test_helpers/prefs.dart';
+import '../kit/kit_board.dart';
+import 'set_harness.dart';
+
+/// The board golden at 960 x 540, then `<name>-1200` on the app's 1200 x 675 canvas. [enter] moves focus into the
+/// pane (Right from the list); otherwise the category is focused.
+Future<void> _board(
+  WidgetTester tester,
+  String name,
+  NgSettingsCategory category, {
+  bool enter = false,
+  Future<void> Function(WidgetTester tester)? then,
+}) async {
+  NgClock.debugNow = () => DateTime(2026, 12, 10, 21, 2);
+  addTearDown(() => NgClock.debugNow = null);
+  for (final canvas in [null, ngWideCanvas]) {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpBoard(tester, settingsPage(category), canvas: canvas ?? const Size(960, 540));
+    final context = tester.element(find.byKey(ngBoardKey));
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
+    final state = tester.state<NgSettingsState>(find.byType(NgSettings));
+    state.focusList();
+    await tester.pumpAndSettle();
+    if (enter) {
+      state.enterPane(category);
+      await tester.pumpAndSettle();
+    }
+    if (then != null) await then(tester);
+    await expectBoard(canvas == null ? name : '$name-1200');
+  }
+}
+
+void main() {
+  setUpAll(loadNgFonts);
+
+  setUp(() async {
+    resetSharedPreferencesForTest();
+    SettingsService.resetForTesting();
+    TvDetectionService.debugSetAppleTVOverride(false);
+    UiHooks.tvSettings = ngTvSettings;
+    await SettingsService.getInstance();
+  });
+
+  tearDown(() {
+    UiHooks.tvSettings = null;
+    TvDetectionService.debugSetAppleTVOverride(null);
+    SettingsService.resetForTesting();
+  });
+
+  testWidgets('set-01 profiles and household', (tester) async {
+    await _board(tester, 'set-01-root-profiles', NgSettingsCategory.profiles);
+  });
+
+  testWidgets('set-04 playback', (tester) async {
+    await _board(tester, 'set-04-playback', NgSettingsCategory.playback, enter: true);
+  });
+
+  testWidgets('set-10 appearance', (tester) async {
+    await _board(tester, 'set-10-appearance', NgSettingsCategory.appearance, enter: true);
+  });
+
+  testWidgets('set-14 language and accessibility', (tester) async {
+    await _board(tester, 'set-14-language', NgSettingsCategory.language, enter: true);
+  });
+
+  testWidgets('set-20 downloads', (tester) async {
+    await _board(tester, 'set-20-downloads', NgSettingsCategory.downloads, enter: true);
+  });
+
+  testWidgets('set-25 parental controls', (tester) async {
+    await _board(tester, 'set-25-parental', NgSettingsCategory.parental, enter: true);
+  });
+
+  testWidgets('set-34 about', (tester) async {
+    NgSettingsAbout.debugVersion = '1.0.0';
+    addTearDown(() => NgSettingsAbout.debugVersion = null);
+    await _board(tester, 'set-34-about', NgSettingsCategory.about, enter: true);
+  });
+
+  testWidgets('set-35 a reading page opened from About: Parent > Page, the ring on the text block', (tester) async {
+    NgSettingsAbout.debugVersion = '1.0.0';
+    addTearDown(() => NgSettingsAbout.debugVersion = null);
+    await _board(
+      tester,
+      'set-35-reading',
+      NgSettingsCategory.about,
+      enter: true,
+      then: (tester) async {
+        await tester.tap(find.text(t.about.privacyPolicy));
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  testWidgets('set-26 settings locked by the profile PIN', (tester) async {
+    NgClock.debugNow = () => DateTime(2026, 12, 10, 21, 2);
+    addTearDown(() => NgClock.debugNow = null);
+    for (final canvas in [null, ngWideCanvas]) {
+      await pumpBoard(
+        tester,
+        ColoredBox(
+          color: NgTokens.tv.base,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 96),
+            child: NgSettingsLocked(request: TvSettingsLockedRequest(checking: false, onUnlock: () {})),
+          ),
+        ),
+        canvas: canvas ?? const Size(960, 540),
+      );
+      await expectBoard(canvas == null ? 'set-26-locked' : 'set-26-locked-1200');
+    }
+  });
+}

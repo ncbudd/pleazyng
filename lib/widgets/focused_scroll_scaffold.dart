@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../focus/back_press.dart';
 import '../focus/input_mode_tracker.dart';
+import '../navigation/ui_hooks.dart';
 import 'desktop_app_bar.dart';
 import 'system_bottom_inset.dart';
 
@@ -93,6 +95,16 @@ class _FocusedScrollScaffoldState extends State<FocusedScrollScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvSettings?.page?.call(
+      context,
+      TvSettingsPageRequest(
+        title: widget.title,
+        slivers: widget.slivers,
+        actions: widget.actions,
+        onBackPressed: widget.onBackPressed,
+      ),
+    );
+    if (hooked != null) return hooked;
     if (!_focusRequested && InputModeTracker.isKeyboardMode(context)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _requestInitialFocus());
     }

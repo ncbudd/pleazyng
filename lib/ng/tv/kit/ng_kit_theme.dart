@@ -48,6 +48,15 @@ abstract final class NgKit {
   /// The ink of the short fade where a grid runs under the hint line.
   static const Color edgeInk = Color(0xFF0E0D0C);
 
+  /// The settings pane (S3 §6): #1A1917 at .70 over the page, solid (no gradient).
+  static const Color settingsPane = Color(0xB31A1917);
+
+  /// The settings pane as it reads over the page: the ink of the fade at its clipped edge.
+  static const Color settingsPaneInk = Color(0xFF1A1816);
+
+  /// The thin line round a colour swatch.
+  static const Color swatchLine = Color(0x40F6EFE7);
+
   /// Toasts, snackbars, banners, coach tips and avatar badges.
   static const Color opaqueChip = Color(0xFF26211E);
   static const Color opaqueChipLine = Color(0x1FF6EFE7);

@@ -9,6 +9,7 @@ import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/detail/ng_detail_route.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
 import 'tv/onboarding/ng_onb_routes.dart';
+import 'tv/settings/ng_settings.dart';
 import 'tv/shell/ng_tv_shell.dart';
 import 'tv/theme/ng_canvas.dart';
 
@@ -30,6 +31,7 @@ class NgHookSet {
     this.plexPinWait,
     this.pinEntry,
     this.tvScreens,
+    this.tvSettings,
   });
 
   /// Nothing installed: every seam keeps the existing screen.
@@ -54,6 +56,9 @@ class NgHookSet {
   /// Whole-screen replacements (servers, profiles, access gate).
   final TvScreenHooks? tvScreens;
 
+  /// Settings widgets as S3 rows inside the settings pane.
+  final TvSettingsHooks? tvSettings;
+
   bool get isEmpty =>
       tvShell == null &&
       detailRoute == null &&
@@ -64,7 +69,8 @@ class NgHookSet {
       tvAuthChoices == null &&
       plexPinWait == null &&
       pinEntry == null &&
-      tvScreens == null;
+      tvScreens == null &&
+      tvSettings == null;
 }
 
 /// The warm TV palette, whatever the stored theme resolves to.
@@ -81,6 +87,8 @@ const NgHookSet ngShippedHooks = NgHookSet(
   plexPinWait: buildS3PlexPinWait,
   pinEntry: buildS3PinEntry,
   tvScreens: ngTvScreens,
+  settingsScreen: buildNgSettings,
+  tvSettings: ngTvSettings,
 );
 
 /// Whether the new TV UI runs on this device: TV home layout, and not compiled out.
@@ -136,4 +144,5 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.plexPinWait = hooks.plexPinWait;
   UiHooks.pinEntry = hooks.pinEntry;
   UiHooks.tvScreens = hooks.tvScreens;
+  UiHooks.tvSettings = hooks.tvSettings;
 }

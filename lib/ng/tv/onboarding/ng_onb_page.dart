@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
 import '../theme/ng_tokens.dart';
 
 /// The clock (S3-SPEC §2): 13/18 600 t1, tabular, right edge at x 912, y 27, with the soft text shadow. Updates
@@ -180,66 +181,69 @@ class NgOnbPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return NgSurface(
-      name: name,
-      child: Material(
-        type: MaterialType.transparency,
-        // A flat page: a full-screen gradient bands on TVs.
-        child: ColoredBox(
-          color: tokens.base,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final canvas = ngCanvasOf(constraints);
-              return SizedBox(
-                width: canvas.width,
-                height: canvas.height,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    if (background != null) Positioned.fill(child: background!),
-                    if (brand) const Positioned(left: 48, top: 27, child: NgBrandLine()),
-                    if (clock) const Positioned(right: 48, top: 27, child: NgClock()),
-                    if (title != null)
-                      Positioned(
-                        left: 48,
-                        top: titleTop,
-                        right: 48,
-                        child: Text(
-                          title!,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: NgKit.text(26, 32, tokens.textPrimary, weight: FontWeight.w700),
+    // Opened from the settings page (right of the rail), the page still covers the whole screen.
+    return NgFullScreen(
+      child: NgSurface(
+        name: name,
+        child: Material(
+          type: MaterialType.transparency,
+          // A flat page: a full-screen gradient bands on TVs.
+          child: ColoredBox(
+            color: tokens.base,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final canvas = ngCanvasOf(constraints);
+                return SizedBox(
+                  width: canvas.width,
+                  height: canvas.height,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (background != null) Positioned.fill(child: background!),
+                      if (brand) const Positioned(left: 48, top: 27, child: NgBrandLine()),
+                      if (clock) const Positioned(right: 48, top: 27, child: NgClock()),
+                      if (title != null)
+                        Positioned(
+                          left: 48,
+                          top: titleTop,
+                          right: 48,
+                          child: Text(
+                            title!,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: NgKit.text(26, 32, tokens.textPrimary, weight: FontWeight.w700),
+                          ),
                         ),
-                      ),
-                    if (sub != null)
-                      Positioned(
-                        left: 48,
-                        top: titleTop + 38,
-                        right: 48,
-                        child: Text(
-                          sub!,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: NgKit.text(14, 20, tokens.textSecondary),
+                      if (sub != null)
+                        Positioned(
+                          left: 48,
+                          top: titleTop + 38,
+                          right: 48,
+                          child: Text(
+                            sub!,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: NgKit.text(14, 20, tokens.textSecondary),
+                          ),
                         ),
-                      ),
-                    ...children,
-                    if (hints.isNotEmpty) Positioned(left: 48, top: canvas.height - 46, child: NgKeyHints(hints)),
-                    if (trailing != null)
-                      Positioned(
-                        right: 48,
-                        top: canvas.height - 47,
-                        child: Text(
-                          trailing!,
-                          style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+                      ...children,
+                      if (hints.isNotEmpty) Positioned(left: 48, top: canvas.height - 46, child: NgKeyHints(hints)),
+                      if (trailing != null)
+                        Positioned(
+                          right: 48,
+                          top: canvas.height - 47,
+                          child: Text(
+                            trailing!,
+                            style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              );
-            },
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),

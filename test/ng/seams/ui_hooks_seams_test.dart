@@ -6,6 +6,7 @@ import 'package:plezy/ng/ng_bootstrap.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_hooks.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
+import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/ng/tv/shell/ng_tv_shell.dart';
 import 'package:plezy/providers/theme_provider.dart';
 import 'package:plezy/screens/media_detail_screen.dart';
@@ -192,7 +193,7 @@ void main() {
 
     testWidgets('an installed hook replaces the screen but keeps the route name', (tester) async {
       final context = await _context(tester);
-      UiHooks.settingsScreen = (context) => const Text('ng settings');
+      UiHooks.settingsScreen = (context, {key}) => const Text('ng settings');
       final route = buildSettingsRoute();
       expect(route.settings.name, kSettingsRouteName);
       expect(route.builder(context), isA<Text>());
@@ -205,12 +206,13 @@ void main() {
       expect(ngShippedHooks.palette, equals(ngWarmPalette));
       expect(ngShippedHooks.detailRoute, equals(buildNgDetailRoute));
       expect(ngShippedHooks.playerControls, isNull);
-      expect(ngShippedHooks.settingsScreen, isNull);
+      expect(ngShippedHooks.settingsScreen, equals(buildNgSettings));
       expect(ngShippedHooks.tvAuthFrame, equals(buildS3TvAuthFrame));
       expect(ngShippedHooks.tvAuthChoices, equals(buildS3TvAuthChoices));
       expect(ngShippedHooks.plexPinWait, equals(buildS3PlexPinWait));
       expect(ngShippedHooks.pinEntry, equals(buildS3PinEntry));
       expect(ngShippedHooks.tvScreens, same(ngTvScreens));
+      expect(ngShippedHooks.tvSettings, same(ngTvSettings));
     });
 
     test('installs nothing on TV when the set is empty', () async {
@@ -224,7 +226,7 @@ void main() {
 
     test('never installs off TV, even with builders', () async {
       await _forceTv(false);
-      final hooks = NgHookSet(settingsScreen: (context) => const SizedBox.shrink());
+      final hooks = NgHookSet(settingsScreen: (context, {key}) => const SizedBox.shrink());
       expect(await ngBootstrap(hooks: hooks), isFalse);
       expect(UiHooks.settingsScreen, isNull);
     });
@@ -254,7 +256,7 @@ void main() {
       Widget? shell(BuildContext c, TvShellRequest r) => null;
       PageRoute<bool>? detail(DetailRouteRequest r) => null;
       Widget? controls(BuildContext c, Widget d) => d;
-      Widget? settingsScreen(BuildContext c) => null;
+      Widget? settingsScreen(BuildContext c, {Key? key}) => null;
       installNgHooks(
         NgHookSet(
           tvShell: shell,
@@ -263,6 +265,7 @@ void main() {
           settingsScreen: settingsScreen,
           palette: ngWarmPalette,
           tvScreens: ngTvScreens,
+          tvSettings: ngTvSettings,
         ),
       );
       expect(UiHooks.tvShell, equals(shell));
@@ -271,8 +274,10 @@ void main() {
       expect(UiHooks.settingsScreen, equals(settingsScreen));
       expect(UiHooks.palette, equals(ngWarmPalette));
       expect(UiHooks.tvScreens, same(ngTvScreens));
+      expect(UiHooks.tvSettings, same(ngTvSettings));
       installNgHooks(NgHookSet.none);
       expect(UiHooks.tvScreens, isNull);
+      expect(UiHooks.tvSettings, isNull);
       expect(UiHooks.tvShell, isNull);
       expect(UiHooks.palette, isNull);
     });

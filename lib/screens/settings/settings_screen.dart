@@ -20,6 +20,7 @@ import '../main_screen.dart';
 import '../downloads/downloads_screen.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
 import '../../mixins/refreshable.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../multiview/workspace_controller.dart';
 import '../../providers/companion_remote_provider.dart';
 import '../../providers/account_preferences_controller.dart';
@@ -165,6 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   String? _unlockedSettingsProfileId;
   String? _cancelledSettingsProfileId;
   bool _checkingSettingsPin = false;
+  VoidCallback? _tvFocus;
 
   @override
   void initState() {
@@ -185,6 +187,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
 
   @override
   void focusActiveTabIfReady() {
+    final tvFocus = _tvFocus;
+    if (tvFocus != null) return tvFocus();
     if (InputModeTracker.isKeyboardMode(context, listen: false)) {
       _focusTracker.restoreFocus(fallbackKey: _topTileKey);
     }
@@ -251,6 +255,11 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           }
         });
       }
+      final tvLocked = UiHooks.tvSettings?.locked?.call(
+        context,
+        TvSettingsLockedRequest(checking: _checkingSettingsPin, onUnlock: () => _requestSettingsUnlock(id)),
+      );
+      if (tvLocked != null) return tvLocked;
       return Scaffold(
         body: Center(
           child: _checkingSettingsPin
@@ -297,6 +306,14 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final hasSavedSessions = sheetContext.select<MultiviewWorkspaceController?, bool>(
       (workspace) => workspace?.recoverableSessions.isNotEmpty ?? false,
     );
+    final tvRoot = UiHooks.tvSettings?.root?.call(
+      sheetContext,
+      TvSettingsRootRequest(
+        parts: _tvSettingsParts(sheetContext, hasLibraries, hasSavedSessions, profileId),
+        attachFocus: (focus) => _tvFocus = focus,
+      ),
+    );
+    if (tvRoot != null) return tvRoot;
     return Scaffold(
       body: Focus(
         onKeyEvent: _handleKeyEvent,
@@ -379,6 +396,80 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
       ),
     );
   }
+
+  /// The parts of [_buildContent] for the TV settings page, under the same conditions.
+  Map<TvSettingsPart, WidgetBuilder> _tvSettingsParts(
+    BuildContext sheetContext,
+    bool hasLibraries,
+    bool hasSavedSessions,
+    String? profileId,
+  ) => {
+    if (supporterBuildMode == SupporterMode.iap)
+      TvSettingsPart.supporter: (_) => SupporterSettingsTile(focusNode: _focusTracker.get(_kSupporter))
+    else if (DonationService.isEnabled)
+      TvSettingsPart.supporter: (_) => _buildDonateTile(),
+    TvSettingsPart.general: (_) => _buildGeneralTile(),
+    TvSettingsPart.appearance: (_) => _buildAppearanceTile(),
+    TvSettingsPart.playback: (_) => _buildPlaybackTile(),
+    TvSettingsPart.parental: (_) => _buildParentalControlsTile(),
+    if (hasSavedSessions)
+      TvSettingsPart.mediaSessions: (context) => SettingNavigationTile(
+        focusNode: _focusTracker.get(_kMediaSessions),
+        icon: Symbols.dashboard_customize_rounded,
+        title: t.common.manageMediaSessions,
+        subtitle: t.common.mediaSessionsHint,
+        onTap: () => sheetContext.read<MultiviewWorkspaceController>().setSessionTrayVisible(true),
+      ),
+    if (hasLibraries) TvSettingsPart.manageLibraries: (_) => _buildManageLibrariesTile(sheetContext),
+    TvSettingsPart.services: (_) => _buildServicesTile(),
+    if (profileId != null && !PlatformDetector.isDesktopOS() && !PlatformDetector.isAppleTV())
+      TvSettingsPart.newEpisodes: (_) => SettingSwitchTile(
+        focusNode: _focusTracker.get(_kNewEpisodeNotifications),
+        pref: settings.SettingsService.notifyNewEpisodesForProfile(profileId),
+        icon: Symbols.notifications_active_rounded,
+        title: t.settings.newEpisodeNotifications,
+        subtitle: t.settings.newEpisodeNotificationsDescription,
+        onAfterWrite: (_) => NewEpisodeNotificationService.instance.preferencesChanged(),
+      ),
+    TvSettingsPart.household: (context) => _buildHouseholdSetupTile(context),
+    TvSettingsPart.addConnection: (context) {
+      final active = context.select<ActiveProfileProvider, Profile?>((p) => p.active);
+      return SettingNavigationTile(
+        icon: Symbols.add_link_rounded,
+        title: t.connections.addConnection,
+        subtitle: active == null
+            ? t.connections.addConnectionSubtitleNoProfile
+            : t.connections.addConnectionSubtitleScoped(displayName: active.displayName),
+        onTap: () =>
+            Navigator.push(context, MaterialPageRoute(builder: (_) => AddConnectionScreen(targetProfile: active))),
+      );
+    },
+    TvSettingsPart.liveTvSources: (context) => SettingNavigationTile(
+      icon: Symbols.live_tv_rounded,
+      title: t.iptv.sourcesTitle,
+      subtitle: t.iptv.sourcesDescription,
+      onTap: () {
+        final active = context.read<ActiveProfileProvider>().active;
+        Navigator.push(context, MaterialPageRoute(builder: (_) => IptvSourcesSettingsScreen(profileId: active?.id)));
+      },
+    ),
+    TvSettingsPart.profiles: (context) => _buildProfilesTile(context),
+    if (sheetContext.select<AccountPreferencesController, bool>((c) => c.accounts.isNotEmpty))
+      TvSettingsPart.accountPreferences: (context) => _buildAccountPreferencesTile(context),
+    if (!PlatformDetector.isAppleTV()) TvSettingsPart.downloads: (_) => _buildDownloadsSection(),
+    if (PlatformDetector.isDesktopOS()) TvSettingsPart.screenshots: (_) => _buildScreenshotLocationSection(),
+    TvSettingsPart.controls: (_) => _buildControlsSection(sheetContext),
+    TvSettingsPart.advanced: (_) => _buildAdvancedSection(),
+    if (UpdateService.isUpdateCheckAvailable) TvSettingsPart.updates: (_) => _buildUpdateSection(),
+    TvSettingsPart.backup: (_) => _buildBackupSection(),
+    TvSettingsPart.about: (_) => SettingNavigationTile(
+      focusNode: _focusTracker.get(_kAbout),
+      icon: Symbols.info_rounded,
+      title: t.settings.about,
+      subtitle: t.settings.aboutDescription,
+      destinationBuilder: (context) => const AboutScreen(),
+    ),
+  };
 
   Widget _buildGeneralTile() {
     return SettingNavigationTile(

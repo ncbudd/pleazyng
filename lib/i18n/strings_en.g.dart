@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 064cab9c0c190bd8250c878870e117006cd379dfa1870d21f39a9d88de574bce
+// Packed translations v2; inputs-sha256: 9986a840f1f92564b7bdd23e973a09c40cac8bd0ac6a18b748bd553f8543c221
 ///
 /// Generated file. Do not edit.
 ///
@@ -19152,6 +19152,7 @@ class Translations$ng$s3$en {
 	late final Translations$ng$s3$kit$en kit = Translations$ng$s3$kit$en.internal(_root);
 	late final Translations$ng$s3$onb$en onb = Translations$ng$s3$onb$en.internal(_root);
 	late final Translations$ng$s3$srv$en srv = Translations$ng$s3$srv$en.internal(_root);
+	late final Translations$ng$s3$set$en set = Translations$ng$s3$set$en.internal(_root);
 }
 
 // Path: ng.s3c.detail
@@ -19980,4 +19981,114 @@ class Translations$ng$s3$srv$en {
 
 	/// en: 'From ${name}'
 	String fromProfile({required Object name}) => formatPackedTranslation(_root.$packedTemplate(571, const <Object>["From ", 0, ""]), <Object>[name]);
+}
+
+// Path: ng.s3.set
+class Translations$ng$s3$set$en {
+	Translations$ng$s3$set$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Settings'
+	String get title => _root.$packedText(5495, 'Settings');
+
+	late final Translations$ng$s3$set$cat$en cat = Translations$ng$s3$set$cat$en.internal(_root);
+
+	/// en: '${name} + ${count}'
+	String profilesValue({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(572, const <Object>["", 0, " + ", 1, ""]), <Object>[name, count]);
+
+	/// en: 'Switch profile'
+	String get switchProfile => _root.$packedText(5496, 'Switch profile');
+
+	/// en: 'Edit this profile'
+	String get editProfile => _root.$packedText(5497, 'Edit this profile');
+
+	/// en: 'Name, picture, PIN and connections'
+	String get editProfileCaption => _root.$packedText(5498, 'Name, picture, PIN and connections');
+
+	/// en: 'Add a profile'
+	String get addProfile => _root.$packedText(5499, 'Add a profile');
+
+	/// en: 'Borrow a connection'
+	String get borrow => _root.$packedText(5500, 'Borrow a connection');
+
+	/// en: 'Use another profile’s server sign-in'
+	String get borrowCaption => _root.$packedText(5501, 'Use another profile’s server sign-in');
+
+	/// en: 'Nothing to set here on this TV'
+	String get nothingHere => _root.$packedText(5502, 'Nothing to set here on this TV');
+
+	/// en: 'Settings are locked'
+	String get locked => _root.$packedText(5503, 'Settings are locked');
+
+	/// en: 'Type this profile’s PIN to change settings.'
+	String get lockedBody => _root.$packedText(5504, 'Type this profile’s PIN to change settings.');
+
+	/// en: 'Unlock'
+	String get unlock => _root.$packedText(5505, 'Unlock');
+
+	/// en: 'On'
+	String get on => _root.$packedText(5506, 'On');
+
+	/// en: 'Off'
+	String get off => _root.$packedText(5507, 'Off');
+}
+
+// Path: ng.s3.set.cat
+class Translations$ng$s3$set$cat$en {
+	Translations$ng$s3$set$cat$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Profiles and household'
+	String get profiles => _root.$packedText(5508, 'Profiles and household');
+
+	/// en: 'Servers and connections'
+	String get servers => _root.$packedText(5509, 'Servers and connections');
+
+	/// en: 'Playback'
+	String get playback => _root.$packedText(5510, 'Playback');
+
+	/// en: 'Audio and subtitles'
+	String get audio => _root.$packedText(5511, 'Audio and subtitles');
+
+	/// en: 'Home and sidebar'
+	String get home => _root.$packedText(5512, 'Home and sidebar');
+
+	/// en: 'Appearance'
+	String get appearance => _root.$packedText(5513, 'Appearance');
+
+	/// en: 'Remote and buttons'
+	String get remote => _root.$packedText(5514, 'Remote and buttons');
+
+	/// en: 'Live TV and DVR'
+	String get liveTv => _root.$packedText(5515, 'Live TV and DVR');
+
+	/// en: 'Downloads'
+	String get downloads => _root.$packedText(5516, 'Downloads');
+
+	/// en: 'Services and accounts'
+	String get services => _root.$packedText(5517, 'Services and accounts');
+
+	/// en: 'Parental controls'
+	String get parental => _root.$packedText(5518, 'Parental controls');
+
+	/// en: 'Language and accessibility'
+	String get language => _root.$packedText(5519, 'Language and accessibility');
+
+	/// en: 'Notifications'
+	String get notifications => _root.$packedText(5520, 'Notifications');
+
+	/// en: 'System'
+	String get system => _root.$packedText(5521, 'System');
+
+	/// en: 'Help and diagnostics'
+	String get help => _root.$packedText(5522, 'Help and diagnostics');
+
+	/// en: 'About'
+	String get about => _root.$packedText(5523, 'About');
 }

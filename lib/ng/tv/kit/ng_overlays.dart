@@ -466,3 +466,46 @@ class NgBottomSheetFrame extends StatelessWidget {
     );
   }
 }
+
+/// A region narrower than the screen that hosts routes of its own (the settings page right of the rail). A
+/// full-screen page opened inside it ([NgFullScreen]) is drawn over the whole screen.
+class NgInsetHost extends InheritedWidget {
+  const NgInsetHost({super.key, required super.child});
+
+  static bool contains(BuildContext context) => context.getInheritedWidgetOfExactType<NgInsetHost>() != null;
+
+  @override
+  bool updateShouldNotify(NgInsetHost oldWidget) => false;
+}
+
+/// A page drawn over the whole screen even when it is opened inside an [NgInsetHost]; elsewhere [child] as it is.
+/// Focus and Back still follow the page's place on its navigator.
+class NgFullScreen extends StatefulWidget {
+  const NgFullScreen({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<NgFullScreen> createState() => _NgFullScreenState();
+}
+
+class _NgFullScreenState extends State<NgFullScreen> {
+  final OverlayPortalController _portal = OverlayPortalController();
+
+  @override
+  void initState() {
+    super.initState();
+    _portal.show();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!NgInsetHost.contains(context)) return widget.child;
+    return OverlayPortal(
+      controller: _portal,
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (_) => widget.child,
+      child: const SizedBox.expand(),
+    );
+  }
+}

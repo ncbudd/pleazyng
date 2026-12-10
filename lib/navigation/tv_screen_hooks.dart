@@ -355,3 +355,196 @@ class TvStartingRequest {
   /// Go offline and watch downloads.
   final VoidCallback? onWatchDownloads;
 }
+
+/// Settings pages on TV: Keith's settings widgets hand their parts to these builders, which draw S3 rows when the
+/// widget sits inside the TV settings pane and return null everywhere else (so the same page stays as it was on
+/// phones, desktops and outside the pane).
+@immutable
+class TvSettingsHooks {
+  const TvSettingsHooks({
+    this.root,
+    this.locked,
+    this.page,
+    this.group,
+    this.row,
+    this.segmented,
+    this.helpHint,
+    this.slider,
+  });
+
+  /// The whole Settings screen on TV, built from the screen's own parts.
+  final Widget? Function(BuildContext context, TvSettingsRootRequest request)? root;
+
+  /// Settings while the active profile's PIN still has to be typed.
+  final Widget? Function(BuildContext context, TvSettingsLockedRequest request)? locked;
+
+  /// A page scaffold (FocusedScrollScaffold, and SettingsPage through it).
+  final Widget? Function(BuildContext context, TvSettingsPageRequest request)? page;
+
+  /// A group of rows with an optional label (SettingsGroup).
+  final Widget? Function(BuildContext context, TvSettingsGroupRequest request)? group;
+
+  /// One row: a list tile, or a switch row when [TvSettingsRowRequest.switchValue] is set.
+  final Widget? Function(BuildContext context, TvSettingsRowRequest request)? row;
+
+  /// A row with a few choices side by side (SegmentedSetting).
+  final Widget? Function(BuildContext context, TvSettingsSegmentedRequest request)? segmented;
+
+  /// The small explanation under a row (SettingsHelpHint).
+  final Widget? Function(BuildContext context, String text)? helpHint;
+
+  /// A slider (FocusableSlider).
+  final Widget? Function(BuildContext context, TvSettingsSliderRequest request)? slider;
+}
+
+@immutable
+class TvSettingsSliderRequest {
+  const TvSettingsSliderRequest({
+    required this.value,
+    required this.min,
+    required this.max,
+    this.divisions,
+    this.onChanged,
+    this.onChangeEnd,
+    this.label,
+    this.format,
+    this.focusNode,
+    this.autofocus = false,
+  });
+
+  final double value;
+  final double min;
+  final double max;
+  final int? divisions;
+  final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? onChangeEnd;
+  final String? label;
+
+  /// The value as words ("120%"); null shows the number.
+  final String Function(double value)? format;
+  final FocusNode? focusNode;
+  final bool autofocus;
+}
+
+@immutable
+class TvSettingsPageRequest {
+  const TvSettingsPageRequest({required this.title, required this.slivers, this.actions, this.onBackPressed});
+
+  final Widget title;
+  final List<Widget> slivers;
+  final List<Widget>? actions;
+  final VoidCallback? onBackPressed;
+}
+
+@immutable
+class TvSettingsGroupRequest {
+  const TvSettingsGroupRequest({required this.children, this.title});
+
+  final String? title;
+  final List<Widget> children;
+}
+
+@immutable
+class TvSettingsRowRequest {
+  const TvSettingsRowRequest({
+    this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.onLongPress,
+    this.enabled = true,
+    this.selected = false,
+    this.focusNode,
+    this.autofocus = false,
+    this.switchValue,
+    this.onSwitch,
+    this.checkbox = false,
+    this.info = false,
+  });
+
+  final Widget? title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool enabled;
+  final bool selected;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// Set for a switch row.
+  final bool? switchValue;
+  final ValueChanged<bool>? onSwitch;
+
+  /// The switch is a checkbox (tick lists).
+  final bool checkbox;
+
+  /// Words only: nothing happens on OK (the row still takes focus so the page can scroll to it).
+  final bool info;
+}
+
+@immutable
+class TvSettingsSegmentedRequest {
+  const TvSettingsSegmentedRequest({
+    required this.title,
+    required this.labels,
+    required this.selected,
+    required this.onSelect,
+    this.description = '',
+  });
+
+  final String title;
+  final String description;
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelect;
+}
+
+/// The parts of the Settings screen, in the screen's own order. A part the screen does not show here (no libraries,
+/// no update check on this device and so on) is left out of [TvSettingsRootRequest.parts].
+enum TvSettingsPart {
+  supporter,
+  general,
+  appearance,
+  playback,
+  parental,
+  mediaSessions,
+  manageLibraries,
+  services,
+  newEpisodes,
+  household,
+  addConnection,
+  liveTvSources,
+  profiles,
+  accountPreferences,
+  downloads,
+  screenshots,
+  controls,
+  advanced,
+  updates,
+  backup,
+  about,
+}
+
+@immutable
+class TvSettingsRootRequest {
+  const TvSettingsRootRequest({required this.parts, required this.attachFocus});
+
+  /// Each part as the screen builds it (a row or a group of rows).
+  final Map<TvSettingsPart, WidgetBuilder> parts;
+
+  /// The TV page hands the screen its "focus the page" action (null when it goes away), so the shell's focus
+  /// requests reach it.
+  final void Function(VoidCallback? focus) attachFocus;
+}
+
+@immutable
+class TvSettingsLockedRequest {
+  const TvSettingsLockedRequest({required this.checking, required this.onUnlock});
+
+  /// The PIN question is open.
+  final bool checking;
+  final VoidCallback onUnlock;
+}

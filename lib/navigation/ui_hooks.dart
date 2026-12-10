@@ -52,7 +52,7 @@ typedef DetailRouteBuilder = PageRoute<bool>? Function(DetailRouteRequest reques
 typedef PlayerControlsBuilder = Widget? Function(BuildContext context, Widget defaultControls);
 
 /// Builds the screen of the settings route; null keeps `SettingsScreen`.
-typedef SettingsScreenBuilder = Widget? Function(BuildContext context);
+typedef SettingsScreenBuilder = Widget? Function(BuildContext context, {Key? key});
 
 /// The palette the app paints with instead of [chosen], the one the stored
 /// theme resolves to (null for System).
@@ -155,6 +155,9 @@ abstract final class UiHooks {
   /// Whole-screen replacements on TV (sign-in, servers, profiles and more); see [TvScreenHooks].
   static TvScreenHooks? tvScreens;
 
+  /// Settings widgets drawn as S3 rows inside the TV settings pane; see [TvSettingsHooks].
+  static TvSettingsHooks? tvSettings;
+
   /// Wraps the whole app (debug overlays of a front end).
   static AppWrapper? appWrapper;
 
@@ -171,7 +174,7 @@ abstract final class UiHooks {
 
   static PageRoute<bool>? buildDetailRoute(DetailRouteRequest request) => detailRoute?.call(request);
 
-  static Widget? buildSettingsScreen(BuildContext context) => settingsScreen?.call(context);
+  static Widget? buildSettingsScreen(BuildContext context, {Key? key}) => settingsScreen?.call(context, key: key);
 
   static MonoPalette? resolvePalette(MonoPalette? chosen) {
     final override = palette;
@@ -191,6 +194,7 @@ abstract final class UiHooks {
     plexPinWait = null;
     pinEntry = null;
     tvScreens = null;
+    tvSettings = null;
     navigatorObservers = <NavigatorObserver>[];
   }
 }
