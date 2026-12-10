@@ -73,7 +73,7 @@ class NgStateBlock extends StatelessWidget {
               shape: CircleBorder(side: BorderSide(color: tokens.innerLine)),
             ),
             alignment: Alignment.center,
-            child: NgGlyph(icon, size: compact ? 20 : 24, color: color),
+            child: NgGlyph(icon, size: 24, color: color),
           ),
           SizedBox(height: compact ? 8 : 14),
           Text(
@@ -125,7 +125,7 @@ class NgInlineErrorBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return Container(
+    return NgBox(
       width: width,
       height: 44,
       padding: const EdgeInsets.only(left: 14, right: 10),

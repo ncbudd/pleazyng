@@ -120,7 +120,7 @@ class NgKeyHints extends StatelessWidget {
       children: [
         for (var i = 0; i < hints.length; i++) ...[
           if (i > 0) const SizedBox(width: 20),
-          Container(
+          NgBox(
             height: 18,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: ShapeDecoration(
@@ -154,7 +154,7 @@ class NgCoachTip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final bubble = Container(
+    final bubble = NgBox(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: ShapeDecoration(
         color: NgKit.opaqueChip,

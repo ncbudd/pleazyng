@@ -40,7 +40,7 @@ class NgSurfaceBox extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => NgBox(
     width: width,
     height: height,
     padding: padding,

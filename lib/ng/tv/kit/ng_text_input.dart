@@ -66,7 +66,7 @@ class NgFieldView extends StatelessWidget {
       side = const BorderSide(color: NgKit.fieldLine);
     }
     final shown = obscure ? '•' * text.length : text;
-    final field = Container(
+    final field = NgBox(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(
@@ -468,7 +468,7 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
     }
     row++;
     final py = fy + 33 + 10;
-    var px = 3.0;
+    var px = 0.0;
     if (widget.onNextField != null) {
       final next = widget.nextLabel ?? t.ng.s3.kit.nextField;
       final w = _pillWidth(next, null);
@@ -671,7 +671,7 @@ class NgKeyboardPanel extends StatelessWidget {
   final double width;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => NgBox(
     width: width,
     padding: const EdgeInsets.all(18),
     decoration: ShapeDecoration(

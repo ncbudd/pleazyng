@@ -114,7 +114,7 @@ class NgPillView extends StatelessWidget {
       alignment: growFromRight ? Alignment.centerRight : Alignment.centerLeft,
       duration: tokens.focusMove,
       curve: NgKit.ease,
-      child: Container(
+      child: NgBox(
         height: h,
         padding: EdgeInsets.symmetric(horizontal: pad),
         decoration: ShapeDecoration(
@@ -608,7 +608,7 @@ class NgTabView extends StatelessWidget {
         : chosen
         ? FontWeight.w600
         : FontWeight.w500;
-    return Container(
+    return NgBox(
       height: 32,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: ShapeDecoration(
@@ -723,7 +723,7 @@ class NgSegmentedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final track = Container(
+    final track = NgBox(
       height: 32,
       padding: const EdgeInsets.all(2),
       decoration: ShapeDecoration(
@@ -749,7 +749,7 @@ class NgSegmentedView extends StatelessWidget {
         : chosen
         ? tokens.chosenFill
         : null;
-    return Container(
+    return NgBox(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       alignment: Alignment.center,
@@ -803,7 +803,7 @@ class NgChipView extends StatelessWidget {
         : tokens.textSecondary;
     final glyphName = icon ?? (s.chosen ? 'check' : null);
     final glyphColor = s.chosen && icon == null ? tokens.accent : text;
-    return Container(
+    return NgBox(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(
@@ -881,7 +881,7 @@ class NgTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final c = color ?? tokens.textPrimary;
-    return Container(
+    return NgBox(
       height: 17,
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: ShapeDecoration(
@@ -909,7 +909,7 @@ class NgStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return Container(
+    return NgBox(
       height: 18,
       padding: const EdgeInsets.symmetric(horizontal: 7),
       decoration: ShapeDecoration(

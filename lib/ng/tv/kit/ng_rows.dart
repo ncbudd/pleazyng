@@ -177,7 +177,7 @@ class NgRowView extends StatelessWidget {
       ],
     );
 
-    return Container(
+    return NgBox(
       width: width,
       height: h,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -450,7 +450,7 @@ class NgStepperView extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     Color arrow(bool limit) => adjusting ? (limit ? const Color(0x66A9A39A) : tokens.accent) : tokens.textTertiary;
-    return Container(
+    return NgBox(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: ShapeDecoration(

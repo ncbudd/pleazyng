@@ -187,3 +187,55 @@ Color ngControlFill(NgPartState state, {required Color rest, Color? chosen}) {
   }
   return base;
 }
+
+/// A Container that draws its [decoration] without adding the decoration's border width to [padding]. The boards
+/// draw lines and inside rings as inset box shadows, which never move content; Flutter's Container would push the
+/// content in by the line width.
+class NgBox extends StatelessWidget {
+  const NgBox({
+    super.key,
+    this.width,
+    this.height,
+    this.padding,
+    this.decoration,
+    this.foregroundDecoration,
+    this.alignment,
+    this.constraints,
+    this.child,
+  });
+
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry? padding;
+  final Decoration? decoration;
+  final Decoration? foregroundDecoration;
+  final AlignmentGeometry? alignment;
+  final BoxConstraints? constraints;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget? current = child;
+    if (current != null && alignment != null) current = Align(alignment: alignment!, child: current);
+    if (padding != null) current = Padding(padding: padding!, child: current);
+    current ??= const SizedBox.shrink();
+    if (decoration != null) current = DecoratedBox(decoration: decoration!, child: current);
+    if (foregroundDecoration != null) {
+      current = DecoratedBox(
+        decoration: foregroundDecoration!,
+        position: DecorationPosition.foreground,
+        child: current,
+      );
+    }
+    final c = constraints;
+    if (width != null || height != null) {
+      current = ConstrainedBox(
+        constraints: (c ?? const BoxConstraints()).tighten(width: width, height: height),
+        child: current,
+      );
+    } else if (c != null) {
+      current = ConstrainedBox(constraints: c, child: current);
+    }
+    return current;
+  }
+}

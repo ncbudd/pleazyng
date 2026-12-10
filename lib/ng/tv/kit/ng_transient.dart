@@ -39,9 +39,9 @@ class NgToastView extends StatelessWidget {
       NgToastKind.progress => tokens.accent,
       NgToastKind.neutral => tokens.textSecondary,
     };
-    return Container(
+    return NgBox(
       height: 40,
-      padding: EdgeInsets.only(left: 14, right: action != null ? 6 : 18),
+      padding: EdgeInsets.only(left: 14, right: action != null ? 6 : 16),
       decoration: ShapeDecoration(
         color: NgKit.opaqueChip,
         shape: const StadiumBorder(side: BorderSide(color: NgKit.opaqueChipLine)),
@@ -94,7 +94,7 @@ class NgBannerView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return Container(
+    return NgBox(
       width: width,
       height: 44,
       padding: const EdgeInsets.only(left: 14, right: 10),
