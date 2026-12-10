@@ -21,6 +21,10 @@ class NgFadeScrim extends StatefulWidget {
   /// True when the scrim sits at the top edge, false at the bottom edge.
   final bool fromTop;
 
+  /// Test hook: build the bitmap on the calling isolate (widget tests cannot wait on another isolate).
+  @visibleForTesting
+  static bool debugSynchronous = false;
+
   /// The scrim tone (the player's page tone).
   static const int tone = 0x0C0B0A;
 
@@ -70,7 +74,7 @@ class _ScrimCache {
   }
 
   static Future<ui.Image> _build(double strength, int width, int height) async {
-    final bytes = NgHeroMaskCache.debugSynchronous
+    final bytes = NgFadeScrim.debugSynchronous
         ? NgFadeScrim.pixels(strength, width, height)
         : await compute(_pixelsIn, (strength, width, height));
     final completer = Completer<ui.Image>();

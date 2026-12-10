@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -64,7 +65,7 @@ class NgPanelStrings {
     return hours || h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
   }
 
-  static String remaining(Duration d, {required bool hours}) => '-${clock(d, hours: hours)}';
+  static String remaining(Duration d, {required bool hours}) => '\u2212${clock(d, hours: hours)}';
 }
 
 bool _isLeft(LogicalKeyboardKey key) => key == LogicalKeyboardKey.arrowLeft;
@@ -705,7 +706,7 @@ class _NgChapterStripState extends State<NgChapterStrip> {
     if (next < 0 || next >= count) return; // no wrap
     final node = _card(tab, next);
     if (node.context == null) return; // a held key outran the scroll; the next repeat gets there
-    _index[tab] = next;
+    setState(() => _index[tab] = next);
     node.requestFocus();
     _scrollTo(tab, next, count, animate: animate);
   }
@@ -755,7 +756,13 @@ class _NgChapterStripState extends State<NgChapterStrip> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowDown) {
-      if (down) _enterCards(focused);
+      if (down) {
+        if (_count(widget.state.value, focused) == 0) {
+          widget.onClose();
+        } else {
+          _enterCards(focused);
+        }
+      }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
@@ -774,7 +781,7 @@ class _NgChapterStripState extends State<NgChapterStrip> {
   Widget _cardAt(BuildContext context, NgPlayerState s, int tab, int i, {required bool hours}) {
     final tokens = NgTokens.of(context);
     void focused() {
-      if (_index[tab] != i) setState(() => _index[tab] = i);
+      if (mounted && _index[tab] != i) setState(() => _index[tab] = i);
     }
 
     final dimmed = _cardFocused && i != _index[tab];
@@ -880,7 +887,7 @@ class _NgChapterStripState extends State<NgChapterStrip> {
                   skipTraversal: true,
                   onKeyEvent: _onCardsKey,
                   onFocusChange: (focused) {
-                    if (focused != _cardFocused) setState(() => _cardFocused = focused);
+                    if (mounted && focused != _cardFocused) setState(() => _cardFocused = focused);
                   },
                   child: ListView.builder(
                     key: ValueKey('ng-strip-list-$tab'),
@@ -890,7 +897,7 @@ class _NgChapterStripState extends State<NgChapterStrip> {
                     clipBehavior: Clip.none,
                     padding: const EdgeInsets.only(left: NgChapterStrip.left, right: 36, top: 16),
                     itemExtent: NgChapterStrip.pitch,
-                    cacheExtent: NgChapterStrip.pitch * 2,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(NgChapterStrip.pitch * 2),
                     itemCount: count,
                     itemBuilder: (context, i) => Align(
                       alignment: Alignment.topLeft,

@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_detail_prefs.dart';
+import '../../core/detail/ng_play_rule.dart';
 import '../../core/detail/ng_versions.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
@@ -62,6 +64,9 @@ abstract final class NgMovieLayout {
 /// The underlay under every Play tile and pill on a detail page: #171513 at .55 (S2 `.ul`).
 const Color ngDetailUnderlay = Color(0x8C171513);
 
+/// Action pills on the movie and show pages sit 10 apart (S2 board; the S3 kit rule of 18 is for kit rows).
+const double ngDetailPillGap = 10;
+
 /// The NG movie page (S2 movie-single, movie-versions, movie-two4k, movie-four): the backdrop full-bleed at the
 /// top right, dissolving into the page; logo, facts and synopsis on the dark left side; one Play tile per copy
 /// (best first, 3D last and never chosen by itself); Trailer, Watchlist, Mark watched, Compare versions, More;
@@ -82,6 +87,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-movie');
   String? _startKey;
   int? _savedVersion;
+  NgPlayRule? _titleRule;
 
   /// How far the tiles sit under the board's place (synopsis lines, the last-played line), plus how much taller
   /// than 56 they are (their line 2 wraps); everything under them moves down by this.
@@ -104,15 +110,22 @@ class _NgMoviePageState extends State<NgMoviePage> {
         _onController();
       }),
     );
+    unawaited(
+      widget.actions.playRule(_c.item).then((rule) {
+        if (!mounted || rule == null) return;
+        _titleRule = rule;
+        _onController();
+      }),
+    );
   }
 
   /// The tile Play starts on, honouring the viewer's remembered version of this copy.
   NgVersionOption? _start() {
     final saved = _savedVersion;
-    final preferred = saved == null
+    final last = saved == null
         ? null
         : _c.options.where((o) => o.copy.globalKey == _c.item.globalKey && o.mediaIndex == saved).firstOrNull;
-    return ngStartOption(_c.options, preferredKey: preferred?.key);
+    return ngStartOptionFor(_c.options, rule: _titleRule ?? NgDetailPrefs.playRule(), lastKey: last?.key);
   }
 
   @override
@@ -279,7 +292,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       style: titleStyle,
     );
     final logo = item.clearLogoPath;
-    if (logo == null || logo.isEmpty) return title;
+    if (logo == null || logo.isEmpty || !NgDetailPrefs.titleLogos()) return title;
     final provider = ngArtProvider(
       context,
       path: logo,
@@ -531,46 +544,63 @@ class _NgMoviePageState extends State<NgMoviePage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngPillGap), p],
+        for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngDetailPillGap), p],
       ],
     );
   }
 
-  /// The compare sheet's "When I press Play" row: the app's remembered version for this title. Only a copy with
-  /// several versions has one (the memory is per copy), so the row shows only then.
+  /// The compare sheet's "When I press Play" row: this title's rule across all its copies (best available, always a
+  /// resolution or edition, or the last choice). It shows when the copies differ in what a rule could name.
   NgWhenPlay? _whenPlay(BuildContext context) {
     final s = t.ng.s3c.detail;
+    final choices = ngPlayRuleChoices(_c.options);
     final own = [
       for (final o in _c.options)
         if (o.copy.globalKey == _c.item.globalKey && !o.stereo3d) o,
     ];
-    if (own.length < 2) return null;
+    if (choices.length < 2 && own.length < 2) return null;
+    String head(NgVersionOption o) => [?o.resolutionWord, ?o.edition].join(' ');
     String label(NgVersionOption o) {
       final l = ngTileLabels(o, single: false, resume: false, sharedResolution: true);
-      final head = [?o.resolutionWord, ?l.tag].join(' ');
-      return [if (head.isNotEmpty) head, if (l.subtitle.isNotEmpty) l.subtitle].join(NgCaptions.separator);
+      return [
+        if (head(o).isNotEmpty) [head(o), ?l.tag].join(' '),
+        if (l.subtitle.isNotEmpty) l.subtitle,
+      ].join(NgCaptions.separator);
     }
 
-    final saved = own.where((o) => o.mediaIndex == _savedVersion).firstOrNull;
+    String valueOf(NgPlayRule rule) {
+      switch (rule.kind) {
+        case NgPlayRuleKind.best:
+          return s.bestAvailable;
+        case NgPlayRuleKind.always:
+          final o = ngOptionForRule(_c.options, rule);
+          return o == null ? s.bestAvailable : s.always(title: head(o));
+        case NgPlayRuleKind.last:
+          final saved = own.where((o) => o.mediaIndex == _savedVersion).firstOrNull;
+          return saved == null ? s.rememberLast : s.lastChoice(title: label(saved));
+      }
+    }
+
+    NgPlayRule current() => _titleRule ?? NgDetailPrefs.playRule();
     return NgWhenPlay(
-      value: saved == null ? s.rememberLast : s.lastChoice(title: label(saved)),
+      value: valueOf(current()),
       onPressed: (sheetContext) async {
-        final picked = await showNgChoiceDialog<int>(
+        final picked = await showNgChoiceDialog<String>(
           sheetContext,
           title: s.whenPlay,
-          current: saved?.mediaIndex ?? -1,
+          current: current().encoded,
           options: [
-            (-1, s.rememberLast),
-            for (final o in own) (o.mediaIndex, s.always(title: label(o))),
+            (NgPlayRule.best.encoded, s.bestAvailable),
+            for (final o in choices) (NgPlayRule.always(ngPlayRuleToken(o)!).encoded, s.always(title: head(o))),
+            (NgPlayRule.last.encoded, s.rememberLast),
           ],
         );
         if (picked == null || !mounted) return null;
-        final index = picked < 0 ? null : picked;
-        await widget.actions.rememberVersion(_c.item, index);
+        final rule = NgPlayRule.decode(picked);
+        await widget.actions.setPlayRule(_c.item, rule);
         if (!mounted) return null;
-        setState(() => _savedVersion = index);
-        final now = own.where((o) => o.mediaIndex == index).firstOrNull;
-        return now == null ? s.rememberLast : s.lastChoice(title: label(now));
+        setState(() => _titleRule = rule);
+        return valueOf(rule);
       },
     );
   }

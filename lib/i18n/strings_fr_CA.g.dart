@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: dee8f88a2e5e829656469688ce0b912560fa85f08f6e28f55f30da2d1997c68e
+// Packed translations v2; inputs-sha256: a278ba45581a862ddff2bfb04959966c8462e8e6ff40992a3c6be9a5ce1c84dc
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'strings_fr.g.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'fr_CA',
-  entryCount: 5527,
-  length: 40405,
-  sha256Digest: 'fbbeb019d8ac32c6627b2ca821d93f7edace720969af8fbfb870cc60f445c215',
+  entryCount: 5528,
+  length: 40410,
+  sha256Digest: '044e1c573a20e30a776f15df6f4691ad24d6b7740adac248001422c865a771af',
   packedLength: 6516,
-  packedSha256Digest: 'd44d6408cf7bc86091d6c3c75a4fb4a784618eaaa6ecb9b85c67d210f41e7861',
+  packedSha256Digest: '2939768023c091c33d8a847ae0d838747a3cfb315f48f19d1f6cdacedc7b0cab',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4J3UGTJdAC2biqbnb9SKFRU5oEITddR2T+FN7G++p4x6g7Kebv+4tEZ+ZiG9HnQRfnXM'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4J3ZGTJdAC2biqbnb9SKFRU5oEITddR2T+FN7G++p4x6g7Kebv+4tEZ+ZiG9HnQRfnXM'
     '1BJgukBVOSpNzeRiN/8ttpQpReGokl5EHJyHeulikEVFXlB4a3TmfY7wnylLU+geSCRNdWl/7RBRjZ+ntIZC7xpCr8oT1nZZbn6C'
     'GUyGfYStdBre3dm1O6d0j8E5hWeplQi+l3ZoBvZaXc0A+AQnm7T7xKzDFYcKpDxbLV4WHkMyEphOS3Qk918wrnm7v4kwUbiO0iNX'
     'B42naIlrgC1bZ7etCl05zrVAI/2m2+j756aY/8Bucy3fxgF2DLbdKWDc8wPDjF3tg8fmIjNT0FYNTkr4jvpy9GYQ0CACl2+RsDBa'
@@ -108,7 +108,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'w4r0o0Smw1Ge9y1vNwHOkQsdBtGov5mCEfLaBC35fCd1EUB+zPah3xFlrr1nIxkSmgmYnHuMmYGaoeDurcA53QyT5gN1ps+rcvk9'
     'yA2UqpnPTCz5KKIG/Qx8YcfFGJ9XxlPdY8OYpc41AO/lDdVRgJf6yw3FV+MYaeOcUReXJKWhUfOpzECbbwLCxUIx7Qvj/SWXFI0n'
     'bGXuUXUNpOd0xpErm3hsIsoiUG58g8Qve+gi+pZizw1TRNEx5Y3DYRqBOvN8t7XnaCoveVNAnBPy3lRdSzkVIikr4DnR0vUBDr2u'
-    'BKIb6vzaPt3aCaWfn6chlXL7ScVAdM1dpONR5KllbgAAACQ9zyXv54TzAAHOMtW7AgAneuHZscRn+wIAAAAABFla',
+    'BKIb6vzaPt3aCaWfn6chlXL7ScVAdM1dpOUxd0fQ0gAAAGBG7eYjPWTBAAHOMtq7AgBxaoKBscRn+wIAAAAABFla',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

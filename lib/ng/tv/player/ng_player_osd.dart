@@ -38,7 +38,7 @@ abstract final class NgPlayerStrings {
   static String version(String label) => 'Version · $label';
 
   /// "7 · The Tree of Souls".
-  static String chapter(int number, String title) => '$number · $title';
+  static String chapter(int number, String title) => title.isEmpty ? 'Chapter $number' : '$number · $title';
 
   static String skip(NgSkipKind kind) => switch (kind) {
     NgSkipKind.intro => skipIntro,
@@ -172,6 +172,7 @@ class NgPlayerOsd extends StatefulWidget {
     required this.state,
     required this.commands,
     this.sheetLayer,
+    this.sheetReplacesControls = false,
     this.image,
     this.now = _wallClock,
     this.onOpenChapters,
@@ -184,6 +185,9 @@ class NgPlayerOsd extends StatefulWidget {
   /// A panel drawn over the overlay (chapters strip, Audio & subtitles). While it is non-null the overlay takes
   /// no focus; when it goes away focus returns to the pill that opened it.
   final Widget? sheetLayer;
+
+  /// The sheet draws its own timeline and hints (the chapter strip): the controls under it step aside.
+  final bool sheetReplacesControls;
 
   /// Resolves the clear logo at a server path (max 220 x 40, bottom-left). Null, or no logo: the title in text.
   final Widget Function(BuildContext context, String path)? image;
@@ -318,8 +322,9 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     final now = _offerVisible(next);
     if (now && !was && _mode == _Mode.hidden && _rootNode.hasFocus) _focusSkipSoon();
     if (!now && was && _skipNode.hasFocus) {
-      (_mode == _Mode.controls ? _timelineNode : _rootNode).requestFocus();
+      (_mode == _Mode.controls ? (_timelineNode.canRequestFocus ? _timelineNode : _playNode) : _rootNode).requestFocus();
     }
+    if (next.versionLabel == null && _versionNode.hasFocus) _playNode.requestFocus();
     setState(() {});
   }
 
@@ -445,6 +450,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   /// Focus left the overlay (a panel opened) or came back.
   void _onOsdFocus(bool has) {
+    if (!mounted) return;
     if (has) {
       if (_mode == _Mode.controls) _restartHide();
       return;
@@ -738,6 +744,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 ],
               ),
             ),
+            // The chapter strip draws its own timeline and hints; the controls under it step aside.
+            if (!(widget.sheetLayer != null && widget.sheetReplacesControls)) ...[
             if (chapter != null)
               Positioned(
                 key: const ValueKey('chapter'),
@@ -891,6 +899,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 },
               ),
             ),
+            ],
           ],
         ),
       ),

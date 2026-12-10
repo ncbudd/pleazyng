@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
+import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
@@ -214,7 +215,7 @@ class _NgShowPageState extends State<NgShowPage> {
       style: titleStyle,
     );
     final logo = item.clearLogoPath;
-    if (logo == null || logo.isEmpty) return title;
+    if (logo == null || logo.isEmpty || !NgDetailPrefs.titleLogos()) return title;
     final provider = ngArtProvider(
       context,
       path: logo,
@@ -274,12 +275,18 @@ class _NgShowPageState extends State<NgShowPage> {
     return last > from ? t.ng.s3c.detail.yearRange(from: '$from', to: '$last') : '$from';
   }
 
+  /// How many characters of the Play tile's second line fit in its 320 dp (a 13 dp line).
+  static const int _playSubtitleChars = 36;
+
+  static String _fitTitle(String title, int room) =>
+      title.length <= room ? title : '${title.substring(0, math.max(1, room - 1)).trimRight()}…';
+
   /// "3 watched · E4 to E6 in 4K": how much of the season is watched, and which episodes are in the best quality
   /// when only some are.
   String _seasonFacts(List<MediaItem> eps) {
     final s = t.ng.s3c.detail;
     final watched = eps.where((e) => e.isWatched).length;
-    final facts = <String>[s.watchedCount(n: watched)];
+    final facts = <String>[if (watched > 0) s.watchedCount(n: watched)];
     final resolutions = [for (final e in eps) NgTitleFormat.of(e).resolution];
     final best = resolutions.whereType<NgResolution>().fold<NgResolution?>(
       null,
@@ -338,9 +345,12 @@ class _NgShowPageState extends State<NgShowPage> {
       final en = next.index ?? 1;
       title = resume ? s.resumeEpisode(s: sn, e: en) : s.playEpisode(s: sn, e: en);
       final f = NgTitleFormat.of(next);
+      // A long episode name is cut, never the quality that follows it.
+      final quality = f.resolution == null ? '' : ngResolutionWord(f.resolution!);
+      final room = _playSubtitleChars - (quality.isEmpty ? 0 : NgCaptions.separator.length + quality.length);
       subtitle = [
-        next.title ?? '',
-        if (f.resolution != null) ngResolutionWord(f.resolution!),
+        _fitTitle(next.title ?? '', room),
+        quality,
       ].where((x) => x.isNotEmpty).join(NgCaptions.separator);
     }
     final progress = next == null ? null : NgCaptions.progress(next);
@@ -360,7 +370,7 @@ class _NgShowPageState extends State<NgShowPage> {
           underlay: ngDetailUnderlay,
           onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
         ),
-        const SizedBox(width: ngPillGap + 4),
+        const SizedBox(width: 12),
         if (_c.trailer != null) ...[
           NgPill(
             label: s.trailer,
@@ -368,7 +378,7 @@ class _NgShowPageState extends State<NgShowPage> {
             underlay: ngDetailUnderlay,
             onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
           ),
-          const SizedBox(width: ngPillGap),
+          const SizedBox(width: ngDetailPillGap),
         ],
         if (inList != null) ...[
           NgPill(
@@ -382,7 +392,7 @@ class _NgShowPageState extends State<NgShowPage> {
               if (!changed && mounted) _c.applyWatchlist(inList);
             },
           ),
-          const SizedBox(width: ngPillGap),
+          const SizedBox(width: ngDetailPillGap),
         ],
         Builder(
           builder: (pillContext) => NgPill(

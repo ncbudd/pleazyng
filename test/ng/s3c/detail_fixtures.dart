@@ -9,6 +9,7 @@ import 'package:plezy/media/media_role.dart';
 import 'package:plezy/media/media_stream.dart';
 import 'package:plezy/media/media_version.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
+import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/core/detail/ng_versions.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_actions.dart';
 import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
@@ -271,6 +272,17 @@ class FakeDetailActions implements NgDetailActions {
   Future<void> rememberVersion(MediaItem copy, int? index) async {
     calls.add('remember:${copy.title}:$index');
     saved = index;
+  }
+
+  NgPlayRule? rule;
+
+  @override
+  Future<NgPlayRule?> playRule(MediaItem item) async => rule;
+
+  @override
+  Future<void> setPlayRule(MediaItem item, NgPlayRule? next) async {
+    calls.add('rule:${next?.encoded}');
+    rule = next;
   }
 }
 

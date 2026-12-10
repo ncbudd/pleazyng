@@ -6,12 +6,14 @@ import 'package:provider/provider.dart';
 import '../../../media/media_item.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../services/catalog/library_watchlist_candidates.dart';
+import '../../../services/settings_service.dart';
 import '../../../services/watch_actions.dart';
 import '../../../utils/media_navigation_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../utils/video_player_navigation.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_play_rule.dart';
 import '../../core/detail/ng_versions.dart';
 import 'ng_more_panel.dart';
 
@@ -27,6 +29,12 @@ abstract interface class NgDetailActions {
 
   /// Remembers version [index] of [copy] as the one Play starts on; null forgets the choice.
   Future<void> rememberVersion(MediaItem copy, int? index);
+
+  /// The title's own "When I press Play" rule (null when it has none: the global setting applies).
+  Future<NgPlayRule?> playRule(MediaItem item);
+
+  /// Saves [rule] for the title; null removes it.
+  Future<void> setPlayRule(MediaItem item, NgPlayRule? rule);
 
   void playEpisode(BuildContext context, MediaItem episode);
 
@@ -72,6 +80,30 @@ class AppDetailActions implements NgDetailActions {
   Future<void> rememberVersion(MediaItem copy, int? index) => index == null
       ? resetSavedMediaVersionPreferenceFor(copy)
       : saveMediaVersionPreferenceFor(copy, index: index, versions: copy.mediaVersions ?? const []);
+
+  @override
+  Future<NgPlayRule?> playRule(MediaItem item) async {
+    try {
+      final settings = await SettingsService.getInstance();
+      final raw = settings.read(ngPlayRulesPref)[ngPlayRuleKey(item)];
+      return raw == null ? null : NgPlayRule.decode(raw);
+    } catch (_) {
+      // best-effort: A rule that cannot be read leaves the global setting in charge.
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setPlayRule(MediaItem item, NgPlayRule? rule) async {
+    final settings = await SettingsService.getInstance();
+    final rules = {...settings.read(ngPlayRulesPref)};
+    if (rule == null) {
+      rules.remove(ngPlayRuleKey(item));
+    } else {
+      rules[ngPlayRuleKey(item)] = rule.encoded;
+    }
+    await settings.write(ngPlayRulesPref, rules);
+  }
 
   @override
   void playEpisode(BuildContext context, MediaItem episode) =>

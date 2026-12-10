@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: dee8f88a2e5e829656469688ce0b912560fa85f08f6e28f55f30da2d1997c68e
+// Packed translations v2; inputs-sha256: a278ba45581a862ddff2bfb04959966c8462e8e6ff40992a3c6be9a5ce1c84dc
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'uk',
-  entryCount: 5527,
-  length: 245274,
-  sha256Digest: '23de4500cee1482ba24129ef0e710529a0eceecb3e698f6b33f44b1b677fbeac',
+  entryCount: 5528,
+  length: 245279,
+  sha256Digest: '9dbf0fd2bee8a8ea695a2131a19cbd6d3514570414f2ca1bd870de502fd43361',
   packedLength: 48060,
-  packedSha256Digest: 'f7da6e0aee0364e3dae2b2628d06213df0a8ffbbabc144e76dcba60c77979dae',
+  packedSha256Digest: '8441cbbc3083afba08ebd2b4967d2ad378977c86bd97c8195e876c6c514e512d',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ474Zu3pdAC2Ilgp2tw662dx1iWNIOPO5ZnGsGSaTAkC2fHqJqUdX82egYLvHi2OzSvUm'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ474eu3pdAC2Ilgp2tw662dx1iWNIOPO5ZnGsGSaTAkC2fHqJqUdX82egYLvHi2OzSvUm'
     'x19qca4qK5zlvEG2Z0YYlWf0TyTucJluDRk4+4WL7W5sJCs9WKUM/nuMW3wGH+RxxHux03uXIpvB7A5r+cxXZSU3lbp/k/21iyef'
     'exG0I4akoypsfEXrRopHqhkCkKEiab/5By3yWZPBETtWWn4qJ6vJHrdLmV0fdiGemc0if0LeZ7Ts40K/+RcmANyhli632/FYVcKJ'
     'g0bUt2kK0bPR2im4nUPmrwKLlMKK9iNjanA7V5XYfy4PzhIVnNQNcgVoraaMELS3hd+EK5FTqfiDXyQDhWt9Ia29t/1zOHMLGb3u'
@@ -661,7 +661,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'QkQ4Khpr2TuLO5znIG95/IXt+qgboJ0FlUCo1RnDbLgGxBdvx5FvfnqUmsz4fxtAARwNUQacmeCIZ0ETzUJRNofQ8+XIFLzCmAuG'
     'hJ9ms74zYwd4ZM+KaMBzhCklOJaKWyZchGuRszKkXjVNlgMzaYPeXPR3oBnHEbAp5x25jaQG9rz2lOKjwK9sATg1DV7cKt3srGBX'
     'UbYj3rzDwAdYA8RJgnCs9pC16ki02w3n3sl8URNH0lM7hkKXhhpi7wX6X5zpcgDKMj9JP6TX3zwx6cRqw5Ub6DeftLycz3AMibnZ'
-    'e6UBw929UZFNhqdvcskobfkFeCXuvccj0QAAABjIlA/989a3AAGW9wKa/A7V20L3scRn+wIAAAAABFla',
+    'e6UBw929UZFNhqdvcskobfkFeCg6OACXzAAAAI/GYbV9n1QmAAGW9wKf/A4+GYnxscRn+wIAAAAABFla',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

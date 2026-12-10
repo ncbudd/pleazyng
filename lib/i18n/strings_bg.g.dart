@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: dee8f88a2e5e829656469688ce0b912560fa85f08f6e28f55f30da2d1997c68e
+// Packed translations v2; inputs-sha256: a278ba45581a862ddff2bfb04959966c8462e8e6ff40992a3c6be9a5ce1c84dc
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'bg',
-  entryCount: 5527,
-  length: 258436,
-  sha256Digest: '20d1eb61141ca1fd6b4b857b8331a55b7bc7a0f443e02613ea05011950f1599b',
+  entryCount: 5528,
+  length: 258441,
+  sha256Digest: 'e4f33a551ce3a00e273644b5a710b7880c7469f735acbe8b97eb43fa7ee9afab',
   packedLength: 46792,
-  packedSha256Digest: 'e4b83d83e5364ecf114a802d2b3569b7eb75b62a1ed1cdbbb8609ae40068eea9',
+  packedSha256Digest: 'bc074b38a5745c508131b0b888cf9ea35b9070c50b1ad82c0c76fbe0733caf88',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4/GDtohdAC2Ilgn2vlFak/xyzTpqdArATKmtVSPEO1ZV/3EeUsH0ZRaM/hONQqD25qXd'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4/GItohdAC2Ilgn2vlFak/xyzTpqdArATKmtVSPEO1ZV/3EeUsH0ZRaM/hONQqD25qXd'
     'h8p4rCOqo+8DLCXNVystbi8Y2VSGd4N2LrIt59cr3GjIYQSt/iEsvi3AIs8TeTnDIfl2rsJ1NlFo4mPb7dgtBe/DkFoy3msD1f9o'
     'tOnzNWYwsuLaZCbPOpDz8k7SgJ7iT5M3SgtjDRUZFSrZ/UHJGXoVv9eZOcq5BQ7Mt9FvnftRbnRaQozM5B0jKC73r8ESBzVD3OzY'
     'WjmFvLJFLf/K6e4njzNrTiWjSKEApLXxq2Ne8hs1agjJBeJ5Y2C+Qk6zy/fN6wQ5SAhgj9oit8UrD2LXUfqerycWeNHy3rgtp51d'
@@ -644,7 +644,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'dzWX/iSxdeNa/D8EeEyqZHIJNgV9IldUd7VdLjuHFnBhdfKTqiLqUufgVaM5Z3CKSR4sJhZRMU+k/Et/6JBLixhqRdNk4Cq4oqqS'
     '8KwMQfrvsHnWg8Tiq7PyyDT8nsMvj9bgHbcCb2TNBuB4+7mtuMCvMxsLTZtcTKVGQ58efNI7DMXf4g8yM1z263BibPmnvHZLB+Em'
     'RQ7I38nDShLGxr7XVdkyGdcfkRfXfPGefniCNziZyrNaDB6fiX0YOrfajCIw1CUpNORnF5jsViEB4bZRSdSi8hurJdc8c0tRgiv0'
-    '8JHO70/KCdBF5I4uaO4+iXdBwM+QCLSjVmskdjJVkC7jAAARnvR/pjuvQQABpO0ChOMPIkJFOLHEZ/sCAAAAAARZWg==',
+    '8JHO70/KCdBF5I4uaO4+iXdBwM+QCLSjVmskdxkO9ShsAAC5CQRRH0qFjwABpO0CieMPcdGdMLHEZ/sCAAAAAARZWg==',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

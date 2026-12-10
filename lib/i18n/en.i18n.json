@@ -6211,6 +6211,7 @@
         "topBottom": "top and bottom",
         "lastChoice": "Last choice: ${title}",
         "always": "Always ${title}",
+        "bestAvailable": "Best available",
         "copies": "${n} copies",
         "kindMovie": "Movie",
         "kindShow": "Show",
