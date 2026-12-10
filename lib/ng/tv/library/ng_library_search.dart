@@ -457,7 +457,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
               left: tokens.contentLeft - 12 - rail,
               top: 14,
               width: 318,
-              height: 512,
+              bottom: 14,
               child: _panel(tokens, title),
             ),
             Positioned(left: 422 - rail, top: 58, child: _tabs(tokens)),

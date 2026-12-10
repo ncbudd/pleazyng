@@ -302,7 +302,8 @@ class NgSheetFrame extends StatelessWidget {
           right: NgKit.surfaceInsetX,
           top: NgKit.surfaceInsetY,
           bottom: fitContent ? null : NgKit.surfaceInsetY,
-          child: fitContent ? surface : SizedBox(height: 512, child: surface),
+          // Top and bottom 14 from the canvas edges (not a fixed 512, which only fits 540 tall).
+          child: surface,
         ),
       ],
     );

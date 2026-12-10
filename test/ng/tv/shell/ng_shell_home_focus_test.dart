@@ -321,7 +321,7 @@ void main() {
     expect(h.frameState.isRailOpen, isFalse);
   });
 
-  testWidgets('S3-SPEC rail geometry at rest holds at 960 x 540 dp (within 2 dp)', (tester) async {
+  testWidgets('S3-SPEC rail geometry at rest holds on the 1200 x 675 canvas (within 2 dp)', (tester) async {
     await _pump(tester);
     void near(double actual, double spec, String what) =>
         expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S3 says $spec');
@@ -333,7 +333,7 @@ void main() {
     near(mark.left, 52, 'mark left');
     near(mark.top, 27, 'mark top');
     near(mark.width, 24, 'mark size');
-    // Icon circles x 48 to 80; the last (Settings) y 481 to 513.
+    // Icon circles x 48 to 80; the last (Settings) 59 to 27 above the bottom edge.
     final circles = find.descendant(
       of: find.byType(NgRail),
       matching: find.byWidgetPredicate(
@@ -346,11 +346,12 @@ void main() {
     near(firstIcon.top, 61, 'first icon top');
     near(tester.getRect(circles.at(1)).top - firstIcon.top, 33, 'icon pitch');
     final settings = tester.getRect(circles.last);
-    near(settings.top, 481, 'Settings top');
-    near(settings.bottom, 513, 'Settings bottom');
+    // Settings anchors to the bottom: 59 above the canvas edge.
+    near(settings.top, 675 - 59, 'Settings top');
+    near(settings.bottom, 675 - 27, 'Settings bottom');
   });
 
-  testWidgets('S3-SPEC rail-open geometry holds at 960 x 540 dp (within 2 dp)', (tester) async {
+  testWidgets('S3-SPEC rail-open geometry holds on the 1200 x 675 canvas (within 2 dp)', (tester) async {
     final h = await _pump(tester);
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
@@ -485,19 +486,21 @@ void main() {
     );
     void near(double actual, double expected, String what) =>
         expect((actual - expected).abs(), lessThanOrEqualTo(2), reason: '$what: $actual vs $expected');
-    near(panel.left, 584, 'panel left');
-    near(panel.right, 924, 'panel right');
+    // Edge-relative on the 1200 x 675 canvas: 36 from the right, 14 from the top and bottom, 340 wide.
+    const w = 1200.0, hgt = 675.0;
+    near(panel.left, w - 376, 'panel left');
+    near(panel.right, w - 36, 'panel right');
     near(panel.top, 14, 'panel top');
-    near(panel.bottom, 526, 'panel bottom');
+    near(panel.bottom, hgt - 14, 'panel bottom');
     final title = tester.getTopLeft(find.text('Andrew'));
-    near(title.dx, 608, 'title x');
+    near(title.dx, w - 352, 'title x');
     near(title.dy, 30, 'title y');
     final first = tester.getRect(
       find.byWidgetPredicate((w) => w is NgFocusTarget && w.focusKey == NgMenuPanelKeys.item('switch')),
     );
     near(first.top, 90, 'first row top (under its group caption)');
-    near(first.left, 596, 'row left');
-    near(first.right, 912, 'row right');
+    near(first.left, w - 364, 'row left');
+    near(first.right, w - 48, 'row right');
     expect(find.text('Switch to'), findsOneWidget);
     expect(find.text('Libraries'), findsOneWidget, reason: 'one caption per group');
     expect(find.byType(NgCheckboxView), findsOneWidget);

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../navigation/ui_hooks.dart';
 import '../services/bundled_fonts.dart';
@@ -8,6 +8,7 @@ import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
 import 'tv/shell/ng_tv_shell.dart';
+import 'tv/theme/ng_canvas.dart';
 
 /// Compile-time switch for our own debugging: `--dart-define=NG_TV_UI=false` skips [ngBootstrap] entirely.
 /// Never a setting, and never off in a build handed to anyone.
@@ -81,8 +82,14 @@ bool get ngTvUiActive => ngTvUiEnabled && PlatformDetector.usesTvHomeLayout();
 bool ngInstallLook({NgHookSet hooks = ngShippedHooks}) {
   if (!ngTvUiActive || hooks.palette == null) return false;
   UiHooks.palette = hooks.palette;
+  UiHooks.appWrapper = ngAppWrapper;
   return true;
 }
+
+/// Every route of the TV app lays out on the 1200 x 675 [NgCanvas]; with the `NG_LEGACY_TAGS` build flag, routes
+/// not built from lib/ng are tagged too.
+Widget ngAppWrapper(BuildContext context, Widget child) =>
+    NgCanvasScale(child: ngLegacyTags ? NgLegacyRouteTags(child: child) : child);
 
 /// Starts the new TV UI: on a TV device (and only there) registers the UI font and installs [hooks] into
 /// [UiHooks]. Returns whether it installed anything. Call once, after `TvDetectionService` has resolved.
@@ -92,6 +99,7 @@ bool ngInstallLook({NgHookSet hooks = ngShippedHooks}) {
 Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = const Duration(seconds: 1)}) async {
   if (!ngTvUiActive || hooks.isEmpty) return false;
   installNgHooks(hooks);
+  UiHooks.appWrapper = ngAppWrapper;
   if (ngLegacyTags) installNgLegacyDetector();
   try {
     await BundledFonts.registerUiFont().timeout(fontWait, onTimeout: () {});
@@ -104,7 +112,6 @@ Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = 
 
 /// With the `NG_LEGACY_TAGS` build flag: tags every route, dialog and sheet that is not built from lib/ng.
 void installNgLegacyDetector() {
-  UiHooks.appWrapper = (context, child) => NgLegacyRouteTags(child: child);
   if (!UiHooks.navigatorObservers.contains(ngLegacyObserver)) UiHooks.navigatorObservers.add(ngLegacyObserver);
 }
 

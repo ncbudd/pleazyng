@@ -46,10 +46,18 @@ class NgTitleGrid extends StatelessWidget {
   final Widget? trailing;
   final double topPadding;
 
-  /// Columns (the search results use 5); defaults to [NgTokens.gridColumns].
+  /// Columns (the search results use 5); defaults to [columnsFor] the canvas.
   final int? columns;
 
-  static int columnsOf(NgTokens tokens) => tokens.gridColumns;
+  /// How many grid columns fit between the content edge (x 104) and the A-Z strip (64 from the right edge): 8 on
+  /// the S2 960 canvas, 10 on the 1200 one.
+  static int columnsFor(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final room = width - 64 - tokens.contentLeft - tokens.gridPosterSize.width;
+    final columns = (room / columnPitch(tokens)).floor() + 1;
+    return columns < 1 ? tokens.gridColumns : columns;
+  }
 
   /// The pitch between columns.
   static double columnPitch(NgTokens tokens) => tokens.gridPosterSize.width + tokens.cardGap;
@@ -60,8 +68,8 @@ class NgTitleGrid extends StatelessWidget {
   /// The cell index of the trailing tile for [count] titles in [columns].
   static int trailingIndexOf(int count, int columns) => count % columns == columns - 1 ? count + 1 : count;
 
-  int _rows(NgTokens tokens) {
-    final columns = this.columns ?? tokens.gridColumns;
+  int _rows(BuildContext context) {
+    final columns = this.columns ?? columnsFor(context);
     final slots = trailing == null ? count : _trailingIndex(columns) + 2;
     return (slots / columns).ceil();
   }
@@ -69,8 +77,8 @@ class NgTitleGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final columns = this.columns ?? tokens.gridColumns;
-    final rows = _rows(tokens);
+    final columns = this.columns ?? columnsFor(context);
+    final rows = _rows(context);
     return ListView.builder(
       controller: controller,
       physics: const NeverScrollableScrollPhysics(),
