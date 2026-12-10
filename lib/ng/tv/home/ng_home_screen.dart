@@ -516,15 +516,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
   static double _rowHeight(HomeRow row, NgTokens tokens) =>
       20 + 6 + NgHomeCard.blockHeight(row.shape, tokens, size: cardSize(row, tokens)) + NgHomeCard.rowGap(row.shape);
 
-  /// A landscape row of three or fewer (a short Keep watching) draws its cards larger, 280 x 158, so the row
-  /// is not two small cards and a void (Nick 12-10: use the space).
-  static Size cardSize(HomeRow row, NgTokens tokens) {
-    final base = NgHomeCard.sizeOf(row.shape, tokens);
-    if (row.shape != HomeCardShape.landscape || row.items.length > shortRowItems) return base;
-    return const Size(280, 158);
-  }
-
-  static const int shortRowItems = 3;
+  /// The card size of [row]: always the S2 size (S2-SPEC dimensions are binding; a short row stays short).
+  static Size cardSize(HomeRow row, NgTokens tokens) => NgHomeCard.sizeOf(row.shape, tokens);
 
   void _scrollPageToRow(int index) {
     if (!_page.hasClients) return;

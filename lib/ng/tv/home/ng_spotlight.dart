@@ -296,7 +296,7 @@ class _SpotlightText extends StatelessWidget {
 
 /// The spotlight art window: the backdrop sharp and at full colour, cover-fit to the full-height box and anchored
 /// top right; over it only the tone layer (rgba(18,17,16,[toneLeft]) at the left to clear at 72%) and a soft
-/// scrim under the clock; the box fades in from the left edge and out from half its height into the page
+/// scrim under the clock; the box fades in from the left edge and out between 30% and 50% of its height into the page
 /// vignette. No frost (Nick 12-10). With no backdrop, the poster: blurred fill plus the poster sharp.
 class NgSpotlightBackdrop extends StatelessWidget {
   const NgSpotlightBackdrop({
@@ -352,7 +352,8 @@ class NgSpotlightBackdrop extends StatelessWidget {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                              stops: [0, 0.5, 0.92],
+                              // Opaque to y 162, page colour by y 270: at the first row title (y 254) the art is under 15%.
+                              stops: [0, 0.30, 0.50],
                             ).createShader(rect),
                             // And in from the left over the first 12%, so the box melts into the page's vignette with no
                             // step at the rail's edge.
@@ -419,8 +420,17 @@ class NgSpotlightBackdrop extends StatelessWidget {
                                               gradient: RadialGradient(
                                                 center: Alignment.topRight,
                                                 radius: 1.1,
-                                                colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
-                                                stops: [0, 0.45, 1],
+                                                // Eased over seven stops so the falloff has no visible rings.
+                                                colors: [
+                                                  Color(0xE6121110),
+                                                  Color(0xCC121110),
+                                                  Color(0x9E121110),
+                                                  Color(0x66121110),
+                                                  Color(0x33121110),
+                                                  Color(0x12121110),
+                                                  Color(0x00121110),
+                                                ],
+                                                stops: [0, 0.2, 0.4, 0.6, 0.75, 0.9, 1],
                                               ),
                                             ),
                                           ),
