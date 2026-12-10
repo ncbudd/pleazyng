@@ -49,8 +49,9 @@ class _NgClockState extends State<NgClock> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final now = TimeOfDay.fromDateTime(_now);
-    final text = MaterialLocalizations.of(context)
-        .formatTimeOfDay(now, alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false);
+    final text = MaterialLocalizations.of(
+      context,
+    ).formatTimeOfDay(now, alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false);
     return Text(
       text,
       maxLines: 1,
