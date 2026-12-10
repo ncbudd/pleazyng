@@ -1201,8 +1201,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                   child: Text(hub.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
                 ),
               ),
-              SizedBox(
-                height: NgHomeCard.blockHeight(HomeCardShape.poster, tokens),
+              // S2 row pitch 218: the title, then the posters and their captions in what is left.
+              Expanded(
                 child: NgDimRow(
                   child: ListView.separated(
                     controller: _rowScrollFor(r),

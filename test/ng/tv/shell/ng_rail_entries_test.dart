@@ -4,6 +4,7 @@ import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/media/media_library.dart';
 import 'package:plezy/navigation/navigation_tabs.dart';
+import 'package:plezy/ng/core/titles/library_roles.dart';
 import 'package:plezy/ng/tv/shell/ng_rail_entries.dart';
 
 NgRailVocabulary _testVocabulary() => NgRailVocabulary(
@@ -355,6 +356,46 @@ void main() {
 
       final open = build(open: true).map((e) => e.id).toList();
       expect(open.sublist(3, 7), ['library:s1:m1', 'hidden-libraries', 'library:s1:h1', 'library:s1:h2']);
+    });
+  });
+
+  group('merged copy libraries (R2)', () {
+    final movies = _library(id: 'm1', title: 'Movies', kind: MediaKind.movie);
+    final movies4k = _library(id: 'm2', title: 'Movies4k', kind: MediaKind.movie);
+    final movies3d = _library(id: 'm3', title: 'Movies3D', kind: MediaKind.movie);
+    final shows = _library(id: 't1', title: 'TV Shows', kind: MediaKind.show);
+    final libraries = [movies, shows, movies4k, movies3d];
+    final groups = buildLibraryGroups(libraries);
+    final visibleTabs = NavigationTab.getVisibleTabs(isOffline: false, hasLiveTv: false);
+
+    List<NgRailEntry> build() => buildNgRailEntries(
+      visibleTabs: visibleTabs,
+      libraries: libraries,
+      groupByServer: false,
+      isOffline: false,
+      hasNowPlaying: false,
+      words: _testVocabulary(),
+      groups: groups,
+    );
+
+    test('one Movies entry opens the group, at the primary place; the copy libraries go', () {
+      final entries = build().where((e) => e.action == NgRailAction.library).toList();
+      expect(entries.map((e) => e.label), ['Movies', 'TV Shows']);
+      expect(entries.first.libraryKey, groups.single.key);
+    });
+
+    test('a single copy library opened from the menu lights the group entry', () {
+      final entries = build();
+      final groupEntry = entries.firstWhere((e) => e.libraryKey == groups.single.key);
+      expect(
+        currentNgRailEntryId(
+          entries,
+          tab: NavigationTabId.libraries,
+          libraryKey: movies4k.globalKey,
+          groupKeyOf: (key) => groupContaining(groups, key)?.key,
+        ),
+        groupEntry.id,
+      );
     });
   });
 }

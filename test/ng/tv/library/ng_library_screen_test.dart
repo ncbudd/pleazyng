@@ -1,0 +1,507 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/library_filter_result.dart';
+import 'package:plezy/media/library_first_character.dart';
+import 'package:plezy/media/library_genre.dart';
+import 'package:plezy/media/library_query.dart';
+import 'package:plezy/media/media_backend.dart';
+import 'package:plezy/media/media_hub.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/media/media_library.dart';
+import 'package:plezy/media/media_playlist.dart';
+import 'package:plezy/media/media_sort.dart';
+import 'package:plezy/media/media_version.dart';
+import 'package:plezy/ng/core/library/ng_browse_model.dart';
+import 'package:plezy/ng/core/library/ng_library_data.dart';
+import 'package:plezy/ng/core/titles/library_roles.dart';
+import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
+import 'package:plezy/ng/tv/home/ng_home_cards.dart';
+import 'package:plezy/ng/tv/library/ng_library_actions.dart';
+import 'package:plezy/ng/tv/library/ng_library_screen.dart';
+import 'package:plezy/ng/tv/library/ng_library_search.dart';
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+import 'package:plezy/screens/libraries/alpha_jump_helper.dart';
+import 'package:plezy/screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
+
+import '../../../test_helpers/media_items.dart';
+import '../../../test_helpers/prefs.dart';
+import '../../harness/ng_tv_harness.dart';
+
+/// R2 library page in the 960x540 harness: focus paths (S2 §4), the tab rule, A-Z (Plex jump, Jellyfin letter
+/// filter), merged cards with their badges and quality line, and the scoped search.
+
+const _movies = MediaLibrary(
+  id: '1',
+  backend: MediaBackend.plex,
+  title: 'Movies',
+  kind: MediaKind.movie,
+  serverId: 'tower',
+);
+const _movies4k = MediaLibrary(
+  id: '2',
+  backend: MediaBackend.plex,
+  title: 'Movies4k',
+  kind: MediaKind.movie,
+  serverId: 'tower',
+);
+const _jellyMovies = MediaLibrary(
+  id: 'j1',
+  backend: MediaBackend.jellyfin,
+  title: 'Films',
+  kind: MediaKind.movie,
+  serverId: 'jelly',
+);
+
+const _hd = [MediaVersion(id: 'hd', width: 1920, height: 1080)];
+const _uhd = [MediaVersion(id: 'uhd', width: 3840, height: 2160)];
+
+MediaItem _film(
+  MediaLibrary library,
+  String id,
+  String title, {
+  String? guid,
+  List<MediaVersion> versions = _hd,
+  int year = 2009,
+}) => testMediaItem(
+  id: id,
+  kind: MediaKind.movie,
+  title: title,
+  year: year,
+  guid: guid ?? 'plex://movie/$id',
+  serverId: library.serverId,
+  libraryId: library.id,
+  mediaVersions: versions,
+);
+
+/// [count] films whose titles run through the alphabet, sorted, in [library].
+List<MediaItem> _alphabet(MediaLibrary library, int count) {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  return [
+    for (var i = 0; i < count; i++)
+      _film(
+        library,
+        '${library.id}-$i',
+        '${letters[i * letters.length ~/ count]} film ${i.toString().padLeft(3, '0')}',
+      ),
+  ];
+}
+
+class _FakeData implements NgLibraryData {
+  _FakeData(this.items, {this.hubList = const []});
+
+  final Map<String, List<MediaItem>> items;
+  final List<MediaHub> hubList;
+  final List<LibraryQuery> queries = [];
+
+  @override
+  Future<LibraryPage<MediaItem>> page(MediaLibrary library, LibraryQuery query) async {
+    queries.add(query);
+    var list = items[library.globalKey] ?? const <MediaItem>[];
+    final search = query.search?.toLowerCase();
+    if (search != null) {
+      list = [
+        for (final item in list)
+          if (item.title!.toLowerCase().contains(search)) item,
+      ];
+    }
+    final prefix = query.nameStartsWith;
+    if (prefix != null) {
+      list = [
+        for (final item in list)
+          if (item.title!.startsWith(prefix)) item,
+      ];
+    }
+    return LibraryPage(
+      items: list.skip(query.offset).take(query.limit).toList(),
+      totalCount: list.length,
+      offset: query.offset,
+    );
+  }
+
+  @override
+  Future<List<MediaHub>> hubs(MediaLibrary library) async => hubList;
+
+  @override
+  Future<List<MediaItem>> collections(MediaLibrary library, {int size = 200}) async => const [];
+
+  @override
+  Future<List<MediaPlaylist>> playlists(MediaLibrary library, {int size = 200}) async => const [];
+
+  @override
+  Future<List<LibraryGenre>> genres(MediaLibrary library) async => const [];
+
+  @override
+  Future<AlphaJumpHelper?> letters(
+    MediaLibrary library, {
+    required List<LibraryFilter> filters,
+    required bool descending,
+  }) async {
+    if (library.backend.usesMediaBrowserApi) return null;
+    final counts = <String, int>{};
+    for (final item in items[library.globalKey] ?? const <MediaItem>[]) {
+      final letter = item.title![0];
+      counts[letter] = (counts[letter] ?? 0) + 1;
+    }
+    return AlphaJumpHelper([
+      for (final entry in counts.entries) LibraryFirstCharacter(key: entry.key, title: entry.key, size: entry.value),
+    ]);
+  }
+
+  @override
+  Future<List<MediaSort>> sortOptions(MediaLibrary library) async => const [];
+
+  @override
+  Future<LibraryFilterResult> filters(MediaLibrary library) async => LibraryFilterResult.empty;
+}
+
+class _MemoryStore implements NgBrowseStore {
+  @override
+  Future<({MediaSortChoice? sort, List<LibraryFilter> filters})> read(String libraryGlobalKey) async =>
+      (sort: null, filters: const <LibraryFilter>[]);
+
+  @override
+  Future<void> saveFilters(String libraryGlobalKey, List<LibraryFilter> filters) async {}
+
+  @override
+  Future<void> saveSort(String libraryGlobalKey, MediaSortChoice? sort) async {}
+}
+
+class _Actions implements NgLibraryActions {
+  final List<Object> opened = [];
+  final List<MediaItem> played = [];
+
+  @override
+  void open(BuildContext context, Object item) => opened.add(item);
+
+  @override
+  void play(BuildContext context, MediaItem item) => played.add(item);
+
+  @override
+  void showMenu(BuildContext focusContext) {}
+
+  @override
+  Widget decorate(BuildContext context, MediaItem item, Widget child) => child;
+
+  @override
+  Widget? artworkFor(MediaItem item) => const ColoredBox(color: Color(0xFF333333));
+
+  @override
+  Future<bool> markWatched(BuildContext context, List<MediaItem> items, {required bool watched}) async => true;
+
+  @override
+  void manageLibraries(BuildContext context) {}
+
+  @override
+  void karaoke(BuildContext context) {}
+
+  @override
+  void findNext(BuildContext context, String libraryGlobalKey) {}
+
+  @override
+  void filesAndFolders(BuildContext context) {}
+
+  @override
+  Future<void> playRandom(BuildContext context, MediaLibrary library) async {}
+
+  @override
+  bool canShuffle(MediaLibrary library) => false;
+
+  @override
+  Future<void> shuffle(BuildContext context, MediaLibrary library) async {}
+}
+
+class _Rig {
+  _Rig(this.screen, this.ladder, this.data, this.actions, this.searchedEverywhere);
+
+  final GlobalKey<NgLibraryScreenState> screen;
+  final NgBackLadder ladder;
+  final _FakeData data;
+  final _Actions actions;
+  final List<String> searchedEverywhere;
+
+  NgLibraryScreenState get state => screen.currentState!;
+}
+
+Future<_Rig> _pump(
+  WidgetTester tester,
+  NgLibrarySubject subject,
+  _FakeData data, {
+  NgPosterQualityMode? qualityMode,
+}) async {
+  final screen = GlobalKey<NgLibraryScreenState>();
+  final ladder = NgBackLadder(onExit: () {});
+  final actions = _Actions();
+  final everywhere = <String>[];
+  Widget child = NgLibraryScreen(
+    key: screen,
+    subject: subject,
+    data: data,
+    actions: actions,
+    store: _MemoryStore(),
+    onSearchEverywhere: everywhere.add,
+  );
+  if (qualityMode != null) child = NgPosterQualityScope(mode: qualityMode, child: child);
+  await pumpNgTv(tester, NgBackLadderScope(ladder: ladder, child: child));
+  screen.currentState!.focusFirst();
+  await tester.pumpAndSettle();
+  return _Rig(screen, ladder, data, actions, everywhere);
+}
+
+Future<void> _chooseTab(WidgetTester tester, LibraryTabType tab) async {
+  ngTvController.focus(NgLibraryKeys.tab(tab));
+  await tester.pump();
+  await pressKey(tester, LogicalKeyboardKey.select);
+}
+
+void main() {
+  setUp(resetSharedPreferencesForTest);
+
+  final hubs = [
+    MediaHub(
+      id: 'recent',
+      identifier: 'movie.recentlyadded',
+      title: 'Recently Added Movies',
+      type: 'movie',
+      serverId: 'tower',
+      items: [for (var i = 0; i < 9; i++) _film(_movies, 'r$i', 'Recent $i')],
+    ),
+    MediaHub(
+      id: 'top',
+      identifier: 'movie.toprated',
+      title: 'Top Rated',
+      type: 'movie',
+      serverId: 'tower',
+      items: [for (var i = 0; i < 9; i++) _film(_movies, 't$i', 'Top $i')],
+    ),
+  ];
+
+  testWidgets('opens on Recommended; Down reaches the first row, Up the tab; Right walks the tabs to the pills', (
+    tester,
+  ) async {
+    final rig = await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs),
+    );
+    final tabs = visibleLibraryTabs(_movies);
+    expect(rig.state.currentTab, LibraryTabType.recommended);
+    expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
+    expect(find.text('Recently Added Movies'), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgLibraryKeys.rowItem(0, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgLibraryKeys.rowItem(1, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
+
+    // Focus moves along the tabs without switching; past the last tab come the pills.
+    for (var i = 1; i < tabs.length; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedNgKey(tester), NgLibraryKeys.tab(tabs[i]));
+    }
+    expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'tabs choose on OK, not on focus');
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgLibraryKeys.search);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgLibraryKeys.sort);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgLibraryKeys.more);
+
+    // Back from the body returns to the current tab.
+    ngTvController.focus(NgLibraryKeys.rowItem(0, 3));
+    await tester.pump();
+    rig.ladder.handleBack();
+    await tester.pump();
+    expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
+  });
+
+  testWidgets('tab rule: a chosen tab stays while the page lives; opening from the rail goes back to Recommended', (
+    tester,
+  ) async {
+    final rig = await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs),
+    );
+    await _chooseTab(tester, LibraryTabType.browse);
+    expect(rig.state.currentTab, LibraryTabType.browse);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 1));
+
+    rig.state.openFromRail();
+    await tester.pumpAndSettle();
+    expect(rig.state.currentTab, LibraryTabType.recommended);
+  });
+
+  testWidgets('Browse grid: Up goes to the control above the column, Right from the last column to A-Z, Plex jump', (
+    tester,
+  ) async {
+    final films = _alphabet(_movies, 120);
+    final rig = await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}));
+    await _chooseTab(tester, LibraryTabType.browse);
+    expect(find.text('120'), findsNothing, reason: 'the count shares the head line with the title');
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 0));
+
+    Future<void> upFrom(int index, Object expected) async {
+      ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, index));
+      await tester.pump();
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedNgKey(tester), expected, reason: 'Up from column ${index + 1}');
+    }
+
+    await upFrom(0, NgLibraryKeys.tab(LibraryTabType.browse));
+    await upFrom(3, NgLibraryKeys.tab(LibraryTabType.browse));
+    await upFrom(4, NgLibraryKeys.search);
+    await upFrom(5, NgLibraryKeys.search);
+    await upFrom(6, NgLibraryKeys.sort);
+    await upFrom(7, NgLibraryKeys.more);
+
+    // Right along row one, then off its end onto the A-Z strip at the current letter; Left comes back.
+    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 0));
+    await tester.pump();
+    for (var i = 1; i < 8; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgLibraryKeys.letter('B'));
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
+
+    // Plex: OK on a letter jumps the grid to that letter's first title.
+    final firstM = films.indexWhere((film) => film.title!.startsWith('M'));
+    ngTvController.focus(NgLibraryKeys.letter('M'));
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, firstM));
+
+    // Back: grid to the tab.
+    rig.ladder.handleBack();
+    await tester.pump();
+    expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.browse));
+  });
+
+  testWidgets('Jellyfin A-Z filters by letter; picking the same letter again clears it', (tester) async {
+    final films = _alphabet(_jellyMovies, 104);
+    final rig = await _pump(tester, NgLibrarySubject.single(_jellyMovies), _FakeData({_jellyMovies.globalKey: films}));
+    await _chooseTab(tester, LibraryTabType.browse);
+    expect(rig.state.model.letters.first, '#');
+
+    ngTvController.focus(NgLibraryKeys.letter('C'));
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(rig.data.queries.last.nameStartsWith, 'C');
+    expect(rig.state.model.count, films.where((film) => film.title!.startsWith('C')).length);
+    expect(focusedNgKey(tester), NgLibraryKeys.letter('C'), reason: 'focus stays on the strip');
+
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(rig.data.queries.last.nameStartsWith, isNull);
+    expect(rig.state.model.count, films.length);
+  });
+
+  group('merged Movies', () {
+    final avatar = _film(_movies, 'a1', 'Avatar', guid: 'plex://movie/avatar');
+    final avatar4k = _film(_movies4k, 'a2', 'Avatar', guid: 'plex://movie/avatar', versions: _uhd);
+    final alien = _film(_movies, 'b1', 'Alien', year: 1979);
+    final dune4k = _film(_movies4k, 'c2', 'Dune', versions: _uhd, year: 2021);
+    final group = buildLibraryGroups([_movies, _movies4k]).single;
+    _FakeData data() => _FakeData({
+      _movies.globalKey: [alien, avatar],
+      _movies4k.globalKey: [avatar4k, dune4k],
+    });
+
+    testWidgets('one card per film; badges name the special copies; focused shows one caption line', (tester) async {
+      final rig = await _pump(tester, NgLibrarySubject.merged(group), data());
+      await _chooseTab(tester, LibraryTabType.browse);
+      expect(rig.state.model.count, 3, reason: 'Avatar in Movies and Movies4k is one card');
+      expect(find.text('Avatar'), findsNothing, reason: 'resting posters carry no title');
+
+      final avatarCard = find.byKey(ValueKey('ng-grid-${avatar.globalKey}'));
+      expect(avatarCard, findsOneWidget, reason: 'the standard copy is the card');
+      final badges = find.descendant(of: avatarCard, matching: find.byKey(const ValueKey('ng-quality-badges')));
+      expect(find.descendant(of: badges, matching: find.text('4K')), findsOneWidget);
+      final alienCard = find.byKey(ValueKey('ng-grid-${alien.globalKey}'));
+      expect(
+        find.descendant(of: alienCard, matching: find.byKey(const ValueKey('ng-quality-badges'))),
+        findsNothing,
+        reason: '1080p is silent',
+      );
+
+      // Grid order is title order: Alien, Avatar, Dune. Focus Avatar: one line, title and year.
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(find.byKey(const ValueKey('ng-card-title-line')), findsOneWidget);
+      expect(find.textContaining('Avatar', findRichText: true), findsOneWidget);
+      expect(find.text('4K · 1080p'), findsNothing, reason: 'badge mode has no quality line');
+
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(rig.actions.opened.single, isA<MediaItem>());
+    });
+
+    testWidgets('quality line mode: the resting line under each special poster, 1080p silent', (tester) async {
+      await _pump(tester, NgLibrarySubject.merged(group), data(), qualityMode: NgPosterQualityMode.line);
+      await _chooseTab(tester, LibraryTabType.browse);
+      expect(find.byKey(const ValueKey('ng-quality-badges')), findsNothing);
+      final dune = find.byKey(ValueKey('ng-grid-${dune4k.globalKey}'));
+      expect(find.descendant(of: dune, matching: find.text('4K')), findsOneWidget);
+      final alienCard = find.byKey(ValueKey('ng-grid-${alien.globalKey}'));
+      expect(find.descendant(of: alienCard, matching: find.text('1080p')), findsNothing);
+    });
+
+    testWidgets('scoped search: keyboard first, results merged, Search everything, Back to keyboard then out', (
+      tester,
+    ) async {
+      final rig = await _pump(tester, NgLibrarySubject.merged(group), data());
+      ngTvController.focus(NgLibraryKeys.search);
+      await tester.pump();
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(rig.state.isSearchOpen, isTrue);
+      expect(find.byKey(const ValueKey('ng-search-panel')), findsOneWidget);
+      expect(focusedNgKey(tester), NgSearchKeys.key(0));
+
+      // a, then v (row 4, column 4).
+      await pressKey(tester, LogicalKeyboardKey.select);
+      ngTvController.focus(NgSearchKeys.key(21));
+      await tester.pump();
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(find.text('av'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      final searches = rig.data.queries.where((query) => query.search == 'av').toList();
+      expect(searches.length, 2, reason: 'each member library is asked once');
+      expect(find.byKey(const ValueKey('ng-search-results')), findsOneWidget);
+
+      // Right from the keyboard's last column: the one result (both Avatars are one title), then the tile.
+      for (var i = 0; i < 3; i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      }
+      expect(focusedNgKey(tester), NgSearchKeys.result(0));
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedNgKey(tester), NgSearchKeys.searchEverything);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(rig.searchedEverywhere, ['av']);
+
+      // Up from the results: the scope tabs.
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedNgKey(tester), NgSearchKeys.inLibrary);
+
+      // Back: to the keyboard, then out to Search Movies.
+      rig.ladder.handleBack();
+      await tester.pump();
+      expect(focusedNgKey(tester)?.isWithin(NgSearchKeys.keyboard), isTrue);
+      rig.ladder.handleBack();
+      await tester.pumpAndSettle();
+      expect(rig.state.isSearchOpen, isFalse);
+      expect(focusedNgKey(tester), NgLibraryKeys.search);
+    });
+  });
+}
