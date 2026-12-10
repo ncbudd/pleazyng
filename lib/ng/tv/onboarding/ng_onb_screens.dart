@@ -378,7 +378,7 @@ class _NgServerPickerState extends State<NgServerPicker> {
             child: NgBox(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
               decoration: ShapeDecoration(
-                color: const Color(0xFF181715),
+                color: NgKit.sideCard,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(color: tokens.innerLine),
@@ -476,62 +476,72 @@ class _NgStartingState extends State<NgStarting> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = t.ng.s3.onb;
-    final top = _slow ? 194.0 : 224.0;
     final focusPills = !widget.debugSlow;
-    return NgOnbPage(
-      name: 'onb-starting',
-      brand: false,
-      clock: false,
-      children: [
-        Positioned(left: 48, top: top, child: const NgBigBrand()),
-        Positioned(
-          left: 48,
-          top: top + 66,
-          child: Row(
-            children: [
-              const NgSpinner(size: 20),
-              const SizedBox(width: 10),
-              Text(
-                widget.serverName.isEmpty
-                    ? widget.status ?? ''
-                    : _slow
-                    ? s.stillTrying(server: widget.serverName)
-                    : s.connectingTo(server: widget.serverName),
-                style: NgKit.text(
-                  14,
-                  20,
-                  _slow ? tokens.textPrimary : tokens.textSecondary,
-                  weight: _slow ? FontWeight.w600 : FontWeight.w500,
+    // Vertically centred: the board's y 224 (194 once slow) on a 540 canvas.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dy = (ngCanvasOf(constraints).height - 540) / 2;
+        final top = (_slow ? 194.0 : 224.0) + dy;
+        return NgOnbPage(
+          name: 'onb-starting',
+          brand: false,
+          clock: false,
+          children: [
+            Positioned(left: 48, top: top, child: const NgBigBrand()),
+            Positioned(
+              left: 48,
+              top: top + 66,
+              child: Row(
+                children: [
+                  const NgSpinner(size: 20),
+                  const SizedBox(width: 10),
+                  Text(
+                    widget.serverName.isEmpty
+                        ? widget.status ?? ''
+                        : _slow
+                        ? s.stillTrying(server: widget.serverName)
+                        : s.connectingTo(server: widget.serverName),
+                    style: NgKit.text(
+                      14,
+                      20,
+                      _slow ? tokens.textPrimary : tokens.textSecondary,
+                      weight: _slow ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_slow) ...[
+              Positioned(
+                left: 48,
+                top: 288 + dy,
+                child: Text(s.slowLine, style: NgKit.text(14, 20, tokens.textSecondary)),
+              ),
+              Positioned(
+                left: 51,
+                top: 326 + dy,
+                child: NgPillRow(
+                  inset: 0,
+                  children: [
+                    if (focusPills)
+                      NgPill(label: s.keepWaiting, autofocus: true, onPressed: _keepWaiting)
+                    else
+                      NgPillView(label: s.keepWaiting, state: NgPartState.focus),
+                    if (widget.onSwitchServer != null)
+                      focusPills
+                          ? NgPill(label: s.switchServer, icon: 'server', onPressed: widget.onSwitchServer!)
+                          : NgPillView(label: s.switchServer, icon: 'server'),
+                    if (widget.onWatchDownloads != null)
+                      focusPills
+                          ? NgPill(label: s.watchDownloads, icon: 'download', onPressed: widget.onWatchDownloads!)
+                          : NgPillView(label: s.watchDownloads, icon: 'download'),
+                  ],
                 ),
               ),
             ],
-          ),
-        ),
-        if (_slow) ...[
-          Positioned(left: 48, top: 288, child: Text(s.slowLine, style: NgKit.text(14, 20, tokens.textSecondary))),
-          Positioned(
-            left: 51,
-            top: 326,
-            child: NgPillRow(
-              inset: 0,
-              children: [
-                if (focusPills)
-                  NgPill(label: s.keepWaiting, autofocus: true, onPressed: _keepWaiting)
-                else
-                  NgPillView(label: s.keepWaiting, state: NgPartState.focus),
-                if (widget.onSwitchServer != null)
-                  focusPills
-                      ? NgPill(label: s.switchServer, icon: 'server', onPressed: widget.onSwitchServer!)
-                      : NgPillView(label: s.switchServer, icon: 'server'),
-                if (widget.onWatchDownloads != null)
-                  focusPills
-                      ? NgPill(label: s.watchDownloads, icon: 'download', onPressed: widget.onWatchDownloads!)
-                      : NgPillView(label: s.watchDownloads, icon: 'download'),
-              ],
-            ),
-          ),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 }

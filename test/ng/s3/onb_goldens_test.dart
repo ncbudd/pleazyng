@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/kit/ng_identity.dart';
@@ -48,16 +50,43 @@ List<NgProfileEntry> get _profiles => [
     NgProfileEntry(id: _toneId(_names[i].$1, i), name: _names[i].$1, subtitle: _names[i].$2, locked: _names[i].$3),
 ];
 
-Future<void> _board(WidgetTester tester, String name, Widget page, {int minute = 30}) async {
+/// The board golden at 960 x 540, then `<name>-1200` on the app's 1200 x 675 canvas (the page must adapt: more
+/// content, nothing stretched or pinned wrongly). [images] are decoded for real before each capture.
+Future<void> _board(
+  WidgetTester tester,
+  String name,
+  Widget page, {
+  int minute = 30,
+  List<ImageProvider> images = const [],
+}) async {
   NgClock.debugNow = () => DateTime(2026, 12, 10, 20, minute);
   addTearDown(() => NgClock.debugNow = null);
-  await pumpBoard(tester, page);
-  // The brand mark is an asset image: decode it for real, then draw again.
-  final context = tester.element(find.byKey(ngBoardKey));
-  await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
-  await tester.pumpAndSettle();
-  await expectBoard(name);
+  // Images are decoded for real before the page first asks for them (a load that starts inside the test's fake
+  // async zone never finishes).
+  await tester.pumpWidget(const SizedBox.shrink());
+  final host = tester.element(find.byType(SizedBox));
+  await tester.runAsync(() async {
+    for (final image in images) {
+      await precacheImage(image, host);
+    }
+  });
+  for (final canvas in [null, ngWideCanvas]) {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpBoard(tester, page, canvas: canvas ?? const Size(960, 540));
+    // The brand mark is an asset image: decode it for real, then draw again.
+    final context = tester.element(find.byKey(ngBoardKey));
+    await tester.runAsync(() async {
+      await precacheImage(const AssetImage('assets/pleazyng.webp'), context);
+    });
+    await tester.pumpAndSettle();
+    await expectBoard(canvas == null ? name : '$name-1200');
+  }
 }
+
+final _backdrop = FileImage(File('test/ng/fixtures/art-backdrop.jpg'));
+final _avatars = [
+  for (final i in [1, 2]) FileImage(File('test/ng/fixtures/art-avatar-$i.jpg')),
+];
 
 DateTime _at(int minute, Duration plus) => DateTime(2026, 12, 10, 20, minute).add(plus);
 
@@ -258,6 +287,29 @@ void main() {
     );
   });
 
+  testWidgets('onb-10 profiles over real art', (tester) async {
+    await _board(
+      tester,
+      'onb-10-profiles-art',
+      NgProfilePicker(
+        profiles: [
+          for (final (i, p) in _profiles.indexed)
+            i < 2
+                ? NgProfileEntry(id: p.id, name: p.name, subtitle: p.subtitle, locked: p.locked, image: _avatars[i])
+                : p,
+        ],
+        serverName: 'Tower',
+        backdrop: _backdrop,
+        onPick: (_) {},
+        onManage: _none,
+        onAdd: _none,
+        debugFocused: 1,
+      ),
+      minute: 40,
+      images: [_backdrop, ..._avatars],
+    );
+  });
+
   for (final wrong in [false, true]) {
     testWidgets('onb-1${wrong ? 2 : 1} pin', (tester) async {
       final sam = _profiles[1];
@@ -267,7 +319,7 @@ void main() {
         Stack(
           children: [
             NgProfilePicker(profiles: _profiles, onPick: (_) {}, onAdd: _none, debugFocused: -1),
-            const Positioned.fill(child: ColoredBox(color: Color(0x9E0C0B0A))),
+            const Positioned.fill(child: ColoredBox(color: NgKit.panelDim)),
             NgPinPanel(
               profile: sam,
               check: (_) async => const NgPinResult.ok(),

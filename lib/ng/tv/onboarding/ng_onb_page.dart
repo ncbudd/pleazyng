@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../debug/ng_legacy_detector.dart';
-import '../home/ng_home_screen.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../theme/ng_tokens.dart';
@@ -50,9 +49,8 @@ class _NgClockState extends State<NgClock> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final now = TimeOfDay.fromDateTime(_now);
-    final text = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(now, alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false);
+    final text = MaterialLocalizations.of(context)
+        .formatTimeOfDay(now, alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false);
     return Text(
       text,
       maxLines: 1,
@@ -185,14 +183,15 @@ class NgOnbPage extends StatelessWidget {
       name: name,
       child: Material(
         type: MaterialType.transparency,
-        child: SizedBox.expand(
-          child: DecoratedBox(
-            decoration: const BoxDecoration(gradient: NgHomeScreen.vignette),
-            child: FittedBox(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 960,
-                height: 540,
+        // A flat page: a full-screen gradient bands on TVs.
+        child: ColoredBox(
+          color: tokens.base,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final canvas = ngCanvasOf(constraints);
+              return SizedBox(
+                width: canvas.width,
+                height: canvas.height,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -226,11 +225,11 @@ class NgOnbPage extends StatelessWidget {
                         ),
                       ),
                     ...children,
-                    if (hints.isNotEmpty) Positioned(left: 48, top: 494, child: NgKeyHints(hints)),
+                    if (hints.isNotEmpty) Positioned(left: 48, top: canvas.height - 46, child: NgKeyHints(hints)),
                     if (trailing != null)
                       Positioned(
                         right: 48,
-                        top: 493,
+                        top: canvas.height - 47,
                         child: Text(
                           trailing!,
                           style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
@@ -238,11 +237,19 @@ class NgOnbPage extends StatelessWidget {
                       ),
                   ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 }
+
+/// The page canvas: the space the TV root gives (1200 x 675 at the app's 0.8 scale, 960 x 540 in board goldens),
+/// or the S3 board size when unbounded. Sizes and left/top positions keep the S3 numbers; anything that sits on the
+/// right or bottom edge is placed from this.
+Size ngCanvasOf(BoxConstraints constraints) => Size(
+  constraints.hasBoundedWidth ? constraints.maxWidth : 960,
+  constraints.hasBoundedHeight ? constraints.maxHeight : 540,
+);

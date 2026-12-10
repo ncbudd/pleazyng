@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -194,132 +195,140 @@ class _NgNewProfileState extends State<NgNewProfile> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());
       },
-      child: NgOnbPage(
-        name: 'srv-new-profile',
-        title: s.newProfile,
-        hints: [(t.ng.s3.kit.keyOk, s.opensKeyboard), (t.ng.s3.kit.keyBack, s.backLeavesAsks)],
-        children: [
-          Positioned(
-            left: 51,
-            top: 132,
-            child: ListenableBuilder(
-              listenable: _name,
-              builder: (context, _) => NgTextField(
-                controller: _name,
-                label: s.name,
-                placeholder: s.namePlaceholder,
-                width: 330,
-                autofocus: true,
-                onOpenKeyboard: () => unawaited(_editName()),
+      // The connections column runs to the right edge and lists more rows on a taller canvas.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final canvas = ngCanvasOf(constraints);
+          final shown = math.min(widget.connections.length, 3 + math.max(0, (canvas.height - 540) ~/ 56));
+          final rowWidth = math.min(canvas.width - 506, 520.0);
+          return NgOnbPage(
+            name: 'srv-new-profile',
+            title: s.newProfile,
+            hints: [(t.ng.s3.kit.keyOk, s.opensKeyboard), (t.ng.s3.kit.keyBack, s.backLeavesAsks)],
+            children: [
+              Positioned(
+                left: 51,
+                top: 132,
+                child: ListenableBuilder(
+                  listenable: _name,
+                  builder: (context, _) => NgTextField(
+                    controller: _name,
+                    label: s.name,
+                    placeholder: s.namePlaceholder,
+                    width: 330,
+                    autofocus: true,
+                    onOpenKeyboard: () => unawaited(_editName()),
+                  ),
+                ),
               ),
-            ),
-          ),
-          if (widget.choosesLook) Positioned(left: 48, top: 204, child: Text(s.picture, style: _glabel(tokens))),
-          if (widget.choosesLook)
-            Positioned(
-              left: 48,
-              top: 226,
-              child: Focus(
-                onKeyEvent: _toneKey,
-                onFocusChange: (f) => setState(() => _toneFocused = f),
-                child: Semantics(
-                  label: s.picture,
-                  child: Row(
+              if (widget.choosesLook) Positioned(left: 48, top: 204, child: Text(s.picture, style: _glabel(tokens))),
+              if (widget.choosesLook)
+                Positioned(
+                  left: 48,
+                  top: 226,
+                  child: Focus(
+                    onKeyEvent: _toneKey,
+                    onFocusChange: (f) => setState(() => _toneFocused = f),
+                    child: Semantics(
+                      label: s.picture,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < NgNewProfile.toneCount; i++)
+                            Padding(
+                              padding: EdgeInsets.only(left: i == 0 ? 0 : 10),
+                              child: _toneFocused && i == _tone
+                                  ? NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i], ring: true)
+                                  : DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        boxShadow: i == _tone
+                                            ? [
+                                                BoxShadow(color: tokens.textSecondary, spreadRadius: 4),
+                                                BoxShadow(color: tokens.base, spreadRadius: 2),
+                                              ]
+                                            : null,
+                                      ),
+                                      child: NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i]),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: 48,
+                top: widget.choosesLook ? 282 : 204,
+                width: 354,
+                child: Column(
+                  children: [
+                    if (widget.choosesLook)
+                      NgRow(
+                        label: s.kidsProfile,
+                        caption: s.kidsCaption,
+                        width: 354,
+                        end: NgRowEnd.toggle(_kids),
+                        onPressed: () => setState(() => _kids = !_kids),
+                      ),
+                    if (widget.choosesLook) const SizedBox(height: 2),
+                    NgRow(
+                      label: s.pin,
+                      width: 354,
+                      end: widget.pinValue == null ? NgRowEnd.chevron() : NgRowEnd.value(widget.pinValue!),
+                      enabled: widget.onPin != null,
+                      onPressed: widget.onPin,
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.connections.isNotEmpty) ...[
+                Positioned(left: 470, top: 132, child: Text(s.connectionsCanUse, style: _glabel(tokens))),
+                for (var i = 0; i < shown; i++)
+                  Positioned(left: 458, top: 154 + i * 56.0, child: _connectionRow(widget.connections[i], rowWidth)),
+                Positioned(
+                  left: 470,
+                  top: 160 + shown * 56.0,
+                  width: rowWidth - 24,
+                  child: Text(s.borrowsNote, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
+                ),
+              ],
+              Positioned(
+                left: 51,
+                top: 410,
+                child: ListenableBuilder(
+                  listenable: _name,
+                  builder: (context, _) => NgPillRow(
+                    inset: 0,
                     children: [
-                      for (var i = 0; i < NgNewProfile.toneCount; i++)
-                        Padding(
-                          padding: EdgeInsets.only(left: i == 0 ? 0 : 10),
-                          child: _toneFocused && i == _tone
-                              ? NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i], ring: true)
-                              : DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    boxShadow: i == _tone
-                                        ? [
-                                            BoxShadow(color: tokens.textSecondary, spreadRadius: 4),
-                                            const BoxShadow(color: Color(0xFF121110), spreadRadius: 2),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: NgAvatar(name: label, size: 40, tone: NgKit.avatarTones[i]),
-                                ),
-                        ),
+                      NgPill(
+                        label: s.createProfile,
+                        icon: 'check',
+                        enabled: _name.text.trim().isNotEmpty,
+                        busy: widget.busy,
+                        onPressed: () => widget.onCreate((
+                          name: _name.text.trim(),
+                          tone: _tone,
+                          kids: _kids,
+                          connections: {..._connections},
+                        )),
+                      ),
+                      NgPill(label: t.ng.s3.kit.cancel, onPressed: () => unawaited(_leave())),
                     ],
                   ),
                 ),
               ),
-            ),
-          Positioned(
-            left: 48,
-            top: widget.choosesLook ? 282 : 204,
-            width: 354,
-            child: Column(
-              children: [
-                if (widget.choosesLook)
-                  NgRow(
-                    label: s.kidsProfile,
-                    caption: s.kidsCaption,
-                    width: 354,
-                    end: NgRowEnd.toggle(_kids),
-                    onPressed: () => setState(() => _kids = !_kids),
-                  ),
-                if (widget.choosesLook) const SizedBox(height: 2),
-                NgRow(
-                  label: s.pin,
-                  width: 354,
-                  end: widget.pinValue == null ? NgRowEnd.chevron() : NgRowEnd.value(widget.pinValue!),
-                  enabled: widget.onPin != null,
-                  onPressed: widget.onPin,
-                ),
-              ],
-            ),
-          ),
-          if (widget.connections.isNotEmpty) ...[
-            Positioned(left: 470, top: 132, child: Text(s.connectionsCanUse, style: _glabel(tokens))),
-            for (var i = 0; i < widget.connections.length && i < 3; i++)
-              Positioned(left: 458, top: 154 + i * 56.0, child: _connectionRow(widget.connections[i])),
-            Positioned(
-              left: 470,
-              top: 328,
-              width: 430,
-              child: Text(s.borrowsNote, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
-            ),
-          ],
-          Positioned(
-            left: 51,
-            top: 410,
-            child: ListenableBuilder(
-              listenable: _name,
-              builder: (context, _) => NgPillRow(
-                inset: 0,
-                children: [
-                  NgPill(
-                    label: s.createProfile,
-                    icon: 'check',
-                    enabled: _name.text.trim().isNotEmpty,
-                    busy: widget.busy,
-                    onPressed: () => widget.onCreate((
-                      name: _name.text.trim(),
-                      tone: _tone,
-                      kids: _kids,
-                      connections: {..._connections},
-                    )),
-                  ),
-                  NgPill(label: t.ng.s3.kit.cancel, onPressed: () => unawaited(_leave())),
-                ],
-              ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _connectionRow(NgConnectionEntry c) => NgRow(
+  Widget _connectionRow(NgConnectionEntry c, double width) => NgRow(
     label: c.name,
     caption: c.caption,
     icon: 'server',
-    width: 454,
+    width: width,
     end: NgRowEnd.checkbox(_connections.contains(c.id)),
     onPressed: () => setState(() => _connections.contains(c.id) ? _connections.remove(c.id) : _connections.add(c.id)),
   );
@@ -366,75 +375,93 @@ class NgBorrowConnection extends StatefulWidget {
 class _NgBorrowConnectionState extends State<NgBorrowConnection> {
   late final Set<String> _ticked = {...widget.initial};
 
+  Widget _row(NgConnectionEntry c, bool first) => NgRow(
+    label: c.name,
+    caption: c.caption,
+    width: 520,
+    autofocus: first,
+    leading: c.ownerName == null
+        ? null
+        : NgAvatar(name: c.ownerName!, size: 32, tone: ngAvatarTone(c.ownerId ?? c.ownerName!)),
+    end: NgRowEnd.checkbox(_ticked.contains(c.id)),
+    onPressed: () => setState(() {
+      if (_ticked.remove(c.id)) return;
+      if (widget.singleChoice) _ticked.clear();
+      _ticked.add(c.id);
+    }),
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = t.ng.s3.srv;
-    final rows = widget.connections.take(3).toList();
+    final rows = widget.connections;
     final first = widget.connections.where((c) => _ticked.contains(c.id)).firstOrNull;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) widget.onCancel();
       },
-      child: NgOnbPage(
-        name: 'srv-borrow',
-        title: s.borrowTitle,
-        sub: s.borrowLine(name: widget.profileName),
-        hints: [(t.ng.s3.kit.keyOk, s.ticksOrClears), (t.ng.s3.kit.keyBack, s.leavesWithoutSaving)],
-        children: [
-          for (var i = 0; i < rows.length; i++)
-            Positioned(
-              left: 48,
-              top: 162 + i * 58.0,
-              child: NgRow(
-                label: rows[i].name,
-                caption: rows[i].caption,
+      // Three rows on the 960 x 540 board, more on a taller canvas; past that the list scrolls.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final room = 3 + math.max(0, (ngCanvasOf(constraints).height - 540) ~/ 58);
+          final shown = math.min(rows.length, room);
+          final below = 162 + shown * 58.0 + 8;
+          return NgOnbPage(
+            name: 'srv-borrow',
+            title: s.borrowTitle,
+            sub: s.borrowLine(name: widget.profileName),
+            hints: [(t.ng.s3.kit.keyOk, s.ticksOrClears), (t.ng.s3.kit.keyBack, s.leavesWithoutSaving)],
+            children: [
+              Positioned(
+                left: 48,
+                top: 162,
                 width: 520,
-                autofocus: i == 0,
-                leading: rows[i].ownerName == null
-                    ? null
-                    : NgAvatar(
-                        name: rows[i].ownerName!,
-                        size: 32,
-                        tone: ngAvatarTone(rows[i].ownerId ?? rows[i].ownerName!),
-                      ),
-                end: NgRowEnd.checkbox(_ticked.contains(rows[i].id)),
-                onPressed: () => setState(() {
-                  if (_ticked.remove(rows[i].id)) return;
-                  if (widget.singleChoice) _ticked.clear();
-                  _ticked.add(rows[i].id);
-                }),
-              ),
-            ),
-          if (first != null && widget.librariesFor != null)
-            Positioned(
-              left: 48,
-              top: 344,
-              child: NgRow(
-                label: s.onlyLibraries(name: first.name),
-                width: 520,
-                end: NgRowEnd.value(widget.librariesFor!(first)),
-                onPressed: widget.onPickLibraries == null ? null : () => widget.onPickLibraries!(first),
-              ),
-            ),
-          Positioned(
-            left: 51,
-            top: 410,
-            child: NgPillRow(
-              inset: 0,
-              children: [
-                NgPill(
-                  label: t.ng.s3.kit.save,
-                  icon: 'check',
-                  busy: widget.busy,
-                  enabled: _ticked.isNotEmpty || !widget.singleChoice,
-                  onPressed: () => widget.onSave({..._ticked}),
+                height: shown * 58.0 - 4,
+                child: SingleChildScrollView(
+                  clipBehavior: Clip.none,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < rows.length; i++)
+                        Padding(
+                          padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                          child: _row(rows[i], i == 0),
+                        ),
+                    ],
+                  ),
                 ),
-                NgPill(label: t.ng.s3.kit.cancel, onPressed: widget.onCancel),
-              ],
-            ),
-          ),
-        ],
+              ),
+              if (first != null && widget.librariesFor != null)
+                Positioned(
+                  left: 48,
+                  top: below,
+                  child: NgRow(
+                    label: s.onlyLibraries(name: first.name),
+                    width: 520,
+                    end: NgRowEnd.value(widget.librariesFor!(first)),
+                    onPressed: widget.onPickLibraries == null ? null : () => widget.onPickLibraries!(first),
+                  ),
+                ),
+              Positioned(
+                left: 51,
+                top: below + 66,
+                child: NgPillRow(
+                  inset: 0,
+                  children: [
+                    NgPill(
+                      label: t.ng.s3.kit.save,
+                      icon: 'check',
+                      busy: widget.busy,
+                      enabled: _ticked.isNotEmpty || !widget.singleChoice,
+                      onPressed: () => widget.onSave({..._ticked}),
+                    ),
+                    NgPill(label: t.ng.s3.kit.cancel, onPressed: widget.onCancel),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -565,7 +592,7 @@ class NgHouseholdSharing extends StatelessWidget {
             child: NgBox(
               padding: const EdgeInsets.fromLTRB(22, 16, 20, 0),
               decoration: ShapeDecoration(
-                color: const Color(0xFF181715),
+                color: NgKit.sideCard,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(color: tokens.innerLine),

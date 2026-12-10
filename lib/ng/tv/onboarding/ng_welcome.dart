@@ -198,7 +198,7 @@ class _NgWelcomeState extends State<NgWelcome> {
           left: 48,
           top: listTop,
           width: 456,
-          height: fits ? null : 300,
+          bottom: fits ? null : 54,
           child: (fits ? (Widget c) => c : (Widget c) => SingleChildScrollView(child: c))(
             Column(
               mainAxisSize: MainAxisSize.min,

@@ -183,13 +183,13 @@ class NgPlexLink extends StatelessWidget {
             ],
           ),
         ),
-        Positioned(left: 476, top: 130, child: Container(width: 1, height: 282, color: const Color(0x1AF6EFE7))),
+        Positioned(left: 476, top: 130, child: Container(width: 1, height: 282, color: tokens.hairline)),
         Positioned(
           left: 466,
           top: 258,
           child: Container(
             width: 21,
-            color: const Color(0xFF151312),
+            color: NgKit.dividerChip,
             padding: const EdgeInsets.symmetric(vertical: 4),
             alignment: Alignment.center,
             child: Text(s.or, style: NgKit.text(13, 16, tokens.textSecondary, weight: FontWeight.w500)),

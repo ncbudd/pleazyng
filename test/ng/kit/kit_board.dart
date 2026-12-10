@@ -29,7 +29,15 @@ const ValueKey<String> ngBoardKey = ValueKey('ng-board');
 /// Pumps [board] for a golden. The golden capture renders at 1 pixel per logical pixel, so the surface is 1920 x
 /// 1080 logical and the 960 x 540 dp board is scaled 2x into it (with a 960 x 540, ratio 2 MediaQuery inside), which
 /// gives a 1920 x 1080 PNG like the boards.
-Future<void> pumpBoard(WidgetTester tester, Widget board, {bool settle = true}) async {
+/// The canvas of the app's 0.8 TV scale, for the adapt goldens (`<name>-1200`).
+const Size ngWideCanvas = Size(1200, 675);
+
+Future<void> pumpBoard(
+  WidgetTester tester,
+  Widget board, {
+  bool settle = true,
+  Size canvas = const Size(960, 540),
+}) async {
   NgKit.debugFreezeMotion = true;
   addTearDown(() => NgKit.debugFreezeMotion = false);
   // flutter_test draws shadows unblurred by default; the boards have real soft shadows. expectBoard restores it.
@@ -49,8 +57,8 @@ Future<void> pumpBoard(WidgetTester tester, Widget board, {bool settle = true}) 
             fit: BoxFit.fill,
             child: Builder(
               builder: (context) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(size: const Size(960, 540), devicePixelRatio: 2),
-                child: SizedBox(width: 960, height: 540, child: board),
+                data: MediaQuery.of(context).copyWith(size: canvas, devicePixelRatio: 2),
+                child: SizedBox(width: canvas.width, height: canvas.height, child: board),
               ),
             ),
           ),

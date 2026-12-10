@@ -36,6 +36,18 @@ abstract final class NgKit {
   static const Color field = Color(0x730C0B0A);
   static const Color fieldLine = Color(0x24F6EFE7);
 
+  /// Side cards beside a list (server details, the household code): opaque #181715.
+  static const Color sideCard = Color(0xFF181715);
+
+  /// The page colour under a divider label ("or" on the Plex link page).
+  static const Color dividerChip = Color(0xFF151312);
+
+  /// The dim behind the PIN panel and other full-page panels: #0C0B0A at .62, solid (no gradient).
+  static const Color panelDim = Color(0x9E0C0B0A);
+
+  /// The ink of the short fade where a grid runs under the hint line.
+  static const Color edgeInk = Color(0xFF0E0D0C);
+
   /// Toasts, snackbars, banners, coach tips and avatar badges.
   static const Color opaqueChip = Color(0xFF26211E);
   static const Color opaqueChipLine = Color(0x1FF6EFE7);

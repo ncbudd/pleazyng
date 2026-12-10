@@ -209,27 +209,41 @@ class _NgMediaBrowserFormState extends State<NgMediaBrowserForm> {
             top: 398,
             child: Text(s.addressChecked, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
           ),
-          if (editing != null) ...[
-            const Positioned(left: 382, top: 118, child: NgSurfaceBox(width: 530, height: 318, child: SizedBox())),
+          // The keyboard panel sits on the right edge (x 382 to 912 on the 960 board).
+          if (editing != null)
             Positioned(
-              left: 400,
-              top: 132,
-              child: Text(labels[editing], style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w600)),
-            ),
-            Positioned(
-              left: 400,
-              top: 156,
-              child: NgFormKeyboard(
-                key: ValueKey(editing),
-                controller: _fields[editing],
-                initialKey: debug ? 'c' : null,
-                shortcuts: editing == 0 ? ngMediaBrowserShortcuts : const [],
-                onNextField: editing < 2 ? () => setState(() => _editing = editing + 1) : null,
-                onDone: _close,
-                onClose: _close,
+              right: 48,
+              top: 118,
+              width: 530,
+              height: 318,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const NgSurfaceBox(width: 530, height: 318, child: SizedBox()),
+                  Positioned(
+                    left: 18,
+                    top: 14,
+                    child: Text(
+                      labels[editing],
+                      style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w600),
+                    ),
+                  ),
+                  Positioned(
+                    left: 18,
+                    top: 38,
+                    child: NgFormKeyboard(
+                      key: ValueKey(editing),
+                      controller: _fields[editing],
+                      initialKey: debug ? 'c' : null,
+                      shortcuts: editing == 0 ? ngMediaBrowserShortcuts : const [],
+                      onNextField: editing < 2 ? () => setState(() => _editing = editing + 1) : null,
+                      onDone: _close,
+                      onClose: _close,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
         ],
       ),
     );

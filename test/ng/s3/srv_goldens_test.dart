@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/kit/ng_identity.dart';
@@ -17,15 +19,41 @@ String _toneId(String name, int index) {
   }
 }
 
-Future<void> _board(WidgetTester tester, String name, Widget page, {int hour = 21, int minute = 4}) async {
+/// The board golden at 960 x 540, then `<name>-1200` on the app's 1200 x 675 canvas. [images] are decoded for
+/// real before each capture.
+Future<void> _board(
+  WidgetTester tester,
+  String name,
+  Widget page, {
+  int hour = 21,
+  int minute = 4,
+  List<ImageProvider> images = const [],
+}) async {
   NgClock.debugNow = () => DateTime(2026, 12, 10, hour, minute);
   addTearDown(() => NgClock.debugNow = null);
-  await pumpBoard(tester, page);
-  final context = tester.element(find.byKey(ngBoardKey));
-  await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
-  await tester.pumpAndSettle();
-  await expectBoard(name);
+  // Images are decoded for real before the page first asks for them (a load that starts inside the test's fake
+  // async zone never finishes).
+  await tester.pumpWidget(const SizedBox.shrink());
+  final host = tester.element(find.byType(SizedBox));
+  await tester.runAsync(() async {
+    for (final image in images) {
+      await precacheImage(image, host);
+    }
+  });
+  for (final canvas in [null, ngWideCanvas]) {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpBoard(tester, page, canvas: canvas ?? const Size(960, 540));
+    final context = tester.element(find.byKey(ngBoardKey));
+    await tester.runAsync(() async {
+      await precacheImage(const AssetImage('assets/pleazyng.webp'), context);
+    });
+    await tester.pumpAndSettle();
+    await expectBoard(canvas == null ? name : '$name-1200');
+  }
 }
+
+final _backdrop = FileImage(File('test/ng/fixtures/art-backdrop.jpg'));
+final _avatar = FileImage(File('test/ng/fixtures/art-avatar-1.jpg'));
 
 void main() {
   setUpAll(loadNgFonts);
@@ -117,6 +145,20 @@ void main() {
         fromName: 'Alex',
         onStay: _none,
       ),
+    );
+  });
+
+  testWidgets('srv-05 switching over real art', (tester) async {
+    await _board(
+      tester,
+      'srv-05-switching-art',
+      NgSwitchingProfile(
+        profile: NgProfileEntry(id: _toneId('Sam', 1), name: 'Sam', image: _avatar),
+        fromName: 'Alex',
+        onStay: _none,
+        backdrop: _backdrop,
+      ),
+      images: [_backdrop, _avatar],
     );
   });
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -104,8 +105,17 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
     return i < 0 ? 0 : i;
   }
 
+  // Six columns and two rows on the 960 x 540 board; a bigger canvas fits more of both.
+  int _cols = 6;
+  int _visible = 2;
+
   int get _count => widget.profiles.length + (widget.onAdd != null ? 1 : 0);
-  int get _rows => (_count + 5) ~/ 6;
+  int get _rows => (_count + _cols - 1) ~/ _cols;
+
+  void _fit(Size canvas) {
+    _cols = math.max(1, ((canvas.width - 96 - 112) / NgProfilePicker.pitchX).floor() + 1);
+    _visible = math.max(1, ((canvas.height - 26 - NgProfilePicker.gridTop) / NgProfilePicker.pitchY).floor());
+  }
 
   @override
   void initState() {
@@ -121,8 +131,12 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
 
   void _scrollTo(int index, {bool animate = true}) {
     if (!_scroll.hasClients) return;
-    final row = index ~/ 6;
-    final target = (row <= 1 ? 0.0 : (row - 1) * NgProfilePicker.pitchY).clamp(0.0, _scroll.position.maxScrollExtent);
+    final row = index ~/ _cols;
+    final keep = _visible - 1;
+    final target = (row <= keep ? 0.0 : (row - keep) * NgProfilePicker.pitchY).clamp(
+      0.0,
+      _scroll.position.maxScrollExtent,
+    );
     if (animate) {
       unawaited(_scroll.animateTo(target, duration: const Duration(milliseconds: 250), curve: NgKit.ease));
     } else {
@@ -171,15 +185,24 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final canvas = ngCanvasOf(constraints);
+      _fit(canvas);
+      return _page(canvas);
+    },
+  );
+
+  Widget _page(Size canvas) {
     final s = t.ng.s3.onb;
-    final row = (_focused ~/ 6) + 1;
+    final row = (_focused ~/ _cols) + 1;
+    final more = _rows > _visible;
     return NgOnbPage(
       name: 'onb-profiles',
       brand: false,
       background: NgFrostedBackdrop(image: widget.backdrop),
       hints: [(t.ng.s3.kit.keyOk, s.chooses), (s.holdOk, s.editsOrRemoves)],
-      trailing: _rows > 2 ? [s.rowOf(row: row, rows: _rows), if (widget.onAdd != null) s.addIsLast].join(' · ') : null,
+      trailing: more ? [s.rowOf(row: row, rows: _rows), if (widget.onAdd != null) s.addIsLast].join(' · ') : null,
       children: [
         Positioned(
           left: 48,
@@ -208,8 +231,8 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
         Positioned(
           left: 0,
           top: NgProfilePicker.clipTop,
-          width: 960,
-          height: 540 - NgProfilePicker.clipTop,
+          width: canvas.width,
+          height: canvas.height - NgProfilePicker.clipTop,
           child: ClipRect(
             child: SingleChildScrollView(
               controller: _scroll,
@@ -222,8 +245,8 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
                   children: [
                     for (var i = 0; i < _count; i++)
                       Positioned(
-                        left: 48 + (i % 6) * NgProfilePicker.pitchX,
-                        top: NgProfilePicker.gridTop - NgProfilePicker.clipTop + (i ~/ 6) * NgProfilePicker.pitchY,
+                        left: 48 + (i % _cols) * NgProfilePicker.pitchX,
+                        top: NgProfilePicker.gridTop - NgProfilePicker.clipTop + (i ~/ _cols) * NgProfilePicker.pitchY,
                         child: _tile(i),
                       ),
                   ],
@@ -232,11 +255,12 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
             ),
           ),
         ),
-        if (_rows > 2)
-          const Positioned(
+        // A short fade where the grid runs under the hint line (dithered like every gradient in Flutter).
+        if (more)
+          Positioned(
             left: 0,
-            top: 430,
-            width: 960,
+            right: 0,
+            bottom: 0,
             height: 110,
             child: IgnorePointer(
               child: DecoratedBox(
@@ -244,21 +268,21 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x000E0D0C), Color(0xF50E0D0C)],
+                    colors: [NgKit.edgeInk.withAlpha(0), NgKit.edgeInk.withAlpha(0xF5)],
                     stops: [0, .55],
                   ),
                 ),
               ),
             ),
           ),
-        if (_rows > 2)
+        if (more)
           Positioned(
-            left: 906,
+            right: 51,
             top: 110,
             child: NgScrollThumb(
-              height: 330,
-              start: (row <= 2 ? 0 : row - 2) / _rows,
-              fraction: (2.33 / _rows).clamp(.1, 1),
+              height: canvas.height - 210,
+              start: (row <= _visible ? 0 : row - _visible) / _rows,
+              fraction: ((_visible + .33) / _rows).clamp(.1, 1),
             ),
           ),
       ],
@@ -290,7 +314,7 @@ Future<bool> showNgPinPanel(
   final ok = await showNgOverlay<bool>(
     context,
     name: 'onb-pin',
-    dim: const Color(0x9E0C0B0A),
+    dim: NgKit.panelDim,
     builder: (context) => NgPinPanel(profile: profile, check: check, onDone: (ok) => Navigator.of(context).pop(ok)),
   );
   return ok ?? false;
@@ -366,88 +390,92 @@ class _NgPinPanelState extends State<NgPinPanel> {
     final wrong = _wrong != null;
     return Stack(
       children: [
-        Positioned(
-          left: 250,
-          top: 122,
-          child: NgSurfaceBox(
-            width: 460,
-            height: 296,
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 28,
-                  top: 30,
-                  child: NgAvatar(
-                    name: widget.profile.name,
-                    size: 72,
-                    tone: ngAvatarTone(widget.profile.id),
-                    image: widget.profile.image,
-                    badge: 'lock',
-                  ),
-                ),
-                Positioned(
-                  left: 28,
-                  top: 118,
-                  width: 210,
-                  child: Text(
-                    widget.title ?? s.enterPin(name: widget.profile.name),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(20, 26, tokens.textPrimary, weight: FontWeight.w700),
-                  ),
-                ),
-                Positioned(
-                  left: 28,
-                  top: 160,
-                  child: NgPinDots(filled: wrong ? 0 : filled, wrong: wrong),
-                ),
-                if (wrong) ...[
+        // Centred on the canvas ((250, 122) on the 960 x 540 board).
+        Positioned.fill(
+          child: Center(
+            child: NgSurfaceBox(
+              width: 460,
+              height: 296,
+              child: Stack(
+                children: [
                   Positioned(
                     left: 28,
-                    top: 192,
-                    child: Row(
-                      children: [
-                        const NgGlyph('alert', size: 14, color: NgKit.error),
-                        const SizedBox(width: 6),
-                        Text(_wrongLine ?? s.pinWrong, style: NgKit.text(13, 18, NgKit.error, weight: FontWeight.w600)),
-                      ],
+                    top: 30,
+                    child: NgAvatar(
+                      name: widget.profile.name,
+                      size: 72,
+                      tone: ngAvatarTone(widget.profile.id),
+                      image: widget.profile.image,
+                      badge: 'lock',
                     ),
                   ),
-                  if (_wrong!.isNotEmpty)
+                  Positioned(
+                    left: 28,
+                    top: 118,
+                    width: 210,
+                    child: Text(
+                      widget.title ?? s.enterPin(name: widget.profile.name),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(20, 26, tokens.textPrimary, weight: FontWeight.w700),
+                    ),
+                  ),
+                  Positioned(
+                    left: 28,
+                    top: 160,
+                    child: NgPinDots(filled: wrong ? 0 : filled, wrong: wrong),
+                  ),
+                  if (wrong) ...[
                     Positioned(
                       left: 28,
-                      top: 212,
-                      width: 210,
-                      child: Text(_wrong!, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
+                      top: 192,
+                      child: Row(
+                        children: [
+                          const NgGlyph('alert', size: 14, color: NgKit.error),
+                          const SizedBox(width: 6),
+                          Text(
+                            _wrongLine ?? s.pinWrong,
+                            style: NgKit.text(13, 18, NgKit.error, weight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
                     ),
-                ] else
+                    if (_wrong!.isNotEmpty)
+                      Positioned(
+                        left: 28,
+                        top: 212,
+                        width: 210,
+                        child: Text(_wrong!, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
+                      ),
+                  ] else
+                    Positioned(
+                      left: 28,
+                      top: 192,
+                      child: _checking
+                          ? const NgSpinner(size: 16)
+                          : Text(
+                              s.pinOpensAfter,
+                              style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                            ),
+                    ),
+                  Positioned(left: 28, top: 256, child: NgKeyHints([(t.ng.s3.kit.keyBack, s.closesThis)])),
                   Positioned(
-                    left: 28,
-                    top: 192,
-                    child: _checking
-                        ? const NgSpinner(size: 16)
-                        : Text(
-                            s.pinOpensAfter,
-                            style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                    left: 250,
+                    top: 62,
+                    child: debug
+                        ? NgPinPadView(focusedKey: widget.debugKey ?? '5')
+                        : NgPinPad(
+                            key: _pad,
+                            initialKey: widget.error != null ? '1' : '5',
+                            onDigit: (d) => unawaited(_digit(d)),
+                            onDelete: () {
+                              if (_pin.isNotEmpty) setState(() => _pin = _pin.substring(0, _pin.length - 1));
+                            },
+                            onBack: () => widget.onDone(false),
                           ),
                   ),
-                Positioned(left: 28, top: 256, child: NgKeyHints([(t.ng.s3.kit.keyBack, s.closesThis)])),
-                Positioned(
-                  left: 250,
-                  top: 62,
-                  child: debug
-                      ? NgPinPadView(focusedKey: widget.debugKey ?? '5')
-                      : NgPinPad(
-                          key: _pad,
-                          initialKey: widget.error != null ? '1' : '5',
-                          onDigit: (d) => unawaited(_digit(d)),
-                          onDelete: () {
-                            if (_pin.isNotEmpty) setState(() => _pin = _pin.substring(0, _pin.length - 1));
-                          },
-                          onBack: () => widget.onDone(false),
-                        ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -490,49 +518,55 @@ class _NgSwitchingProfileState extends State<NgSwitchingProfile> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_armed.isActive && widget.onStay != null) setState(() => _offerStay = true);
       },
-      child: NgOnbPage(
-        name: 'srv-switching',
-        brand: false,
-        clock: false,
-        background: NgFrostedBackdrop(image: widget.backdrop, tone: .9),
-        children: [
-          Positioned(
-            left: 48,
-            top: 210,
-            child: Row(
-              children: [
-                NgAvatar(name: name, size: 96, tone: ngAvatarTone(widget.profile.id), image: widget.profile.image),
-                const SizedBox(width: 20),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      // Vertically centred: the board's y 210 and 330 on a 540 canvas.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final dy = (ngCanvasOf(constraints).height - 540) / 2;
+          return NgOnbPage(
+            name: 'srv-switching',
+            brand: false,
+            clock: false,
+            background: NgFrostedBackdrop(image: widget.backdrop, tone: .9),
+            children: [
+              Positioned(
+                left: 48,
+                top: 210 + dy,
+                child: Row(
                   children: [
-                    Text(
-                      s.switchingTo(name: name),
-                      style: NgKit.text(26, 32, tokens.textPrimary, weight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    NgBusyLine(
-                      text: s.gettingHomeReady(name: name),
-                      size: 16,
-                      gap: 8,
-                      style: NgKit.text(14, 20, tokens.textSecondary),
+                    NgAvatar(name: name, size: 96, tone: ngAvatarTone(widget.profile.id), image: widget.profile.image),
+                    const SizedBox(width: 20),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.switchingTo(name: name),
+                          style: NgKit.text(26, 32, tokens.textPrimary, weight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 8),
+                        NgBusyLine(
+                          text: s.gettingHomeReady(name: name),
+                          size: 16,
+                          gap: 8,
+                          style: NgKit.text(14, 20, tokens.textSecondary),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          if (_offerStay && widget.fromName != null)
-            Positioned(
-              left: 51,
-              top: 330,
-              child: NgPill(
-                label: s.stayAs(name: widget.fromName!),
-                autofocus: true,
-                onPressed: widget.onStay!,
               ),
-            ),
-        ],
+              if (_offerStay && widget.fromName != null)
+                Positioned(
+                  left: 51,
+                  top: 330 + dy,
+                  child: NgPill(
+                    label: s.stayAs(name: widget.fromName!),
+                    autofocus: true,
+                    onPressed: widget.onStay!,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -547,7 +581,7 @@ Future<String?> showNgPinEntry(BuildContext context, String name, {String? error
     name: 'onb-pin',
     useRootNavigator: true,
     barrierDismissible: false,
-    dim: const Color(0x9E0C0B0A),
+    dim: NgKit.panelDim,
     builder: (context) => NgPinPanel(
       profile: NgProfileEntry(id: name, name: name, locked: true),
       title: title,
