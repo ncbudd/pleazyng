@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../widgets/system_clock.dart';
 import '../../../media/media_item.dart';
 import '../../../mixins/refreshable.dart';
 import '../../../navigation/main_screen_scope.dart';
@@ -703,6 +704,17 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
               ),
             ),
             if (_search.total > 0) Positioned(left: _resultsLeft - rail, top: 58, child: _tabs(tokens)),
+            Positioned(
+              top: 27,
+              right: tokens.contentRightInset,
+              child: SystemClock(
+                style: tokens
+                    .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                    .copyWith(
+                      shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                    ),
+              ),
+            ),
             Positioned.fill(left: _resultsLeft - rail, top: 102 - 6, child: _body(tokens)),
           ],
         ),
