@@ -294,10 +294,10 @@ class _SpotlightText extends StatelessWidget {
   }
 }
 
-/// The spotlight art window (S2 5.3): sharp art, cover-fit and anchored right 12% down; over it a frost (the
-/// same art decoded tiny, blurred, darkened) that covers the left half and the bottom, then the tone layer
-/// (rgba(18,17,16,[toneLeft]) at the left to clear at 72%), a soft scrim under the clock, and the whole box
-/// fading out from 72% of its height into the page vignette. Text never sits on raw art.
+/// The spotlight art window: the backdrop sharp and at full colour, cover-fit to the full-height box and anchored
+/// top right; over it only the tone layer (rgba(18,17,16,[toneLeft]) at the left to clear at 72%) and a soft
+/// scrim under the clock; the box fades in from the left edge and out from half its height into the page
+/// vignette. No frost (Nick 12-10). With no backdrop, the poster: blurred fill plus the poster sharp.
 class NgSpotlightBackdrop extends StatelessWidget {
   const NgSpotlightBackdrop({
     super.key,
@@ -306,13 +306,17 @@ class NgSpotlightBackdrop extends StatelessWidget {
     required this.height,
     this.art,
     this.toneLeft = 0.90,
+    this.opacity = 1,
   });
+
+  /// 1 at the top of the page, falling to 0 as the page scrolls past the spotlight.
+  final double opacity;
 
   final MediaItem? item;
   final double left;
   final double height;
 
-  /// Replaces the network backdrop and its frost (tests).
+  /// Replaces the network backdrop (tests).
   final Widget? art;
 
   /// The tone at the left edge: .90 over light art, .78 over dark (S2 picks per board; .90 is the safe one).
@@ -331,120 +335,106 @@ class NgSpotlightBackdrop extends StatelessWidget {
       top: 0,
       right: 0,
       height: height,
-      // Clipped: the frost's blur spreads ~140 dp past its box and showed under the rail and the first row.
       child: IgnorePointer(
-        child: ClipRect(
-          child: AnimatedSwitcher(
-            duration: tokens.heroCrossfade,
-            child: item == null
-                ? const SizedBox.expand()
-                : ShaderMask(
-                    key: ValueKey(item.globalKey),
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (rect) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                      stops: [0, 0.5, 0.92],
-                    ).createShader(rect),
-                    // And in from the left over the first 12%, so the box melts into the page's vignette with no
-                    // step at the rail's edge.
-                    child: ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (rect) => const LinearGradient(
-                        colors: [Color(0x00000000), Color(0xFF000000)],
-                        stops: [0, 0.12],
-                      ).createShader(rect),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final w = constraints.maxWidth;
-                          final h = constraints.maxHeight;
-                          final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
-                          final path = candidates.isEmpty ? item.artPath : candidates.first;
-                          final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
-                          final hasArt = path != null && path.isNotEmpty;
-                          final List<Widget> picture;
-                          if (art != null) {
-                            picture = [art!];
-                          } else if (hasArt) {
-                            // The backdrop at its own 16:9, cover-fit to the full-height box (so nothing is zoomed in),
-                            // with the S2 frost: one 240-wide copy pre-blurred once and cached, its mask baked in,
-                            // drawn scaled up (never a live blur).
-                            final frostUrl = MediaImageHelper.getOptimizedImageUrl(
-                              client: client,
-                              thumbPath: path,
-                              maxWidth: 480,
-                              maxHeight: 270,
-                              pixelRatio: 1,
-                            );
-                            picture = [
-                              OptimizedMediaImage(
-                                client: client,
-                                imagePath: path,
-                                width: w,
-                                height: h,
-                                fit: BoxFit.cover,
-                                alignment: _anchor,
-                                imageType: ImageType.art,
-                                fadeInDuration: tokens.heroCrossfade,
-                              ),
-                              if (frostUrl.isNotEmpty)
-                                NgPreBlurredImage(
-                                  cacheKey: frostUrl,
-                                  provider: MediaImageHelper.serverArtworkProvider(
-                                    imageUrl: frostUrl,
-                                    memWidth: 480,
-                                    memHeight: 270,
-                                  ),
-                                  recipe: NgBlurRecipe.frost,
-                                  alignment: _anchor,
-                                ),
-                            ];
-                          } else {
-                            picture = [_PosterFallback(item: item, height: h)];
-                          }
-                          return Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ...picture,
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      ink.withValues(alpha: toneLeft),
-                                      ink.withValues(alpha: 0.55),
-                                      ink.withValues(alpha: 0),
-                                    ],
-                                    stops: const [0, 0.5, 0.72],
-                                  ),
-                                ),
-                              ),
-                              // Bright art under the clock: the tone reaches under it.
-                              const Align(
-                                alignment: Alignment.topRight,
-                                child: SizedBox(
-                                  width: 320,
-                                  height: 140,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: RadialGradient(
-                                        center: Alignment.topRight,
-                                        radius: 1.1,
-                                        colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
-                                        stops: [0, 0.45, 1],
+        child: opacity <= 0
+            ? const SizedBox.shrink()
+            : Opacity(
+                opacity: opacity,
+                child: ClipRect(
+                  child: AnimatedSwitcher(
+                    duration: tokens.heroCrossfade,
+                    child: item == null
+                        ? const SizedBox.expand()
+                        : ShaderMask(
+                            key: ValueKey(item.globalKey),
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (rect) => const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                              stops: [0, 0.5, 0.92],
+                            ).createShader(rect),
+                            // And in from the left over the first 12%, so the box melts into the page's vignette with no
+                            // step at the rail's edge.
+                            child: ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (rect) => const LinearGradient(
+                                colors: [Color(0x00000000), Color(0xFF000000)],
+                                stops: [0, 0.12],
+                              ).createShader(rect),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final w = constraints.maxWidth;
+                                  final h = constraints.maxHeight;
+                                  final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
+                                  final path = candidates.isEmpty ? item.artPath : candidates.first;
+                                  final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+                                  final hasArt = path != null && path.isNotEmpty;
+                                  final List<Widget> picture;
+                                  if (art != null) {
+                                    picture = [art!];
+                                  } else if (hasArt) {
+                                    // The backdrop at its own 16:9, sharp and at full colour, cover-fit to the full-height box (nothing
+                                    // zoomed in). No frost over it: the left tone and the bottom fade carry the text (Nick 12-10: the
+                                    // frost read as a grey veil over the hero art).
+                                    picture = [
+                                      OptimizedMediaImage(
+                                        client: client,
+                                        imagePath: path,
+                                        width: w,
+                                        height: h,
+                                        fit: BoxFit.cover,
+                                        alignment: _anchor,
+                                        imageType: ImageType.art,
+                                        fadeInDuration: tokens.heroCrossfade,
                                       ),
-                                    ),
-                                  ),
-                                ),
+                                    ];
+                                  } else {
+                                    picture = [_PosterFallback(item: item, height: h)];
+                                  }
+                                  return Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      ...picture,
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              ink.withValues(alpha: toneLeft),
+                                              ink.withValues(alpha: 0.55),
+                                              ink.withValues(alpha: 0),
+                                            ],
+                                            stops: const [0, 0.5, 0.72],
+                                          ),
+                                        ),
+                                      ),
+                                      // Bright art under the clock: the tone reaches under it.
+                                      const Align(
+                                        alignment: Alignment.topRight,
+                                        child: SizedBox(
+                                          width: 320,
+                                          height: 140,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              gradient: RadialGradient(
+                                                center: Alignment.topRight,
+                                                radius: 1.1,
+                                                colors: [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
+                                                stops: [0, 0.45, 1],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
+                            ),
+                          ),
                   ),
-          ),
-        ),
+                ),
+              ),
       ),
     );
   }

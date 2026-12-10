@@ -514,7 +514,17 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   /// Title 20, 6 to the cards, the card block with its captions, then the gap to the next row.
   static double _rowHeight(HomeRow row, NgTokens tokens) =>
-      20 + 6 + NgHomeCard.blockHeight(row.shape, tokens) + NgHomeCard.rowGap(row.shape);
+      20 + 6 + NgHomeCard.blockHeight(row.shape, tokens, size: cardSize(row, tokens)) + NgHomeCard.rowGap(row.shape);
+
+  /// A landscape row of three or fewer (a short Keep watching) draws its cards larger, 280 x 158, so the row
+  /// is not two small cards and a void (Nick 12-10: use the space).
+  static Size cardSize(HomeRow row, NgTokens tokens) {
+    final base = NgHomeCard.sizeOf(row.shape, tokens);
+    if (row.shape != HomeCardShape.landscape || row.items.length > shortRowItems) return base;
+    return const Size(280, 158);
+  }
+
+  static const int shortRowItems = 3;
 
   void _scrollPageToRow(int index) {
     if (!_page.hasClients) return;
@@ -526,7 +536,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     final controller = _rowScroll[row.id];
     if (controller == null || !controller.hasClients) return;
     final tokens = NgTokens.tv;
-    final pitch = NgHomeCard.sizeOf(row.shape, tokens).width + tokens.cardGap;
+    final pitch = cardSize(row, tokens).width + tokens.cardGap;
     final target = (itemIndex * pitch).clamp(0.0, controller.position.maxScrollExtent);
     unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
   }
@@ -594,11 +604,17 @@ class NgHomeScreenState extends State<NgHomeScreen>
       child: SizedBox.expand(
         child: Stack(
           children: [
-            NgSpotlightBackdrop(
-              item: heroItem,
-              left: 0,
-              height: NgHomeScreen.artHeight,
-              art: heroItem == null ? null : _actions.artworkFor(heroItem),
+            // The backdrop belongs to the spotlight: it fades out as the page scrolls past it, so the rows below
+            // sit on the calm page (S2 home-scrolled has no backdrop).
+            AnimatedBuilder(
+              animation: _page,
+              builder: (context, _) => NgSpotlightBackdrop(
+                item: heroItem,
+                left: 0,
+                height: NgHomeScreen.artHeight,
+                opacity: _page.hasClients ? (1 - _page.offset / 180).clamp(0.0, 1.0) : 1.0,
+                art: heroItem == null ? null : _actions.artworkFor(heroItem),
+              ),
             ),
             NgFocusRegion(
               regionKey: NgHomeKeys.root,
@@ -669,7 +685,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   }
 
   Widget _buildRow(HomeRow row, int rowIndex, double left, NgTokens tokens) {
-    final size = NgHomeCard.sizeOf(row.shape, tokens);
+    final size = cardSize(row, tokens);
     final keepWatching = row.kind == HomeRowKind.keepWatching;
     return SizedBox(
       key: ValueKey('ng-row-${row.id}'),
@@ -688,9 +704,11 @@ class NgHomeScreenState extends State<NgHomeScreen>
             ),
             const SizedBox(height: 6),
             SizedBox(
-              height: NgHomeCard.blockHeight(row.shape, tokens),
+              height: NgHomeCard.blockHeight(row.shape, tokens, size: size),
               child: ClipRect(
-                clipper: const _RowClip(),
+                // Cut at the content's left edge (less the focus ring and lift), so the card scrolled past never
+                // shows as a sliver beside the rail.
+                clipper: _RowClip(left: left - 10),
                 child: NgDimRow(
                   child: ListView.separated(
                     controller: _scrollFor(row),
@@ -710,6 +728,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                         child: NgHomeCard(
                           item: item,
                           shape: row.shape,
+                          size: size,
                           focusKey: NgHomeKeys.item(row, item),
                           onKey: (key) => _onCardKey(rowIndex, i, key),
                           onFocused: () {
@@ -733,13 +752,15 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
 /// Clips a row's cards horizontally at the page edge while leaving room for the focus scale and glow.
 class _RowClip extends CustomClipper<Rect> {
-  const _RowClip();
+  const _RowClip({required this.left});
+
+  final double left;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(-4, -24, size.width + 4, size.height + 24);
+  Rect getClip(Size size) => Rect.fromLTRB(left, -24, size.width + 4, size.height + 24);
 
   @override
-  bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
+  bool shouldReclip(covariant _RowClip oldClipper) => oldClipper.left != left;
 }
 
 /// Quiet static stand-ins in the card shapes while nothing is cached yet; never a shimmer.
