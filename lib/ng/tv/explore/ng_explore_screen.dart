@@ -116,9 +116,9 @@ class NgExploreScreen extends StatefulWidget {
 
 class NgExploreScreenState extends State<NgExploreScreen>
     with Refreshable, ManualRefreshable, FullRefreshable, TabVisibilityAware, FocusableTab {
-  /// First poster row aligns to y 110; second starts at y 308 -> 198 pitch (`hb-06`).
+  /// First poster row aligns to y 110 (`hb-06`); the pitch is 16 above the board's 198 so the focused caption clears the next title.
   static const double _rowsTop = 110;
-  static const double _rowPitch = 198;
+  static const double _rowPitch = 214;
 
   late ExploreProvider _explore;
   late CatalogSourcesProvider _sources;
@@ -546,7 +546,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(top: _rowsTop, bottom: 52, child: _body(tokens, left, sourceName)),
+            Positioned.fill(top: _rowsTop, bottom: 56, child: _body(tokens, left, sourceName)),
             Positioned(
               left: left,
               top: 20,
@@ -581,7 +581,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
                   t.ng.exploreServerNote,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                  style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w500),
                 ),
               ),
             ),
@@ -621,7 +621,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
             state: focused ? NgPartState.focus : NgPartState.rest,
           ),
         ),
-        const SizedBox(width: ngPillGap),
+        const SizedBox(width: 10),
         NgFocusableBuilder(
           focusKey: NgExploreKeys.searchPill,
           onKey: _onSearchPillKey,
@@ -685,7 +685,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
       child: ListView.builder(
         controller: _rowsScroll,
         physics: const NeverScrollableScrollPhysics(),
-        clipBehavior: Clip.none,
+        clipBehavior: Clip.hardEdge,
         padding: const EdgeInsets.only(bottom: 72),
         itemExtent: _rowPitch,
         itemCount: totalCount,
