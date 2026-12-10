@@ -1,0 +1,59 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/core/memory/ng_memory_store.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_controller.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_key.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_scope.dart';
+import 'package:plezy/utils/platform_detector.dart';
+
+/// The Shield's surface in logical pixels: 1920x1080 at a device pixel ratio of 2.
+const ngTvLogicalSize = Size(960, 540);
+
+NgFocusController? _harnessController;
+
+/// The focus controller of the last [pumpNgTv] call.
+NgFocusController get ngTvController => _harnessController!;
+
+/// Pumps [child] on a 960x540 logical TV surface with TV mode forced, inside an [NgFocusScope].
+///
+/// The scope uses [controller] when given; otherwise the harness creates one over [memory] (or a fresh
+/// [NgRouteMemory]) and disposes it when the test ends. Either way [ngTvController] returns it.
+Future<void> pumpNgTv(WidgetTester tester, Widget child, {NgRouteMemory? memory, NgFocusController? controller}) async {
+  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.devicePixelRatio = 2.0;
+  addTearDown(tester.view.reset);
+
+  // A TV device, not a desktop forced into TV mode: the test host is Linux, so the desktop check is overridden too.
+  await TvDetectionService.getInstance();
+  TvDetectionService.setForceTVSync(true);
+  PlatformDetector.debugSetIsDesktopOSOverride(false);
+  addTearDown(() {
+    TvDetectionService.setForceTVSync(false);
+    PlatformDetector.debugSetIsDesktopOSOverride(null);
+  });
+
+  final routeMemory = memory ?? controller?.memory ?? NgRouteMemory();
+  final effectiveController = controller ?? NgFocusController(memory: routeMemory);
+  if (controller == null) addTearDown(effectiveController.dispose);
+  _harnessController = effectiveController;
+  addTearDown(() => _harnessController = null);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: NgFocusScope(memory: routeMemory, controller: effectiveController, child: child),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Sends a key down and up for [key], then settles.
+Future<void> pressKey(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+/// The [NgFocusKey] that holds primary focus, if primary focus is on a registered target.
+NgFocusKey? focusedNgKey(WidgetTester tester) => _harnessController?.focusedKey;
