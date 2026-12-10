@@ -111,6 +111,9 @@ class NgFocusController extends ChangeNotifier {
 
   /// Explicitly requests focus for [key] if registered and focusable.
   ///
+  /// The latest request wins: a region still pending from an earlier [focusRegion] is dropped (unless [key] is
+  /// inside it), so a target that registers later cannot pull focus away from this one.
+  ///
   /// Returns whether a focus request was issued.
   bool focus(NgFocusKey key) {
     if (_disposed) return false;
@@ -118,6 +121,7 @@ class NgFocusController extends ChangeNotifier {
     if (node == null || !node.canRequestFocus) {
       return false;
     }
+    _pendingRegions.removeWhere((region) => !key.isWithin(region));
     if (node.hasPrimaryFocus) {
       // No focus change will be reported; record the explicit choice now.
       _pendingExplicitNode = null;

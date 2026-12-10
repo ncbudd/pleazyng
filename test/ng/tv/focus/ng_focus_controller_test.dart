@@ -360,6 +360,41 @@ void main() {
     expect(controller.lastArrivalCause, NgFocusCause.explicit);
   });
 
+  testWidgets('a later explicit focus drops an older pending region, so late targets cannot steal focus', (
+    tester,
+  ) async {
+    final memory = NgRouteMemory();
+    late NgFocusController controller;
+    var showLateTargets = false;
+    late StateSetter setScreenState;
+
+    await pumpNgTv(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) {
+          setScreenState = setState;
+          return _ControllerHarnessScreen(
+            includeLateRegion: true,
+            showLateTargets: showLateTargets,
+            lateInitial: _lateItem(1),
+            onControllerReady: (c) => controller = c,
+          );
+        },
+      ),
+      memory: memory,
+    );
+
+    expect(controller.focusRegion(_lateKey), isFalse);
+    expect(controller.isPending(_lateKey), isTrue);
+    expect(controller.focus(_railItem(0)), isTrue);
+    await tester.pumpAndSettle();
+    expect(controller.isPending(_lateKey), isFalse);
+
+    setScreenState(() => showLateTargets = true);
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), _railItem(0));
+  });
+
   test('memory is isolated per route instance in NgMemoryStore', () {
     final store = NgMemoryStore();
     final routeA = Object();

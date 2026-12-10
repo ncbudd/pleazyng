@@ -97,6 +97,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
   bool _wantsFirstFocus = false;
   Timer? _rotation;
 
+  /// The active profile's binding state, for the feed's one retry after a re-bind settles.
+  ActiveProfileProvider? _profiles;
+  final ValueNotifier<bool> _binding = ValueNotifier(false);
+
   static const _rowsPerStep = 3;
 
   @override
@@ -109,8 +113,15 @@ class NgHomeScreenState extends State<NgHomeScreen>
     } else {
       final discover = context.read<DiscoverProvider>();
       _discover = discover;
-      final profileId = context.read<ActiveProfileProvider?>()?.activeId ?? 'default';
+      final profiles = context.read<ActiveProfileProvider?>();
+      _profiles = profiles;
+      if (profiles != null) {
+        _binding.value = profiles.isBinding;
+        profiles.addListener(_onProfiles);
+      }
+      final profileId = profiles?.activeId ?? 'default';
       _feed = HomeFeed(
+        binding: _binding,
         source: DiscoverShelfSource(discover),
         cache: const FileHomeCacheStore(),
         profileKey: profileId,
@@ -128,11 +139,18 @@ class NgHomeScreenState extends State<NgHomeScreen>
     _rotation = Timer.periodic(NgTokens.tv.heroInterval, (_) => _maybeRotate());
   }
 
+  void _onProfiles() {
+    final profiles = _profiles;
+    if (profiles != null) _binding.value = profiles.isBinding;
+  }
+
   @override
   void dispose() {
     _rotation?.cancel();
     _feed.removeListener(_onFeed);
     if (_ownsFeed) _feed.dispose();
+    _profiles?.removeListener(_onProfiles);
+    _binding.dispose();
     _page.dispose();
     for (final c in _rowScroll.values) {
       c.dispose();

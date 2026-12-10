@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_hub.dart';
@@ -29,8 +30,13 @@ class _FakeHomeShelfSource extends ChangeNotifier implements HomeShelfSource {
   @override
   bool areHubsLoading = false;
 
+  int loads = 0;
+
   @override
-  Future<void> load() => Future<void>.value();
+  Future<void> load() {
+    loads++;
+    return Future<void>.value();
+  }
 
   void emit() => notifyListeners();
 
@@ -105,7 +111,7 @@ void main() {
       },
     );
 
-    test('shows cached rows while loading, ignores partial emits, and switches to live when done', () async {
+    test('shows cached rows while loading, swaps in each shelf as it lands, and goes live when both are in', () async {
       final cache = MemoryHomeCacheStore();
       final initialSource = _FakeHomeShelfSource()
         ..onDeck = [
@@ -137,7 +143,7 @@ void main() {
 
       final secondSource = _FakeHomeShelfSource()
         ..isOnDeckLoading = true
-        ..areHubsLoading = false;
+        ..areHubsLoading = true;
       final secondFeed = HomeFeed(
         source: secondSource,
         cache: cache,
@@ -154,8 +160,9 @@ void main() {
       expect(secondFeed.model.rows.map((row) => row.id).toList(), cachedRowIds);
       expect(secondFeed.model.rows.first.items.first.id, cachedFirstItemId);
 
-      // Partial data arrives while onDeck is still loading; cached rows must remain untouched.
+      // The hubs land while Keep watching is still out: hub rows go live, the cached Keep watching row stays.
       secondSource
+        ..areHubsLoading = false
         ..hubs = [
           MediaHub(
             id: 'partial-top',
@@ -168,12 +175,12 @@ void main() {
         ]
         ..emit();
 
-      expect(secondFeed.isFromCache, isTrue);
+      expect(secondFeed.isFromCache, isFalse);
       expect(secondFeed.isLive, isFalse);
-      expect(secondFeed.model.rows.map((row) => row.id).toList(), cachedRowIds);
+      expect(secondFeed.model.rows.map((row) => row.id).toList(), ['keep-watching', 'hub:s1:movie.topwatched']);
       expect(secondFeed.model.rows.first.items.first.id, cachedFirstItemId);
 
-      // Loading finishes; feed switches to live rows.
+      // Keep watching lands; the feed is live.
       secondSource
         ..onDeck = [testMediaItem(id: 'live-ep', kind: MediaKind.episode, grandparentId: 'live-show', serverId: 's1')]
         ..isOnDeckLoading = false
@@ -222,6 +229,97 @@ void main() {
       source.emit();
 
       expect(notifications, 0);
+    });
+
+    test('a shelf still out at the deadline is asked for once more, then Home goes on without it', () {
+      fakeAsync((async) {
+        final source = _FakeHomeShelfSource()
+          ..areHubsLoading = true
+          ..onDeck = [testMediaItem(id: 'ep-1', kind: MediaKind.episode, grandparentId: 'show-1', serverId: 's1')];
+        final feed = HomeFeed(
+          source: source,
+          cache: MemoryHomeCacheStore(),
+          profileKey: 'profile-t',
+          titles: _titles,
+          clock: () => DateTime(2026, 12, 10, 12, 0),
+        );
+        feed.start();
+        async.flushMicrotasks();
+        expect(feed.onDeckState, HomePartState.loaded);
+        expect(feed.hubsState, HomePartState.waiting);
+        expect(feed.model.rows.map((row) => row.id), ['keep-watching'], reason: 'no waiting for both shelves');
+
+        async.elapse(const Duration(seconds: 7));
+        expect(source.loads, 0);
+        async.elapse(const Duration(seconds: 1));
+        expect(source.loads, 1);
+        async.elapse(const Duration(seconds: 8));
+        expect(source.loads, 1);
+        expect(feed.hubsState, HomePartState.timedOut);
+        expect(feed.isLive, isFalse);
+        expect(feed.model.rows.map((row) => row.id), ['keep-watching']);
+        expect(async.pendingTimers, isEmpty);
+        feed.dispose();
+      });
+    });
+
+    test('a profile re-bind that settles while a shelf is out retries it once', () {
+      fakeAsync((async) {
+        final source = _FakeHomeShelfSource()..areHubsLoading = true;
+        final binding = ValueNotifier(true);
+        final feed = HomeFeed(
+          source: source,
+          cache: MemoryHomeCacheStore(),
+          profileKey: 'profile-r',
+          titles: _titles,
+          clock: () => DateTime(2026, 12, 10, 12, 0),
+          binding: binding,
+        );
+        feed.start();
+        async.flushMicrotasks();
+        binding.value = false;
+        expect(source.loads, 1);
+        binding
+          ..value = true
+          ..value = false;
+        expect(source.loads, 1, reason: 'only once');
+
+        source
+          ..hubs = [
+            MediaHub(
+              id: 'top',
+              identifier: 'movie.topwatched',
+              title: 'Top in Movies',
+              type: 'movie',
+              serverId: 's1',
+              items: _movies('top', 7),
+            ),
+          ]
+          ..areHubsLoading = false
+          ..emit();
+        expect(feed.isLive, isTrue);
+        expect(async.pendingTimers, isEmpty, reason: 'deadline and fallback timers stop once both shelves are in');
+        feed.dispose();
+        binding.dispose();
+      });
+    });
+
+    test('a re-bind with both shelves in does not reload', () async {
+      final source = _FakeHomeShelfSource();
+      final binding = ValueNotifier(true);
+      final feed = HomeFeed(
+        source: source,
+        cache: MemoryHomeCacheStore(),
+        profileKey: 'profile-s',
+        titles: _titles,
+        clock: () => DateTime(2026, 12, 10, 12, 0),
+        binding: binding,
+      );
+      addTearDown(feed.dispose);
+      addTearDown(binding.dispose);
+      await feed.start();
+      binding.value = false;
+      expect(source.loads, 0);
     });
 
     test('dispose removes the listener from the source', () async {

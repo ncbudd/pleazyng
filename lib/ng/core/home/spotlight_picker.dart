@@ -5,11 +5,15 @@ import '../../../media/media_kind.dart';
 import 'home_title_key.dart';
 
 /// Picks up to [count] spotlight items from [candidates] deterministically for [day] and [seed].
+///
+/// Normally only unstarted movies and shows qualify. [fallback] is for when the hub rows have not arrived:
+/// the picks then come from Keep watching and recently added, so started titles and episodes qualify too.
 List<MediaItem> pickSpotlight(
   List<MediaItem> candidates, {
   required DateTime day,
   required String seed,
   int count = 6,
+  bool fallback = false,
 }) {
   if (count <= 0 || candidates.isEmpty) return const [];
 
@@ -18,8 +22,10 @@ List<MediaItem> pickSpotlight(
   var order = 0;
 
   for (final item in candidates) {
-    if (item.kind != MediaKind.movie && item.kind != MediaKind.show) continue;
-    if (item.isWatched || item.hasActiveProgress) continue;
+    final kindOk =
+        item.kind == MediaKind.movie || item.kind == MediaKind.show || (fallback && item.kind == MediaKind.episode);
+    if (!kindOk) continue;
+    if (item.isWatched || (!fallback && item.hasActiveProgress)) continue;
     if (!_hasBackdrop(item)) continue;
     final summary = item.summary?.trim();
     if (summary == null || summary.length < 40) continue;
