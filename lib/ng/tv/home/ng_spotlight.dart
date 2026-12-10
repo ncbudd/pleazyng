@@ -209,7 +209,7 @@ class _SpotlightText extends StatelessWidget {
           children: [
             Text(kicker, style: tokens.text(11, 14, tokens.textTertiary, weight: FontWeight.w600)),
             const SizedBox(height: 4),
-            if (logo != null && logo.isNotEmpty)
+            if (tokens.useTitleLogos && logo != null && logo.isNotEmpty)
               SizedBox(
                 height: tokens.heroLogoMaxHeight,
                 width: tokens.heroLogoMaxWidth,

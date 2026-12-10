@@ -4,9 +4,11 @@ import '../../../widgets/app_icon.dart';
 import '../theme/ng_tokens.dart';
 
 /// Small presentational pieces of the TV UI. Logic never paints; it hands these a state (focused, current)
-/// and they draw it from [NgTokens], so the visual design can change here without touching behaviour.
+/// and they draw it from [NgTokens] (focus from [NgTokens.focus]), so the visual design can change here
+/// without touching behaviour.
 
-/// A pill button: resting on a soft fill, focused with the bright fill and a small scale.
+/// An action pill (Play, Details): a translucent fill at rest; focused, the focus set's tint, ring, scale and
+/// lift.
 class NgPillButton extends StatelessWidget {
   const NgPillButton({super.key, required this.label, required this.focused, this.icon});
 
@@ -17,25 +19,28 @@ class NgPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final foreground = focused ? tokens.focusOnFill : tokens.textPrimary;
+    final focus = tokens.focus;
+    final foreground = focused ? focus.onFill : tokens.textPrimary;
     return AnimatedScale(
-      scale: focused ? tokens.buttonFocusScale : 1,
+      scale: focused ? focus.buttonScale : 1,
       duration: tokens.focusMove,
-      curve: Curves.easeOut,
-      child: AnimatedContainer(
-        duration: tokens.focusMove,
+      curve: Curves.easeOutCubic,
+      child: Container(
         height: tokens.buttonHeight,
-        padding: EdgeInsets.symmetric(horizontal: icon == null ? 18 : 14),
+        padding: EdgeInsets.symmetric(horizontal: icon == null ? 18 : 16),
         decoration: ShapeDecoration(
-          color: focused ? tokens.focusFill : tokens.restFill,
-          shape: const StadiumBorder(),
-          shadows: focused ? tokens.lift : const [],
+          color: focused ? Color.alphaBlend(focus.fill, tokens.base) : tokens.restFill,
+          shape: StadiumBorder(side: focused ? focus.ringSide : BorderSide(color: tokens.hairline)),
+          shadows: focused ? focus.lift : const [],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[AppIcon(icon, size: 16, color: foreground, fill: 1), const SizedBox(width: 6)],
-            Text(label, style: tokens.text(13, 16, foreground, weight: FontWeight.w600)),
+            if (icon != null) ...[
+              AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground, fill: 1),
+              const SizedBox(width: 6),
+            ],
+            Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
           ],
         ),
       ),
@@ -43,7 +48,7 @@ class NgPillButton extends StatelessWidget {
   }
 }
 
-/// The frame of a card: rounded art that scales up on focus with a ring that follows the radius and a lift.
+/// The frame of a card: rounded art; focused, a hard ring that follows the radius, a small scale and a black lift.
 class NgCardFrame extends StatelessWidget {
   const NgCardFrame({super.key, required this.size, required this.radius, required this.focused, required this.child});
 
@@ -55,20 +60,28 @@ class NgCardFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final focus = tokens.focus;
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
     return AnimatedScale(
-      scale: focused ? tokens.focusScale : 1,
+      scale: focused ? focus.cardScale : 1,
       duration: tokens.focusMove,
-      curve: Curves.easeOut,
-      child: AnimatedContainer(
-        duration: tokens.focusMove,
+      curve: Curves.easeOutCubic,
+      child: Container(
         width: size.width,
         height: size.height,
-        decoration: ShapeDecoration(color: tokens.placeholder, shape: shape, shadows: focused ? tokens.lift : const []),
-        foregroundDecoration: focused
+        decoration: ShapeDecoration(
+          color: tokens.placeholder,
+          shape: shape,
+          shadows: focused ? focus.cardLift : const [],
+        ),
+        foregroundDecoration: focused && focus.cardRingWidth > 0
             ? ShapeDecoration(
                 shape: shape.copyWith(
-                  side: BorderSide(color: tokens.focusRing, width: tokens.focusRingWidth),
+                  side: BorderSide(
+                    color: focus.ring,
+                    width: focus.cardRingWidth,
+                    strokeAlign: BorderSide.strokeAlignOutside,
+                  ),
                 ),
               )
             : null,
@@ -132,13 +145,13 @@ class NgFormatTag extends StatelessWidget {
           side: BorderSide(color: tokens.textPrimary.withValues(alpha: 0.28)),
         ),
       ),
-      child: Text(label, style: tokens.text(10.5, 12, tokens.textPrimary, weight: FontWeight.w700)),
+      child: Text(label, style: tokens.tag(tokens.textPrimary)),
     );
   }
 }
 
-/// One row of a rail or a panel: an icon and a label; the bright fill and a small scale when focused, a tonal
-/// pill when it is the current page.
+/// One row of the rail or a panel: a rounded rectangle with an icon and a label; focused, the focus set's tint,
+/// ring and a small scale; the current page gets a tonal fill.
 class NgListRow extends StatelessWidget {
   const NgListRow({
     super.key,
@@ -164,33 +177,41 @@ class NgListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final focus = tokens.focus;
     final foreground = focused
-        ? tokens.focusOnFill
+        ? focus.onFill
         : current
         ? tokens.textPrimary
-        : tokens.textTertiary;
+        : tokens.textBody;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(tokens.rowRadius),
+      side: focused ? focus.ringSide : BorderSide.none,
+    );
     return AnimatedScale(
-      scale: focused ? tokens.rowFocusScale : 1,
+      scale: focused ? focus.rowScale : 1,
       duration: tokens.focusMove,
-      curve: Curves.easeOut,
-      child: AnimatedContainer(
-        duration: tokens.focusMove,
+      curve: Curves.easeOutCubic,
+      child: Container(
         height: height,
         decoration: ShapeDecoration(
           color: focused
-              ? tokens.focusFill
+              ? Color.alphaBlend(focus.fill, tokens.panelSurface)
               : current
               ? tokens.currentFill
               : Colors.transparent,
-          shape: const StadiumBorder(),
-          shadows: focused ? tokens.lift : const [],
+          shape: shape,
+          shadows: focused ? focus.lift : const [],
         ),
         padding: const EdgeInsets.symmetric(horizontal: 11),
         child: Row(
           children: [
             SizedBox(
               width: 20,
-              child: Center(child: leading ?? (icon == null ? null : AppIcon(icon, size: 18, color: foreground))),
+              child: Center(
+                child:
+                    leading ??
+                    (icon == null ? null : AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground)),
+              ),
             ),
             if (showLabel) ...[
               const SizedBox(width: 12),
@@ -201,10 +222,14 @@ class NgListRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   softWrap: false,
                   style: tokens.text(
-                    13,
-                    16,
+                    14,
+                    18,
                     foreground,
-                    weight: focused || current ? FontWeight.w600 : FontWeight.w400,
+                    weight: focused
+                        ? FontWeight.w700
+                        : current
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                   ),
                 ),
               ),

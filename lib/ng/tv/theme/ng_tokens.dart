@@ -2,16 +2,128 @@ import 'package:flutter/widgets.dart';
 
 import '../../../services/bundled_fonts.dart';
 
-/// Visual tokens for the new TV UI. Every colour, size, shape and duration a TV widget uses comes from
-/// here, so a design change is a token change (TV-SPEC.md sections 2, 3, 15 and "Shape, surface and focus").
+/// How focus is drawn, as one swappable set (CRITIQUE-1 Synthesis S1, 5.2). The default is "Ember edge":
+/// an apricot ring around the shape on a warm tinted fill, light text, a small scale-up and a black lift.
+/// Nick may still pick a filled focus instead; [apricotFill] and [creamFill] are those choices.
+@immutable
+class NgFocusStyle {
+  const NgFocusStyle({
+    required this.fill,
+    required this.onFill,
+    required this.iconOnFill,
+    required this.ring,
+    required this.ringWidth,
+    required this.cardRingWidth,
+    required this.buttonScale,
+    required this.rowScale,
+    required this.cardScale,
+    required this.liftColor,
+    required this.liftBlur,
+    required this.liftOffset,
+    required this.cardLiftColor,
+    required this.cardLiftBlur,
+    required this.cardLiftOffset,
+  });
+
+  /// Ember edge: ring #F2B48E, fill rgba(242,180,142,.26), text #F6EFE7, icons apricot.
+  static const NgFocusStyle emberEdge = NgFocusStyle(
+    fill: Color(0x42F2B48E),
+    onFill: Color(0xFFF6EFE7),
+    iconOnFill: Color(0xFFF2B48E),
+    ring: Color(0xFFF2B48E),
+    ringWidth: 2.5,
+    cardRingWidth: 3,
+    buttonScale: 1.05,
+    rowScale: 1.02,
+    cardScale: 1.06,
+    liftColor: Color(0x80000000),
+    liftBlur: 24,
+    liftOffset: 10,
+    cardLiftColor: Color(0x99000000),
+    cardLiftBlur: 32,
+    cardLiftOffset: 16,
+  );
+
+  /// The filled alternative: apricot fill, dark ink, no ring on controls (cards keep the ring).
+  static const NgFocusStyle apricotFill = NgFocusStyle(
+    fill: Color(0xFFF2B48E),
+    onFill: Color(0xFF1A1411),
+    iconOnFill: Color(0xFF1A1411),
+    ring: Color(0xFFF2B48E),
+    ringWidth: 0,
+    cardRingWidth: 3,
+    buttonScale: 1.05,
+    rowScale: 1.02,
+    cardScale: 1.06,
+    liftColor: Color(0x80000000),
+    liftBlur: 24,
+    liftOffset: 10,
+    cardLiftColor: Color(0x99000000),
+    cardLiftBlur: 32,
+    cardLiftOffset: 16,
+  );
+
+  /// The research default (Compose for TV / tvOS): cream fill, dark ink, a cream ring on cards.
+  static const NgFocusStyle creamFill = NgFocusStyle(
+    fill: Color(0xFFF6EFE7),
+    onFill: Color(0xFF121110),
+    iconOnFill: Color(0xFF121110),
+    ring: Color(0xFFF6EFE7),
+    ringWidth: 0,
+    cardRingWidth: 2.5,
+    buttonScale: 1.06,
+    rowScale: 1.03,
+    cardScale: 1.08,
+    liftColor: Color(0x8C000000),
+    liftBlur: 30,
+    liftOffset: 14,
+    cardLiftColor: Color(0x8C000000),
+    cardLiftBlur: 36,
+    cardLiftOffset: 18,
+  );
+
+  /// The tint under a focused control or row.
+  final Color fill;
+
+  /// Text on [fill]; icons use [iconOnFill].
+  final Color onFill;
+  final Color iconOnFill;
+
+  /// The hard ring that follows the shape's radius (0 = none on controls).
+  final Color ring;
+  final double ringWidth;
+  final double cardRingWidth;
+  final double buttonScale;
+  final double rowScale;
+  final double cardScale;
+  final Color liftColor;
+  final double liftBlur;
+  final double liftOffset;
+  final Color cardLiftColor;
+  final double cardLiftBlur;
+  final double cardLiftOffset;
+
+  /// The black lift under a focused control (no coloured glow).
+  List<BoxShadow> get lift => [BoxShadow(color: liftColor, blurRadius: liftBlur, offset: Offset(0, liftOffset))];
+
+  /// The black lift under a focused card.
+  List<BoxShadow> get cardLift => [
+    BoxShadow(color: cardLiftColor, blurRadius: cardLiftBlur, offset: Offset(0, cardLiftOffset)),
+  ];
+
+  /// The ring as a border side, or none.
+  BorderSide get ringSide => ringWidth <= 0 ? BorderSide.none : BorderSide(color: ring, width: ringWidth);
+}
+
+/// Visual tokens for the new TV UI. Every colour, size, shape and duration a TV widget uses comes from here, so a
+/// design change is a token change (TV-SPEC.md; CRITIQUE-1 Synthesis S1 for type, focus, shape and motion).
 ///
-/// The look is rounded and soft (Nick, 12-10): pill buttons, cards with 10-12 dp corners, panels with
-/// 16-20 dp corners, and focus shown by scale plus a bright fill or a soft glow, never a square outline.
+/// Shape carries meaning: pills are only for action buttons; rows and cards are rounded rectangles; panels are
+/// 18-20 dp sheets. Focus is drawn from [focus], one swappable set.
 @immutable
 class NgTokens {
   const NgTokens({
     required this.base,
-    required this.rail,
     required this.placeholder,
     required this.panelSurface,
     required this.textPrimary,
@@ -21,12 +133,10 @@ class NgTokens {
     required this.textQuaternary,
     required this.accent,
     required this.hairline,
-    required this.focusFill,
-    required this.focusOnFill,
     required this.restFill,
     required this.currentFill,
-    required this.focusGlow,
-    required this.focusRing,
+    required this.railDim,
+    required this.focus,
     required this.fontFamily,
     required this.railRestWidth,
     required this.railOpenWidth,
@@ -43,18 +153,16 @@ class NgTokens {
     required this.landscapeSize,
     required this.posterRadius,
     required this.landscapeRadius,
+    required this.rowRadius,
     required this.panelRadius,
     required this.chipRadius,
     required this.tagHeight,
     required this.buttonHeight,
-    required this.focusRingWidth,
-    required this.focusGlowBlur,
-    required this.focusScale,
-    required this.buttonFocusScale,
-    required this.rowFocusScale,
     required this.heroTitleSize,
     required this.heroLogoMaxHeight,
     required this.heroLogoMaxWidth,
+    required this.useTitleLogos,
+    required this.posterQualityLine,
     required this.heroHeight,
     required this.focusMove,
     required this.rowScroll,
@@ -68,28 +176,25 @@ class NgTokens {
     required this.heroIdle,
   });
 
-  /// The values from the design spec.
+  /// The values in use now.
   static const NgTokens tv = NgTokens(
     base: Color(0xFF121110),
-    rail: Color(0xFF0C0B0A),
     placeholder: Color(0xFF1A1917),
-    panelSurface: Color(0xFF1E1C1A),
+    panelSurface: Color(0xF21C1A18),
     textPrimary: Color(0xFFF6EFE7),
     textBody: Color(0xFFDED8CF),
     textSecondary: Color(0xFFCFC9C0),
     textTertiary: Color(0xFFA9A39A),
-    textQuaternary: Color(0xFF857F76),
+    textQuaternary: Color(0xFFA9A39A),
     accent: Color(0xFFF2B48E),
-    hairline: Color(0x14F6EFE7),
-    focusFill: Color(0xFFF6EFE7),
-    focusOnFill: Color(0xFF121110),
-    restFill: Color(0x1CF6EFE7),
-    currentFill: Color(0x1CF6EFE7),
-    focusGlow: Color(0x8C000000),
-    focusRing: Color(0xFFF6EFE7),
+    hairline: Color(0x1AF6EFE7),
+    restFill: Color(0x1AF6EFE7),
+    currentFill: Color(0x1FF6EFE7),
+    railDim: Color(0x61000000),
+    focus: NgFocusStyle.emberEdge,
     fontFamily: BundledFonts.uiFontFamily,
     railRestWidth: 64,
-    railOpenWidth: 204,
+    railOpenWidth: 208,
     railSheetInset: 10,
     railSheetRadius: 20,
     railMarkSize: 24,
@@ -103,26 +208,24 @@ class NgTokens {
     landscapeSize: Size(152, 86),
     posterRadius: 10,
     landscapeRadius: 12,
-    panelRadius: 18,
+    rowRadius: 12,
+    panelRadius: 20,
     chipRadius: 5,
     tagHeight: 17,
-    buttonHeight: 30,
-    focusRingWidth: 2.5,
-    focusGlowBlur: 36,
-    focusScale: 1.08,
-    buttonFocusScale: 1.06,
-    rowFocusScale: 1.03,
+    buttonHeight: 36,
     heroTitleSize: 46,
-    heroLogoMaxHeight: 72,
-    heroLogoMaxWidth: 380,
+    heroLogoMaxHeight: 64,
+    heroLogoMaxWidth: 340,
+    useTitleLogos: true,
+    posterQualityLine: false,
     heroHeight: 240,
-    focusMove: Duration(milliseconds: 120),
-    rowScroll: Duration(milliseconds: 180),
-    pageScroll: Duration(milliseconds: 220),
-    railToggle: Duration(milliseconds: 180),
-    railLabelFade: Duration(milliseconds: 120),
-    dim: Duration(milliseconds: 140),
-    panel: Duration(milliseconds: 180),
+    focusMove: Duration(milliseconds: 150),
+    rowScroll: Duration(milliseconds: 200),
+    pageScroll: Duration(milliseconds: 300),
+    railToggle: Duration(milliseconds: 250),
+    railLabelFade: Duration(milliseconds: 150),
+    dim: Duration(milliseconds: 200),
+    panel: Duration(milliseconds: 250),
     heroCrossfade: Duration(milliseconds: 400),
     heroInterval: Duration(seconds: 8),
     heroIdle: Duration(seconds: 3),
@@ -133,12 +236,11 @@ class NgTokens {
 
   /// Page background, the colour art fades into.
   final Color base;
-  final Color rail;
 
   /// Static stand-in for art that has not loaded; never a shimmer.
   final Color placeholder;
 
-  /// Side panels and menus.
+  /// Sheets and menus (thick glass without the blur for now).
   final Color panelSurface;
   final Color textPrimary;
   final Color textBody;
@@ -148,25 +250,21 @@ class NgTokens {
   /// Rail icons at rest.
   final Color textQuaternary;
 
-  /// Apricot: progress and checks only; focus is shown by brightness, not colour.
+  /// Apricot: the focus ring and tint, progress, checks. Nothing else.
   final Color accent;
   final Color hairline;
 
-  /// The bright fill of a focused button or rail row, and the text on it.
-  final Color focusFill;
-  final Color focusOnFill;
-
-  /// A resting button's tonal fill.
+  /// A resting action button's translucent fill.
   final Color restFill;
 
-  /// The tonal pill or circle behind the current page in the rail and the current tab.
+  /// The tonal fill behind the current page in the rail.
   final Color currentFill;
 
-  /// The neutral lift shadow under a focused card or pill (no coloured glow).
-  final Color focusGlow;
+  /// Laid over the page while the rail sheet is open.
+  final Color railDim;
 
-  /// The rounded ring of a focused card.
-  final Color focusRing;
+  /// How focus is drawn; swap the whole set to try another treatment.
+  final NgFocusStyle focus;
   final String fontFamily;
 
   final double railRestWidth;
@@ -190,24 +288,28 @@ class NgTokens {
   final Size landscapeSize;
   final double posterRadius;
   final double landscapeRadius;
+
+  /// List rows in the rail and panels: rounded rectangles, not pills.
+  final double rowRadius;
   final double panelRadius;
 
   /// Format tags.
   final double chipRadius;
   final double tagHeight;
+
+  /// Action pills.
   final double buttonHeight;
-  final double focusRingWidth;
-  final double focusGlowBlur;
-  final double focusScale;
-  final double buttonFocusScale;
 
-  /// List rows in panels and the rail.
-  final double rowFocusScale;
-
-  /// The spotlight title in text, when there is no logo art.
+  /// The spotlight title in text, when there is no logo art (never both).
   final double heroTitleSize;
   final double heroLogoMaxHeight;
   final double heroLogoMaxWidth;
+
+  /// Title logos on or off (a setting later: Appearance > Title logos).
+  final bool useTitleLogos;
+
+  /// "1080p is silent, everything else is named": a 4K / 3D line under every poster (Nick to choose).
+  final bool posterQualityLine;
 
   /// Where the spotlight ends and the first row begins.
   final double heroHeight;
@@ -223,7 +325,7 @@ class NgTokens {
   final Duration heroInterval;
   final Duration heroIdle;
 
-  /// The UI family at [size] / [height] in [color], the one family the TV UI uses.
+  /// The UI family at [size] / [height] in [color].
   TextStyle text(double size, double height, Color color, {FontWeight weight = FontWeight.w400}) => TextStyle(
     fontFamily: fontFamily,
     fontSize: size,
@@ -233,21 +335,28 @@ class NgTokens {
     letterSpacing: 0,
   );
 
-  /// Row titles (Title 15/20 600).
-  TextStyle get rowTitle => text(15, 20, textPrimary, weight: FontWeight.w600);
+  /// Title text 46/48 700: the spotlight title when there is no logo.
+  TextStyle get display => text(heroTitleSize, heroTitleSize + 2, textPrimary, weight: FontWeight.w700);
 
-  /// Synopsis and panel rows (Body 13/19).
-  TextStyle get body => text(13, 19, textBody);
+  /// Row titles 16/20 600.
+  TextStyle get rowTitle => text(16, 20, textPrimary, weight: FontWeight.w600);
 
-  /// The metadata line and the clock (Meta 12/16 500).
-  TextStyle get meta => text(12, 16, textSecondary, weight: FontWeight.w500);
+  /// Synopsis and descriptions, body 14/20.
+  TextStyle get body => text(14, 20, textBody);
 
-  /// Card captions (Caption 11.5/15).
-  TextStyle get caption => text(11.5, 15, textTertiary);
+  /// The metadata line and the clock, meta 13/18 500.
+  TextStyle get meta => text(13, 18, textSecondary, weight: FontWeight.w500);
 
-  /// Display 46/48 800: the spotlight title when there is no logo.
-  TextStyle get display => text(heroTitleSize, heroTitleSize + 2, textPrimary, weight: FontWeight.w800);
+  /// Card captions 12/16 500.
+  TextStyle get caption => text(12, 16, textSecondary, weight: FontWeight.w500);
 
-  /// The lift under a focused card or pill.
-  List<BoxShadow> get lift => [BoxShadow(color: focusGlow, blurRadius: focusGlowBlur, offset: const Offset(0, 18))];
+  /// Card caption title line 13/600.
+  TextStyle captionTitle(Color color) => text(13, 16, color, weight: FontWeight.w600);
+
+  /// Button labels 14/18, 600 resting and 700 focused.
+  TextStyle buttonLabel(Color color, {required bool focused}) =>
+      text(14, 18, color, weight: focused ? FontWeight.w700 : FontWeight.w600);
+
+  /// Format tags 11, 700.
+  TextStyle tag(Color color) => text(11, 13, color, weight: FontWeight.w700);
 }

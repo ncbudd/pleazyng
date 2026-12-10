@@ -18,6 +18,17 @@ abstract final class NgCaptions {
     ].join(separator);
   }
 
+  /// The always-on quality line under a poster (S1 5.8, behind [NgTokens.posterQualityLine]): "1080p is
+  /// silent, everything else is named": "4K", "4K · 3D", "3D", "720p", "SD"; empty for plain 1080p.
+  static String posterQuality(MediaItem item) {
+    final format = NgTitleFormat.of(item);
+    final resolution = format.resolution;
+    return [
+      if (resolution != null && resolution != NgResolution.fullHd) ngResolutionWord(resolution),
+      if (format.any3D) ngThreeDWord,
+    ].join(separator);
+  }
+
   /// Line one of a landscape card: the show for an episode, else the title.
   static String landscapeTitle(MediaItem item) => item.displayTitle;
 

@@ -43,8 +43,8 @@ class NgHomeCard extends StatefulWidget {
 
   /// Height a card takes under its row title, caption included.
   static double blockHeight(HomeCardShape shape, NgTokens tokens) => switch (shape) {
-    HomeCardShape.poster => tokens.posterSize.height + 6 + 30,
-    HomeCardShape.landscape => tokens.landscapeSize.height + 6 + 30,
+    HomeCardShape.poster => tokens.posterSize.height + 6 + 34,
+    HomeCardShape.landscape => tokens.landscapeSize.height + 6 + 34,
   };
 
   static Size sizeOf(HomeCardShape shape, NgTokens tokens) =>
@@ -124,15 +124,24 @@ class _NgHomeCardState extends State<NgHomeCard> {
               const SizedBox(height: 6),
               SizedBox(
                 width: size.width,
-                height: 30,
-                child: !poster || _focused
+                height: 34,
+                child: poster && !_focused && tokens.posterQualityLine
+                    ? Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          NgCaptions.posterQuality(widget.item),
+                          maxLines: 1,
+                          style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600),
+                        ),
+                      )
+                    : !poster || _focused
                     ? OverflowBox(
                         alignment: Alignment.topLeft,
                         maxWidth: poster ? size.width * 2 : size.width,
-                        maxHeight: 30,
+                        maxHeight: 34,
                         child: SizedBox(
                           width: poster ? size.width * 2 : size.width,
-                          height: 30,
+                          height: 34,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -140,7 +149,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
                                 poster ? widget.item.displayTitle : NgCaptions.landscapeTitle(widget.item),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: tokens.text(11.5, 15, tokens.textPrimary, weight: FontWeight.w600),
+                                style: tokens.captionTitle(tokens.textPrimary),
                               ),
                               Text(
                                 poster ? NgCaptions.posterMeta(widget.item) : NgCaptions.landscapeMeta(widget.item),

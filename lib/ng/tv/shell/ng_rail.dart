@@ -85,7 +85,7 @@ class NgRail extends StatelessWidget {
     final top = entries.where((e) => !e.bottom).toList();
     final bottom = entries.where((e) => e.bottom).toList();
     final inset = open ? tokens.railSheetInset : 0.0;
-    // At rest a soft scrim strip; open, a floating rounded sheet over the content (TV-SPEC 3, "The rail").
+    // At rest no fill, no strip, no hairline: icons sit on the page. Open, a floating rounded sheet (S1 5.1).
     return AnimatedContainer(
       duration: tokens.railToggle,
       curve: Curves.easeOut,
@@ -100,7 +100,7 @@ class NgRail extends StatelessWidget {
           gradient: LinearGradient(
             colors: open
                 ? [tokens.panelSurface, tokens.panelSurface]
-                : [tokens.base.withValues(alpha: 0.92), tokens.base.withValues(alpha: 0)],
+                : [tokens.base.withValues(alpha: 0), tokens.base.withValues(alpha: 0)],
           ),
           border: open ? Border.all(color: tokens.hairline) : null,
           boxShadow: open ? const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))] : null,
