@@ -55,6 +55,9 @@ typedef SettingsScreenBuilder = Widget? Function(BuildContext context);
 /// theme resolves to (null for System).
 typedef PaletteOverride = MonoPalette? Function(MonoPalette? chosen);
 
+/// Wraps the app's root (inside `MaterialApp.builder`); null keeps it as is.
+typedef AppWrapper = Widget Function(BuildContext context, Widget child);
+
 /// Optional replacements for a few app-wide choke points: the profile shell,
 /// the media detail route, the player controls, the settings screen and the
 /// palette.
@@ -73,6 +76,14 @@ abstract final class UiHooks {
   /// Replaces the palette the stored theme resolves to, so a front end can keep
   /// one look on every screen it hosts.
   static PaletteOverride? palette;
+
+  /// Wraps the whole app (debug overlays of a front end).
+  static AppWrapper? appWrapper;
+
+  /// Extra observers on the root navigator.
+  static List<NavigatorObserver> navigatorObservers = <NavigatorObserver>[];
+
+  static Widget wrapApp(BuildContext context, Widget child) => appWrapper?.call(context, child) ?? child;
 
   static Widget? buildTvShell(BuildContext context, TvShellRequest request) {
     final builder = tvShell;
@@ -96,6 +107,8 @@ abstract final class UiHooks {
     playerControls = null;
     settingsScreen = null;
     palette = null;
+    appWrapper = null;
+    navigatorObservers = <NavigatorObserver>[];
   }
 }
 

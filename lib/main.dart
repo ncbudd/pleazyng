@@ -22,6 +22,7 @@ import 'connection/connection.dart';
 import 'connection/connection_bootstrap.dart';
 import 'connection/connection_registry.dart';
 import 'navigation/profile_navigation_scope.dart';
+import 'navigation/ui_hooks.dart';
 import 'navigation/profile_session_screen.dart';
 import 'ng/ng_bootstrap.dart';
 import 'profiles/active_profile_binder.dart';
@@ -2411,6 +2412,7 @@ class _AppShell extends StatelessWidget {
                     darkTheme: themeProvider.darkTheme,
                     themeMode: themeProvider.materialThemeMode,
                     navigatorKey: rootNavigatorKey,
+                    navigatorObservers: UiHooks.navigatorObservers,
                     home: SetupScreen(databaseRecoveryOutcome: databaseRecoveryOutcome),
                     // Siri Remote select + gamepad A report as
                     // LogicalKeyboardKey.{select,gameButtonA} which aren't
@@ -2430,7 +2432,10 @@ class _AppShell extends StatelessWidget {
                         service: context.watch<SupporterService>(),
                         child: child ?? const SizedBox.shrink(),
                       );
-                      final shell = rootShell(NavigatorBackHandler(navigatorKey: rootNavigatorKey, child: gatedChild));
+                      final shell = UiHooks.wrapApp(
+                        context,
+                        rootShell(NavigatorBackHandler(navigatorKey: rootNavigatorKey, child: gatedChild)),
+                      );
                       if (!agentControlEnabled) {
                         return AppAccessibility(child: shell);
                       }
