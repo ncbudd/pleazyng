@@ -115,14 +115,6 @@ class NgHomeScreen extends StatefulWidget {
   /// The solid page tone (12-10: the page vignette is gone; see [NgWarmVignette]).
   static const Color pageTone = Color(0xFF121110);
 
-  /// The old S2 page vignette, kept only for the onboarding pages (B's; to move to [pageTone]).
-  static const RadialGradient vignette = RadialGradient(
-    center: Alignment(-0.4, -1),
-    radius: 1.6,
-    colors: [Color(0xFF1E1A16), Color(0xFF121110), Color(0xFF0D0C0B)],
-    stops: [0, 0.6, 1],
-  );
-
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;
     final ordered = <(int, int, HomeRow)>[];
