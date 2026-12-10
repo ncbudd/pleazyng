@@ -388,6 +388,35 @@ void main() {
     expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.browse));
   });
 
+  testWidgets('last-column badges and focus ring stay clear of the A-Z strip', (tester) async {
+    final films = [
+      for (final film in _alphabet(_movies, 120))
+        testMediaItem(
+          id: film.id,
+          kind: MediaKind.movie,
+          title: film.title,
+          year: 2009,
+          serverId: 'tower',
+          libraryId: _movies.id,
+          mediaVersions: _uhd,
+        ),
+    ];
+    await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}));
+    await _chooseTab(tester, LibraryTabType.browse);
+    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 7));
+    await tester.pumpAndSettle();
+    final card = find.byKey(ValueKey('ng-grid-${films[7].globalKey}'));
+    final badge = find.descendant(of: card, matching: find.byKey(const ValueKey('ng-quality-badges')));
+    final strip = tester.getRect(find.byKey(const ValueKey('ng-alpha-strip')));
+    final tokens = NgTokens.tv;
+    final poster = tester.getRect(card);
+    // Focused: the poster grows by the card scale, the ring sits outside it.
+    final grown = poster.width * (tokens.focus.cardScale - 1) / 2;
+    final ringRight = poster.right + grown + tokens.focus.cardRingWidth;
+    expect(ringRight, lessThan(strip.left), reason: 'ring right ${ringRight.toStringAsFixed(1)} vs strip ${strip.left}');
+    expect(tester.getRect(badge).right, lessThan(strip.left));
+  });
+
   testWidgets('Jellyfin A-Z filters by letter; picking the same letter again clears it', (tester) async {
     final films = _alphabet(_jellyMovies, 104);
     final rig = await _pump(tester, NgLibrarySubject.single(_jellyMovies), _FakeData({_jellyMovies.globalKey: films}));
@@ -429,6 +458,11 @@ void main() {
       expect(avatarCard, findsOneWidget, reason: 'the standard copy is the card');
       final badges = find.descendant(of: avatarCard, matching: find.byKey(const ValueKey('ng-quality-badges')));
       expect(find.descendant(of: badges, matching: find.text('4K')), findsOneWidget);
+      // Bottom-right, 5 in, inside the poster.
+      final badgeBox = tester.getRect(badges);
+      final posterBox = tester.getRect(avatarCard);
+      expect(posterBox.right - badgeBox.right, closeTo(5, 0.5));
+      expect(badgeBox.left, greaterThan(posterBox.center.dx));
       final alienCard = find.byKey(ValueKey('ng-grid-${alien.globalKey}'));
       expect(
         find.descendant(of: alienCard, matching: find.byKey(const ValueKey('ng-quality-badges'))),

@@ -206,8 +206,9 @@ class _NgHomeCardState extends State<NgHomeCard> {
                   child: NgProgressBar(fraction: progress),
                 ),
               if (badges.isNotEmpty)
+                // Bottom-right, 5 in (Nick 12-10): inside the poster, so clear of the ring and the A-Z strip.
                 Positioned(
-                  left: 5,
+                  right: 5,
                   bottom: progress != null ? 18 : 5,
                   child: NgQualityBadges(labels: badges),
                 ),
@@ -310,7 +311,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
 }
 
 /// A poster's quality badges (S2 "Poster badges"): chips 15 tall, 5 side padding, radius 5, #121110 at .82 with a
-/// 1 dp light hairline and a soft black shadow, label 11/700; stacked with a 2 gap, first on top. Part of the card:
+/// 1 dp light hairline and a soft black shadow, label 11/700; stacked bottom-right with a 2 gap, first on top. Part of the card:
 /// it scales with the focused poster and dims with the row-mates.
 class NgQualityBadges extends StatelessWidget {
   const NgQualityBadges({super.key, required this.labels});
@@ -323,7 +324,7 @@ class NgQualityBadges extends StatelessWidget {
     return Column(
       key: const ValueKey('ng-quality-badges'),
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         for (var i = 0; i < labels.length; i++) ...[
           if (i > 0) const SizedBox(height: 2),

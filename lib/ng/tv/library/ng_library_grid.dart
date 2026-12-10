@@ -188,6 +188,7 @@ class NgAlphaStrip extends StatelessWidget {
     final available = MediaQuery.sizeOf(context).height - 112 - 16;
     final step = letters.length * pitch > available && letters.isNotEmpty ? available / letters.length : pitch;
     return SizedBox(
+      key: const ValueKey('ng-alpha-strip'),
       width: 16,
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -151,7 +151,7 @@ class NgFocusStyle {
 }
 
 /// Where a poster's quality ("4K", "3D", "720p") shows at rest (S2 "Poster badges"). "1080p is silent" in every
-/// mode. Nick still has to confirm a / b / c; (b) [badgeEach] is the designer's recommendation and the default.
+/// mode. Nick picked (b) [badgeEach] at bottom-right on 12-10 (final, the default); (a) and (c) stay as options.
 enum NgPosterQualityMode {
   /// (c) A text line under the poster (S2 card captions); focused: the quality line, then "Title · year".
   line,
@@ -160,7 +160,7 @@ enum NgPosterQualityMode {
   /// quality line, then the title.
   badgeBest,
 
-  /// (b) A badge per special copy, stacked bottom-left (4K above 3D); focused: "Title · year" only.
+  /// (b) A badge per special copy, stacked bottom-right 5 in (4K above 3D); focused: "Title · year" only.
   badgeEach,
 
   /// Nothing until focused.
