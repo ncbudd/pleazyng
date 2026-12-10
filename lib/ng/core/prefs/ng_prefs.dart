@@ -1,6 +1,5 @@
 import '../../../services/settings_service.dart';
 
-
 /// What "When I press Play" does on a title with several copies (set-04). 3D is never chosen by itself.
 enum NgPlayChoice { bestAvailable, lastChoice }
 

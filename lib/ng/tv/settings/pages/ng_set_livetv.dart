@@ -55,8 +55,9 @@ class NgSetLivetv extends StatelessWidget {
     final channels = await repository.editableChannels(profileId, source.id);
     if (!context.mounted) return;
     final original = [for (final c in channels) c.id];
-    final order = await Navigator.of(context)
-        .push<List<String>>(MaterialPageRoute(builder: (_) => IptvLineupOrderScreen(channels: channels)));
+    final order = await Navigator.of(
+      context,
+    ).push<List<String>>(MaterialPageRoute(builder: (_) => IptvLineupOrderScreen(channels: channels)));
     if (order == null || !context.mounted) return;
     try {
       await repository.saveLineupOrder(profileId, source.id, original, order);

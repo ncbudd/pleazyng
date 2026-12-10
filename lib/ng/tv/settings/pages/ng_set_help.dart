@@ -21,8 +21,9 @@ class NgSetHelp extends StatelessWidget {
   const NgSetHelp({super.key});
 
   Future<void> _sendLogs(BuildContext context) async {
-    final id = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => const LogsScreen(returnUploadedLogId: true)));
+    final id = await Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(builder: (_) => const LogsScreen(returnUploadedLogId: true)));
     if (!context.mounted || id == null) return;
     showSuccessSnackBar(context, '${t.messages.logsUploaded}: $id');
   }
