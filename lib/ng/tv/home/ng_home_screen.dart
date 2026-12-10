@@ -588,73 +588,72 @@ class NgHomeScreenState extends State<NgHomeScreen>
       canRequestFocus: false,
       skipTraversal: true,
       // Always the whole page, whatever is in it (an empty Home once drew as a small box mid-screen).
+      // Transparent: the shell's one vignette runs under the rail and the page alike, so there is no seam at the
+      // rail's edge (S2: no strip behind the rail).
       child: SizedBox.expand(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(gradient: NgHomeScreen.vignette),
-          child: Stack(
-            children: [
-              NgSpotlightBackdrop(
-                item: heroItem,
-                left: 0,
-                height: NgHomeScreen.artHeight,
-                art: heroItem == null ? null : _actions.artworkFor(heroItem),
-              ),
-              NgFocusRegion(
-                regionKey: NgHomeKeys.root,
-                child: SingleChildScrollView(
-                  controller: _page,
-                  physics: const NeverScrollableScrollPhysics(),
-                  clipBehavior: Clip.none,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (picks.isNotEmpty)
-                        Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          child: SizedBox(
-                            height: tokens.heroHeight,
-                            child: Padding(
-                              padding: EdgeInsets.only(left: left),
-                              child: NgSpotlight(
-                                picks: picks,
-                                index: _heroIndex,
-                                kicker: (item) => _kickerFor(item),
-                                onKey: _onSpotlightKey,
-                                onStep: _step,
-                              ),
+        child: Stack(
+          children: [
+            NgSpotlightBackdrop(
+              item: heroItem,
+              left: 0,
+              height: NgHomeScreen.artHeight,
+              art: heroItem == null ? null : _actions.artworkFor(heroItem),
+            ),
+            NgFocusRegion(
+              regionKey: NgHomeKeys.root,
+              child: SingleChildScrollView(
+                controller: _page,
+                physics: const NeverScrollableScrollPhysics(),
+                clipBehavior: Clip.none,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (picks.isNotEmpty)
+                      Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        child: SizedBox(
+                          height: tokens.heroHeight,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: left),
+                            child: NgSpotlight(
+                              picks: picks,
+                              index: _heroIndex,
+                              kicker: (item) => _kickerFor(item),
+                              onKey: _onSpotlightKey,
+                              onStep: _step,
                             ),
                           ),
-                        )
-                      else
-                        const SizedBox(height: 56),
-                      if (rows.isEmpty && (_feed.isWaiting || (_extras?.isAnyLoading ?? false) || _extrasPending))
-                        _NgPlaceholderRows(left: left),
-                      if (rows.isEmpty && !_feed.isWaiting && !(_extras?.isAnyLoading ?? false) && !_extrasPending)
-                        Padding(
-                          padding: EdgeInsets.only(left: left, top: 24),
-                          child: Text(t.discover.addMediaToLibraries, style: tokens.body),
                         ),
-                      for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, left, tokens),
-                      const SizedBox(height: 120),
-                    ],
-                  ),
+                      )
+                    else
+                      const SizedBox(height: 56),
+                    if (rows.isEmpty && (_feed.isWaiting || (_extras?.isAnyLoading ?? false) || _extrasPending))
+                      _NgPlaceholderRows(left: left),
+                    if (rows.isEmpty && !_feed.isWaiting && !(_extras?.isAnyLoading ?? false) && !_extrasPending)
+                      Padding(
+                        padding: EdgeInsets.only(left: left, top: 24),
+                        child: Text(t.discover.addMediaToLibraries, style: tokens.body),
+                      ),
+                    for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, left, tokens),
+                    const SizedBox(height: 120),
+                  ],
                 ),
               ),
-              if (widget.showClock)
-                Positioned(
-                  top: 20,
-                  right: tokens.contentRightInset,
-                  child: SystemClock(
-                    style: tokens
-                        .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
-                        .copyWith(
-                          shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
-                        ),
-                  ),
+            ),
+            if (widget.showClock)
+              Positioned(
+                top: 20,
+                right: tokens.contentRightInset,
+                child: SystemClock(
+                  style: tokens
+                      .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                      .copyWith(
+                        shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                      ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
