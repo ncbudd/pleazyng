@@ -86,7 +86,9 @@ class NgHomeCard extends StatefulWidget {
 
   /// The caption slot under a card's art (focused lines included).
   static double captionSlot(HomeCardShape shape) => switch (shape) {
-    HomeCardShape.poster => 46,
+    // With the quality on the poster (badges), only the focused title line sits under it: 6 + the 6% lift + 16
+    // (12-10: the old 46 left a dead band under every poster row).
+    HomeCardShape.poster => NgTokens.tv.posterQualityMode == NgPosterQualityMode.badgeEach ? 32 : 46,
     HomeCardShape.landscape => 47,
     HomeCardShape.collection => 0,
   };

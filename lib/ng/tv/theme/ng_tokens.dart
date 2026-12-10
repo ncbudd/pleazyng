@@ -287,7 +287,7 @@ class NgTokens {
     fontFamily: BundledFonts.uiFontFamily,
     // S3 safe area: rail icons x 48 to 80, content from x 104, right edge x 912, floating surfaces end on x 924.
     railRestWidth: 96,
-    railOpenWidth: 208,
+    railOpenWidth: 236,
     railSheetInset: 14,
     railSheetLeft: 36,
     floatingRightInset: 36,
@@ -303,7 +303,7 @@ class NgTokens {
     posterSize: Size(100, 150),
     landscapeSize: Size(176, 99),
     gridPosterSize: Size(88, 132),
-    gridRowPitch: 186,
+    gridRowPitch: 172,
     gridColumns: 8,
     collectionTileSize: Size(268, 86),
     posterRadius: 10,

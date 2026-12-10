@@ -58,8 +58,9 @@ class HomeContext {
   );
 
   /// Keep watching: on deck first, then (12-10, a short row left half the screen empty) topped up to
-  /// [keepWatchingMin] cards with new episodes of the user's shows, else recently added episodes.
-  static const int keepWatchingMin = 5;
+  /// [keepWatchingMin] cards with new episodes of the user's shows, else recently added episodes (7: five whole cards
+  /// and a peek on the 1200 canvas).
+  static const int keepWatchingMin = 7;
 
   late final List<MediaItem> keepWatching = () {
     final base = buildKeepWatching(inputs.onDeck);
@@ -126,10 +127,12 @@ class NewEpisodesSource implements HomeRowSource {
   @override
   List<HomeRow> build(HomeContext context) {
     final result = context.newEpisodes;
-    final items = [
+    final rest = [
       for (final item in result.items)
         if (!context.keepWatchingKeys.contains(homeTitleKey(item))) item,
     ];
+    // The cards Keep watching borrowed leave this row, unless that would leave it too short to show.
+    final items = rest.length >= 6 ? rest : result.items;
     return [
       HomeRow(
         id: result.personal ? 'new-episodes' : 'just-added-shows',
