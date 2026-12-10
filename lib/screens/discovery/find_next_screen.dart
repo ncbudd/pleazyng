@@ -116,7 +116,66 @@ class FindNextScreen extends StatefulWidget {
   State<FindNextScreen> createState() => _FindNextScreenState();
 }
 
-class _FindNextScreenState extends State<FindNextScreen> {
+/// Shared legacy deck state, candidate loading, decisions, and sub-screen actions
+/// reused by both [FindNextScreen] and the NG TV screen.
+mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
+  String? get sessionLibraryGlobalKey => null;
+  bool get sessionIncludeCatalog => false;
+  bool get sessionOpenSavedPicksOnStart => false;
+  bool get sessionAutoLoad => true;
+
+  @protected
+  void onSessionUpdated({String? focusChoiceId, bool resetCursor = false}) {}
+
+  bool get sessionLoading => _loading;
+  bool get sessionCommitting => _committing;
+  bool get sessionHasActiveFilters => _hasActiveFilters;
+  bool get sessionCatalogAllowed => _catalogAllowed;
+  String? get sessionOwnerProfileId => _ownerProfileId;
+  DiscoveryState get sessionDiscoveryState => _state;
+  List<DiscoveryChoice> get sessionAllChoices => _choices;
+  DiscoveryChoice? get sessionRestoredChoice => _restoredChoice;
+  List<DiscoveryChoice> get sessionSavedChoices =>
+      _state.saved.where((choice) => _catalogAllowed || choice.catalogSourceId == null).toList(growable: false);
+
+  List<DiscoveryChoice> get sessionEligibleChoices {
+    final list = [
+      for (final choice in _choices)
+        if (!_state.seen.contains(choice.id) && _matchesFilters(choice)) choice,
+    ];
+    final restored = _restoredChoice;
+    if (restored != null &&
+        !_taste.hides(restored.id) &&
+        _matchesFilters(restored) &&
+        !list.any((choice) => choice.id == restored.id)) {
+      list.insert(0, restored);
+    }
+    return list;
+  }
+
+  bool get sessionMatchesEmpty => _choices.isNotEmpty && _choices.where(_matchesFilters).isEmpty;
+
+  bool get sessionAllSeen {
+    final matching = _choices.where(_matchesFilters);
+    return matching.isNotEmpty && matching.every((choice) => _state.seen.contains(choice.id));
+  }
+
+  bool get sessionCanUndoLastSkip =>
+      _state.history.lastOrNull?.action == DiscoveryDecisionAction.notNow &&
+      (_catalogAllowed || _state.history.last.choice.catalogSourceId == null);
+
+  Future<void> sessionLoad({bool fresh = false}) => _load(fresh: fresh);
+  Future<void> sessionDecide(DiscoveryDecisionAction action, {DiscoveryChoice? choiceOverride}) =>
+      _decide(action, choiceOverride: choiceOverride);
+  Future<bool> sessionUndo() => _undo();
+  Future<void> sessionHideFromDiscovery(DiscoveryChoice choice) => _hideFromDiscovery(choice);
+  Future<void> sessionOpenChoice(DiscoveryChoice choice, {bool detailsOnly = false}) =>
+      _openChoice(choice, detailsOnly: detailsOnly);
+  Future<void> sessionOpenSaved() => _openSaved();
+  Future<void> sessionOpenHistory() => _openHistory();
+  Future<void> sessionOpenTune() => _showFilters();
+  void sessionClearFilters() => _clearFilters();
+
   List<DiscoveryChoice> _choices = const [];
   DiscoveryState _state = const DiscoveryState();
   String? _ownerProfileId;
@@ -146,7 +205,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
   bool get _catalogAllowed {
     final profileId = _ownerProfileId;
     final settings = SettingsService.instanceOrNull;
-    return widget.includeCatalog &&
+    return sessionIncludeCatalog &&
         profileId != null &&
         settings != null &&
         settings.read(SettingsService.showExploreTab) &&
@@ -179,12 +238,15 @@ class _FindNextScreenState extends State<FindNextScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    if (sessionAutoLoad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!sessionAutoLoad) return;
     final profileId = context.watch<ActiveProfileProvider>().active?.id;
     if (_ownerProfileId != null && profileId != _ownerProfileId && !_retired) {
       _retired = true;
@@ -251,7 +313,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       }
       if (!_sessionCurrent(profileId, sourceGeneration, request)) return;
 
-      final openSavedPicks = widget.openSavedPicksOnStart && !_openedInitialSavedPicks;
+      final openSavedPicks = sessionOpenSavedPicksOnStart && !_openedInitialSavedPicks;
       if (openSavedPicks) {
         _openedInitialSavedPicks = true;
         setState(() {
@@ -279,6 +341,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
         _position = nextPosition < 0 ? ranked.length : nextPosition;
         _loading = false;
       });
+      onSessionUpdated(resetCursor: true);
       if (_aiEnabled && nextPosition >= 0 && nextPosition < ranked.length) {
         unawaited(_rerankTail(profileId, sourceGeneration, request, nextPosition, ranked));
       }
@@ -288,6 +351,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
           _loading = false;
           _choices = const [];
         });
+        onSessionUpdated(resetCursor: true);
       }
     }
   }
@@ -595,6 +659,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
         _position = restoredPosition >= 0 ? restoredPosition : firstEligible;
         if (_position < 0) _position = _choices.length;
       });
+      onSessionUpdated(resetCursor: true);
     } catch (_) {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.changeFailed);
     }
@@ -780,7 +845,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
             hiddenKeys: hiddenLibraries.hiddenLibraryKeys,
             hideEmpty: false,
           ).where((library) => library.serverId != null && visibleServerIds.contains(library.serverId)).toList();
-    final scopedKey = widget.libraryGlobalKey;
+    final scopedKey = sessionLibraryGlobalKey;
     if (scopedKey != null) {
       libraries = libraries.where((library) => library.globalKey == scopedKey).toList();
     }
@@ -1880,6 +1945,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       _position = _choices.indexWhere((choice) => !_state.seen.contains(choice.id) && _matchesFilters(choice));
       if (_position < 0) _position = _choices.length;
     });
+    onSessionUpdated(resetCursor: true);
   }
 
   void _clearFilters() {
@@ -1910,6 +1976,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       _position = _choices.indexWhere((choice) => !_state.seen.contains(choice.id) && _matchesFilters(choice));
       if (_position < 0) _position = _choices.length;
     });
+    onSessionUpdated(resetCursor: true);
   }
 
   String _familyLabel(_DiscoveryFamily family) => switch (family) {
@@ -1919,9 +1986,10 @@ class _FindNextScreenState extends State<FindNextScreen> {
     _DiscoveryFamily.read => t.discover.findNext.filterRead,
   };
 
-  Future<void> _decide(DiscoveryDecisionAction action) async {
-    if (_committing || _current == null) return;
-    var choice = _current!;
+  Future<void> _decide(DiscoveryDecisionAction action, {DiscoveryChoice? choiceOverride}) async {
+    final target = choiceOverride ?? _current;
+    if (_committing || target == null) return;
+    var choice = target;
     if (action == DiscoveryDecisionAction.save &&
         !_state.saved.any((saved) => saved.id == choice.id) &&
         _state.saved.length >= DiscoveryStore.maxSaved) {
@@ -1957,7 +2025,8 @@ class _FindNextScreenState extends State<FindNextScreen> {
             : t.discover.findNext.skippedFeedback;
       });
       if (action == DiscoveryDecisionAction.save) sources.scheduleSync();
-      if (widget.openSavedPicksOnStart && _choices.isEmpty) unawaited(_load());
+      onSessionUpdated();
+      if (sessionOpenSavedPicksOnStart && _choices.isEmpty) unawaited(_load());
     } on DiscoverySaveLimitException {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.savedLimit);
     } catch (_) {
@@ -2005,11 +2074,11 @@ class _FindNextScreenState extends State<FindNextScreen> {
     }
   }
 
-  Future<void> _undo() async {
-    if (_committing || _ownerProfileId == null) return;
+  Future<bool> _undo() async {
+    if (_committing || _ownerProfileId == null) return false;
     final lastDecision = _state.history.lastOrNull;
     if (!_catalogAllowed && lastDecision?.choice.catalogSourceId != null) {
-      return;
+      return false;
     }
     if (lastDecision != null &&
         lastDecision.savedChanged &&
@@ -2017,12 +2086,12 @@ class _FindNextScreenState extends State<FindNextScreen> {
         !_state.saved.any((saved) => saved.id == lastDecision.choice.id) &&
         _state.saved.length >= DiscoveryStore.maxSaved) {
       showErrorSnackBar(context, t.discover.findNext.savedLimit);
-      return;
+      return false;
     }
     final profileId = _ownerProfileId!;
     final sources = context.read<SourceController>();
     if (!sources.current(_sourceGeneration) || sources.profileId != profileId) {
-      return;
+      return false;
     }
     setState(() => _committing = true);
     try {
@@ -2030,7 +2099,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       if (!mounted ||
           context.read<ActiveProfileProvider>().active?.id != profileId ||
           !sources.current(_sourceGeneration)) {
-        return;
+        return false;
       }
       if (snapshot != null) {
         final currentVersion = _choices.where((choice) => choice.id == snapshot.id).firstOrNull;
@@ -2039,12 +2108,17 @@ class _FindNextScreenState extends State<FindNextScreen> {
           _feedback = null;
           _restoredChoice = currentVersion ?? snapshot;
         });
+        onSessionUpdated(focusChoiceId: snapshot.id);
         if (lastDecision?.savedChanged == true) sources.scheduleSync();
+        return true;
       }
+      return false;
     } on DiscoveryUndoLimitException {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.savedLimit);
+      return false;
     } catch (_) {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.changeFailed);
+      return false;
     } finally {
       if (mounted) setState(() => _committing = false);
     }
@@ -2104,6 +2178,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       _restoredChoice = choice;
       _feedback = null;
     });
+    onSessionUpdated(focusChoiceId: choice.id);
     Navigator.of(context).pop();
   }
 
@@ -2143,6 +2218,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
         _restoredChoice = choice;
         _feedback = null;
       });
+      onSessionUpdated(focusChoiceId: choice.id);
       Navigator.of(context).pop();
     } catch (_) {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.changeFailed);
@@ -2195,6 +2271,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
         _restoredChoice = currentVersion ?? choice;
         _feedback = null;
       });
+      onSessionUpdated(focusChoiceId: choice.id);
       Navigator.of(context).pop();
     } catch (_) {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.changeFailed);
@@ -2647,6 +2724,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
         if (_position < 0) _position = _choices.length;
         _feedback = null;
       });
+      onSessionUpdated();
     } catch (_) {
       if (mounted) showErrorSnackBar(context, t.discover.findNext.changeFailed);
     }
@@ -2763,7 +2841,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       if (!mounted || context.read<ActiveProfileProvider>().active?.id != profileId) {
         return;
       }
-      final sample = entry.sampleFiles.where(_canOpenSample).firstOrNull;
+      final sample = entry.sampleFiles.where(_canOpenSampleFile).firstOrNull;
       if (sample == null) {
         throw const SourceException(SourceFailure.unavailable);
       }
@@ -2855,6 +2933,18 @@ class _FindNextScreenState extends State<FindNextScreen> {
     return t.discover.findNext.totalDuration(duration: displayDuration);
   }
 
+}
+
+class _FindNextScreenState extends State<FindNextScreen> with FindNextLegacySessionMixin<FindNextScreen> {
+  @override
+  String? get sessionLibraryGlobalKey => widget.libraryGlobalKey;
+
+  @override
+  bool get sessionIncludeCatalog => widget.includeCatalog;
+
+  @override
+  bool get sessionOpenSavedPicksOnStart => widget.openSavedPicksOnStart;
+
   bool _isCoverChoice(DiscoveryChoice choice) => switch (choice.type) {
     DiscoveryChoiceType.music ||
     DiscoveryChoiceType.audiobook ||
@@ -2945,7 +3035,7 @@ class _FindNextScreenState extends State<FindNextScreen> {
       onSave: _committing ? null : () => _decide(DiscoveryDecisionAction.save),
       onOpen: _committing ? null : () => _openChoice(choice),
       onDetails: _committing ? null : () => _showDetails(choice),
-      onPreview: _committing || choice.sourceEntry?.sampleFiles.any(_canOpenSample) != true
+      onPreview: _committing || choice.sourceEntry?.sampleFiles.any(_canOpenSampleFile) != true
           ? null
           : () => _previewChoice(choice),
       onHide: _committing ? null : () => _hideFromDiscovery(choice),
@@ -2953,9 +3043,6 @@ class _FindNextScreenState extends State<FindNextScreen> {
       feedback: _feedback,
     );
   }
-
-  bool _canOpenSample(PublicationFile file) =>
-      file.previewableSample && (!file.isReadable || PlatformDetector.canReadPublications);
 
   Widget _buildEmpty({required bool noMatches, bool allSeen = false}) => DiscoveryEmptyView(
     heading: noMatches
@@ -3089,3 +3176,6 @@ class _FindNextScreenState extends State<FindNextScreen> {
     );
   }
 }
+
+bool _canOpenSampleFile(PublicationFile file) =>
+    file.previewableSample && (!file.isReadable || PlatformDetector.canReadPublications);

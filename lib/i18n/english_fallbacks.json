@@ -1958,6 +1958,17 @@
     "ng.searchRequestTitle",
     "ng.exploreFromSource",
     "ng.exploreServerNote",
-    "ng.exploreOnServer"
+    "ng.exploreOnServer",
+    "ng.findNextPickOf",
+    "ng.findNextOpen",
+    "ng.findNextOnServer",
+    "ng.findNextSaveForLater",
+    "ng.findNextShowMeAnother",
+    "ng.findNextDontSuggest",
+    "ng.findNextSaved",
+    "ng.findNextTune",
+    "ng.findNextHintLeftRight",
+    "ng.findNextHintTurnDeck",
+    "ng.findNextHintUndo"
   ]
 }

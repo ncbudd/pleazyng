@@ -6129,5 +6129,16 @@
   "ng.searchRequestTitle": "a68ec087e94032cc",
   "ng.exploreFromSource": "361cbfcfd61bbbb7",
   "ng.exploreServerNote": "b9aed65754759ec3",
-  "ng.exploreOnServer": "7ac08aab06b3fb2e"
+  "ng.exploreOnServer": "7ac08aab06b3fb2e",
+  "ng.findNextPickOf": "9a13f87cf15859a6",
+  "ng.findNextOpen": "3e52f04f92e08070",
+  "ng.findNextOnServer": "fcde8057d8862a89",
+  "ng.findNextSaveForLater": "721417cd1910fd24",
+  "ng.findNextShowMeAnother": "913f292efc3f92b9",
+  "ng.findNextDontSuggest": "6799ce802f949f5b",
+  "ng.findNextSaved": "4ae0f957614c9f16",
+  "ng.findNextTune": "48401a8c14e7b86a",
+  "ng.findNextHintLeftRight": "58ae63ba21331ea0",
+  "ng.findNextHintTurnDeck": "3bc20e7ef861da01",
+  "ng.findNextHintUndo": "d25e65622f4a741e"
 }

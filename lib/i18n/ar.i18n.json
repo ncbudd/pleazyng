@@ -6270,6 +6270,17 @@
     "searchRequestTitle": "",
     "exploreFromSource": "",
     "exploreServerNote": "",
-    "exploreOnServer": ""
+    "exploreOnServer": "",
+    "findNextPickOf": "",
+    "findNextOpen": "",
+    "findNextOnServer": "",
+    "findNextSaveForLater": "",
+    "findNextShowMeAnother": "",
+    "findNextDontSuggest": "",
+    "findNextSaved": "",
+    "findNextTune": "",
+    "findNextHintLeftRight": "",
+    "findNextHintTurnDeck": "",
+    "findNextHintUndo": ""
   }
 }

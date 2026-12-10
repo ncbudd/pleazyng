@@ -38,7 +38,6 @@ import '../../../providers/multi_server_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
 import '../../../providers/seerr_account_provider.dart';
 import '../../../screens/companion_remote/mobile_remote_screen.dart';
-import '../../../screens/discovery/find_next_screen.dart';
 import '../../../screens/downloads/downloads_screen.dart';
 import '../../../screens/games/games_screen.dart';
 import '../../../screens/livetv/live_tv_screen.dart';
@@ -68,6 +67,7 @@ import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/server_activities_button.dart';
 import '../../../widgets/tv_virtual_keyboard.dart';
 import '../../core/memory/ng_memory_store.dart';
+import '../discovery/ng_find_next_screen.dart';
 import '../explore/ng_explore_screen.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
@@ -781,7 +781,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       case NgRailAction.music:
         unawaited(openMusicHome(context));
       case NgRailAction.findNext:
-        unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const FindNextScreen())));
+        unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const NgFindNextScreen())));
       case NgRailAction.nowPlaying:
         unawaited(openNowPlaying(context));
       case NgRailAction.reconnect:

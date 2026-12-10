@@ -6525,6 +6525,17 @@
     "searchRequestTitle": "Request a title",
     "exploreFromSource": "From ${source}",
     "exploreServerNote": "A badge means it’s on your server. No badge: OK opens the title with Request and Where to watch.",
-    "exploreOnServer": "On server"
+    "exploreOnServer": "On server",
+    "findNextPickOf": "pick ${index} of ${count}",
+    "findNextOpen": "Open",
+    "findNextOnServer": "On ${server}",
+    "findNextSaveForLater": "Save for later",
+    "findNextShowMeAnother": "Show me another",
+    "findNextDontSuggest": "Don’t suggest this",
+    "findNextSaved": "Saved",
+    "findNextTune": "Tune my picks",
+    "findNextHintLeftRight": "Left / Right",
+    "findNextHintTurnDeck": "previous or next pick",
+    "findNextHintUndo": "undoes the last skip, then leaves"
   }
 }
