@@ -5865,6 +5865,9 @@
       "other": ""
     },
     "plexLinkStep": "",
-    "plexLinkScan": ""
+    "plexLinkScan": "",
+    "switchTo": "",
+    "onThisTv": "",
+    "account": ""
   }
 }

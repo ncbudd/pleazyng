@@ -21,7 +21,6 @@ import '../../core/library/ng_library_prefs.dart';
 import '../../core/titles/library_roles.dart';
 import '../shell/ng_menu_panel.dart';
 import '../debug/ng_legacy_detector.dart';
-import '../theme/ng_tokens.dart';
 import 'ng_library_actions.dart';
 import 'ng_library_screen.dart';
 
@@ -282,34 +281,22 @@ class NgLibraryHostState extends State<NgLibraryHost>
 }
 
 /// The Libraries choices (until Settings has its library page): copies as one title, shared watched state.
-List<NgMenuItem> ngLibraryPrefsItems(NgLibraryPrefs prefs) => [
+/// Checkbox rows: OK ticks or clears them in place.
+List<NgMenuItem> ngLibraryPrefsItems(NgLibraryPrefs prefs, {String? group}) => [
   NgMenuItem(
     id: 'merge-copies',
+    group: group,
     label: t.ng.mergeCopies,
     icon: Symbols.layers_rounded,
-    trailing: _NgOnOff(on: prefs.mergeCopies),
+    checked: prefs.mergeCopies,
     onSelect: () => prefs.mergeCopies = !prefs.mergeCopies,
   ),
   NgMenuItem(
     id: 'share-watched',
+    group: group,
     label: t.ng.shareWatched,
     icon: Symbols.done_all_rounded,
-    trailing: _NgOnOff(on: prefs.shareWatched),
+    checked: prefs.shareWatched,
     onSelect: () => prefs.shareWatched = !prefs.shareWatched,
   ),
 ];
-
-class _NgOnOff extends StatelessWidget {
-  const _NgOnOff({required this.on});
-
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
-    return Text(
-      on ? t.ng.on : t.ng.off,
-      style: tokens.text(13, 16, on ? tokens.accent : tokens.textTertiary, weight: FontWeight.w600),
-    );
-  }
-}

@@ -1664,6 +1664,9 @@
     "ng.s3.kit.saves",
     "ng.s3.kit.cancels",
     "ng.s3.kit.dismiss",
-    "ng.s3.kit.runOut"
+    "ng.s3.kit.runOut",
+    "ng.switchTo",
+    "ng.onThisTv",
+    "ng.account"
   ]
 }

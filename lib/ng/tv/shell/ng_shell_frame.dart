@@ -33,6 +33,7 @@ class NgShellFrame extends StatefulWidget {
     required this.onBackAtHome,
     required this.onContentNeedsFocus,
     this.profileMenu,
+    this.profileMenuTitle,
     this.profileLeading,
     this.onRailOpenChanged,
     this.onBeforeBack,
@@ -65,6 +66,9 @@ class NgShellFrame extends StatefulWidget {
 
   /// The profile menu's rows, built when the panel opens.
   final List<NgMenuItem> Function()? profileMenu;
+
+  /// The profile side panel's title (the active profile's name).
+  final String? profileMenuTitle;
   final Widget? profileLeading;
   final ValueChanged<bool>? onRailOpenChanged;
 
@@ -97,6 +101,12 @@ class NgShellFrameState extends State<NgShellFrame> {
   bool _panelRight = false;
   NgFocusKey? _panelReturn;
   Widget? _panelHeader;
+
+  /// The side panel's title (the profile menu); null for the small menus.
+  String? _panelTitle;
+
+  /// The profile panel was opened from the open rail, which it closed: closing the panel opens the rail again.
+  bool _panelFromRail = false;
 
   bool get isRailOpen => _railOpen;
   bool get isPanelOpen => _panelItems != null;
@@ -249,14 +259,18 @@ class NgShellFrameState extends State<NgShellFrame> {
     openMenu(items, returnTo: NgRailKeys.entry(entry.id));
   }
 
+  /// The profile menu: the S3 side panel at the right edge. The rail sheet closes while it is open.
   void _openPanel() {
     final build = widget.profileMenu;
     if (build == null) return;
+    _panelFromRail = _railOpen;
+    _setRailOpen(false);
     setState(() {
       _panelItems = build();
-      _panelRight = false;
+      _panelRight = true;
       _panelReturn = null;
       _panelHeader = null;
+      _panelTitle = widget.profileMenuTitle ?? '';
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _panelItems == null) return;
@@ -272,6 +286,8 @@ class NgShellFrameState extends State<NgShellFrame> {
       _panelRight = right;
       _panelReturn = returnTo;
       _panelHeader = header;
+      _panelTitle = null;
+      _panelFromRail = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _panelItems == null) return;
@@ -283,11 +299,15 @@ class NgShellFrameState extends State<NgShellFrame> {
   void closePanel() {
     if (_panelItems == null) return;
     final returnTo = _panelReturn;
+    final reopenRail = returnTo == null && _panelFromRail;
     setState(() {
       _panelItems = null;
       _panelReturn = null;
       _panelHeader = null;
+      _panelTitle = null;
+      _panelFromRail = false;
     });
+    if (reopenRail) _setRailOpen(true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final controller = NgFocusScope.maybeOf(context);
@@ -295,16 +315,38 @@ class NgShellFrameState extends State<NgShellFrame> {
         controller?.focus(returnTo);
       } else if (_railOpen) {
         controller?.focus(NgRailKeys.entry('profile'));
+      } else {
+        _contentScope.requestFocus();
       }
     });
   }
 
+  Widget _menuPanel(List<NgMenuItem> items) => NgMenuPanel(
+    header: _panelHeader,
+    title: _panelTitle,
+    items: [for (final item in items) item.copyWith(onSelect: () => _runPanelItem(item))],
+    onClose: closePanel,
+  );
+
   void _runPanelItem(NgMenuItem item) {
+    // A checkbox row toggles in place; the panel stays open on the same row.
+    final checked = item.checked;
+    if (checked != null) {
+      item.onSelect();
+      setState(() {
+        _panelItems = [
+          for (final i in _panelItems ?? const <NgMenuItem>[]) i.id == item.id ? i.copyWith(checked: !checked) : i,
+        ];
+      });
+      return;
+    }
     final returnTo = _panelReturn;
     setState(() {
       _panelItems = null;
       _panelReturn = null;
       _panelHeader = null;
+      _panelTitle = null;
+      _panelFromRail = false;
     });
     if (returnTo == null || _railOpen) closeRail(restore: returnTo == null);
     item.onSelect();
@@ -399,7 +441,12 @@ class NgShellFrameState extends State<NgShellFrame> {
                       ),
                     ),
                   ),
-                  if (panelItems != null)
+                  if (panelItems != null && _panelTitle != null)
+                    // The side panel places itself on the screen (the kit sheet frame: x 584 to 924, y 14 to 526).
+                    Positioned.fill(
+                      child: FocusScope(node: _panelScope, child: _menuPanel(panelItems)),
+                    )
+                  else if (panelItems != null)
                     Positioned(
                       left: _panelRight ? null : tokens.railSheetLeft + tokens.railOpenWidth + 10,
                       right: _panelRight ? tokens.floatingRightInset : null,
@@ -409,24 +456,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                       bottom: tokens.railSheetInset,
                       child: Align(
                         alignment: _panelRight ? Alignment.topRight : Alignment.bottomLeft,
-                        child: FocusScope(
-                          node: _panelScope,
-                          child: NgMenuPanel(
-                            header: _panelHeader,
-                            items: [
-                              for (final item in panelItems)
-                                NgMenuItem(
-                                  id: item.id,
-                                  label: item.label,
-                                  icon: item.icon,
-                                  leading: item.leading,
-                                  trailing: item.trailing,
-                                  onSelect: () => _runPanelItem(item),
-                                ),
-                            ],
-                            onClose: closePanel,
-                          ),
-                        ),
+                        child: FocusScope(node: _panelScope, child: _menuPanel(panelItems)),
                       ),
                     ),
                   ?widget.overlay,

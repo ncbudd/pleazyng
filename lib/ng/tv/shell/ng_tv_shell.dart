@@ -850,10 +850,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final active = activeProvider.active;
     final switchable = activeProvider.profiles.where((p) => p.id != active?.id).toList();
     final hasPlex = context.read<MultiServerProvider>().hasOnlinePlexServers;
+    // S3 side panel (dlg-05 pattern) in four groups: Switch to, Libraries, On this TV, Account.
     return [
       for (final p in switchable)
         NgMenuItem(
           id: 'profile:${p.id}',
+          group: t.ng.switchTo,
           label: p.displayName,
           leading: NgAvatar(name: p.displayName, size: 22),
           trailing: p.isPinProtected ? const AppIcon(Symbols.lock_rounded, size: 14, fill: 1) : null,
@@ -861,6 +863,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         ),
       NgMenuItem(
         id: 'manage-profiles',
+        group: t.ng.switchTo,
         label: t.profiles.sectionTitle,
         icon: Symbols.group_rounded,
         onSelect: () => unawaited(
@@ -873,14 +876,16 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       if (!_isOffline) ...[
         NgMenuItem(
           id: 'refresh',
+          group: t.ng.libraries,
           label: t.ng.refreshLibraries,
           icon: Symbols.refresh_rounded,
           onSelect: () => _onScreen<ManualRefreshable>(NavigationTabId.discover, (s) => s.manualRefresh()),
         ),
         // The Libraries choices live here until Settings has its library page (R6).
-        ...ngLibraryPrefsItems(_libraryPrefs),
+        ...ngLibraryPrefsItems(_libraryPrefs, group: t.ng.libraries),
         NgMenuItem(
           id: 'watch-together',
+          group: t.ng.onThisTv,
           label: t.ng.watchTogether,
           icon: Symbols.group_rounded,
           onSelect: () =>
@@ -888,6 +893,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         ),
         NgMenuItem(
           id: 'phone-remote',
+          group: t.ng.onThisTv,
           label: t.ng.phoneRemote,
           icon: Symbols.phone_android_rounded,
           onSelect: _openPhoneRemote,
@@ -895,13 +901,26 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         if (hasPlex)
           NgMenuItem(
             id: 'server-activity',
+            group: t.ng.onThisTv,
             label: t.ng.serverActivity,
             icon: Symbols.monitor_heart_rounded,
             onSelect: () => _serverActivities.currentState?.togglePanel(),
           ),
       ],
-      NgMenuItem(id: 'settings', label: t.common.settings, icon: Symbols.settings_rounded, onSelect: _openSettings),
-      NgMenuItem(id: 'logout', label: t.common.logout, icon: Symbols.logout_rounded, onSelect: _logout),
+      NgMenuItem(
+        id: 'settings',
+        group: t.ng.account,
+        label: t.common.settings,
+        icon: Symbols.settings_rounded,
+        onSelect: _openSettings,
+      ),
+      NgMenuItem(
+        id: 'logout',
+        group: t.ng.account,
+        label: t.common.logout,
+        icon: Symbols.logout_rounded,
+        onSelect: _logout,
+      ),
     ];
   }
 
@@ -1178,6 +1197,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                         onRailOpenChanged: _onRailOpenChanged,
                         onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
                         profileMenu: _profileMenu,
+                        profileMenuTitle: context.watch<ActiveProfileProvider>().active?.displayName,
                         profileLeading: active == null ? null : NgProfileDisc(name: active.displayName),
                         selectLibrary: _selectLibrary,
                         openSettings: _openSettings,

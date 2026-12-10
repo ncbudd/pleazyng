@@ -6196,7 +6196,7 @@
     "done": "Done",
     "libraries": "Libraries",
     "mergeCopies": "Show copies as one title",
-    "shareWatched": "Share watched state across copies",
+    "shareWatched": "Share watched across copies",
     "on": "On",
     "off": "Off",
     "allCopies": "${title}, all copies",
@@ -6219,6 +6219,9 @@
       "other": "${n} titles"
     },
     "plexLinkStep": "Go to plex.tv/link and enter this code",
-    "plexLinkScan": "Or scan this with your phone"
+    "plexLinkScan": "Or scan this with your phone",
+    "switchTo": "Switch to",
+    "onThisTv": "On this TV",
+    "account": "Account"
   }
 }

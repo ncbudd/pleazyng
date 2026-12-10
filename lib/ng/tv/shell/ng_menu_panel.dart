@@ -9,6 +9,7 @@ import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
 import '../kit/ng_kit_theme.dart';
+import '../kit/ng_headers.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 
@@ -22,6 +23,8 @@ class NgMenuItem {
     this.icon,
     this.leading,
     this.trailing,
+    this.group,
+    this.checked,
   });
 
   final String id;
@@ -30,6 +33,23 @@ class NgMenuItem {
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback onSelect;
+
+  /// The group caption shown above this row when it starts a group (side panel only).
+  final String? group;
+
+  /// A checkbox row: the kit checkbox at the right, ticked when true.
+  final bool? checked;
+
+  NgMenuItem copyWith({VoidCallback? onSelect, bool? checked}) => NgMenuItem(
+    id: id,
+    label: label,
+    onSelect: onSelect ?? this.onSelect,
+    icon: icon,
+    leading: leading,
+    trailing: trailing,
+    group: group,
+    checked: checked ?? this.checked,
+  );
 }
 
 /// Focus keys of the menu panel.
@@ -39,14 +59,22 @@ abstract final class NgMenuPanelKeys {
   static NgFocusKey item(String id) => region.child(id);
 }
 
-/// A small floating panel of rows (the profile menu). Up and Down move, Select runs the row, Left closes;
-/// Back is the shell's (it closes the panel first).
+/// A floating panel of rows. Up and Down move, Select runs the row, Left closes; Back is the shell's (it closes
+/// the panel first).
+///
+/// With a [title] it is the S3 side panel (dlg-05): x 584 to 924 at the right edge, title (608,30), group
+/// captions, small rows x 596 to 912 on a 34 pitch, checkbox rows, "Back closes" at (608,493), and the list
+/// scrolls inside the panel. Without one it is the small menu beside a control (a library's copies).
 class NgMenuPanel extends StatelessWidget {
-  const NgMenuPanel({super.key, required this.items, required this.onClose, this.header});
+  const NgMenuPanel({super.key, required this.items, required this.onClose, this.header, this.title});
 
   final List<NgMenuItem> items;
   final VoidCallback onClose;
   final Widget? header;
+  final String? title;
+
+  /// The side panel's width (x 584 to 924).
+  static const double sideWidth = 340;
 
   KeyEventResult _onKey(BuildContext context, int index, KeyEvent event) {
     if (event is KeyUpEvent) {
@@ -75,9 +103,56 @@ class NgMenuPanel extends StatelessWidget {
     return KeyEventResult.ignored;
   }
 
+  Widget _row(BuildContext context, int i, {required bool side}) =>
+      _NgMenuRow(item: items[i], keepVisible: !side, onKey: (event) => _onKey(context, i, event));
+
+  Widget _side(BuildContext context) {
+    final children = <Widget>[];
+    String? group;
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final starts = item.group != null && item.group != group;
+      group = item.group ?? group;
+      final row = _row(context, i, side: true);
+      children.add(
+        starts
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Group caption 12/600 t3 on the title's edge (x 608); 14 above it (none for the first), 4 below.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(12, children.isEmpty ? 0 : 12, 12, 4),
+                    child: NgGroupLabel(item.group!),
+                  ),
+                  row,
+                ],
+              )
+            : row,
+      );
+    }
+    return NgSheetFrame(
+      title: title!,
+      width: sideWidth,
+      listTop: 56,
+      child: NgSheetList(gap: 2, children: children),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    if (title != null) {
+      return AppIconStyle(
+        fill: 0,
+        weight: 400,
+        child: NgFocusRegion(
+          regionKey: NgMenuPanelKeys.region,
+          initial: items.isEmpty ? null : NgMenuPanelKeys.item(items.first.id),
+          remembered: false,
+          child: _side(context),
+        ),
+      );
+    }
     return AppIconStyle(
       fill: 0,
       weight: 400,
@@ -100,10 +175,7 @@ class NgMenuPanel extends StatelessWidget {
               children: [
                 if (header != null) Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 10), child: header),
                 for (var i = 0; i < items.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 1),
-                    child: _NgMenuRow(item: items[i], onKey: (event) => _onKey(context, i, event)),
-                  ),
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 1), child: _row(context, i, side: false)),
               ],
             ),
           ),
@@ -114,9 +186,10 @@ class NgMenuPanel extends StatelessWidget {
 }
 
 class _NgMenuRow extends StatefulWidget {
-  const _NgMenuRow({required this.item, required this.onKey});
+  const _NgMenuRow({required this.item, required this.onKey, required this.keepVisible});
 
   final NgMenuItem item;
+  final bool keepVisible;
   final KeyEventResult Function(KeyEvent event) onKey;
 
   @override
@@ -133,7 +206,9 @@ class _NgMenuRowState extends State<_NgMenuRow> {
       onKeyEvent: (node, event) => widget.onKey(event),
       onFocusChange: (focused) {
         setState(() => _focused = focused);
-        if (focused) Scrollable.ensureVisible(context, alignment: 0.5, duration: NgTokens.of(context).focusMove);
+        if (focused && widget.keepVisible) {
+          Scrollable.ensureVisible(context, alignment: 0.5, duration: NgTokens.of(context).focusMove);
+        }
       },
       child: GestureDetector(
         onTap: widget.item.onSelect,
@@ -141,16 +216,22 @@ class _NgMenuRowState extends State<_NgMenuRow> {
           small: true,
           state: _focused ? NgPartState.focus : NgPartState.rest,
           label: widget.item.label,
+          // Icons sit in the avatar's 22 box so every label starts on one edge.
           leading:
               widget.item.leading ??
               (widget.item.icon == null
                   ? null
-                  : AppIcon(
-                      widget.item.icon!,
-                      size: 16,
-                      color: _focused ? NgTokens.of(context).accent : NgTokens.of(context).textTertiary,
+                  : SizedBox(
+                      width: 22,
+                      child: Center(
+                        child: AppIcon(
+                          widget.item.icon!,
+                          size: 16,
+                          color: _focused ? NgTokens.of(context).accent : NgTokens.of(context).textTertiary,
+                        ),
+                      ),
                     )),
-          end: widget.item.trailing,
+          end: widget.item.checked != null ? NgCheckboxView(on: widget.item.checked!) : widget.item.trailing,
         ),
       ),
     );

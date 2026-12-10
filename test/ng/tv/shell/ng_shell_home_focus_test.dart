@@ -13,6 +13,8 @@ import 'package:plezy/ng/tv/focus/ng_focus_target.dart';
 import 'package:plezy/ng/tv/home/ng_home_actions.dart';
 import 'package:plezy/ng/tv/home/ng_home_screen.dart';
 import 'package:plezy/ng/tv/home/ng_spotlight.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
+import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/shell/ng_menu_panel.dart';
 import 'package:plezy/ng/tv/shell/ng_rail.dart';
 import 'package:plezy/ng/tv/shell/ng_rail_entries.dart';
@@ -163,6 +165,7 @@ class _Harness {
   int goHome = 0;
   int exitBacks = 0;
   int extraMenuRows = 0;
+  bool merge = true;
   late StateSetter rebuild;
 
   Widget build() => StatefulBuilder(
@@ -181,9 +184,27 @@ class _Harness {
         },
         onBackAtHome: () => exitBacks++,
         onContentNeedsFocus: () => home.currentState?.focusActiveTabIfReady(),
+        profileMenuTitle: 'Andrew',
         profileMenu: () => [
-          NgMenuItem(id: 'switch', label: 'Switch profile', onSelect: () => panelRuns.add('switch')),
-          NgMenuItem(id: 'refresh', label: 'Refresh libraries', onSelect: () => panelRuns.add('refresh')),
+          NgMenuItem(
+            id: 'switch',
+            group: 'Switch to',
+            label: 'Switch profile',
+            onSelect: () => panelRuns.add('switch'),
+          ),
+          NgMenuItem(
+            id: 'refresh',
+            group: 'Libraries',
+            label: 'Refresh libraries',
+            onSelect: () => panelRuns.add('refresh'),
+          ),
+          NgMenuItem(
+            id: 'merge',
+            group: 'Libraries',
+            label: 'Show copies as one title',
+            checked: merge,
+            onSelect: () => merge = !merge,
+          ),
           for (var i = 0; i < extraMenuRows; i++)
             NgMenuItem(id: 'extra$i', label: 'Profile $i', onSelect: () => panelRuns.add('extra$i')),
         ],
@@ -448,6 +469,54 @@ void main() {
     expect(focusedNgKey(tester), h.card(0, 0));
   });
 
+  testWidgets('S3 dlg-05: the profile menu is the side panel at the right; the rail sheet closes; checkboxes toggle', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.frameState.isPanelOpen, isTrue);
+    expect(h.frameState.isRailOpen, isFalse, reason: 'the rail sheet closes while the side panel is open');
+
+    final panel = tester.getRect(
+      find.descendant(of: find.byType(NgMenuPanel), matching: find.byType(NgSurfaceBox)).first,
+    );
+    void near(double actual, double expected, String what) =>
+        expect((actual - expected).abs(), lessThanOrEqualTo(2), reason: '$what: $actual vs $expected');
+    near(panel.left, 584, 'panel left');
+    near(panel.right, 924, 'panel right');
+    near(panel.top, 14, 'panel top');
+    near(panel.bottom, 526, 'panel bottom');
+    final title = tester.getTopLeft(find.text('Andrew'));
+    near(title.dx, 608, 'title x');
+    near(title.dy, 30, 'title y');
+    final first = tester.getRect(
+      find.byWidgetPredicate((w) => w is NgFocusTarget && w.focusKey == NgMenuPanelKeys.item('switch')),
+    );
+    near(first.top, 90, 'first row top (under its group caption)');
+    near(first.left, 596, 'row left');
+    near(first.right, 912, 'row right');
+    expect(find.text('Switch to'), findsOneWidget);
+    expect(find.text('Libraries'), findsOneWidget, reason: 'one caption per group');
+    expect(find.byType(NgCheckboxView), findsOneWidget);
+
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgMenuPanelKeys.item('merge'));
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.merge, isFalse);
+    expect(h.frameState.isPanelOpen, isTrue, reason: 'a checkbox row toggles in place');
+    expect(tester.widget<NgCheckboxView>(find.byType(NgCheckboxView)).on, isFalse);
+    expect(focusedNgKey(tester), NgMenuPanelKeys.item('merge'));
+
+    await _back(tester);
+    expect(h.frameState.isPanelOpen, isFalse);
+    expect(h.frameState.isRailOpen, isTrue, reason: 'Back reopens the rail it came from');
+    expect(focusedNgKey(tester), NgRailKeys.entry(_profile.id));
+  });
+
   testWidgets('a menu taller than the screen scrolls and keeps the focused row on screen', (tester) async {
     final h = await _pump(tester, extraMenuRows: 30);
     final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -464,7 +533,7 @@ void main() {
     expect(focusedNgKey(tester), NgMenuPanelKeys.item('switch'));
     expect(onScreen(NgMenuPanelKeys.item('switch')), isTrue, reason: 'the first row is not pushed off the top');
 
-    for (var i = 0; i < 31; i++) {
+    for (var i = 0; i < 32; i++) {
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
     }
     await tester.pumpAndSettle();

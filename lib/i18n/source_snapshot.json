@@ -5815,7 +5815,7 @@
   "ng.done": "16552c2580bbe8b8",
   "ng.libraries": "c76f2d4f92244df6",
   "ng.mergeCopies": "c293bd4391b93b24",
-  "ng.shareWatched": "2c0905a02b1af804",
+  "ng.shareWatched": "9b48337eed973327",
   "ng.on": "9cc01faad79c28da",
   "ng.off": "50accd740fa2e736",
   "ng.allCopies": "cc3a19a8d74ae881",
@@ -5835,5 +5835,8 @@
   "ng.loadFailed": "86b0887538808d44",
   "ng.titleCount": "e49d86898e8ece78",
   "ng.plexLinkStep": "82c2660d55693fe3",
-  "ng.plexLinkScan": "48d40245c4e08e55"
+  "ng.plexLinkScan": "48d40245c4e08e55",
+  "ng.switchTo": "798bced3ae3fb4b3",
+  "ng.onThisTv": "2864834c7e0dfc87",
+  "ng.account": "8a10a023803d51a1"
 }
