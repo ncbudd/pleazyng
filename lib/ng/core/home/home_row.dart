@@ -17,26 +17,14 @@ class HomeRow {
   final HomeCardShape shape;
   final List<MediaItem> items;
 
-  const HomeRow({
-    required this.id,
-    required this.kind,
-    required this.title,
-    required this.shape,
-    required this.items,
-  });
+  const HomeRow({required this.id, required this.kind, required this.title, required this.shape, required this.items});
 
   /// Minimum item count required for this row to remain visible after de-duplication.
   int get minItems => kind == HomeRowKind.keepWatching ? 1 : 6;
 
   /// Returns a copy of this row with updated [items] and/or [title].
   HomeRow copyWith({List<MediaItem>? items, String? title}) {
-    return HomeRow(
-      id: id,
-      kind: kind,
-      title: title ?? this.title,
-      shape: shape,
-      items: items ?? this.items,
-    );
+    return HomeRow(id: id, kind: kind, title: title ?? this.title, shape: shape, items: items ?? this.items);
   }
 
   /// Serializes this row to JSON, stripping raw payloads from its items.

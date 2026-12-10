@@ -156,5 +156,8 @@ HomeModel buildHome(HomeInputs inputs, {List<HomeRowSource> sources = defaultHom
   final context = HomeContext(inputs);
   final rows = [for (final source in sources) ...source.build(context)];
   final heroKeys = {for (final item in spotlight) homeTitleKey(item)};
-  return HomeModel(spotlight: spotlight, rows: dedupeHomeRows(rows, heroKeys: heroKeys, maxRows: maxRows));
+  return HomeModel(
+    spotlight: spotlight,
+    rows: dedupeHomeRows(rows, heroKeys: heroKeys, maxRows: maxRows),
+  );
 }

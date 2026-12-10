@@ -27,22 +27,16 @@ class _FakeHomeRowSource implements HomeRowSource {
   List<HomeRow> build(HomeContext context) => rows;
 }
 
-MediaItem _movie(
-  String id, {
-  int? addedAt,
-  double? rating,
-  String? summary,
-  String? artPath,
-  String serverId = 's1',
-}) => testMediaItem(
-  id: id,
-  kind: MediaKind.movie,
-  serverId: serverId,
-  addedAt: addedAt,
-  rating: rating,
-  summary: summary,
-  artPath: artPath,
-);
+MediaItem _movie(String id, {int? addedAt, double? rating, String? summary, String? artPath, String serverId = 's1'}) =>
+    testMediaItem(
+      id: id,
+      kind: MediaKind.movie,
+      serverId: serverId,
+      addedAt: addedAt,
+      rating: rating,
+      summary: summary,
+      artPath: artPath,
+    );
 
 MediaItem _episode(
   String id, {
@@ -111,9 +105,7 @@ void main() {
         title: 'Recently Added TV',
         type: 'episode',
         serverId: 's1',
-        items: [
-          for (var i = 1; i <= 8; i++) _episode('recent-ep-$i', grandparentId: 'show-$i', addedAt: 3000 + i),
-        ],
+        items: [for (var i = 1; i <= 8; i++) _episode('recent-ep-$i', grandparentId: 'show-$i', addedAt: 3000 + i)],
       );
 
       final topMovies = MediaHub(
@@ -198,13 +190,7 @@ void main() {
       );
 
       final model = buildHome(
-        HomeInputs(
-          onDeck: onDeck,
-          hubs: [recentTv],
-          titles: _titles,
-          day: DateTime(2026, 12, 10),
-          seed: 'profile-1',
-        ),
+        HomeInputs(onDeck: onDeck, hubs: [recentTv], titles: _titles, day: DateTime(2026, 12, 10), seed: 'profile-1'),
       );
 
       expect(model.rows.map((row) => row.kind).toList(), [HomeRowKind.keepWatching, HomeRowKind.justAddedShows]);
@@ -290,7 +276,12 @@ void main() {
         seed: 'profile-1',
       );
 
-      final customModel = buildHome(inputs, sources: [_FakeHomeRowSource([customRow])]);
+      final customModel = buildHome(
+        inputs,
+        sources: [
+          _FakeHomeRowSource([customRow]),
+        ],
+      );
       expect(customModel.rows, hasLength(1));
       expect(customModel.rows.single.id, 'r2-custom');
       expect(customModel.rows.single.kind, HomeRowKind.discovery);

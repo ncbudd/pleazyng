@@ -21,13 +21,7 @@ void main() {
           viewOffsetMs: 400,
         ),
         testMediaItem(id: 'next-2', kind: MediaKind.episode, grandparentId: 'show-2', serverId: 's1'),
-        testMediaItem(
-          id: 'prog-2',
-          kind: MediaKind.movie,
-          serverId: 's1',
-          durationMs: 2000,
-          viewOffsetMs: 500,
-        ),
+        testMediaItem(id: 'prog-2', kind: MediaKind.movie, serverId: 's1', durationMs: 2000, viewOffsetMs: 500),
       ];
 
       final result = buildKeepWatching(items);

@@ -21,12 +21,16 @@ NgResolution? ngResolutionOf(MediaVersion version) {
   return NgResolution.sd;
 }
 
-final _stereoMarker = RegExp(r'(^|[^a-z0-9])(3d|h-?sbs|f-?sbs|sbs|h-?ou|h-?tab|tab|mvc)([^a-z0-9]|$)', caseSensitive: false);
+final _stereoMarker = RegExp(
+  r'(^|[^a-z0-9])(3d|h-?sbs|f-?sbs|sbs|h-?ou|h-?tab|tab|mvc)([^a-z0-9]|$)',
+  caseSensitive: false,
+);
 
 /// Whether [version] is a 3D copy: its edition name or a file name carries a 3D marker
 /// (3D, SBS, HSBS, OU, TAB, MVC), or it sits in a library whose name says 3D.
 bool ngIs3D(MediaVersion version, {String? libraryTitle}) {
-  if (libraryTitle != null && _stereoMarker.hasMatch(libraryTitle.replaceAll(RegExp('(?<=[a-z])(?=3d)', caseSensitive: false), ' '))) {
+  if (libraryTitle != null &&
+      _stereoMarker.hasMatch(libraryTitle.replaceAll(RegExp('(?<=[a-z])(?=3d)', caseSensitive: false), ' '))) {
     return true;
   }
   final name = version.name;

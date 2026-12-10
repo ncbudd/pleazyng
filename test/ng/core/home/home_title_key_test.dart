@@ -63,12 +63,7 @@ void main() {
           ],
         },
       );
-      final bareMovie = testMediaItem(
-        id: 'm-2',
-        kind: MediaKind.movie,
-        serverId: 'srv-1',
-        guid: 'local://m-2',
-      );
+      final bareMovie = testMediaItem(id: 'm-2', kind: MediaKind.movie, serverId: 'srv-1', guid: 'local://m-2');
       final keylessClip = testMediaItem(id: 'clip-1', kind: MediaKind.clip);
 
       expect(homeTitleKey(canonicalMovie), startsWith('id:'));

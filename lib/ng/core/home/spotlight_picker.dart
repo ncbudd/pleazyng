@@ -5,7 +5,12 @@ import '../../../media/media_kind.dart';
 import 'home_title_key.dart';
 
 /// Picks up to [count] spotlight items from [candidates] deterministically for [day] and [seed].
-List<MediaItem> pickSpotlight(List<MediaItem> candidates, {required DateTime day, required String seed, int count = 6}) {
+List<MediaItem> pickSpotlight(
+  List<MediaItem> candidates, {
+  required DateTime day,
+  required String seed,
+  int count = 6,
+}) {
   if (count <= 0 || candidates.isEmpty) return const [];
 
   final seenKeys = <String>{};

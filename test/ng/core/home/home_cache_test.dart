@@ -18,12 +18,7 @@ void main() {
         title: 'Just Added Movies',
         shape: HomeCardShape.poster,
         items: [
-          testMediaItem(
-            id: 'm1',
-            kind: MediaKind.movie,
-            title: 'Movie One',
-            raw: const {'extra': 'ignored'},
-          ),
+          testMediaItem(id: 'm1', kind: MediaKind.movie, title: 'Movie One', raw: const {'extra': 'ignored'}),
         ],
       );
 
@@ -35,14 +30,8 @@ void main() {
       expect(decoded.hashCode, row.hashCode);
       expect(row.minItems, 6);
 
-      expect(
-        () => HomeRow.fromJson({...encoded, 'kind': 'nonExistentKind'}),
-        throwsFormatException,
-      );
-      expect(
-        () => HomeRow.fromJson({...encoded, 'shape': 'unknownShape'}),
-        throwsFormatException,
-      );
+      expect(() => HomeRow.fromJson({...encoded, 'kind': 'nonExistentKind'}), throwsFormatException);
+      expect(() => HomeRow.fromJson({...encoded, 'shape': 'unknownShape'}), throwsFormatException);
     });
   });
 

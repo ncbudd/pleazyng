@@ -44,63 +44,66 @@ List<MediaItem> _movies(String prefix, int count) => [
 
 void main() {
   group('HomeFeed', () {
-    test('empty cache while loading keeps model empty and isWaiting true, then goes live and caches snapshot', () async {
-      final source = _FakeHomeShelfSource()
-        ..isOnDeckLoading = true
-        ..areHubsLoading = true;
-      final cache = MemoryHomeCacheStore();
-      final feed = HomeFeed(
-        source: source,
-        cache: cache,
-        profileKey: 'profile-a',
-        titles: _titles,
-        clock: () => DateTime(2026, 12, 10, 10, 0),
-      );
-      addTearDown(feed.dispose);
+    test(
+      'empty cache while loading keeps model empty and isWaiting true, then goes live and caches snapshot',
+      () async {
+        final source = _FakeHomeShelfSource()
+          ..isOnDeckLoading = true
+          ..areHubsLoading = true;
+        final cache = MemoryHomeCacheStore();
+        final feed = HomeFeed(
+          source: source,
+          cache: cache,
+          profileKey: 'profile-a',
+          titles: _titles,
+          clock: () => DateTime(2026, 12, 10, 10, 0),
+        );
+        addTearDown(feed.dispose);
 
-      await feed.start();
+        await feed.start();
 
-      expect(feed.model.isEmpty, isTrue);
-      expect(feed.isWaiting, isTrue);
-      expect(feed.isLive, isFalse);
-      expect(feed.isFromCache, isFalse);
+        expect(feed.model.isEmpty, isTrue);
+        expect(feed.isWaiting, isTrue);
+        expect(feed.isLive, isFalse);
+        expect(feed.isFromCache, isFalse);
 
-      source
-        ..onDeck = [
-          testMediaItem(
-            id: 'ep-1',
-            kind: MediaKind.episode,
-            grandparentId: 'show-1',
-            serverId: 's1',
-            durationMs: 1000,
-            viewOffsetMs: 400,
-          ),
-        ]
-        ..hubs = [
-          MediaHub(
-            id: 'recent-movies',
-            identifier: 'movie.recentlyadded',
-            title: 'Recently Added',
-            type: 'movie',
-            serverId: 's1',
-            items: _movies('jam', 7),
-          ),
-        ]
-        ..isOnDeckLoading = false
-        ..areHubsLoading = false
-        ..emit();
+        source
+          ..onDeck = [
+            testMediaItem(
+              id: 'ep-1',
+              kind: MediaKind.episode,
+              grandparentId: 'show-1',
+              serverId: 's1',
+              durationMs: 1000,
+              viewOffsetMs: 400,
+            ),
+          ]
+          ..hubs = [
+            MediaHub(
+              id: 'recent-movies',
+              identifier: 'movie.recentlyadded',
+              title: 'Recently Added',
+              type: 'movie',
+              serverId: 's1',
+              items: _movies('jam', 7),
+            ),
+          ]
+          ..isOnDeckLoading = false
+          ..areHubsLoading = false
+          ..emit();
 
-      await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(feed.model.rows, hasLength(2));
-      expect(feed.isLive, isTrue);
-      expect(feed.isFromCache, isFalse);
-      expect(feed.isWaiting, isFalse);
+        expect(feed.model.rows, hasLength(2));
+        expect(feed.isLive, isTrue);
+        expect(feed.isFromCache, isFalse);
+        expect(feed.isWaiting, isFalse);
 
-      final decoded = HomeSnapshot.tryDecode(await cache.read('profile-a'));
-      expect(decoded, isNotNull);
-      expect(decoded!.rows, feed.model.rows);
-    });
+        final decoded = HomeSnapshot.tryDecode(await cache.read('profile-a'));
+        expect(decoded, isNotNull);
+        expect(decoded!.rows, feed.model.rows);
+      },
+    );
 
     test('shows cached rows while loading, ignores partial emits, and switches to live when done', () async {
       final cache = MemoryHomeCacheStore();
@@ -172,9 +175,7 @@ void main() {
 
       // Loading finishes; feed switches to live rows.
       secondSource
-        ..onDeck = [
-          testMediaItem(id: 'live-ep', kind: MediaKind.episode, grandparentId: 'live-show', serverId: 's1'),
-        ]
+        ..onDeck = [testMediaItem(id: 'live-ep', kind: MediaKind.episode, grandparentId: 'live-show', serverId: 's1')]
         ..isOnDeckLoading = false
         ..emit();
 
