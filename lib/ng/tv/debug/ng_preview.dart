@@ -9,9 +9,16 @@ import '../../../screens/auth_screen.dart';
 const String ngPreview = String.fromEnvironment('NG_PREVIEW');
 
 /// Opens the preview named by [ngPreview], if any, over [context]'s root navigator.
-void openNgPreview(BuildContext context) {
+///
+/// Waits [delay] first: the profile session settles its routes after the shell's first frame.
+void openNgPreview(BuildContext context, {Duration delay = const Duration(seconds: 4)}) {
   if (ngPreview.isEmpty) return;
   final navigator = Navigator.of(context, rootNavigator: true);
+  unawaited(Future<void>.delayed(delay, () => _open(navigator)));
+}
+
+void _open(NavigatorState navigator) {
+  if (!navigator.mounted) return;
   switch (ngPreview) {
     case 'signin':
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const AuthScreen(initializeServices: false))));

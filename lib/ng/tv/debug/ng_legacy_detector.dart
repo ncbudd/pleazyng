@@ -119,8 +119,8 @@ class NgLegacyObserver extends NavigatorObserver {
 final NgLegacyObserver ngLegacyObserver = NgLegacyObserver();
 
 /// Draws a tag over the top-most route (and each dialog or sheet above the page) that has no [NgSurface] in
-/// its content. Wrap the app's root with it; it re-checks on every route change and once a second, because a
-/// route's content builds after it is pushed.
+/// its content. Wrap the app's root with it; it checks once a second, and a name must hold for two checks, because
+/// a route's content builds after it is pushed.
 class NgLegacyRouteTags extends StatefulWidget {
   const NgLegacyRouteTags({super.key, required this.child, this._observer});
 
@@ -135,22 +135,19 @@ class _NgLegacyRouteTagsState extends State<NgLegacyRouteTags> {
   NgLegacyObserver get _observer => widget._observer ?? ngLegacyObserver;
   Timer? _timer;
   List<String> _names = const [];
+  Set<String> _lastSeen = const {};
 
   @override
   void initState() {
     super.initState();
-    _observer.changes.addListener(_scheduleCheck);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _check());
   }
 
   @override
   void dispose() {
-    _observer.changes.removeListener(_scheduleCheck);
     _timer?.cancel();
     super.dispose();
   }
-
-  void _scheduleCheck() => WidgetsBinding.instance.addPostFrameCallback((_) => _check());
 
   void _check() {
     if (!mounted) return;
@@ -163,10 +160,17 @@ class _NgLegacyRouteTagsState extends State<NgLegacyRouteTags> {
       if (name != null) names.add(name);
       if (route.opaque) break;
     }
-    for (final name in names) {
+    // A route's content builds a moment after it is pushed (the shell inside the profile session): only a name
+    // seen on two checks in a row counts, so the log has no names of NG screens caught half-built.
+    final steady = [
+      for (final name in names)
+        if (_lastSeen.contains(name)) name,
+    ];
+    _lastSeen = names.toSet();
+    for (final name in steady) {
       _NgLegacyLog.seen(name);
     }
-    if (!_sameList(names, _names)) setState(() => _names = names);
+    if (!_sameList(steady, _names)) setState(() => _names = steady);
   }
 
   static bool _sameList(List<String> a, List<String> b) {

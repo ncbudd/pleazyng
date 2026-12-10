@@ -33,12 +33,16 @@ void main() {
         ),
       ),
     );
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byType(NgLegacyTag), findsNothing, reason: 'the NG home is not legacy');
 
     unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const UpstreamPage())));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('LEGACY route UpstreamPage'), findsOneWidget);
 
     unawaited(
@@ -48,7 +52,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('LEGACY dialog'), findsOneWidget, reason: 'the dialog is tagged too');
     expect(find.text('LEGACY route UpstreamPage'), findsOneWidget, reason: 'and the page under it still is');
 
@@ -62,7 +68,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byType(NgLegacyTag), findsNothing, reason: 'a route built from lib/ng is not legacy');
   });
 }
