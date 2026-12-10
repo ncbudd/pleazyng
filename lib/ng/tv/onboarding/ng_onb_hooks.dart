@@ -41,8 +41,14 @@ Widget buildS3PlexPinWait(BuildContext context, PlexPinWaitRequest request) =>
 
 /// The PIN panel (onb-11, onb-12) for the app's PIN prompt. The parental controls prompt passes its title as
 /// the name; it is shown as the title then, not as "Enter …'s PIN".
+/// True while the Settings lock page is up: the PIN panel then reads "Settings PIN" with a lock mark (set-26).
+bool ngPinForSettings = false;
+
 Future<String?> buildS3PinEntry(BuildContext context, String userName, String? errorMessage) {
   final parental = userName == t.parentalControls.pinEntryTitle;
+  if (ngPinForSettings && !parental) {
+    return showNgPinEntry(context, userName, error: errorMessage, title: t.ng.s3.set.pinTitle, lock: true);
+  }
   return showNgPinEntry(context, userName, error: errorMessage, title: parental ? userName : null);
 }
 

@@ -11,17 +11,16 @@ import '../../../i18n/strings.g.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../navigation/ui_hooks.dart';
 import '../../../profiles/active_profile_provider.dart';
-import '../../../screens/iptv/iptv_sources_settings_screen.dart';
 import '../../../screens/profile/add_local_profile_screen.dart';
 import '../../../screens/profile/borrow_connection_screen.dart';
 import '../../../screens/profile/profile_detail_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
-import '../../../screens/settings/home_layout_settings_screen.dart';
-import '../../../screens/settings/parental_controls_screen.dart';
-import '../../../screens/settings/services_settings_screen.dart';
 import '../../../screens/settings/settings_screen.dart';
 import '../../../i18n/app_locale_utils.dart';
 import '../../../models/transcode_quality_preset.dart';
+import '../../../providers/trackers_provider.dart';
+import '../../../screens/settings/tracker_service_info.dart';
+import '../../core/prefs/ng_prefs.dart';
 import '../../../services/settings_service.dart';
 import '../../../utils/quality_preset_labels.dart';
 import '../../../utils/platform_detector.dart';
@@ -37,13 +36,26 @@ import '../kit/ng_overlays.dart';
 import '../kit/ng_pressable.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
+import '../onboarding/ng_onb_hooks.dart' show ngPinForSettings;
 import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
+import '../../../screens/settings/parental_controls_screen.dart';
+import '../../../screens/settings/services_settings_screen.dart';
 import 'ng_settings_about.dart';
+import 'ng_settings_rows.dart' show NgPageRow;
 import 'pages/ng_set_appearance.dart';
 import 'pages/ng_set_audio.dart';
+import 'pages/ng_set_downloads.dart';
+import 'pages/ng_set_help.dart';
+import 'pages/ng_set_home.dart';
 import 'pages/ng_set_language.dart';
+import 'pages/ng_set_livetv.dart';
+import 'pages/ng_set_notifications.dart';
+import 'pages/ng_set_parental.dart';
 import 'pages/ng_set_playback.dart';
+import 'pages/ng_set_remote.dart';
+import 'pages/ng_set_services.dart';
+import 'pages/ng_set_system.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
 Widget? buildNgSettings(BuildContext context, {Key? key}) => PlatformDetector.isTV() ? SettingsScreen(key: key) : null;
@@ -146,11 +158,16 @@ List<_PaneEntry>? _entries(NgSettingsCategory category, Map<TvSettingsPart, Widg
 /// A Keith settings screen that fills a category's pane by itself.
 Widget? _hosted(BuildContext context, NgSettingsCategory category) => switch (category) {
   NgSettingsCategory.playback => const NgSetPlayback(),
-  NgSettingsCategory.home => const HomeLayoutSettingsScreen(),
+  NgSettingsCategory.home => const NgSetHome(),
   NgSettingsCategory.appearance => const NgSetAppearance(),
-  NgSettingsCategory.liveTv => IptvSourcesSettingsScreen(profileId: context.read<ActiveProfileProvider?>()?.activeId),
-  NgSettingsCategory.services => const ServicesSettingsScreen(),
-  NgSettingsCategory.parental => const ParentalControlsScreen(),
+  NgSettingsCategory.liveTv => const NgSetLivetv(),
+  NgSettingsCategory.remote => const NgSetRemote(),
+  NgSettingsCategory.downloads => const NgSetDownloads(),
+  NgSettingsCategory.notifications => const NgSetNotifications(),
+  NgSettingsCategory.system => const NgSetSystem(),
+  NgSettingsCategory.help => const NgSetHelp(),
+  NgSettingsCategory.services => const NgSetServices(),
+  NgSettingsCategory.parental => const NgSetParental(),
   NgSettingsCategory.language => const NgSetLanguage(),
   NgSettingsCategory.about => const NgSettingsAbout(),
   _ => null,
@@ -171,6 +188,23 @@ String? _categoryValue(BuildContext context, NgSettingsCategory category) {
       return preset == TranscodeQualityPreset.original ? t.ng.s3.set.playbackValue : qualityPresetLabel(preset);
     case NgSettingsCategory.language:
       return LocaleSettings.currentLocale.nativeName;
+    case NgSettingsCategory.home:
+      return ngSetHomeValue();
+    case NgSettingsCategory.parental:
+      return ngSetParentalValue();
+    case NgSettingsCategory.notifications:
+      return ngSetNotificationsValue();
+    case NgSettingsCategory.appearance:
+      return NgPrefs.titleLogos ? t.ng.s3.set.appearance.logosOn : t.ng.s3.set.appearance.logosOff;
+    case NgSettingsCategory.audio:
+      return SettingsService.instance.read(SettingsService.subtitleLanguageOrder).firstOrNull;
+    case NgSettingsCategory.services:
+      if (context.watch<TrackersProvider?>() == null) return null;
+      final names = [
+        for (final info in TrackerServiceInfo.all)
+          if (info.isConnected(context)) info.displayName,
+      ];
+      return names.isEmpty ? null : names.join(', ');
     case NgSettingsCategory.profiles:
       break;
     default:
@@ -627,7 +661,10 @@ class _CategoryPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = NgSettingsScope.maybeOf(context)!.state;
     final hosted = _hosted(context, category);
-    if (hosted != null) return hosted;
+    if (hosted != null) {
+      final advanced = _advancedFor(category, state.parts);
+      return advanced == null ? hosted : _AdvancedScope(page: advanced, child: hosted);
+    }
     if (category == NgSettingsCategory.audio) {
       return NgSetAudioSubs(accountRow: state.parts[TvSettingsPart.accountPreferences]);
     }
@@ -1023,32 +1060,90 @@ class _PickerAtStartRow extends StatelessWidget {
 // Settings PIN
 
 /// Settings while the profile's PIN is still to be typed: the page with a lock state in the pane.
-class NgSettingsLocked extends StatelessWidget {
+class NgSettingsLocked extends StatefulWidget {
   const NgSettingsLocked({super.key, required this.request});
 
   final TvSettingsLockedRequest request;
 
   @override
+  State<NgSettingsLocked> createState() => _NgSettingsLockedState();
+}
+
+class _NgSettingsLockedState extends State<NgSettingsLocked> {
+  @override
+  void initState() {
+    super.initState();
+    // The PIN question that opens over this page is the Settings PIN (set-26): lock mark and title.
+    ngPinForSettings = true;
+  }
+
+  @override
+  void dispose() {
+    ngPinForSettings = false;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = t.ng.s3.set;
+    final tokens = NgTokens.of(context);
+    final request = widget.request;
     return Material(
       type: MaterialType.transparency,
       child: Stack(
         children: [
           Positioned(left: 104 - 96, top: 27, child: NgPageTitle(s.title)),
           const Positioned(right: 48, top: 27, child: NgClock()),
-          Positioned.fill(
-            child: Center(
-              child: request.checking
-                  ? const NgSpinnerMark(size: 28)
-                  : NgStateBlock(
-                      icon: 'lock',
-                      title: s.locked,
-                      body: s.lockedBody,
-                      actions: [NgPill(label: s.unlock, autofocus: true, onPressed: request.onUnlock)],
+          // The page behind the PIN panel, dimmed: the category names and the empty pane.
+          Positioned(
+            left: 92 - 96,
+            top: 72,
+            width: 300,
+            child: Opacity(
+              opacity: 0.6,
+              child: Column(
+                children: [
+                  for (final c in NgSettingsCategory.values)
+                    SizedBox(
+                      height: 32,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 36),
+                          child: Text(
+                            c.label,
+                            style: NgKit.text(14, 20, tokens.textSecondary, weight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
                     ),
+                ],
+              ),
             ),
           ),
+          Positioned(
+            left: 404 - 96,
+            top: 70,
+            right: 36,
+            bottom: 14,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: NgKit.settingsPane.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+          ),
+          if (!request.checking)
+            Positioned.fill(
+              child: Center(
+                child: NgStateBlock(
+                  icon: 'lock',
+                  title: s.locked,
+                  body: s.lockedBody,
+                  actions: [NgPill(label: s.unlock, autofocus: true, onPressed: request.onUnlock)],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1068,6 +1163,8 @@ class NgSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final advanced = context.getInheritedWidgetOfExactType<_AdvancedScope>()?.page;
+    final children = [...this.children, if (advanced != null) NgPageRow(label: t.ng.s3.set.advanced, page: advanced)];
     final list = SliverPadding(
       padding: EdgeInsets.zero,
       sliver: SliverList.list(
@@ -1491,3 +1588,42 @@ String? _plain(Widget? w) => switch (w) {
   Flexible(:final child) => _plain(child),
   _ => null,
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Advanced
+
+/// What a board category keeps of Keith's settings that the board has no row for: the last row of the page, "Advanced".
+WidgetBuilder? _advancedFor(NgSettingsCategory category, Map<TvSettingsPart, WidgetBuilder> parts) {
+  WidgetBuilder? partsPage(List<TvSettingsPart> wanted) {
+    final built = [for (final p in wanted) ?parts[p]];
+    if (built.isEmpty) return null;
+    return (context) =>
+        NgSettingsPage(title: t.ng.s3.set.advanced, children: _grouped([for (final b in built) b(context)]));
+  }
+
+  return switch (category) {
+    NgSettingsCategory.remote => partsPage([TvSettingsPart.controls]),
+    NgSettingsCategory.downloads => partsPage([TvSettingsPart.downloads, TvSettingsPart.screenshots]),
+    NgSettingsCategory.system => partsPage([
+      TvSettingsPart.general,
+      TvSettingsPart.mediaSessions,
+      TvSettingsPart.supporter,
+      TvSettingsPart.updates,
+      TvSettingsPart.backup,
+    ]),
+    NgSettingsCategory.help => partsPage([TvSettingsPart.advanced]),
+    NgSettingsCategory.services => (_) => const ServicesSettingsScreen(),
+    NgSettingsCategory.parental => (_) => const ParentalControlsScreen(),
+    _ => null,
+  };
+}
+
+/// Hands the category's "Advanced" page to its [NgSettingsPage], which draws the row last.
+class _AdvancedScope extends InheritedWidget {
+  const _AdvancedScope({required this.page, required super.child});
+
+  final WidgetBuilder page;
+
+  @override
+  bool updateShouldNotify(_AdvancedScope oldWidget) => false;
+}

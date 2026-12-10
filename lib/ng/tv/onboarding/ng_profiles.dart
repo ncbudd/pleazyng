@@ -331,6 +331,7 @@ class NgPinPanel extends StatefulWidget {
     this.title,
     this.error,
     this.debugKey,
+    this.lock = false,
   });
 
   final NgProfileEntry profile;
@@ -346,6 +347,9 @@ class NgPinPanel extends StatefulWidget {
   /// wrong PIN); the ring starts on 1.
   final String? error;
   final String? debugKey;
+
+  /// A lock mark in place of the avatar (set-26, the Settings PIN).
+  final bool lock;
 
   @override
   State<NgPinPanel> createState() => _NgPinPanelState();
@@ -401,17 +405,24 @@ class _NgPinPanelState extends State<NgPinPanel> {
                   Positioned(
                     left: 28,
                     top: 30,
-                    child: NgAvatar(
-                      name: widget.profile.name,
-                      size: 72,
-                      tone: ngAvatarTone(widget.profile.id),
-                      image: widget.profile.image,
-                      badge: 'lock',
-                    ),
+                    child: widget.lock
+                        ? Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: tokens.restFill),
+                            child: Center(child: NgGlyph('lock', size: 26, color: tokens.textSecondary)),
+                          )
+                        : NgAvatar(
+                            name: widget.profile.name,
+                            size: 72,
+                            tone: ngAvatarTone(widget.profile.id),
+                            image: widget.profile.image,
+                            badge: 'lock',
+                          ),
                   ),
                   Positioned(
                     left: 28,
-                    top: 118,
+                    top: widget.lock ? 106 : 118,
                     width: 210,
                     child: Text(
                       widget.title ?? s.enterPin(name: widget.profile.name),
@@ -422,7 +433,7 @@ class _NgPinPanelState extends State<NgPinPanel> {
                   ),
                   Positioned(
                     left: 28,
-                    top: 160,
+                    top: widget.lock ? 170 : 160,
                     child: NgPinDots(filled: wrong ? 0 : filled, wrong: wrong),
                   ),
                   if (wrong) ...[
@@ -450,15 +461,31 @@ class _NgPinPanelState extends State<NgPinPanel> {
                   ] else
                     Positioned(
                       left: 28,
-                      top: 192,
+                      top: widget.lock ? 138 : 192,
                       child: _checking
                           ? const NgSpinner(size: 16)
+                          : widget.lock
+                          ? const SizedBox.shrink()
                           : Text(
                               s.pinOpensAfter,
                               style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
                             ),
                     ),
-                  Positioned(left: 28, top: 256, child: NgKeyHints([(t.ng.s3.kit.keyBack, s.closesThis)])),
+                  if (widget.lock && !wrong)
+                    Positioned(
+                      left: 28,
+                      top: 138,
+                      width: 210,
+                      child: Text(
+                        t.ng.s3.set.pinLockedLine,
+                        style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                      ),
+                    ),
+                  Positioned(
+                    left: 28,
+                    top: 256,
+                    child: NgKeyHints([(t.ng.s3.kit.keyBack, widget.lock ? t.ng.s3.set.leavesSettings : s.closesThis)]),
+                  ),
                   Positioned(
                     left: 250,
                     top: 62,
@@ -574,7 +601,7 @@ class _NgSwitchingProfileState extends State<NgSwitchingProfile> {
 
 /// The PIN prompt for the app's PIN seam: the PIN panel for [name]; resolves to the four digits, or null on Back.
 /// The caller checks the PIN and asks again with [error] after a wrong one.
-Future<String?> showNgPinEntry(BuildContext context, String name, {String? error, String? title}) {
+Future<String?> showNgPinEntry(BuildContext context, String name, {String? error, String? title, bool lock = false}) {
   String? entered;
   return showNgOverlay<String>(
     context,
@@ -585,6 +612,7 @@ Future<String?> showNgPinEntry(BuildContext context, String name, {String? error
     builder: (context) => NgPinPanel(
       profile: NgProfileEntry(id: name, name: name, locked: true),
       title: title,
+      lock: lock,
       error: error,
       check: (pin) async {
         entered = pin;

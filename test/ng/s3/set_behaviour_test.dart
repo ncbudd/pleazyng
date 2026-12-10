@@ -57,9 +57,9 @@ void main() {
     await open(tester, NgSettingsCategory.downloads);
     expect(_focusedLabel(), t.ng.s3.set.cat.downloads);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
-    expect(_focusedLabel(), ngSentenceCase(t.settings.downloadOnWifiOnly));
+    expect(_focusedLabel(), ngSentenceCase(t.settings.downloadQuality));
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    expect(_focusedLabel(), ngSentenceCase(t.settings.autoRemoveWatchedDownloads));
+    expect(_focusedLabel(), t.ng.s3.set.downloads.saveTo);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(_focusedLabel(), t.ng.s3.set.cat.downloads);
   });
@@ -67,6 +67,8 @@ void main() {
   testWidgets('a switch row flips its setting on OK', (tester) async {
     await open(tester, NgSettingsCategory.downloads);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
     final before = SettingsService.instance.read(SettingsService.downloadOnWifiOnly);
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(SettingsService.instance.read(SettingsService.downloadOnWifiOnly), !before);

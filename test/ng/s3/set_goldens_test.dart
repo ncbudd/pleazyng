@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/kit/ng_kit_theme.dart';
+import 'package:plezy/ng/tv/onboarding/ng_profiles.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/ng/tv/settings/ng_settings_about.dart';
@@ -112,6 +114,34 @@ void main() {
     await _board(tester, 'set-25-parental', NgSettingsCategory.parental, enter: true);
   });
 
+  testWidgets('set-09 home and sidebar', (tester) async {
+    await _board(tester, 'set-09-home-sidebar', NgSettingsCategory.home, enter: true);
+  });
+
+  testWidgets('set-15 remote and buttons', (tester) async {
+    await _board(tester, 'set-15-remote-buttons', NgSettingsCategory.remote, enter: true);
+  });
+
+  testWidgets('set-16 live TV and DVR', (tester) async {
+    await _board(tester, 'set-16-live-tv', NgSettingsCategory.liveTv, enter: true);
+  });
+
+  testWidgets('set-21 services and accounts', (tester) async {
+    await _board(tester, 'set-21-services', NgSettingsCategory.services, enter: true);
+  });
+
+  testWidgets('set-27 notifications', (tester) async {
+    await _board(tester, 'set-27-notifications', NgSettingsCategory.notifications, enter: true);
+  });
+
+  testWidgets('set-28 system', (tester) async {
+    await _board(tester, 'set-28-system', NgSettingsCategory.system, enter: true);
+  });
+
+  testWidgets('set-31 help and diagnostics', (tester) async {
+    await _board(tester, 'set-31-help', NgSettingsCategory.help, enter: true);
+  });
+
   testWidgets('set-34 about', (tester) async {
     NgSettingsAbout.debugVersion = '1.0.0';
     addTearDown(() => NgSettingsAbout.debugVersion = null);
@@ -141,9 +171,23 @@ void main() {
         tester,
         ColoredBox(
           color: NgTokens.tv.base,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 96),
-            child: NgSettingsLocked(request: TvSettingsLockedRequest(checking: false, onUnlock: () {})),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 96),
+                child: NgSettingsLocked(request: TvSettingsLockedRequest(checking: true, onUnlock: () {})),
+              ),
+              const ColoredBox(color: NgKit.panelDim, child: SizedBox.expand()),
+              NgPinPanel(
+                profile: const NgProfileEntry(id: 's', name: 'Settings', locked: true),
+                title: t.ng.s3.set.pinTitle,
+                lock: true,
+                debugFilled: 1,
+                debugKey: '4',
+                check: (_) async => const NgPinResult.ok(),
+                onDone: (_) {},
+              ),
+            ],
           ),
         ),
         canvas: canvas ?? const Size(960, 540),

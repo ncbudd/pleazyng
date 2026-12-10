@@ -174,6 +174,7 @@ class NgPageRow extends StatelessWidget {
     this.onPressed,
     this.destructive = false,
     this.external = false,
+    this.chevron = false,
     this.enabled = true,
   });
 
@@ -187,6 +188,9 @@ class NgPageRow extends StatelessWidget {
 
   /// Leaves the app (a browser, another app): the "ext" mark instead of a chevron.
   final bool external;
+
+  /// A chevron on a row that opens something by [onPressed] (a dialog or a Keith screen pushed by hand).
+  final bool chevron;
   final bool enabled;
 
   @override
@@ -199,8 +203,8 @@ class NgPageRow extends StatelessWidget {
       end: destructive
           ? null
           : value != null
-          ? NgRowEnd.value(value!, chevron: page != null)
-          : page != null
+          ? NgRowEnd.value(value!, chevron: page != null || chevron)
+          : page != null || chevron
           ? NgRowEnd.chevron()
           : null,
       onPressed: page != null ? () => unawaited(ngOpenSettingsPage(context, page)) : onPressed,

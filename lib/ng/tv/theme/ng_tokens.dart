@@ -280,8 +280,7 @@ class NgTokens {
     required this.heroInterval,
     required this.heroIdle,
     required this.heroCycles,
-  }) :
-       _focus = focus,
+  }) : _focus = focus,
        _panelSurface = panelSurface;
 
   /// The values in use now (S2).

@@ -6500,7 +6500,9 @@
           "advanced": "Advanced",
           "titleLogos": "Title logos",
           "qualityBadges": "Quality badges on posters",
-          "reduceTransparency": "Reduce transparency"
+          "reduceTransparency": "Reduce transparency",
+          "logosOn": "Logos on",
+          "logosOff": "Logos off"
         },
         "screensaver": {
           "showArtwork": "Show artwork when idle",
@@ -6534,7 +6536,86 @@
           "clockSystem": "System",
           "clock12": "12 hour",
           "clock24": "24 hour"
-        }
+        },
+        "pinTitle": "Settings PIN",
+        "pinLockedLine": "Settings are locked on this TV.",
+        "leavesSettings": "leaves Settings",
+        "home": {
+          "title": "Home and sidebar",
+          "tonightsPick": "Tonight's pick at the top of Home",
+          "rowsOnHome": "Rows on Home",
+          "rowsCount": "${count} rows",
+          "librariesInSidebar": "Libraries in the sidebar",
+          "oneDiscoveryRow": "One discovery row",
+          "keepWatchingNextEpisodes": "Keep watching includes next episodes",
+          "sidebar": "Sidebar",
+          "sidebarAuto": "Slim",
+          "sidebarAlwaysOpen": "Always labelled"
+        },
+        "remote": {
+          "title": "Remote and buttons",
+          "changeButton": "Change what a button does",
+          "putButtonsBack": "Put all buttons back"
+        },
+        "livetv": {
+          "title": "Live TV and DVR",
+          "sources": "Sources",
+          "channels": "Channels",
+          "channelOrder": "Channel order"
+        },
+        "downloads": {
+          "title": "Downloads",
+          "saveTo": "Save to",
+          "wifiOrCableOnly": "Download only on Wi-Fi or cable",
+          "autoGetNext": "Get the next episodes by itself",
+          "deleteAfterWatching": "Delete after watching",
+          "lookForLeftoverFiles": "Look for leftover files"
+        },
+        "services": {
+          "title": "Services and accounts",
+          "connected": "Connected",
+          "notConnected": "Not connected",
+          "trakt": "Trakt",
+          "seerr": "Seerr requests",
+          "simkl": "Simkl",
+          "anilist": "AniList",
+          "mal": "MyAnimeList",
+          "mdblist": "MDBList",
+          "hardcover": "Hardcover",
+          "filesAndPodcasts": "Files and podcasts",
+          "streamingAddons": "Streaming add-ons"
+        },
+        "parental": {
+          "title": "Parental controls",
+          "lockWithPin": "Lock Settings with a PIN",
+          "moviesUpTo": "Movies up to",
+          "hideNoRating": "Hide titles with no rating",
+          "changePin": "Change the PIN"
+        },
+        "notifications": {
+          "title": "Notifications",
+          "newEpisodes": "New episodes of shows I follow"
+        },
+        "system": {
+          "title": "System",
+          "opensOn": "PleazyNG opens on",
+          "backupRestore": "Back up and restore settings",
+          "savedArtwork": "Saved artwork",
+          "otherPlayers": "Other players",
+          "playerOptionsMpv": "Player options (mpv)",
+          "games": "Games",
+          "turnOldLink": "Turn an old link into a new one",
+          "sameSettingsOtherDevices": "Use the same settings on my other devices"
+        },
+        "help": {
+          "title": "Help and diagnostics",
+          "testConnection": "Test my connection",
+          "activityLog": "Activity log",
+          "reportProblem": "Report a problem",
+          "sendLog": "Send the log to the developers",
+          "resetPleazyng": "Reset PleazyNG"
+        },
+        "advanced": "Advanced"
       }
     },
     "keepWatching": "Keep watching",

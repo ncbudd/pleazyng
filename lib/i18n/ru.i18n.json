@@ -6191,7 +6191,9 @@
           "advanced": "",
           "titleLogos": "",
           "qualityBadges": "",
-          "reduceTransparency": ""
+          "reduceTransparency": "",
+          "logosOn": "",
+          "logosOff": ""
         },
         "screensaver": {
           "showArtwork": "",
@@ -6225,7 +6227,86 @@
           "clockSystem": "",
           "clock12": "",
           "clock24": ""
-        }
+        },
+        "pinTitle": "",
+        "pinLockedLine": "",
+        "leavesSettings": "",
+        "home": {
+          "title": "",
+          "tonightsPick": "",
+          "rowsOnHome": "",
+          "rowsCount": "",
+          "librariesInSidebar": "",
+          "oneDiscoveryRow": "",
+          "keepWatchingNextEpisodes": "",
+          "sidebar": "",
+          "sidebarAuto": "",
+          "sidebarAlwaysOpen": ""
+        },
+        "remote": {
+          "title": "",
+          "changeButton": "",
+          "putButtonsBack": ""
+        },
+        "livetv": {
+          "title": "",
+          "sources": "",
+          "channels": "",
+          "channelOrder": ""
+        },
+        "downloads": {
+          "title": "",
+          "saveTo": "",
+          "wifiOrCableOnly": "",
+          "autoGetNext": "",
+          "deleteAfterWatching": "",
+          "lookForLeftoverFiles": ""
+        },
+        "services": {
+          "title": "",
+          "connected": "",
+          "notConnected": "",
+          "trakt": "",
+          "seerr": "",
+          "simkl": "",
+          "anilist": "",
+          "mal": "",
+          "mdblist": "",
+          "hardcover": "",
+          "filesAndPodcasts": "",
+          "streamingAddons": ""
+        },
+        "parental": {
+          "title": "",
+          "lockWithPin": "",
+          "moviesUpTo": "",
+          "hideNoRating": "",
+          "changePin": ""
+        },
+        "notifications": {
+          "title": "",
+          "newEpisodes": ""
+        },
+        "system": {
+          "title": "",
+          "opensOn": "",
+          "backupRestore": "",
+          "savedArtwork": "",
+          "otherPlayers": "",
+          "playerOptionsMpv": "",
+          "games": "",
+          "turnOldLink": "",
+          "sameSettingsOtherDevices": ""
+        },
+        "help": {
+          "title": "",
+          "testConnection": "",
+          "activityLog": "",
+          "reportProblem": "",
+          "sendLog": "",
+          "resetPleazyng": ""
+        },
+        "advanced": ""
       }
     },
     "keepWatching": "",
