@@ -1008,4 +1008,302 @@ void main() {
     expect(_railItemDecoration(tester, item)?.color, isNotNull);
     expect(parentBuilds, 1);
   });
+
+  group('Returning to the rail from a picked library', () {
+    // Picking a library closes the rail, which makes the library rows
+    // unfocusable while the picked row still holds focus; the framework then
+    // hands focus to an earlier row on the way to the content. Left (or Back)
+    // from the content must still land on the picked library's row.
+    testWidgets('lands on the picked library on the TV rail', (tester) async {
+      await TvDetectionService.getInstance();
+      TvDetectionService.setForceTVSync(true);
+      addTearDown(() => TvDetectionService.setForceTVSync(false));
+      await SettingsService.getInstance();
+      await SettingsService.instance.write(SettingsService.librariesSectionExpanded, true);
+      final movies = _library(id: '1', title: 'Movies', serverId: ServerId('server-a'), serverName: 'Server A');
+      final shows = _library(id: '2', title: 'Shows', serverId: ServerId('server-a'), serverName: 'Server A');
+      final hostKey = GlobalKey<_RailHostState>();
+      await _pumpRailHost(
+        tester,
+        hostKey: hostKey,
+        libraries: [movies, shows],
+        extensions: const [testMonoTokens],
+      );
+      final host = hostKey.currentState!;
+      bool railRowFocused(String title) =>
+          tester.widget<NavigationRailItem>(find.widgetWithText(NavigationRailItem, title)).focusNode.hasFocus;
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      expect(railRowFocused('Home'), isTrue);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(railRowFocused('Libraries'), isTrue);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(railRowFocused('Shows'), isTrue);
+
+      await _press(tester, LogicalKeyboardKey.enter);
+      expect(host.selectedLibraryKey, shows.globalKey);
+      expect(host.sidebarFocused, isFalse);
+      // The closed rail made the picked row unfocusable: focus fell back to
+      // an earlier rail row until the library screen takes it.
+      expect(railRowFocused('Shows'), isFalse);
+      expect(host.sidebarScope.hasFocus, isTrue);
+      host.contentFocus.requestFocus();
+      await tester.pumpAndSettle();
+      expect(host.contentFocus.hasFocus, isTrue);
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      expect(railRowFocused('Shows'), isTrue);
+      expect(railRowFocused('Libraries'), isFalse);
+    });
+
+    testWidgets('Right from a library row without a pick still returns to that row', (tester) async {
+      await TvDetectionService.getInstance();
+      TvDetectionService.setForceTVSync(true);
+      addTearDown(() => TvDetectionService.setForceTVSync(false));
+      await SettingsService.getInstance();
+      await SettingsService.instance.write(SettingsService.librariesSectionExpanded, true);
+      final movies = _library(id: '1', title: 'Movies', serverId: ServerId('server-a'), serverName: 'Server A');
+      final shows = _library(id: '2', title: 'Shows', serverId: ServerId('server-a'), serverName: 'Server A');
+      final hostKey = GlobalKey<_RailHostState>();
+      await _pumpRailHost(tester, hostKey: hostKey, libraries: [movies, shows], extensions: const [testMonoTokens]);
+      final host = hostKey.currentState!;
+      bool railRowFocused(String title) =>
+          tester.widget<NavigationRailItem>(find.widgetWithText(NavigationRailItem, title)).focusNode.hasFocus;
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(railRowFocused('Shows'), isTrue);
+
+      await _press(tester, LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(host.contentFocus.hasFocus, isTrue);
+      expect(host.selectedLibraryKey, isNull);
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      expect(railRowFocused('Shows'), isTrue);
+    });
+
+    testWidgets('focusActiveItem never aims at a remembered row the closed rail excludes', (tester) async {
+      await TvDetectionService.getInstance();
+      TvDetectionService.setForceTVSync(true);
+      addTearDown(() => TvDetectionService.setForceTVSync(false));
+      await SettingsService.getInstance();
+      await SettingsService.instance.write(SettingsService.librariesSectionExpanded, true);
+      final movies = _library(id: '1', title: 'Movies', serverId: ServerId('server-a'), serverName: 'Server A');
+      final shows = _library(id: '2', title: 'Shows', serverId: ServerId('server-a'), serverName: 'Server A');
+      final hostKey = GlobalKey<_RailHostState>();
+      await _pumpRailHost(tester, hostKey: hostKey, libraries: [movies, shows], extensions: const [testMonoTokens]);
+      final host = hostKey.currentState!;
+      bool railRowFocused(String title) =>
+          tester.widget<NavigationRailItem>(find.widgetWithText(NavigationRailItem, title)).focusNode.hasFocus;
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await _press(tester, LogicalKeyboardKey.enter);
+      host.contentFocus.requestFocus();
+      await tester.pumpAndSettle();
+
+      // Still closed: the picked row cannot take focus, so the rail settles
+      // on a row that can rather than sending the request nowhere.
+      host.railKey.currentState!.focusActiveItem();
+      await tester.pumpAndSettle();
+      expect(railRowFocused('Shows'), isFalse);
+      expect(host.contentFocus.hasFocus, isFalse);
+      expect(host.sidebarScope.hasFocus, isTrue);
+      // A row holds focus, not just the rail's scope.
+      expect(FocusManager.instance.primaryFocus, isNot(host.sidebarScope));
+    });
+
+    testWidgets('focusActiveItem without a target returns to the picked library once open', (tester) async {
+      await TvDetectionService.getInstance();
+      TvDetectionService.setForceTVSync(true);
+      addTearDown(() => TvDetectionService.setForceTVSync(false));
+      await SettingsService.getInstance();
+      await SettingsService.instance.write(SettingsService.librariesSectionExpanded, true);
+      final movies = _library(id: '1', title: 'Movies', serverId: ServerId('server-a'), serverName: 'Server A');
+      final shows = _library(id: '2', title: 'Shows', serverId: ServerId('server-a'), serverName: 'Server A');
+      final hostKey = GlobalKey<_RailHostState>();
+      await _pumpRailHost(tester, hostKey: hostKey, libraries: [movies, shows], extensions: const [testMonoTokens]);
+      final host = hostKey.currentState!;
+      bool railRowFocused(String title) =>
+          tester.widget<NavigationRailItem>(find.widgetWithText(NavigationRailItem, title)).focusNode.hasFocus;
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await _press(tester, LogicalKeyboardKey.enter);
+      host.contentFocus.requestFocus();
+      await tester.pumpAndSettle();
+
+      host.open();
+      await tester.pump();
+      host.railKey.currentState!.focusActiveItem();
+      await tester.pumpAndSettle();
+      expect(railRowFocused('Shows'), isTrue);
+    });
+
+    testWidgets('still returns to the row last moved to when the rail closes without a pick', (tester) async {
+      await TvDetectionService.getInstance();
+      TvDetectionService.setForceTVSync(true);
+      addTearDown(() => TvDetectionService.setForceTVSync(false));
+      await SettingsService.getInstance();
+      await SettingsService.instance.write(SettingsService.librariesSectionExpanded, true);
+      final movies = _library(id: '1', title: 'Movies', serverId: ServerId('server-a'), serverName: 'Server A');
+      final hostKey = GlobalKey<_RailHostState>();
+      await _pumpRailHost(tester, hostKey: hostKey, libraries: [movies], extensions: const [testMonoTokens]);
+      final host = hostKey.currentState!;
+      bool railRowFocused(String title) =>
+          tester.widget<NavigationRailItem>(find.widgetWithText(NavigationRailItem, title)).focusNode.hasFocus;
+
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(railRowFocused('Libraries'), isTrue);
+
+      // Right to the content without picking: the rail closes, and coming
+      // back lands on the row last moved to, as before.
+      host.focusContent();
+      await tester.pumpAndSettle();
+      expect(host.contentFocus.hasFocus, isTrue);
+      host.focusSidebar();
+      await tester.pumpAndSettle();
+      expect(railRowFocused('Libraries'), isTrue);
+      expect(railRowFocused('Home'), isFalse);
+    });
+  });
+}
+
+/// The rail inside a sidebar focus scope beside a content area, with the
+/// hand-offs [MainScreen] uses (`_focusSidebar`, `_focusContent`, picking a
+/// library from the rail).
+class _RailHost extends StatefulWidget {
+  const _RailHost({super.key});
+
+  @override
+  State<_RailHost> createState() => _RailHostState();
+}
+
+class _RailHostState extends State<_RailHost> {
+  final railKey = GlobalKey<SideNavigationRailState>();
+  final sidebarScope = FocusScopeNode(debugLabel: 'Sidebar');
+  final contentScope = FocusScopeNode(debugLabel: 'Content');
+  final contentFocus = FocusNode(debugLabel: 'content');
+  bool sidebarFocused = false;
+  NavigationTabId selectedTab = NavigationTabId.discover;
+  String? selectedLibraryKey;
+
+  @override
+  void dispose() {
+    sidebarScope.dispose();
+    contentScope.dispose();
+    contentFocus.dispose();
+    super.dispose();
+  }
+
+  /// Opens the rail without moving focus.
+  void open() => setState(() => sidebarFocused = true);
+
+  /// Mirrors `MainScreen._focusSidebar`.
+  void focusSidebar() {
+    final targetKey = railKey.currentState?.lastFocusedKey;
+    setState(() => sidebarFocused = true);
+    sidebarScope.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      railKey.currentState?.focusActiveItem(targetKey: targetKey);
+    });
+  }
+
+  /// Mirrors `MainScreen._focusContent(restorePreviousFocus: false)`.
+  void focusContent() {
+    setState(() => sidebarFocused = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) contentFocus.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        FocusScope(
+          node: sidebarScope,
+          child: SideNavigationRail(
+            key: railKey,
+            selectedTab: selectedTab,
+            selectedLibraryKey: selectedLibraryKey,
+            isSidebarFocused: sidebarFocused,
+            alwaysExpanded: false,
+            onDestinationSelected: (tab) {
+              setState(() => selectedTab = tab);
+              focusContent();
+            },
+            onLibrarySelected: (key) {
+              // MainScreen closes the rail at once but focuses the library
+              // only when its screen is ready (focusActiveTabIfReady after
+              // the load), so the rail keeps the fallback focus meanwhile.
+              setState(() {
+                selectedTab = NavigationTabId.libraries;
+                selectedLibraryKey = key;
+                sidebarFocused = false;
+              });
+            },
+            onNavigateToContent: focusContent,
+          ),
+        ),
+        Expanded(
+          child: FocusScope(
+            node: contentScope,
+            child: Focus(focusNode: contentFocus, child: const SizedBox.expand()),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> _pumpRailHost(
+  WidgetTester tester, {
+  required GlobalKey<_RailHostState> hostKey,
+  required List<MediaLibrary> libraries,
+  required List<ThemeExtension<dynamic>> extensions,
+}) async {
+  final librariesProvider = LibrariesProvider();
+  await librariesProvider.updateLibraryOrder(libraries);
+  addTearDown(librariesProvider.dispose);
+  final hiddenLibrariesProvider = HiddenLibrariesProvider();
+  await hiddenLibrariesProvider.ensureInitialized();
+  addTearDown(hiddenLibrariesProvider.dispose);
+  final multiServerProvider = testMultiServerProvider(MultiServerManager());
+  addTearDown(multiServerProvider.dispose);
+
+  await tester.pumpWidget(
+    TranslationProvider(
+      child: MultiProvider(
+        providers: [
+          ChangeNotifierProvider<LibrariesProvider>.value(value: librariesProvider),
+          ChangeNotifierProvider<HiddenLibrariesProvider>.value(value: hiddenLibrariesProvider),
+          ChangeNotifierProvider<MultiServerProvider>.value(value: multiServerProvider),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: ThemeData(extensions: extensions),
+            home: Scaffold(body: _RailHost(key: hostKey)),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }

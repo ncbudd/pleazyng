@@ -619,8 +619,13 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     _notifyFloatingPanelIfNeeded();
   }
 
-  /// The key of the last focused sidebar item (for pre-capture before focus shifts).
-  String? get lastFocusedKey => _focusTracker.lastFocusedKey;
+  /// The key of the sidebar item to return to (for pre-capture before focus
+  /// shifts): the last one focused on purpose. Picking a library closes the
+  /// rail, which makes the library rows unfocusable while the picked row still
+  /// holds focus; the framework then hands focus to an earlier row (the
+  /// Libraries header, Explore) on the way to the content. That fallback is not
+  /// remembered, so coming back to the rail lands on the library itself.
+  String? get lastFocusedKey => _focusTracker.rememberedKey;
 
   /// Focus the last focused nav item, or Home as fallback.
   /// If [targetKey] is provided, try it first (used when the caller captured
@@ -640,13 +645,23 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
   /// Resolve the best mounted focus node in priority order:
   /// 1. Explicit [targetKey] (captured before scope switch)
-  /// 2. Last focused key still in the tracker
-  /// 3. Currently selected navigation item (tab / library)
-  /// 4. Home fallback
+  /// 2. Last item focused on purpose ([FocusMemoryTracker.rememberedKey])
+  /// 3. Last focused item
+  /// 4. Currently selected navigation item (tab / library)
+  /// 5. Home fallback
+  ///
+  /// Remembered rows that cannot take focus (a closed rail's library rows)
+  /// are passed over for the next choice; the request would go nowhere.
   FocusNode? _resolveFocusNode(String? targetKey) {
-    return _mountedFocusNodeFor(targetKey) ??
-        _mountedFocusNodeFor(_focusTracker.lastFocusedKey) ??
+    return _focusableNodeFor(targetKey) ??
+        _focusableNodeFor(_focusTracker.rememberedKey) ??
+        _focusableNodeFor(_focusTracker.lastFocusedKey) ??
         _mountedFocusNodeFor(_resolveSelectedFocusKey());
+  }
+
+  FocusNode? _focusableNodeFor(String? key) {
+    final node = _mountedFocusNodeFor(key);
+    return node != null && node.canRequestFocus ? node : null;
   }
 
   FocusNode? _mountedFocusNodeFor(String? key) {
