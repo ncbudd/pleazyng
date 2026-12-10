@@ -63,7 +63,8 @@ Future<FakePlayerCommands> _pumpUpNext(WidgetTester tester, {Size canvas = board
   const upNext = NgUpNext(
     heading: 'Next episode · S2 E5',
     title: 'Rainbow',
-    length: Duration(minutes: 30),
+    length: Duration(minutes: 39),
+    quality: '4K',
     stillPath: tedStill,
     secondsLeft: 8,
     totalSeconds: 10,

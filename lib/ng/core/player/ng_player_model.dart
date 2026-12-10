@@ -23,6 +23,18 @@ class NgPlayerTrack {
   final bool selected;
 }
 
+/// What the Audio & subtitles sheet shows beside its fine-tune rows ("0.0 s", "Medium", "0 ms", "Off"). A null value
+/// shows no value; a null [secondSubtitle] hides that row (the player has no second subtitle).
+@immutable
+class NgFineTune {
+  const NgFineTune({this.subtitleTiming, this.subtitleStyle, this.audioTiming, this.secondSubtitle});
+
+  final String? subtitleTiming;
+  final String? subtitleStyle;
+  final String? audioTiming;
+  final String? secondSubtitle;
+}
+
 enum NgSkipKind { intro, recap, credits, commercial }
 
 /// A skip offer: the marker [kind] ends at [end]; the pill shows until [shownUntil] (its thin bar runs out then).
@@ -46,12 +58,16 @@ class NgUpNext {
     required this.secondsLeft,
     required this.totalSeconds,
     this.length,
+    this.quality,
     this.stillPath,
   });
 
   final String heading;
   final String title;
   final Duration? length;
+
+  /// The picture of the next episode ("4K"), shown after the length.
+  final String? quality;
   final String? stillPath;
   final int secondsLeft;
   final int totalSeconds;
@@ -89,6 +105,7 @@ class NgPlayerState {
     this.upNext,
     this.queue = const [],
     this.notice,
+    this.fineTune = const NgFineTune(),
   });
 
   /// The title (for an episode: the show) and its clear logo path, if any.
@@ -117,6 +134,7 @@ class NgPlayerState {
 
   /// A warning that stays until it clears (ply-01 top right), e.g. "Weak connection".
   final String? notice;
+  final NgFineTune fineTune;
 
   /// The chapter playing at [at], or null without chapters.
   NgPlayerChapter? chapterAt(Duration at) {
@@ -154,6 +172,7 @@ class NgPlayerState {
     upNext: clearUpNext ? null : (upNext ?? this.upNext),
     queue: queue,
     notice: notice,
+    fineTune: fineTune,
   );
 }
 
@@ -181,6 +200,7 @@ abstract interface class NgPlayerCommands {
   void openSubtitleStyle(BuildContext context);
   void openAudioTiming(BuildContext context);
   void findSubtitles(BuildContext context);
+  void openSecondSubtitle(BuildContext context);
 
   /// The scrub thumbnail at [at] (192 x 108), or null when the server has none.
   ImageProvider? thumbnailAt(Duration at);

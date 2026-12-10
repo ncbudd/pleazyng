@@ -815,7 +815,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     onPressed: () => _open(widget.onOpenTracks),
                   ),
                   if (state.versionLabel != null) ...[
-                    const SizedBox(width: ngPillGap),
+                    const SizedBox(width: 12),
                     Builder(
                       builder: (pillContext) => NgPill(
                         label: NgPlayerStrings.version(state.versionLabel!),
@@ -845,7 +845,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     growFromRight: true,
                     onPressed: () => _open(widget.onOpenChapters),
                   ),
-                  const SizedBox(width: ngPillGap),
+                  const SizedBox(width: 12),
                   Builder(
                     builder: (pillContext) => NgPill(
                       label: NgPlayerStrings.more,
@@ -1309,7 +1309,7 @@ class _TimelinePainter extends CustomPainter {
   final Color knobColor;
 
   static const double gap = NgPlayerLayout.chapterGap;
-  static const Color _track = Color(0x40F6EFE7);
+  static const Color _track = Color(0x4DF6EFE7);
 
   @override
   void paint(Canvas canvas, Size size) {

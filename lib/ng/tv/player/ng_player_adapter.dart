@@ -1332,6 +1332,11 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
   }
 
   @override
+  void openSecondSubtitle(BuildContext context) {
+    // The second subtitle is chosen in the player's own track sheet; this row stays hidden (NgFineTune.secondSubtitle is null).
+  }
+
+  @override
   void findSubtitles(BuildContext context) {
     final serverId = _controls.metadata.serverId;
     final ratingKey = _controls.metadata.id;

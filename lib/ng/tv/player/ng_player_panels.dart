@@ -29,6 +29,7 @@ class NgPanelStrings {
   static String get subtitlesOff => t.ng.s3c.player.panels.subtitlesOff;
   static String get fineTune => t.ng.s3c.player.panels.fineTune;
   static String get subtitleTiming => t.ng.s3c.player.panels.subtitleTiming;
+  static String get secondSubtitle => t.ng.s3c.player.panels.secondSubtitle;
   static String get sizeAndStyle => t.ng.s3c.player.panels.sizeAndStyle;
   static String get audioTiming => t.ng.s3c.player.panels.audioTiming;
   static String get findSubtitlesOnline => t.ng.s3c.player.panels.findSubtitlesOnline;
@@ -278,9 +279,15 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
     );
   }
 
-  /// A fine-tune chip; the command gets the chip's own context.
-  Widget _chip(String label, void Function(BuildContext context) open) => Builder(
-    builder: (chipContext) => NgChip(label: label, onPressed: () => open(chipContext)),
+  /// A fine-tune row (icon, label, current value, chevron); the command gets the row's own context.
+  Widget _tuneRow(String label, String icon, String? value, void Function(BuildContext context) open) => Builder(
+    builder: (rowContext) => NgRow(
+      label: label,
+      icon: icon,
+      small: true,
+      end: value == null ? NgRowEnd.chevron() : NgRowEnd.value(value),
+      onPressed: () => open(rowContext),
+    ),
   );
 
   Widget _body(BuildContext context, NgPlayerState s) {
@@ -347,25 +354,25 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
           child: NgGroupLabel(NgPanelStrings.fineTune),
         ),
         const SizedBox(height: 8),
-        // Chips start 3 in from the row edge so the outside ring lands on it; they wrap rather than clip.
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 15),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
             children: [
-              _chip(NgPanelStrings.subtitleTiming, commands.openSubtitleTiming),
-              _chip(NgPanelStrings.sizeAndStyle, commands.openSubtitleStyle),
-              _chip(NgPanelStrings.audioTiming, commands.openAudioTiming),
-              _chip(NgPanelStrings.findSubtitlesOnline, commands.findSubtitles),
+              _tuneRow(NgPanelStrings.subtitleTiming, 'clock', s.fineTune.subtitleTiming, commands.openSubtitleTiming),
+              _tuneRow(NgPanelStrings.sizeAndStyle, 'text', s.fineTune.subtitleStyle, commands.openSubtitleStyle),
+              _tuneRow(NgPanelStrings.audioTiming, 'audio', s.fineTune.audioTiming, commands.openAudioTiming),
+              if (s.fineTune.secondSubtitle != null)
+                _tuneRow(
+                  NgPanelStrings.secondSubtitle,
+                  'sub',
+                  s.fineTune.secondSubtitle,
+                  commands.openSecondSubtitle,
+                ),
+              _tuneRow(NgPanelStrings.findSubtitlesOnline, 'search', null, commands.findSubtitles),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.only(left: 24, bottom: 15),
-          child: NgKeyHints([(NgPanelStrings.keyBack, NgPanelStrings.closes)]),
-        ),
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -486,7 +493,7 @@ class NgUpNextCard extends StatelessWidget {
                   ),
                   if (length != null)
                     Text(
-                      NgPanelStrings.length(length),
+                      [NgPanelStrings.length(length), if (upNext.quality case final q? when q.isNotEmpty) q].join(' · '),
                       maxLines: 1,
                       softWrap: false,
                       style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true),

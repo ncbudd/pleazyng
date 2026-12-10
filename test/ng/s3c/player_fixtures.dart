@@ -75,6 +75,9 @@ class FakePlayerCommands implements NgPlayerCommands {
   void findSubtitles(BuildContext context) => calls.add('findSubtitles');
 
   @override
+  void openSecondSubtitle(BuildContext context) => calls.add('openSecondSubtitle');
+
+  @override
   ImageProvider? thumbnailAt(Duration at) => null;
 
   @override
@@ -115,6 +118,7 @@ NgPlayerState avatarState() => NgPlayerState(
   playing: true,
   chapters: avatarChapters(),
   versionLabel: '4K',
+  fineTune: const NgFineTune(subtitleTiming: '0.0 s', subtitleStyle: 'Medium', audioTiming: '0 ms', secondSubtitle: 'Off'),
   audio: const [
     NgPlayerTrack(id: 'a-truehd', label: 'English', detail: 'TrueHD Atmos 7.1', selected: true),
     NgPlayerTrack(id: 'a-dd', label: 'English', detail: 'Dolby Digital 5.1'),
