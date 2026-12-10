@@ -31,9 +31,15 @@ class NgCanvasScale extends StatelessWidget {
           scale: scale,
           alignment: Alignment.topLeft,
           transformHitTests: true,
-          // Align loosens the incoming tight constraint, so the canvas lays out at its own size.
-          child: Align(
+          // The canvas is larger than the screen (scale < 1), so it must overflow the incoming constraint: an Align
+          // only loosens it, and the canvas would be clamped back to the screen size (the first emulator walk drew a
+          // 960 x 540 layout shrunk into the top-left 80%).
+          child: OverflowBox(
             alignment: Alignment.topLeft,
+            minWidth: logical.width,
+            maxWidth: logical.width,
+            minHeight: logical.height,
+            maxHeight: logical.height,
             child: SizedBox(
               width: logical.width,
               height: logical.height,
