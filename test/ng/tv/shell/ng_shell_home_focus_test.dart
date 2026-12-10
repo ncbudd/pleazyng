@@ -295,36 +295,55 @@ void main() {
     expect(h.frameState.isRailOpen, isFalse);
   });
 
-  testWidgets('Back: from the content opens the rail, from the rail at Home asks to exit', (tester) async {
+  testWidgets('Back (TV-SPEC 18): the rail closes onto the card; from Home content, press twice to exit', (
+    tester,
+  ) async {
     final h = await _pump(tester);
-    await pressKey(tester, LogicalKeyboardKey.arrowRight);
-    await _back(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    final card = focusedNgKey(tester);
+    expect(card, h.card(1, 0));
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(h.frameState.isRailOpen, isTrue);
-    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+
+    await _back(tester);
+    expect(h.frameState.isRailOpen, isFalse, reason: 'Back closes the rail, it never asks to exit');
+    expect(focusedNgKey(tester), card);
     expect(h.exitBacks, 0);
 
     await _back(tester);
-    expect(h.exitBacks, 1);
-    expect(h.frameState.isRailOpen, isTrue);
+    expect(h.exitBacks, 1, reason: 'Home content arms the exit');
+    expect(h.frameState.isRailOpen, isFalse);
     await _back(tester);
     expect(h.exitBacks, 2, reason: 'the second press goes to the shell, which exits inside its window');
   });
 
-  testWidgets('Back from the rail on another page goes Home and keeps the rail on Home', (tester) async {
+  testWidgets('Back from another page goes Home onto the first Keep watching card', (tester) async {
     final h = await _pump(tester);
     h.rebuild(() => h.current = _movies.id);
     await tester.pumpAndSettle();
-    await _back(tester);
-    expect(h.frameState.isRailOpen, isTrue);
-    expect(focusedNgKey(tester), NgRailKeys.entry(_movies.id));
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), h.card(1, 0));
 
     await _back(tester);
     expect(h.goHome, 1);
     expect(h.exitBacks, 0);
-    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(focusedNgKey(tester), h.card(0, 0));
 
     await _back(tester);
     expect(h.exitBacks, 1);
+  });
+
+  testWidgets('Back with the rail open on another page only closes the rail', (tester) async {
+    final h = await _pump(tester);
+    h.rebuild(() => h.current = _movies.id);
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(h.frameState.isRailOpen, isTrue);
+    await _back(tester);
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(h.goHome, 0);
+    expect(h.exitBacks, 0);
   });
 
   testWidgets('choosing Home from the rail goes back to the first Keep watching card', (tester) async {
@@ -332,7 +351,8 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
-    await _back(tester);
+    h.frameState.openRail();
+    await tester.pumpAndSettle();
     expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(h.chosen, [_home.id]);

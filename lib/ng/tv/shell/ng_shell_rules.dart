@@ -22,8 +22,8 @@ bool ngShouldRenderOffline({
   return providerOffline || (startupOfflineUntilConnected && !hasVisibleConnectedServers);
 }
 
-/// Whether Back at the home root goes to the system (tvOS Menu, webOS Back): only with the rail open on the
-/// home page, nothing over it.
+/// Whether Back at the home root goes to the system (tvOS Menu, webOS Back): only from Home's content with the
+/// rail closed and nothing over it, the one place the NG Back ladder exits (TV-SPEC 18).
 bool ngShouldPassBackToSystem({
   required bool supportsSystemBackPassthrough,
   required bool isShowingProfileSelection,
@@ -34,7 +34,7 @@ bool ngShouldPassBackToSystem({
   required bool isCurrentTabRoot,
 }) {
   return supportsSystemBackPassthrough &&
-      isRailOpen &&
+      !isRailOpen &&
       !isShowingProfileSelection &&
       !isOverlaySheetOpen &&
       isRouteCurrent &&
