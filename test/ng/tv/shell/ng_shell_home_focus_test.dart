@@ -9,6 +9,7 @@ import 'package:plezy/ng/core/home/home_cache.dart';
 import 'package:plezy/ng/core/home/home_feed.dart';
 import 'package:plezy/ng/core/home/home_row.dart';
 import 'package:plezy/ng/tv/focus/ng_focus_key.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_target.dart';
 import 'package:plezy/ng/tv/home/ng_home_actions.dart';
 import 'package:plezy/ng/tv/home/ng_home_screen.dart';
 import 'package:plezy/ng/tv/home/ng_spotlight.dart';
@@ -160,6 +161,7 @@ class _Harness {
   String current = _home.id;
   int goHome = 0;
   int exitBacks = 0;
+  int extraMenuRows = 0;
   late StateSetter rebuild;
 
   Widget build() => StatefulBuilder(
@@ -181,6 +183,8 @@ class _Harness {
         profileMenu: () => [
           NgMenuItem(id: 'switch', label: 'Switch profile', onSelect: () => panelRuns.add('switch')),
           NgMenuItem(id: 'refresh', label: 'Refresh libraries', onSelect: () => panelRuns.add('refresh')),
+          for (var i = 0; i < extraMenuRows; i++)
+            NgMenuItem(id: 'extra$i', label: 'Profile $i', onSelect: () => panelRuns.add('extra$i')),
         ],
       );
     },
@@ -193,8 +197,8 @@ class _Harness {
   NgFocusKey card(int row, int item) => NgHomeKeys.item(rows[row], rows[row].items[item]);
 }
 
-Future<_Harness> _pump(WidgetTester tester) async {
-  final h = _Harness();
+Future<_Harness> _pump(WidgetTester tester, {int extraMenuRows = 0}) async {
+  final h = _Harness()..extraMenuRows = extraMenuRows;
   await pumpNgTv(tester, h.build());
   h.home.currentState!.focusActiveTabIfReady();
   await tester.pumpAndSettle();
@@ -384,6 +388,31 @@ void main() {
     expect(h.frameState.isPanelOpen, isFalse);
     expect(h.frameState.isRailOpen, isFalse);
     expect(focusedNgKey(tester), h.card(0, 0));
+  });
+
+  testWidgets('a menu taller than the screen scrolls and keeps the focused row on screen', (tester) async {
+    final h = await _pump(tester, extraMenuRows: 30);
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    bool onScreen(NgFocusKey key) {
+      final rect = tester.getRect(find.byWidgetPredicate((w) => w is NgFocusTarget && w.focusKey == key));
+      return rect.top >= 0 && rect.bottom <= screen.height;
+    }
+
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(h.frameState.isPanelOpen, isTrue);
+    expect(focusedNgKey(tester), NgMenuPanelKeys.item('switch'));
+    expect(onScreen(NgMenuPanelKeys.item('switch')), isTrue, reason: 'the first row is not pushed off the top');
+
+    for (var i = 0; i < 31; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    }
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), NgMenuPanelKeys.item('extra29'));
+    expect(onScreen(NgMenuPanelKeys.item('extra29')), isTrue, reason: 'the list scrolled to the focused row');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Up from the first row reaches the spotlight; Left and Right past its buttons change the pick', (

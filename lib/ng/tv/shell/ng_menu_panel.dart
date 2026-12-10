@@ -88,17 +88,21 @@ class NgMenuPanel extends StatelessWidget {
           border: Border.all(color: tokens.hairline),
           boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: header),
-            for (var i = 0; i < items.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                child: _NgMenuRow(item: items[i], onKey: (event) => _onKey(context, i, event)),
-              ),
-          ],
+        // Scrolls when the rows are taller than the space the shell gives it (a long profile list);
+        // the focused row keeps itself in view.
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: header),
+              for (var i = 0; i < items.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                  child: _NgMenuRow(item: items[i], onKey: (event) => _onKey(context, i, event)),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -123,7 +127,10 @@ class _NgMenuRowState extends State<_NgMenuRow> {
     return NgFocusTarget(
       focusKey: NgMenuPanelKeys.item(widget.item.id),
       onKeyEvent: (node, event) => widget.onKey(event),
-      onFocusChange: (focused) => setState(() => _focused = focused),
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) Scrollable.ensureVisible(context, alignment: 0.5, duration: NgTokens.of(context).focusMove);
+      },
       child: GestureDetector(
         onTap: widget.item.onSelect,
         child: NgListRow(

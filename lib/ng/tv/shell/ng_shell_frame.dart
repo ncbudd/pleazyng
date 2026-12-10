@@ -403,24 +403,29 @@ class NgShellFrameState extends State<NgShellFrame> {
                     Positioned(
                       left: _panelRight ? null : tokens.railOpenWidth + tokens.railSheetInset * 2,
                       right: _panelRight ? tokens.railSheetInset + 4 : null,
-                      top: _panelRight ? tokens.railSheetInset + 4 : null,
+                      // Both edges are set so a long menu (many profiles) scrolls inside the screen
+                      // instead of running off the top.
+                      top: tokens.railSheetInset + (_panelRight ? 4 : 0),
                       bottom: tokens.railSheetInset,
-                      child: FocusScope(
-                        node: _panelScope,
-                        child: NgMenuPanel(
-                          header: _panelHeader,
-                          items: [
-                            for (final item in panelItems)
-                              NgMenuItem(
-                                id: item.id,
-                                label: item.label,
-                                icon: item.icon,
-                                leading: item.leading,
-                                trailing: item.trailing,
-                                onSelect: () => _runPanelItem(item),
-                              ),
-                          ],
-                          onClose: closePanel,
+                      child: Align(
+                        alignment: _panelRight ? Alignment.topRight : Alignment.bottomLeft,
+                        child: FocusScope(
+                          node: _panelScope,
+                          child: NgMenuPanel(
+                            header: _panelHeader,
+                            items: [
+                              for (final item in panelItems)
+                                NgMenuItem(
+                                  id: item.id,
+                                  label: item.label,
+                                  icon: item.icon,
+                                  leading: item.leading,
+                                  trailing: item.trailing,
+                                  onSelect: () => _runPanelItem(item),
+                                ),
+                            ],
+                            onClose: closePanel,
+                          ),
                         ),
                       ),
                     ),
