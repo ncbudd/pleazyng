@@ -15,6 +15,7 @@ import 'settings/remote_streaming_settings_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../navigation/profile_navigation_scope.dart';
+import '../navigation/ui_hooks.dart';
 import '../services/device_performance.dart';
 import '../services/external_access_directory.dart';
 import '../services/fullscreen_state_manager.dart';
@@ -342,6 +343,16 @@ PageRoute<bool> mediaDetailRoute({
   String? initialSeasonId,
   String? initialEpisodeId,
 }) {
+  final hooked = UiHooks.buildDetailRoute(
+    DetailRouteRequest(
+      metadata: metadata,
+      isOffline: isOffline,
+      initialSeasonIndex: initialSeasonIndex,
+      initialSeasonId: initialSeasonId,
+      initialEpisodeId: initialEpisodeId,
+    ),
+  );
+  if (hooked != null) return hooked;
   final page = MediaDetailScreen(
     metadata: metadata,
     isOffline: isOffline,
