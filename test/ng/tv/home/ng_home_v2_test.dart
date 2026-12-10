@@ -392,6 +392,16 @@ void main() {
       await dispose(tester, feed);
     });
 
+    testWidgets("the focused card's row-mates dim (S2: 68%); other rows stay bright", (tester) async {
+      final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
+      final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
+      expect(frames[0].focused, isTrue, reason: 'Home opens on the first Keep watching card');
+      expect(frames[1].dimmed, isTrue, reason: 'its row-mate dims');
+      final poster = frames.firstWhere((frame) => frame.size == NgTokens.tv.posterSize);
+      expect(poster.dimmed, isFalse, reason: 'another row is not dimmed');
+      await dispose(tester, feed);
+    });
+
     testWidgets('S2-SPEC home geometry, with the S3 safe area, holds at 960 x 540 dp (within 2 dp)', (tester) async {
       final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
       Rect screen(Finder finder) => tester.getRect(finder);
