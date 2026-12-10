@@ -272,10 +272,57 @@ const _framework = {
   'CustomSingleChildLayout',
   'Stack',
   'Positioned',
+  'DisplayFeatureSubScreen',
+  'TapRegionSurface',
+  'Overlay',
+  'Navigator',
+  'HeroControllerScope',
+  'Title',
+  'CallbackShortcuts',
+  'BlockSemantics',
+  'ExcludeSemantics',
+  'ModalBarrier',
+  'AnimatedModalBarrier',
+  'Dialog',
+  'AlertDialog',
+  'Scaffold',
 };
 
+/// Flutter's own private widgets that sit between a route and its content.
+const _frameworkPrivate = {
+  '_FocusInheritedScope',
+  '_ActionsScope',
+  '_ShortcutsScope',
+  '_FocusTraversalGroupMarker',
+  '_EffectiveTickerMode',
+  '_InheritedTheme',
+  '_MediaQueryFromView',
+  '_ScaffoldScope',
+  '_BodyBuilder',
+  '_InkFeatures',
+  '_MaterialInterior',
+  '_ScrollableScope',
+  '_DialogFullscreenControllerScope',
+  '_ModalScopeStatus',
+  '_ModalScope',
+  '_InheritedProviderScope',
+  '_LocalizationsScope',
+  '_SemanticsScope',
+  '_RawViewInternal',
+  '_CaptureAll',
+  '_InheritedCupertinoTheme',
+  '_DialogScope',
+  '_ModalBarrierGestureDetector',
+  '_PopupMenuRouteLayout',
+};
+
+/// The source class to report: the first widget under the route that is not framework plumbing, private names
+/// included (`_SortSheet` matches the inventory row better than `AlertDialog`).
 String? _meaningfulName(Widget widget) {
-  final name = widget.runtimeType.toString();
-  if (name.startsWith('_') || _framework.contains(name)) return null;
+  final name = widget.runtimeType.toString().replaceAll(RegExp(r'<.*>$'), '');
+  if (_framework.contains(name) || _frameworkPrivate.contains(name)) return null;
+  if (name.startsWith('_') && (name.endsWith('Scope') || name.endsWith('Marker') || name.contains('Inherited'))) {
+    return null;
+  }
   return name;
 }

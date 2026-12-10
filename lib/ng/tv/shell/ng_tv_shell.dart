@@ -12,6 +12,7 @@ import '../../core/library/ng_copy_watch_sync.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/titles/library_roles.dart';
 import '../debug/ng_legacy_detector.dart';
+import '../debug/ng_preview.dart';
 import '../library/ng_library_host.dart';
 import '../../../focus/back_press.dart';
 import '../../../focus/covered_route_focus_boundary.dart';
@@ -180,6 +181,11 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     );
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(handleScreensaverHardwareKey);
+    if (ngPreview.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) openNgPreview(context);
+      });
+    }
 
     try {
       _lastHasLiveTv = context.read<MultiServerProvider>().hasLiveTv;

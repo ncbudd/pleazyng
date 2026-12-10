@@ -11,6 +11,13 @@ class _OldScreen extends StatelessWidget {
   Widget build(BuildContext context) => const Scaffold(body: Text('old'));
 }
 
+class _SortSheet extends StatelessWidget {
+  const _SortSheet();
+
+  @override
+  Widget build(BuildContext context) => const AlertDialog(content: Text('sort'));
+}
+
 class UpstreamPage extends StatelessWidget {
   const UpstreamPage({super.key});
 
@@ -45,17 +52,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('LEGACY route UpstreamPage'), findsOneWidget);
 
-    unawaited(
-      showDialog<void>(
-        context: navigator.currentContext!,
-        builder: (_) => const AlertDialog(content: Text('hi')),
-      ),
-    );
+    unawaited(showDialog<void>(context: navigator.currentContext!, builder: (_) => const _SortSheet()));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('LEGACY dialog'), findsOneWidget, reason: 'the dialog is tagged too');
+    expect(find.text('LEGACY dialog _SortSheet'), findsOneWidget, reason: 'the dialog is tagged with its source class');
     expect(find.text('LEGACY route UpstreamPage'), findsOneWidget, reason: 'and the page under it still is');
 
     navigator.currentState!.pop();
