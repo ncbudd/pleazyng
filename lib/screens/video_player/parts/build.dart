@@ -342,7 +342,7 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
                               transport,
                               ColoredBox(
                                 color: separated ? Colors.black : Colors.transparent,
-                                child: Builder(
+                                child: PlayerControlsSeam(
                                   builder: (context) => PlexVideoControls(
                                     player: player!,
                                     volumeController: _volumeController!,

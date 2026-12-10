@@ -150,6 +150,7 @@ import '../utils/dialogs.dart';
 import '../utils/iphone_duo.dart';
 import '../widgets/fold_regions.dart';
 import '../navigation/video_task_restoration.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/log_redaction_manager.dart';
 import '../utils/immersive_mode_guard.dart';
 import '../utils/live_tv_player_navigation.dart';
