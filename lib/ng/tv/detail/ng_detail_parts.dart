@@ -1,0 +1,410 @@
+import 'package:flutter/material.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/media_item.dart';
+import '../../../utils/media_image_helper.dart';
+import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_versions.dart';
+import '../../core/media/ng_format.dart';
+import '../focus/ng_focus_key.dart';
+import '../../core/home/home_row.dart';
+import '../home/ng_captions.dart';
+import '../home/ng_home_cards.dart';
+import '../kit/ng_buttons.dart';
+import '../kit/ng_kit_theme.dart';
+import '../parts/ng_art.dart';
+import '../parts/ng_fit_lines.dart';
+import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
+
+/// The dot between facts: 5 dp either side at .6 (S2 `.dot`).
+class NgDot extends StatelessWidget {
+  const NgDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(horizontal: 5),
+    child: Opacity(opacity: .6, child: Text('·')),
+  );
+}
+
+/// A line of facts joined by dots, 13/18 500 t2 tabular; [trailing] widgets (tags) follow 10 dp after.
+class NgFactsLine extends StatelessWidget {
+  const NgFactsLine(this.facts, {super.key, this.trailing = const [], this.strong = const {}});
+
+  final List<String> facts;
+
+  /// Facts drawn t1 700 (the copy in "Last played: 4K").
+  final Set<int> strong;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final style = NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true);
+    return DefaultTextStyle(
+      style: style,
+      maxLines: 1,
+      softWrap: false,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < facts.length; i++) ...[
+            if (i > 0) const NgDot(),
+            Text(
+              facts[i],
+              style: strong.contains(i) ? style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700) : null,
+            ),
+          ],
+          for (final (i, w) in trailing.indexed) ...[SizedBox(width: i == 0 ? 10 : 5), w],
+        ],
+      ),
+    );
+  }
+}
+
+String _hm(int ms) {
+  final minutes = (ms / 60000).round();
+  final h = minutes ~/ 60;
+  final m = minutes % 60;
+  if (h == 0) return '$m min';
+  return m == 0 ? '${h}h' : '${h}h ${m}m';
+}
+
+/// "2h 42m", "1h", "35m".
+String ngDuration(int? ms) => ms == null || ms <= 0 ? '' : _hm(ms);
+
+/// The audience score in percent, when the server has one.
+int? ngAudiencePercent(MediaItem item) {
+  for (final r in item.ratings ?? const []) {
+    if (r.source == 'rottenTomatoesAudience' || r.source == 'audience') return (r.value * 10).round();
+  }
+  return null;
+}
+
+/// Line 1 and line 2 of a play tile for [option] (S2 movie-*): "Resume 4K" / "HDR10 · Atmos 7.1", "Play 3D" /
+/// "Needs 3D TV · Extended", "Play 4K" + Remux tag / "Disc quality · Atmos 7.1". [single]: the title has one way
+/// to play ("Play" / "1080p · Dolby Digital 5.1").
+({String title, String subtitle, String? tag}) ngTileLabels(
+  NgVersionOption option, {
+  required bool single,
+  required bool resume,
+  required bool sharedResolution,
+}) {
+  final s = t.ng.s3c.detail;
+  final res = option.resolutionWord;
+  final audio = option.version == null ? null : ngAudioWords(option.version!);
+  final range = ngRangeWord(option.format, option.version);
+  if (option.stereo3d) {
+    return (title: s.play3d, subtitle: [s.needs3dTv, ?option.edition].join(NgCaptions.separator), tag: null);
+  }
+  final String title;
+  if (single || res == null) {
+    title = resume ? s.resume : s.play;
+  } else {
+    title = resume ? s.resumeRes(res: res) : s.playRes(res: res);
+  }
+  String? tag;
+  String? sourceWord;
+  if (sharedResolution && option.source != null) {
+    tag = switch (option.source!) {
+      NgSourceKind.remux => 'Remux',
+      NgSourceKind.web => 'WEB',
+      NgSourceKind.disc => 'Blu-ray',
+    };
+    sourceWord = option.source == NgSourceKind.web ? s.streaming : s.discQuality;
+  }
+  final parts = <String>[if (single && res != null) res else if (sourceWord != null) sourceWord else ?range, ?audio];
+  return (title: title, subtitle: parts.join(NgCaptions.separator), tag: tag);
+}
+
+/// A round cast photo with the name and role under it (S2 cast row): photo 52, text column 92 wide, name 12/15
+/// 600 t2 up to two lines, role 12/15 500 t3 up to two lines. Focused: the card ring around the photo, 1.06, the
+/// name t1.
+class NgPersonTile extends StatefulWidget {
+  const NgPersonTile({
+    super.key,
+    required this.person,
+    required this.serverId,
+    required this.onPressed,
+    this.peek = false,
+    this.focusNode,
+  });
+
+  final NgPerson person;
+  final String? serverId;
+  final VoidCallback? onPressed;
+
+  /// The last, cut-off person: a dimmed photo and no text (still focusable; focus scrolls it in).
+  final bool peek;
+  final FocusNode? focusNode;
+
+  static const double photo = 52;
+  static const double pitch = 108;
+  static const double textWidth = 92;
+
+  @override
+  State<NgPersonTile> createState() => _NgPersonTileState();
+}
+
+class _NgPersonTileState extends State<NgPersonTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final p = widget.person;
+    final hasPhoto = (p.thumbPath ?? '').isNotEmpty;
+    final photo = NgCardFrame(
+      size: const Size.square(NgPersonTile.photo),
+      radius: NgPersonTile.photo / 2,
+      focused: _focused,
+      dimmed: widget.peek,
+      child: hasPhoto
+          ? NgArt(
+              path: p.thumbPath,
+              serverId: widget.serverId,
+              width: NgPersonTile.photo,
+              height: NgPersonTile.photo,
+              type: ImageType.avatar,
+            )
+          : ColoredBox(
+              color: const Color(0x1FF6EFE7),
+              child: Center(
+                child: Text(
+                  ngInitials(p.name),
+                  style: NgKit.text(16, 20, tokens.textSecondary, weight: FontWeight.w600),
+                ),
+              ),
+            ),
+    );
+    final role = p.isDirector ? t.ng.s3c.detail.director : p.role;
+    final textStyle = NgKit.text(12, 15, _focused ? tokens.textPrimary : tokens.textSecondary, weight: FontWeight.w600);
+    final roleStyle = NgKit.text(12, 15, tokens.textTertiary, weight: FontWeight.w500);
+    return Focus(
+      focusNode: widget.focusNode,
+      canRequestFocus: widget.onPressed != null,
+      onFocusChange: (f) => setState(() => _focused = f),
+      onKeyEvent: (node, event) => ngHandleCardKey(event, (key) {
+        if (key == NgCardKey.select) {
+          widget.onPressed?.call();
+          return true;
+        }
+        return false;
+      }),
+      child: GestureDetector(
+        onTap: widget.onPressed,
+        child: SizedBox(
+          width: NgPersonTile.textWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              photo,
+              if (!widget.peek) ...[
+                const SizedBox(height: 5),
+                NgFitLines(p.name, maxLines: 2, style: textStyle),
+                if (role != null && role.isNotEmpty) NgFitLines(role, maxLines: 2, style: roleStyle),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Alex Yazbek" → "AY": the first letters of the first and last word.
+String ngInitials(String name) {
+  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return '';
+  final first = words.first.characters.first;
+  return words.length == 1 ? first.toUpperCase() : (first + words.last.characters.first).toUpperCase();
+}
+
+/// An episode card (S2 show): still 176 x 99 radius 12, "4 · Title" 13/600, then the length and a quality tag.
+/// Watched episodes carry a sage tick; one in progress, the bar.
+class NgEpisodeCard extends StatefulWidget {
+  const NgEpisodeCard({
+    super.key,
+    required this.episode,
+    required this.onPressed,
+    this.onFocused,
+    this.onMenu,
+    this.focusNode,
+    this.autofocus = false,
+    this.peek = false,
+  });
+
+  /// The card before the first in view: the still only, no caption.
+  final bool peek;
+  final MediaItem episode;
+  final VoidCallback onPressed;
+  final VoidCallback? onFocused;
+  final VoidCallback? onMenu;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  static const Size size = Size(176, 99);
+  static const double pitch = 188;
+
+  @override
+  State<NgEpisodeCard> createState() => _NgEpisodeCardState();
+}
+
+class _NgEpisodeCardState extends State<NgEpisodeCard> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final e = widget.episode;
+    final dimmed = NgDimRow.of(context);
+    final format = NgTitleFormat.of(e);
+    final res = format.resolution == null ? null : ngResolutionWord(format.resolution!);
+    final progress = NgCaptions.progress(e);
+    final name = [if (e.index != null) '${e.index}', e.title ?? ''].join(NgCaptions.separator);
+    final minutes = e.durationMs == null ? null : t.ng.s3c.detail.minutes(n: (e.durationMs! / 60000).round());
+    final growth = NgEpisodeCard.size.height * (tokens.focus.landscapeCardScale - 1) / 2;
+    return Focus(
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      onFocusChange: (f) {
+        setState(() => _focused = f);
+        if (f) widget.onFocused?.call();
+      },
+      onKeyEvent: (node, event) => ngHandleCardKey(event, (key) {
+        if (key == NgCardKey.select || key == NgCardKey.play) {
+          widget.onPressed();
+          return true;
+        }
+        if (key == NgCardKey.menu && widget.onMenu != null) {
+          widget.onMenu!();
+          return true;
+        }
+        return false;
+      }),
+      child: GestureDetector(
+        onTap: widget.onPressed,
+        child: SizedBox(
+          width: NgEpisodeCard.size.width,
+          height: NgEpisodeCard.size.height + 54,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              NgCardFrame(
+                size: NgEpisodeCard.size,
+                radius: tokens.landscapeRadius,
+                focused: _focused,
+                dimmed: dimmed,
+                landscape: true,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    NgArt(
+                      path: e.thumbPath ?? e.artPath,
+                      serverId: e.serverId,
+                      width: NgEpisodeCard.size.width,
+                      height: NgEpisodeCard.size.height,
+                      type: ImageType.thumb,
+                    ),
+                    if (progress != null)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: NgProgressBar(fraction: progress),
+                      ),
+                  ],
+                ),
+              ),
+              if (!widget.peek) ...[
+                Positioned(
+                  left: 0,
+                  top: NgEpisodeCard.size.height + 8 + (_focused ? growth : 0),
+                  width: NgEpisodeCard.size.width,
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: NgKit.text(
+                      13,
+                      16,
+                      _focused ? tokens.textPrimary : tokens.textSecondary,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: NgEpisodeCard.size.height + 25 + (_focused ? growth : 0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (minutes != null)
+                        Text(
+                          minutes,
+                          style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+                        ),
+                      if (res != null) ...[const SizedBox(width: 8), NgTag(res)],
+                      if (e.isWatched) ...[
+                        const SizedBox(width: 8),
+                        Icon(Icons.check_rounded, size: 14, color: tokens.watched),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A related-title poster (S2 "More like this"): the Home poster card on the same pitch.
+class NgRelatedPoster extends StatelessWidget {
+  const NgRelatedPoster({super.key, required this.item, required this.index, required this.onOpen, this.onMenu});
+
+  final MediaItem item;
+  final int index;
+  final VoidCallback onOpen;
+  final VoidCallback? onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final size = tokens.posterSize;
+    return NgHomeCard(
+      item: item,
+      shape: HomeCardShape.poster,
+      focusKey: NgFocusKey('detail/related/item:${item.globalKey}'),
+      artwork: NgArt.poster(item, width: size.width, height: size.height, radius: 0),
+      onKey: (key) {
+        if (key == NgCardKey.select) {
+          onOpen();
+          return true;
+        }
+        if (key == NgCardKey.menu && onMenu != null) {
+          onMenu!();
+          return true;
+        }
+        return false;
+      },
+    );
+  }
+}
+
+/// A text title that needs two lines breaks after its colon ("Avatar:" / "The Way of Water"), as on the boards.
+String ngTitleLines(String title, TextStyle style, double maxWidth) {
+  final colon = title.indexOf(': ');
+  if (colon < 0) return title;
+  final painter = TextPainter(
+    text: TextSpan(text: title, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout(maxWidth: maxWidth);
+  final oneLine = !painter.didExceedMaxLines;
+  painter.dispose();
+  return oneLine ? title : '${title.substring(0, colon + 1)}\n${title.substring(colon + 2)}';
+}

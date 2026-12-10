@@ -1,0 +1,129 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../../../media/media_item.dart';
+import '../../../utils/media_image_helper.dart';
+import '../parts/ng_art.dart';
+import '../theme/ng_tokens.dart';
+
+/// The vertical tone of a detail page: where the page colour starts to come up over the art, and how strong it is
+/// half-way and at the bottom.
+enum NgDetailTone {
+  /// S2 movie-*: 0 at 45 %, .96 at the bottom.
+  movie,
+
+  /// S2 show: 0 at 30 %, .74 at 50 %, .97 at the bottom (the episode row sits lower on the art).
+  show,
+}
+
+/// The art path a detail page shows full-bleed: the best backdrop for the canvas shape, else the art.
+String? ngDetailBackdropPath(MediaItem item, Size canvas) {
+  final candidates = item.heroArtCandidates(containerAspectRatio: canvas.width / canvas.height);
+  if (candidates.isNotEmpty) return candidates.first;
+  final art = item.artPath;
+  return art == null || art.isEmpty ? null : art;
+}
+
+/// The detail page's art layers (S2 movie-single): the backdrop full-bleed, cover, anchored top right; the frost
+/// (the same picture pre-blurred, its mask baked in) over the left side; then wide, soft tone fades in the page
+/// colour (dithered gradients) so the text column on the left sits on a dark, calm surface: horizontal .78 at the
+/// left edge, .55 half-way, gone by 72 %; vertical per [tone]; a soft scrim under the clock.
+class NgDetailBackdrop extends StatelessWidget {
+  const NgDetailBackdrop({super.key, required this.item, required this.size, this.tone = NgDetailTone.movie});
+
+  final MediaItem item;
+  final Size size;
+  final NgDetailTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final base = tokens.base;
+    final path = ngDetailBackdropPath(item, size);
+    Color a(double o) => base.withValues(alpha: o);
+    final vertical = switch (tone) {
+      NgDetailTone.movie => (stops: const [0.0, 0.45, 0.62, 0.8, 1.0], alphas: const [0.0, 0.0, 0.28, 0.66, 0.96]),
+      NgDetailTone.show => (stops: const [0.0, 0.3, 0.5, 0.75, 1.0], alphas: const [0.0, 0.0, 0.74, 0.9, 0.97]),
+    };
+    return IgnorePointer(
+      child: SizedBox.fromSize(
+        size: size,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: base),
+            if (path != null) ...[
+              NgArt(
+                path: path,
+                serverId: item.serverId,
+                width: size.width,
+                height: size.height,
+                type: ImageType.art,
+                alignment: Alignment.topRight,
+                placeholder: false,
+              ),
+              NgFrostArt(path: path, serverId: item.serverId, size: size),
+            ],
+            // Horizontal: the text column's dark side. Eased in seven stops so the falloff shows no band.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [a(.78), a(.70), a(.62), a(.55), a(.36), a(.14), a(0)],
+                  stops: const [0, 0.17, 0.34, 0.5, 0.58, 0.66, 0.72],
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [for (final o in vertical.alphas) a(o)],
+                  stops: vertical.stops,
+                ),
+              ),
+            ),
+            // Under the clock: 340 x 150 ellipse at the top-right corner.
+            Align(
+              alignment: Alignment.topRight,
+              child: SizedBox(
+                width: 340,
+                height: 150,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.topRight,
+                      radius: 1,
+                      transform: const _Ellipse(),
+                      colors: [a(.90), a(.78), a(.66), a(.40), a(.16), a(0)],
+                      stops: const [0, 0.22, 0.45, 0.65, 0.84, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Stretches a radial gradient across the box so it becomes an ellipse with the box's own aspect.
+class _Ellipse extends GradientTransform {
+  const _Ellipse();
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final shortest = math.min(bounds.width, bounds.height);
+    final sx = bounds.width / shortest;
+    final sy = bounds.height / shortest;
+    final cx = bounds.right;
+    final cy = bounds.top;
+    return Matrix4.identity()
+      ..translateByDouble(cx, cy, 0, 1)
+      ..scaleByDouble(sx, sy, 1, 1)
+      ..translateByDouble(-cx, -cy, 0, 1);
+  }
+}

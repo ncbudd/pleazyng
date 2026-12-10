@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/navigation/settings_shortcut.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
+import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_hooks.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/ng/tv/shell/ng_tv_shell.dart';
@@ -202,7 +203,7 @@ void main() {
     test('R1 ships the TV shell and the bridge palette', () {
       expect(ngShippedHooks.tvShell, equals(buildNgTvShell));
       expect(ngShippedHooks.palette, equals(ngWarmPalette));
-      expect(ngShippedHooks.detailRoute, isNull);
+      expect(ngShippedHooks.detailRoute, equals(buildNgDetailRoute));
       expect(ngShippedHooks.playerControls, isNull);
       expect(ngShippedHooks.settingsScreen, isNull);
       expect(ngShippedHooks.tvAuthFrame, equals(buildS3TvAuthFrame));

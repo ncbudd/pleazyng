@@ -60,10 +60,14 @@ class NgPillView extends StatelessWidget {
     this.busy = false,
     this.growFromRight = false,
     this.height,
+    this.underlay,
   });
 
   final String label;
   final NgPartState state;
+
+  /// Detail pages: the rest fill laid over this colour (S2 "Detail-page underlay").
+  final Color? underlay;
 
   /// A glyph name from the S3 icon set.
   final String? icon;
@@ -118,7 +122,7 @@ class NgPillView extends StatelessWidget {
         height: h,
         padding: EdgeInsets.symmetric(horizontal: pad),
         decoration: ShapeDecoration(
-          color: fill,
+          color: underlay == null ? fill : Color.alphaBlend(fill, underlay!),
           shape: StadiumBorder(side: side),
           shadows: focusedScale ? NgKit.lift : const [],
         ),
@@ -227,8 +231,12 @@ class NgPill extends StatelessWidget {
     this.busy = false,
     this.growFromRight = false,
     this.onLongPress,
+    this.underlay,
+    this.onFocusChange,
   });
 
+  final Color? underlay;
+  final ValueChanged<bool>? onFocusChange;
   final String label;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
@@ -257,6 +265,7 @@ class NgPill extends StatelessWidget {
     destructive: destructive,
     onPressed: onPressed,
     onLongPress: onLongPress,
+    onFocusChange: onFocusChange,
     semanticLabel: label,
     builder: (context, state) => NgPillView(
       label: label,
@@ -267,6 +276,7 @@ class NgPill extends StatelessWidget {
       overArt: overArt,
       busy: busy,
       growFromRight: growFromRight,
+      underlay: underlay,
     ),
   );
 }
@@ -412,12 +422,25 @@ class NgPlayTileView extends StatelessWidget {
     this.stereo3d = false,
     this.resume,
     this.width = 184,
+    this.tag,
+    this.underlay,
+    this.growFromLeft = false,
   });
 
   final String title;
   final String subtitle;
   final NgPartState state;
   final bool stereo3d;
+
+  /// A small outlined tag after line 1 ("Remux", "WEB").
+  final String? tag;
+
+  /// Detail pages: the rest fill is laid over this colour (S2 "Detail-page underlay") so a tile on sharp art
+  /// stays calm.
+  final Color? underlay;
+
+  /// The focused tile grows from its left edge (pill rows that start on the content edge).
+  final bool growFromLeft;
 
   /// 0 to 1, or null for no bar.
   final double? resume;
@@ -441,13 +464,14 @@ class NgPlayTileView extends StatelessWidget {
         : tokens.textSecondary;
     return AnimatedScale(
       scale: focusedScale ? tokens.focus.buttonScale : 1,
+      alignment: growFromLeft ? Alignment.centerLeft : Alignment.center,
       duration: tokens.focusMove,
       curve: NgKit.ease,
       child: Container(
         width: width,
         height: 56,
         decoration: ShapeDecoration(
-          color: fill,
+          color: underlay == null ? fill : Color.alphaBlend(fill, underlay!),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: s.ringed
@@ -472,16 +496,22 @@ class NgPlayTileView extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: NgKit.text(
-                                16,
-                                20,
-                                s.disabled ? NgKit.disabledText : tokens.textPrimary,
-                                weight: FontWeight.w700,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: NgKit.text(
+                                    16,
+                                    20,
+                                    s.disabled ? NgKit.disabledText : tokens.textPrimary,
+                                    weight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (tag != null) ...[const SizedBox(width: 6), NgTag(tag!)],
+                              ],
                             ),
                             Text(
                               subtitle,
@@ -562,7 +592,18 @@ class NgPlayTile extends StatelessWidget {
     this.autofocus = false,
     this.enabled = true,
     this.onLongPress,
+    this.tag,
+    this.underlay,
+    this.growFromLeft = false,
+    this.onFocusChange,
+    this.width = 184,
   });
+
+  final String? tag;
+  final Color? underlay;
+  final bool growFromLeft;
+  final ValueChanged<bool>? onFocusChange;
+  final double width;
 
   final String title;
   final String subtitle;
@@ -583,9 +624,19 @@ class NgPlayTile extends StatelessWidget {
     enabled: enabled,
     onPressed: onPressed,
     onLongPress: onLongPress,
+    onFocusChange: onFocusChange,
     semanticLabel: '$title, $subtitle',
-    builder: (context, state) =>
-        NgPlayTileView(title: title, subtitle: subtitle, state: state, stereo3d: stereo3d, resume: resume),
+    builder: (context, state) => NgPlayTileView(
+      title: title,
+      subtitle: subtitle,
+      state: state,
+      stereo3d: stereo3d,
+      resume: resume,
+      tag: tag,
+      underlay: underlay,
+      growFromLeft: growFromLeft,
+      width: width,
+    ),
   );
 }
 

@@ -1,0 +1,103 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
+
+import '../../test_helpers/media_items.dart';
+import '../kit/kit_board.dart' show loadNgFonts;
+import 'detail_fixtures.dart';
+import 's3c_board.dart';
+
+Future<FakeDetailActions> _pumpShow(WidgetTester tester, {Size canvas = boardCanvas, bool golden = false}) async {
+  final fixture = showBoard();
+  final actions = FakeDetailActions();
+  NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
+  addTearDown(() => NgClock.debugNow = null);
+  await BoardArt.prepare(
+    tester,
+    [
+      fixture.item.artPath,
+      fixture.item.clearLogoPath,
+      for (final e in fixture.source.episodesBySeason.values.expand((x) => x)) e.thumbPath,
+    ],
+    frosts: [fixture.item.artPath!],
+  );
+  await pumpCanvas(
+    tester,
+    NgDetailPage(item: fixture.item, source: fixture.source, actions: actions),
+    canvas: canvas,
+    golden: golden,
+  );
+  await tester.pump();
+  await settleArt(tester);
+  return actions;
+}
+
+void main() {
+  setUpAll(() async {
+    LocaleSettings.setLocaleSync(AppLocale.en);
+    await loadNgFonts();
+  });
+
+  group('show page goldens (S2 show)', () {
+    testWidgets('show', (tester) async {
+      await _pumpShow(tester, golden: true);
+      await expectCanvas('s3c-show');
+    });
+
+    testWidgets('show-1200', (tester) async {
+      await _pumpShow(tester, canvas: tvCanvas, golden: true);
+      await expectCanvas('s3c-show-1200');
+    });
+  });
+
+  group('show page behaviour', () {
+    testWidgets('opens on Play for the next episode, with its season chosen', (tester) async {
+      await _pumpShow(tester);
+      expect(find.text('Play S2 E4'), findsOneWidget);
+      expect(find.text('Carol of the Bells · 4K'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-show-play');
+      expect(find.text('Next: 4 · Carol of the Bells'), findsOneWidget);
+    });
+
+    testWidgets('the next episode is first at the content edge, the one before it peeks', (tester) async {
+      await _pumpShow(tester);
+      expect(tester.getTopLeft(find.text('4 · Carol of the Bells')).dx / 2, closeTo(48, 0.5));
+      final before = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.endsWith('ted-s2e3'),
+      );
+      expect(tester.getTopLeft(before).dx, lessThan(0));
+      expect(find.text('3 · Do the Right-Est Thing'), findsNothing);
+    });
+
+    testWidgets('OK plays the next episode; the description follows the focused card', (tester) async {
+      final actions = await _pumpShow(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(actions.calls.last, 'episode ted-s2e4');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('5 · Rainbow'), findsWidgets);
+      expect(find.textContaining('Next:'), findsNothing);
+    });
+
+    testWidgets('the route seam opens shows too, with the season it was asked for', (tester) async {
+      final show = showBoard().item;
+      expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, initialSeasonIndex: 1)), isNotNull);
+    });
+
+    test('season and episode items keep the existing screen', () {
+      for (final kind in [MediaKind.season, MediaKind.episode]) {
+        expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: kind))), isNull);
+      }
+    });
+  });
+}

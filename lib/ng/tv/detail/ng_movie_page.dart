@@ -1,0 +1,587 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../utils/media_image_helper.dart';
+import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_versions.dart';
+import '../kit/ng_buttons.dart';
+import '../kit/ng_headers.dart';
+import '../kit/ng_kit_theme.dart';
+import '../onboarding/ng_onb_page.dart';
+import '../parts/ng_art.dart';
+import '../parts/ng_fit_lines.dart';
+import '../theme/ng_tokens.dart';
+import 'ng_compare_sheet.dart';
+import 'ng_detail_actions.dart';
+import 'ng_detail_backdrop.dart';
+import 'ng_detail_parts.dart';
+
+/// Board positions of the movie page (S2 movie-*, 960 x 540 dp), measured from the left and top. Right and bottom
+/// edges come from the canvas (any size; 1200 x 675 on TV).
+abstract final class NgMovieLayout {
+  static const double left = 48;
+  static const double controlLeft = 51;
+  static const double logoTop = 32;
+  static const double logoBottom = 104;
+  static const Size logoBox = Size(360, 72);
+
+  /// A text title (no logo) wraps in the logo's width, up to two lines.
+  static const double titleWidth = 360;
+  static const double metaTop = 116;
+  static const double synopsisTop = 142;
+  static const double synopsisWidth = 460;
+  static const double lastLineTop = 214;
+  static const double tilesTop = 240;
+  static const double tileGap = 12;
+  static const double pillsTop = 308;
+  static const double castTitleTop = 368;
+  static const double castTop = 394;
+  static const double relatedTitleTop = 516;
+  static const double relatedTop = 546;
+
+  /// The content clears the safe line by this much on the right.
+  static const double right = 48;
+}
+
+/// The underlay under every Play tile and pill on a detail page: #171513 at .55 (S2 `.ul`).
+const Color ngDetailUnderlay = Color(0x8C171513);
+
+/// The NG movie page (S2 movie-single, movie-versions, movie-two4k, movie-four): the backdrop full-bleed at the
+/// top right, dissolving into the page; logo, facts and synopsis on the dark left side; one Play tile per copy
+/// (best first, 3D last and never chosen by itself); Trailer, Watchlist, Mark watched, Compare versions, More;
+/// round cast photos; More like this.
+class NgMoviePage extends StatefulWidget {
+  const NgMoviePage({super.key, required this.controller, required this.actions});
+
+  final NgDetailController controller;
+  final NgDetailActions actions;
+
+  @override
+  State<NgMoviePage> createState() => _NgMoviePageState();
+}
+
+class _NgMoviePageState extends State<NgMoviePage> {
+  final Map<String, FocusNode> _tileNodes = {};
+  final ScrollController _castScroll = ScrollController();
+  final FocusNode _pageNode = FocusNode(debugLabel: 'ng-movie');
+  String? _startKey;
+  bool _userMoved = false;
+  bool _relatedFocused = false;
+
+  NgDetailController get _c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_onController);
+    _startKey = ngStartOption(_c.options)?.key;
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_onController);
+    for (final n in _tileNodes.values) {
+      n.dispose();
+    }
+    _castScroll.dispose();
+    _pageNode.dispose();
+    super.dispose();
+  }
+
+  void _onController() {
+    if (!mounted) return;
+    setState(() {});
+    // Copies that arrive after the first frame can change which tile Play should start on; follow it until the
+    // user has moved.
+    final start = ngStartOption(_c.options)?.key;
+    if (start != _startKey) {
+      _startKey = start;
+      if (!_userMoved && start != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_userMoved) _tileNodes[start]?.requestFocus();
+        });
+      }
+    }
+  }
+
+  FocusNode _nodeFor(String key) => _tileNodes.putIfAbsent(key, () => FocusNode(debugLabel: 'tile $key'));
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      focusNode: _pageNode,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent) _userMoved = true;
+        return KeyEventResult.ignored;
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          return widget.actions.decorate(
+            context,
+            _c.item,
+            _page(context, size),
+            onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
+          );
+        },
+      ),
+    );
+  }
+
+  /// How far the page moves up while More like this has focus: enough to show the posters and their captions
+  /// above the safe line.
+  double _relatedShift(Size size, NgTokens tokens) {
+    final bottom = NgMovieLayout.relatedTop + tokens.posterSize.height + 46 + 8;
+    return math.max(0, bottom - (size.height - 27));
+  }
+
+  Widget _page(BuildContext context, Size size) {
+    final tokens = NgTokens.of(context);
+    final shift = _relatedFocused ? _relatedShift(size, tokens) : 0.0;
+    return ColoredBox(
+      color: tokens.base,
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Positioned.fill(
+            child: NgDetailBackdrop(item: _c.item, size: size),
+          ),
+          AnimatedPositioned(
+            duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+            curve: NgKit.ease,
+            left: 0,
+            top: -shift,
+            width: size.width,
+            height: size.height + _relatedShift(size, tokens) + 40,
+            child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
+          ),
+          const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _content(BuildContext context, Size size, NgTokens tokens) {
+    final item = _c.item;
+    final options = _c.options;
+    final start = ngStartOption(options);
+    return [
+      // Logo bottom-left in 360 x 72, else the title 46/48 ending at y 104.
+      Positioned(
+        key: const ValueKey('title'),
+        left: NgMovieLayout.left,
+        top: 0,
+        height: NgMovieLayout.logoBottom,
+        width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.left),
+        child: Align(alignment: Alignment.bottomLeft, child: _titleArt(context, tokens)),
+      ),
+      Positioned(
+        key: const ValueKey('meta'),
+        left: NgMovieLayout.left,
+        top: NgMovieLayout.metaTop,
+        right: NgMovieLayout.right,
+        child: Align(alignment: Alignment.centerLeft, child: NgFactsLine(_facts(context))),
+      ),
+      if ((item.summary ?? '').isNotEmpty)
+        Positioned(
+          key: const ValueKey('synopsis'),
+          left: NgMovieLayout.left,
+          top: NgMovieLayout.synopsisTop,
+          width: NgMovieLayout.synopsisWidth,
+          child: NgFitLines(item.summary!, maxLines: 3, style: NgKit.text(14, 20, tokens.textBody)),
+        ),
+      if (_lastLine(options, start) case final line?)
+        Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: NgMovieLayout.lastLineTop, child: line),
+      Positioned(
+        key: const ValueKey('tiles'),
+        left: NgMovieLayout.controlLeft,
+        top: NgMovieLayout.tilesTop,
+        child: _tiles(context, size, options, start),
+      ),
+      Positioned(
+        key: const ValueKey('pills'),
+        left: NgMovieLayout.controlLeft,
+        top: NgMovieLayout.pillsTop,
+        child: _pills(context),
+      ),
+      ..._castAndRelated(context, size, tokens),
+    ];
+  }
+
+  Widget _titleArt(BuildContext context, NgTokens tokens) {
+    final item = _c.item;
+    final titleStyle = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(
+      letterSpacing: -0.46,
+      shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
+    );
+    final title = Text(
+      ngTitleLines(item.displayTitle, titleStyle, NgMovieLayout.titleWidth),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    final logo = item.clearLogoPath;
+    if (logo == null || logo.isEmpty) return title;
+    final provider = ngArtProvider(
+      context,
+      path: logo,
+      serverId: item.serverId,
+      width: NgMovieLayout.logoBox.width,
+      height: NgMovieLayout.logoBox.height,
+      type: ImageType.logo,
+    );
+    if (provider == null) return title;
+    return ConstrainedBox(
+      constraints: BoxConstraints.loose(NgMovieLayout.logoBox),
+      child: Image(
+        image: provider,
+        fit: BoxFit.contain,
+        alignment: Alignment.bottomLeft,
+        errorBuilder: (_, _, _) => title,
+      ),
+    );
+  }
+
+  List<String> _facts(BuildContext context) {
+    final item = _c.item;
+    final s = t.ng.s3c.detail;
+    final duration = ngDuration(item.durationMs);
+    final pct = ngAudiencePercent(item);
+    final genre = (item.genres ?? const []).firstOrNull;
+    final left = (item.durationMs ?? 0) - (_c.group.resumeCopy?.item.viewOffsetMs ?? item.viewOffsetMs ?? 0);
+    String? ends;
+    if (left > 0) {
+      final now = NgClock.debugNow?.call() ?? DateTime.now();
+      final at = TimeOfDay.fromDateTime(now.add(Duration(milliseconds: left)));
+      ends = s.ends(
+        time: MaterialLocalizations.of(
+          context,
+        ).formatTimeOfDay(at, alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false),
+      );
+    }
+    return [
+      if (item.year != null) '${item.year}',
+      if ((item.contentRating ?? '').isNotEmpty) item.contentRating!,
+      if (duration.isNotEmpty) duration,
+      ?genre,
+      if (pct != null) s.audience(pct: pct),
+      ?ends,
+    ];
+  }
+
+  /// "Last played: 4K · 1h 29m left" (plus a source tag when two copies share a resolution), or "4 copies, best
+  /// first"; nothing for a title with one copy.
+  Widget? _lastLine(List<NgVersionOption> options, NgVersionOption? start) {
+    if (options.length < 2) return null;
+    final s = t.ng.s3c.detail;
+    final played = start != null && start.progress != null ? start : null;
+    final shared = played != null && _sharesResolution(options, played);
+    final count = options.length >= 3 && (played == null || _anyShared(options))
+        ? s.copiesBestFirst(n: options.length)
+        : null;
+    if (played == null) return count == null ? null : NgFactsLine([count]);
+    final remaining = (played.copy.durationMs ?? 0) - (played.copy.viewOffsetMs ?? 0);
+    final tag = shared ? _sourceTag(played.source) : null;
+    return Builder(
+      builder: (context) {
+        final tokens = NgTokens.of(context);
+        final style = NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true);
+        return DefaultTextStyle(
+          style: style,
+          maxLines: 1,
+          softWrap: false,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${s.lastPlayed} '),
+              Text(
+                played.stereo3d ? '3D' : played.resolutionWord ?? '',
+                style: style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700),
+              ),
+              if (tag != null) ...[const SizedBox(width: 5), NgTag(tag), const SizedBox(width: 2)],
+              if (remaining > 0) ...[const NgDot(), Text(s.timeLeft(time: ngDuration(remaining)))],
+              if (count != null) ...[const NgDot(), Text(count)],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static bool _sharesResolution(List<NgVersionOption> options, NgVersionOption o) =>
+      !o.stereo3d && options.where((x) => !x.stereo3d && x.resolutionWord == o.resolutionWord).length > 1;
+
+  static bool _anyShared(List<NgVersionOption> options) => options.any((o) => _sharesResolution(options, o));
+
+  static String? _sourceTag(NgSourceKind? kind) => switch (kind) {
+    NgSourceKind.remux => 'Remux',
+    NgSourceKind.web => 'WEB',
+    NgSourceKind.disc => 'Blu-ray',
+    null => null,
+  };
+
+  Widget _tiles(BuildContext context, Size size, List<NgVersionOption> options, NgVersionOption? start) {
+    if (options.isEmpty) {
+      // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
+      return NgPlayTile(
+        title: t.ng.s3c.detail.play,
+        subtitle: '',
+        autofocus: true,
+        underlay: ngDetailUnderlay,
+        growFromLeft: true,
+        onPressed: () => widget.actions.playEpisode(context, _c.item),
+      );
+    }
+    final pitch = 184 + NgMovieLayout.tileGap;
+    final room = size.width - NgMovieLayout.controlLeft - NgMovieLayout.right + NgMovieLayout.tileGap;
+    final slots = math.max(1, (room / pitch).floor());
+    final overflow = options.length > slots;
+    final shown = overflow ? options.take(slots - 1).toList() : options;
+    final single = options.length == 1;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, o) in shown.indexed) ...[
+          if (i > 0) const SizedBox(width: NgMovieLayout.tileGap),
+          _tile(context, o, single: single, options: options, autofocus: o.key == start?.key),
+        ],
+        if (overflow) ...[
+          const SizedBox(width: NgMovieLayout.tileGap),
+          NgPlayTile(
+            title: t.ng.s3c.detail.moreCopies(n: options.length - shown.length),
+            subtitle: t.ng.s3c.detail.moreCopiesSub,
+            underlay: ngDetailUnderlay,
+            growFromLeft: true,
+            onPressed: () => _openCompare(context),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _tile(
+    BuildContext context,
+    NgVersionOption o, {
+    required bool single,
+    required List<NgVersionOption> options,
+    required bool autofocus,
+  }) {
+    final progress = o.progress;
+    final labels = ngTileLabels(
+      o,
+      single: single,
+      resume: progress != null,
+      sharedResolution: _sharesResolution(options, o),
+    );
+    return NgPlayTile(
+      key: ValueKey('ng-tile-${o.key}'),
+      title: labels.title,
+      subtitle: labels.subtitle,
+      tag: labels.tag,
+      stereo3d: o.stereo3d,
+      resume: progress,
+      focusNode: _nodeFor(o.key),
+      autofocus: autofocus,
+      underlay: ngDetailUnderlay,
+      growFromLeft: true,
+      onPressed: () => widget.actions.play(context, o),
+    );
+  }
+
+  Widget _pills(BuildContext context) {
+    final s = t.ng.s3c.detail;
+    final watched = _c.watched;
+    final inList = _c.inWatchlist;
+    final tokens = NgTokens.of(context);
+    final pills = <Widget>[
+      if (_c.trailer != null)
+        NgPill(
+          label: s.trailer,
+          icon: 'trailer',
+          underlay: ngDetailUnderlay,
+          onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
+        ),
+      if (inList != null)
+        NgPill(
+          label: inList ? s.inWatchlist : s.watchlist,
+          icon: inList ? 'check' : 'plus',
+          chosen: inList,
+          underlay: ngDetailUnderlay,
+          onPressed: () => _toggleWatchlist(context, !inList),
+        ),
+      NgPill(
+        label: watched ? s.watched : s.markWatched,
+        icon: watched ? 'check' : 'eye',
+        iconColor: watched ? tokens.watched : null,
+        chosen: watched,
+        underlay: ngDetailUnderlay,
+        onPressed: () => _toggleWatched(context, !watched),
+      ),
+      if (_c.options.length >= 2)
+        NgPill(label: s.compare, icon: 'layers', underlay: ngDetailUnderlay, onPressed: () => _openCompare(context)),
+      Builder(
+        builder: (pillContext) => NgPill(
+          label: s.more,
+          icon: 'more',
+          underlay: ngDetailUnderlay,
+          onPressed: () => widget.actions.showMenu(pillContext),
+        ),
+      ),
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngPillGap), p],
+      ],
+    );
+  }
+
+  Future<void> _toggleWatched(BuildContext context, bool watched) async {
+    final copies = [for (final c in _c.group.copies) c.item];
+    _c.applyWatched(watched);
+    await widget.actions.setWatched(context, copies, watched);
+  }
+
+  Future<void> _toggleWatchlist(BuildContext context, bool add) async {
+    _c.applyWatchlist(add);
+    final changed = await widget.actions.setWatchlist(context, _c.item, add);
+    if (!changed && mounted) _c.applyWatchlist(!add);
+  }
+
+  void _openCompare(BuildContext context) {
+    final start = ngStartOption(_c.options);
+    unawaited(
+      showNgCompareSheet(
+        context,
+        item: _c.item,
+        options: _c.options,
+        focusKey: start?.key,
+        onPlay: (o) => widget.actions.play(context, o),
+      ),
+    );
+  }
+
+  List<Widget> _castAndRelated(BuildContext context, Size size, NgTokens tokens) {
+    final s = t.ng.s3c.detail;
+    final people = _c.people;
+    final related = _c.related;
+    return [
+      if (people.isNotEmpty) ...[
+        Positioned(
+          key: const ValueKey('cast-title'),
+          left: NgMovieLayout.left,
+          top: NgMovieLayout.castTitleTop,
+          child: NgRowTitle(s.cast),
+        ),
+        Positioned(
+          key: const ValueKey('cast'),
+          left: 0,
+          top: NgMovieLayout.castTop,
+          width: size.width,
+          height: NgPersonTile.photo + 5 + 60 + 8,
+          child: _CastRow(
+            people: people,
+            serverId: _c.item.serverId,
+            controller: _castScroll,
+            canvasWidth: size.width,
+            onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+          ),
+        ),
+      ],
+      if (related.isNotEmpty) ...[
+        Positioned(
+          key: const ValueKey('related-title'),
+          left: NgMovieLayout.left,
+          top: NgMovieLayout.relatedTitleTop,
+          child: NgRowTitle(s.moreLikeThis),
+        ),
+        Positioned(
+          key: const ValueKey('related'),
+          left: 0,
+          top: NgMovieLayout.relatedTop - 12,
+          width: size.width,
+          height: tokens.posterSize.height + 46 + 24,
+          child: Focus(
+            skipTraversal: true,
+            canRequestFocus: false,
+            onFocusChange: (f) => setState(() => _relatedFocused = f),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+              itemCount: related.length,
+              separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
+              itemBuilder: (context, i) => NgRelatedPoster(
+                item: related[i],
+                index: i,
+                onOpen: () => widget.actions.openItem(context, related[i]),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
+}
+
+/// The cast row: round photos on a 108 pitch from x 48. A person whose text column would pass the safe line on
+/// the right peeks as a dimmed photo; it becomes a full tile when focus scrolls it in.
+class _CastRow extends StatefulWidget {
+  const _CastRow({
+    required this.people,
+    required this.serverId,
+    required this.controller,
+    required this.canvasWidth,
+    required this.onOpen,
+  });
+
+  final List<NgPerson> people;
+  final String? serverId;
+  final ScrollController controller;
+  final double canvasWidth;
+  final ValueChanged<NgPerson> onOpen;
+
+  @override
+  State<_CastRow> createState() => _CastRowState();
+}
+
+class _CastRowState extends State<_CastRow> {
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final offset = widget.controller.hasClients ? widget.controller.offset : 0.0;
+        final safeRight = widget.canvasWidth - NgMovieLayout.right;
+        return ListView.builder(
+          controller: widget.controller,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
+          itemExtent: NgPersonTile.pitch,
+          itemCount: widget.people.length,
+          itemBuilder: (context, i) {
+            final x = NgMovieLayout.left + i * NgPersonTile.pitch - offset;
+            final peek = x + NgPersonTile.textWidth > safeRight + 1;
+            final p = widget.people[i];
+            return Align(
+              alignment: Alignment.topLeft,
+              child: NgPersonTile(
+                key: ValueKey('ng-person-$i'),
+                person: p,
+                serverId: widget.serverId,
+                peek: peek,
+                onPressed: p.id == null ? null : () => widget.onOpen(p),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}

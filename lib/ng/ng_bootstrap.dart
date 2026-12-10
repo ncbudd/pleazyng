@@ -6,6 +6,7 @@ import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
+import 'tv/detail/ng_detail_route.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
 import 'tv/onboarding/ng_onb_routes.dart';
 import 'tv/shell/ng_tv_shell.dart';
@@ -73,6 +74,7 @@ MonoPalette? ngWarmPalette(MonoPalette? chosen) => MonoPalette.warm;
 /// the bridge palette, R3 the detail route, R4 the player controls, R6 settings).
 const NgHookSet ngShippedHooks = NgHookSet(
   tvShell: buildNgTvShell,
+  detailRoute: buildNgDetailRoute,
   palette: ngWarmPalette,
   tvAuthFrame: buildS3TvAuthFrame,
   tvAuthChoices: buildS3TvAuthChoices,

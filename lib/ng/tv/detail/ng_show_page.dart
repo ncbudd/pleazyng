@@ -1,0 +1,483 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/media_item.dart';
+import '../../../utils/media_image_helper.dart';
+import '../../core/detail/ng_detail_controller.dart';
+import '../../core/media/ng_format.dart';
+import '../home/ng_captions.dart';
+import '../kit/ng_buttons.dart';
+import '../kit/ng_kit_theme.dart';
+import '../onboarding/ng_onb_page.dart';
+import '../parts/ng_art.dart';
+import '../parts/ng_fit_lines.dart';
+import '../theme/ng_tokens.dart';
+import 'ng_detail_actions.dart';
+import 'ng_detail_backdrop.dart';
+import 'ng_detail_parts.dart';
+import 'ng_movie_page.dart';
+
+/// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
+abstract final class NgShowLayout {
+  static const double synopsisWidth = 460;
+  static const double tileTop = 194;
+  static const double tabsLeft = 42;
+  static const double tabsTop = 266;
+  static const double factsTop = 274;
+  static const double episodesTop = 310;
+  static const double descriptionTop = 462;
+  static const double descriptionWidth = 600;
+}
+
+/// The NG show page (S2 show): the backdrop as on a movie (with the show's lower tone), logo, facts with the best
+/// quality tags, a two-line synopsis; one Play tile for the next episode with Trailer, Watchlist and More; season
+/// tabs with their episode counts; the season's episodes as 176 x 99 cards (the next one first at the content
+/// edge, the one before it peeking at .55); the focused (or next) episode's description under the row.
+class NgShowPage extends StatefulWidget {
+  const NgShowPage({super.key, required this.controller, required this.actions});
+
+  final NgDetailController controller;
+  final NgDetailActions actions;
+
+  @override
+  State<NgShowPage> createState() => _NgShowPageState();
+}
+
+class _NgShowPageState extends State<NgShowPage> {
+  final FocusNode _playNode = FocusNode(debugLabel: 'ng-show-play');
+  final Map<String, FocusNode> _tabNodes = {};
+  ScrollController? _episodes;
+  String? _episodesFor;
+  MediaItem? _focusedEpisode;
+
+  NgDetailController get _c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_changed);
+    _playNode.dispose();
+    for (final n in _tabNodes.values) {
+      n.dispose();
+    }
+    _episodes?.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  FocusNode _tabNode(String key) => _tabNodes.putIfAbsent(key, () => FocusNode(debugLabel: 'season $key'));
+
+  /// The episode list of the current season scrolls so the next episode (or the first unwatched) is first in view.
+  ScrollController _episodeScroll(MediaItem season, List<MediaItem> eps) {
+    final key = '${season.globalKey}/${eps.length}';
+    if (_episodesFor == key && _episodes != null) return _episodes!;
+    _episodes?.dispose();
+    _episodesFor = key;
+    final start = _startIndex(eps);
+    _episodes = ScrollController(initialScrollOffset: start * NgEpisodeCard.pitch);
+    return _episodes!;
+  }
+
+  int _startIndex(List<MediaItem> eps) {
+    final next = _c.nextEpisode;
+    var i = next == null ? -1 : eps.indexWhere((e) => e.globalKey == next.globalKey);
+    if (i < 0) i = eps.indexWhere((e) => !e.isWatched);
+    return math.max(0, i);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final tokens = NgTokens.of(context);
+        return widget.actions.decorate(
+          context,
+          _c.item,
+          ColoredBox(
+            color: tokens.base,
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned.fill(
+                  child: NgDetailBackdrop(item: _c.item, size: size, tone: NgDetailTone.show),
+                ),
+                ..._content(context, size, tokens),
+                const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
+              ],
+            ),
+          ),
+          onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
+        );
+      },
+    );
+  }
+
+  List<Widget> _content(BuildContext context, Size size, NgTokens tokens) {
+    final item = _c.item;
+    final season = _c.season;
+    final eps = season == null ? null : _c.episodesOf(season);
+    return [
+      Positioned(
+        key: const ValueKey('title'),
+        left: NgMovieLayout.left,
+        top: 0,
+        height: NgMovieLayout.logoBottom,
+        width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.left),
+        child: Align(alignment: Alignment.bottomLeft, child: _titleArt(context, tokens)),
+      ),
+      Positioned(
+        key: const ValueKey('meta'),
+        left: NgMovieLayout.left,
+        top: NgMovieLayout.metaTop,
+        right: NgMovieLayout.right,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: NgFactsLine(_facts(), trailing: [for (final b in _badges(eps)) NgTag(b)]),
+        ),
+      ),
+      if ((item.summary ?? '').isNotEmpty)
+        Positioned(
+          key: const ValueKey('synopsis'),
+          left: NgMovieLayout.left,
+          top: NgMovieLayout.synopsisTop,
+          width: NgShowLayout.synopsisWidth,
+          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(14, 20, tokens.textBody)),
+        ),
+      Positioned(
+        key: const ValueKey('actions'),
+        left: NgMovieLayout.controlLeft,
+        top: NgShowLayout.tileTop,
+        child: _actions(context),
+      ),
+      if (_c.seasons.isNotEmpty)
+        Positioned(
+          key: const ValueKey('tabs'),
+          left: NgShowLayout.tabsLeft,
+          top: NgShowLayout.tabsTop,
+          right: 300,
+          child: _tabs(),
+        ),
+      if (season != null && eps != null && eps.isNotEmpty)
+        Positioned(
+          key: const ValueKey('facts'),
+          right: NgMovieLayout.right,
+          top: NgShowLayout.factsTop,
+          child: Text(
+            _seasonFacts(eps),
+            style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true).copyWith(
+              shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 4, offset: Offset(0, 1))],
+            ),
+          ),
+        ),
+      if (season != null && eps != null && eps.isNotEmpty) ...[
+        Positioned(
+          key: const ValueKey('episodes'),
+          left: 0,
+          top: NgShowLayout.episodesTop - 12,
+          width: size.width,
+          height: NgEpisodeCard.size.height + 54 + 24,
+          child: _episodeRow(context, season, eps, size),
+        ),
+        if (_described(eps) case final e?)
+          Positioned(
+            key: const ValueKey('description'),
+            left: NgMovieLayout.left,
+            top: NgShowLayout.descriptionTop,
+            width: math.min(NgShowLayout.descriptionWidth, size.width - 2 * NgMovieLayout.left),
+            child: _description(e, tokens),
+          ),
+      ],
+    ];
+  }
+
+  Widget _titleArt(BuildContext context, NgTokens tokens) {
+    final item = _c.item;
+    final titleStyle = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(letterSpacing: -0.46);
+    final title = Text(
+      ngTitleLines(item.displayTitle, titleStyle, NgMovieLayout.titleWidth),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    final logo = item.clearLogoPath;
+    if (logo == null || logo.isEmpty) return title;
+    final provider = ngArtProvider(
+      context,
+      path: logo,
+      serverId: item.serverId,
+      width: NgMovieLayout.logoBox.width,
+      height: NgMovieLayout.logoBox.height,
+      type: ImageType.logo,
+    );
+    if (provider == null) return title;
+    return ConstrainedBox(
+      constraints: BoxConstraints.loose(NgMovieLayout.logoBox),
+      child: Image(
+        image: provider,
+        fit: BoxFit.contain,
+        alignment: Alignment.bottomLeft,
+        errorBuilder: (_, _, _) => title,
+      ),
+    );
+  }
+
+  List<String> _facts() {
+    final item = _c.item;
+    final s = t.ng.s3c.detail;
+    final seasons = _c.seasons.where((x) => (x.index ?? 1) > 0).length;
+    final years = _yearRange(item);
+    final pct = ngAudiencePercent(item);
+    return [
+      ?years,
+      if ((item.contentRating ?? '').isNotEmpty) item.contentRating!,
+      if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
+      ?(item.genres ?? const []).firstOrNull,
+      if (pct != null) s.audience(pct: pct),
+    ];
+  }
+
+  /// "2020 to 2023" when the last episode aired in another year, else the first year.
+  String? _yearRange(MediaItem show) {
+    final from = show.year;
+    if (from == null) return null;
+    final last = _c.seasons.map((s) => s.year).whereType<int>().fold<int>(from, math.max);
+    return last > from ? t.ng.s3c.detail.yearRange(from: '$from', to: '$last') : '$from';
+  }
+
+  /// "3 watched · E4 to E6 in 4K": how much of the season is watched, and which episodes are in the best quality
+  /// when only some are.
+  String _seasonFacts(List<MediaItem> eps) {
+    final s = t.ng.s3c.detail;
+    final watched = eps.where((e) => e.isWatched).length;
+    final facts = <String>[s.watchedCount(n: watched)];
+    final resolutions = [for (final e in eps) NgTitleFormat.of(e).resolution];
+    final best = resolutions.whereType<NgResolution>().fold<NgResolution?>(
+      null,
+      (b, r) => b == null || r.index < b.index ? r : b,
+    );
+    if (best != null) {
+      final inBest = [
+        for (var i = 0; i < eps.length; i++)
+          if (resolutions[i] == best) eps[i].index ?? i + 1,
+      ];
+      if (inBest.isNotEmpty && inBest.length < eps.length) {
+        final res = ngResolutionWord(best);
+        facts.add(
+          inBest.length == 1
+              ? s.episodeIn(e: inBest.first, res: res)
+              : s.episodesIn(from: inBest.first, to: inBest.last, res: res),
+        );
+      }
+    }
+    return facts.join(NgCaptions.separator);
+  }
+
+  /// The best picture and sound among the loaded episodes ("4K", "Dolby Vision", "Atmos").
+  List<String> _badges(List<MediaItem>? eps) {
+    NgCopyFormat? best;
+    for (final e in eps ?? const <MediaItem>[]) {
+      for (final v in e.mediaVersions ?? const []) {
+        final f = NgCopyFormat.of(v, libraryTitle: e.libraryTitle);
+        if (best == null || (f.resolution?.index ?? 99) < (best.resolution?.index ?? 99)) best = f;
+      }
+    }
+    final b = best;
+    if (b == null || b.resolution == null) return const [];
+    return [
+      ngResolutionWord(b.resolution!),
+      if (b.dynamicRange == NgDynamicRange.dolbyVision)
+        'Dolby Vision'
+      else if (b.dynamicRange == NgDynamicRange.hdr)
+        'HDR10',
+      if (b.atmos) 'Atmos' else if (b.dtsX) 'DTS:X',
+    ];
+  }
+
+  Widget _actions(BuildContext context) {
+    final s = t.ng.s3c.detail;
+    final next = _c.nextEpisode;
+    final inList = _c.inWatchlist;
+    final String title;
+    final String subtitle;
+    if (next == null) {
+      title = s.play;
+      subtitle = '';
+    } else {
+      final resume = (next.viewOffsetMs ?? 0) > 0 && !next.isWatched;
+      final sn = next.parentIndex ?? 1;
+      final en = next.index ?? 1;
+      title = resume ? s.resumeEpisode(s: sn, e: en) : s.playEpisode(s: sn, e: en);
+      final f = NgTitleFormat.of(next);
+      subtitle = [
+        next.title ?? '',
+        if (f.resolution != null) ngResolutionWord(f.resolution!),
+      ].where((x) => x.isNotEmpty).join(NgCaptions.separator);
+    }
+    final progress = next == null ? null : NgCaptions.progress(next);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NgPlayTile(
+          title: title,
+          subtitle: subtitle,
+          resume: progress,
+          focusNode: _playNode,
+          autofocus: true,
+          underlay: ngDetailUnderlay,
+          growFromLeft: true,
+          onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
+        ),
+        const SizedBox(width: ngPillGap + 4),
+        if (_c.trailer != null) ...[
+          NgPill(
+            label: s.trailer,
+            icon: 'trailer',
+            underlay: ngDetailUnderlay,
+            onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
+          ),
+          const SizedBox(width: ngPillGap),
+        ],
+        if (inList != null) ...[
+          NgPill(
+            label: inList ? s.inWatchlist : s.watchlist,
+            icon: inList ? 'check' : 'plus',
+            chosen: inList,
+            underlay: ngDetailUnderlay,
+            onPressed: () async {
+              _c.applyWatchlist(!inList);
+              final changed = await widget.actions.setWatchlist(context, _c.item, !inList);
+              if (!changed && mounted) _c.applyWatchlist(inList);
+            },
+          ),
+          const SizedBox(width: ngPillGap),
+        ],
+        Builder(
+          builder: (pillContext) => NgPill(
+            label: s.more,
+            icon: 'more',
+            underlay: ngDetailUnderlay,
+            onPressed: () => widget.actions.showMenu(pillContext),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tabs() {
+    final s = t.ng.s3c.detail;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          for (final (i, season) in _c.seasons.indexed) ...[
+            if (i > 0) const SizedBox(width: 16),
+            NgTab(
+              label: season.index == 0 ? s.specials : (season.title ?? s.season(n: season.index ?? i + 1)),
+              count: season.leafCount == null ? null : '${season.leafCount}',
+              chosen: i == _c.seasonIndex,
+              focusNode: _tabNode(season.globalKey),
+              onSelected: () => _c.selectSeason(i),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _episodeRow(BuildContext context, MediaItem season, List<MediaItem> eps, Size size) {
+    final scroll = _episodeScroll(season, eps);
+    return Focus(
+      skipTraversal: true,
+      canRequestFocus: false,
+      onFocusChange: (f) {
+        if (!f) setState(() => _focusedEpisode = null);
+      },
+      onKeyEvent: (node, event) {
+        // Up from the row goes to the chosen season's tab, wherever the focused card is.
+        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          final tab = _tabNodes[season.globalKey];
+          if (tab != null) {
+            tab.requestFocus();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: ListenableBuilder(
+        listenable: scroll,
+        builder: (context, _) {
+          final offset = scroll.hasClients ? scroll.offset : scroll.initialScrollOffset;
+          return ListView.builder(
+            controller: scroll,
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+            itemExtent: NgEpisodeCard.pitch,
+            itemCount: eps.length,
+            itemBuilder: (context, i) {
+              final x = NgMovieLayout.left + i * NgEpisodeCard.pitch - offset;
+              final e = eps[i];
+              return Align(
+                alignment: Alignment.topLeft,
+                child: Opacity(
+                  opacity: x < NgMovieLayout.left - 1 ? .55 : 1,
+                  child: NgEpisodeCard(
+                    key: ValueKey('ng-episode-${e.globalKey}'),
+                    episode: e,
+                    peek: x < NgMovieLayout.left - 1,
+                    onFocused: () => setState(() => _focusedEpisode = e),
+                    onPressed: () => widget.actions.playEpisode(context, e),
+                    onMenu: () => widget.actions.showMenu(context),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  /// The episode the description is about: the focused card, else the one Play starts.
+  MediaItem? _described(List<MediaItem> eps) {
+    final focused = _focusedEpisode;
+    if (focused != null && eps.any((e) => e.globalKey == focused.globalKey)) return focused;
+    final next = _c.nextEpisode;
+    if (next != null) return next;
+    return eps.isEmpty ? null : eps[_startIndex(eps)];
+  }
+
+  Widget _description(MediaItem e, NgTokens tokens) {
+    final name = [if (e.index != null) '${e.index}', e.title ?? ''].join(NgCaptions.separator);
+    final isNext = _focusedEpisode == null;
+    final head = isNext ? t.ng.s3c.detail.next(title: name) : name;
+    final body = NgKit.text(14, 20, tokens.textBody);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          head,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: body.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w600),
+        ),
+        if ((e.summary ?? '').isNotEmpty) NgFitLines(e.summary!, maxLines: 2, style: body),
+      ],
+    );
+  }
+}

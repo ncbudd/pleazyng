@@ -1,0 +1,288 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../../media/media_role.dart';
+import '../../../media/primary_trailer.dart';
+import '../../../utils/app_logger.dart';
+import '../titles/library_roles.dart';
+import '../titles/title_group.dart';
+import '../titles/title_grouper.dart';
+import 'ng_versions.dart';
+
+/// Someone in the cast and crew row.
+@immutable
+class NgPerson {
+  const NgPerson({required this.id, required this.name, this.role, this.thumbPath, this.isDirector = false});
+
+  final String? id;
+  final String name;
+  final String? role;
+  final String? thumbPath;
+  final bool isDirector;
+}
+
+/// What a detail page needs from the servers. The app version calls the media clients; tests feed fixtures.
+abstract interface class NgDetailSource {
+  /// The full metadata of [item] (streams, cast, ratings), or null when it can't be had.
+  Future<MediaItem?> full(MediaItem item);
+
+  /// The other copies of [item] in other libraries or servers (the item itself may be included).
+  Future<List<MediaItem>> copies(MediaItem item);
+
+  Future<List<MediaItem>> related(MediaItem item);
+
+  Future<List<MediaItem>> extras(MediaItem item);
+
+  /// A show's seasons, or a season's episodes.
+  Future<List<MediaItem>> children(MediaItem parent);
+
+  /// The episode a show continues with, when the server knows it.
+  Future<MediaItem?> onDeck(MediaItem show);
+
+  /// Whether the title is on a watchlist; null when no connected source can hold it.
+  Future<bool?> inWatchlist(MediaItem item);
+}
+
+/// The data of one movie or show page. Every part loads on its own; the page draws what is there.
+class NgDetailController extends ChangeNotifier {
+  NgDetailController({required MediaItem item, required this.source, this.initialSeasonId, this.initialSeasonIndex})
+    : _item = item {
+    _group = TitleGroup.single(item, role: _roleOf(item));
+    _options = ngVersionOptions(_group);
+  }
+
+  final NgDetailSource source;
+
+  /// The season to open on (a link into one season); else the season of the next episode.
+  final String? initialSeasonId;
+  final int? initialSeasonIndex;
+
+  MediaItem _item;
+  late TitleGroup _group;
+  late List<NgVersionOption> _options;
+  List<MediaItem> _related = const [];
+  MediaItem? _trailer;
+  bool? _watchlist;
+  bool _loadedFull = false;
+  bool _disposed = false;
+
+  // Shows.
+  List<MediaItem> _seasons = const [];
+  int _seasonIndex = 0;
+  final Map<String, List<MediaItem>> _episodes = {};
+  MediaItem? _nextEpisode;
+
+  MediaItem get item => _item;
+  TitleGroup get group => _group;
+  List<NgVersionOption> get options => _options;
+  List<MediaItem> get related => _related;
+  MediaItem? get trailer => _trailer;
+  bool? get inWatchlist => _watchlist;
+  bool get loadedFull => _loadedFull;
+  bool get isShow => _item.kind == MediaKind.show;
+  bool get watched => _group.watched;
+  List<MediaItem> get seasons => _seasons;
+  int get seasonIndex => _seasonIndex;
+  MediaItem? get season => _seasonIndex < _seasons.length ? _seasons[_seasonIndex] : null;
+  List<MediaItem>? episodesOf(MediaItem season) => _episodes[season.globalKey];
+  MediaItem? get nextEpisode => _nextEpisode;
+
+  /// Cast and crew: directors first ("Director"), then the cast in billing order.
+  List<NgPerson> get people {
+    final out = <NgPerson>[];
+    final directors = _item.directorRoles ?? const <MediaRole>[];
+    for (final d in directors) {
+      out.add(NgPerson(id: d.id, name: d.tag, thumbPath: d.thumbPath, isDirector: true));
+    }
+    if (directors.isEmpty) {
+      for (final name in _item.directors ?? const <String>[]) {
+        out.add(NgPerson(id: null, name: name, isDirector: true));
+      }
+    }
+    for (final r in _item.roles ?? const <MediaRole>[]) {
+      out.add(NgPerson(id: r.id, name: r.tag, role: r.role, thumbPath: r.thumbPath));
+    }
+    return out;
+  }
+
+  static NgLibraryRole _roleOf(MediaItem item) =>
+      item.libraryTitle == null ? NgLibraryRole.standard : detectLibraryRole(item.libraryTitle!);
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<T?> _guard<T>(String what, Future<T> Function() run) async {
+    try {
+      return await run();
+    } catch (error, stackTrace) {
+      appLogger.w('NG detail: $what failed', error: error, stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  /// Starts every load. Safe to call once.
+  Future<void> load() async {
+    await Future.wait([
+      _loadFull(),
+      _loadCopies(),
+      _loadRelated(),
+      _loadExtras(),
+      _loadWatchlist(),
+      if (isShow) _loadShow(),
+    ]);
+  }
+
+  Future<void> _loadFull() async {
+    final full = await _guard('metadata', () => source.full(_item));
+    if (_disposed) return;
+    _loadedFull = true;
+    if (full != null) {
+      _item = full;
+      _replaceCopy(full);
+    }
+    _notify();
+  }
+
+  void _replaceCopy(MediaItem copy) {
+    final copies = [
+      for (final c in _group.copies)
+        if (c.item.globalKey == copy.globalKey) TitleCopy(item: copy, role: c.role) else c,
+    ];
+    _group = TitleGroup(copies);
+    _options = ngVersionOptions(_group);
+  }
+
+  Future<void> _loadCopies() async {
+    if (isShow || _item.kind != MediaKind.movie) return;
+    final found = await _guard('copies', () => source.copies(_item));
+    if (_disposed || found == null || found.isEmpty) return;
+    final all = <String, MediaItem>{for (final c in _group.copies) c.item.globalKey: c.item};
+    for (final f in found) {
+      all.putIfAbsent(f.globalKey, () => f);
+    }
+    final groups = groupTitles(
+      all.values.toList(),
+      roles: {
+        for (final i in all.values)
+          if (i.libraryGlobalKey != null) i.libraryGlobalKey!: _roleOf(i),
+      },
+    );
+    final mine = groups.firstWhere(
+      (g) => g.copies.any((c) => c.item.globalKey == _item.globalKey),
+      orElse: () => _group,
+    );
+    if (mine.copies.length <= _group.copies.length) return;
+    _group = mine;
+    _options = ngVersionOptions(_group);
+    _notify();
+    // Exact labels (HDR, sound) need each copy's streams: fetch the copies that came from list results.
+    for (final copy in mine.copies) {
+      if (copy.item.globalKey == _item.globalKey) continue;
+      unawaited(
+        _guard('copy metadata', () => source.full(copy.item)).then((full) {
+          if (_disposed || full == null) return;
+          _replaceCopy(full);
+          _notify();
+        }),
+      );
+    }
+  }
+
+  Future<void> _loadRelated() async {
+    final related = await _guard('related', () => source.related(_item));
+    if (_disposed || related == null) return;
+    _related = related;
+    _notify();
+  }
+
+  Future<void> _loadExtras() async {
+    final extras = await _guard('extras', () => source.extras(_item));
+    if (_disposed || extras == null) return;
+    _trailer = primaryTrailer(_item, extras);
+    _notify();
+  }
+
+  Future<void> _loadWatchlist() async {
+    final on = await _guard('watchlist', () => source.inWatchlist(_item));
+    if (_disposed) return;
+    _watchlist = on;
+    _notify();
+  }
+
+  Future<void> _loadShow() async {
+    final results = await Future.wait([
+      _guard('seasons', () => source.children(_item)),
+      _guard('on deck', () => source.onDeck(_item)),
+    ]);
+    if (_disposed) return;
+    final seasons = (results[0] as List<MediaItem>?) ?? const [];
+    _seasons = seasons.where((s) => s.kind == MediaKind.season).toList();
+    if (_seasons.isEmpty) _seasons = seasons;
+    _nextEpisode = results[1] as MediaItem?;
+    final next = _nextEpisode;
+    final asked = initialSeasonId != null
+        ? _seasons.indexWhere((s) => s.id == initialSeasonId)
+        : initialSeasonIndex != null
+        ? _seasons.indexWhere((s) => s.index == initialSeasonIndex)
+        : -1;
+    if (asked >= 0) {
+      _seasonIndex = asked;
+    } else if (next != null) {
+      final i = _seasons.indexWhere((s) => s.id == next.parentId || (s.index != null && s.index == next.parentIndex));
+      if (i >= 0) _seasonIndex = i;
+    } else {
+      final firstUnwatched = _seasons.indexWhere((s) => !s.isWatched);
+      if (firstUnwatched >= 0) _seasonIndex = firstUnwatched;
+    }
+    _notify();
+    final s = season;
+    if (s != null) await _loadEpisodes(s);
+    if (_nextEpisode == null && s != null) {
+      final eps = episodesOf(s) ?? const [];
+      _nextEpisode = eps.firstWhere((e) => !e.isWatched, orElse: () => eps.isEmpty ? s : eps.first);
+      if (_nextEpisode == s) _nextEpisode = null;
+      _notify();
+    }
+  }
+
+  Future<void> _loadEpisodes(MediaItem season) async {
+    if (_episodes.containsKey(season.globalKey)) return;
+    final eps = await _guard('episodes', () => source.children(season));
+    if (_disposed) return;
+    _episodes[season.globalKey] = eps ?? const [];
+    _notify();
+  }
+
+  /// Shows another season's episodes (they load the first time).
+  void selectSeason(int index) {
+    if (index < 0 || index >= _seasons.length || index == _seasonIndex) return;
+    _seasonIndex = index;
+    _notify();
+    unawaited(_loadEpisodes(_seasons[index]));
+  }
+
+  /// Marks every copy watched or not, here at once; the server calls are the caller's.
+  void applyWatched(bool watched) {
+    _group = TitleGroup([
+      for (final c in _group.copies) TitleCopy(item: c.item.withWatchedFlag(watched), role: c.role),
+    ]);
+    _options = ngVersionOptions(_group);
+    _item = _item.withWatchedFlag(watched);
+    _notify();
+  }
+
+  void applyWatchlist(bool on) {
+    _watchlist = on;
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
