@@ -5780,6 +5780,24 @@
     "assignToVersion": "এই সংস্করণের সঙ্গে যুক্ত করুন"
   },
   "ng": {
+    "s3": {
+      "kit": {
+        "keyShift": "",
+        "keySymbols": "",
+        "keyLetters": "",
+        "keySpace": "",
+        "keyDelete": "",
+        "done": "",
+        "nextField": "",
+        "keyBack": "",
+        "keyOk": "",
+        "closes": "",
+        "saves": "",
+        "cancels": "",
+        "dismiss": "",
+        "runOut": ""
+      }
+    },
     "keepWatching": "",
     "justAddedMovies": "",
     "newEpisodes": "",

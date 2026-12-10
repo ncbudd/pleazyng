@@ -6143,6 +6143,24 @@
     "assignToVersion": "Assign to this version"
   },
   "ng": {
+    "s3": {
+      "kit": {
+        "keyShift": "Shift",
+        "keySymbols": "#+=",
+        "keyLetters": "abc",
+        "keySpace": "Space",
+        "keyDelete": "Delete",
+        "done": "Done",
+        "nextField": "Next field",
+        "keyBack": "Back",
+        "keyOk": "OK",
+        "closes": "closes",
+        "saves": "saves",
+        "cancels": "cancels",
+        "dismiss": "Dismiss",
+        "runOut": "Run out"
+      }
+    },
     "keepWatching": "Keep watching",
     "justAddedMovies": "Just added: movies",
     "newEpisodes": "New episodes of your shows",

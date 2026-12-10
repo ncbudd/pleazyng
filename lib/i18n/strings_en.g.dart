@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 79114a5c966c2a16f400c51ed8e41eee5ba69bbce1b6755ae622896884977bc3
+// Packed translations v2; inputs-sha256: 2749805a993d679aa693067503c047e338b0d52976437857d4b6efa63a108cba
 ///
 /// Generated file. Do not edit.
 ///
@@ -16344,6 +16344,7 @@ class Translations$ng$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+	late final Translations$ng$s3$en s3 = Translations$ng$s3$en.internal(_root);
 
 	/// en: 'Keep watching'
 	String get keepWatching => _root.$packedText(4611, 'Keep watching');
@@ -19104,4 +19105,65 @@ class Translations$bonusExtras$kind$en {
 
 	/// en: 'Other extras'
 	String get other => _root.$packedText(5268, 'Other extras');
+}
+
+// Path: ng.s3
+class Translations$ng$s3$en {
+	Translations$ng$s3$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+	late final Translations$ng$s3$kit$en kit = Translations$ng$s3$kit$en.internal(_root);
+}
+
+// Path: ng.s3.kit
+class Translations$ng$s3$kit$en {
+	Translations$ng$s3$kit$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Shift'
+	String get keyShift => _root.$packedText(5269, 'Shift');
+
+	/// en: '#+='
+	String get keySymbols => _root.$packedText(5270, '#+=');
+
+	/// en: 'abc'
+	String get keyLetters => _root.$packedText(5271, 'abc');
+
+	/// en: 'Space'
+	String get keySpace => _root.$packedText(5272, 'Space');
+
+	/// en: 'Delete'
+	String get keyDelete => _root.$packedText(5273, 'Delete');
+
+	/// en: 'Done'
+	String get done => _root.$packedText(5274, 'Done');
+
+	/// en: 'Next field'
+	String get nextField => _root.$packedText(5275, 'Next field');
+
+	/// en: 'Back'
+	String get keyBack => _root.$packedText(5276, 'Back');
+
+	/// en: 'OK'
+	String get keyOk => _root.$packedText(5277, 'OK');
+
+	/// en: 'closes'
+	String get closes => _root.$packedText(5278, 'closes');
+
+	/// en: 'saves'
+	String get saves => _root.$packedText(5279, 'saves');
+
+	/// en: 'cancels'
+	String get cancels => _root.$packedText(5280, 'cancels');
+
+	/// en: 'Dismiss'
+	String get dismiss => _root.$packedText(5281, 'Dismiss');
+
+	/// en: 'Run out'
+	String get runOut => _root.$packedText(5282, 'Run out');
 }

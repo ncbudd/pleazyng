@@ -5888,6 +5888,24 @@
     "assignToVersion": "إسناد إلى هذه النسخة"
   },
   "ng": {
+    "s3": {
+      "kit": {
+        "keyShift": "",
+        "keySymbols": "",
+        "keyLetters": "",
+        "keySpace": "",
+        "keyDelete": "",
+        "done": "",
+        "nextField": "",
+        "keyBack": "",
+        "keyOk": "",
+        "closes": "",
+        "saves": "",
+        "cancels": "",
+        "dismiss": "",
+        "runOut": ""
+      }
+    },
     "keepWatching": "",
     "justAddedMovies": "",
     "newEpisodes": "",

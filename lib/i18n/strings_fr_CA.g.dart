@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 79114a5c966c2a16f400c51ed8e41eee5ba69bbce1b6755ae622896884977bc3
+// Packed translations v2; inputs-sha256: 2749805a993d679aa693067503c047e338b0d52976437857d4b6efa63a108cba
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'strings_fr.g.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'fr_CA',
-  entryCount: 5269,
-  length: 39115,
-  sha256Digest: '78d99d477924dc72e83b5500fbd8a696b7d9450a886838f5866b50fc452268c8',
-  packedLength: 6508,
-  packedSha256Digest: '5e34c9c5cb6ff6af27bcbf1c699db04c6b5e214b6b2091dd28b0954aab9c6e39',
+  entryCount: 5283,
+  length: 39185,
+  sha256Digest: '897383279b9696825f6fd521ab1c04f0c2b5e4aeac920b29a59d729f1a50cce8',
+  packedLength: 6512,
+  packedSha256Digest: 'ecb0778bd4d98f0876eeb56b59d699aaef10d1929c58b6947f36f5c25e170a86',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4JjKGStdAC2biqbnb9SKFRU5oEITddR2T+FN7G++p4x6g7Kebv+4tEZ+ZiG9HnQRfnXM'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4JkQGS1dAC2biqbnb9SKFRU5oEITddR2T+FN7G++p4x6g7Kebv+4tEZ+ZiG9HnQRfnXM'
     '1BJgukBVOSpNzeRiN/8ttpQpReGokl5EHJyHeulikEVFXlB4a3TmfY7wnylLU+geSCRNdWl/7RBRjZ+ntIZC7xpCr8oT1nZZbn6C'
     'GUyGfYStdBre3dm1O6d0j8E5hWeplQi+l3ZoBvZaXc0A+AQnm7T7xKzDFYcKpDxbLV4WHkMyEphOS3Qk918wrnm7v4kwUbiO0iNX'
     'B42naIlrgC1bZ7etCl05zrVAI/2m2+j756aY/8Bucy3fxgF2DLbdKWDc8wPDjF3tg8fmIjNT0FYNTkr4jvpy9GYQ0CACl2+RsDBa'
@@ -108,7 +108,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'Wn4ylwKR9QG4CNcKrdKu+4QGuwjdxNFloXJONGxvRJeVPMn5xxy4KA1/L6pusu9xt43nlUm25L20xWAT+PrVuvx4ukem09iF5T64'
     'pz06ADwIxi1bM9yU3tzUTesA22vsQW4mlTvYorB0XJjiJqIp1rUx6xKYnYpbrlFEtpPMSrlSdRfzR53XC6kjv1rkjf9KdbCJ4m9P'
     'i2rbTC2QBNHrtkmATCLUlxRQ2Qd/132qieh/xzaJAxtkRrJXi+STwRB6lfo/Ocl9wbYdNXmBW/Q99MiErAVhtcZaD2OVYmx7lMts'
-    'U22U2zC1YPsu5ZwqTxEGSNy5TwNiAl/AAAApujONL7Y4KAABxzLLsQIAlY6/Q7HEZ/sCAAAAAARZWg==',
+    'U22U2zC1YPsu5ZwqTxEGSOLp2tOWCQTjH0wAAAAAW2F7cg+ROQwAAckykbICAHq+Q9+xxGf7AgAAAAAEWVo=',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

@@ -1,0 +1,467 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../focus/dpad_navigator.dart';
+import '../debug/ng_legacy_detector.dart';
+import '../../../i18n/strings.g.dart';
+import '../theme/ng_tokens.dart';
+import 'ng_buttons.dart';
+import 'ng_glyph.dart';
+import 'ng_headers.dart';
+import 'ng_kit_theme.dart';
+
+/// What a floating surface sits over, which decides its fill (S3-KIT §2.9): the plain page (opaque #1C1A18), art
+/// (thick glass .94, one per screen) or video (opaque #171513).
+enum NgSurfaceOver { page, art, video }
+
+Color ngSurfaceColor(NgSurfaceOver over) => switch (over) {
+  NgSurfaceOver.page => NgKit.dialogSurface,
+  NgSurfaceOver.art => NgKit.glassSurface,
+  NgSurfaceOver.video => NgKit.playerSurface,
+};
+
+/// The floating surface itself: radius 20, a 1 dp line at .10 and the surface shadow.
+class NgSurfaceBox extends StatelessWidget {
+  const NgSurfaceBox({
+    super.key,
+    required this.child,
+    this.over = NgSurfaceOver.page,
+    this.width,
+    this.height,
+    this.padding = EdgeInsets.zero,
+    this.color,
+  });
+
+  final Widget child;
+  final NgSurfaceOver over;
+  final double? width;
+  final double? height;
+  final EdgeInsets padding;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: height,
+    padding: padding,
+    decoration: ShapeDecoration(
+      color: color ?? ngSurfaceColor(over),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: NgKit.surfaceLine),
+      ),
+      shadows: NgKit.surfaceShadow,
+    ),
+    child: child,
+  );
+}
+
+/// A dialog card (S3-KIT §2.10): [width] 420 (566 for input with the keyboard), radius 20, padding 22/24/24,
+/// opaque #1C1A18. Title 20/26 700 (with an optional [icon] 22 before it, coral for errors); [body] 14/20 in the
+/// body colour, 8 below; [content] after it; [actions] 20 below, 3 in, [ngPillGap] apart.
+class NgDialogCard extends StatelessWidget {
+  const NgDialogCard({
+    super.key,
+    required this.title,
+    this.body,
+    this.content,
+    this.actions = const [],
+    this.icon,
+    this.iconColor,
+    this.width = 420,
+    this.padding = const EdgeInsets.fromLTRB(24, 22, 24, 24),
+  });
+
+  final String title;
+  final String? body;
+  final Widget? content;
+  final List<Widget> actions;
+  final String? icon;
+  final Color? iconColor;
+  final double width;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final titleText = Text(title, style: NgKit.text(20, 26, tokens.textPrimary, weight: FontWeight.w700));
+    return NgSurfaceBox(
+      width: width,
+      padding: padding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (icon != null)
+            Row(
+              children: [
+                NgGlyph(icon!, size: 22, color: iconColor ?? NgKit.error),
+                const SizedBox(width: 10),
+                Expanded(child: titleText),
+              ],
+            )
+          else
+            titleText,
+          if (body != null) ...[
+            const SizedBox(height: 8),
+            Text(body!, maxLines: 3, overflow: TextOverflow.ellipsis, style: NgKit.text(14, 20, tokens.textBody)),
+          ],
+          ?content,
+          if (actions.isNotEmpty) ...[const SizedBox(height: 20), NgPillRow(blockVertical: true, children: actions)],
+        ],
+      ),
+    );
+  }
+}
+
+/// Pushes [builder] as a kit overlay route on the root navigator: [dim] over the page (dialogs .58, sheets .38),
+/// focus trapped inside, returned to the opener on close; Back pops with null. Every NG dialog, sheet and panel
+/// goes through here, so this is the one seam that swaps upstream dialogs for the kit.
+Future<T?> showNgOverlay<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  Color dim = NgKit.dialogDim,
+  String name = 'ng-overlay',
+  NgOverlayMotion motion = NgOverlayMotion.fade,
+  bool useRootNavigator = true,
+  bool barrierDismissible = true,
+}) {
+  return Navigator.of(
+    context,
+    rootNavigator: useRootNavigator,
+  ).push<T>(NgOverlayRoute<T>(builder: builder, dim: dim, name: name, motion: motion, dismissible: barrierDismissible));
+}
+
+/// How an overlay comes in: dialogs fade (150 ms); side panels and pickers slide 24 dp from the right (250 ms);
+/// bottom sheets rise 24 dp.
+enum NgOverlayMotion { fade, fromRight, fromBottom }
+
+/// The route under every kit overlay.
+class NgOverlayRoute<T> extends PopupRoute<T> {
+  NgOverlayRoute({
+    required this.builder,
+    required this.dim,
+    required String name,
+    this.motion = NgOverlayMotion.fade,
+    this.dismissible = true,
+  }) : super(settings: RouteSettings(name: name));
+
+  final WidgetBuilder builder;
+  final Color dim;
+  final NgOverlayMotion motion;
+  final bool dismissible;
+
+  @override
+  Color? get barrierColor => dim;
+
+  @override
+  bool get barrierDismissible => dismissible;
+
+  @override
+  String? get barrierLabel => t.ng.s3.kit.dismiss;
+
+  @override
+  Duration get transitionDuration =>
+      motion == NgOverlayMotion.fade ? const Duration(milliseconds: 150) : const Duration(milliseconds: 250);
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {
+    return NgSurface(
+      name: settings.name ?? 'ng-overlay',
+      child: _NgOverlayBack(
+        child: FocusTraversalGroup(child: Builder(builder: builder)),
+      ),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(parent: animation, curve: NgKit.ease);
+    final faded = FadeTransition(opacity: curved, child: child);
+    return switch (motion) {
+      NgOverlayMotion.fade => faded,
+      NgOverlayMotion.fromRight => SlideTransition(
+        position: Tween(begin: const Offset(24 / 960, 0), end: Offset.zero).animate(curved),
+        child: faded,
+      ),
+      NgOverlayMotion.fromBottom => SlideTransition(
+        position: Tween(begin: const Offset(0, 24 / 540), end: Offset.zero).animate(curved),
+        child: faded,
+      ),
+    };
+  }
+}
+
+/// Back (and Escape) pops the top overlay with null when nothing inside handled it.
+class _NgOverlayBack extends StatelessWidget {
+  const _NgOverlayBack({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (node, event) {
+      if (event is KeyDownEvent && event.logicalKey.isBackKey) {
+        Navigator.of(context).maybePop();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey.isBackKey) return KeyEventResult.handled;
+      return KeyEventResult.ignored;
+    },
+    child: child,
+  );
+}
+
+/// Centres a dialog card on the 960 x 540 screen.
+class NgCentered extends StatelessWidget {
+  const NgCentered({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(child: child);
+}
+
+/// The right-hand sheet frame (S3-KIT §2.9): [width] (picker 300, side panel 340, two columns 500), right edge 36
+/// from the screen edge, y 14 to 526 (or as tall as the content, min 200, top-aligned at 14 when [fitContent]),
+/// radius 20; [title] 20/26 at 24 in and 16 down with an optional [trailing] (a small pill) at the right and
+/// [subtitle] under it; the list ([child]) from 12 in; the hint line bottom left.
+class NgSheetFrame extends StatelessWidget {
+  const NgSheetFrame({
+    super.key,
+    required this.title,
+    required this.child,
+    this.width = 340,
+    this.over = NgSurfaceOver.page,
+    this.subtitle,
+    this.trailing,
+    this.hints,
+    this.fitContent = false,
+    this.listTop,
+  });
+
+  final String title;
+  final Widget child;
+  final double width;
+  final NgSurfaceOver over;
+  final String? subtitle;
+  final Widget? trailing;
+
+  /// The hint line; Back closes when null, none when empty.
+  final List<NgHint>? hints;
+  final bool fitContent;
+
+  /// Where the list starts below the surface top (default 58, or 76 with a [subtitle]).
+  final double? listTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final hintList = hints ?? ngBackCloses();
+    final top = listTop ?? (subtitle != null ? 76.0 : 58.0);
+    final surface = NgSurfaceBox(
+      over: over,
+      width: width,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 24,
+            right: trailing == null ? 24 : 110,
+            top: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                NgPanelTitle(title),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                  ),
+              ],
+            ),
+          ),
+          if (trailing != null) Positioned(right: 12, top: 16, child: trailing!),
+          Positioned(left: 12, right: 12, top: top, bottom: hintList.isEmpty ? 12 : 44, child: child),
+          if (hintList.isNotEmpty) Positioned(left: 24, bottom: 15, child: NgKeyHints(hintList)),
+        ],
+      ),
+    );
+    return Stack(
+      children: [
+        Positioned(
+          right: NgKit.surfaceInsetX,
+          top: NgKit.surfaceInsetY,
+          bottom: fitContent ? null : NgKit.surfaceInsetY,
+          child: fitContent ? surface : SizedBox(height: 512, child: surface),
+        ),
+      ],
+    );
+  }
+}
+
+/// A scrolling list for a sheet or panel that keeps the focused row in view, fades its clipped bottom edge over
+/// 40 dp in [fadeColor] and shows the scroll thumb.
+class NgSheetList extends StatefulWidget {
+  const NgSheetList({super.key, required this.children, this.fadeColor = NgKit.dialogSurface, this.gap = 2});
+
+  final List<Widget> children;
+  final Color fadeColor;
+  final double gap;
+
+  @override
+  State<NgSheetList> createState() => _NgSheetListState();
+}
+
+class _NgSheetListState extends State<NgSheetList> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => ListenableBuilder(
+        listenable: _scroll,
+        builder: (context, _) {
+          final hasClients = _scroll.hasClients && _scroll.position.hasContentDimensions;
+          final max = hasClients ? _scroll.position.maxScrollExtent : 0.0;
+          final offset = hasClients ? _scroll.offset : 0.0;
+          final viewport = constraints.maxHeight;
+          final overflow = max > 0;
+          return Stack(
+            children: [
+              ListView(
+                controller: _scroll,
+                padding: EdgeInsets.zero,
+                children: [
+                  for (var i = 0; i < widget.children.length; i++) ...[
+                    if (i > 0) SizedBox(height: widget.gap),
+                    _KeepVisible(child: widget.children[i]),
+                  ],
+                ],
+              ),
+              if (overflow && offset < max - 1)
+                Positioned(left: -12, right: -12, bottom: 0, height: 40, child: NgEdgeFade(color: widget.fadeColor)),
+              if (overflow)
+                Positioned(
+                  right: -8,
+                  top: 0,
+                  child: NgScrollThumb(
+                    height: viewport,
+                    start: offset / (max + viewport),
+                    fraction: viewport / (max + viewport),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Scrolls its child into view when focus lands inside it.
+class _KeepVisible extends StatelessWidget {
+  const _KeepVisible({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (focused) {
+      if (focused) {
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: const Duration(milliseconds: 150),
+        );
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          duration: const Duration(milliseconds: 150),
+        );
+      }
+    },
+    child: child,
+  );
+}
+
+/// The bottom sheet frame (S3-KIT §2.11): x 36 to 924, bottom at 526, up to 260 tall, radius 20; [title] 16/20
+/// at 24 in with an optional [note] (12/500 t2) on the same line; one row of chips or cards ([child]); the hint
+/// bottom left.
+class NgBottomSheetFrame extends StatelessWidget {
+  const NgBottomSheetFrame({
+    super.key,
+    required this.title,
+    required this.child,
+    this.note,
+    this.height = 126,
+    this.over = NgSurfaceOver.video,
+    this.hints,
+  });
+
+  final String title;
+  final String? note;
+  final Widget child;
+  final double height;
+  final NgSurfaceOver over;
+
+  /// The hint line; Back closes when null, none when empty.
+  final List<NgHint>? hints;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final hintList = hints ?? ngBackCloses();
+    return Stack(
+      children: [
+        Positioned(
+          left: NgKit.surfaceInsetX,
+          right: NgKit.surfaceInsetX,
+          bottom: NgKit.surfaceInsetY,
+          height: height,
+          child: NgSurfaceBox(
+            over: over,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 24,
+                  top: 18,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(title, style: NgKit.text(16, 20, tokens.textPrimary, weight: FontWeight.w700)),
+                      if (note != null) ...[
+                        const SizedBox(width: 12),
+                        Text(note!, style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500)),
+                      ],
+                    ],
+                  ),
+                ),
+                Positioned(left: 27, right: 24, top: 54, child: child),
+                if (hintList.isNotEmpty) Positioned(left: 24, bottom: 15, child: NgKeyHints(hintList)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

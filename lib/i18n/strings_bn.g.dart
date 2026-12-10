@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 79114a5c966c2a16f400c51ed8e41eee5ba69bbce1b6755ae622896884977bc3
+// Packed translations v2; inputs-sha256: 2749805a993d679aa693067503c047e338b0d52976437857d4b6efa63a108cba
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'bn',
-  entryCount: 5269,
-  length: 313110,
-  sha256Digest: '326e5b3cad561fc7cc666c270a5c23571e36cb78d90a1e4f5b5744061a6f6962',
+  entryCount: 5283,
+  length: 313180,
+  sha256Digest: '9bac6413fd3cc0a23d3275b911447e3e9276b32743a0d5e91bf0bec796311c2d',
   packedLength: 45436,
-  packedSha256Digest: '013d30f48b9341f192f89e629e800b13fbfcd94297590e03aa675598be04aca1',
+  packedSha256Digest: '7dc20808257c365382ac4c161ecf20c7e27ea66470f29d2f09b654c228033ffc',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5McVsTpdAC2ImAplfsIr5kIwHbLMYZ78yTFztVCYUgir144I3W1NPUTtdmm2wk9iZSr/'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5MdbsTtdAC2ImAplfsIr5kIwHbLMYZ78yTFztVCYUgir144I3W1NPUTtdmm2wk9iZSr/'
     'a5EtHQz2U430aOoorYffznBRaF0y86IIsJi2lBs61me2kc9+Hm2jbf6hlgpmdAMG/Dh221qSz6V9kl39Fn6HgAo3It7sL+J4GfLR'
     'zN3W0gXH1h9iXXPrZ2iRrCmK73Osa46oxD+JnlJNMiwbYCUjUidIkQ90B8P5JWsO2JWkbtUHMJ2GUBDUyPMy/iMCXlBMT+2Oxxze'
     '8ScwatVP3PXMKAHIxb6VWG1lPpXw/8yycXX+VohDkTtzr8istbCUNUxQxo1yuF7Iz0pu2FPPUHtx+sRTG4o2oTOLgseWV1fWKUI4'
@@ -626,7 +626,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'Tt65cvdh4dHF+JKNAh6d3voQVTXBRfBZONJ8fBznuKNhxWTOdOIfTNsFoo+9gYgMuXAw1ygr0n4JeER+8LBN/pbNHdtmslejQimt'
     '1tQPyHPXXp1nG5L0q/bOilb3Z9FkVcA34C3PJll+M9sC43X3WY6qR6MWDE59waZq8RTmpfZJAMz29hLT6zV3FjA9Uk/pqDpa0L8Z'
     '3lP+wDagQZrA+aJxgA+cu94R0gq0ZUjtOGmQ+oLFFic0VjGwyGmZqCb7Dr/XSokbtKZmokwk6iIPHLAKQT4i7PKcWgGqwsz37OGr'
-    'ALYl8wwioxNI+mx+/jUHxDSKOCAFxCNtLIwAAACITLtjgbhe9AAB1uIClo4TgkcPJ7HEZ/sCAAAAAARZWg==',
+    'ADlcNCyb3AszALZp4cz47k23p9+QBxvyCfIAAACPABkCUaUJngAB1+IC3I4TMZxekbHEZ/sCAAAAAARZWg==',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
