@@ -64,7 +64,7 @@ class NgSignInFrame extends StatelessWidget {
                   Expanded(
                     child: Center(
                       child: SingleChildScrollView(
-                        child: DefaultTextStyle(style: tokens.body, textAlign: TextAlign.center, child: body),
+                        child: DefaultTextStyle(style: tokens.body, child: body),
                       ),
                     ),
                   ),
@@ -88,44 +88,47 @@ class NgSignInChoices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    // Centred: the upstream flow lays its builder out in a stretched column.
     return FocusTraversalGroup(
-      child: SizedBox(
-        width: NgSignInLayout.choicesWidth,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < choices.length; i++) ...[
-              if (i > 0) SizedBox(height: choices[i].quiet ? 14 : NgSignInLayout.choiceGap),
-              NgSignInButton(
-                autofocus: choices[i].primary,
-                onPressed: choices[i].onPressed,
-                builder: (context, focused) => choices[i].quiet
-                    ? Center(
-                        child: Text(
-                          choices[i].label,
-                          style: tokens.text(
-                            13,
-                            18,
-                            focused ? tokens.textPrimary : tokens.textTertiary,
-                            weight: focused ? FontWeight.w700 : FontWeight.w500,
+      child: Center(
+        child: SizedBox(
+          width: NgSignInLayout.choicesWidth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < choices.length; i++) ...[
+                if (i > 0) SizedBox(height: choices[i].quiet ? 14 : NgSignInLayout.choiceGap),
+                NgSignInButton(
+                  autofocus: choices[i].primary,
+                  onPressed: choices[i].onPressed,
+                  builder: (context, focused) => choices[i].quiet
+                      ? Center(
+                          child: Text(
+                            choices[i].label,
+                            style: tokens.text(
+                              13,
+                              18,
+                              focused ? tokens.textPrimary : tokens.textTertiary,
+                              weight: focused ? FontWeight.w700 : FontWeight.w500,
+                            ),
                           ),
+                        )
+                      : NgListRow(
+                          focused: focused,
+                          current: choices[i].primary,
+                          label: choices[i].label,
+                          height: NgSignInLayout.choiceHeight,
+                          leading: choices[i].badge,
                         ),
-                      )
-                    : NgListRow(
-                        focused: focused,
-                        current: choices[i].primary,
-                        label: choices[i].label,
-                        height: NgSignInLayout.choiceHeight,
-                        leading: choices[i].badge,
-                      ),
-              ),
+                ),
+              ],
+              if (error != null && error!.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(error!, textAlign: TextAlign.center, style: tokens.text(13, 18, tokens.accent)),
+              ],
             ],
-            if (error != null && error!.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text(error!, textAlign: TextAlign.center, style: tokens.text(13, 18, tokens.accent)),
-            ],
-          ],
+          ),
         ),
       ),
     );

@@ -21,6 +21,6 @@ void _open(NavigatorState navigator) {
   if (!navigator.mounted) return;
   switch (ngPreview) {
     case 'signin':
-      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const AuthScreen(initializeServices: false))));
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const AuthScreen())));
   }
 }
