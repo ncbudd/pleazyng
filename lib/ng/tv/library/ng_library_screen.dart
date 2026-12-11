@@ -34,6 +34,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
 import '../kit/ng_buttons.dart' show NgPill;
+import 'ng_library_view.dart';
 import '../kit/ng_states.dart';
 import '../widgets/ng_top_shade.dart';
 import '../widgets/ng_frost.dart';
@@ -66,6 +67,9 @@ abstract final class NgLibraryKeys {
   static final NgFocusKey done = pills.child('done');
 
   static NgFocusKey region(LibraryTabType tab) => body.child(tab.name);
+
+  /// The Clear filters action of an empty filtered Browse grid.
+  static final NgFocusKey clearFilters = region(LibraryTabType.browse).child('clear-filters');
 
   /// A grid cell (Browse, Collections) by position.
   static NgFocusKey cell(LibraryTabType tab, int index) => region(tab).child('i$index');
@@ -103,6 +107,7 @@ class NgLibraryScreen extends StatefulWidget {
     this.onSearchEverywhere,
     this.onOpenClassic,
     this.libraryMenu,
+    this.viewOptions,
   });
 
   final NgLibrarySubject subject;
@@ -116,6 +121,9 @@ class NgLibraryScreen extends StatefulWidget {
 
   /// Opens Keith's library screen for this library (folders, list view, grouping).
   final VoidCallback? onOpenClassic;
+
+  /// His view choices (Group by, View mode, Card size) for this library; the stored settings by default.
+  final Future<NgLibraryViewOptions?> Function(BuildContext context, NgLibrarySubject subject)? viewOptions;
 
   /// Extra rows for the More panel (single libraries of a merged group, the Libraries choices).
   final List<NgMenuItem> Function()? libraryMenu;
@@ -860,12 +868,22 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         icon: Symbols.filter_alt_rounded,
         onSelect: _openFiltersSheet,
       ),
+      if (widget.onOpenClassic != null)
+        NgMenuItem(id: 'view', label: t.ng.b11.library.view, icon: Symbols.grid_view_rounded, onSelect: _openViewSheet),
     ];
     if (frame == null) {
       _openSortSheet();
       return;
     }
     frame.openMenu(items, right: true, returnTo: NgLibraryKeys.sort);
+  }
+
+  Future<void> _openViewSheet() async {
+    final subject = widget.subject;
+    final options = await (widget.viewOptions ?? (c, s) => AppLibraryViewOptions.of(c, s.primary))(context, subject);
+    if (options == null || !mounted) return;
+    await showNgLibraryViewPanel(context, options: options, onApplied: () => widget.onOpenClassic?.call());
+    if (mounted) _focus?.focus(NgLibraryKeys.sort);
   }
 
   String? get _sortLabel => _model.sort?.title;
@@ -1315,6 +1333,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             if (filtered)
               NgPill(
                 key: const ValueKey('ng-library-clear-filters'),
+                focusKey: NgLibraryKeys.clearFilters,
                 label: t.ng.b11.library.clearFilters,
                 icon: 'x',
                 autofocus: true,

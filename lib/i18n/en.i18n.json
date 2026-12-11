@@ -6320,7 +6320,12 @@
         "clearFilters": "Clear filters",
         "noItemsTitle": "No items found",
         "noMatchBody": "No titles match these filters.",
-        "emptyBody": "This library has no titles yet."
+        "emptyBody": "This library has no titles yet.",
+        "view": "View",
+        "groupBy": "Group by",
+        "viewMode": "View mode",
+        "cardSize": "Card size",
+        "classicNote": "Opens the classic view"
       }
     },
     "s3c": {

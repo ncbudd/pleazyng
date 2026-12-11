@@ -159,9 +159,13 @@ class _FakeData implements NgLibraryData {
 }
 
 class _MemoryStore implements NgBrowseStore {
+  _MemoryStore({this.filters = const []});
+
+  final List<LibraryFilter> filters;
+
   @override
   Future<({MediaSortChoice? sort, List<LibraryFilter> filters})> read(String libraryGlobalKey) async =>
-      (sort: null, filters: const <LibraryFilter>[]);
+      (sort: null, filters: filters);
 
   @override
   Future<void> saveFilters(String libraryGlobalKey, List<LibraryFilter> filters) async {}
@@ -237,6 +241,7 @@ Future<_Rig> _pump(
   NgLibrarySubject subject,
   _FakeData data, {
   NgPosterQualityMode? qualityMode,
+  List<LibraryFilter> filters = const [],
 }) async {
   final screen = GlobalKey<NgLibraryScreenState>();
   final ladder = NgBackLadder(onExit: () {});
@@ -247,7 +252,7 @@ Future<_Rig> _pump(
     subject: subject,
     data: data,
     actions: actions,
-    store: _MemoryStore(),
+    store: _MemoryStore(filters: filters),
     onSearchEverywhere: everywhere.add,
   );
   if (qualityMode != null) child = NgPosterQualityScope(mode: qualityMode, child: child);
@@ -344,6 +349,31 @@ void main() {
     rig.state.openFromRail();
     await tester.pumpAndSettle();
     expect(rig.state.currentTab, LibraryTabType.recommended);
+  });
+
+  testWidgets('an empty Browse grid shows the NG empty state; with filters on it offers a focused Clear filters', (
+    tester,
+  ) async {
+    final rig = await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: <MediaItem>[]}),
+      filters: const [
+        LibraryFilter(field: 'unwatched', values: ['1']),
+      ],
+    );
+    await _chooseTab(tester, LibraryTabType.browse);
+    await tester.pumpAndSettle();
+    expect(find.text('No items found'), findsOneWidget);
+    expect(find.text('No titles match these filters.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-library-clear-filters')), findsOneWidget);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgLibraryKeys.clearFilters);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ng-library-clear-filters')), findsNothing);
+    expect(find.text('This library has no titles yet.'), findsOneWidget);
+    expect(rig.state.mounted, isTrue);
   });
 
   testWidgets('Browse grid: Up goes to the control above the column, Right from the last column to A-Z, Plex jump', (

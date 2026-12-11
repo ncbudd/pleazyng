@@ -5930,7 +5930,12 @@
         "clearFilters": "",
         "noItemsTitle": "",
         "noMatchBody": "",
-        "emptyBody": ""
+        "emptyBody": "",
+        "view": "",
+        "groupBy": "",
+        "viewMode": "",
+        "cardSize": "",
+        "classicNote": ""
       }
     },
     "s3c": {
