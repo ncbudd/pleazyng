@@ -827,7 +827,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                         right: NgPlayerLayout.noticeRight,
                         top: _mode == _Mode.controls ? NgPlayerLayout.noticeTopUnderClock : NgPlayerLayout.feedbackTop,
                         child: IgnorePointer(
-                          child: _PlayerPill(
+                          child: NgPlayerPill(
                             text: notice,
                             icon: 'alert',
                             iconColor: NgKit.warning,
@@ -845,7 +845,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                         top: NgPlayerLayout.feedbackTop,
                         child: IgnorePointer(
                           child: Center(
-                            child: _PlayerPill(
+                            child: NgPlayerPill(
                               text: _feedback!,
                               icon: _feedbackIcon,
                               height: NgPlayerLayout.feedbackHeight,
@@ -1383,8 +1383,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 }
 
 /// A player pill (S3-KIT §2.22): opaque #171513, never focusable. [large] is the top-centre pill's 16/700.
-class _PlayerPill extends StatelessWidget {
-  const _PlayerPill({
+/// A rounded text pill over the picture (feedback, notice).
+class NgPlayerPill extends StatelessWidget {
+  const NgPlayerPill({
+    super.key,
     required this.text,
     required this.height,
     this.icon,

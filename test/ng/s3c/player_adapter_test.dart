@@ -398,5 +398,21 @@ void main() {
 
       expect(facts, 'S2 E4 · Man City · 4K · Dolby Vision · English E-AC3 5.1');
     });
+
+    test('the playing audio says the codec once and the layout last', () {
+      expect(
+        ngAudioFactsSummary(const NgPlayerTrack(id: '1', label: 'Japanese', detail: '2.0 FLAC · FLAC Stereo')),
+        'Japanese FLAC 2.0',
+      );
+      expect(
+        ngAudioFactsSummary(const NgPlayerTrack(id: '2', label: 'English', detail: 'TrueHD 7.1')),
+        'English TrueHD 7.1',
+      );
+      expect(
+        ngAudioFactsSummary(const NgPlayerTrack(id: '3', label: 'English', detail: 'AAC Stereo')),
+        'English AAC Stereo',
+      );
+      expect(ngAudioFactsSummary(const NgPlayerTrack(id: '4', label: 'English')), 'English');
+    });
   });
 }

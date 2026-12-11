@@ -6186,6 +6186,20 @@
           "stop": "",
           "lookingForCopy": "",
           "chooseTracksSubtitle": ""
+        },
+        "live": {
+          "channels": "",
+          "previousChannel": "",
+          "nextChannel": "",
+          "record": "",
+          "stopRecording": "",
+          "live": "",
+          "goLive": "",
+          "noGuide": "",
+          "timeRange": "",
+          "channelLine": "",
+          "rewind": "",
+          "forward": ""
         }
       },
       "season": {

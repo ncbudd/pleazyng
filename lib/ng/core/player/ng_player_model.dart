@@ -84,6 +84,55 @@ class NgQueueEntry {
   final String? thumbPath;
 }
 
+/// What the Live TV overlay shows: the channel, the programme airing now (when the guide has it), and what the
+/// remote can do on this channel.
+@immutable
+class NgLiveInfo {
+  const NgLiveInfo({
+    required this.channelName,
+    this.channelNumber,
+    this.programTitle,
+    this.programDetail,
+    this.start,
+    this.end,
+    this.canZap = false,
+    this.canPick = false,
+    this.canTimeshift = false,
+    this.canRecord = false,
+    this.recording = false,
+    this.canJumpToLive = false,
+  });
+
+  final String channelName;
+  final String? channelNumber;
+  final String? programTitle;
+
+  /// The episode line under the programme title ("S2 E4 · Title"), when there is one.
+  final String? programDetail;
+
+  /// The programme's start and end (local time), for the time line and the progress.
+  final DateTime? start;
+  final DateTime? end;
+
+  /// There are other channels: the channel buttons zap and the Guide pill lists them.
+  final bool canZap;
+  final bool canPick;
+
+  /// The stream can be rewound and held: the transport row seeks and pauses.
+  final bool canTimeshift;
+  final bool canRecord;
+  final bool recording;
+  final bool canJumpToLive;
+
+  /// How far into the programme [now] is, 0 to 1; null without both ends.
+  double? progressAt(DateTime now) {
+    final s = start;
+    final e = end;
+    if (s == null || e == null || !e.isAfter(s)) return null;
+    return (now.difference(s).inSeconds / e.difference(s).inSeconds).clamp(0.0, 1.0);
+  }
+}
+
 /// Everything the TV player draws, as one snapshot. The player adapter builds a new one whenever something
 /// changes; the widgets never talk to the player directly.
 @immutable
@@ -112,6 +161,7 @@ class NgPlayerState {
     this.skipStep = const Duration(seconds: 10),
     this.summary,
     this.promptOpen = false,
+    this.live,
   });
 
   /// The title (for an episode: the show) and its clear logo path, if any.
@@ -159,6 +209,9 @@ class NgPlayerState {
   /// The app's own Play next or Still watching prompt is on screen: the skip pill and the pause panel step aside.
   final bool promptOpen;
 
+  /// Set for Live TV: the overlay then draws the channel and programme instead of a seek bar.
+  final NgLiveInfo? live;
+
   /// The chapter playing at [at], or null without chapters.
   NgPlayerChapter? chapterAt(Duration at) {
     NgPlayerChapter? found;
@@ -202,6 +255,7 @@ class NgPlayerState {
     skipStep: skipStep,
     summary: summary,
     promptOpen: promptOpen,
+    live: live,
   );
 }
 

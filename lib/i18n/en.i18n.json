@@ -6540,6 +6540,20 @@
           "stop": "Stop",
           "lookingForCopy": "Looking for a copy on your other servers",
           "chooseTracksSubtitle": "Pick the tracks for this one"
+        },
+        "live": {
+          "channels": "Channels",
+          "previousChannel": "Previous channel",
+          "nextChannel": "Next channel",
+          "record": "Record",
+          "stopRecording": "Stop recording",
+          "live": "Live",
+          "goLive": "Go to live",
+          "noGuide": "No programme information",
+          "timeRange": "${start} – ${end}",
+          "channelLine": "${number} · ${name}",
+          "rewind": "Back 10 seconds",
+          "forward": "Forward 10 seconds"
         }
       },
       "season": {

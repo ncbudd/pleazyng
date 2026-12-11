@@ -95,6 +95,14 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     unawaited(_switchLiveChannel(index - _live.channelIndex));
   }
 
+  /// The number of the channel now tuned, for the TV overlay.
+  String? _liveChannelNumber() {
+    final channels = widget.live?.channels;
+    final index = _live.channelIndex;
+    final channel = channels != null && index >= 0 && index < channels.length ? channels[index] : widget.live?.channel;
+    return channel?.number;
+  }
+
   Future<void> _showLiveChannelPicker() async {
     final channels = widget.live?.channels;
     if (channels == null || channels.length < 2 || _shuttingDown) {

@@ -58,6 +58,7 @@ import '../kit/ng_overlays.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_track_dialogs.dart' show ngInkTheme;
+import 'ng_live_osd.dart';
 import 'ng_player_osd.dart';
 import 'ng_player_more.dart';
 import 'ng_version_quality.dart';
@@ -66,7 +67,7 @@ import 'ng_player_panels.dart';
 /// Adapts [PlexVideoControls] for the TV [NgPlayerOsd] hook when eligible, or returns `null` to keep
 /// [defaultControls].
 ///
-/// Live TV (`defaultControls.isLive`) and Watch Together / restricted playback keep the legacy controls.
+/// Live TV gets its own overlay ([NgLiveOsd]); Watch Together / restricted playback keep the legacy controls.
 /// Watch Together is detected via both the authority gates passed into `PlexVideoControls`
 /// (`!defaultControls.canControl || !defaultControls.canNavigateMediaItems`) and `WatchTogetherProvider.isInSession`
 /// (which is `true` for every participant in an active Watch Together room, including the host), read defensively
@@ -79,10 +80,7 @@ Widget? ngPlayerControlsBuilder(BuildContext context, Widget defaultControls) {
   } catch (_) {
     // WatchTogetherProvider may be absent in isolated player tests.
   }
-  if (defaultControls.isLive ||
-      !defaultControls.canControl ||
-      !defaultControls.canNavigateMediaItems ||
-      watchTogetherActive) {
+  if (!defaultControls.canControl || !defaultControls.canNavigateMediaItems || watchTogetherActive) {
     return null;
   }
   return NgPlayerControlsHost(controls: defaultControls);
@@ -360,6 +358,26 @@ String? ngBuildVersionLabel({
   return techLabel ?? version.displayLabel;
 }
 
+/// The playing audio for the facts line: the language, the codec once and the channel layout last
+/// ("Japanese FLAC 2.0"). Repeated words drop, and a channel word (Stereo, Mono) goes when the layout is numeric.
+String ngAudioFactsSummary(NgPlayerTrack track) {
+  final words = <String>[
+    ...track.label.split(RegExp(r'\s+')),
+    ...(track.detail ?? '').replaceAll(NgCaptions.separator, ' ').split(RegExp(r'\s+')),
+  ].where((w) => w.isNotEmpty).toList();
+  final layout = RegExp(r'^\d(\.\d)?$');
+  final numeric = words.where(layout.hasMatch).toList();
+  final seen = <String>{};
+  final kept = <String>[];
+  for (final word in words) {
+    if (layout.hasMatch(word)) continue;
+    if (numeric.isNotEmpty && const {'stereo', 'mono', 'surround'}.contains(word.toLowerCase())) continue;
+    if (seen.add(word.toLowerCase())) kept.add(word);
+  }
+  if (numeric.isNotEmpty) kept.add(numeric.first);
+  return kept.join(' ');
+}
+
 /// Builds the facts line under the title (e.g. `"4K · HDR10 · English TrueHD 7.1"` or `"S2 E4 · Title · ..."`).
 String ngBuildPlayerFacts({
   required MediaItem metadata,
@@ -392,8 +410,7 @@ String ngBuildPlayerFacts({
 
   final selectedAudio = audio.where((track) => track.selected).firstOrNull;
   if (selectedAudio != null) {
-    final detail = selectedAudio.detail?.replaceAll(NgCaptions.separator, ' ').trim();
-    final summary = detail == null || detail.isEmpty ? selectedAudio.label : '${selectedAudio.label} $detail';
+    final summary = ngAudioFactsSummary(selectedAudio);
     if (summary.isNotEmpty) parts.add(summary);
   } else if (version != null) {
     final audioWords = ngAudioWords(version);
@@ -824,9 +841,34 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       skipStep: Duration(
         seconds: (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.seekTimeSmall) ?? 10,
       ),
+      live: controls.isLive ? _buildLiveInfo(controls) : null,
       canStop:
           controls.onStop != null &&
           (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.showStopButton) != false,
+    );
+  }
+
+  NgLiveInfo _buildLiveInfo(PlexVideoControls controls) {
+    final program = controls.liveProgram?.call();
+    DateTime? at(int? epoch) => epoch == null ? null : DateTime.fromMillisecondsSinceEpoch(epoch * 1000);
+    final series = program?.grandparentTitle;
+    final episode = [
+      if (program?.parentIndex != null && program?.index != null) 'S${program!.parentIndex} E${program.index}',
+      if (series != null && series.isNotEmpty && program != null) program.title,
+    ].join(' · ');
+    return NgLiveInfo(
+      channelName: controls.liveChannelName ?? controls.metadata.displayTitle,
+      channelNumber: controls.liveChannelNumber,
+      programTitle: program == null ? null : (series != null && series.isNotEmpty ? series : program.title),
+      programDetail: episode.isEmpty ? null : episode,
+      start: at(program?.beginsAt),
+      end: at(program?.endsAt),
+      canZap: controls.onLiveChannelStep != null,
+      canPick: controls.onOpenLiveChannelPicker != null,
+      canTimeshift: controls.onLiveSeekBy != null,
+      canRecord: controls.onToggleLiveRecording != null,
+      recording: controls.isRecordingLiveStream,
+      canJumpToLive: controls.onJumpToLive != null,
     );
   }
 
@@ -908,22 +950,30 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
         children: [
           ExcludeFocus(
             excluding: _panel == _NgPlayerPanel.tracks,
-            child: NgPlayerOsd(
-              state: _state,
-              commands: _commands,
-              suspendFocusReclaim: _panel == _NgPlayerPanel.tracks,
-              sheetLayer: _panel == _NgPlayerPanel.chapters
-                  ? NgChapterStrip(
-                      state: _state,
-                      commands: _commands,
-                      onClose: _closePanel,
-                      image: _buildStripThumbImage,
-                    )
-                  : null,
-              image: _buildLogoImage,
-              onOpenTracks: _openTracks,
-              onOpenChapters: _openChapters,
-            ),
+            child: widget.controls.isLive
+                ? NgLiveOsd(
+                    state: _state,
+                    commands: _commands,
+                    live: _AdapterLiveCommands(this),
+                    suspendFocusReclaim: _panel == _NgPlayerPanel.tracks,
+                    onOpenTracks: _openTracks,
+                  )
+                : NgPlayerOsd(
+                    state: _state,
+                    commands: _commands,
+                    suspendFocusReclaim: _panel == _NgPlayerPanel.tracks,
+                    sheetLayer: _panel == _NgPlayerPanel.chapters
+                        ? NgChapterStrip(
+                            state: _state,
+                            commands: _commands,
+                            onClose: _closePanel,
+                            image: _buildStripThumbImage,
+                          )
+                        : null,
+                    image: _buildLogoImage,
+                    onOpenTracks: _openTracks,
+                    onOpenChapters: _openChapters,
+                  ),
           ),
           if (_panel == _NgPlayerPanel.tracks)
             Positioned.fill(
@@ -959,6 +1009,29 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       ),
     );
   }
+}
+
+class _AdapterLiveCommands implements NgLiveCommands {
+  _AdapterLiveCommands(this._host);
+
+  final _NgPlayerControlsHostState _host;
+
+  PlexVideoControls get _controls => _host.widget.controls;
+
+  @override
+  void zap(int delta) => _controls.onLiveChannelStep?.call(delta);
+
+  @override
+  void pickChannel() => _controls.onOpenLiveChannelPicker?.call();
+
+  @override
+  void seekBy(int seconds) => (_controls.onLiveSeekByWithPreview ?? _controls.onLiveSeekBy)?.call(seconds);
+
+  @override
+  void jumpToLive() => _controls.onJumpToLive?.call();
+
+  @override
+  void toggleRecording() => _controls.onToggleLiveRecording?.call();
 }
 
 class _AdapterPlayerCommands implements NgPlayerCommands {
