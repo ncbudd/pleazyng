@@ -6,6 +6,7 @@ import '../../core/titles/title_group.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_target.dart';
 import '../home/ng_home_cards.dart';
+import 'ng_library_list.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -29,6 +30,8 @@ class NgTitleGrid extends StatelessWidget {
     this.topPadding = 0,
     this.columns,
     this.fillRightInset,
+    this.scale = 1,
+    this.list = false,
   });
 
   final int count;
@@ -55,21 +58,36 @@ class NgTitleGrid extends StatelessWidget {
   /// columns, so the last column ends on the page margin.
   final double? fillRightInset;
 
+  /// The card size step (his Library density): the posters and the row pitch are the board's times this.
+  final double scale;
+
+  /// The list view: one [NgTitleRow] per line instead of poster columns.
+  final bool list;
+
   /// Columns (the search results use 5); defaults to [columnsFor] the canvas.
   final int? columns;
 
   /// How many grid columns fit between the content edge (x 104) and the A-Z strip (64 from the right edge): 8 on
   /// the S2 960 canvas, 10 on the 1200 one.
-  static int columnsFor(BuildContext context, {double rightInset = 64}) {
+  static int columnsFor(BuildContext context, {double rightInset = 64, double scale = 1}) {
     final tokens = NgTokens.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final room = width - rightInset - tokens.contentLeft - tokens.gridPosterSize.width;
-    final columns = (room / columnPitch(tokens)).floor() + 1;
+    final room = width - rightInset - tokens.contentLeft - tokens.gridPosterSize.width * scale;
+    final columns = (room / columnPitch(tokens, scale: scale)).floor() + 1;
     return columns < 1 ? tokens.gridColumns : columns;
   }
 
   /// The pitch between columns.
-  static double columnPitch(NgTokens tokens) => tokens.gridPosterSize.width + tokens.cardGap;
+  static double columnPitch(NgTokens tokens, {double scale = 1}) =>
+      tokens.gridPosterSize.width * scale + tokens.cardGap;
+
+  /// The poster size at [scale].
+  static Size posterSize(NgTokens tokens, double scale) =>
+      Size(tokens.gridPosterSize.width * scale, tokens.gridPosterSize.height * scale);
+
+  /// The row pitch at [scale]: the caption line under the poster stays the same height.
+  static double rowPitch(NgTokens tokens, double scale, {bool list = false}) =>
+      list ? NgTitleRow.pitch : tokens.gridRowPitch + tokens.gridPosterSize.height * (scale - 1);
 
   /// Where the trailing tile goes: it spans two columns, so it starts a new row when only one is left.
   int _trailingIndex(int columns) => trailingIndexOf(count, columns);
@@ -78,7 +96,7 @@ class NgTitleGrid extends StatelessWidget {
   static int trailingIndexOf(int count, int columns) => count % columns == columns - 1 ? count + 1 : count;
 
   int _rows(BuildContext context) {
-    final columns = this.columns ?? columnsFor(context);
+    final columns = list ? 1 : (this.columns ?? columnsFor(context, scale: scale));
     final slots = trailing == null ? count : _trailingIndex(columns) + 2;
     return (slots / columns).ceil();
   }
@@ -86,12 +104,12 @@ class NgTitleGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = fillRightInset;
-    if (inset == null) return _grid(context, NgTokens.of(context).cardGap);
+    if (inset == null || list) return _grid(context, NgTokens.of(context).cardGap);
     return LayoutBuilder(
       builder: (context, box) {
         final tokens = NgTokens.of(context);
-        final columns = this.columns ?? columnsFor(context, rightInset: inset);
-        final room = box.maxWidth - inset - columns * tokens.gridPosterSize.width;
+        final columns = this.columns ?? columnsFor(context, rightInset: inset, scale: scale);
+        final room = box.maxWidth - inset - columns * tokens.gridPosterSize.width * scale;
         final gap = columns > 1 ? room / (columns - 1) : tokens.cardGap;
         return _grid(context, gap < tokens.cardGap ? tokens.cardGap : gap);
       },
@@ -100,16 +118,20 @@ class NgTitleGrid extends StatelessWidget {
 
   Widget _grid(BuildContext context, double gap) {
     final tokens = NgTokens.of(context);
-    final columns = this.columns ?? columnsFor(context);
+    final columns = list ? 1 : (this.columns ?? columnsFor(context, scale: scale));
     final rows = _rows(context);
     return ListView.builder(
       controller: controller,
       physics: const NeverScrollableScrollPhysics(),
       clipBehavior: Clip.none,
       padding: EdgeInsets.only(top: topPadding, bottom: 200),
-      itemExtent: tokens.gridRowPitch,
+      itemExtent: rowPitch(tokens, scale, list: list),
       itemCount: rows,
       itemBuilder: (context, row) {
+        if (list) {
+          // Clear of the A-Z strip on the right.
+          return Padding(padding: const EdgeInsets.only(right: 72), child: _listCell(context, row));
+        }
         return NgDimRow(
           key: ValueKey('ng-grid-row-$row'),
           child: Row(
@@ -127,8 +149,32 @@ class NgTitleGrid extends StatelessWidget {
     );
   }
 
+  Widget _listCell(BuildContext context, int index) {
+    final tokens = NgTokens.of(context);
+    final title = titleAt(index);
+    if (title == null) {
+      return Container(
+        height: NgTitleRow.pitch - 12,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(color: tokens.placeholder, borderRadius: BorderRadius.circular(tokens.posterRadius)),
+      );
+    }
+    final item = title.watchItem(shared: shareWatched);
+    return NgTitleRow(
+      key: ValueKey('ng-list-${title.key}'),
+      title: title,
+      focusKey: keyFor(index),
+      onKey: (key) => onKey(index, key),
+      onFocused: () => onFocused?.call(index),
+      artwork: artworkFor?.call(item),
+      shareWatched: shareWatched,
+      selected: isSelected?.call(index),
+    );
+  }
+
   Widget _cell(BuildContext context, NgTokens tokens, int index, int column, int columns) {
-    final size = tokens.gridPosterSize;
+    final size = posterSize(tokens, scale);
+    if (list) return _listCell(context, index);
     if (trailing != null && index == _trailingIndex(columns)) {
       return SizedBox(
         width: size.width * 2 + tokens.cardGap,

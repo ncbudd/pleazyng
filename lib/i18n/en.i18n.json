@@ -6325,7 +6325,14 @@
         "groupBy": "Group by",
         "viewMode": "View mode",
         "cardSize": "Card size",
-        "classicNote": "Opens the classic view"
+        "classicNote": "Opens the classic view",
+        "watched": "Watched",
+        "emptyFolder": "This folder is empty",
+        "sizeXs": "Extra small",
+        "sizeS": "Small",
+        "sizeM": "Medium",
+        "sizeL": "Large",
+        "sizeXl": "Extra large"
       }
     },
     "s3c": {

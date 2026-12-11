@@ -15,6 +15,9 @@ import 'package:plezy/media/media_sort.dart';
 import 'package:plezy/media/media_version.dart';
 import 'package:plezy/ng/core/library/ng_browse_model.dart';
 import 'package:plezy/ng/core/library/ng_library_data.dart';
+import 'package:plezy/ng/tv/library/ng_library_list.dart';
+import 'package:plezy/ng/tv/library/ng_library_view.dart';
+import 'package:plezy/services/settings_service.dart' show ViewMode;
 import 'package:plezy/ng/core/titles/library_roles.dart';
 import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
 import 'package:plezy/ng/tv/home/ng_home_cards.dart';
@@ -90,7 +93,7 @@ List<MediaItem> _alphabet(MediaLibrary library, int count) {
   ];
 }
 
-class _FakeData implements NgLibraryData {
+class _FakeData implements NgLibraryData, NgFolderData {
   _FakeData(this.items, {this.hubList = const []});
 
   final Map<String, List<MediaItem>> items;
@@ -156,6 +159,37 @@ class _FakeData implements NgLibraryData {
 
   @override
   Future<LibraryFilterResult> filters(MediaLibrary library) async => LibraryFilterResult.empty;
+
+  /// Folder tree: roots by library, children by folder id.
+  final Map<String, List<MediaItem>> folderTree = {};
+
+  @override
+  Future<List<MediaItem>> folderRoots(MediaLibrary library) async => folderTree['root'] ?? const [];
+
+  @override
+  Future<List<MediaItem>> folderChildren(MediaLibrary library, MediaItem folder) async =>
+      folderTree[folder.id] ?? const [];
+}
+
+class _View implements NgLibraryViewOptions {
+  _View({this.grouping = 'movies', this.viewMode = ViewMode.grid, this.density = 3});
+
+  @override
+  List<String> get groupings => const ['movies', 'folders'];
+  @override
+  String grouping;
+  @override
+  String get defaultGrouping => 'movies';
+  @override
+  ViewMode viewMode;
+  @override
+  int density;
+  @override
+  Future<void> setGrouping(String g) async => grouping = g;
+  @override
+  void setViewMode(ViewMode m) => viewMode = m;
+  @override
+  void setDensity(int d) => density = d;
 }
 
 class _MemoryStore implements NgBrowseStore {
@@ -242,6 +276,7 @@ Future<_Rig> _pump(
   _FakeData data, {
   NgPosterQualityMode? qualityMode,
   List<LibraryFilter> filters = const [],
+  NgLibraryViewOptions? view,
 }) async {
   final screen = GlobalKey<NgLibraryScreenState>();
   final ladder = NgBackLadder(onExit: () {});
@@ -254,6 +289,7 @@ Future<_Rig> _pump(
     actions: actions,
     store: _MemoryStore(filters: filters),
     onSearchEverywhere: everywhere.add,
+    viewOptions: view == null ? null : (context, subject) async => view,
   );
   if (qualityMode != null) child = NgPosterQualityScope(mode: qualityMode, child: child);
   await pumpNgTv(tester, NgBackLadderScope(ladder: ladder, child: child));
@@ -374,6 +410,69 @@ void main() {
     expect(find.byKey(const ValueKey('ng-library-clear-filters')), findsNothing);
     expect(find.text('This library has no titles yet.'), findsOneWidget);
     expect(rig.state.mounted, isTrue);
+  });
+
+  group('his library view', () {
+    testWidgets('card size scales the posters and the row pitch from his density', (tester) async {
+      final films = _alphabet(_movies, 30);
+      await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}), view: _View(density: 5));
+      await _chooseTab(tester, LibraryTabType.browse);
+      await tester.pumpAndSettle();
+      final size = tester.getSize(find.byType(NgHomeCard).first);
+      expect(size.width, closeTo(88 * 1.2, 0.5));
+    });
+
+    testWidgets('list view: one row per title; Up from the first goes to the tab, Down walks the rows', (tester) async {
+      final films = _alphabet(_movies, 30);
+      await _pump(
+        tester,
+        NgLibrarySubject.single(_movies),
+        _FakeData({_movies.globalKey: films}),
+        view: _View(viewMode: ViewMode.list),
+      );
+      await _chooseTab(tester, LibraryTabType.browse);
+      await tester.pumpAndSettle();
+      expect(find.byType(NgTitleRow), findsWidgets);
+      expect(find.byType(NgHomeCard), findsNothing);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 0));
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 1));
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.browse));
+    });
+
+    testWidgets('a typed grouping (Seasons) browses that kind of item', (tester) async {
+      final data = _FakeData({_movies.globalKey: _alphabet(_movies, 10)});
+      await _pump(tester, NgLibrarySubject.single(_movies), data, view: _View(grouping: 'seasons'));
+      await tester.pumpAndSettle();
+      expect(data.queries.last.kind, MediaKind.season);
+    });
+
+    testWidgets('folders: rows open in place, Back goes one folder up', (tester) async {
+      final data = _FakeData({_movies.globalKey: _alphabet(_movies, 5)});
+      data.folderTree['root'] = [
+        testMediaItem(id: 'f1', kind: MediaKind.folder, title: 'Extras folder', serverId: 'tower'),
+      ];
+      data.folderTree['f1'] = [_film(_movies, 'in1', 'Inside film')];
+      final rig = await _pump(
+        tester,
+        NgLibrarySubject.single(_movies),
+        data,
+        view: _View(grouping: 'folders'),
+      );
+      await _chooseTab(tester, LibraryTabType.browse);
+      await tester.pumpAndSettle();
+      expect(find.text('Extras folder'), findsOneWidget);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Inside film (2009)'), findsOneWidget);
+      rig.ladder.handleBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Extras folder'), findsOneWidget);
+    });
   });
 
   testWidgets('Browse grid: Up goes to the control above the column, Right from the last column to A-Z, Plex jump', (

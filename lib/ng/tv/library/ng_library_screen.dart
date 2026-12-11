@@ -34,6 +34,8 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
 import '../kit/ng_buttons.dart' show NgPill;
+import '../../../services/settings_service.dart' show LibraryDensity, ViewMode;
+import 'ng_folder_browser.dart';
 import 'ng_library_view.dart';
 import '../kit/ng_states.dart';
 import '../widgets/ng_top_shade.dart';
@@ -149,6 +151,19 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   int _gridIndex = 0;
   String? _gridTitleKey;
 
+  // His library view choices (Group by, View mode, Card size), read from his stored settings.
+  NgLibraryViewOptions? _view;
+  int _viewEpoch = 0;
+  final GlobalKey<NgFolderBrowserState> _folderKey = GlobalKey();
+
+  double get _scale => ngScaleOfDensity(_view?.density ?? LibraryDensity.defaultValue);
+  bool get _listMode => _view?.viewMode == ViewMode.list;
+  String get _grouping => _view?.grouping ?? '';
+  bool get _foldersMode => _grouping == 'folders' && widget.data is NgFolderData;
+
+  /// Grid columns of the Browse tab: one in the list view.
+  int get _cols => _listMode ? 1 : NgTitleGrid.columnsFor(context, scale: _scale);
+
   bool _selecting = false;
   final Set<String> _selected = {};
   bool _searchOpen = false;
@@ -175,6 +190,21 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _model = _newModel();
     _follow.addListener(_onFollow);
     unawaited(_loadTab(_tab));
+    unawaited(_loadView());
+  }
+
+  Future<void> _loadView() async {
+    final epoch = ++_viewEpoch;
+    NgLibraryViewOptions? options;
+    try {
+      options = await (widget.viewOptions ?? (c, s) => AppLibraryViewOptions.of(c, s.primary))(context, subject);
+    } catch (_) {
+      options = null;
+    }
+    if (!mounted || epoch != _viewEpoch || options == null) return;
+    setState(() => _view = options);
+    final grouping = options.grouping;
+    if (NgBrowseModel.typeParamForGrouping(grouping) != null) unawaited(_model.applyGrouping(grouping));
   }
 
   void _onFollow() {
@@ -202,6 +232,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _resetForSubject();
       _model = _newModel();
       unawaited(_loadTab(_tab));
+      _view = null;
+      unawaited(_loadView());
     }
   }
 
@@ -326,6 +358,25 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               _focus?.focus(NgLibraryKeys.rowItem(0, 0));
             },
             debugLabel: 'library recommended to first card',
+          ),
+        ),
+      )
+      ..add(
+        ladder.add(
+          NgBackStep(
+            rung: NgBackRung.leaveMode,
+            isActive: () =>
+                _hasFocus &&
+                _foldersMode &&
+                (_folderKey.currentState?.canGoUp ?? false) &&
+                _focusIn(NgLibraryKeys.body),
+            run: () {
+              _folderKey.currentState?.up();
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _focus?.focus(NgLibraryKeys.cell(LibraryTabType.browse, 0)),
+              );
+            },
+            debugLabel: 'library folder up',
           ),
         ),
       )
@@ -555,6 +606,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     if (focus == null) return;
     switch (_tab) {
       case LibraryTabType.browse:
+        if (_foldersMode) {
+          focus.focus(NgLibraryKeys.cell(LibraryTabType.browse, 0));
+          return;
+        }
         if (_model.count == 0) return;
         _focusCell(_gridIndex.clamp(0, _model.count - 1));
       case LibraryTabType.recommended:
@@ -575,7 +630,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// Focuses grid cell [index], scrolling its row into view (the focused row sits second from the top, so the
   /// row above stays in sight).
   void _focusCell(int index, {bool animate = true}) {
-    final columns = NgTitleGrid.columnsFor(context);
+    final columns = _cols;
     final row = index ~/ columns;
     _scrollGridTo(row, animate: animate);
     _model.ensureRange(index - columns * 2, index + columns * 3);
@@ -594,7 +649,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   void _scrollGridTo(int row, {required bool animate}) {
     if (!_grid.hasClients) return;
     final tokens = NgTokens.of(context);
-    final target = ((row - 1).clamp(0, 1 << 30) * tokens.gridRowPitch).toDouble();
+    final target = ((row - 1).clamp(0, 1 << 30) * NgTitleGrid.rowPitch(tokens, _scale, list: _listMode)).toDouble();
     final max = _grid.position.maxScrollExtent;
     final clamped = target > max ? max : target;
     if ((_grid.offset - clamped).abs() < 1) return;
@@ -611,7 +666,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// over the last, Sort & filter the one before, Search the two before that, the tabs everything left of them
   /// (columns 1-4, 5-6, 7, 8 on the 8-column canvas).
   NgFocusKey _controlAbove(int column) {
-    final fromRight = NgTitleGrid.columnsFor(context) - 1 - column;
+    if (_listMode || _foldersMode) return NgLibraryKeys.tab(_tab);
+    final fromRight = _cols - 1 - column;
     if (_selecting) {
       if (fromRight >= 4) return NgLibraryKeys.tab(_tab);
       final keys = _pillKeys;
@@ -624,7 +680,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   bool _onGridKey(int index, NgCardKey key) {
-    final columns = NgTitleGrid.columnsFor(context);
+    final columns = _cols;
     final count = _model.count;
     final column = index % columns;
     final title = _model.titleAt(index);
@@ -868,8 +924,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         icon: Symbols.filter_alt_rounded,
         onSelect: _openFiltersSheet,
       ),
-      if (widget.onOpenClassic != null)
-        NgMenuItem(id: 'view', label: t.ng.b11.library.view, icon: Symbols.grid_view_rounded, onSelect: _openViewSheet),
+      NgMenuItem(id: 'view', label: t.ng.b11.library.view, icon: Symbols.grid_view_rounded, onSelect: _openViewSheet),
     ];
     if (frame == null) {
       _openSortSheet();
@@ -878,11 +933,24 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     frame.openMenu(items, right: true, returnTo: NgLibraryKeys.sort);
   }
 
+  /// A View choice changed: the grid redraws at the new size or style, a typed grouping reloads the titles.
+  void _viewChanged(NgLibraryViewOptions options) {
+    if (!mounted) return;
+    setState(() => _view = options);
+    unawaited(_model.applyGrouping(options.grouping));
+    _resetGridPosition();
+  }
+
   Future<void> _openViewSheet() async {
     final subject = widget.subject;
     final options = await (widget.viewOptions ?? (c, s) => AppLibraryViewOptions.of(c, s.primary))(context, subject);
     if (options == null || !mounted) return;
-    await showNgLibraryViewPanel(context, options: options, onApplied: () => widget.onOpenClassic?.call());
+    await showNgLibraryViewPanel(
+      context,
+      options: options,
+      allowFolders: widget.data is NgFolderData,
+      onChanged: () => _viewChanged(options),
+    );
     if (mounted) _focus?.focus(NgLibraryKeys.sort);
   }
 
@@ -1120,7 +1188,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                     ),
               ),
             ),
-            if (_tab == LibraryTabType.browse && _model.letters.isNotEmpty && !_selecting)
+            if (_tab == LibraryTabType.browse && !_foldersMode && _model.letters.isNotEmpty && !_selecting)
               Positioned(
                 left: MediaQuery.sizeOf(context).width - 64 - tokens.railRestWidth,
                 top: 112,
@@ -1348,7 +1416,23 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     );
   }
 
+  /// Group by > Folders: the library's folders as NG rows, opening in place.
+  Widget _folderBody(double left) => Padding(
+    padding: EdgeInsets.only(left: left),
+    child: NgFolderBrowser(
+      key: _folderKey,
+      data: widget.data as NgFolderData,
+      library: subject.primary,
+      actions: widget.actions,
+      keyFor: (index) => NgLibraryKeys.cell(LibraryTabType.browse, index),
+      onUp: () => _focus?.focus(NgLibraryKeys.tab(_tab)),
+      onLeft: () => MainScreenFocusScope.focusSidebarOf(context),
+      scroll: _grid,
+    ),
+  );
+
   Widget _browse(NgTokens tokens, double left) {
+    if (_foldersMode) return _folderBody(left);
     if (_model.isLoading && _model.count == 0) return _NgGridPlaceholder(left: left);
     if (_model.error != null && _model.count == 0) return _message(tokens, left, t.ng.loadFailed);
     if (_model.count == 0) return _emptyBrowse(left);
@@ -1356,6 +1440,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       padding: EdgeInsets.only(left: left),
       child: NgTitleGrid(
         key: const ValueKey('ng-library-grid'),
+        scale: _scale,
+        list: _listMode,
         count: _model.count,
         titleAt: _model.titleAt,
         keyFor: (index) => NgLibraryKeys.cell(LibraryTabType.browse, index),

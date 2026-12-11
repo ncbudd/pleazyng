@@ -210,7 +210,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
 
   NgTitleFormat get _format => widget.format ?? NgTitleFormat.of(widget.item);
 
-  Widget _art(Size size) => widget.artwork ?? _NgCardArt(item: widget.item, shape: widget.shape, size: size);
+  Widget _art(Size size) => widget.artwork ?? NgCardArt(item: widget.item, shape: widget.shape, size: size);
 
   Widget _poster(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
     final mode = NgPosterQualityScope.of(context);
@@ -445,7 +445,7 @@ class NgCollectionTileBody extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   child: SizedBox.fromSize(
                     size: posterSize,
-                    child: artwork ?? _NgCardArt(item: item, shape: HomeCardShape.poster, size: posterSize),
+                    child: artwork ?? NgCardArt(item: item, shape: HomeCardShape.poster, size: posterSize),
                   ),
                 ),
               const SizedBox(width: 14),
@@ -474,8 +474,8 @@ class NgCollectionTileBody extends StatelessWidget {
   }
 }
 
-class _NgCardArt extends StatelessWidget {
-  const _NgCardArt({required this.item, required this.shape, required this.size});
+class NgCardArt extends StatelessWidget {
+  const NgCardArt({super.key, required this.item, required this.shape, required this.size});
 
   final MediaItem item;
   final HomeCardShape shape;

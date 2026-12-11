@@ -155,6 +155,7 @@ class NgBrowseModel extends ChangeNotifier {
   Object? _error;
   bool _disposed = false;
   bool _mergeTooLarge = false;
+  String? _typeParam;
 
   // Single library: sparse pages.
   int _total = 0;
@@ -183,7 +184,29 @@ class NgBrowseModel extends ChangeNotifier {
 
   /// The group was too big to merge; only its primary library shows.
   bool get mergeTooLarge => _mergeTooLarge;
-  bool get _merged => subject.isMerged && !_mergeTooLarge;
+  bool get _merged => subject.isMerged && !_mergeTooLarge && _typeParam == null;
+
+  /// The Plex metadata type a typed grouping browses (Seasons, Episodes, Albums, Tracks), or null for the library's
+  /// own titles.
+  String? get typeParam => _typeParam;
+
+  /// Metadata type of each of his typed groupings; the library's own kind (movies, shows, artists, all) is null.
+  static String? typeParamForGrouping(String grouping) => switch (grouping) {
+    'seasons' => '3',
+    'episodes' => '4',
+    'albums' => '9',
+    'tracks' => '10',
+    _ => null,
+  };
+
+  /// Browses [grouping] (his Group by): a typed grouping lists that kind of item from this library alone.
+  Future<void> applyGrouping(String grouping) async {
+    final next = typeParamForGrouping(grouping);
+    if (next == _typeParam) return;
+    _typeParam = next;
+    _prefix = null;
+    await _reload();
+  }
 
   /// Whether every member has finished loading (always true for a single library once the first page is in).
   bool get isComplete => _merged ? (_index?.isComplete ?? false) : !_loading;
@@ -248,7 +271,8 @@ class NgBrowseModel extends ChangeNotifier {
   LibraryQuery _query(MediaLibrary library, {required int offset, required int limit}) {
     final base = libraryQueryFromSelection(
       clauses: _filters,
-      libraryKind: library.kind,
+      libraryKind: _typeParam != null ? null : library.kind,
+      typeParam: _typeParam,
       sortParam: _sort?.getSortKey(descending: _descending),
       alphaPrefix: _prefix,
       offset: offset,

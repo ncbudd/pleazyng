@@ -5935,7 +5935,14 @@
         "groupBy": "",
         "viewMode": "",
         "cardSize": "",
-        "classicNote": ""
+        "classicNote": "",
+        "watched": "",
+        "emptyFolder": "",
+        "sizeXs": "",
+        "sizeS": "",
+        "sizeM": "",
+        "sizeL": "",
+        "sizeXl": ""
       }
     },
     "s3c": {

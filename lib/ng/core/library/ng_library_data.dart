@@ -43,8 +43,15 @@ abstract interface class NgLibraryData {
   Future<LibraryFilterResult> filters(MediaLibrary library);
 }
 
+/// The folders of a library as the server lays them out (his Group by > Folders). Implemented next to
+/// [NgLibraryData]; the library page offers Folders only when its data implements this.
+abstract interface class NgFolderData {
+  Future<List<MediaItem>> folderRoots(MediaLibrary library);
+  Future<List<MediaItem>> folderChildren(MediaLibrary library, MediaItem folder);
+}
+
 /// [NgLibraryData] over the signed-in servers.
-class AppLibraryData implements NgLibraryData {
+class AppLibraryData implements NgLibraryData, NgFolderData {
   AppLibraryData(this.servers);
 
   final MultiServerProvider servers;
@@ -100,6 +107,13 @@ class AppLibraryData implements NgLibraryData {
     );
     return result.helper;
   }
+
+  @override
+  Future<List<MediaItem>> folderRoots(MediaLibrary library) => _client(library).fetchLibraryFolders(library.id);
+
+  @override
+  Future<List<MediaItem>> folderChildren(MediaLibrary library, MediaItem folder) =>
+      _client(library).fetchFolderChildren(folder);
 
   @override
   Future<List<MediaSort>> sortOptions(MediaLibrary library) => _client(library).fetchSortOptions(library.id);

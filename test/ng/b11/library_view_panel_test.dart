@@ -41,7 +41,7 @@ void main() {
       tester,
       ColoredBox(
         color: NgTokens.tv.base,
-        child: NgLibraryViewPanel(options: _Fake(), onApplied: () {}),
+        child: NgLibraryViewPanel(options: _Fake(), onChanged: () {}),
       ),
       canvas: tvCanvas,
       golden: true,
@@ -59,7 +59,7 @@ void main() {
     var applied = 0;
     await pumpCanvas(
       tester,
-      NgLibraryViewPanel(options: o, onApplied: () => applied++),
+      NgLibraryViewPanel(options: o, onChanged: () => applied++),
       canvas: tvCanvas,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.select);

@@ -40,9 +40,11 @@ String ngGroupingLabel(String id) => switch (id) {
 };
 
 String ngDensityLabel(int density) => switch (density) {
-  1 => t.settings.compact,
-  5 => t.settings.comfortable,
-  _ => '$density',
+  1 => t.ng.b11.library.sizeXs,
+  2 => t.ng.b11.library.sizeS,
+  4 => t.ng.b11.library.sizeL,
+  5 => t.ng.b11.library.sizeXl,
+  _ => t.ng.b11.library.sizeM,
 };
 
 /// [NgLibraryViewOptions] on his stored settings for one library.
@@ -56,7 +58,11 @@ class AppLibraryViewOptions implements NgLibraryViewOptions {
     if (!library.isShared) {
       final serverId = serverIdOrNull(library.serverId);
       if (serverId != null) {
-        folders = context.tryGetMediaClientForServer(serverId)?.capabilities.folderGrouping ?? false;
+        try {
+          folders = context.tryGetMediaClientForServer(serverId)?.capabilities.folderGrouping ?? false;
+        } catch (_) {
+          folders = false;
+        }
       }
     }
     return AppLibraryViewOptions._(library, folders, storage, SettingsService.instanceOrNull);
@@ -96,26 +102,36 @@ class AppLibraryViewOptions implements NgLibraryViewOptions {
   void setDensity(int density) => _settings?.write(SettingsService.libraryDensity, density);
 }
 
-/// The View panel: Group by, View mode, Card size. The NG Browse grid lists titles as posters at the board's size,
-/// so a grouping other than the library's own titles, the list view and a card size open his library screen, where
-/// they apply; [onApplied] runs then.
+/// The grid scale of a card size step (his Library density 1 to 5): 3 is the board's size.
+double ngScaleOfDensity(int density) => switch (density.clamp(LibraryDensity.min, LibraryDensity.max)) {
+  1 => 0.82,
+  2 => 0.91,
+  4 => 1.1,
+  5 => 1.2,
+  _ => 1.0,
+};
+
+/// The View panel: Group by, View mode, Card size, all drawn by the NG grid itself ([onChanged] runs after each
+/// choice, with the choice already stored in his settings).
 Future<void> showNgLibraryViewPanel(
   BuildContext context, {
   required NgLibraryViewOptions options,
-  required VoidCallback onApplied,
+  required VoidCallback onChanged,
+  bool allowFolders = true,
 }) => showNgOverlay<void>(
   context,
   name: 'ng-library-view',
   dim: NgKit.sheetDim,
   motion: NgOverlayMotion.fromRight,
-  builder: (_) => NgLibraryViewPanel(options: options, onApplied: onApplied),
+  builder: (_) => NgLibraryViewPanel(options: options, onChanged: onChanged, allowFolders: allowFolders),
 );
 
 class NgLibraryViewPanel extends StatefulWidget {
-  const NgLibraryViewPanel({super.key, required this.options, required this.onApplied});
+  const NgLibraryViewPanel({super.key, required this.options, required this.onChanged, this.allowFolders = true});
 
   final NgLibraryViewOptions options;
-  final VoidCallback onApplied;
+  final VoidCallback onChanged;
+  final bool allowFolders;
 
   @override
   State<NgLibraryViewPanel> createState() => _NgLibraryViewPanelState();
@@ -124,26 +140,23 @@ class NgLibraryViewPanel extends StatefulWidget {
 class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
   NgLibraryViewOptions get _o => widget.options;
 
-  void _applied() {
-    Navigator.of(context).maybePop();
-    widget.onApplied();
-  }
+  List<String> get _groupings => [
+    for (final g in _o.groupings)
+      if (g != 'folders' || widget.allowFolders) g,
+  ];
 
   Future<void> _group() async {
     final chosen = await showNgChoiceDialog<String>(
       context,
       title: t.ng.b11.library.groupBy,
-      options: [for (final id in _o.groupings) (id, ngGroupingLabel(id))],
+      options: [for (final id in _groupings) (id, ngGroupingLabel(id))],
       current: _o.grouping,
     );
     if (chosen == null || !mounted) return;
     await _o.setGrouping(chosen);
     if (!mounted) return;
-    if (chosen == _o.defaultGrouping) {
-      setState(() {});
-    } else {
-      _applied();
-    }
+    setState(() {});
+    widget.onChanged();
   }
 
   Future<void> _mode() async {
@@ -155,7 +168,8 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
     );
     if (chosen == null || !mounted) return;
     _o.setViewMode(chosen);
-    chosen == ViewMode.list ? _applied() : setState(() {});
+    setState(() {});
+    widget.onChanged();
   }
 
   Future<void> _size() async {
@@ -167,7 +181,8 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
     );
     if (chosen == null || !mounted) return;
     _o.setDensity(chosen);
-    _applied();
+    setState(() {});
+    widget.onChanged();
   }
 
   @override
@@ -177,7 +192,7 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
       hints: ngBackCloses(),
       child: NgSheetList(
         children: [
-          if (_o.groupings.length > 1)
+          if (_groupings.length > 1)
             NgRow(
               key: const ValueKey('ng-view-group'),
               label: t.ng.b11.library.groupBy,
@@ -190,7 +205,7 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
             key: const ValueKey('ng-view-mode'),
             label: t.ng.b11.library.viewMode,
             icon: 'list',
-            autofocus: _o.groupings.length <= 1,
+            autofocus: _groupings.length <= 1,
             end: NgRowEnd.value(_o.viewMode == ViewMode.list ? t.settings.listView : t.settings.gridView),
             onPressed: _mode,
           ),
