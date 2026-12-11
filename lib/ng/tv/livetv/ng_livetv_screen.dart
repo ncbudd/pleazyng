@@ -21,14 +21,11 @@ import '../../../providers/multi_server_provider.dart';
 import '../../../screens/iptv/iptv_sources_settings_screen.dart';
 import '../../../screens/iptv/iptv_sports_screen.dart';
 import '../../../screens/iptv/iptv_vod_screen.dart';
-import '../../../screens/livetv/guide_search_sheet.dart';
 import '../../../screens/livetv/live_tv_actions_mixin.dart';
 import '../../../screens/livetv/live_tv_screen.dart';
-import '../../../screens/livetv/reorder_favorites_sheet.dart';
-import '../../../screens/livetv/live_tv_show_schedule_screen.dart';
+import 'ng_show_schedule.dart';
 import '../../../services/settings_service.dart';
 import '../../../utils/snackbar_helper.dart';
-import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/settings_builder.dart';
 import '../../../widgets/system_clock.dart';
 import '../../core/livetv/ng_livetv_model.dart';
@@ -44,6 +41,10 @@ import 'ng_onnow.dart';
 import 'ng_onnow_source.dart';
 import 'ng_recordings.dart';
 import 'ng_recordings_source.dart';
+import 'ng_guide_search.dart';
+import 'ng_reorder_favorites.dart';
+import 'ng_sports.dart';
+import 'ng_vod.dart';
 
 /// What the Live TV page does besides drawing: tune, open the programme sheet, search, and hand over to Keith's
 /// screens (the live player, his tabs, IPTV, the classic Live TV). The app version calls Keith's code; tests
@@ -79,6 +80,17 @@ abstract class NgLiveTvActions {
   /// The Recordings tab (liv-03); null in tests that do not draw it. [hostNode] holds focus while the tab does.
   Widget? recordings(BuildContext context, VoidCallback focusTabs, FocusNode hostNode);
   Future<void> reloadRecordings();
+
+  /// The Sports tab (liv-05): matches in the IPTV guide; OK on one calls [onWatch]. Null where it is not drawn.
+  Widget? sports(
+    BuildContext context,
+    VoidCallback focusTabs,
+    FocusNode hostNode,
+    void Function(IptvSportsFeed feed) onWatch,
+  ) => null;
+
+  /// The Movies and shows tab: Keith's IPTV VOD catalogue as posters. Null where it is not drawn.
+  Widget? vod(BuildContext context, VoidCallback focusTabs, FocusNode hostNode) => null;
 
   /// Lets the actions release what they hold when the page goes.
   void dispose() {}
@@ -118,11 +130,17 @@ class AppNgLiveTvActions extends NgLiveTvActions {
     void Function(LiveTvChannel, LiveTvProgram) onProgram,
   ) {
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgGuideSearch(
         context,
-        isScrollControlled: true,
-        builder: (_) =>
-            GuideSearchSheet(channels: channels, onChannelSelected: onChannel, onProgramSelected: onProgram),
+        channels: channels,
+        loadPrograms: appNgGuideLoader(
+          multiServer: context.read<MultiServerProvider>(),
+          repository: context.read<IptvSourceRepository>(),
+          profileId: context.read<ActiveProfileProvider>().activeId,
+          channels: channels,
+        ),
+        onChannel: onChannel,
+        onProgram: onProgram,
       ),
     );
   }
@@ -130,16 +148,12 @@ class AppNgLiveTvActions extends NgLiveTvActions {
   @override
   void reorderFavorites(BuildContext context, NgLiveTvSource source) {
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgReorderFavorites(
         context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (_) => ReorderFavoritesSheet(
-          favorites: List.of(source.favoriteChannels),
-          channelMap: source.favoriteChannelMap,
-          onReorder: source.applyFavoriteOrder,
-          onRemove: source.removeFavorite,
-        ),
+        favorites: List.of(source.favoriteChannels),
+        channelMap: source.favoriteChannelMap,
+        onReorder: source.applyFavoriteOrder,
+        onRemove: source.removeFavorite,
       ),
     );
   }
@@ -186,7 +200,7 @@ class AppNgLiveTvActions extends NgLiveTvActions {
       unawaited(
         Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
-            builder: (_) => LiveTvShowScheduleScreen(
+            builder: (_) => NgShowSchedule(
               showTitle: entry.metadata.displayTitle,
               serverId: entry.metadata.serverId!,
               channels: channels,
@@ -223,10 +237,42 @@ class AppNgLiveTvActions extends NgLiveTvActions {
   @override
   Future<void> reloadRecordings() async => _recordingsSource?.reload();
 
+  AppNgSportsSource? _sportsSource;
+
+  @override
+  Widget? sports(
+    BuildContext context,
+    VoidCallback focusTabs,
+    FocusNode hostNode,
+    void Function(IptvSportsFeed feed) onWatch,
+  ) {
+    final profiles = context.read<ActiveProfileProvider>();
+    final profile = profiles.activeId;
+    if (profile == null) return null;
+    if (_sportsSource?.profileId != profile) {
+      _sportsSource?.dispose();
+      _sportsSource = AppNgSportsSource(
+        repository: context.read<IptvSourceRepository>(),
+        profiles: profiles,
+        profileId: profile,
+      );
+    }
+    return NgSports(source: _sportsSource!, onUp: focusTabs, onWatch: onWatch, hostNode: hostNode);
+  }
+
+  @override
+  Widget? vod(BuildContext context, VoidCallback focusTabs, FocusNode hostNode) {
+    final profile = context.read<ActiveProfileProvider>().activeId;
+    if (profile == null) return null;
+    return NgVodHost(key: ValueKey('ng-vod-$profile'), profileId: profile, onUp: focusTabs, hostNode: hostNode);
+  }
+
   @override
   void dispose() {
     _recordingsSource?.dispose();
     _recordingsSource = null;
+    _sportsSource?.dispose();
+    _sportsSource = null;
   }
 }
 
@@ -648,9 +694,16 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
       case NgLtvTab.recordings:
         return _actions.recordings(context, _focusTabs, _hostedNode) ?? const SizedBox.shrink();
       case NgLtvTab.vod:
-        return _openBlock(d.vodTitle, d.vodBody, d.openVod, () => _actions.openVod(context));
+        return _actions.vod(context, _focusTabs, _hostedNode) ??
+            _openBlock(d.vodTitle, d.vodBody, d.openVod, () => _actions.openVod(context));
       case NgLtvTab.sports:
-        return _openBlock(d.sportsTitle, d.sportsBody, d.openSports, () => unawaited(_openSports()));
+        return _actions.sports(
+              context,
+              _focusTabs,
+              _hostedNode,
+              (feed) => _jump(feed.channel, program: feed.program),
+            ) ??
+            _openBlock(d.sportsTitle, d.sportsBody, d.openSports, () => unawaited(_openSports()));
     }
   }
 

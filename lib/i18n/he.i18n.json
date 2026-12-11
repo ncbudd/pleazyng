@@ -6088,6 +6088,53 @@
         "nothing": "",
         "hintOk": "",
         "hintHold": ""
+      },
+      "airTimes": {
+        "subtitle": "",
+        "seriesTitle": "",
+        "range": "",
+        "isNew": "",
+        "onNow": "",
+        "willRecord": "",
+        "hintOk": "",
+        "hintHold": "",
+        "hintBack": "",
+        "keyBack": ""
+      },
+      "sports": {
+        "matched": "",
+        "all": "",
+        "onNow": "",
+        "later": "",
+        "watch": "",
+        "noChannel": "",
+        "followingOnly": "",
+        "following": "",
+        "follow": "",
+        "unfollow": "",
+        "hintOk": "",
+        "hintHold": "",
+        "nothing": "",
+        "matchup": ""
+      },
+      "vod": {
+        "title": "",
+        "count": "",
+        "hintOk": "",
+        "hintHold": "",
+        "sourceValue": ""
+      },
+      "reorder": {
+        "holdOk": "",
+        "hintMove": "",
+        "hintRemove": "",
+        "moving": "",
+        "empty": ""
+      },
+      "search": {
+        "hintOk": "",
+        "keyBack": "",
+        "hintBack": ""
       }
     },
     "b11": {

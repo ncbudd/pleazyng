@@ -6441,6 +6441,53 @@
         "nothing": "Nothing here yet",
         "hintOk": "plays, or opens a group",
         "hintHold": "more actions"
+      },
+      "airTimes": {
+        "subtitle": "Every showing in the next ${n} days",
+        "seriesTitle": "Series recording",
+        "range": "${from} to ${to}",
+        "isNew": "New",
+        "onNow": "On now",
+        "willRecord": "Will record",
+        "hintOk": "records a showing, or watches it if it is on",
+        "hintHold": "opens the details",
+        "hintBack": "returns to the guide",
+        "keyBack": "Back"
+      },
+      "sports": {
+        "matched": "Matched to your channels",
+        "all": "All",
+        "onNow": "On now",
+        "later": "Later today",
+        "watch": "Watch · ${channel}",
+        "noChannel": "No channel found",
+        "followingOnly": "Followed teams",
+        "following": "Following",
+        "follow": "Follow ${team}",
+        "unfollow": "Stop following ${team}",
+        "hintOk": "watches the match",
+        "hintHold": "follows a team",
+        "nothing": "No matches in the next 3 days",
+        "matchup": "${first} at ${second}"
+      },
+      "vod": {
+        "title": "Movies and shows",
+        "count": "${n} titles",
+        "hintOk": "opens a title",
+        "hintHold": "refreshes the list",
+        "sourceValue": "Source"
+      },
+      "reorder": {
+        "holdOk": "Hold OK",
+        "hintMove": "picks up, then Up or Down",
+        "hintRemove": "removes it",
+        "moving": "Moving",
+        "empty": "No favorite channels"
+      },
+      "search": {
+        "hintOk": "jumps to it in the guide",
+        "keyBack": "Back",
+        "hintBack": "closes the search"
       }
     },
     "b11": {
