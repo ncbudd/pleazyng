@@ -25,6 +25,8 @@ class TvScreenHooks {
     this.requests,
     this.requestDetail,
     this.confirm,
+    this.discoveryList,
+    this.voteStage,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -51,6 +53,129 @@ class TvScreenHooks {
 
   /// A yes/no question (his withdraw confirmation); null keeps his dialog.
   final Future<bool?> Function(BuildContext context, TvConfirmRequest request)? confirm;
+
+  /// Find your next: the saved shortlist and the history list (his `_SavedPicksScreen` and DiscoveryHistoryScreen).
+  final Widget? Function(BuildContext context, TvDiscoveryListRequest request)? discoveryList;
+
+  /// One stage of his shortlist vote.
+  final Widget? Function(BuildContext context, TvVoteStageRequest request)? voteStage;
+}
+
+/// A button or menu entry of a Find your next page. A null [onPressed] is disabled.
+@immutable
+class TvListAction {
+  const TvListAction({required this.label, required this.onPressed, this.icon, this.chosen = false});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// An NG glyph name.
+  final String? icon;
+  final bool chosen;
+}
+
+/// One pick or history entry.
+@immutable
+class TvDiscoveryRow {
+  const TvDiscoveryRow({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.glyph,
+    required this.onOpen,
+    this.selected,
+    this.menu = const [],
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+
+  /// An NG glyph name for the kind of pick.
+  final String glyph;
+
+  /// Null while the page is not selecting; true or false while it is (compare or vote).
+  final bool? selected;
+
+  /// OK; null when the screen would ignore the tap.
+  final VoidCallback? onOpen;
+
+  /// The row's own actions (Remove, Details, Restore): Hold OK or Right opens them.
+  final List<TvListAction> menu;
+}
+
+/// Find your next, saved picks or history: Keith's rows and header actions, drawn by the page.
+@immutable
+class TvDiscoveryListRequest {
+  const TvDiscoveryListRequest({
+    required this.title,
+    required this.rows,
+    required this.loading,
+    required this.actions,
+    this.subtitle,
+    this.emptyText,
+    this.query = '',
+    this.onQuery,
+    this.selecting = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<TvDiscoveryRow> rows;
+  final bool loading;
+
+  /// What to say when [rows] is empty (and not loading); null for a blank page (the profile changed).
+  final String? emptyText;
+  final List<TvListAction> actions;
+
+  /// The search text, and the method that sets it (null when searching is off); an empty text clears it.
+  final String query;
+  final ValueChanged<String>? onQuery;
+
+  /// Compare or vote picking is on: rows show a check, and [title] says how many are chosen.
+  final bool selecting;
+}
+
+enum TvVoteStage { setup, voting, handoff, result }
+
+/// One stage of the shortlist vote: setup (guest count), a candidate to vote on, the hand-off and the result.
+@immutable
+class TvVoteStageRequest {
+  const TvVoteStageRequest({
+    required this.stage,
+    required this.title,
+    required this.glyph,
+    required this.headline,
+    required this.buttons,
+    required this.onClose,
+    this.body,
+    this.counts = const [],
+    this.selectedCount,
+    this.onCount,
+    this.progressLabel,
+    this.progress,
+    this.subject,
+    this.subjectDetail,
+  });
+
+  final TvVoteStage stage;
+  final String title;
+  final String glyph;
+  final String headline;
+  final String? body;
+
+  /// Setup only: the guest counts to choose from.
+  final List<(int, String)> counts;
+  final int? selectedCount;
+  final ValueChanged<int>? onCount;
+
+  /// Voting only: "Guest 1 of 3", how far through the shortlist, and the candidate.
+  final String? progressLabel;
+  final double? progress;
+  final String? subject;
+  final String? subjectDetail;
+  final List<TvListAction> buttons;
+  final VoidCallback onClose;
 }
 
 /// One yes/no question.

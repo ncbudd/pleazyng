@@ -6144,6 +6144,12 @@
       "requests": {
         "count": "",
         "hintOk": ""
+      },
+      "discovery": {
+        "hintOk": "",
+        "hintPick": "",
+        "keyBack": "",
+        "hintBack": ""
       }
     },
     "b11": {

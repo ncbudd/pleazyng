@@ -6497,6 +6497,12 @@
       "requests": {
         "count": "${n} requests",
         "hintOk": "opens the request"
+      },
+      "discovery": {
+        "hintOk": "opens the pick, Right for more",
+        "hintPick": "picks or drops a title",
+        "keyBack": "Back",
+        "hintBack": "ends the vote"
       }
     },
     "b11": {

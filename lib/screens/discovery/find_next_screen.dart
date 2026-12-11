@@ -15,6 +15,7 @@ import '../../focus/focusable_text_field.dart';
 import '../../discovery/discovery_store.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../integrations/integration_contracts.dart';
 import '../../integrations/integration_identity_store.dart';
 import '../../media/ids.dart';
@@ -2932,7 +2933,6 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
     }
     return t.discover.findNext.totalDuration(duration: displayDuration);
   }
-
 }
 
 class _FindNextScreenState extends State<FindNextScreen> with FindNextLegacySessionMixin<FindNextScreen> {

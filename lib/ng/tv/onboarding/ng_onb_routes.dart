@@ -19,6 +19,7 @@ import 'ng_onb_page.dart';
 import 'ng_onb_screens.dart';
 import 'ng_profiles.dart';
 import 'ng_srv.dart';
+import '../discovery/ng_discovery_pages.dart';
 import '../requests/ng_requests.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
@@ -37,6 +38,8 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   requests: _requests,
   requestDetail: _requestDetail,
   confirm: ngConfirm,
+  discoveryList: _discoveryList,
+  voteStage: _voteStage,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty
@@ -370,3 +373,7 @@ Widget _starting(BuildContext context, TvStartingRequest r) {
 Widget _requests(BuildContext context, TvRequestsRequest r) => NgRequestsPage(request: r);
 
 Widget _requestDetail(BuildContext context, TvRequestDetailRequest r) => NgRequestDetail(request: r);
+
+Widget _discoveryList(BuildContext context, TvDiscoveryListRequest r) => NgDiscoveryList(request: r);
+
+Widget _voteStage(BuildContext context, TvVoteStageRequest r) => NgVoteStage(request: r);

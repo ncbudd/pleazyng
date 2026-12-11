@@ -2605,6 +2605,10 @@
     "ng.s3c.exploreSearch.all",
     "ng.s3c.viewAll",
     "ng.s3c.requests.count",
-    "ng.s3c.requests.hintOk"
+    "ng.s3c.requests.hintOk",
+    "ng.s3c.discovery.hintOk",
+    "ng.s3c.discovery.hintPick",
+    "ng.s3c.discovery.keyBack",
+    "ng.s3c.discovery.hintBack"
   ]
 }
