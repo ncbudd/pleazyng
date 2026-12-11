@@ -91,18 +91,20 @@ void main() {
     expect(_opacityOf(tester, 'a'), 1);
   });
 
-  test('hero scrims: 82% behind the text feathered over 550 dp, 70 dp at 55% under the tabs, eased to zero', () {
-    expect(NgHeroScrims.leftOpacity, closeTo(0.82, 0.03));
-    expect(NgHeroScrims.leftFeather, 550);
-    expect(NgHeroScrims.topHeight, 70);
-    expect(NgHeroScrims.topOpacity, closeTo(0.55, 0.01));
+  // S4 moved the main scrims into the art's dithered mask at the mockup's stops (see ng_dither_mask_test); the extra
+  // shade here is a light 30% behind the text column and the top one is gone (the mask's top vignette covers it).
+  test('hero scrims: a light extra 30% behind the text feathered over 460 dp, eased to zero', () {
+    expect(NgHeroScrims.leftOpacity, closeTo(0.30, 0.03));
+    expect(NgHeroScrims.leftFeather, 460);
+    expect(NgHeroScrims.topHeight, 0);
+    expect(NgHeroScrims.topOpacity, 0);
     expect(NgHeroScrims.fall(0), 1);
     expect(NgHeroScrims.fall(1), 0);
     expect(NgHeroScrims.fall(0.5), closeTo(0.5, 1e-9));
   });
 
   test('the hero art box reaches the first row with room to fade out and the text ends 16 dp above the row title', () {
-    expect(NgSpotlightBackdrop.boxHeight, greaterThanOrEqualTo(NgSpotlightLayout.height + 250));
+    expect(NgSpotlightBackdrop.boxHeight, greaterThanOrEqualTo(NgSpotlightLayout.height + 150));
     // Synopsis top + two 20 dp lines + the band shift = the row title minus 16.
     final bottom = NgSpotlightLayout.synopsisTop + NgSpotlightLayout.bandShift + 2 * 20;
     expect(NgSpotlightLayout.height - bottom, 16);

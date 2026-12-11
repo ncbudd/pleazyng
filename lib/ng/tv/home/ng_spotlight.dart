@@ -20,7 +20,10 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
+import '../theme/ng_accent.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_ambient.dart';
 import '../parts/ng_fit_lines.dart';
 import '../parts/ng_logo_glow.dart';
 import '../widgets/ng_dither_mask.dart';
@@ -354,14 +357,18 @@ class _SpotlightText extends StatelessWidget {
     final tokens = NgTokens.of(context);
     final format = NgTitleFormat.of(item);
     final best = format.best;
+    final rating = item.contentRating != null && item.contentRating!.trim().isNotEmpty ? item.contentRating!.trim() : null;
+    // Hairline micro-badges after the meta text (S4): the certification, then 4K or HD, then the rest.
     final tags = <String>[
-      if (best?.resolution != null && best!.resolution != NgResolution.fullHd) ngResolutionWord(best.resolution!),
+      ?rating,
+      if (best?.resolution != null)
+        best!.resolution == NgResolution.fullHd || best.resolution == NgResolution.hd ? 'HD' : ngResolutionWord(best.resolution!),
       if (best?.dynamicRange == NgDynamicRange.dolbyVision) t.fileInfo.dolbyVision,
       if (best?.dynamicRange == NgDynamicRange.hdr) t.videoSettings.hdr,
       if (best?.atmos ?? false) 'Atmos',
       if (best?.dtsX ?? false) 'DTS:X',
-    ].take(3).toList();
-    final meta = NgCaptions.heroMeta(item, library: libraryMeta);
+    ].take(5).toList();
+    final meta = NgCaptions.heroMeta(item, library: libraryMeta, ratingInText: false);
     // An episode names itself above its meta line (library pages); the lines under it move down.
     final episodeTitle = libraryMeta && item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty
         ? item.title
@@ -457,7 +464,7 @@ class _SpotlightText extends StatelessWidget {
               episodeTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tokens.text(16, 20, tokens.textPrimary, weight: FontWeight.w600),
+              style: tokens.text(16, 20, NgObsidian.platinumBright, weight: FontWeight.w600),
             ),
           ),
         Positioned(
@@ -468,7 +475,14 @@ class _SpotlightText extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (meta.isNotEmpty) Text(meta, style: tokens.meta),
+                if (meta.isNotEmpty)
+                  Text(
+                    meta,
+                    // An episode's own line ("S1 E5 · Title") is the semibold subtitle of the stack (S4).
+                    style: item.kind == MediaKind.episode && !libraryMeta
+                        ? tokens.text(13, 18, NgObsidian.platinumBright, weight: FontWeight.w600)
+                        : tokens.meta,
+                  ),
                 if (tags.isNotEmpty) const SizedBox(width: 10),
                 for (var i = 0; i < tags.length; i++) ...[
                   if (i > 0) const SizedBox(width: 5),
@@ -486,7 +500,14 @@ class _SpotlightText extends StatelessWidget {
           left: 0,
           top: NgSpotlightLayout.synopsisTop + shift,
           width: NgSpotlightLayout.synopsisWidth,
-          child: NgFitLines(item.summary?.trim() ?? '', maxLines: NgSpotlightLayout.synopsisLines, style: tokens.body),
+          child: NgFitLines(
+            item.summary?.trim() ?? '',
+            maxLines: NgSpotlightLayout.synopsisLines,
+            style: tokens.body.copyWith(
+              color: NgObsidian.textTertiary,
+              shadows: const [Shadow(color: Color(0xD9000000), blurRadius: 12, offset: Offset(0, 2))],
+            ),
+          ),
         ),
       ],
     );
@@ -527,7 +548,7 @@ class NgSpotlightBackdrop extends StatefulWidget {
   final List<MediaItem> neighbors;
 
   /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
-  static const double boxHeight = 575;
+  static const double boxHeight = 450;
 
   /// S2: the picture anchored right, 12% down.
   static const Alignment anchor = Alignment(1, -0.76);
@@ -648,6 +669,8 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
           return;
         }
         if (provider != null) _probeTone(item, h);
+        // The ambient bloom, the card underglow and the progress bars take the art's colour (debounced, cached).
+        NgAccent.focus(key, provider);
         setState(() => _shown = _ShownArt(key, provider));
         widget.sync?.ready(key);
       }),
@@ -745,15 +768,20 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                               key: ValueKey(shown!.key),
                               child: NgHeroMasked(
                                 kind: NgHeroMaskKind.sharp,
-                                child: Image(
-                                  image: shown.provider!,
-                                  width: w,
-                                  height: h,
-                                  fit: BoxFit.cover,
-                                  alignment: NgSpotlightBackdrop.anchor,
-                                  filterQuality: MediaImageHelper.artworkFilterQuality(context, ImageType.art),
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                // A slow drift (28 s, 1.0 to 1.045) as one transform; stopped once the page has
+                                // scrolled the hero away.
+                                child: NgKenBurns(
+                                  paused: widget.opacity < 1,
+                                  child: Image(
+                                    image: shown.provider!,
+                                    width: w,
+                                    height: h,
+                                    fit: BoxFit.cover,
+                                    alignment: NgSpotlightBackdrop.anchor,
+                                    filterQuality: MediaImageHelper.artworkFilterQuality(context, ImageType.art),
+                                    excludeFromSemantics: true,
+                                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                  ),
                                 ),
                               ),
                             );
@@ -769,7 +797,8 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                                 Stack(fit: StackFit.expand, children: [...previous, ?current]),
                             child: child ?? const SizedBox.expand(key: ValueKey('none')),
                           ),
-                          // Text scrims over bright art: behind the text column, and under the tabs and clock.
+                          // The three-layer scrim (top vignette, left editorial mask, bottom horizon) is baked into the
+                          // art's dithered mask; this adds only a light extra shade behind the text column.
                           NgHeroScrims(base: tokens.base, textRight: tokens.contentLeft),
                         ],
                       );
@@ -793,10 +822,10 @@ class NgHeroScrims extends StatelessWidget {
   /// The text column's left edge in the box (the scrim is solid up to it).
   final double textRight;
 
-  static const double leftOpacity = 0.82;
-  static const double leftFeather = 550;
-  static const double topHeight = 70;
-  static const double topOpacity = 0.55;
+  static const double leftOpacity = 0.30;
+  static const double leftFeather = 460;
+  static const double topHeight = 0;
+  static const double topOpacity = 0;
 
   /// Quintic smootherstep fall-off: 1 at [t] 0, 0 at 1, flat at both ends.
   static double fall(double t) {
@@ -846,6 +875,7 @@ class NgHeroScrims extends StatelessWidget {
               ),
             ),
           ),
+          if (topHeight > 0)
           Positioned(
             left: 0,
             right: 0,

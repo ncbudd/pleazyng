@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
+
+import '../../../widgets/app_icon.dart';
 
 import '../../../focus/dpad_navigator.dart';
 import '../../../i18n/strings.g.dart';
@@ -244,13 +247,13 @@ class _NgHomeCardState extends State<NgHomeCard> {
               if (progress != null)
                 Align(
                   alignment: Alignment.bottomCenter,
-                  child: NgProgressBar(fraction: progress),
+                  child: NgProgressBar(fraction: progress, focused: _focused),
                 ),
               if (badges.isNotEmpty && !edge)
-                // Bottom-right, 5 in (Nick 12-10): inside the poster, so clear of the ring and the A-Z strip.
+                // Top-right, 6 in (S4): a frosted quality badge inside the poster, clear of the ring.
                 Positioned(
-                  right: 5,
-                  bottom: progress != null ? 18 : 5,
+                  right: 6,
+                  top: 6,
                   child: NgQualityBadges(labels: badges),
                 ),
             ],
@@ -308,10 +311,24 @@ class _NgHomeCardState extends State<NgHomeCard> {
             fit: StackFit.expand,
             children: [
               _art(size),
+              // An internal bottom scrim, so the progress bar and the play badge read on a bright frame (S4).
+              const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [Color(0xD1050608), Color(0x29050608), Color(0x00050608)],
+                      stops: [0, 0.44, 0.72],
+                    ),
+                  ),
+                ),
+              ),
+              if (_focused) const Positioned(right: 8, bottom: 12, child: NgPlayBadge()),
               if (progress != null)
                 Align(
                   alignment: Alignment.bottomCenter,
-                  child: NgProgressBar(fraction: progress),
+                  child: NgProgressBar(fraction: progress, focused: _focused),
                 ),
             ],
           ),
@@ -327,12 +344,16 @@ class _NgHomeCardState extends State<NgHomeCard> {
               children: [
                 NgStepTitle(
                   NgCaptions.landscapeTitle(widget.item),
-                  style: tokens.captionTitle(tokens.textPrimary),
+                  // Brightens on focus (S4): #B8C0CC at rest, white focused.
+                  style: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
                   maxLines: 2,
                   minScale: 0.84,
                 ),
                 const SizedBox(height: 1),
-                NgFitText(NgCaptions.landscapeMeta(widget.item), style: tokens.caption),
+                NgFitText(
+                  NgCaptions.landscapeMeta(widget.item),
+                  style: tokens.caption.copyWith(color: _focused ? tokens.textTertiary : tokens.textQuaternary),
+                ),
               ],
             ),
           ),
@@ -359,9 +380,30 @@ class _NgHomeCardState extends State<NgHomeCard> {
   }
 }
 
-/// A poster's quality badges (S2 "Poster badges"): chips 15 tall, 5 side padding, radius 5, #121110 at .82 with a
-/// 1 dp light hairline and a soft black shadow, label 11/700; stacked bottom-right with a 2 gap, first on top. Part of the card:
-/// it scales with the focused poster and dims with the row-mates.
+/// The frosted play badge on a focused landscape card: a 24 dp circle, white 12% with a 20% white edge (no live blur
+/// on cards, so the frost is a translucent fill), and a solid play triangle.
+class NgPlayBadge extends StatelessWidget {
+  const NgPlayBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('ng-play-badge'),
+    width: 24,
+    height: 24,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const Color(0x38FFFFFF),
+      border: Border.all(color: const Color(0x47FFFFFF)),
+      boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8, offset: Offset(0, 2))],
+    ),
+    child: const AppIcon(Symbols.play_arrow_rounded, size: 15, color: Color(0xFFFFFFFF), fill: 1),
+  );
+}
+
+/// A poster's quality badges (S4): small frosted chips at the poster's top-right (obsidian at .62 with a 20% white
+/// hairline, 16 tall, label 12/700 tracked), stacked with a 2 gap, first on top. Part of the card: it scales with the
+/// focused poster and recedes with it.
 class NgQualityBadges extends StatelessWidget {
   const NgQualityBadges({super.key, required this.labels});
 
@@ -382,12 +424,14 @@ class NgQualityBadges extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xD1121110),
+              color: const Color(0x9E050608),
               borderRadius: BorderRadius.circular(tokens.chipRadius),
-              border: Border.all(color: const Color(0x38F6EFE7)),
-              boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 4, offset: Offset(0, 1))],
+              border: Border.all(color: const Color(0x33FFFFFF)),
             ),
-            child: Text(labels[i], style: tokens.text(12, 14, tokens.textPrimary, weight: FontWeight.w700)),
+            child: Text(
+              labels[i],
+              style: tokens.text(12, 14, tokens.textPrimary, weight: FontWeight.w700).copyWith(letterSpacing: 0.6),
+            ),
           ),
         ],
       ],

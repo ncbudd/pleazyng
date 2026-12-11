@@ -2,10 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/widgets/ng_dither_mask.dart';
 
 void main() {
-  test('the hero mask leaves the left flat, dissolves the art in, and fades the bottom away completely', () {
+  // S4: the mask IS the three-layer scrim (top vignette, left editorial mask, bottom horizon) at the home-1080 mockup's
+  // exact stops, so the numbers below are the mockup's, not the old S2 smoothstep's.
+  test('the hero mask is the S4 three-layer scrim: left stops, bottom stops, top vignette', () {
+    expect(NgHeroMasks.leftScrim(0), 1);
+    expect(NgHeroMasks.leftScrim(0.24), closeTo(0.90, 1e-9));
+    expect(NgHeroMasks.leftScrim(0.46), closeTo(0.60, 1e-9));
+    expect(NgHeroMasks.leftScrim(0.68), closeTo(0.14, 1e-9));
+    expect(NgHeroMasks.leftScrim(0.84), 0);
+    expect(NgHeroMasks.bottomScrim(1), 1);
+    expect(NgHeroMasks.bottomScrim(1 - 0.24), closeTo(0.84, 1e-9));
+    expect(NgHeroMasks.bottomScrim(1 - 0.46), closeTo(0.36, 1e-9));
+    expect(NgHeroMasks.bottomScrim(0.30), 0);
+    expect(NgHeroMasks.topScrim(0), closeTo(0.66, 1e-9));
+    expect(NgHeroMasks.topScrim(NgHeroMasks.topSpan), 0);
     expect(NgHeroMasks.artShows(0), 0);
-    expect(NgHeroMasks.artShows(NgHeroMasks.leftFrom), 0);
-    expect(NgHeroMasks.artShows(NgHeroMasks.leftTo), closeTo(1, 1e-9));
+    expect(NgHeroMasks.artShows(0.84), closeTo(1, 1e-9));
     expect(NgHeroMasks.artShows(0.9), 1);
     // Monotone across the dissolve (no ridge).
     var last = 0.0;
@@ -16,11 +28,12 @@ void main() {
     }
     expect(NgHeroMasks.bottom(0.2), 1);
     expect(NgHeroMasks.bottom(1), 0);
-    // No visible step at the bottom: the last 5% of the height changes by under 4% alpha.
-    expect(NgHeroMasks.bottom(0.95) - NgHeroMasks.bottom(1), lessThan(0.04));
-    // The text column (left 4%, any height; the dissolve reaches further left than before) shows no art at all.
+    // No visible step at the bottom: the last 5% of the height changes by under 4% alpha... the bottom scrim is
+    // opaque for the last 2%, then eases off at 17 alpha points per 1%.
+    expect(NgHeroMasks.bottom(0.97) - NgHeroMasks.bottom(1), lessThan(0.04));
+    // The far left edge shows no art at all, at any height.
     for (final y in [0.0, 0.3, 0.6]) {
-      expect(NgHeroMasks.alpha(NgHeroMaskKind.sharp, 0.04, y), 0);
+      expect(NgHeroMasks.alpha(NgHeroMaskKind.sharp, 0.0, y), 0);
     }
   });
 
@@ -31,7 +44,7 @@ void main() {
     // Along the bottom fade at x = 90% (y 38% to 100%): a plain gradient over ~120 rows would hold each of its
     // levels for a few rows; the dither breaks every level into runs of one or two.
     final column = [
-      for (var y = (h * 0.5).round(); y < (h * 0.9).round(); y++) pixels[(y * w + (w * 0.9).round()) * 4 + 3],
+      for (var y = (h * 0.35).round(); y < (h * 0.9).round(); y++) pixels[(y * w + (w * 0.9).round()) * 4 + 3],
     ];
     var longest = 1, run = 1;
     for (var i = 1; i < column.length; i++) {

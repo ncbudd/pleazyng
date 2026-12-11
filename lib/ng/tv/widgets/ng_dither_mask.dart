@@ -7,9 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// The hero's soft edges, as an alpha mask baked once into a bitmap with dithering, so a fade can never show bands (a
-/// smooth gradient over a few 8-bit levels draws visible rings on a TV; 12-10 decision). The S2 home board's look:
-/// a flat page on the left (no blurred copy of the art behind the text), the art dissolving into it between
-/// [NgHeroMasks.leftFrom] and [NgHeroMasks.leftTo] of the width, and the bottom dissolving into the page from
+/// smooth gradient over a few 8-bit levels draws visible rings on a TV; 12-10 decision). S4: the mask carries the
+/// three-layer scrim (top vignette, left editorial mask, bottom horizon dissolve) at the mockup's stops
+/// ([NgHeroMasks.leftStops], [NgHeroMasks.bottomStops], [NgHeroMasks.topAlpha]); formerly the S2 look: a flat page on the left, the art dissolving into it, and the bottom dissolving into the page from
 /// [NgHeroMasks.fadeFrom] of the height, so no edge of the picture is ever visible.
 enum NgHeroMaskKind {
   /// The art, dissolved into the page on the left and at the bottom.
@@ -17,42 +17,49 @@ enum NgHeroMaskKind {
 }
 
 abstract final class NgHeroMasks {
-  /// Where the left dissolve starts and ends (fractions of the art box's width): nothing before, all of it after.
-  static const double leftFrom = 0.05;
-  static const double leftTo = 0.88;
+  /// S4 (home-1080 mockup) scrim stops. Each layer is the canvas colour at an alpha along its axis, linear between
+  /// the stops exactly as CSS gradients are; the art's alpha is what is left of them all (1 - left) (1 - bottom)
+  /// (1 - top), which equals stacking the three scrims on the art. Baked here so the dither can break up every step.
+  ///
+  /// Left editorial mask, by fraction of the width: (position, scrim alpha).
+  static const List<(double, double)> leftStops = [(0, 1), (0.24, 0.90), (0.46, 0.60), (0.68, 0.14), (0.84, 0)];
 
-  /// Where the bottom fade starts (a fraction of the art box's height); it is gone at the bottom edge.
-  static const double fadeFrom = 0.28;
+  /// Bottom horizon dissolve, by fraction of the height measured UP from the bottom edge.
+  static const List<(double, double)> bottomStops = [(0, 1), (0.02, 1), (0.24, 0.84), (0.46, 0.36), (0.70, 0)];
 
-  static double _smooth(double e0, double e1, double x) {
-    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    return t * t * (3 - 2 * t);
+  /// Top vignette: alpha .66 at the top edge, gone at [topSpan] of the box (150 of the 1080 px stage, on a 450 dp box).
+  static const double topAlpha = 0.66;
+  static const double topSpan = 0.2087;
+
+  static double _along(List<(double, double)> stops, double x) {
+    if (x <= stops.first.$1) return stops.first.$2;
+    for (var i = 1; i < stops.length; i++) {
+      if (x <= stops[i].$1) {
+        final (x0, a0) = stops[i - 1];
+        final (x1, a1) = stops[i];
+        return a0 + (a1 - a0) * (x - x0) / (x1 - x0);
+      }
+    }
+    return stops.last.$2;
   }
 
-  /// Quintic smootherstep: zero slope and zero curvature at both ends, so a long fade has no visible start or end.
-  static double _smoother(double e0, double e1, double x) {
-    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    return t * t * t * (t * (t * 6 - 15) + 10);
-  }
+  /// The left editorial scrim's alpha at [x] (0 to 1 across the box).
+  static double leftScrim(double x) => _along(leftStops, x);
 
-  /// How much of the art shows at [x] (0 to 1 across the box): none on the flat left, all of it on the right.
-  static double artShows(double x) {
-    // One smoothstep: the art reaches full brightness by [leftTo] (R8: a long left fade, not a dim picture).
-    return _smoother(leftFrom, leftTo, x);
-  }
+  /// The bottom horizon scrim's alpha at [y] (0 to 1 down the box).
+  static double bottomScrim(double y) => _along(bottomStops, 1 - y);
 
-  /// The bottom fade at [y] (0 to 1 down the box), eased twice so it leaves no visible edge.
-  static double bottom(double y) {
-    // A long, smooth fade, fully gone at the bottom edge whatever the picture's shape (the box is the hero area).
-    final t = ((y - fadeFrom) / (1 - fadeFrom)).clamp(0.0, 1.0);
-    final s = t * t * t * (t * (t * 6 - 15) + 10);
-    return 1 - s;
-  }
+  /// The top vignette's alpha at [y].
+  static double topScrim(double y) => topAlpha * (1 - (y / topSpan).clamp(0.0, 1.0));
 
-  /// A smooth shade along the top edge (R9 P4+): the art dims by up to 58% at the very top (R7: the clock corner) and is back to full
-  /// brightness by 90 dp of the 300 dp box, so the tabs, pills and clock read on bright art. Baked into the dithered
-  /// mask, so it cannot band.
-  static double topShade(double y) => 1 - 0.58 * (1 - _smooth(0, 0.155, y));
+  /// How much of the art shows through the left scrim at [x]: none at the left edge, all of it from 84%.
+  static double artShows(double x) => 1 - leftScrim(x);
+
+  /// What the bottom scrim leaves of the art at [y]: all of it above 30% up, none at the bottom edge.
+  static double bottom(double y) => 1 - bottomScrim(y);
+
+  /// What the top vignette leaves of the art at [y].
+  static double topShade(double y) => 1 - topScrim(y);
 
   /// The mask's alpha at ([x], [y]) before dithering.
   static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * topShade(y);

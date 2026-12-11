@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../utils/initials_palette.dart';
 import '../../../widgets/app_icon.dart';
+import '../theme/ng_accent.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_ambient.dart';
 
 /// Small presentational pieces of the TV UI. Logic never paints; it hands these a state (focused, current, chosen)
 /// and they draw it from [NgTokens] (focus from [NgTokens.focus]), so the visual design can change here without
@@ -20,6 +23,7 @@ class NgPillButton extends StatelessWidget {
     this.overArt = false,
     this.growFrom = Alignment.centerLeft,
     this.solid = false,
+    this.detail,
   });
 
   final String label;
@@ -38,10 +42,14 @@ class NgPillButton extends StatelessWidget {
   /// The rest fill over an opaque page base, so the pill reads on any art behind it (R8 L5).
   final bool solid;
 
+  /// A lighter line after a divider (S4: the sort inside "Sort & filter"); obsidian pills only.
+  final String? detail;
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final focus = tokens.focus;
+    if (focus.cardGap > 0) return _obsidian(tokens);
     final foreground = focused ? focus.onFill : tokens.textPrimary;
     final translucent = overArt ? tokens.restFillOverArt : tokens.restFill;
     final rest = solid ? Color.alphaBlend(translucent, tokens.base) : translucent;
@@ -71,6 +79,99 @@ class NgPillButton extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The S4 pill: a glass chip at rest (white 8% over art or canvas, a 1 dp border with a brighter top rim);
+  /// focused, solid platinum with canvas text, scale 1.05, an inner canvas hairline and the art's accent glow.
+  Widget _obsidian(NgTokens tokens) {
+    final focus = tokens.focus;
+    final restFill = Color.alphaBlend(
+      overArt ? const Color(0x24FFFFFF) : const Color(0x14FFFFFF),
+      solid ? tokens.base : const Color(0x00000000),
+    );
+    final foreground = focused ? NgObsidian.canvas : tokens.textPrimary;
+    Widget pill(Color accent) => AnimatedScale(
+      scale: focused ? focus.buttonScale : 1,
+      alignment: growFrom,
+      duration: tokens.focusMove,
+      curve: NgObsidian.spring,
+      child: AnimatedContainer(
+        duration: tokens.focusMove,
+        height: tokens.buttonHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: ShapeDecoration(
+          color: focused ? NgObsidian.platinum : restFill,
+          shadows: focused
+              ? [
+                  const BoxShadow(color: Color(0xA6000000), blurRadius: 24, offset: Offset(0, 10), spreadRadius: -6),
+                  BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 22, spreadRadius: -4),
+                ]
+              : null,
+          shape: StadiumBorder(
+            side: BorderSide(color: focused ? const Color(0xFFFFFFFF) : const Color(0x33FFFFFF), width: focused ? 1.5 : 1),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              AppIcon(icon, size: 16, color: foreground, fill: iconFill),
+              if (label.isNotEmpty) const SizedBox(width: 7),
+            ],
+            if (label.isNotEmpty) Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
+            if (detail != null && label.isNotEmpty) ...[
+              const SizedBox(width: 10),
+              Container(width: 1, height: 14, color: foreground.withValues(alpha: 0.28)),
+              const SizedBox(width: 10),
+              Text(detail!, style: tokens.text(13, 18, foreground.withValues(alpha: 0.7), weight: FontWeight.w400)),
+            ],
+          ],
+        ),
+      ),
+    );
+    return focused
+        ? ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => pill(accent))
+        : pill(NgAccent.color.value);
+  }
+}
+
+/// A small round glass button (S4: the "..." beside the clock on Recommended): 40 dp, white 8% with the glass edge;
+/// focused, solid platinum with a canvas glyph, scale 1.06 and the art's accent glow.
+class NgRoundGlassButton extends StatelessWidget {
+  const NgRoundGlassButton({super.key, required this.icon, required this.focused});
+
+  final IconData icon;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    Widget button(Color accent) => AnimatedScale(
+      scale: focused ? 1.06 : 1,
+      duration: tokens.focusMove,
+      curve: NgObsidian.spring,
+      child: AnimatedContainer(
+        duration: tokens.focusMove,
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: focused ? NgObsidian.platinum : const Color(0x24FFFFFF),
+          border: Border.all(color: focused ? const Color(0xFFFFFFFF) : const Color(0x33FFFFFF)),
+          boxShadow: focused
+              ? [
+                  const BoxShadow(color: Color(0xA6000000), blurRadius: 20, offset: Offset(0, 8), spreadRadius: -4),
+                  BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 20, spreadRadius: -3),
+                ]
+              : null,
+        ),
+        child: AppIcon(icon, size: 20, color: focused ? NgObsidian.canvas : tokens.textPrimary),
+      ),
+    );
+    return focused
+        ? ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => button(accent))
+        : button(NgAccent.color.value);
   }
 }
 
@@ -139,102 +240,119 @@ class NgCardFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final focus = tokens.focus;
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
-    final dim = (1 - focus.rowMateBrightness).clamp(0.0, 1.0);
-    return AnimatedScale(
-      scale: focused ? (landscape ? focus.landscapeCardScale : focus.cardScale) : 1,
-      duration: tokens.focusMove,
-      curve: const Cubic(0.2, 0, 0, 1),
-      child: Container(
-        width: size.width,
-        height: size.height,
-        decoration: ShapeDecoration(
-          color: tokens.placeholder,
-          shape: shape,
-          shadows: focused ? [...focus.cardLift, ...focus.cardGlow] : const [],
-        ),
-        foregroundDecoration: focused && focus.cardRingWidth > 0
-            ? ShapeDecoration(
-                shape: shape.copyWith(
-                  side: BorderSide(
-                    color: focus.ring,
-                    width: focus.cardRingWidth,
-                    strokeAlign: BorderSide.strokeAlignOutside,
-                  ),
-                ),
-              )
+    final obsidian = focus.cardGap > 0;
+    // Obsidian: every unfocused card recedes to the rest brightness; the older sets dim only the focused row's mates.
+    final dim = (1 - (obsidian ? focus.restBrightness : focus.rowMateBrightness)).clamp(0.0, 1.0);
+    final recede = obsidian || dimmed;
+    Widget frame(Color accent) {
+      final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+      return CustomPaint(
+        foregroundPainter: focused && obsidian
+            ? NgFocusRingPainter(radius: radius, width: focus.cardRingWidth, gap: focus.cardGap, ring: focus.ring)
             : null,
-        child: ClipPath(
-          clipper: ShapeBorderClipper(shape: shape),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              child,
-              if (dim > 0)
-                IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: dimmed && !focused ? dim : 0,
-                    duration: tokens.dim,
-                    child: const ColoredBox(color: Color(0xFF000000)),
-                  ),
-                ),
-              // A 1 dp inner line at 10% white keeps a dark poster's edge on the dark page (R3).
-              if (!focused)
-                IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      shape: shape.copyWith(side: const BorderSide(color: Color(0x1AFFFFFF), width: 1)),
+        child: Container(
+          width: size.width,
+          height: size.height,
+          decoration: ShapeDecoration(
+            color: tokens.placeholder,
+            shape: shape,
+            shadows: focused ? [...focus.cardLift, ...focus.cardGlowFor(accent)] : const [],
+          ),
+          foregroundDecoration: focused && !obsidian && focus.cardRingWidth > 0
+              ? ShapeDecoration(
+                  shape: shape.copyWith(
+                    side: BorderSide(
+                      color: focus.ring,
+                      width: focus.cardRingWidth,
+                      strokeAlign: BorderSide.strokeAlignOutside,
                     ),
                   ),
-                ),
-              if (focused && focus.cardKeylineWidth > 0)
-                IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      shape: shape.copyWith(
-                        side: BorderSide(color: focus.cardKeyline, width: focus.cardKeylineWidth),
+                )
+              : null,
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child,
+                if (dim > 0)
+                  IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: recede && !focused ? dim : 0,
+                      duration: tokens.dim,
+                      child: const ColoredBox(color: Color(0xFF000000)),
+                    ),
+                  ),
+                // A 1 dp inner line at 9% white keeps a dark poster's edge on the dark page (R3).
+                if (!focused)
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        shape: shape.copyWith(side: const BorderSide(color: Color(0x17FFFFFF), width: 1)),
                       ),
                     ),
                   ),
-                ),
-            ],
+                if (focused && focus.sheen) const NgCardSheen(),
+                if (focused && focus.cardKeylineWidth > 0)
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        shape: shape.copyWith(
+                          side: BorderSide(color: focus.cardKeyline, width: focus.cardKeylineWidth),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
+      );
+    }
+
+    return AnimatedScale(
+      scale: focused ? (landscape ? focus.landscapeCardScale : focus.cardScale) : 1,
+      duration: tokens.focusMove,
+      curve: NgObsidian.spring,
+      // Only a focused card listens to the accent; resting cards never rebuild when it changes.
+      child: focused && obsidian
+          ? ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => frame(accent))
+          : frame(NgAccent.color.value),
     );
   }
 }
 
-/// A thin progress bar laid along the bottom of a card's art.
+/// A progress bar along the bottom edge of a card's art, edge to edge: a 20% white track and a fill in the focused
+/// item's accent colour with a soft glow (S4); 3 dp at rest, 4 dp when [focused]. A resting card's fill is neutral
+/// platinum: only the focused card takes the accent.
 class NgProgressBar extends StatelessWidget {
-  const NgProgressBar({super.key, required this.fraction});
+  const NgProgressBar({super.key, required this.fraction, this.focused = false});
 
   final double fraction;
+  final bool focused;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(2),
-        child: SizedBox(
-          height: 4,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // A dark track so the bar reads on bright art (Gemini review, Home).
-              const ColoredBox(color: Color(0xB3000000)),
-              FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: fraction.clamp(0.0, 1.0),
-                child: ColoredBox(color: tokens.accent),
-              ),
-            ],
+    Widget bar(Color fill) => AnimatedContainer(
+      duration: tokens.focusMove,
+      curve: NgObsidian.spring,
+      width: double.infinity,
+      height: focused ? 4 : 3,
+      color: const Color(0x33FFFFFF),
+      child: FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: fraction.clamp(0.0, 1.0),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: fill,
+            boxShadow: focused ? [BoxShadow(color: fill.withValues(alpha: 0.7), blurRadius: 8)] : null,
           ),
         ),
       ),
     );
+    if (!focused) return bar(tokens.textPrimary.withValues(alpha: 0.78));
+    return ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => bar(accent));
   }
 }
 
@@ -253,12 +371,17 @@ class NgFormatTag extends StatelessWidget {
       height: tokens.tagHeight,
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: ShapeDecoration(
+        // A hairline micro-badge (S4): 1 dp at 28% white over a 7% fill, tracked capitals.
+        color: const Color(0x12FFFFFF),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.chipRadius),
-          side: BorderSide(color: tokens.textPrimary.withValues(alpha: 0.38)),
+          side: const BorderSide(color: Color(0x47FFFFFF)),
         ),
       ),
-      child: Center(widthFactor: 1, child: Text(label, style: tokens.tag(tokens.textPrimary))),
+      child: Center(
+        widthFactor: 1,
+        child: Text(label.toUpperCase(), style: tokens.tag(tokens.textPrimary).copyWith(letterSpacing: 0.7)),
+      ),
     );
   }
 }
@@ -526,7 +649,7 @@ class NgBottomFade extends StatelessWidget {
   }
 }
 
-/// A thick-glass sheet without live blur (the Shield fallback): #1C1A18 at .95, a 1 dp inner line, radius 20 and a
+/// A thick-glass sheet without live blur (the Shield fallback): #0E1014 at .95, a 1 dp inner line, radius 20 and a
 /// black shadow.
 class NgSheet extends StatelessWidget {
   const NgSheet({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.width});

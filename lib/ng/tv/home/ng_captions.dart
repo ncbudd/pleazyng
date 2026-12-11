@@ -92,7 +92,7 @@ abstract final class NgCaptions {
   /// The hero meta line before the tags: "2010 · PG · 1h 38m · Animation". The library Recommended pages
   /// ([library]) use the Plex-style lines: episode "S22 E5 · Oct 1, 2026 · 47m · TV-14", series "2015 · 22 seasons ·
   /// TV-14", movie "2024 · 2h 14m · PG-13", each with "· 12m left" when partly watched.
-  static String heroMeta(MediaItem item, {bool library = false}) {
+  static String heroMeta(MediaItem item, {bool library = false, bool ratingInText = true}) {
     // One order on every page (Nick 12-11): year · rating · runtime · genre, then the progress ("1h 9m left") last.
     final rating = item.contentRating != null && item.contentRating!.isNotEmpty ? item.contentRating! : null;
     final runtime = item.durationMs != null && item.durationMs! > 0 ? ngRuntime(item.durationMs!) : null;
@@ -107,7 +107,7 @@ abstract final class NgCaptions {
             if (item.parentIndex != null && item.index != null)
               t.ng.seasonEpisode(season: item.parentIndex!, episode: item.index!),
             if (aired != null) DateFormat.yMMMd().format(aired),
-            ?rating,
+            if (ratingInText) ?rating,
             ?runtime,
             ?leftText,
           ].join(separator);
@@ -116,12 +116,12 @@ abstract final class NgCaptions {
           final s = t.ng.s3c.detail;
           return [
             if (item.year != null) '${item.year}',
-            ?rating,
+            if (ratingInText) ?rating,
             if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
             ?genre,
           ].join(separator);
         default:
-          return [if (item.year != null) '${item.year}', ?rating, ?runtime, ?genre, ?leftText].join(separator);
+          return [if (item.year != null) '${item.year}', if (ratingInText) ?rating, ?runtime, ?genre, ?leftText].join(separator);
       }
     }
     // R1: an episode pick carries its own synopsis, so its meta line names the episode ("S1 E5 - Title").
@@ -130,13 +130,13 @@ abstract final class NgCaptions {
         if (item.parentIndex != null && item.index != null)
           t.ng.seasonEpisode(season: item.parentIndex!, episode: item.index!),
         if ((item.title ?? '').isNotEmpty) item.title!,
-        ?rating,
+        if (ratingInText) ?rating,
         ?leftText,
       ].join(separator);
     }
     return [
       if (item.year != null) '${item.year}',
-      ?rating,
+      if (ratingInText) ?rating,
       if (runtime != null && item.kind == MediaKind.movie) runtime,
       ?genre,
       ?leftText,

@@ -382,14 +382,16 @@ void main() {
       await dispose(tester, feed);
     });
 
-    testWidgets("the focused card's row-mates are not dimmed (Nick 12-11); the card itself carries the glow", (
+    // S4 (the owner's Obsidian restyle) replaces Nick 12-11's "row-mates not dimmed": every unfocused card now rests at
+    // 86% brightness so the single focused card commands the eye, and the glow under it is the art's accent.
+    testWidgets("unfocused cards rest at 86% brightness (S4); the focused card carries the accent underglow", (
       tester,
     ) async {
       final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       expect(frames[0].focused, isTrue, reason: 'Home opens on the first Keep watching card');
-      expect(NgTokens.tv.focus.rowMateBrightness, 1, reason: 'no row-mate dimming anywhere');
-      expect(NgTokens.tv.focus.cardGlow, isNotEmpty);
+      expect(NgTokens.tv.focus.restBrightness, 0.86, reason: 'cards recede at rest (S4)');
+      expect(NgTokens.tv.focus.cardGlowFor(const Color(0xFF3366CC)), isNotEmpty);
       await dispose(tester, feed);
     });
 
