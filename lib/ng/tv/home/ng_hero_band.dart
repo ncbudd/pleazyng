@@ -395,7 +395,7 @@ class NgBandRowsState extends State<NgBandRows> {
   }
 }
 
-/// R6: a row that has scrolled left fades out over 32 dp at its left edge (the rail edge) instead of cutting a card or
+/// R6: a row that has scrolled left fades out over 44 dp at its left edge (the rail edge) instead of cutting a card or
 /// a word in half. At rest (offset 0) there is no fade, so the first card is never dimmed. Eased in four stops.
 class _RowLeftFade extends StatelessWidget {
   const _RowLeftFade({required this.controller, required this.from, required this.child});
@@ -404,7 +404,7 @@ class _RowLeftFade extends StatelessWidget {
   final double from;
   final Widget child;
 
-  static const double width = 32;
+  static const double width = 44;
 
   @override
   Widget build(BuildContext context) {

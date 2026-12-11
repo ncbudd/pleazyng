@@ -160,7 +160,7 @@ class NgDetailTopFade extends StatelessWidget {
 
   final NgDetailScrimController controller;
 
-  static const double height = 48;
+  static const double height = 64;
 
   @override
   Widget build(BuildContext context) {
