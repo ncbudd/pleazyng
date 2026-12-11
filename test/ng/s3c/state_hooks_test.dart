@@ -8,7 +8,10 @@ import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/kit/ng_progress.dart';
 import 'package:plezy/ng/tv/kit/ng_states.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
+import 'package:plezy/screens/libraries/content_state_builder.dart';
 import 'package:plezy/screens/libraries/state_messages.dart';
+import 'package:plezy/utils/insecure_connection_consent.dart';
+import 'package:plezy/utils/update_dialog.dart';
 import 'package:plezy/utils/dialogs.dart';
 import 'package:plezy/widgets/app_brand.dart';
 import 'package:plezy/widgets/loading_indicator_box.dart';
@@ -139,5 +142,62 @@ void main() {
     expect(find.text(t.messages.playbackNotAllowedTitle), findsOneWidget);
     await tester.tap(find.text(t.common.close));
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('insecure consent and the update notice use the NG dialog and answer by button', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    final context = await mount(tester, const SizedBox.expand());
+    final deny = confirmInsecureConnection(context, 'http://example.test:8096');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(await deny, isFalse);
+    final allow = confirmInsecureConnection(context, 'http://example.test:8096');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(t.addServer.allowHttp));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(await allow, isTrue);
+
+    final update = showUpdateAvailableDialog(
+      context,
+      {'latestVersion': '9.9.9', 'currentVersion': '1.0.0', 'releaseUrl': 'https://example.test/r'},
+      title: 'Update',
+      dismissLabel: 'Later',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Update'), findsOneWidget);
+    await tester.tap(find.text('Later'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await update;
+  });
+
+  testWidgets('the continuation footer is the NG spinner, then the NG error block with Retry', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    var retries = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    Widget footer(Object? error) => MaterialApp(
+      theme: ThemeData(extensions: const [testMonoTokens]),
+      home: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            ContinuationStatusSliver(
+              error: error,
+              onRetry: () => retries++,
+              retryFocusNode: node,
+              errorContext: 'items',
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(footer(null));
+    expect(find.byType(NgSpinner), findsOneWidget);
+    await tester.pumpWidget(footer(Exception('x')));
+    await tester.pump();
+    expect(find.byType(NgStateBlock), findsOneWidget);
+    await tester.tap(find.text(t.common.retry));
+    expect(retries, 1);
   });
 }

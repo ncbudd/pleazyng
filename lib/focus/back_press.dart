@@ -143,23 +143,28 @@ bool isCurrentRouteChain(BuildContext context) {
 }
 
 class SystemBackHandler extends StatelessWidget {
-  const SystemBackHandler({super.key, required this.onBack, required this.child});
+  const SystemBackHandler({super.key, required this.onBack, required this.child, this.enabled = true});
 
   final VoidCallback onBack;
   final Widget child;
 
+  /// When false the handler is not there: the system Back passes to whatever sits above (a sheet, the Navigator).
+  final bool enabled;
+
   @override
-  Widget build(BuildContext context) => Actions(
-    actions: {
-      SystemBackIntent: CallbackAction<SystemBackIntent>(
-        onInvoke: (_) {
-          onBack();
-          return true;
-        },
-      ),
-    },
-    child: child,
-  );
+  Widget build(BuildContext context) => !enabled
+      ? child
+      : Actions(
+          actions: {
+            SystemBackIntent: CallbackAction<SystemBackIntent>(
+              onInvoke: (_) {
+                onBack();
+                return true;
+              },
+            ),
+          },
+          child: child,
+        );
 }
 
 /// A Back owner that stays out of traversal and consumes Back with its own

@@ -252,15 +252,23 @@ class ScopedLoadingDialogController {
 
 /// A notice with Close (and one optional second choice) in the TV front end's dialog: the chosen index (0 Close,
 /// 1 [extra]), or null when there is no TV front end (the caller shows his dialog).
-Future<int?> _tvNotice(BuildContext context, String title, String body, {String? extra}) async {
+Future<int?> _tvNotice(BuildContext context, String title, String body, {String? extra}) =>
+    showTvNotice(context, title, body, [t.common.close, ?extra]);
+
+/// A notice with the given buttons in the TV front end's dialog: the chosen index, [dismissAs] when it is closed
+/// with Back, or null when there is no TV front end (the caller shows his dialog).
+Future<int?> showTvNotice(
+  BuildContext context,
+  String title,
+  String body,
+  List<String> labels, {
+  int dismissAs = 0,
+}) async {
   final pick = UiHooks.tvScreens?.choice;
   if (pick == null) return null;
-  final asked = pick(
-    context,
-    TvChoiceRequest(title: title, labels: [t.common.close, ?extra], description: body, current: 0),
-  );
+  final asked = pick(context, TvChoiceRequest(title: title, labels: labels, description: body, current: 0));
   if (asked == null) return null;
-  return await asked ?? 0;
+  return await asked ?? dismissAs;
 }
 
 /// Shows the server-side 403 modal: the server refused this account or

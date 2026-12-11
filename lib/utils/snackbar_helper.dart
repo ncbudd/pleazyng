@@ -76,7 +76,8 @@ bool _tvToast(String message, SnackBarType type, Duration? duration) {
     SnackBarType.success => TvToastKind.success,
     SnackBarType.error => TvToastKind.error,
   };
-  return hook(message, kind, duration ?? _snackBarStyle(type).$2);
+  // One line per toast: his messages may carry line breaks the Material snack bar shows.
+  return hook(message.replaceAll('\n', ' · '), kind, duration ?? _snackBarStyle(type).$2);
 }
 
 void showSnackBar(
