@@ -20,13 +20,25 @@ void openNgPreview(BuildContext context, {Duration delay = const Duration(second
   unawaited(Future<void>.delayed(delay, () => _open(navigator)));
 }
 
+/// How long a preview file stays valid. A file left behind by an earlier check must never open a screen in a
+/// later launch (it flipped a signed-in Home to the sign-in page four seconds after start).
+const Duration ngPreviewFileMaxAge = Duration(minutes: 2);
+
+/// The trimmed text of [file], or null when it is missing or older than [maxAge] at [now].
+String? readNgPreviewFile(File file, {DateTime? now, Duration maxAge = ngPreviewFileMaxAge}) {
+  if (!file.existsSync()) return null;
+  final age = (now ?? DateTime.now()).difference(file.lastModifiedSync());
+  if (age > maxAge) return null;
+  return file.readAsStringSync().trim();
+}
+
 void _open(NavigatorState navigator) {
   if (!navigator.mounted) return;
   var which = ngPreview;
   // NG_PREVIEW=file reads the choice from /data/local/tmp/ng_preview, so one build serves every preview.
   if (which == 'file') {
     try {
-      which = File('/data/local/tmp/ng_preview').readAsStringSync().trim();
+      which = readNgPreviewFile(File('/data/local/tmp/ng_preview')) ?? '';
     } catch (_) {
       return;
     }

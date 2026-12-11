@@ -201,6 +201,31 @@ void main() {
       expect(model.rows[1].items, hasLength(8));
     });
 
+    test('keepWatching with two cards and no new episodes tops up from the other hubs, never a short row', () {
+      final onDeck = [
+        _episode('prog-1', grandparentId: 'watched-1', durationMs: 1000, viewOffsetMs: 250),
+        _episode('next-up', grandparentId: 'watched-2'),
+      ];
+      final other = MediaHub(
+        id: 'hub-other',
+        identifier: 'home.because',
+        title: 'Because you watched X',
+        type: 'show',
+        serverId: 's1',
+        items: [
+          for (var i = 1; i <= 9; i++)
+            testMediaItem(id: 'other-$i', kind: MediaKind.show, serverId: 's1', addedAt: 100 + i),
+        ],
+      );
+
+      final model = buildHome(
+        HomeInputs(onDeck: onDeck, hubs: [other], titles: _titles, day: DateTime(2026, 12, 10), seed: 'profile-1'),
+      );
+
+      expect(model.rows.first.kind, HomeRowKind.keepWatching);
+      expect(model.rows.first.items, hasLength(HomeContext.keepWatchingMin));
+    });
+
     test('picks at most 6 deterministic spotlight items excluded from non-keepWatching rows', () {
       final recentMovies = MediaHub(
         id: 'hub-recent-movies',

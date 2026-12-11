@@ -349,12 +349,11 @@ class _SpotlightText extends StatelessWidget {
   }
 }
 
-/// The spotlight art, as the S2 home board draws it (12-10, the 16:9 box reverted): the backdrop full-bleed across
-/// the top of the screen, behind the rail too, anchored right and 12% down. On the left it is the frost (the same
-/// art blurred and darkened) under the S2 tone (.78 at the left edge, .55 at half the width, gone by 72%), so the
-/// text column reads on a faint wash of the picture; between 52% and 72% the frost gives way to the sharp art; the
-/// bottom dissolves into the page from 66% of the height. All of it through dithered masks ([NgHeroMasked]), so no
-/// fade can band. No clock scrim (the clock carries its own shadow). With no backdrop, the poster on a blurred fill.
+/// The spotlight art, as the S2 home board draws it: the backdrop full-bleed across the top of the screen, behind
+/// the rail too, anchored right and 12% down. The left is the flat page (no blurred copy of the art behind the text);
+/// the art dissolves into it between 36% and 80% of the width and into the page at the bottom from 38% of the height.
+/// All through one dithered mask ([NgHeroMasked]), so no fade can band and no edge of the picture shows. No clock
+/// scrim (the mask carries a soft shade under the clock). With no backdrop, the poster on a blurred fill.
 class NgSpotlightBackdrop extends StatelessWidget {
   const NgSpotlightBackdrop({
     super.key,
@@ -380,9 +379,6 @@ class NgSpotlightBackdrop extends StatelessWidget {
 
   /// S2: the picture anchored right, 12% down.
   static const Alignment anchor = Alignment(1, -0.76);
-
-  /// The frost: the art 240 px wide, blurred, saturation 1.2, brightness .45 (S2 surfaces).
-  static const NgBlurRecipe frostRecipe = NgBlurRecipe(width: 240, sigma: 12, saturation: 1.2, brightness: 0.45);
 
   @override
   Widget build(BuildContext context) {
@@ -447,16 +443,6 @@ class NgSpotlightBackdrop extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (frostUrl.isNotEmpty)
-              NgHeroMasked(
-                kind: NgHeroMaskKind.frost,
-                child: NgPreBlurredImage(
-                  cacheKey: frostUrl,
-                  provider: MediaImageHelper.serverArtworkProvider(imageUrl: frostUrl, memWidth: 480, memHeight: 270),
-                  recipe: frostRecipe,
-                  alignment: anchor,
-                ),
-              ),
             NgHeroMasked(
               kind: NgHeroMaskKind.sharp,
               child: OptimizedMediaImage(

@@ -29,10 +29,7 @@ Widget buildS3TvAuthFrame(BuildContext context, Widget body) {
 /// The welcome page (onb-01) from the auth screen's choices.
 Widget buildS3TvAuthChoices(BuildContext context, List<TvAuthChoice> choices, String? error) {
   final mapped = ngWelcomeChoices(context, choices);
-  return _screenSized(
-    context,
-    NgWelcome(choices: mapped.rows, privacy: mapped.privacy, error: error == null || error.isEmpty ? null : error),
-  );
+  return _screenSized(context, NgWelcome(choices: mapped.rows, error: error == null || error.isEmpty ? null : error));
 }
 
 /// The Plex link page (onb-02 to onb-04) from the flow's wait.

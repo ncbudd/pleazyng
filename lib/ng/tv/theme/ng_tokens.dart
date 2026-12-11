@@ -135,13 +135,12 @@ class NgFocusStyle {
   final double cardLiftBlur;
   final double cardLiftOffset;
 
-  /// The black lift under a focused control (no coloured glow).
-  List<BoxShadow> get lift => [BoxShadow(color: liftColor, blurRadius: liftBlur, offset: Offset(0, liftOffset))];
+  /// No shadow under a focused control: the Ember ring and tint are the whole focus (Nick 12-10: the dark halo
+  /// read as a brown smudge on a TV).
+  List<BoxShadow> get lift => const [];
 
-  /// The black lift under a focused card.
-  List<BoxShadow> get cardLift => [
-    BoxShadow(color: cardLiftColor, blurRadius: cardLiftBlur, offset: Offset(0, cardLiftOffset)),
-  ];
+  /// No shadow under a focused card (see [lift]).
+  List<BoxShadow> get cardLift => const [];
 
   /// The ring as a border side drawn inside the shape (list rows), or none.
   BorderSide get ringSide => ringWidth <= 0 ? BorderSide.none : BorderSide(color: ring, width: ringWidth);

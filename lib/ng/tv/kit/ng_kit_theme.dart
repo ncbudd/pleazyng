@@ -129,11 +129,11 @@ abstract final class NgKit {
     spreadRadius: spread,
   );
 
-  /// The black lift under a focused control: 0 10 24 rgba(0,0,0,.5).
-  static List<BoxShadow> get lift => [cssShadow(0, 10, 24, const Color(0x80000000))];
+  /// No shadow under a focused control: the Ember ring and tint are the whole focus (Nick 12-10).
+  static List<BoxShadow> get lift => const [];
 
-  /// The lift under a focused card or profile avatar: 0 16 32 rgba(0,0,0,.6).
-  static List<BoxShadow> get cardLift => [cssShadow(0, 16, 32, const Color(0x99000000))];
+  /// No shadow under a focused card or profile avatar (see [lift]).
+  static List<BoxShadow> get cardLift => const [];
 
   /// The shadow under a dialog or sheet: 0 24 60 rgba(0,0,0,.45).
   static List<BoxShadow> get surfaceShadow => [cssShadow(0, 24, 60, const Color(0x73000000))];

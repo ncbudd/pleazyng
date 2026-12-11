@@ -6,50 +6,47 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-/// The hero's soft edges, as alpha masks baked once into a bitmap with dithering, so a fade can never show bands (a
-/// smooth gradient over a few 8-bit levels draws visible rings on a TV; 12-10 decision). Each mask is the S2 art
-/// recipe: the page tone over the art (.78 at the left edge, .55 at half the width, gone by 72%), the frost on the
-/// left giving way to the sharp art between 52% and 72% of the width, and the bottom fading into the page from
-/// [NgHeroMasks.fadeFrom] of the height, eased.
+/// The hero's soft edges, as an alpha mask baked once into a bitmap with dithering, so a fade can never show bands (a
+/// smooth gradient over a few 8-bit levels draws visible rings on a TV; 12-10 decision). The S2 home board's look:
+/// a flat page on the left (no blurred copy of the art behind the text), the art dissolving into it between
+/// [NgHeroMasks.leftFrom] and [NgHeroMasks.leftTo] of the width, and the bottom dissolving into the page from
+/// [NgHeroMasks.fadeFrom] of the height, so no edge of the picture is ever visible.
 enum NgHeroMaskKind {
-  /// The blurred, darkened art on the left.
-  frost,
-
-  /// The sharp art on the right.
+  /// The art, dissolved into the page on the left and at the bottom.
   sharp,
 }
 
 abstract final class NgHeroMasks {
-  /// Where the bottom fade starts (a fraction of the art box's height).
-  static const double fadeFrom = 0.55;
+  /// Where the left dissolve starts and ends (fractions of the art box's width): nothing before, all of it after.
+  static const double leftFrom = 0.36;
+  static const double leftTo = 0.80;
+
+  /// Where the bottom fade starts (a fraction of the art box's height); it is gone at the bottom edge.
+  static const double fadeFrom = 0.38;
 
   static double _smooth(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
   }
 
-  /// How much of the art shows at [x] (0 to 1 across the box): one minus the S2 tone layer, eased between its stops.
+  /// How much of the art shows at [x] (0 to 1 across the box): none on the flat left, all of it on the right.
   static double artShows(double x) {
-    if (x <= 0.5) return 0.22 + 0.23 * _smooth(0, 0.5, x);
-    return 0.45 + 0.55 * _smooth(0.5, 0.72, x);
+    final t = _smooth(leftFrom, leftTo, x);
+    return t * t * (3 - 2 * t);
   }
 
-  /// The frost's share at [x]: all of it left of 52%, none from 72%.
-  static double frostShare(double x) => 1 - _smooth(0.52, 0.72, x);
-
-  /// The bottom fade at [y] (0 to 1 down the box).
-  static double bottom(double y) => 1 - _smooth(fadeFrom, 1, y);
+  /// The bottom fade at [y] (0 to 1 down the box), eased twice so it leaves no visible edge.
+  static double bottom(double y) {
+    final t = _smooth(fadeFrom, 1, y);
+    return 1 - t * (2 - t);
+  }
 
   /// A soft shade under the clock (top right): the art dims by up to 40% there, so the time reads on bright art.
   /// Baked into the dithered mask, so it cannot band as the old radial scrim did.
   static double clockShade(double x, double y) => 1 - 0.4 * _smooth(0.7, 0.98, x) * (1 - _smooth(0.06, 0.4, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
-  static double alpha(NgHeroMaskKind kind, double x, double y) {
-    final share = kind == NgHeroMaskKind.frost ? frostShare(x) : 1 - frostShare(x);
-    final shade = kind == NgHeroMaskKind.sharp ? clockShade(x, y) : 1.0;
-    return share * artShows(x) * bottom(y) * shade;
-  }
+  static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * clockShade(x, y);
 
   /// Interleaved gradient noise (Jimenez 2014): blue-ish, in [0, 1), the same for the same pixel every time.
   static double noise(int x, int y) {
@@ -62,20 +59,15 @@ abstract final class NgHeroMasks {
   static Uint8List pixels(NgHeroMaskKind kind, int width, int height) {
     final out = Uint8List(width * height * 4);
     final xs = Float64List(width);
-    final shares = Float64List(width);
     for (var x = 0; x < width; x++) {
-      final fx = (x + 0.5) / width;
-      xs[x] = artShows(fx);
-      shares[x] = kind == NgHeroMaskKind.frost ? frostShare(fx) : 1 - frostShare(fx);
+      xs[x] = artShows((x + 0.5) / width);
     }
-    final sharp = kind == NgHeroMaskKind.sharp;
     var i = 0;
     for (var y = 0; y < height; y++) {
       final fy = (y + 0.5) / height;
       final b = bottom(fy);
       for (var x = 0; x < width; x++) {
-        final shade = sharp ? clockShade((x + 0.5) / width, fy) : 1.0;
-        final a = shares[x] * xs[x] * b * shade * 255 + noise(x, y) - 0.5;
+        final a = xs[x] * b * clockShade((x + 0.5) / width, fy) * 255 + noise(x, y) - 0.5;
         out[i + 3] = a <= 0 ? 0 : (a >= 255 ? 255 : a.round());
         i += 4;
       }

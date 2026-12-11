@@ -264,17 +264,25 @@ class NgHomeScreenState extends State<NgHomeScreen>
   void _compose() {
     final model = _feed.model;
     final extraRows = _extras?.rows ?? const <HomeExtraRow>[];
-    _spotlight = model.spotlight.isNotEmpty
-        ? model.spotlight
-        : pickSpotlight(
-            [
-              for (final extra in extraRows)
-                for (final item in extra.row.items)
-                  if (item.kind == MediaKind.movie || item.kind == MediaKind.show) item,
-            ],
-            day: _now(),
-            seed: _seed,
-          );
+    // The feed's picks, topped up to six from the library-wide extra rows (a profile with thin hubs still gets the
+    // S2 pager: one lone pick left the hero without its dots).
+    final picks = [...model.spotlight];
+    if (picks.length < 6) {
+      final have = {for (final item in picks) homeTitleKey(item)};
+      final more = pickSpotlight(
+        [
+          for (final extra in extraRows)
+            for (final item in extra.row.items)
+              if ((item.kind == MediaKind.movie || item.kind == MediaKind.show) && !have.contains(homeTitleKey(item)))
+                item,
+        ],
+        day: _now(),
+        seed: _seed,
+        count: 6 - picks.length,
+      );
+      picks.addAll(more);
+    }
+    _spotlight = picks;
     _rows = NgHomeScreen.compose(model.rows, extraRows, spotlight: _spotlight);
     final signature = _spotlight.map((item) => item.globalKey).join('|');
     if (signature != _spotlightSignature) {

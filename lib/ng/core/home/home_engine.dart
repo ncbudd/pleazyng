@@ -58,7 +58,7 @@ class HomeContext {
   );
 
   /// Keep watching: on deck first, then (12-10, a short row left half the screen empty) topped up to
-  /// [keepWatchingMin] cards with new episodes of the user's shows, else recently added episodes (7: five whole cards
+  /// [keepWatchingMin] cards with new episodes of the user's shows, else recently added movies, else the other hubs (7: five whole cards
   /// and a peek on the 1200 canvas).
   static const int keepWatchingMin = 7;
 
@@ -67,9 +67,19 @@ class HomeContext {
     if (base.isEmpty || base.length >= keepWatchingMin) return base;
     final seen = {for (final item in base) homeTitleKey(item)};
     final result = [...base];
-    for (final item in newEpisodes.items) {
-      if (result.length >= keepWatchingMin) break;
-      if (seen.add(homeTitleKey(item))) result.add(item);
+    // New episodes first, then recently added movies, then anything the server's other hubs offer: Keep watching
+    // never leaves the row mostly empty (Nick 12-10, two cards on a 1200 dp row).
+    final pools = <Iterable<MediaItem>>[
+      newEpisodes.items,
+      buildJustAddedMovies(inputs.hubs),
+      for (final hub in passThroughHubs(inputs.hubs)) hub.items,
+    ];
+    for (final pool in pools) {
+      for (final item in pool) {
+        if (result.length >= keepWatchingMin) break;
+        if (item.kind == MediaKind.collection || item.kind == MediaKind.playlist) continue;
+        if (seen.add(homeTitleKey(item))) result.add(item);
+      }
     }
     return result;
   }();
