@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: f4d69ad1f4ce666e22e876bc2efe15bdbb919230f39a52d57408eb7c5a82b2b4
+// Packed translations v2; inputs-sha256: e925b51476208030e08a30f205eef7273af10487929c1e0f4ee73c461bca30c6
 ///
 /// Generated file. Do not edit.
 ///
@@ -20666,6 +20666,7 @@ class Translations$ng$s3$set$en {
 	late final Translations$ng$s3$set$screenFit$en screenFit = Translations$ng$s3$set$screenFit$en.internal(_root);
 	late final Translations$ng$s3$set$editConnection$en editConnection = Translations$ng$s3$set$editConnection$en.internal(_root);
 	late final Translations$ng$s3$set$logs$en logs = Translations$ng$s3$set$logs$en.internal(_root);
+	late final Translations$ng$s3$set$channels$en channels = Translations$ng$s3$set$channels$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21827,4 +21828,52 @@ class Translations$ng$s3$set$logs$en {
 
 	/// en: 'OK shows the whole entry'
 	String get hint => _root.$packedText(5933, 'OK shows the whole entry');
+}
+
+// Path: ng.s3.set.channels
+class Translations$ng$s3$set$channels$en {
+	Translations$ng$s3$set$channels$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Channels'
+	String get title => _root.$packedText(5934, 'Channels');
+
+	/// en: 'All ${n}'
+	String all({required Object n}) => formatPackedTranslation(_root.$packedTemplate(623, const <Object>["All ", 0, ""]), <Object>[n]);
+
+	/// en: 'Shown ${n}'
+	String shown({required Object n}) => formatPackedTranslation(_root.$packedTemplate(624, const <Object>["Shown ", 0, ""]), <Object>[n]);
+
+	/// en: 'Group'
+	String get group => _root.$packedText(5935, 'Group');
+
+	/// en: 'More'
+	String get more => _root.$packedText(5936, 'More');
+
+	/// en: 'Refresh'
+	String get refresh => _root.$packedText(5937, 'Refresh');
+
+	/// en: 'Search channels'
+	String get search => _root.$packedText(5938, 'Search channels');
+
+	/// en: 'Any'
+	String get searchAny => _root.$packedText(5939, 'Any');
+
+	/// en: 'Hide the low bandwidth group'
+	String get hideLowBandwidth => _root.$packedText(5940, 'Hide the low bandwidth group');
+
+	/// en: 'No channels in this source yet.'
+	String get none => _root.$packedText(5941, 'No channels in this source yet.');
+
+	/// en: 'No channels match.'
+	String get noMatch => _root.$packedText(5942, 'No channels match.');
+
+	/// en: 'Showing the first ${n}. Search or pick a group to narrow the list.'
+	String firstOnly({required Object n}) => formatPackedTranslation(_root.$packedTemplate(625, const <Object>["Showing the first ", 0, ". Search or pick a group to narrow the list."]), <Object>[n]);
+
+	/// en: 'OK shows or hides. Right edits the name, group, TV guide match and locks.'
+	String get hint => _root.$packedText(5943, 'OK shows or hides. Right edits the name, group, TV guide match and locks.');
 }

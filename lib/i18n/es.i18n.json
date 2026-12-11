@@ -6681,6 +6681,21 @@
           "close": "",
           "newestOnly": "",
           "hint": ""
+        },
+        "channels": {
+          "title": "",
+          "all": "",
+          "shown": "",
+          "group": "",
+          "more": "",
+          "refresh": "",
+          "search": "",
+          "searchAny": "",
+          "hideLowBandwidth": "",
+          "none": "",
+          "noMatch": "",
+          "firstOnly": "",
+          "hint": ""
         }
       }
     },

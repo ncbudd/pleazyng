@@ -60,6 +60,7 @@ import 'pages/ng_set_services.dart';
 import 'pages/ng_set_system.dart';
 import 'ng_settings_organizer.dart';
 import 'pages/ng_set_edit_connection.dart';
+import 'pages/ng_set_iptv_channels.dart';
 import 'pages/ng_set_logs.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
@@ -78,6 +79,7 @@ const TvSettingsHooks ngTvSettings = TvSettingsHooks(
   organizer: ngOrganizer,
   editConnection: ngEditConnection,
   logs: ngLogs,
+  iptvChannels: ngIptvChannels,
 );
 
 Widget? _root(BuildContext context, TvSettingsRootRequest request) =>

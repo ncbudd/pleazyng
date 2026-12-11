@@ -373,6 +373,7 @@ class TvSettingsHooks {
     this.organizer,
     this.editConnection,
     this.logs,
+    this.iptvChannels,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -407,6 +408,92 @@ class TvSettingsHooks {
 
   /// The activity log (LogsScreen): Keith keeps the log buffer and the upload, copy, save and clear actions.
   final Widget? Function(BuildContext context, TvSettingsLogsRequest request)? logs;
+
+  /// The IPTV channel list (IptvChannelsSettingsScreen): Keith keeps the lineup, the filters, the edit dialog and
+  /// the lineup actions.
+  final Widget? Function(BuildContext context, TvSettingsIptvChannelsRequest request)? iptvChannels;
+}
+
+/// One channel of an IPTV source as the list shows it.
+@immutable
+class TvSettingsIptvChannel {
+  const TvSettingsIptvChannel({
+    required this.id,
+    required this.title,
+    required this.hidden,
+    required this.locked,
+    this.number,
+    this.group,
+  });
+
+  final String id;
+  final String title;
+  final String? number;
+  final String? group;
+  final bool hidden;
+
+  /// The channel or its group is locked behind the profile PIN.
+  final bool locked;
+}
+
+/// What the IPTV channel list draws. [channels] already carry Keith's search and group filters.
+@immutable
+class TvSettingsIptvChannelsRequest {
+  const TvSettingsIptvChannelsRequest({
+    required this.channels,
+    required this.totalCount,
+    required this.shownCount,
+    required this.loading,
+    required this.busy,
+    required this.search,
+    required this.onSearch,
+    required this.groupOptions,
+    required this.groupValue,
+    required this.onGroup,
+    required this.hasLowBandwidth,
+    required this.hideLowBandwidth,
+    required this.onHideLowBandwidth,
+    required this.actions,
+    required this.onAction,
+    required this.onRefresh,
+    required this.onToggle,
+    required this.onEdit,
+    required this.credit,
+  });
+
+  final List<TvSettingsIptvChannel> channels;
+
+  /// Channels in the source, and how many of them are shown in the guide.
+  final int totalCount;
+  final int shownCount;
+  final bool loading;
+
+  /// A save or lineup action is running.
+  final bool busy;
+  final String search;
+  final ValueChanged<String> onSearch;
+
+  /// The group filter: (value, label) pairs, the current value and the setter.
+  final List<(String, String)> groupOptions;
+  final String groupValue;
+  final ValueChanged<String> onGroup;
+  final bool hasLowBandwidth;
+  final bool hideLowBandwidth;
+  final ValueChanged<bool> onHideLowBandwidth;
+
+  /// The lineup actions of Keith's menu (id, label); null when none can run now.
+  final List<(String, String)>? actions;
+  final ValueChanged<String> onAction;
+  final VoidCallback onRefresh;
+
+  /// Shows or hides a channel (Keith's switch).
+  final ValueChanged<String> onToggle;
+
+  /// Keith's edit dialog: name, group, guide id, hide, locks.
+  final ValueChanged<String> onEdit;
+
+  /// Keith's credit line for the picker.
+  final Widget credit;
 }
 
 /// One entry of the activity log, newest first. [level] is 0 for notes, 1 for warnings and 2 for errors.

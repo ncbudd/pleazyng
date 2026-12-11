@@ -6962,6 +6962,21 @@
           "close": "Close",
           "newestOnly": "Showing the newest ${n}. Copy, Save and Send carry the whole log.",
           "hint": "OK shows the whole entry"
+        },
+        "channels": {
+          "title": "Channels",
+          "all": "All ${n}",
+          "shown": "Shown ${n}",
+          "group": "Group",
+          "more": "More",
+          "refresh": "Refresh",
+          "search": "Search channels",
+          "searchAny": "Any",
+          "hideLowBandwidth": "Hide the low bandwidth group",
+          "none": "No channels in this source yet.",
+          "noMatch": "No channels match.",
+          "firstOnly": "Showing the first ${n}. Search or pick a group to narrow the list.",
+          "hint": "OK shows or hides. Right edits the name, group, TV guide match and locks."
         }
       }
     },

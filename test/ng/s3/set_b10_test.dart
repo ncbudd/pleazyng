@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/connection/connection.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/settings/pages/ng_set_iptv_channels.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_logs.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
@@ -219,6 +220,108 @@ void main() {
       expect(find.text(s.close), findsOneWidget);
       await pressKey(tester, LogicalKeyboardKey.escape);
       expect(find.text(s.close), findsNothing);
+    });
+  });
+
+  group('set-18 IPTV channels', () {
+    final s = t.ng.s3.set.channels;
+    final toggled = <String>[];
+    final edited = <String>[];
+    final actions = <String>[];
+    var group = 'all';
+    var search = '';
+
+    const rows = [
+      TvSettingsIptvChannel(id: 'a', number: '2', title: 'Channel Two', group: 'Local', hidden: false, locked: false),
+      TvSettingsIptvChannel(id: 'b', number: '4', title: 'Channel Four', group: 'Local', hidden: false, locked: true),
+      TvSettingsIptvChannel(id: 'c', number: '5', title: 'Channel Five', group: 'Local', hidden: false, locked: false),
+      TvSettingsIptvChannel(id: 'd', number: '7', title: 'Channel Seven', group: 'Local', hidden: true, locked: false),
+      TvSettingsIptvChannel(id: 'e', number: '101', title: 'News Now', group: 'News', hidden: true, locked: false),
+      TvSettingsIptvChannel(
+        id: 'f',
+        number: '102',
+        title: 'World Service',
+        group: 'News',
+        hidden: false,
+        locked: false,
+      ),
+      TvSettingsIptvChannel(id: 'g', number: '201', title: 'Sports One', group: 'Sports', hidden: false, locked: false),
+    ];
+
+    TvSettingsIptvChannelsRequest request() => TvSettingsIptvChannelsRequest(
+      channels: rows,
+      totalCount: 412,
+      shownCount: 86,
+      loading: false,
+      busy: false,
+      search: search,
+      onSearch: (v) => search = v,
+      groupOptions: const [('all', 'All'), ('provider:News', 'News'), ('provider:Sports', 'Sports')],
+      groupValue: group,
+      onGroup: (v) => group = v,
+      hasLowBandwidth: false,
+      hideLowBandwidth: false,
+      onHideLowBandwidth: (_) {},
+      actions: const [('order', 'Channel order'), ('m3u', 'Export M3U')],
+      onAction: actions.add,
+      onRefresh: () {},
+      onToggle: toggled.add,
+      onEdit: edited.add,
+      credit: const SizedBox.shrink(),
+    );
+
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      toggled.clear();
+      edited.clear();
+      actions.clear();
+      group = 'all';
+      search = '';
+      final context = await _openPane(tester, NgSettingsCategory.servers, board: board);
+      unawaited(ngOpenSettingsPage(context, (ctx) => ngIptvChannels(ctx, request())!));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await open(tester, board: true);
+      await expectBoard('set-18-iptv-channels-1200');
+    });
+
+    testWidgets('OK toggles a channel, Right edits it, the Shown pill narrows the list, More runs an action', (
+      tester,
+    ) async {
+      await open(tester, board: false);
+      await tester.tap(find.text(s.shown(n: 86)));
+      await tester.pumpAndSettle();
+      expect(find.text('Channel Seven'), findsNothing);
+      expect(find.text('Channel Two'), findsOneWidget);
+      await tester.tap(find.text(s.all(n: 412)));
+      await tester.pumpAndSettle();
+      expect(find.text('Channel Seven'), findsOneWidget);
+      await tester.tap(find.text('Channel Four'));
+      await tester.pumpAndSettle();
+      expect(toggled, ['b']);
+      // Keys: from the pills down to the search row, then the first channel.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.more));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export M3U'));
+      await tester.pumpAndSettle();
+      expect(actions, ['m3u']);
+    });
+
+    testWidgets('focus walks pills, search and rows; Right on a row opens the edit', (tester) async {
+      await open(tester, board: false);
+      expect(_focusedLabel(), isNotNull);
+      for (var i = 0; i < 8; i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowDown);
+        if (_focusedLabel() == '2') break;
+      }
+      expect(_focusedLabel(), '2');
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(edited, ['a']);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(toggled, ['a']);
     });
   });
 }

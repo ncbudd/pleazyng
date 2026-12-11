@@ -2412,6 +2412,19 @@
     "ng.s3.set.logs.empty",
     "ng.s3.set.logs.close",
     "ng.s3.set.logs.newestOnly",
-    "ng.s3.set.logs.hint"
+    "ng.s3.set.logs.hint",
+    "ng.s3.set.channels.title",
+    "ng.s3.set.channels.all",
+    "ng.s3.set.channels.shown",
+    "ng.s3.set.channels.group",
+    "ng.s3.set.channels.more",
+    "ng.s3.set.channels.refresh",
+    "ng.s3.set.channels.search",
+    "ng.s3.set.channels.searchAny",
+    "ng.s3.set.channels.hideLowBandwidth",
+    "ng.s3.set.channels.none",
+    "ng.s3.set.channels.noMatch",
+    "ng.s3.set.channels.firstOnly",
+    "ng.s3.set.channels.hint"
   ]
 }
