@@ -6457,6 +6457,16 @@
       "subtitleMore": {
         "colourBlack": "",
         "custom": ""
+      },
+      "mpv": {
+        "preset": "",
+        "custom": "",
+        "yourLines": "",
+        "hintOk": "",
+        "hintRight": "",
+        "keyRight": "",
+        "moveUp": "",
+        "moveDown": ""
       }
     },
     "b7": {

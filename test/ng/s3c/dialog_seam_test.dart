@@ -141,7 +141,7 @@ void main() {
     expect(await described, 'title');
   });
 
-  testWidgets('settings pick: a short list goes to the NG dialog, the long one stays his', (tester) async {
+  testWidgets('settings pick: a short list goes to the NG dialog, a long or described one to the NG side sheet', (tester) async {
     UiHooks.tvScreens = ngTvScreens;
     await _open(tester);
     final short = showSelectionDialog<String>(
@@ -167,9 +167,27 @@ void main() {
       options: [for (var i = 0; i < 9; i++) DialogOption(value: i, title: 'Language $i')],
     );
     await _settle(tester);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing, reason: 'a long list is the NG side sheet');
     await tester.tap(find.text('Language 3'));
     await _settle(tester);
     expect((await long)?.value, 3);
+
+    final described = showSelectionDialog<int>(
+      context: _ctx,
+      title: 'Forced subtitles',
+      description: 'Which forced subtitles to use',
+      currentValue: 0,
+      options: const [
+        DialogOption(value: 0, title: 'Prefer forced', subtitle: 'Uses them when they exist'),
+        DialogOption(value: 1, title: 'Only forced', subtitle: 'Never shows full subtitles'),
+      ],
+    );
+    await _settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Which forced subtitles to use'), findsOneWidget);
+    expect(find.text('Never shows full subtitles'), findsOneWidget);
+    await tester.tap(find.text('Only forced'));
+    await _settle(tester);
+    expect((await described)?.value, 1);
   });
 }

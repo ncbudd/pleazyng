@@ -2721,6 +2721,14 @@
     "ng.b11.library.groupBy",
     "ng.b11.library.viewMode",
     "ng.b11.library.cardSize",
-    "ng.b11.library.classicNote"
+    "ng.b11.library.classicNote",
+    "ng.s3c.mpv.preset",
+    "ng.s3c.mpv.custom",
+    "ng.s3c.mpv.yourLines",
+    "ng.s3c.mpv.hintOk",
+    "ng.s3c.mpv.hintRight",
+    "ng.s3c.mpv.keyRight",
+    "ng.s3c.mpv.moveUp",
+    "ng.s3c.mpv.moveDown"
   ]
 }

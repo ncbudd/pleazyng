@@ -224,10 +224,8 @@ Future<DialogOption<T>?> showSelectionDialog<T>({
   required T currentValue,
   bool searchable = false,
 }) {
-  // A short plain list goes to the TV front end's choice dialog; long, searchable or two-line lists stay here.
-  final tvPick = !searchable && description == null && options.length <= 7 && options.every((o) => o.subtitle == null)
-      ? UiHooks.tvScreens?.choice
-      : null;
+  // The TV front end draws every list that is not searchable (it fits a long list and two-line options itself).
+  final tvPick = !searchable ? UiHooks.tvScreens?.choice : null;
   if (tvPick != null) {
     final asked = tvPick(
       context,
@@ -235,6 +233,8 @@ Future<DialogOption<T>?> showSelectionDialog<T>({
         title: title,
         labels: [for (final o in options) o.title],
         current: options.indexWhere((o) => o.value == currentValue),
+        captions: options.any((o) => o.subtitle != null) ? [for (final o in options) o.subtitle] : null,
+        description: description,
       ),
     );
     if (asked != null) {

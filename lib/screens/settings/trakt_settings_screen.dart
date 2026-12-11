@@ -18,7 +18,6 @@ import '../../services/trackers/oauth_proxy_client.dart';
 import '../../widgets/oauth_proxy_dialog.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/device_code_dialog.dart';
-import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/settings_page.dart';
 import 'tracker_account_settings_body.dart';
 import 'tracker_connect_launcher.dart';
@@ -200,14 +199,15 @@ class TraktSettingsScreen extends StatelessWidget {
         final username = account.traktUsername;
         return TrackerAccountSettingsBody(
           title: Text(t.trakt.title),
+          titleText: t.trakt.title,
           accountTitle: username != null ? t.trakt.connectedAs(username: username) : t.trakt.connected,
           accountSubtitle: t.trakt.connected,
           service: TrackerService.trakt,
           accountActions: [
-            FocusableListTile(
-              leading: const AppIcon(Symbols.file_download_rounded, fill: 1),
-              title: Text(t.trakt.historyExport),
-              subtitle: Text(t.trakt.historyExportDescription),
+            TrackerAccountAction(
+              icon: Symbols.file_download_rounded,
+              title: t.trakt.historyExport,
+              subtitle: t.trakt.historyExportDescription,
               onTap: () => unawaited(_exportLetterboxdHistory(context, account)),
             ),
           ],

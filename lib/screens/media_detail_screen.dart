@@ -4413,6 +4413,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final genres = metadata.genres ?? const <String>[];
     unawaited(
       OverlaySheetController.of(context).show<void>(
+        // The NG info frame draws its own surface; the host must not add a second one.
+        backgroundColor: UiHooks.tvScreens?.infoSheet != null ? Colors.transparent : null,
         builder: (_) => MediaDetailsSheet(item: item, description: description, genres: genres),
       ),
     );

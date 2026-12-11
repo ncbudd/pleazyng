@@ -244,9 +244,40 @@ Future<String?>? ngTextInput(BuildContext context, TvTextInputRequest r) => show
 );
 
 /// His `showOptionPickerDialog` drawn as the NG choice dialog; the answer is the index.
-Future<int?>? ngChoice(BuildContext context, TvChoiceRequest r) => showNgChoiceDialog<int>(
-  context,
-  title: r.title,
-  options: [for (var i = 0; i < r.labels.length; i++) (i, r.labels[i])],
-  current: r.current,
-);
+Future<int?>? ngChoice(BuildContext context, TvChoiceRequest r) {
+  // A short list of single lines is the kit dialog; a long list, option captions or a description take a side sheet.
+  if (r.labels.length <= 7 && r.captions == null && r.description == null) {
+    return showNgChoiceDialog<int>(
+      context,
+      title: r.title,
+      options: [for (var i = 0; i < r.labels.length; i++) (i, r.labels[i])],
+      current: r.current,
+    );
+  }
+  final current = r.current ?? -1;
+  return showNgOverlay<int>(
+    context,
+    name: 'ng-choice-sheet',
+    dim: NgKit.sheetDim,
+    motion: NgOverlayMotion.fromRight,
+    builder: (sheet) => NgSheetFrame(
+      title: r.title,
+      subtitle: r.description,
+      width: 460,
+      child: NgSheetList(
+        // Open with the chosen row a few rows down (rows are 32 tall, 40 with a caption).
+        initialOffset: current < 4 ? 0 : (current - 3) * (r.captions == null ? 34.0 : 42.0),
+        children: [
+          for (var i = 0; i < r.labels.length; i++)
+            NgChoiceRow(
+              label: r.labels[i],
+              caption: r.captions?[i],
+              chosen: i == current,
+              autofocus: i == (current < 0 ? 0 : current),
+              onPressed: () => Navigator.of(sheet).pop(i),
+            ),
+        ],
+      ),
+    ),
+  );
+}

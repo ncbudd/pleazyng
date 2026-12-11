@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../services/settings_service.dart';
 import '../../services/trackers/tracker_constants.dart';
 import '../../widgets/app_icon.dart';
@@ -23,13 +24,33 @@ class TrackerSettingsToggle {
   const TrackerSettingsToggle({required this.pref, required this.icon, required this.title, required this.subtitle});
 }
 
+/// A service-specific row under the account tile.
+class TrackerAccountAction {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool chevron;
+  final VoidCallback onTap;
+
+  const TrackerAccountAction({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.chevron = false,
+    required this.onTap,
+  });
+}
+
 class TrackerAccountSettingsBody extends StatelessWidget {
   final Widget title;
+
+  /// [title] as text, for a front end that draws its own page header.
+  final String titleText;
   final String accountTitle;
   final String? accountSubtitle;
 
   /// Service-specific rows shown under the account tile, in the same group.
-  final List<Widget> accountActions;
+  final List<TrackerAccountAction> accountActions;
   final TrackerService service;
   final List<TrackerSettingsToggle> toggles;
   final FutureOr<void> Function() onDisconnect;
@@ -37,6 +58,7 @@ class TrackerAccountSettingsBody extends StatelessWidget {
   const TrackerAccountSettingsBody({
     super.key,
     required this.title,
+    required this.titleText,
     required this.accountTitle,
     this.accountSubtitle,
     this.accountActions = const [],
@@ -47,6 +69,31 @@ class TrackerAccountSettingsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final custom = UiHooks.tvScreens?.trackerAccount?.call(
+      context,
+      TvTrackerAccount(
+        title: titleText,
+        accountTitle: accountTitle,
+        accountSubtitle: accountSubtitle,
+        actions: [
+          for (final a in accountActions)
+            TvTrackerAction(label: a.title, caption: a.subtitle, chevron: a.chevron, onTap: a.onTap),
+        ],
+        toggles: [
+          for (final toggle in toggles)
+            TvTrackerToggle(pref: toggle.pref, title: toggle.title, subtitle: toggle.subtitle),
+        ],
+        filterPrefs: [SettingsService.trackerFilterModePref(service), SettingsService.trackerFilterIdsPref(service)],
+        filterSubtitle: () => TrackerLibraryFilterScreen.subtitleFor(SettingsService.instance, service),
+        openFilter: (context) => unawaited(
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => TrackerLibraryFilterScreen(service: service))),
+        ),
+        onDisconnect: () => Future<void>.sync(onDisconnect),
+      ),
+    );
+    if (custom != null) return custom;
     return SettingsPage(
       title: title,
       children: [
@@ -57,7 +104,21 @@ class TrackerAccountSettingsBody extends StatelessWidget {
               title: Text(accountTitle),
               subtitle: accountSubtitle != null ? Text(accountSubtitle!) : null,
             ),
-            ...accountActions,
+            for (final a in accountActions)
+              FocusableListTile(
+                leading: AppIcon(a.icon, fill: 1),
+                title: Text(a.title),
+                subtitle: Text(a.subtitle),
+                trailing: a.chevron
+                    ? AppIcon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Symbols.chevron_left_rounded
+                            : Symbols.chevron_right_rounded,
+                        fill: 1,
+                      )
+                    : null,
+                onTap: a.onTap,
+              ),
           ],
         ),
         SettingsGroup(

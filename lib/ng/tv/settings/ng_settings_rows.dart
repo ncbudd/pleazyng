@@ -58,10 +58,18 @@ class _PrefBuilder<T> extends StatelessWidget {
 
 /// A switch row: OK flips [pref].
 class NgPrefSwitch extends StatelessWidget {
-  const NgPrefSwitch({super.key, required this.pref, required this.label, this.enabled = true, this.invert = false});
+  const NgPrefSwitch({
+    super.key,
+    required this.pref,
+    required this.label,
+    this.caption,
+    this.enabled = true,
+    this.invert = false,
+  });
 
   final Pref<bool> pref;
   final String label;
+  final String? caption;
   final bool enabled;
 
   /// The row reads "on" when the setting is false (a "Disable …" setting worded as what it keeps).
@@ -72,6 +80,7 @@ class NgPrefSwitch extends StatelessWidget {
     pref: pref,
     builder: (context, value) => NgSwitchRow(
       label: label,
+      caption: caption,
       value: value != invert,
       enabled: enabled,
       onChanged: (on) => unawaited(ngWritePref(context, pref, on != invert)),
