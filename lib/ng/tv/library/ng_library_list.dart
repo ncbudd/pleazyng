@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../core/media/ng_duration.dart';
+import '../kit/ng_glyph.dart';
+import '../theme/ng_tokens.dart';
 import '../../core/titles/title_group.dart';
 import '../../core/home/home_row.dart' show HomeCardShape;
 import '../focus/ng_focus_key.dart';
@@ -50,15 +54,62 @@ class _NgTitleRowState extends State<NgTitleRow> {
 
   String _caption(MediaItem item) {
     final quality = NgCaptions.quality(widget.title.format);
-    final parts = <String>[if (quality.isNotEmpty) quality, if (item.isWatched) t.ng.b11.library.watched];
-    return parts.join(NgCaptions.separator);
+    return quality;
+  }
+
+  /// The right-aligned columns: year, how big (seasons, episodes, runtime), rating, watched; the pick box last.
+  Widget _columns(BuildContext context, MediaItem item) {
+    final tokens = NgTokens.of(context);
+    final style = NgKit.text(14, 20, tokens.textSecondary, weight: FontWeight.w500);
+    Widget column(String? text, double width) => SizedBox(
+      width: width,
+      child: Text(
+        text ?? '',
+        key: text == null ? null : ValueKey('ng-title-col-$text'),
+        textAlign: TextAlign.end,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+    final year = NgCaptions.year(item);
+    final size = switch (item.kind) {
+      MediaKind.show => () {
+        final seasons = item.childCount ?? 0;
+        final s = t.ng.s3c.detail;
+        return seasons <= 0 ? null : (seasons == 1 ? s.oneSeason : s.seasons(n: seasons));
+      }(),
+      MediaKind.season => item.leafCount == null ? null : t.ng.s3c.detail.episodeCount(n: item.leafCount!),
+      _ => item.durationMs != null && item.durationMs! > 0 ? ngRuntime(item.durationMs!) : null,
+    };
+    final rating = item.rating == null || item.rating! <= 0 ? null : item.rating!.toStringAsFixed(1);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        column(year, 56),
+        const SizedBox(width: 20),
+        column(size, 112),
+        const SizedBox(width: 20),
+        column(rating, 44),
+        const SizedBox(width: 20),
+        SizedBox(
+          width: 28,
+          child: item.isWatched
+              ? Align(
+                  alignment: Alignment.centerRight,
+                  child: NgGlyph('check', size: 16, color: tokens.textSecondary, strokeWidth: 2.2),
+                )
+              : null,
+        ),
+        if (widget.selected != null) ...[const SizedBox(width: 16), NgRowEnd.checkbox(widget.selected!)],
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final item = widget.title.watchItem(shared: widget.shareWatched);
-    final year = NgCaptions.year(item);
-    final label = year == null ? item.displayTitle : '${item.displayTitle} ($year)';
     final caption = _caption(item);
     return NgFocusTarget(
       focusKey: widget.focusKey,
@@ -73,7 +124,7 @@ class _NgTitleRowState extends State<NgTitleRow> {
         child: SizedBox(
           height: NgTitleRow.pitch,
           child: NgRowView(
-            label: label,
+            label: item.displayTitle,
             caption: caption.isEmpty ? null : caption,
             state: _focused ? NgPartState.focus : NgPartState.rest,
             leading: ClipRRect(
@@ -83,7 +134,7 @@ class _NgTitleRowState extends State<NgTitleRow> {
                 child: widget.artwork ?? NgCardArt(item: item, shape: HomeCardShape.poster, size: NgTitleRow.thumb),
               ),
             ),
-            end: widget.selected == null ? null : NgRowEnd.checkbox(widget.selected!),
+            end: NgRowEnd.custom(_columns(context, item)),
             width: double.infinity,
             height: NgTitleRow.pitch - 4,
           ),
