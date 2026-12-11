@@ -7,6 +7,7 @@ import 'package:record/record.dart';
 import 'karaoke_audio.dart';
 import 'karaoke_scoring.dart';
 import 'karaoke_session.dart';
+import '../utils/snackbar_helper.dart';
 
 class KaraokeAudioPanel extends StatefulWidget {
   const KaraokeAudioPanel({super.key, required this.session, required this.audio, required this.singer});
@@ -139,15 +140,12 @@ class _KaraokeAudioPanelState extends State<KaraokeAudioPanel> {
                         singer.highMidi = range.high;
                         await s.save();
                         if (mounted && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                l10n.t.karaokeUi.comfortableRangeSavedMIDISuggestedKey(
-                                  value1: (range.low.round()).toString(),
-                                  value2: (range.high.round()).toString(),
-                                  value3: (range.suggestedKey).toString(),
-                                ),
-                              ),
+                          showSnackBar(
+                            context,
+                            l10n.t.karaokeUi.comfortableRangeSavedMIDISuggestedKey(
+                              value1: (range.low.round()).toString(),
+                              value2: (range.high.round()).toString(),
+                              value3: (range.suggestedKey).toString(),
                             ),
                           );
                         }

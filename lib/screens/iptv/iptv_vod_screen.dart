@@ -17,6 +17,7 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/optimized_media_image.dart';
 import '../sources/source_player_screen.dart';
+import '../../utils/snackbar_helper.dart';
 
 /// Xtream and Dispatcharr VOD is a catalog view inside Live TV. Playback is
 /// handed to the shared source player so audio, subtitles, and native player
@@ -528,7 +529,7 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
       }
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.iptv.vodPlaybackFailed)));
+      showSnackBar(context, t.iptv.vodPlaybackFailed);
     } finally {
       if (mounted) setState(() => _playing = false);
     }

@@ -21,6 +21,7 @@ import '../services/subtitle_word_timing.dart';
 import 'karaoke_formats.dart';
 import 'karaoke_models.dart';
 import 'karaoke_session.dart';
+import '../utils/snackbar_helper.dart';
 
 /// Edits a derived document; original lyric/ASS/CDG assets remain untouched.
 class KaraokeEditor extends StatefulWidget {
@@ -102,7 +103,7 @@ class _KaraokeEditorState extends State<KaraokeEditor> {
       await action();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        showSnackBar(context, e.toString());
       }
     } finally {
       if (mounted) {
@@ -187,9 +188,7 @@ class _KaraokeEditorState extends State<KaraokeEditor> {
   Future<void> _editSyllables(int index) async {
     final line = _track.lyrics.lines[index];
     if (line.startMs == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.t.karaokeUi.timeTheLineBeforeEditingSyllables)));
+      showSnackBar(context, l10n.t.karaokeUi.timeTheLineBeforeEditingSyllables);
       return;
     }
     final spans = line.spans.isEmpty
@@ -276,10 +275,9 @@ class _KaraokeEditorState extends State<KaraokeEditor> {
                                       onPressed: () {
                                         final merged = _mergeSyllableSpans(spans[i], spans[i + 1]);
                                         if (merged == null) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text(l10n.t.karaokeUi.mergeRequiresMatchingSingerAndReadings),
-                                            ),
+                                          showSnackBar(
+                                            context,
+                                            l10n.t.karaokeUi.mergeRequiresMatchingSingerAndReadings,
                                           );
                                           return;
                                         }
@@ -673,7 +671,7 @@ class _KaraokeEditorState extends State<KaraokeEditor> {
     }
     _edit(_track.withLyrics(result.lyrics, chart: result.notes.isEmpty ? null : result.notes, reviewed: false));
     if (result.warnings.isNotEmpty && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.warnings.join('\n'))));
+      showSnackBar(context, result.warnings.join('\n'));
     }
   });
   @override

@@ -39,29 +39,35 @@ class NgToastView extends StatelessWidget {
       NgToastKind.progress => tokens.accent,
       NgToastKind.neutral => tokens.textSecondary,
     };
-    return NgBox(
-      height: 40,
-      padding: EdgeInsets.only(left: 14, right: action != null ? 6 : 16),
-      decoration: ShapeDecoration(
-        color: NgKit.opaqueChip,
-        shape: const StadiumBorder(side: BorderSide(color: NgKit.opaqueChipLine)),
-        shadows: NgKit.toastShadow,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[NgGlyph(icon!, size: 16, color: glyphColor), const SizedBox(width: 9)],
-          Text(
-            text,
-            maxLines: 1,
-            softWrap: false,
-            style: NgKit.text(14, 18, tokens.textPrimary, weight: FontWeight.w600),
-          ),
-          if (action != null) ...[
-            const SizedBox(width: 15),
-            NgPillView(label: action!, height: 28, state: actionFocused ? NgPartState.focus : NgPartState.rest),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 960),
+      child: NgBox(
+        height: 40,
+        padding: EdgeInsets.only(left: 14, right: action != null ? 6 : 16),
+        decoration: ShapeDecoration(
+          color: NgKit.opaqueChip,
+          shape: const StadiumBorder(side: BorderSide(color: NgKit.opaqueChipLine)),
+          shadows: NgKit.toastShadow,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[NgGlyph(icon!, size: 16, color: glyphColor), const SizedBox(width: 9)],
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: NgKit.text(14, 18, tokens.textPrimary, weight: FontWeight.w600),
+              ),
+            ),
+            if (action != null) ...[
+              const SizedBox(width: 15),
+              NgPillView(label: action!, height: 28, state: actionFocused ? NgPartState.focus : NgPartState.rest),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -357,4 +363,27 @@ bool showNgToast(BuildContext context, NgToast toast) {
   final host = NgToastHost.maybeOf(context);
   host?.show(toast);
   return host != null;
+}
+
+/// The app-wide toast host (set up by the TV app wrapper, above the navigator so a toast shows over every page).
+final GlobalKey<NgToastHostState> ngRootToastKey = GlobalKey<NgToastHostState>();
+
+/// Shows [text] on the app-wide host: [kind] picks the glyph and the time (errors stay 6 s). False when there is no
+/// host yet, so the caller can fall back.
+bool ngToast(String text, {NgToastKind kind = NgToastKind.neutral, Duration? holdFor}) {
+  final host = ngRootToastKey.currentState;
+  if (host == null) return false;
+  host.show(
+    NgToast(
+      text,
+      kind: kind,
+      icon: switch (kind) {
+        NgToastKind.done => 'check',
+        NgToastKind.error => 'alert',
+        _ => null,
+      },
+      holdFor: holdFor,
+    ),
+  );
+  return true;
 }

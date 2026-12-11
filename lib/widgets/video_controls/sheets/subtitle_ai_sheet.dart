@@ -41,6 +41,7 @@ import '../../../widgets/focusable_list_tile.dart';
 import '../../../widgets/overlay_sheet.dart';
 import 'base_video_control_sheet.dart';
 import 'subtitle_encoding_preview_dialog.dart';
+import '../../../utils/snackbar_helper.dart';
 
 part 'subtitle_ai/captured_transcript_dialog.dart';
 

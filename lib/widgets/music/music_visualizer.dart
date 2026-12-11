@@ -24,6 +24,7 @@ import 'visualizer_library_sheet.dart';
 import 'music_visualizer_painter.dart';
 import 'music_visualizer_preset.dart';
 import 'visualizer_preset_browser.dart';
+import '../../utils/snackbar_helper.dart';
 
 export 'music_visualizer_preset.dart';
 
@@ -507,9 +508,7 @@ class _MusicVisualizerState extends State<MusicVisualizer> with TickerProviderSt
           })
           .catchError((Object error) {
             if (mounted) {
-              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                SnackBar(content: Text(context.t.visualizerUi.couldNotSaveVisualizationChoices(error: error))),
-              );
+              showSnackBar(context, context.t.visualizerUi.couldNotSaveVisualizationChoices(error: error));
             }
           }),
     );

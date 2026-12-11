@@ -21,6 +21,7 @@ import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
 import '../theme/ng_tokens.dart';
+import '../../../utils/snackbar_helper.dart';
 
 /// The Sports tab of `liv-05`: matches found in the IPTV guide for the next three days, a chip per competition,
 /// grouped On now, Later today, then by day. OK watches the match on its channel (a choice when two channels carry
@@ -346,7 +347,7 @@ class AppNgSportsSource extends NgSportsSource {
     } on Object {
       // Keep the previous followed teams when saving fails.
       if (context.mounted && _owned) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.iptv.genericError)));
+        showSnackBar(context, t.iptv.genericError);
       }
     } finally {
       _busy = false;

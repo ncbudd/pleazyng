@@ -22,6 +22,7 @@ import '../../widgets/settings_page.dart';
 import 'tracker_account_settings_body.dart';
 import 'tracker_connect_launcher.dart';
 import 'tracker_connection_availability.dart';
+import '../../utils/snackbar_helper.dart';
 
 Future<void> startTraktConnection(BuildContext context) {
   final account = context.read<TrackersProvider>();
@@ -162,7 +163,7 @@ class TraktSettingsScreen extends StatelessWidget {
   }
 
   void _showHistoryExportMessage(BuildContext context, String message) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+    showSnackBar(context, message);
   }
 
   Future<void> _disconnect(BuildContext context, TrackersProvider account) async {
