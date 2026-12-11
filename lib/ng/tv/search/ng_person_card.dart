@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_person.dart';
-import '../../../utils/provider_extensions.dart';
-import '../../../widgets/optimized_media_image.dart';
+import '../detail/ng_detail_parts.dart';
 import '../home/ng_home_cards.dart';
 import '../library/ng_library_grid.dart';
 import '../focus/ng_focus_key.dart';
@@ -73,12 +72,11 @@ class NgPersonCard extends StatelessWidget {
                   child: ClipOval(
                     child:
                         artwork ??
-                        OptimizedMediaImage(
-                          client: context.tryGetMediaClientForServer(person.serverId),
-                          imagePath: person.thumbPath,
-                          width: photo,
-                          height: photo,
-                          fit: BoxFit.cover,
+                        NgPersonAvatar(
+                          name: person.name,
+                          path: person.thumbPath,
+                          serverId: person.serverId,
+                          size: photo,
                         ),
                   ),
                 ),

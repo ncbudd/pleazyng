@@ -567,8 +567,35 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
     return c.isEmpty && item.artPath != null && item.artPath!.isNotEmpty ? [item.artPath!] : c;
   }
 
-  /// Decodes [item]'s art (the first candidate that loads); [onReady] gets its provider, or null when none loads.
+  /// The decoded pixel width of [provider]'s image (already cached by a precache), or null.
+  Future<int?> _decodedWidth(ImageProvider provider) {
+    final done = Completer<int?>();
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        final width = info.image.width;
+        info.dispose();
+        stream.removeListener(listener);
+        if (!done.isCompleted) done.complete(width);
+      },
+      onError: (_, _) {
+        stream.removeListener(listener);
+        if (!done.isCompleted) done.complete(null);
+      },
+    );
+    stream.addListener(listener);
+    return done.future.timeout(const Duration(seconds: 2), onTimeout: () => null);
+  }
+
+  /// Decodes [item]'s art and hands [onReady] the first candidate that loads at a usable size; a picture that decodes
+  /// at under half the box's pixel width is only a last resort (a tiny image stretched across the hero looks soft and
+  /// blocky, R9 P7), so the best of the rest is taken when every candidate is small. Null when none loads.
   Future<void> _load(MediaItem item, double w, double h, void Function(ImageProvider? provider) onReady) async {
+    final pixelRatio = MediaImageHelper.artworkPixelRatio(context, imageType: ImageType.art);
+    final wanted = w * pixelRatio * 0.5;
+    ImageProvider? best;
+    var bestWidth = -1;
     for (final path in _candidates(item, w, h)) {
       final provider = _providerFor(item, path, w, h);
       if (provider == null) continue;
@@ -579,9 +606,16 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
         ok = false;
       }
       if (!mounted) return;
-      if (ok) return onReady(provider);
+      if (!ok) continue;
+      final width = await _decodedWidth(provider) ?? 1 << 20;
+      if (!mounted) return;
+      if (width >= wanted) return onReady(provider);
+      if (width > bestWidth) {
+        best = provider;
+        bestWidth = width;
+      }
     }
-    if (mounted) onReady(null);
+    if (mounted) onReady(best);
   }
 
   void _want(MediaItem item, double w, double h) {

@@ -484,11 +484,12 @@ class NgHomeScreenState extends State<NgHomeScreen>
     setState(() => _heroIndex = (_heroIndex + delta) % picks);
   }
 
-  /// Whether focus is on a Home row (not the spotlight, the rail or a panel).
+  /// Whether focus is on Home's own page (the hero's Play, Details or a row; not the rail or a panel). At rest the ring
+  /// is on the hero Play (R9 P8), and the picks keep rotating there.
   bool get _focusInRows {
     final focused = NgFocusScope.maybeOf(context)?.focusedKey;
     if (focused == null) return false;
-    return focused.isWithin(NgHomeKeys.root) && !focused.isWithin(NgSpotlightKeys.region);
+    return focused.isWithin(NgHomeKeys.root);
   }
 
   void _maybeRotate() {
