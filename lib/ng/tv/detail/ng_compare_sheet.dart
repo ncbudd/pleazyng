@@ -84,7 +84,7 @@ class NgCompareSheet extends StatelessWidget {
   static const double minWidthTwo = 560;
 
   /// The page behind the sheet dims to .58 (REVIEW-FRESH-R3).
-  static const Color dim = Color(0x940C0B0A);
+  static const Color dim = Color(0x94050608);
 
   /// What the sheet's "On this TV" row says for [o]: whether this TV decodes its video as it is, or the server has
   /// to convert it. Null while the TV's decoders are not known (nothing is claimed then).
@@ -112,7 +112,7 @@ class NgCompareSheet extends StatelessWidget {
     // Values that are the same on every copy step back; the ones that tell the copies apart stand out.
     final sameStyle = NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true);
     final labelStyle = NgKit.text(13, 18, tokens.textTertiary, weight: FontWeight.w500);
-    final hairline = const Color(0x12F6EFE7);
+    final hairline = const Color(0x12F5F7FA);
     return Stack(
       children: [
         Positioned(

@@ -218,7 +218,7 @@ Widget? ngChannelEntryPill(BuildContext context, String digits) {
   final tokens = NgTokens.of(context);
   return DecoratedBox(
     decoration: BoxDecoration(
-      color: const Color(0xE61C1A18),
+      color: const Color(0xE60E1014),
       borderRadius: BorderRadius.circular(999),
       border: Border.all(color: const Color(0x24FFFFFF)),
     ),

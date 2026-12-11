@@ -358,7 +358,7 @@ class _ClockTonepainter extends CustomPainter {
       ..shader = ui.Gradient.radial(
         Offset.zero,
         size.width,
-        const [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
+        const [Color(0xE6050608), Color(0xA8050608), Color(0x00050608)],
         const [0, 0.45, 1],
       );
     canvas.drawCircle(Offset.zero, size.width, paint);

@@ -225,7 +225,7 @@ class NgPersonAvatar extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ColoredBox(
-            color: const Color(0x1FF6EFE7),
+            color: const Color(0x1FF5F7FA),
             child: Center(
               child: Text(
                 ngInitials(name),

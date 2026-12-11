@@ -568,13 +568,13 @@ class _BandPainter extends CustomPainter {
     final y = mid - (db.clamp(-12.0, 12.0) / 12) * (bottom - top) / 2;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTRB(cx - 2.5, top, cx + 2.5, bottom), const Radius.circular(3)),
-      Paint()..color = const Color(0x24F6EFE7),
+      Paint()..color = const Color(0x24F5F7FA),
     );
     canvas.drawLine(
       Offset(cx - 20, mid),
       Offset(cx + 20, mid),
       Paint()
-        ..color = const Color(0x80F6EFE7)
+        ..color = const Color(0x80F5F7FA)
         ..strokeWidth = 1.5,
     );
     if ((y - mid).abs() > .5) {
@@ -586,7 +586,7 @@ class _BandPainter extends CustomPainter {
         Paint()..color = accent,
       );
     }
-    canvas.drawCircle(Offset(cx, y), focused ? 11 : 9.5, Paint()..color = const Color(0xFFF6EFE7));
+    canvas.drawCircle(Offset(cx, y), focused ? 11 : 9.5, Paint()..color = const Color(0xFFF5F7FA));
     if (focused) {
       canvas.drawCircle(
         Offset(cx, y),

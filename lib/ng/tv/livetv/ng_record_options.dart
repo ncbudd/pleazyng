@@ -111,7 +111,7 @@ class NgRecordOptions extends StatelessWidget {
       if (m.settings.isEmpty && m.emptyNote.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-          child: Text(m.emptyNote, style: NgKit.text(13, 18, const Color(0x99F6EFE7))),
+          child: Text(m.emptyNote, style: NgKit.text(13, 18, const Color(0x99F5F7FA))),
         ),
       NgRow(
         key: const ValueKey('ng-record-save'),

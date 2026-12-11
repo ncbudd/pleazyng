@@ -177,7 +177,7 @@ class _NgSubtitleSearchBodyState extends State<NgSubtitleSearchBody> {
                   if (s.perfect)
                     const Padding(
                       padding: EdgeInsets.only(right: 6),
-                      child: NgGlyph('star', size: 16, color: Color(0xFFF2B48E)),
+                      child: NgGlyph('star', size: 16, color: Color(0xFFF5F7FA)),
                     ),
                   if (s.score != null) Text('${s.score}', style: meta),
                 ],

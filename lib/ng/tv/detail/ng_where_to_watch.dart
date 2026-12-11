@@ -86,7 +86,7 @@ class NgWhereToWatch extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: NgKit.text(34, 42, const Color(0xFFF6EFE7), weight: FontWeight.w700)),
+            Text(title, style: NgKit.text(34, 42, const Color(0xFFF5F7FA), weight: FontWeight.w700)),
             const SizedBox(height: 16),
             Expanded(child: NgSheetList(children: children)),
           ],

@@ -43,7 +43,7 @@ class NgRatingSheet extends StatelessWidget {
           if (request.rows.isEmpty || request.rows.every((r) => r.id == 'server'))
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Text(request.emptyNote, style: NgKit.text(13, 18, const Color(0x99F6EFE7))),
+              child: Text(request.emptyNote, style: NgKit.text(13, 18, const Color(0x99F5F7FA))),
             ),
         ],
       ),
@@ -96,8 +96,8 @@ class _End extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const apricot = Color(0xFFF2B48E);
-    const faint = Color(0x40F6EFE7);
+    const apricot = Color(0xFFF5F7FA);
+    const faint = Color(0x40F5F7FA);
     final Widget control;
     if (row.favorite != null) {
       final on = row.favorite!;
@@ -108,7 +108,7 @@ class _End extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             on ? t.rateSheet.favorited : t.rateSheet.favorite,
-            style: NgKit.text(13, 18, on ? apricot : const Color(0x99F6EFE7), weight: FontWeight.w600),
+            style: NgKit.text(13, 18, on ? apricot : const Color(0x99F5F7FA), weight: FontWeight.w600),
           ),
         ],
       );
@@ -149,8 +149,8 @@ class _Star extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const apricot = Color(0xFFF2B48E);
-    const faint = Color(0x40F6EFE7);
+    const apricot = Color(0xFFF5F7FA);
+    const faint = Color(0x40F5F7FA);
     return SizedBox(
       width: 20,
       height: 20,

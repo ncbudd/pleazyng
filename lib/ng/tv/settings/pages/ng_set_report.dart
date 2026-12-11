@@ -78,7 +78,7 @@ class _Report extends StatelessWidget {
                     ),
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF6EFE7),
+                        color: const Color(0xFFF5F7FA),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Padding(
@@ -86,7 +86,7 @@ class _Report extends StatelessWidget {
                         child: SizedBox.square(
                           dimension: 192,
                           child: link == null
-                              ? const Center(child: NgSpinnerMark(size: 24, color: Color(0xFF1C1A18)))
+                              ? const Center(child: NgSpinnerMark(size: 24, color: Color(0xFF0E1014)))
                               : Semantics(
                                   label: t.issueReport.instructions,
                                   image: true,
@@ -94,7 +94,7 @@ class _Report extends StatelessWidget {
                                     data: link,
                                     size: 192,
                                     version: QrVersions.auto,
-                                    backgroundColor: const Color(0xFFF6EFE7),
+                                    backgroundColor: const Color(0xFFF5F7FA),
                                   ),
                                 ),
                         ),

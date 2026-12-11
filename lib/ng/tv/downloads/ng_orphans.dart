@@ -140,7 +140,7 @@ class NgOrphanReview extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Text(t.downloads.orphanReviewDescription, style: NgKit.text(13, 18, const Color(0x99F6EFE7))),
+            child: Text(t.downloads.orphanReviewDescription, style: NgKit.text(13, 18, const Color(0x99F5F7FA))),
           ),
           for (var i = 0; i < scan.files.length; i++)
             NgRow(

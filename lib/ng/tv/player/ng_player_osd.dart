@@ -1405,7 +1405,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   }
 }
 
-/// A player pill (S3-KIT §2.22): opaque #171513, never focusable. [large] is the top-centre pill's 16/700.
+/// A player pill (S3-KIT §2.22): opaque #0B0D11, never focusable. [large] is the top-centre pill's 16/700.
 /// A rounded text pill over the picture (feedback, notice).
 class NgPlayerPill extends StatelessWidget {
   const NgPlayerPill({
@@ -1615,7 +1615,7 @@ class _TimelinePainter extends CustomPainter {
   final Color knobColor;
 
   static const double gap = NgPlayerLayout.chapterGap;
-  static const Color _track = Color(0x4DF6EFE7);
+  static const Color _track = Color(0x4DF5F7FA);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1628,7 +1628,7 @@ class _TimelinePainter extends CustomPainter {
     final trackPaint = Paint()..color = _track;
     final playedPaint = Paint()..color = accent;
     // Ahead of the original position: light apricot; behind it: a brighter stretch of track.
-    final betweenPaint = Paint()..color = px >= ox ? accent.withValues(alpha: .55) : const Color(0x80F6EFE7);
+    final betweenPaint = Paint()..color = px >= ox ? accent.withValues(alpha: .55) : const Color(0x80F5F7FA);
 
     canvas.save();
     canvas.clipRRect(

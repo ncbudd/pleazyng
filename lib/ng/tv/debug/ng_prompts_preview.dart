@@ -127,7 +127,7 @@ class _NgPromptsPreviewState extends State<NgPromptsPreview> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_said, style: const TextStyle(color: Color(0xFFF6EFE7), fontSize: 16)),
+              Text(_said, style: const TextStyle(color: Color(0xFFF5F7FA), fontSize: 16)),
               const SizedBox(height: 24),
               NgPill(label: 'Still watching', autofocus: true, onPressed: _openStillWatching),
               const SizedBox(height: 12),

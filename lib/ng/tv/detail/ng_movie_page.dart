@@ -65,8 +65,8 @@ abstract final class NgMovieLayout {
   static const double right = 48;
 }
 
-/// The underlay under every Play tile and pill on a detail page: #171513 at .55 (S2 `.ul`).
-const Color ngDetailUnderlay = Color(0x8C171513);
+/// The underlay under every Play tile and pill on a detail page: #0B0D11 at .55 (S2 `.ul`).
+const Color ngDetailUnderlay = Color(0x8C0B0D11);
 
 /// Action pills on the movie and show pages sit 10 apart (S2 board; the S3 kit rule of 18 is for kit rows).
 const double ngDetailPillGap = 10;

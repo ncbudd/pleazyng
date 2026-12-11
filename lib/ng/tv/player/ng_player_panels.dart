@@ -1011,7 +1011,7 @@ class _NgChapterStripState extends State<NgChapterStrip> {
                     if (total > 0)
                       for (final c in s.chapters) c.start.inMilliseconds / total,
                   ],
-                  track: const Color(0x3DF6EFE7),
+                  track: const Color(0x3DF5F7FA),
                   played: tokens.accent,
                   knob: tokens.textPrimary,
                 ),

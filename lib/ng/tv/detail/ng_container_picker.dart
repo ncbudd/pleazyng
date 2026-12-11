@@ -137,7 +137,7 @@ class _NgContainerPickerState extends State<NgContainerPicker> {
           else if (visible.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Text(widget.request.emptyMessage, style: NgKit.text(14, 20, const Color(0x99F6EFE7))),
+              child: Text(widget.request.emptyMessage, style: NgKit.text(14, 20, const Color(0x99F5F7FA))),
             ),
         ],
       ),

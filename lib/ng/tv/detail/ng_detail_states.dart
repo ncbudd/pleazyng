@@ -228,7 +228,7 @@ class _NgDetailLoadingState extends State<NgDetailLoading> with SingleTickerProv
                   animation: _motion,
                   builder: (context, _) {
                     final wave = 0.5 - 0.5 * math.cos(2 * math.pi * _motion.value);
-                    final bone = const Color(0xFFF6EFE7).withValues(alpha: .08 * (1 - .4 * wave));
+                    final bone = const Color(0xFFF5F7FA).withValues(alpha: .08 * (1 - .4 * wave));
                     return Stack(
                       children: [
                         ..._bones(bone, people),
