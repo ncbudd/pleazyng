@@ -6428,7 +6428,8 @@
         "hintMenu": "item menu",
         "moreTitle": "More",
         "openClassic": "Manage and download",
-        "openClassicCaption": "Downloads, sync rules, edit details, delete and more"
+        "openClassicCaption": "Downloads, sync rules, edit details, delete and more",
+        "startsWithFirst": "Starts with no. 1"
       }
     },
     "s3": {

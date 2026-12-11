@@ -2130,6 +2130,7 @@
     "ng.s3c.list.hintMenu",
     "ng.s3c.list.moreTitle",
     "ng.s3c.list.openClassic",
-    "ng.s3c.list.openClassicCaption"
+    "ng.s3c.list.openClassicCaption",
+    "ng.s3c.list.startsWithFirst"
   ]
 }
