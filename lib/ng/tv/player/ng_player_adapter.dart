@@ -1397,11 +1397,14 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           // Keith's full options sheet: motion, HDR, shaders, equalizer, channels, overlay, file info, room.
           openAdvanced: (sheet) => _afterClosing(sheet, () {
             final trackControlsState = _buildTrackControlsState(context);
+            // Back from his options returns to the NG More sheet it was opened from.
             unawaited(
               OverlaySheetController.showAdaptive<void>(
                 context,
                 builder: (_) => VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
-              ),
+              ).then((_) {
+                if (context.mounted) openMore(context);
+              }),
             );
           }),
         ),

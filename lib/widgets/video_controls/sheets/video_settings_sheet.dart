@@ -2828,6 +2828,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             isZoomActive);
 
     return BaseVideoControlSheet(
+      tvFrame: true,
       title: _getTitle(),
       icon: _getIcon(),
       iconColor: () {
