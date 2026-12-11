@@ -266,7 +266,7 @@ class _NgAlphaLetterState extends State<_NgAlphaLetter> {
         ? focus.onFill
         : widget.current
         ? tokens.textPrimary
-        : tokens.textTertiary;
+        : tokens.textPrimary.withValues(alpha: .65); // R11 G7: inactive letters read at ~65%
     return NgFocusTarget(
       focusKey: widget.focusKey,
       onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
