@@ -19,6 +19,7 @@ import 'ng_onb_page.dart';
 import 'ng_onb_screens.dart';
 import 'ng_profiles.dart';
 import 'ng_srv.dart';
+import '../requests/ng_requests.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
 const TvScreenHooks ngTvScreens = TvScreenHooks(
@@ -33,6 +34,9 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   listPage: _listPage,
   accessGate: _accessGate,
   starting: _starting,
+  requests: _requests,
+  requestDetail: _requestDetail,
+  confirm: ngConfirm,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty
@@ -362,3 +366,7 @@ Widget _starting(BuildContext context, TvStartingRequest r) {
   final waiting = r.servers.where((s) => s.connected == null).map((s) => s.name).firstOrNull;
   return NgStarting(serverName: waiting ?? '', status: r.status, onWatchDownloads: r.onWatchDownloads);
 }
+
+Widget _requests(BuildContext context, TvRequestsRequest r) => NgRequestsPage(request: r);
+
+Widget _requestDetail(BuildContext context, TvRequestDetailRequest r) => NgRequestDetail(request: r);

@@ -22,6 +22,9 @@ class TvScreenHooks {
     this.listPage,
     this.accessGate,
     this.starting,
+    this.requests,
+    this.requestDetail,
+    this.confirm,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -41,6 +44,126 @@ class TvScreenHooks {
 
   /// The first screen while saved connections come up (Keith's SetupScreen).
   final Widget? Function(BuildContext context, TvStartingRequest request)? starting;
+
+  /// The Requests tab (Keith's RequestsScreen) and the dialog of one request.
+  final Widget? Function(BuildContext context, TvRequestsRequest request)? requests;
+  final Widget? Function(BuildContext context, TvRequestDetailRequest request)? requestDetail;
+
+  /// A yes/no question (his withdraw confirmation); null keeps his dialog.
+  final Future<bool?> Function(BuildContext context, TvConfirmRequest request)? confirm;
+}
+
+/// One yes/no question.
+@immutable
+class TvConfirmRequest {
+  const TvConfirmRequest({
+    required this.title,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    this.body,
+    this.destructive = false,
+  });
+
+  final String title;
+  final String? body;
+  final String confirmLabel;
+  final String cancelLabel;
+  final bool destructive;
+}
+
+/// One row of the Requests list.
+@immutable
+class TvRequestRow {
+  const TvRequestRow({required this.id, required this.title, required this.status, required this.is4k});
+
+  final String id;
+  final String title;
+
+  /// His status words ("Pending approval", "Available in 4K" ...).
+  final String status;
+  final bool is4k;
+}
+
+/// The Requests tab: his filters (Discover and a category), his search text, the loaded rows and his methods.
+@immutable
+class TvRequestsRequest {
+  const TvRequestsRequest({
+    required this.title,
+    required this.discover,
+    required this.discoverLabel,
+    required this.categories,
+    required this.selectedCategory,
+    required this.query,
+    required this.rows,
+    required this.loading,
+    required this.failed,
+    required this.hasMore,
+    required this.revoked,
+    required this.entryFocus,
+    required this.onDiscover,
+    required this.onCategory,
+    required this.onSearch,
+    required this.onRefresh,
+    required this.onLoadMore,
+    required this.onOpen,
+  });
+
+  final String title;
+  final bool discover;
+  final String discoverLabel;
+
+  /// The categories as (id, label); [selectedCategory] is one of the ids.
+  final List<(String, String)> categories;
+  final String selectedCategory;
+  final String query;
+  final List<TvRequestRow> rows;
+  final bool loading;
+  final bool failed;
+  final bool hasMore;
+
+  /// The account lost its right to see requests.
+  final bool revoked;
+
+  /// The node his screen focuses when the tab opens; the page puts it on its first control.
+  final FocusNode entryFocus;
+  final ValueChanged<bool> onDiscover;
+  final ValueChanged<String> onCategory;
+  final ValueChanged<String> onSearch;
+  final VoidCallback onRefresh;
+  final VoidCallback onLoadMore;
+  final ValueChanged<String> onOpen;
+}
+
+/// One button of a request's dialog.
+@immutable
+class TvRequestAction {
+  const TvRequestAction({required this.label, required this.onPressed, this.primary = false});
+
+  final String label;
+
+  /// Null while busy.
+  final VoidCallback? onPressed;
+  final bool primary;
+}
+
+/// The dialog of one request: its status words, overview, an error line and his actions (Close first).
+@immutable
+class TvRequestDetailRequest {
+  const TvRequestDetailRequest({
+    required this.title,
+    required this.status,
+    required this.overview,
+    required this.actions,
+    this.error,
+    this.busy = false,
+  });
+
+  final String title;
+  final String status;
+  final String overview;
+  final String? error;
+  final bool busy;
+  final List<TvRequestAction> actions;
 }
 
 /// Who's watching: every profile, the active one, and the screen's actions.
@@ -457,7 +580,12 @@ class TvSettingsThemeSlot {
 /// A ready-made colour for the selected slot, taken from another theme.
 @immutable
 class TvSettingsThemeSwatch {
-  const TvSettingsThemeSwatch({required this.color, required this.label, required this.selected, required this.onPressed});
+  const TvSettingsThemeSwatch({
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
 
   final Color color;
   final String label;
@@ -521,7 +649,13 @@ class TvSettingsThemeEditorRequest {
 /// One folder or video in the cloud files browser.
 @immutable
 class TvSettingsCloudFile {
-  const TvSettingsCloudFile({required this.id, required this.name, required this.isFolder, this.sizeLabel, this.busy = false});
+  const TvSettingsCloudFile({
+    required this.id,
+    required this.name,
+    required this.isFolder,
+    this.sizeLabel,
+    this.busy = false,
+  });
 
   final String id;
   final String name;

@@ -6493,7 +6493,11 @@
       "exploreSearch": {
         "all": "Search all your libraries and requests"
       },
-      "viewAll": "View all"
+      "viewAll": "View all",
+      "requests": {
+        "count": "${n} requests",
+        "hintOk": "opens the request"
+      }
     },
     "b11": {
       "music": {

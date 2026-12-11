@@ -2603,6 +2603,8 @@
     "ng.s3c.search.keyBack",
     "ng.s3c.search.hintBack",
     "ng.s3c.exploreSearch.all",
-    "ng.s3c.viewAll"
+    "ng.s3c.viewAll",
+    "ng.s3c.requests.count",
+    "ng.s3c.requests.hintOk"
   ]
 }

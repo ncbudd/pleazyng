@@ -1166,10 +1166,13 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                 name: 'GamesScreen',
                 child: GamesScreen(key: key),
               ),
-      NavigationTabId.requests => NgLegacy(
-        name: 'RequestsScreen',
-        child: RequestsScreen(key: key),
-      ),
+      NavigationTabId.requests =>
+        UiHooks.tvScreens?.requests != null
+            ? RequestsScreen(key: key)
+            : NgLegacy(
+                name: 'RequestsScreen',
+                child: RequestsScreen(key: key),
+              ),
     };
   }
 
@@ -1273,13 +1276,13 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                           key: _frame,
                           entries: entries,
                           currentEntryId: _musicShown
-                                ? 'music'
-                                : currentNgRailEntryId(
-                                    entries,
-                                    tab: _currentTab,
-                                    libraryKey: _selectedLibraryGlobalKey,
-                                    groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
-                                  ),
+                              ? 'music'
+                              : currentNgRailEntryId(
+                                  entries,
+                                  tab: _currentTab,
+                                  libraryKey: _selectedLibraryGlobalKey,
+                                  groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
+                                ),
                           libraryMenu: _railLibraryMenu,
                           homeEntryId: homeEntryId,
                           content: _buildPages(),
