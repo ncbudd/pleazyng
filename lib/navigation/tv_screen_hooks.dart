@@ -30,6 +30,8 @@ class TvScreenHooks {
     this.requests,
     this.requestDetail,
     this.confirm,
+    this.formDialog,
+    this.dialogShell,
     this.discoveryList,
     this.voteStage,
     this.profileDetail,
@@ -98,6 +100,13 @@ class TvScreenHooks {
   /// One line of text asked for (his `showTextInputDialog`). Returns null when the hook does not take the question
   /// (his dialog is drawn); otherwise a future that completes with the text, or null when cancelled.
   final Future<String?>? Function(BuildContext context, TvTextInputRequest request)? textInput;
+
+  /// His AlertDialog or SimpleDialog (title, body, buttons) redrawn as the TV front end's dialog card; null keeps his.
+  final Widget? Function(BuildContext context, Widget dialog)? dialogShell;
+
+  /// A small form of his own widgets (switches, pickers) in a dialog with a confirm and a cancel button. Null when
+  /// the hook does not take it; otherwise true for the confirm button, false for cancel or Back.
+  final Future<bool?>? Function(BuildContext context, TvFormDialogRequest request)? formDialog;
 
   /// One pick from a short list (his `showOptionPickerDialog`). Returns null when the hook does not take the
   /// question; otherwise a future with the chosen index, or null when cancelled.
@@ -1441,6 +1450,26 @@ class TvConfirmRequest {
 
   final String title;
   final String? body;
+  final String confirmLabel;
+  final String cancelLabel;
+  final bool destructive;
+}
+
+/// A dialog around his own form [body]; the caller reads the values from his own state after it is confirmed.
+@immutable
+class TvFormDialogRequest {
+  const TvFormDialogRequest({
+    required this.title,
+    required this.body,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    this.description,
+    this.destructive = false,
+  });
+
+  final String title;
+  final String? description;
+  final Widget body;
   final String confirmLabel;
   final String cancelLabel;
   final bool destructive;

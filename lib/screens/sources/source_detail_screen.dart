@@ -213,6 +213,7 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
       }
       await showScopedDialog<void>(
         context: context,
+        tvShell: true,
         builder: (dialogContext) => AlertDialog(
           title: Text(t.sourceSetup.nfsQualificationResult),
           scrollable: true,
@@ -258,6 +259,7 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
     final formKey = GlobalKey<FormState>();
     final save = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(t.sourceSetup.sharedEntryPair),
@@ -339,6 +341,7 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
     final controller = TextEditingController(text: _entry.displayTitle);
     final query = await showScopedDialog<String>(
       context: context,
+      tvShell: true,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(t.common.search),
@@ -813,6 +816,7 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
     try {
       final save = await showScopedDialog<bool>(
         context: context,
+        tvShell: true,
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(t.fileSources.magazineIssue),
@@ -865,6 +869,7 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
     final sources = context.read<SourceController>(), epoch = sources.generation;
     final allow = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (context) => AlertDialog(
         title: Text(t.fileSources.borrowIssue),
         content: Text(_entry.displayTitle),

@@ -22,6 +22,7 @@ import '../../sources/publication_shelf.dart';
 import '../../sources/source_controller.dart';
 import '../../sources/source_models.dart';
 import '../../sources/source_oauth.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
@@ -92,8 +93,9 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         }
       }
       if (!mounted || !controller.current(epoch)) return;
-      final old = await showDialog<String>(
+      final old = await showScopedDialog<String>(
         context: context,
+        tvShell: true,
         builder: (dialog) => SimpleDialog(
           title: Text(t.viewing.locateMovedFolder),
           children: [

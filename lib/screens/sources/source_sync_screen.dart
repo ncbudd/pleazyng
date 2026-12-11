@@ -102,6 +102,7 @@ class _SourceSyncScreenState extends State<SourceSyncScreen> {
   Future<void> _confirmSync(SourceController controller, PublicationSyncConfig config) async {
     final confirmed = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(t.audiobook.syncTitle),
@@ -144,6 +145,7 @@ class _SourceSyncScreenState extends State<SourceSyncScreen> {
     final generation = controller.generation;
     final confirmed = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(t.audiobook.recoveryImport),

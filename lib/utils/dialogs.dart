@@ -39,20 +39,34 @@ Future<T?> showScopedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
-}) => openScopedDialog<T>(context: context, builder: builder, barrierDismissible: barrierDismissible).closed;
+  bool tvShell = false,
+}) => openScopedDialog<T>(
+  context: context,
+  builder: builder,
+  barrierDismissible: barrierDismissible,
+  tvShell: tvShell,
+).closed;
 
 /// Use a handle when asynchronous work must dismiss its own dialog explicitly.
 ScopedDialogHandle<T> openScopedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
+
+  /// Draw his AlertDialog/SimpleDialog in the TV front end's dialog card (title, body and buttons carried over).
+  bool tvShell = false,
 }) {
   assert(debugCheckHasMaterialLocalizations(context));
   final navigator = Navigator.of(context);
   final owner = ModalRoute.of(context);
   final route = DialogRoute<T>(
     context: context,
-    builder: builder,
+    builder: tvShell
+        ? (ctx) {
+            final dialog = builder(ctx);
+            return UiHooks.tvScreens?.dialogShell?.call(ctx, dialog) ?? dialog;
+          }
+        : builder,
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     barrierColor: DialogTheme.of(context).barrierColor ?? Theme.of(context).dialogTheme.barrierColor ?? Colors.black54,
     barrierDismissible: barrierDismissible,
@@ -269,6 +283,34 @@ Future<int?> showTvNotice(
   final asked = pick(context, TvChoiceRequest(title: title, labels: labels, description: body, current: 0));
   if (asked == null) return null;
   return await asked ?? dismissAs;
+}
+
+/// A dialog around his own form [body] in the TV front end (confirm and cancel buttons): true when confirmed, false
+/// when cancelled or closed with Back, or null when there is no TV front end (the caller shows his dialog).
+Future<bool?> showTvFormDialog(
+  BuildContext context, {
+  required String title,
+  required Widget body,
+  required String confirmLabel,
+  String? cancelLabel,
+  String? description,
+  bool destructive = false,
+}) async {
+  final ask = UiHooks.tvScreens?.formDialog;
+  if (ask == null) return null;
+  final asked = ask(
+    context,
+    TvFormDialogRequest(
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel ?? t.common.cancel,
+      description: description,
+      destructive: destructive,
+    ),
+  );
+  if (asked == null) return null;
+  return await asked ?? false;
 }
 
 /// Shows the server-side 403 modal: the server refused this account or

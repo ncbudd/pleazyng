@@ -7,6 +7,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../navigation/tv_screen_hooks.dart';
 
+import '../../../widgets/dialog_action_button.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
@@ -15,6 +16,7 @@ import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
 import '../onboarding/ng_onb_page.dart' show NgClock;
+import '../player/ng_track_dialogs.dart' show ngInkTheme;
 import '../theme/ng_tokens.dart';
 
 /// The Requests tab (`hb-04`) over Keith's RequestsScreen: his Discover and category filters, his search, refresh and
@@ -230,6 +232,109 @@ Future<bool?> ngConfirm(BuildContext context, TvConfirmRequest r) => showNgConfi
   confirmLabel: r.confirmLabel,
   keepLabel: r.cancelLabel,
   destructive: r.destructive,
+);
+
+/// His AlertDialog or SimpleDialog as the NG dialog card: the title and body carry over, his buttons become pills
+/// (a button whose label is not plain text stays as it is). Anything else is left to him.
+Widget? ngDialogShell(BuildContext context, Widget dialog) {
+  String? textOf(Widget? w) => w is Text ? w.data : null;
+  Widget pill(Widget a, bool first) {
+    if (a is DialogActionButton) {
+      return NgPill(label: a.label, autofocus: a.autofocus, destructive: false, onPressed: a.onPressed ?? () {});
+    }
+    final label = switch (a) {
+      TextButton(child: final c) => textOf(c),
+      FilledButton(child: final c) => textOf(c),
+      ElevatedButton(child: final c) => textOf(c),
+      OutlinedButton(child: final c) => textOf(c),
+      _ => null,
+    };
+    final press = switch (a) {
+      TextButton(onPressed: final p) => p,
+      FilledButton(onPressed: final p) => p,
+      ElevatedButton(onPressed: final p) => p,
+      OutlinedButton(onPressed: final p) => p,
+      _ => null,
+    };
+    if (label == null) return a;
+    return NgPill(label: label, onPressed: press ?? () {});
+  }
+
+  Widget body(Widget? w) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.5),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ngInkTheme(context, SingleChildScrollView(child: w)),
+      ),
+    ),
+  );
+  if (dialog is AlertDialog) {
+    final title = textOf(dialog.title);
+    if (title == null) return null;
+    final content = dialog.content;
+    final plain = content is Text ? content.data : null;
+    final actions = dialog.actions ?? const <Widget>[];
+    return NgCentered(
+      child: NgDialogCard(
+        title: title,
+        body: plain,
+        width: plain == null ? 560 : 420,
+        content: plain == null && content != null ? body(content) : null,
+        actions: [for (var i = 0; i < actions.length; i++) pill(actions[i], i == 0)],
+      ),
+    );
+  }
+  if (dialog is SimpleDialog) {
+    final title = textOf(dialog.title);
+    if (title == null) return null;
+    return NgCentered(
+      child: NgDialogCard(
+        title: title,
+        content: body(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final c in dialog.children ?? const <Widget>[])
+                if (c is SimpleDialogOption && textOf(c.child) != null)
+                  NgRow(label: textOf(c.child)!, onPressed: c.onPressed ?? () {})
+                else
+                  c,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  return null;
+}
+
+/// A dialog around his own form: the NG dialog card holds his widgets, then the cancel and confirm pills.
+Future<bool?>? ngFormDialog(BuildContext context, TvFormDialogRequest r) => showNgOverlay<bool>(
+  context,
+  name: 'dlg-form',
+  builder: (context) => NgCentered(
+    child: NgDialogCard(
+      title: r.title,
+      body: r.description,
+      width: 560,
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.5),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ngInkTheme(context, SingleChildScrollView(child: r.body)),
+          ),
+        ),
+      ),
+      actions: [
+        NgPill(label: r.cancelLabel, onPressed: () => Navigator.of(context).pop(false)),
+        NgPill(label: r.confirmLabel, destructive: r.destructive, onPressed: () => Navigator.of(context).pop(true)),
+      ],
+    ),
+  ),
 );
 
 /// His `showTextInputDialog` drawn as the NG input dialog (own on-screen keyboard).

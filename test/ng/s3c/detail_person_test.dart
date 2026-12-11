@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -84,6 +85,9 @@ void main() {
     LocaleSettings.setLocaleSync(AppLocale.en);
     await loadNgFonts();
   });
+
+  setUp(() => UiHooks.tvScreens = null);
+  tearDown(() => UiHooks.tvScreens = null);
 
   group('person page goldens (S3 det-03)', () {
     testWidgets('person', (tester) async {
