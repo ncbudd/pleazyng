@@ -9,9 +9,9 @@ void main() {
     expect(NgLogoShape.kindOf(2.99), NgLogoShapeKind.narrow);
     expect(NgLogoShape.kindOf(3), NgLogoShapeKind.wide);
     expect(NgLogoShape.kindOf(6.5), NgLogoShapeKind.wide);
-    // The logo box: up to 420 x 120, aspect kept.
+    // The logo box: up to 420 x 100, aspect kept.
     expect(NgSpotlightLayout.logoSize(6), const Size(420, 70));
-    expect(NgSpotlightLayout.logoSize(2), const Size(240, 120));
-    expect(NgSpotlightLayout.logoSize(0), const Size(420, 120));
+    expect(NgSpotlightLayout.logoSize(2), const Size(200, 100));
+    expect(NgSpotlightLayout.logoSize(0), const Size(420, 100));
   });
 }

@@ -149,8 +149,7 @@ class AppNgLiveTvSource extends NgLiveTvSource {
     return key == null ? null : _scopeByLiveServer[key];
   }
 
-  String _sourceForChannel(LiveTvChannel channel) =>
-      channel.favoriteSource ?? _scopeForChannel(channel)?.source ?? '';
+  String _sourceForChannel(LiveTvChannel channel) => channel.favoriteSource ?? _scopeForChannel(channel)?.source ?? '';
 
   String _favoriteKeyFor(LiveTvChannel channel) => favoriteChannelKey(_sourceForChannel(channel), channel.key);
 
@@ -734,7 +733,12 @@ class AppNgLiveTvSource extends NgLiveTvSource {
           final programs = await client.liveTv.fetchSchedule(from: from, to: to);
           if (!_current(generation)) return;
           all.addAll(programs);
-          await _addScheduledKeys(client: client, serverId: ServerId(info.serverId), keys: scheduled, generation: generation);
+          await _addScheduledKeys(
+            client: client,
+            serverId: ServerId(info.serverId),
+            keys: scheduled,
+            generation: generation,
+          );
         },
         onError: (client, info, e, s) {
           if (_current(generation)) appLogger.e('Failed to load programs from server ${info.serverId}', error: e);
@@ -777,8 +781,9 @@ class AppNgLiveTvSource extends NgLiveTvSource {
       final candidates = <LiveTvProgram>{...(byIdentifier[channel.key] ?? const [])};
       final identifier = channel.identifier;
       if (identifier != null && identifier != channel.key) candidates.addAll(byIdentifier[identifier] ?? const []);
-      indexed[liveTvChannelScopeKey(channel)] = candidates.where((p) => liveTvProgramMatchesChannel(p, channel)).toList()
-        ..sort((a, b) => (a.beginsAt ?? 0).compareTo(b.beginsAt ?? 0));
+      indexed[liveTvChannelScopeKey(channel)] =
+          candidates.where((p) => liveTvProgramMatchesChannel(p, channel)).toList()
+            ..sort((a, b) => (a.beginsAt ?? 0).compareTo(b.beginsAt ?? 0));
     }
     return indexed;
   }
@@ -818,7 +823,8 @@ class AppNgLiveTvSource extends NgLiveTvSource {
 
   void _addGrabKeys(MediaGrabOperation grab, ServerId serverId, Set<String> keys) {
     final status = grab.status?.trim().toLowerCase();
-    final active = status == null || status.isEmpty || status == 'scheduled' || status == 'grabbing' || status == 'recording';
+    final active =
+        status == null || status.isEmpty || status == 'scheduled' || status == 'grabbing' || status == 'recording';
     final program = grab.program;
     if (!active || program == null) return;
     keys.addAll(_recordingKeysForProgram(program, fallbackServerId: serverId.value));

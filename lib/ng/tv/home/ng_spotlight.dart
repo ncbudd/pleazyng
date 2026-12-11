@@ -68,7 +68,12 @@ class NgSpotlight extends StatefulWidget {
     this.libraryMeta = false,
     this.logoMaxHeight = NgSpotlightLayout.logoMaxHeight,
     this.sync,
+    this.bandMode = false,
   });
+
+  /// The hero follows focus through the rows (the pills are hidden): the text block drops to sit just above the
+  /// focused row's title instead of leaving a gap under the synopsis (R9 P9).
+  final bool bandMode;
 
   /// When set, the text changes to a new item only once the backdrop reports that item's art as showing.
   final NgHeroSync? sync;
@@ -200,21 +205,27 @@ class _NgSpotlightState extends State<NgSpotlight> {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: AnimatedSwitcher(
-              // Sequenced (R6 H5): the old text is gone by the half, then the new text fades in, so two logos or
-              // titles never overlap. The art behind crossfades on its own.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: widget.bandMode || !widget.showActions ? NgSpotlightLayout.bandShift : 0),
               duration: const Duration(milliseconds: 240),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation.drive(CurveTween(curve: const Interval(0.5, 1))),
-                child: child,
-              ),
-              layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
-              child: _SpotlightText(
-                key: ValueKey(item.globalKey),
-                item: item,
-                kicker: widget.kicker(item),
-                logoMaxHeight: widget.logoMaxHeight,
-                libraryMeta: widget.libraryMeta,
+              curve: Curves.easeOutCubic,
+              builder: (context, dy, child) => Transform.translate(offset: Offset(0, dy), child: child),
+              child: AnimatedSwitcher(
+                // Sequenced (R6 H5): the old text is gone by the half, then the new text fades in, so two logos or
+                // titles never overlap. The art behind crossfades on its own.
+                duration: const Duration(milliseconds: 240),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation.drive(CurveTween(curve: const Interval(0.5, 1))),
+                  child: child,
+                ),
+                layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                child: _SpotlightText(
+                  key: ValueKey(item.globalKey),
+                  item: item,
+                  kicker: widget.kicker(item),
+                  logoMaxHeight: widget.logoMaxHeight,
+                  libraryMeta: widget.libraryMeta,
+                ),
               ),
             ),
           ),
@@ -302,6 +313,9 @@ abstract final class NgSpotlightLayout {
   static const double synopsisWidth = 460;
   static const int synopsisLines = 2;
   static const double pillsTop = 240;
+
+  /// How far the text block drops in band mode: the synopsis then ends about 20 above the focused row's title (y 300).
+  static const double bandShift = 54;
   static const double marksTop = 272;
 
   /// Rows start here: the Keep watching title 24 under the pills (S2), its cards 26 lower.

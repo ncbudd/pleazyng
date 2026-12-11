@@ -46,14 +46,32 @@ class FakeLive extends NgLiveTvSource {
     };
     chans = c.values.toList();
     by = {
-      'a': [_p('a', 'Evening News', _e(20, 0), _e(21, 30), summary: 'Tonight\'s headlines, weather and the late-breaking stories from around the bay.', thumb: 'art:kit-gravity-2013-poster.jpg'), _p('a', 'The Simpsons', _e(21, 30), _e(23, 0))],
+      'a': [
+        _p(
+          'a',
+          'Evening News',
+          _e(20, 0),
+          _e(21, 30),
+          summary: 'Tonight\'s headlines, weather and the late-breaking stories from around the bay.',
+          thumb: 'art:kit-gravity-2013-poster.jpg',
+        ),
+        _p('a', 'The Simpsons', _e(21, 30), _e(23, 0)),
+      ],
       'b': [
         _p('b', 'Wheel of Luck', _e(20, 30), _e(21, 30)),
         _p('b', 'Quiz Night', _e(21, 30), _e(22, 30)),
         _p('b', 'Late Film: Gravity', _e(22, 30), _e(24, 0)),
       ],
       'c': [
-        _p('c', 'The Daily Show', _e(21, 0), _e(21, 30), summary: 'The host looks at the week\'s news with a guest from the worlds of politics and film.', premiere: true, thumb: 'art:kit-gravity-2013-poster.jpg'),
+        _p(
+          'c',
+          'The Daily Show',
+          _e(21, 0),
+          _e(21, 30),
+          summary: 'The host looks at the week\'s news with a guest from the worlds of politics and film.',
+          premiere: true,
+          thumb: 'art:kit-gravity-2013-poster.jpg',
+        ),
         _p('c', 'Below Deck', _e(21, 30), _e(23, 30)),
         _p('c', 'News at 10:30', _e(23, 30), _e(24, 0)),
       ],
@@ -170,13 +188,25 @@ class FakeOnNow extends NgOnNowSource {
       program: _p(ch, title, begin, end, thumb: 'art:$art'),
     );
     hubs = [
-      NgOnNowHub(key: 'shows', title: 'Shows on now', entries: [
-        e('c', 'The Daily Show', 'kit-gravity-2013-poster.jpg', now - 600, now + 22 * 60 + 30),
-        e('b', 'Below Deck', 'kit-coraline-2009-poster.jpg', DateTime(2099, 1, 1, 21, 30).millisecondsSinceEpoch ~/ 1000, DateTime(2099, 1, 1, 22, 30).millisecondsSinceEpoch ~/ 1000),
-      ]),
-      NgOnNowHub(key: 'films', title: 'Films on now', entries: [
-        e('d', 'Avatar', 'kit-avatar-2009-backdrop.jpg', now - 600, now + 89 * 60 + 30),
-      ]),
+      NgOnNowHub(
+        key: 'shows',
+        title: 'Shows on now',
+        entries: [
+          e('c', 'The Daily Show', 'kit-gravity-2013-poster.jpg', now - 600, now + 22 * 60 + 30),
+          e(
+            'b',
+            'Below Deck',
+            'kit-coraline-2009-poster.jpg',
+            DateTime(2099, 1, 1, 21, 30).millisecondsSinceEpoch ~/ 1000,
+            DateTime(2099, 1, 1, 22, 30).millisecondsSinceEpoch ~/ 1000,
+          ),
+        ],
+      ),
+      NgOnNowHub(
+        key: 'films',
+        title: 'Films on now',
+        entries: [e('d', 'Avatar', 'kit-avatar-2009-backdrop.jpg', now - 600, now + 89 * 60 + 30)],
+      ),
     ];
   }
 
@@ -195,11 +225,19 @@ class FakeActions extends NgLiveTvActions {
   Future<void> tune(BuildContext context, LiveTvChannel channel, List<LiveTvChannel> channels) async =>
       calls.add('tune:${channel.key}');
   @override
-  void showProgram(BuildContext context, LiveTvChannel channel, LiveTvProgram program, ValueChanged<bool> onRecording) =>
-      calls.add('program:${channel.key}:${program.title}');
+  void showProgram(
+    BuildContext context,
+    LiveTvChannel channel,
+    LiveTvProgram program,
+    ValueChanged<bool> onRecording,
+  ) => calls.add('program:${channel.key}:${program.title}');
   @override
-  void search(BuildContext context, List<LiveTvChannel> channels, void Function(LiveTvChannel) onChannel,
-      void Function(LiveTvChannel, LiveTvProgram) onProgram) => calls.add('search');
+  void search(
+    BuildContext context,
+    List<LiveTvChannel> channels,
+    void Function(LiveTvChannel) onChannel,
+    void Function(LiveTvChannel, LiveTvProgram) onProgram,
+  ) => calls.add('search');
   @override
   void reorderFavorites(BuildContext context, NgLiveTvSource source) => calls.add('reorder');
   @override
@@ -230,12 +268,20 @@ Widget _host(Widget page) {
   final tokens = NgTokens.tv;
   return ColoredBox(
     color: tokens.base,
-    child: Padding(padding: EdgeInsets.only(left: tokens.railRestWidth), child: page),
+    child: Padding(
+      padding: EdgeInsets.only(left: tokens.railRestWidth),
+      child: page,
+    ),
   );
 }
 
-Future<void> _pump(WidgetTester tester, FakeLive source, FakeActions actions,
-    {bool golden = false, NgLtvTab tab = NgLtvTab.guide}) async {
+Future<void> _pump(
+  WidgetTester tester,
+  FakeLive source,
+  FakeActions actions, {
+  bool golden = false,
+  NgLtvTab tab = NgLtvTab.guide,
+}) async {
   ngLtvClock = () => _now;
   addTearDown(() => ngLtvClock = DateTime.now);
   await BoardArt.prepare(tester, [
@@ -245,7 +291,9 @@ Future<void> _pump(WidgetTester tester, FakeLive source, FakeActions actions,
   ]);
   await pumpCanvas(
     tester,
-    _host(NgLiveTvScreen(source: source, onNowSource: FakeOnNow(), actions: actions, showClock: false, initialTab: tab)),
+    _host(
+      NgLiveTvScreen(source: source, onNowSource: FakeOnNow(), actions: actions, showClock: false, initialTab: tab),
+    ),
     canvas: tvCanvas,
     golden: golden,
   );

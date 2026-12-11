@@ -92,16 +92,20 @@ class AppNgLiveTvActions extends NgLiveTvActions {
       host.tuneChannel(channel);
 
   @override
-  void showProgram(BuildContext context, LiveTvChannel channel, LiveTvProgram program, ValueChanged<bool> onRecording) =>
-      unawaited(
-        host.showProgramDetails(
-          program: program,
-          channel: channel,
-          posterThumb: program.thumb,
-          posterServerId: channel.serverId,
-          onRecordingStateChanged: onRecording,
-        ),
-      );
+  void showProgram(
+    BuildContext context,
+    LiveTvChannel channel,
+    LiveTvProgram program,
+    ValueChanged<bool> onRecording,
+  ) => unawaited(
+    host.showProgramDetails(
+      program: program,
+      channel: channel,
+      posterThumb: program.thumb,
+      posterServerId: channel.serverId,
+      onRecordingStateChanged: onRecording,
+    ),
+  );
 
   @override
   void search(
@@ -114,7 +118,8 @@ class AppNgLiveTvActions extends NgLiveTvActions {
       OverlaySheetController.showAdaptive<void>(
         context,
         isScrollControlled: true,
-        builder: (_) => GuideSearchSheet(channels: channels, onChannelSelected: onChannel, onProgramSelected: onProgram),
+        builder: (_) =>
+            GuideSearchSheet(channels: channels, onChannelSelected: onChannel, onProgramSelected: onProgram),
       ),
     );
   }
@@ -145,7 +150,9 @@ class AppNgLiveTvActions extends NgLiveTvActions {
   void openIptvSources(BuildContext context) {
     final profile = context.read<ActiveProfileProvider>().activeId;
     unawaited(
-      Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => IptvSourcesSettingsScreen(profileId: profile))),
+      Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute<void>(builder: (_) => IptvSourcesSettingsScreen(profileId: profile))),
     );
   }
 
@@ -153,14 +160,18 @@ class AppNgLiveTvActions extends NgLiveTvActions {
   void openVod(BuildContext context) {
     final profile = context.read<ActiveProfileProvider>().activeId;
     if (profile == null) return;
-    unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => IptvVodScreen(profileId: profile))));
+    unawaited(
+      Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => IptvVodScreen(profileId: profile))),
+    );
   }
 
   @override
   Future<IptvSportsFeed?> openSports(BuildContext context) {
     final profile = context.read<ActiveProfileProvider>().activeId;
     if (profile == null) return Future.value();
-    return Navigator.of(context).push<IptvSportsFeed>(MaterialPageRoute(builder: (_) => IptvSportsScreen(profileId: profile)));
+    return Navigator.of(
+      context,
+    ).push<IptvSportsFeed>(MaterialPageRoute(builder: (_) => IptvSportsScreen(profileId: profile)));
   }
 
   @override
@@ -419,7 +430,9 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
     if (_source.favoritesOnly && !_source.isFavorite(channel)) _source.setFavoritesOnly(false);
     if (_source.activeGroupId != null && !_source.channels.contains(channel)) _source.setGroup(null);
     setState(() => _tab = NgLtvTab.guide);
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_guideKey.currentState?.jumpTo(channel, program: program)));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_guideKey.currentState?.jumpTo(channel, program: program)),
+    );
   }
 
   Future<void> _openSports() async {
@@ -464,7 +477,11 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
       (18, t.liveTv.evening),
       (22, t.liveTv.lateNight),
     ];
-    final hour = await showNgChoiceDialog<int>(context, title: _dayLabel(pick), options: [for (final s in slots) (s.$1, s.$2)]);
+    final hour = await showNgChoiceDialog<int>(
+      context,
+      title: _dayLabel(pick),
+      options: [for (final s in slots) (s.$1, s.$2)],
+    );
     if (!mounted) return;
     await _source.setWindow(DateTime(pick.year, pick.month, pick.day, hour ?? _source.windowStart.hour));
     if (mounted) _guideKey.currentState?.focusContent();
@@ -647,61 +664,71 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: FocusTraversalGroup(
-      policy: ReadingOrderTraversalPolicy(),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: left,
-            top: 20,
-            right: tokens.contentRightInset + (widget.showClock ? 78.0 : 0.0),
-            child: NgPageTitle(
-              d.title,
-              count: _source.loading || _source.totalChannelCount == 0 ? null : d.channelCount(n: _source.totalChannelCount),
-            ),
-          ),
-          if (widget.showClock)
-            Positioned(
-              top: 27,
-              right: tokens.contentRightInset,
-              child: SystemClock(
-                style: tokens
-                    .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
-                    .copyWith(shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))]),
-              ),
-            ),
-          Positioned(
-            left: left,
-            top: _tabsTop,
-            right: tokens.contentRightInset,
-            child: Row(
-              children: [
-                for (final tab in tabs) ...[
-                  NgTab(
-                    label: _tabLabel(tab),
-                    chosen: tab == _tab,
-                    focusNode: _tabNodes[tab],
-                    onSelected: () => setState(() => _tab = tab),
-                  ),
-                  const SizedBox(width: 18),
-                ],
-                const Spacer(),
-                NgPill(label: d.search, icon: 'search', focusNode: _searchNode, onPressed: _search),
-                const SizedBox(width: 10),
-                NgPill(label: d.more, focusNode: _moreNode, onPressed: () => unawaited(_more())),
-              ],
-            ),
-          ),
-          Positioned(left: left, right: tokens.contentRightInset, top: _contentTop, bottom: 52, child: _content(tokens)),
-          if (_hints().isNotEmpty)
+        policy: ReadingOrderTraversalPolicy(),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
             Positioned(
               left: left,
-              bottom: 22,
-              child: IgnorePointer(child: NgKeyHints(_hints())),
+              top: 20,
+              right: tokens.contentRightInset + (widget.showClock ? 78.0 : 0.0),
+              child: NgPageTitle(
+                d.title,
+                count: _source.loading || _source.totalChannelCount == 0
+                    ? null
+                    : d.channelCount(n: _source.totalChannelCount),
+              ),
             ),
-        ],
+            if (widget.showClock)
+              Positioned(
+                top: 27,
+                right: tokens.contentRightInset,
+                child: SystemClock(
+                  style: tokens
+                      .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                      .copyWith(
+                        shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                      ),
+                ),
+              ),
+            Positioned(
+              left: left,
+              top: _tabsTop,
+              right: tokens.contentRightInset,
+              child: Row(
+                children: [
+                  for (final tab in tabs) ...[
+                    NgTab(
+                      label: _tabLabel(tab),
+                      chosen: tab == _tab,
+                      focusNode: _tabNodes[tab],
+                      onSelected: () => setState(() => _tab = tab),
+                    ),
+                    const SizedBox(width: 18),
+                  ],
+                  const Spacer(),
+                  NgPill(label: d.search, icon: 'search', focusNode: _searchNode, onPressed: _search),
+                  const SizedBox(width: 10),
+                  NgPill(label: d.more, focusNode: _moreNode, onPressed: () => unawaited(_more())),
+                ],
+              ),
+            ),
+            Positioned(
+              left: left,
+              right: tokens.contentRightInset,
+              top: _contentTop,
+              bottom: 52,
+              child: _content(tokens),
+            ),
+            if (_hints().isNotEmpty)
+              Positioned(
+                left: left,
+                bottom: 22,
+                child: IgnorePointer(child: NgKeyHints(_hints())),
+              ),
+          ],
+        ),
       ),
-    ),
     );
   }
 }

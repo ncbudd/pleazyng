@@ -66,7 +66,8 @@ class NgDetailBackdrop extends StatelessWidget {
         ],
         alphas: const [0.0, 0.0, 0.2, 0.5, 0.78, 0.94, 1.0],
       ),
-      NgDetailTone.show => (stops: const [0.0, 0.3, 0.5, 0.75, 1.0], alphas: const [0.0, 0.0, 0.74, 0.9, 0.97]),
+      // R9 P7: a little less dim than the first board (the art reads at full brightness above the episode row).
+      NgDetailTone.show => (stops: const [0.0, 0.34, 0.56, 0.78, 1.0], alphas: const [0.0, 0.0, 0.66, 0.88, 0.97]),
     };
     return IgnorePointer(
       child: SizedBox.fromSize(

@@ -362,7 +362,9 @@ class NgGuideState extends State<NgGuide> {
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;
 
-    if (key == LogicalKeyboardKey.mediaPlayPause || key == LogicalKeyboardKey.mediaPlay || key == LogicalKeyboardKey.mediaPause) {
+    if (key == LogicalKeyboardKey.mediaPlayPause ||
+        key == LogicalKeyboardKey.mediaPlay ||
+        key == LogicalKeyboardKey.mediaPause) {
       if (event is KeyDownEvent) unawaited(goNow());
       return KeyEventResult.handled;
     }
@@ -551,7 +553,10 @@ class NgGuideState extends State<NgGuide> {
     final d = t.ng.b7.livetv;
     final meta = <String>[
       if (p != null && _range(p).isNotEmpty) _range(p),
-      if (channel.number != null && channel.number!.isNotEmpty) '${channel.number} ${channel.displayName}' else channel.displayName,
+      if (channel.number != null && channel.number!.isNotEmpty)
+        '${channel.number} ${channel.displayName}'
+      else
+        channel.displayName,
       if (p?.premiere == true) d.newTag,
     ];
     final art = p == null ? channel.thumb : (p.thumb ?? p.art ?? channel.thumb);
@@ -562,7 +567,10 @@ class NgGuideState extends State<NgGuide> {
           width: 184,
           height: stripHeight,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: tokens.restFill, borderRadius: BorderRadius.circular(tokens.landscapeRadius)),
+            decoration: BoxDecoration(
+              color: tokens.restFill,
+              borderRadius: BorderRadius.circular(tokens.landscapeRadius),
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(tokens.landscapeRadius),
               child: NgArt(path: art, serverId: channel.serverId, width: 184, height: stripHeight),
@@ -644,7 +652,14 @@ class NgGuideState extends State<NgGuide> {
           if (left < -2 || left > _laneWidth) return const SizedBox.shrink();
           return Stack(
             clipBehavior: Clip.none,
-            children: [Positioned(left: left - 1, top: 0, bottom: 0, child: Container(width: 2, color: tokens.accent.withValues(alpha: .85)))],
+            children: [
+              Positioned(
+                left: left - 1,
+                top: 0,
+                bottom: 0,
+                child: Container(width: 2, color: tokens.accent.withValues(alpha: .85)),
+              ),
+            ],
           );
         },
       ),
@@ -670,7 +685,11 @@ class NgGuideState extends State<NgGuide> {
       padding: const EdgeInsets.only(bottom: rowGap),
       child: Row(
         children: [
-          SizedBox(width: channelWidth, height: rowHeight, child: _channelCell(tokens, channel, onChannel, isCursor && _col == 0)),
+          SizedBox(
+            width: channelWidth,
+            height: rowHeight,
+            child: _channelCell(tokens, channel, onChannel, isCursor && _col == 0),
+          ),
           const SizedBox(width: 8),
           Expanded(child: _lane(tokens, channel, index, isCursor, focused)),
         ],
@@ -697,7 +716,13 @@ class NgGuideState extends State<NgGuide> {
               child: Text(
                 channel.number ?? '',
                 maxLines: 1,
-                style: NgKit.text(13, 18, hot ? tokens.textSecondary : tokens.textTertiary, weight: FontWeight.w600, tabular: true),
+                style: NgKit.text(
+                  13,
+                  18,
+                  hot ? tokens.textSecondary : tokens.textTertiary,
+                  weight: FontWeight.w600,
+                  tabular: true,
+                ),
               ),
             ),
             Expanded(
@@ -705,7 +730,12 @@ class NgGuideState extends State<NgGuide> {
                 channel.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: NgKit.text(14, 20, hot || marked ? tokens.textPrimary : tokens.textBody, weight: hot ? FontWeight.w700 : FontWeight.w600),
+                style: NgKit.text(
+                  14,
+                  20,
+                  hot || marked ? tokens.textPrimary : tokens.textBody,
+                  weight: hot ? FontWeight.w700 : FontWeight.w600,
+                ),
               ),
             ),
             if (channel.iptvParentalLocked) NgGlyph('lock', size: 12, color: tokens.textTertiary),
@@ -768,7 +798,11 @@ class NgGuideState extends State<NgGuide> {
           maxWidth: _timelineWidth,
           child: Transform.translate(offset: Offset(-h, 0), child: child),
         ),
-        child: SizedBox(width: _timelineWidth, height: rowHeight, child: Stack(children: cells)),
+        child: SizedBox(
+          width: _timelineWidth,
+          height: rowHeight,
+          child: Stack(children: cells),
+        ),
       ),
     );
   }
@@ -779,7 +813,9 @@ class NgGuideState extends State<NgGuide> {
     final past = (p.endsAt ?? 0) <= now;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: hot ? Color.alphaBlend(tokens.focus.fill, tokens.restFill) : (marked ? tokens.currentFill : tokens.restFill),
+        color: hot
+            ? Color.alphaBlend(tokens.focus.fill, tokens.restFill)
+            : (marked ? tokens.currentFill : tokens.restFill),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: hot ? BorderSide(color: tokens.accent, width: 2.5) : BorderSide.none,
@@ -796,7 +832,11 @@ class NgGuideState extends State<NgGuide> {
         child: Row(
           children: [
             if (scheduled) ...[
-              Container(width: 8, height: 8, decoration: const BoxDecoration(color: NgKit.error, shape: BoxShape.circle)),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(color: NgKit.error, shape: BoxShape.circle),
+              ),
               const SizedBox(width: 7),
             ],
             Expanded(

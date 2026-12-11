@@ -384,7 +384,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _compose();
     });
     final rows = _rows;
-    if (_wantsFirstFocus && rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching) {
+    if (_wantsFirstFocus &&
+        (_spotlight.isNotEmpty || (rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_wantsFirstFocus || !_tabVisible) return;
         final primary = FocusManager.instance.primaryFocus;
@@ -439,15 +440,24 @@ class NgHomeScreenState extends State<NgHomeScreen>
   @override
   void onTabHidden() => _tabVisible = false;
 
-  /// Back to the top: the first Keep watching card, else the spotlight's Play.
+  /// Back to the top: the spotlight's Play (the hero is the focus at rest), else the first Keep watching card.
   @override
   void focusActiveTabIfReady() {
     _follow.release();
     final controller = NgFocusScope.maybeOf(context);
     if (controller == null) return;
     final rows = _rows;
+    // R9 P8: at rest the ring is on the hero's Play, so the hero IS the focused item; Down goes to Keep watching.
+    if (_spotlight.isNotEmpty) {
+      _band.currentState?.jumpTop(rowId: rows.isNotEmpty ? rows.first.id : null);
+      if (controller.focus(NgSpotlightKeys.play)) {
+        _wantsFirstFocus = false;
+        return;
+      }
+    }
     final first = rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching ? rows.first : null;
-    _wantsFirstFocus = first == null;
+    // No spotlight yet: the ring waits on the first card and moves to Play when the picks arrive (until a key is pressed).
+    _wantsFirstFocus = true;
     _band.currentState?.jumpTop(rowId: first?.id);
     if (first != null) {
       if (controller.focus(NgHomeKeys.item(first, first.items.first))) return;
@@ -599,7 +609,6 @@ class NgHomeScreenState extends State<NgHomeScreen>
               height: NgSpotlightBackdrop.boxHeight,
               neighbors: _follow.neighbors,
               sync: _heroSync,
-              sync: _heroSync,
               art: heroItem == null ? null : _actions.artworkFor(heroItem),
             ),
             NgFocusRegion(
@@ -673,6 +682,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                             onStep: _step,
                             actionsVisible: focusItem == null,
                             sync: _heroSync,
+                            bandMode: focusItem != null,
                           ),
                         ),
                       ),

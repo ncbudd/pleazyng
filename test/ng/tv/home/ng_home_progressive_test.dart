@@ -204,7 +204,11 @@ void main() {
     expect(find.text('Top in Movies'), findsOneWidget);
     expect(rig.feed.model.spotlight, isNotEmpty, reason: 'the spotlight now comes from the hub rows');
     expect(rig.feed.model.spotlight.every((item) => item.kind == MediaKind.movie), isTrue);
-    expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items.first), reason: 'nothing moved focus');
+    expect(
+      focusedNgKey(tester),
+      NgSpotlightKeys.play,
+      reason: 'the picks arriving move the ring to Play (nothing was pressed)',
+    );
 
     // A second re-bind does not retry again.
     rig.binding.value = true;
@@ -222,16 +226,11 @@ void main() {
     final rig = await _pump(tester);
     rig.source.landOnDeck(_keepWatching());
     await tester.pump();
-    final kwRow = rig.feed.model.rows.single;
 
     await tester.pump(const Duration(seconds: 3));
     expect(rig.feed.model.spotlight, isNotEmpty, reason: 'picks come from Keep watching while the hub rows are out');
     expect(rig.feed.model.spotlight.map((item) => item.id), everyElement(isIn(['kw1', 'kw2', 'kw3'])));
-    expect(
-      focusedNgKey(tester),
-      NgHomeKeys.item(kwRow, kwRow.items.first),
-      reason: 'the spotlight arriving keeps focus',
-    );
+    expect(focusedNgKey(tester), NgSpotlightKeys.play, reason: 'the spotlight arriving keeps focus');
 
     await tester.pump(const Duration(seconds: 5));
     expect(rig.source.loads, 1, reason: 'the shelf still out at 8 s is asked for once more');
@@ -249,7 +248,7 @@ void main() {
     expect(rig.feed.hubsState, HomePartState.loaded);
     expect(find.text('Just added: movies'), findsOneWidget);
     expect(rig.feed.model.spotlight.every((item) => item.kind == MediaKind.movie), isTrue);
-    expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items.first));
+    expect(focusedNgKey(tester), NgSpotlightKeys.play);
 
     await rig.dispose(tester);
   });
@@ -270,7 +269,7 @@ void main() {
     expect(kwRow.kind, HomeRowKind.keepWatching);
     expect(
       focusedNgKey(tester),
-      NgHomeKeys.item(kwRow, kwRow.items.first),
+      NgSpotlightKeys.play,
       reason: 'the first focus waits for Keep watching when Home was asked before it landed',
     );
 

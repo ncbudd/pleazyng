@@ -219,11 +219,13 @@ class _Harness {
   NgFocusKey card(int row, int item) => NgHomeKeys.item(rows[row], rows[row].items[item]);
 }
 
-Future<_Harness> _pump(WidgetTester tester, {int extraMenuRows = 0}) async {
+/// Home at rest has the ring on the hero's Play (R9 P8); [toCards] presses Down once, onto the first Keep watching card.
+Future<_Harness> _pump(WidgetTester tester, {int extraMenuRows = 0, bool toCards = true}) async {
   final h = _Harness()..extraMenuRows = extraMenuRows;
   await pumpNgTv(tester, h.build());
   h.home.currentState!.focusActiveTabIfReady();
   await tester.pumpAndSettle();
+  if (toCards) await pressKey(tester, LogicalKeyboardKey.arrowDown);
   return h;
 }
 
@@ -231,19 +233,22 @@ Future<void> _back(WidgetTester tester) => pressKey(tester, LogicalKeyboardKey.e
 
 void main() {
   lateFocusTests();
-  testWidgets('Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub', (
-    tester,
-  ) async {
-    final h = await _pump(tester);
-    expect(h.rows.map((r) => r.kind).toList(), [
-      HomeRowKind.keepWatching,
-      HomeRowKind.justAddedMovies,
-      HomeRowKind.serverHub,
-    ]);
-    expect(h.feed.model.spotlight, hasLength(6));
-    expect(focusedNgKey(tester), h.card(0, 0));
-    expect(find.text('Keep watching'), findsOneWidget);
-  });
+  testWidgets(
+    'Home opens on the hero Play; Down reaches the first Keep watching card; rows are Keep watching, Just added, the hub',
+    (tester) async {
+      final h = await _pump(tester, toCards: false);
+      expect(focusedNgKey(tester), NgSpotlightKeys.play);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(h.rows.map((r) => r.kind).toList(), [
+        HomeRowKind.keepWatching,
+        HomeRowKind.justAddedMovies,
+        HomeRowKind.serverHub,
+      ]);
+      expect(h.feed.model.spotlight, hasLength(6));
+      expect(focusedNgKey(tester), h.card(0, 0));
+      expect(find.text('Keep watching'), findsOneWidget);
+    },
+  );
 
   testWidgets('Up and Down between rows come back to the card each row was left on', (tester) async {
     final h = await _pump(tester);
@@ -412,7 +417,7 @@ void main() {
     expect(h.goHome, 1);
     expect(h.exitBacks, 0);
     expect(h.frameState.isRailOpen, isFalse);
-    expect(focusedNgKey(tester), h.card(0, 0));
+    expect(focusedNgKey(tester), NgSpotlightKeys.play);
 
     await _back(tester);
     expect(h.exitBacks, 1);
@@ -440,7 +445,7 @@ void main() {
     expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(h.chosen, [_home.id]);
-    expect(focusedNgKey(tester), h.card(0, 0));
+    expect(focusedNgKey(tester), NgSpotlightKeys.play);
   });
 
   testWidgets('the profile entry opens its panel; Back closes it onto the entry; a row runs and closes all', (

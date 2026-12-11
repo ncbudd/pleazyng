@@ -130,7 +130,8 @@ class NgOnNowState extends State<NgOnNow> {
               clipBehavior: Clip.none,
               itemCount: hub.entries.length,
               separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
-              itemBuilder: (context, i) => _card(tokens, hub.entries[i], size, autofocus: false, up: first ? widget.onUp : null),
+              itemBuilder: (context, i) =>
+                  _card(tokens, hub.entries[i], size, autofocus: false, up: first ? widget.onUp : null),
             ),
           ),
         ],
@@ -181,9 +182,20 @@ class NgOnNowState extends State<NgOnNow> {
                       fit: StackFit.expand,
                       children: [
                         ColoredBox(color: tokens.restFill),
-                        NgArt(path: art, serverId: e.metadata.serverId, width: size.width, height: size.height, type: ImageType.art),
+                        NgArt(
+                          path: art,
+                          serverId: e.metadata.serverId,
+                          width: size.width,
+                          height: size.height,
+                          type: ImageType.art,
+                        ),
                         if (p.isCurrentlyAiring)
-                          Positioned(left: 10, right: 10, bottom: 8, child: NgBar(fraction: p.progress.clamp(0.0, 1.0))),
+                          Positioned(
+                            left: 10,
+                            right: 10,
+                            bottom: 8,
+                            child: NgBar(fraction: p.progress.clamp(0.0, 1.0)),
+                          ),
                       ],
                     ),
                   ),
@@ -194,7 +206,12 @@ class NgOnNowState extends State<NgOnNow> {
                 e.metadata.displayTitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: NgKit.text(14, 18, hot ? tokens.textPrimary : tokens.textBody, weight: hot ? FontWeight.w700 : FontWeight.w600),
+                style: NgKit.text(
+                  14,
+                  18,
+                  hot ? tokens.textPrimary : tokens.textBody,
+                  weight: hot ? FontWeight.w700 : FontWeight.w600,
+                ),
               ),
               Text(
                 _caption(e),
