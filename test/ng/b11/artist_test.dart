@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/core/music/ng_music_model.dart';
@@ -101,7 +102,7 @@ Future<void> pump(
   await BoardArt.prepare(tester, ['art:kit-arrival-2016-poster.jpg', ..._covers.map((c) => 'art:$c')]);
   await pumpCanvas(
     tester,
-    NgArtistPage(source: source, actions: actions, showClock: false),
+    NgArtistPage(source: source, actions: actions),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -116,6 +117,8 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
 
 void main() {
   setUpAll(loadNgFonts);
+  setUp(() => NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 41));
+  tearDown(() => NgClock.debugNow = null);
 
   testWidgets('artist shows the portrait, facts, buttons and the discography rows', (tester) async {
     final source = FakeArtistSource(data());

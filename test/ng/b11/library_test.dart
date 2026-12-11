@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/core/music/ng_music_library.dart';
 import 'package:plezy/ng/core/music/ng_music_model.dart';
@@ -128,13 +129,7 @@ Future<void> pump(
   await BoardArt.prepare(tester, [for (final c in _covers) 'art:$c']);
   await pumpCanvas(
     tester,
-    NgMusicHomeScreen(
-      source: _EmptyHome(),
-      actions: actions ?? LibHomeActions(),
-      showClock: false,
-      initialTab: tab,
-      library: lib,
-    ),
+    NgMusicHomeScreen(source: _EmptyHome(), actions: actions ?? LibHomeActions(), initialTab: tab, library: lib),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -162,6 +157,8 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
 
 void main() {
   setUpAll(loadNgFonts);
+  setUp(() => NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 41));
+  tearDown(() => NgClock.debugNow = null);
 
   testWidgets('Albums is a grid of covers; pages not yet loaded are quiet placeholders', (tester) async {
     final lib = FakeLibrary(total: 120);

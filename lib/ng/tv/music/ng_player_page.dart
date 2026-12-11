@@ -7,12 +7,11 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/lyrics.dart';
 import '../../../media/media_item.dart';
 import '../../../widgets/overlay_sheet.dart';
-import '../../../widgets/system_clock.dart';
+import '../onboarding/ng_onb_page.dart';
 import '../../core/music/ng_player_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
-import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
 import '../kit/ng_rows.dart';
@@ -717,36 +716,7 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                         }),
                       ),
                     ),
-                  if (widget.showClock)
-                    Positioned(
-                      right: tokens.contentRightInset,
-                      top: 27,
-                      child: SystemClock(
-                        style: tokens
-                            .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
-                            .copyWith(
-                              shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
-                            ),
-                      ),
-                    ),
-                  if (lyrics)
-                    Positioned(
-                      left: _rightLeft + 12,
-                      bottom: 14,
-                      child: IgnorePointer(
-                        child: NgKeyHints([
-                          (m.hintLineKeys, m.hintLine),
-                          ('OK', m.hintPlayLine),
-                          (t.common.back, m.hintBackNow),
-                        ]),
-                      ),
-                    )
-                  else
-                    Positioned(
-                      left: _left,
-                      bottom: 14,
-                      child: IgnorePointer(child: NgKeyHints([('OK', m.hintPlayPause)])),
-                    ),
+                  if (widget.showClock) Positioned(right: tokens.contentRightInset, top: 27, child: const NgClock()),
                 ],
               ),
             ),

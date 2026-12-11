@@ -40,9 +40,18 @@ import 'music_smart_playlist_screen.dart';
 import 'music_reconciliation_screen.dart';
 import 'music_shared_playlists_screen.dart';
 
-Future<void> openMusicHome(BuildContext context) => Navigator.of(context).push<void>(
-  MaterialPageRoute(builder: (context) => UiHooks.musicScreens?.home?.call(context) ?? const MusicHomeScreen()),
-);
+Future<void> openMusicHome(BuildContext context) async {
+  final navigator = Navigator.of(context);
+  final destination = UiHooks.openMusicDestination;
+  if (destination != null && destination()) {
+    // A shell with a Music rail destination: show it and close the pages above the shell.
+    navigator.popUntil((route) => route.isFirst);
+    return;
+  }
+  await navigator.push<void>(
+    MaterialPageRoute(builder: (context) => UiHooks.musicScreens?.home?.call(context) ?? const MusicHomeScreen()),
+  );
+}
 
 /// A music lens over the existing session, downloads and discovery routes.
 /// Shelves are independently ordered/hidden and saved for the active profile.

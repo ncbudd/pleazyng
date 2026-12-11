@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../screens/auth_screen.dart';
 import '../onboarding/ng_plex_link.dart';
 import '../onboarding/ng_profiles.dart';
+import 'ng_music_preview.dart';
 import 'ng_player_preview.dart';
 import 'ng_prompts_preview.dart';
 
@@ -13,7 +14,8 @@ import 'ng_prompts_preview.dart';
 /// the shell once it starts, without signing out (Back closes it; nothing is cleared). `NG_PREVIEW=player` opens
 /// the TV player controls over a dark frame with a made-up episode (no server, no playback: every button only
 /// logs what it would do). `NG_PREVIEW=prompts` opens the Still watching card, the missing-episode dialog and the
-/// pre-play track dialog, each from a pill, with made-up data. Empty in normal builds.
+/// pre-play track dialog, each from a pill, with made-up data. `NG_PREVIEW=music` opens Music beside the rail with
+/// made-up albums (no server, nothing plays). Empty in normal builds.
 const String ngPreview = String.fromEnvironment('NG_PREVIEW');
 
 /// Opens the preview named by [ngPreview], if any, over [context]'s root navigator.
@@ -100,5 +102,7 @@ void _open(NavigatorState navigator) {
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const NgPlayerPreview())));
     case 'prompts':
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const NgPromptsPreview())));
+    case 'music':
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const NgMusicPreview())));
   }
 }

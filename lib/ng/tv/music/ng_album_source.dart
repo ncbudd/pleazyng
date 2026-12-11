@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_file_info.dart';
 import '../../../media/media_kind.dart';
 import '../../../models/download_models.dart';
 import '../../../providers/download_provider.dart';
@@ -105,19 +106,44 @@ class AppNgAlbumSource extends ChangeNotifier implements NgAlbumSource {
       final tracks = await _fetch();
       if (_disposed || revision != _revision) return;
       final version = tracks.isEmpty ? null : tracks.first.mediaVersions?.firstOrNull;
-      final format = version == null
-          ? null
-          : [
-              if ((version.container ?? '').isNotEmpty) version.container!.toUpperCase(),
-              if ((version.bitrate ?? 0) > 0) '${version.bitrate} kbps',
-            ].join(' · ');
-      _data = NgAlbumData(album: _data.album, tracks: tracks, format: (format ?? '').isEmpty ? null : format);
+      _data = NgAlbumData(
+        album: _data.album,
+        tracks: tracks,
+        format: ngAudioQualityLine(container: version?.container, bitrate: version?.bitrate),
+      );
+      _tick();
+      final format = await _quality(tracks);
+      if (_disposed || revision != _revision) return;
+      _data = NgAlbumData(album: _data.album, tracks: tracks, format: format);
     } catch (error, stack) {
       appLogger.w('Album tracks failed to load', error: error, stackTrace: stack);
       if (_disposed || revision != _revision) return;
       _data = NgAlbumData(album: _data.album, failed: true);
     }
     _tick();
+  }
+
+  /// "FLAC 44.1 kHz · 16 bit" from the first track's audio stream when the server reports it, else the file's
+  /// bitrate. Best effort: any failure leaves just the container (or nothing).
+  Future<String?> _quality(List<MediaItem> tracks) async {
+    if (tracks.isEmpty) return null;
+    final first = tracks.first;
+    final version = first.mediaVersions?.firstOrNull;
+    final rate = version?.bitrate;
+    String? sampleRate;
+    String? depth;
+    if (!offline) {
+      try {
+        final client = context.tryGetMediaClientWithFallback(serverIdOrNull(first.serverId));
+        final info = await client?.getFileInfo(first);
+        final stream = info?.versions.firstOrNull?.parts.firstOrNull?.streamsOfKind(MediaStreamKind.audio).firstOrNull;
+        sampleRate = stream?.sampleRateFormatted;
+        depth = stream?.bitDepthFormatted;
+      } catch (error) {
+        appLogger.d('Album audio details unavailable', error: error);
+      }
+    }
+    return ngAudioQualityLine(container: version?.container, sampleRate: sampleRate, bitDepth: depth, bitrate: rate);
   }
 
   Future<List<MediaItem>> _fetch() async {
@@ -261,4 +287,17 @@ class AppNgAlbumActions extends NgAlbumActions {
   @override
   void showMenu(BuildContext focusContext) =>
       focusContext.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focusContext);
+}
+
+/// "FLAC 44.1 kHz · 16 bit" when the stream reports its rate and depth; the bitrate ("FLAC · 1411 kbps") only as
+/// a fallback; the bare container when nothing else is known; null when there is nothing to say.
+String? ngAudioQualityLine({String? container, String? sampleRate, String? bitDepth, int? bitrate}) {
+  final name = (container ?? '').isEmpty ? null : container!.toUpperCase();
+  final detail = [?sampleRate, ?bitDepth];
+  if (detail.isNotEmpty) {
+    return [if (name != null) '$name ${detail.first}' else detail.first, ...detail.skip(1)].join(' · ');
+  }
+  final kbps = (bitrate ?? 0) > 0 ? '$bitrate kbps' : null;
+  final parts = [?name, ?kbps];
+  return parts.isEmpty ? null : parts.join(' · ');
 }

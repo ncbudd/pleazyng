@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/core/music/ng_music_model.dart';
 import 'package:plezy/ng/tv/music/ng_album_page.dart';
+import 'package:plezy/ng/tv/music/ng_album_source.dart' show ngAudioQualityLine;
 
 import '../../test_helpers/media_items.dart';
 import '../kit/kit_board.dart' show loadNgFonts;
@@ -100,7 +102,7 @@ NgAlbumData data() => NgAlbumData(
     thumbPath: 'art:kit-arrival-2016-poster.jpg',
     serverId: 's1',
   ),
-  format: 'FLAC · 1,411 kbps',
+  format: 'FLAC 44.1 kHz · 16 bit',
   tracks: [
     track(1, 'There Is a Valley', 180000),
     track(2, 'Big Painter', 257000),
@@ -118,7 +120,7 @@ Future<void> pump(WidgetTester tester, FakeAlbumSource source, FakeAlbumActions 
   await BoardArt.prepare(tester, ['art:kit-arrival-2016-poster.jpg']);
   await pumpCanvas(
     tester,
-    NgAlbumPage(source: source, actions: actions, showClock: false),
+    NgAlbumPage(source: source, actions: actions),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -133,6 +135,19 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
 
 void main() {
   setUpAll(loadNgFonts);
+  setUp(() => NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 41));
+  tearDown(() => NgClock.debugNow = null);
+
+  test('the quality line is rate and depth when the stream reports them, the bitrate only as a fallback', () {
+    expect(
+      ngAudioQualityLine(container: 'flac', sampleRate: '44.1 kHz', bitDepth: '16 bit', bitrate: 1411),
+      'FLAC 44.1 kHz · 16 bit',
+    );
+    expect(ngAudioQualityLine(container: 'flac', sampleRate: '96 kHz', bitrate: 2300), 'FLAC 96 kHz');
+    expect(ngAudioQualityLine(container: 'flac', bitrate: 1411), 'FLAC · 1411 kbps');
+    expect(ngAudioQualityLine(container: 'mp3'), 'MP3');
+    expect(ngAudioQualityLine(), isNull);
+  });
 
   testWidgets('album shows the cover facts, the buttons and the tracks with the playing one marked', (tester) async {
     final source = FakeAlbumSource(data())..playingKey = track(7, 'x', 1).globalKey;
@@ -140,7 +155,7 @@ void main() {
     expect(source.loads, 1);
     expect(find.text('Life Is People'), findsOneWidget);
     expect(find.textContaining('Example Artist  ·  2012  ·  9 tracks'), findsOneWidget);
-    expect(find.text('FLAC · 1,411 kbps'), findsOneWidget);
+    expect(find.text('FLAC 44.1 kHz · 16 bit'), findsOneWidget);
     expect(find.text('Play'), findsOneWidget);
     expect(find.text('Shuffle'), findsOneWidget);
     expect(find.text('Download'), findsOneWidget);

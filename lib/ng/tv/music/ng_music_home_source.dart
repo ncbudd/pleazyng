@@ -199,8 +199,9 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
       );
     } catch (error, stack) {
       appLogger.w('Music home failed to load', error: error, stackTrace: stack);
-      if (!_disposed && revision == _revision)
+      if (!_disposed && revision == _revision) {
         _publish(NgMusicHomeSnapshot(failed: true, chartDays: _days, chartBy: _by));
+      }
     }
   }
 

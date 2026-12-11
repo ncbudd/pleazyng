@@ -338,6 +338,10 @@ abstract final class UiHooks {
   /// Music pages (home, album, artist) on TV; see [MusicScreenHooks].
   static MusicScreenHooks? musicScreens;
 
+  /// Set by a shell that shows Music as a rail destination: selects it and returns true. [openMusicHome] uses it
+  /// before pushing a page of its own.
+  static bool Function()? openMusicDestination;
+
   /// Wraps the whole app (debug overlays of a front end).
   static AppWrapper? appWrapper;
 

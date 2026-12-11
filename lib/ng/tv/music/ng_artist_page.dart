@@ -8,7 +8,6 @@ import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
-import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_states.dart';
 import '../onboarding/ng_onb_page.dart';
@@ -281,6 +280,7 @@ class _NgArtistPageState extends State<NgArtistPage> {
                             Builder(
                               builder: (pillContext) => NgPill(
                                 label: m.more,
+                                icon: 'more',
                                 focusNode: _moreNode,
                                 onPressed: () => unawaited(_more()),
                                 onLongPress: () => widget.actions.showMenu(pillContext),
@@ -303,11 +303,6 @@ class _NgArtistPageState extends State<NgArtistPage> {
                 ),
                 Positioned(left: 48, right: 0, top: 206, bottom: 40, child: _discography()),
                 if (widget.showClock) const Positioned(right: 48, top: 27, child: NgClock()),
-                Positioned(
-                  left: 48,
-                  bottom: 14,
-                  child: IgnorePointer(child: NgKeyHints([('OK', m.hintOpenAlbum), (m.holdOk, m.hintHold)])),
-                ),
               ],
             ),
           ),

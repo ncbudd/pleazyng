@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/core/music/ng_music_model.dart';
 import 'package:plezy/ng/tv/music/ng_music_home.dart';
 import 'package:plezy/ng/tv/music/ng_music_home_actions.dart';
+import 'package:plezy/ng/core/memory/ng_memory_store.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_scope.dart';
+import 'package:plezy/ng/tv/shell/ng_rail_entries.dart';
+import 'package:plezy/ng/tv/shell/ng_shell_frame.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import '../s3c/s3c_board.dart';
@@ -139,13 +144,7 @@ Future<void> pump(
   await BoardArt.prepare(tester, ['art:${_covers[0]}', ..._covers.map((c) => 'art:$c')]);
   await pumpCanvas(
     tester,
-    NgMusicHomeScreen(
-      source: source,
-      actions: actions,
-      showClock: false,
-      initialTab: tab,
-      library: FakeLibrary(hasLibrary: false),
-    ),
+    NgMusicHomeScreen(source: source, actions: actions, initialTab: tab, library: FakeLibrary(hasLibrary: false)),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -160,6 +159,9 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
 
 void main() {
   setUpAll(loadNgFonts);
+  setUp(() => NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 41));
+  tearDown(() => NgClock.debugNow = null);
+  railTests();
 
   testWidgets('home shows the header, the tabs and its rows', (tester) async {
     final opened = <String>[];
@@ -292,5 +294,61 @@ void main() {
     source.snapshot = const NgMusicHomeSnapshot();
     await tester.pump();
     expect(find.text('Nothing to play yet'), findsOneWidget);
+  });
+}
+
+/// M1: Music is a rail destination. The frame draws the rail beside the page; the entry is the current one.
+void railTests() {
+  const music = NgRailEntry(id: 'music', action: NgRailAction.music, label: 'Music', icon: Icons.library_music);
+  const entries = [
+    NgRailEntry(id: 'tab:discover', action: NgRailAction.tab, label: 'Home', icon: Icons.home),
+    music,
+    NgRailEntry(id: 'tab:search', action: NgRailAction.tab, label: 'Search', icon: Icons.search),
+  ];
+  testWidgets('Music beside the rail: the rail rests at the left, the page starts at its edge, Left opens the rail', (
+    tester,
+  ) async {
+    await BoardArt.prepare(tester, ['art:${_covers[0]}', ..._covers.map((c) => 'art:$c')]);
+    final frame = GlobalKey<NgShellFrameState>();
+    final home = GlobalKey<NgMusicHomeScreenState>();
+    await pumpCanvas(
+      tester,
+      NgFocusScope(
+        memory: NgRouteMemory(),
+        child: NgShellFrame(
+          key: frame,
+          entries: entries,
+          currentEntryId: 'music',
+          homeEntryId: 'tab:discover',
+          content: NgMusicHomeScreen(
+            key: home,
+            embedded: true,
+            source: FakeHomeSource(snapshot(<String>[])),
+            actions: FakeHomeActions(),
+            library: FakeLibrary(hasLibrary: false),
+          ),
+          onChoose: (_) {},
+          onGoHome: () {},
+          onBackAtHome: () {},
+          onContentNeedsFocus: () => home.currentState?.focusActiveTabIfReady(),
+          profileMenuTitle: 'Profile',
+          profileMenu: () => const [],
+          selectLibrary: (_) {},
+          openSettings: () {},
+        ),
+      ),
+      canvas: tvCanvas,
+      golden: true,
+    );
+    await tester.pump();
+    await settleArt(tester);
+    home.currentState!.focusActiveTabIfReady();
+    await tester.pump();
+    expect(frame.currentState!.isRailOpen, isFalse);
+    expect(find.text('Jump back in'), findsOneWidget);
+    await expectCanvas('mus-01-rail-1200');
+    // Left from the first tab (nothing further left) opens the rail.
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    expect(frame.currentState!.isRailOpen, isTrue);
   });
 }

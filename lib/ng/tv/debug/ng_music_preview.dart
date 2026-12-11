@@ -1,0 +1,167 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/music/ng_music_library.dart';
+import '../../core/music/ng_music_model.dart';
+import '../focus/ng_focus_scope.dart';
+import '../music/ng_music_home.dart';
+import '../music/ng_music_home_actions.dart';
+import '../shell/ng_rail_entries.dart';
+import '../shell/ng_shell_frame.dart';
+import '../../core/memory/ng_memory_store.dart';
+
+/// Debug-only (`--dart-define=NG_PREVIEW=music`, or `music` in the NG_PREVIEW=file switch): the Music page as a
+/// rail destination, with made-up albums, artists and stations and no server. Nothing plays; every command only
+/// logs. For profiles that have no music library.
+class NgMusicPreview extends StatefulWidget {
+  const NgMusicPreview({super.key});
+
+  @override
+  State<NgMusicPreview> createState() => _NgMusicPreviewState();
+}
+
+class _NgMusicPreviewState extends State<NgMusicPreview> {
+  final _frame = GlobalKey<NgShellFrameState>();
+  final _home = GlobalKey<NgMusicHomeScreenState>();
+  final _memory = NgRouteMemory();
+  final _source = _PreviewHome();
+  final _library = _PreviewLibrary();
+
+  static const _entries = [
+    NgRailEntry(id: 'tab:discover', action: NgRailAction.tab, label: 'Home', icon: Icons.home_rounded),
+    NgRailEntry(id: 'music', action: NgRailAction.music, label: 'Music', icon: Icons.library_music_rounded),
+    NgRailEntry(id: 'tab:search', action: NgRailAction.tab, label: 'Search', icon: Icons.search_rounded),
+  ];
+
+  @override
+  void dispose() {
+    _source.dispose();
+    _library.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.black,
+    child: NgFocusScope(
+      memory: _memory,
+      child: NgShellFrame(
+        key: _frame,
+        entries: _entries,
+        currentEntryId: 'music',
+        homeEntryId: 'tab:discover',
+        content: NgMusicHomeScreen(
+          key: _home,
+          embedded: true,
+          source: _source,
+          actions: const _PreviewActions(),
+          library: _library,
+        ),
+        onChoose: (_) {},
+        onGoHome: () => Navigator.of(context).maybePop(),
+        onBackAtHome: () => Navigator.of(context).maybePop(),
+        onContentNeedsFocus: () => _home.currentState?.focusActiveTabIfReady(),
+        profileMenuTitle: 'Preview',
+        profileMenu: () => const [],
+        selectLibrary: (_) {},
+        openSettings: () {},
+      ),
+    ),
+  );
+}
+
+class _PreviewActions extends NgMusicHomeActions {
+  const _PreviewActions();
+
+  @override
+  Future<void> openTool(BuildContext context, NgMusicTool tool) async {}
+}
+
+NgMusicCard _card(String key, String title, String? sub, NgMusicCardKind kind) =>
+    NgMusicCard(key: key, title: title, subtitle: sub, kind: kind, onOpen: (context) async {});
+
+class _PreviewHome extends ChangeNotifier implements NgMusicHomeSource {
+  @override
+  final NgMusicHomeSnapshot snapshot = NgMusicHomeSnapshot(
+    headline: '420 albums on a made-up server',
+    shelves: const [NgMusicShelf(id: 'recent', title: 'Jump back in', hidden: false)],
+    rows: [
+      NgMusicRow(
+        id: 'recent',
+        title: 'Jump back in',
+        cards: [for (var i = 1; i <= 9; i++) _card('a$i', 'Example album $i', 'Example Artist', NgMusicCardKind.album)],
+      ),
+      NgMusicRow(
+        id: 'stations',
+        title: 'Stations for you',
+        cards: [
+          for (final s in ['Sunday morning', 'Deep cuts', '1970s']) _card(s, s, 'Station', NgMusicCardKind.station),
+        ],
+      ),
+    ],
+  );
+
+  @override
+  Future<void> reload() async {}
+
+  @override
+  Future<void> moveShelf(String id, int delta) async {}
+
+  @override
+  Future<void> toggleShelf(String id) async {}
+
+  @override
+  Future<void> setChart({int? days, NgMusicChartBy? by}) async {}
+}
+
+class _PreviewLibrary extends ChangeNotifier implements NgMusicLibrarySource {
+  @override
+  NgLibraryView view = NgLibraryView.albums;
+  @override
+  String? letter;
+  @override
+  int libraryIndex = 0;
+
+  @override
+  bool get hasLibrary => true;
+  @override
+  bool get loading => false;
+  @override
+  bool get failed => false;
+  @override
+  int get count => 60;
+  @override
+  List<String> get libraryNames => const ['Music'];
+
+  @override
+  NgLibraryEntry? entryAt(int index) {
+    if (index >= count) return null;
+    final (title, sub, kind) = switch (view) {
+      NgLibraryView.artists => ('Example artist ${index + 1}', null, NgMusicCardKind.artist),
+      NgLibraryView.songs => ('Example song ${index + 1}', 'Example Artist', NgMusicCardKind.track),
+      NgLibraryView.playlists => ('Example playlist ${index + 1}', 'Playlist', NgMusicCardKind.playlist),
+      _ => ('Example album ${index + 1}', 'Example Artist', NgMusicCardKind.album),
+    };
+    return NgLibraryEntry(card: _card('k$index', title, sub, kind));
+  }
+
+  @override
+  Future<void> setView(NgLibraryView v) async {
+    view = v;
+    letter = null;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setLetter(String? l) async {
+    letter = l;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> selectLibrary(int i) async {}
+
+  @override
+  Future<void> reload() async {}
+}

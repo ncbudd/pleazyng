@@ -40,7 +40,6 @@ import '../../../providers/offline_mode_provider.dart';
 import '../../../providers/seerr_account_provider.dart';
 import '../../../screens/companion_remote/mobile_remote_screen.dart';
 import '../../../screens/games/games_screen.dart';
-import '../../../screens/music/music_home_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
 import '../../../screens/profile/profile_teardown.dart';
 import '../../../screens/requests/requests_screen.dart';
@@ -69,6 +68,7 @@ import '../../core/memory/ng_memory_store.dart';
 import '../discovery/ng_find_next_screen.dart';
 import '../explore/ng_explore_screen.dart';
 import '../downloads/ng_downloads_screen.dart';
+import '../music/ng_music_home.dart';
 import '../livetv/ng_livetv_screen.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
@@ -140,6 +140,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   NavigationTabId? _lastOnlineTabId;
   NavigationTabId? _pendingStartupTab;
   bool _autoSwitchedToDownloads = false;
+
+  /// Music shown as a rail destination (rail visible), not a page pushed over the shell. [_musicShown] is the page being
+  /// on screen; [_musicMounted] keeps it alive (offstage) once opened.
+  bool _musicShown = false;
+  bool _musicMounted = false;
+  final GlobalKey<NgMusicHomeScreenState> _musicKey = GlobalKey();
   bool _isReconnecting = false;
   bool _railOpen = false;
   bool _showHiddenLibraries = false;
@@ -179,6 +185,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     _isOffline = widget.isOfflineMode;
     _offlineUntilConnected = widget.isOfflineMode;
     NgSearchRequest.pending.addListener(_onSearchRequest);
+    UiHooks.openMusicDestination = _showMusicDestination;
     _copyWatchSync = NgCopyWatchSync(
       enabled: () => _libraryPrefs.shareWatched,
       mark: (item, watched) async {
@@ -338,6 +345,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
 
   @override
   void dispose() {
+    if (identical(UiHooks.openMusicDestination, _showMusicDestination)) UiHooks.openMusicDestination = null;
     NgSearchRequest.pending.removeListener(_onSearchRequest);
     _libraryPrefs
       ..removeListener(_onLibraryPrefs)
@@ -578,6 +586,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     setState(() {
       _isReconnecting = false;
       _isOffline = newOffline;
+      if (newOffline) _musicShown = false;
       _selectedLibraryGlobalKey = _isOffline ? null : _selectedLibraryGlobalKey;
       if (_isOffline) {
         if (!wasOffline) _lastOnlineTabId = previousTab;
@@ -629,7 +638,26 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     if (_screenKeys[tab]?.currentState case final T state) fn(state);
   }
 
-  void _focusCurrentPage() => _onScreen<FocusableTab>(_currentTab, (screen) => screen.focusActiveTabIfReady());
+  void _focusCurrentPage() {
+    if (_musicShown) {
+      _musicKey.currentState?.focusActiveTabIfReady();
+      return;
+    }
+    _onScreen<FocusableTab>(_currentTab, (screen) => screen.focusActiveTabIfReady());
+  }
+
+  /// Music as a rail destination: the rail stays, the page fills the content. False when Music cannot show (offline).
+  bool _showMusicDestination() {
+    if (!mounted || _isOffline) return false;
+    _foldBrowser.currentState?.clearDetail();
+    setState(() {
+      _musicShown = true;
+      _musicMounted = true;
+    });
+    updateTvBackPassthrough();
+    _frame.currentState?.closeRail();
+    return true;
+  }
 
   void _selectTab(NavigationTabId tab, {bool focusSearchInput = true}) {
     if (tab != _currentTab) _foldBrowser.currentState?.clearDetail();
@@ -648,6 +676,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final previousTab = _currentTab;
     final wasMounted = _mountedTabs.contains(tab);
     setState(() {
+      _musicShown = false;
       _currentTab = tab;
       _mountedTabs.add(tab);
       _pendingStartupTab = null;
@@ -795,7 +824,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       case NgRailAction.library:
         _selectLibrary(entry.libraryKey!);
       case NgRailAction.music:
-        unawaited(openMusicHome(context));
+        _showMusicDestination();
       case NgRailAction.findNext:
         unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const NgFindNextScreen())));
       case NgRailAction.nowPlaying:
@@ -1145,6 +1174,33 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   }
 
   Widget _buildPages() {
+    final pages = _buildTabPages();
+    if (!_musicMounted) return pages;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeFocus(
+          excluding: _musicShown,
+          child: Offstage(
+            offstage: _musicShown,
+            child: TickerMode(enabled: !_musicShown, child: pages),
+          ),
+        ),
+        ExcludeFocus(
+          excluding: !_musicShown,
+          child: Offstage(
+            offstage: !_musicShown,
+            child: TickerMode(
+              enabled: _musicShown,
+              child: NgMusicHomeScreen(key: _musicKey, embedded: true),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTabPages() {
     final tabs = _visibleTabs(_isOffline);
     final index = tabs.indexWhere((t) => t.id == _currentTab).clamp(0, tabs.isEmpty ? 0 : tabs.length - 1);
     return FoldBrowser(
@@ -1216,12 +1272,14 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                         child: NgShellFrame(
                           key: _frame,
                           entries: entries,
-                          currentEntryId: currentNgRailEntryId(
-                            entries,
-                            tab: _currentTab,
-                            libraryKey: _selectedLibraryGlobalKey,
-                            groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
-                          ),
+                          currentEntryId: _musicShown
+                                ? 'music'
+                                : currentNgRailEntryId(
+                                    entries,
+                                    tab: _currentTab,
+                                    libraryKey: _selectedLibraryGlobalKey,
+                                    groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
+                                  ),
                           libraryMenu: _railLibraryMenu,
                           homeEntryId: homeEntryId,
                           content: _buildPages(),

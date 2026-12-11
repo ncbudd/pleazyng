@@ -192,7 +192,6 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
         builder: (rowContext) => NgRow(
           label: track.title ?? '',
           caption: caption,
-          current: playing,
           autofocus: false,
           leading: SizedBox(
             width: 24,
@@ -375,6 +374,7 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
                               Builder(
                                 builder: (pillContext) => NgPill(
                                   label: m.more,
+                                  icon: 'more',
                                   focusNode: _moreNode,
                                   onPressed: () => unawaited(_more()),
                                   onLongPress: () => widget.actions.showMenu(pillContext),
@@ -388,11 +388,6 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
                   ),
                   Positioned(left: _listLeft, right: tokens.contentRightInset, top: 28, bottom: 40, child: _tracks()),
                   if (widget.showClock) const Positioned(right: 48, top: 27, child: NgClock()),
-                  Positioned(
-                    left: _left,
-                    bottom: 14,
-                    child: IgnorePointer(child: NgKeyHints([('OK', m.hintPlayFrom), (m.holdOk, m.hintHold)])),
-                  ),
                 ],
               ),
             );

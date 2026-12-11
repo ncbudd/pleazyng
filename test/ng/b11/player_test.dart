@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/media/lyrics.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -139,7 +140,7 @@ Future<void> pump(WidgetTester tester, FakePlayer source, FakePlayerActions acti
   await BoardArt.prepare(tester, ['art:kit-arrival-2016-poster.jpg']);
   await pumpCanvas(
     tester,
-    NgPlayerPage(source: source, actions: actions, showClock: false),
+    NgPlayerPage(source: source, actions: actions),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -154,6 +155,8 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
 
 void main() {
   setUpAll(loadNgFonts);
+  setUp(() => NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 41));
+  tearDown(() => NgClock.debugNow = null);
 
   testWidgets('now playing shows the cover, title, seek bar, transport, up next and the buttons', (tester) async {
     await pump(tester, FakePlayer(lyrics: _lyrics), FakePlayerActions(), golden: true);
