@@ -81,9 +81,10 @@ class NgOnNowState extends State<NgOnNow> {
         ? null
         : [if (channel.number != null && channel.number!.isNotEmpty) channel.number, channel.displayName].join(' ');
     final p = e.program;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final now = ngLtvClock().millisecondsSinceEpoch ~/ 1000;
     String? when;
-    if (p.isCurrentlyAiring && p.endsAt != null) {
+    final airing = p.beginsAt != null && p.endsAt != null && now >= p.beginsAt! && now < p.endsAt!;
+    if (airing) {
       final mins = ((p.endsAt! - now) / 60).ceil();
       when = mins >= 60 ? d.hourMinLeft(h: mins ~/ 60, m: (mins % 60).toString().padLeft(2, '0')) : d.minLeft(n: mins);
     } else if (p.startTime != null) {

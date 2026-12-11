@@ -182,7 +182,8 @@ class FakeLive extends NgLiveTvSource {
 
 class FakeOnNow extends NgOnNowSource {
   FakeOnNow() {
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    // The same fixed clock the screen reads (ngLtvClock), so minutes left never drift with the test's speed.
+    final now = _now.millisecondsSinceEpoch ~/ 1000;
     LiveTvHubEntry e(String ch, String title, String art, int begin, int end) => LiveTvHubEntry(
       metadata: testMediaItem(id: title, kind: MediaKind.movie, title: title, thumbPath: 'art:$art', serverId: 's1'),
       program: _p(ch, title, begin, end, thumb: 'art:$art'),

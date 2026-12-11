@@ -7,6 +7,7 @@ import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/tv_screen_hooks.dart';
 import 'package:plezy/ng/tv/player/ng_stream_page.dart';
 import 'package:plezy/ng/tv/player/ng_subtitle_search.dart';
+import 'package:plezy/ng/tv/player/ng_track_dialogs.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_subtitle_style.dart';
 import 'package:plezy/services/settings_service.dart';
 import '../../test_helpers/prefs.dart';
@@ -388,4 +389,135 @@ void main() {
       expect(resets, 1);
     });
   });
+
+  group('track footer dialogs', () {
+    testWidgets('lead-in steps by 50 within its limits and OK returns it', (tester) async {
+      int? result = -1;
+      await pumpCanvas(
+        tester,
+        Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () async => result = await ngValueStep(
+                context,
+                const TvValueStepRequest(title: 'Lead-in', initial: 100, min: 0, max: 150, step: 50, unit: 'ms'),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        canvas: tvCanvas,
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(result, 150);
+    });
+
+    testWidgets('attach asks the language, checks it with his rule and returns the choices', (tester) async {
+      TvSubtitleAttachResult? result;
+      await pumpCanvas(
+        tester,
+        Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () async => result = await ngSubtitleAttach(
+                context,
+                TvSubtitleAttachRequest(
+                  title: 'Attach subtitle',
+                  fileName: 'Show.en.srt',
+                  language: 'xx1',
+                  forced: false,
+                  hearingImpaired: true,
+                  languageLabel: 'Language code',
+                  languageHint: 'ISO',
+                  forcedLabel: 'Forced',
+                  hearingImpairedLabel: 'SDH',
+                  uploadLabel: 'Upload',
+                  invalidLanguage: 'Enter a valid code.',
+                  normalizeLanguage: (t) => t.length == 2 ? t : null,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        canvas: tvCanvas,
+        golden: true,
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ng-attach-upload')));
+      await tester.pump();
+      expect(find.text('Enter a valid code.'), findsOneWidget);
+      expect(result, isNull);
+      await expectCanvas('dlg-track-attach-1200');
+    });
+
+    testWidgets('audio tools call his methods and show his state', (tester) async {
+      final model = _AudioModel();
+      await pumpCanvas(
+        tester,
+        Center(child: NgAudioAttachCard(model: model)),
+        canvas: tvCanvas,
+        golden: true,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Commentary.mka'), findsOneWidget);
+      expect(find.text('0 ms'), findsOneWidget);
+      await expectCanvas('dlg-track-audio-1200');
+      await tester.tap(find.byKey(const ValueKey('ng-audio-delay-more')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('ng-audio-mix')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('ng-audio-clear')));
+      await tester.pump();
+      expect(model.log, ['delay 100', 'pick mix', 'clear']);
+      expect(find.text('100 ms'), findsOneWidget);
+    });
+  });
+}
+
+class _AudioModel extends ChangeNotifier implements TvAudioAttachModel {
+  final log = <String>[];
+  @override
+  String get title => 'Add audio file';
+  @override
+  String? get label => 'Commentary.mka';
+  @override
+  bool get hasAudio => true;
+  @override
+  bool get mix => true;
+  @override
+  double get movieGain => 0.8;
+  @override
+  double get voiceGain => 1;
+  @override
+  int delayMs = 0;
+  @override
+  bool get busy => false;
+  @override
+  String? get error => null;
+  @override
+  void pick({required bool mix}) => log.add(mix ? 'pick mix' : 'pick replace');
+  @override
+  void setMovieGain(double value) {}
+  @override
+  void setVoiceGain(double value) {}
+  @override
+  void commitGain() {}
+  @override
+  void nudgeDelay(int deltaMs) {
+    delayMs += deltaMs;
+    log.add('delay $deltaMs');
+    notifyListeners();
+  }
+
+  @override
+  void clear() => log.add('clear');
 }

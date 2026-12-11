@@ -39,6 +39,9 @@ class TvScreenHooks {
     this.streamPicker,
     this.subtitleSearch,
     this.subtitleStyle,
+    this.valueStep,
+    this.subtitleAttach,
+    this.audioAttach,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -99,6 +102,16 @@ class TvScreenHooks {
 
   /// The in-player subtitle style sheet body (live over the playing video).
   final Widget? Function(BuildContext context, TvSubtitleStyleRequest request)? subtitleStyle;
+
+  /// A whole number adjusted with Left and Right (the subtitle replay lead-in); the answer, or null when cancelled.
+  final Future<int?>? Function(BuildContext context, TvValueStepRequest request)? valueStep;
+
+  /// The language and flags asked before a subtitle file is uploaded to the server library.
+  final Future<TvSubtitleAttachResult?>? Function(BuildContext context, TvSubtitleAttachRequest request)?
+  subtitleAttach;
+
+  /// The movie audio tools (attach, mix, delay, clear), shown until closed.
+  final Future<void>? Function(BuildContext context, TvAudioAttachModel model)? audioAttach;
 }
 
 /// His subtitle search sheet drawn by the TV front end (body only; the app sheet around it is his).
@@ -204,6 +217,92 @@ class TvSubtitleStyleRequest {
 
   /// His brightness and presentation control, when the player has one.
   final Widget? presentation;
+}
+
+@immutable
+class TvValueStepRequest {
+  const TvValueStepRequest({
+    required this.title,
+    required this.initial,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.unit,
+  });
+
+  final String title;
+  final int initial;
+  final int min;
+  final int max;
+  final int step;
+  final String unit;
+}
+
+@immutable
+class TvSubtitleAttachRequest {
+  const TvSubtitleAttachRequest({
+    required this.title,
+    required this.fileName,
+    required this.language,
+    required this.forced,
+    required this.hearingImpaired,
+    required this.languageLabel,
+    required this.languageHint,
+    required this.forcedLabel,
+    required this.hearingImpairedLabel,
+    required this.uploadLabel,
+    required this.invalidLanguage,
+    required this.normalizeLanguage,
+  });
+
+  final String title;
+  final String fileName;
+  final String language;
+  final bool forced;
+  final bool hearingImpaired;
+  final String languageLabel;
+  final String languageHint;
+  final String forcedLabel;
+  final String hearingImpairedLabel;
+  final String uploadLabel;
+
+  /// What to say when [normalizeLanguage] returns null.
+  final String invalidLanguage;
+
+  /// His check: the ISO 639-1 code for what was typed, or null.
+  final String? Function(String text) normalizeLanguage;
+}
+
+@immutable
+class TvSubtitleAttachResult {
+  const TvSubtitleAttachResult({required this.language, required this.forced, required this.hearingImpaired});
+
+  final String language;
+  final bool forced;
+  final bool hearingImpaired;
+}
+
+/// His movie-audio tools: the state is his, the buttons call his methods; listen for changes.
+abstract class TvAudioAttachModel implements Listenable {
+  String get title;
+  String? get label;
+  bool get hasAudio;
+  bool get mix;
+  double get movieGain;
+  double get voiceGain;
+  int get delayMs;
+  bool get busy;
+  String? get error;
+
+  /// Picks a file and attaches it: replacing the soundtrack, or mixed over the movie.
+  void pick({required bool mix});
+  void setMovieGain(double value);
+  void setVoiceGain(double value);
+
+  /// The user let go of a gain slider: apply and save.
+  void commitGain();
+  void nudgeDelay(int deltaMs);
+  void clear();
 }
 
 /// A button on a stream row or under an empty or failed list; the method is his.

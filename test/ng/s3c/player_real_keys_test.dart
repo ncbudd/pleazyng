@@ -1,0 +1,291 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:provider/provider.dart';
+
+import 'package:plezy/database/app_database.dart';
+import 'package:plezy/focus/input_mode_tracker.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/mpv/mpv.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/player/ng_player_adapter.dart';
+import 'package:plezy/ng/tv/player/ng_player_more.dart';
+import 'package:plezy/ng/tv/player/ng_player_osd.dart';
+import 'package:plezy/ng/tv/player/ng_player_panels.dart';
+import 'package:plezy/providers/playback_state_provider.dart';
+import 'package:plezy/services/keyboard_shortcuts_service.dart';
+import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/services/video_volume_controller.dart';
+import 'package:plezy/utils/platform_detector.dart';
+import 'package:plezy/watch_together/providers/watch_together_provider.dart';
+import 'package:plezy/widgets/video_controls/player_chrome_controller.dart';
+import 'package:plezy/widgets/video_controls/video_controls.dart';
+import 'package:plezy/widgets/video_controls/widgets/player_toast_indicator.dart';
+
+import '../../test_helpers/media_items.dart';
+import '../../test_helpers/prefs.dart';
+import '../../test_helpers/theme.dart';
+import '../kit/kit_board.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadNgFonts);
+
+  late _TogglePlayer player;
+  late PlayerChromeController chrome;
+  late PlayerToastController toast;
+  late VideoVolumeController volume;
+  late PlaybackStateProvider playbackState;
+  late WatchTogetherProvider watchTogether;
+  late AppDatabase database;
+  late ValueNotifier<bool> hasFirstFrame;
+  late SettingsService settings;
+  late FocusNode screenFocusNode;
+
+  setUp(() async {
+    LocaleSettings.setLocaleSync(AppLocale.en);
+    await initializeDateFormatting('en');
+    resetSharedPreferencesForTest();
+    SettingsService.resetForTesting();
+    settings = await SettingsService.getInstance();
+    final shortcuts = await KeyboardShortcutsService.getInstance();
+    addTearDown(shortcuts.dispose);
+    TvDetectionService.debugSetAppleTVOverride(false);
+    database = AppDatabase.forTesting(NativeDatabase.memory());
+    player = _TogglePlayer();
+    chrome = PlayerChromeController(initiallyVisible: false);
+    toast = PlayerToastController();
+    volume = VideoVolumeController(player: player, settings: settings, initialVolume: 100);
+    playbackState = PlaybackStateProvider();
+    watchTogether = WatchTogetherProvider();
+    hasFirstFrame = ValueNotifier<bool>(true);
+    screenFocusNode = FocusNode(debugLabel: 'VideoPlayerScreen');
+    UiHooks.playerControls = ngPlayerControlsBuilder;
+  });
+
+  tearDown(() async {
+    UiHooks.playerControls = null;
+    TvDetectionService.debugSetAppleTVOverride(null);
+    hasFirstFrame.dispose();
+    screenFocusNode.dispose();
+    volume.dispose();
+    playbackState.dispose();
+    watchTogether.dispose();
+    chrome.dispose();
+    toast.dispose();
+    await player.close();
+    await database.close();
+  });
+
+  Widget shell(Widget child) => InputModeTracker(
+    child: MultiProvider(
+      providers: [
+        Provider<AppDatabase>.value(value: database),
+        ChangeNotifierProvider<PlaybackStateProvider>.value(value: playbackState),
+        ChangeNotifierProvider<WatchTogetherProvider>.value(value: watchTogether),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(extensions: const [testMonoTokens]),
+        home: Scaffold(
+          body: SizedBox(
+            width: 1280,
+            height: 720,
+            child: Focus(
+              focusNode: screenFocusNode,
+              autofocus: true,
+              onKeyEvent: (node, event) => KeyEventResult.ignored,
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget seamControls() => PlayerControlsSeam(
+    builder: (context) => PlexVideoControls(
+      player: player,
+      volumeController: volume,
+      metadata: testMediaItem(id: 'real-keys'),
+      toastController: toast,
+      chromeController: chrome,
+      hasFirstFrame: hasFirstFrame,
+      canNavigateMediaItems: true,
+      canControl: true,
+      onPlayPauseRequested: (_) async {},
+    ),
+  );
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyDownEvent(key);
+    await tester.pump();
+    await tester.sendKeyUpEvent(key);
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  String? focusLabel() => FocusManager.instance.primaryFocus?.debugLabel;
+
+  Future<void> mount(WidgetTester tester) async {
+    await tester.pumpWidget(shell(const SizedBox.expand()));
+    await tester.pump();
+    await tester.pumpWidget(shell(seamControls()));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// Keith's screen takes the remote back to its own node after sheets close and while the player starts.
+  Future<void> screenTakesFocus(WidgetTester tester) async {
+    screenFocusNode.requestFocus();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> unmount(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 12));
+  }
+
+  testWidgets('arrows move focus along the row, Down stays, Up goes to the seek bar', (tester) async {
+    await mount(tester);
+    expect(focusLabel(), 'ng-player-osd');
+    await press(tester, LogicalKeyboardKey.select);
+    expect(focusLabel(), 'ng-player-play');
+    await screenTakesFocus(tester);
+    expect(focusLabel(), 'ng-player-play', reason: 'the overlay takes the remote back from the screen node');
+    final start = player.state.position;
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusLabel(), 'ng-player-forward30');
+    expect(player.state.position, start, reason: 'Right with the controls up moves focus, it does not seek');
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusLabel(), 'ng-player-play');
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusLabel(), 'ng-player-play', reason: 'Down from the row does nothing');
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusLabel(), 'ng-player-timeline');
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusLabel(), 'ng-player-play');
+    await unmount(tester);
+  });
+
+  testWidgets('with the controls hidden Left and Right seek, and the screen node cannot keep them', (tester) async {
+    await mount(tester);
+    await screenTakesFocus(tester);
+    expect(focusLabel(), 'ng-player-osd');
+    final start = player.state.position;
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(seconds: 1));
+    expect(player.state.position, greaterThan(start));
+    await unmount(tester);
+  });
+
+  testWidgets('each button opens its own sheet, by key and by tap', (tester) async {
+    // Audio and subtitles: Up to the seek bar is not needed; it is the first control of the row.
+    await mount(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    for (var i = 0; i < 6 && focusLabel() != 'ng-player-tracks'; i++) {
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+    }
+    expect(focusLabel(), 'ng-player-tracks');
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsOneWidget);
+    expect(find.byType(NgMoreSheet), findsNothing);
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsNothing);
+
+    await screenTakesFocus(tester);
+    for (var i = 0; i < 12 && focusLabel() != 'ng-player-more'; i++) {
+      await press(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusLabel(), 'ng-player-more');
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsOneWidget);
+    expect(find.byType(NgTracksSheet), findsNothing);
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await screenTakesFocus(tester);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusLabel(), 'ng-player-chapters');
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgChapterStrip), findsOneWidget);
+    expect(find.byType(NgMoreSheet), findsNothing);
+    await unmount(tester);
+
+    // The same three by tap.
+    await mount(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.tap(find.text(NgPlayerStrings.more));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsOneWidget);
+    expect(find.byType(NgTracksSheet), findsNothing);
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(NgPlayerStrings.audioAndSubtitles));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsOneWidget);
+    expect(find.byType(NgMoreSheet), findsNothing);
+    await unmount(tester);
+  });
+}
+
+class _TogglePlayer implements Player {
+  Duration _position = const Duration(minutes: 5);
+  final StreamController<Duration> _positionController = StreamController<Duration>.broadcast();
+  var pauses = 0;
+
+  /// Moves the playhead and announces it on the position stream, the way a
+  /// real player drives marker detection.
+  void emitPosition(Duration position) {
+    _position = position;
+    _positionController.add(position);
+  }
+
+  Future<void> close() => _positionController.close();
+
+  @override
+  String get playerType => 'mpv';
+
+  @override
+  PlayerState get state =>
+      PlayerState(playing: true, position: _position, duration: const Duration(minutes: 45), seekable: true);
+
+  /// A real player announces the new playhead right after a seek; marker
+  /// detection (and its focus handling) rides on that event.
+  @override
+  Future<void> seek(Duration position) async => emitPosition(position);
+
+  @override
+  Future<void> pause() async => pauses++;
+
+  @override
+  PlayerStreams get streams => PlayerStreams(
+    playing: const Stream<bool>.empty(),
+    completed: const Stream<bool>.empty(),
+    buffering: const Stream<bool>.empty(),
+    position: _positionController.stream,
+    duration: const Stream<Duration>.empty(),
+    seekable: const Stream<bool>.empty(),
+    buffer: const Stream<Duration>.empty(),
+    volume: const Stream<double>.empty(),
+    rate: const Stream<double>.empty(),
+    tracks: const Stream<Tracks>.empty(),
+    track: const Stream<TrackSelection>.empty(),
+    log: const Stream<PlayerLog>.empty(),
+    error: const Stream<PlayerError>.empty(),
+    audioDevice: const Stream<AudioDevice>.empty(),
+    audioDevices: const Stream<List<AudioDevice>>.empty(),
+    bufferRanges: const Stream<List<BufferRange>>.empty(),
+    playbackRestart: const Stream<void>.empty(),
+    backendSwitched: const Stream<void>.empty(),
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

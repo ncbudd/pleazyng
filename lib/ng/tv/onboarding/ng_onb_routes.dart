@@ -25,6 +25,7 @@ import '../detail/ng_container_picker.dart';
 import '../detail/ng_where_to_watch.dart';
 import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
+import '../player/ng_track_dialogs.dart';
 import '../settings/pages/ng_set_subtitle_style.dart';
 import '../requests/ng_requests.dart';
 
@@ -54,6 +55,9 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   streamPicker: ngStreamPicker,
   subtitleSearch: ngSubtitleSearch,
   subtitleStyle: ngSubtitleStyleSheet,
+  valueStep: ngValueStep,
+  subtitleAttach: ngSubtitleAttach,
+  audioAttach: ngAudioAttach,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty
