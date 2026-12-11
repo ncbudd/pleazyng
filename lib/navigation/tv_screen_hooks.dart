@@ -375,6 +375,7 @@ class TvSettingsHooks {
     this.logs,
     this.iptvChannels,
     this.issueReport,
+    this.form,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -416,6 +417,115 @@ class TvSettingsHooks {
 
   /// The report-a-problem page (IssueReportScreen): Keith builds the report link and runs open, copy and attach.
   final Widget? Function(BuildContext context, TvSettingsIssueReportRequest request)? issueReport;
+
+  /// A settings form (the add or edit IPTV source screen): Keith keeps the controllers, the validation, the
+  /// conditional fields and the save; the page paints [TvSettingsFormRequest.fields] in order.
+  final Widget? Function(BuildContext context, TvSettingsFormRequest request)? form;
+}
+
+/// One entry of a settings form.
+@immutable
+sealed class TvSettingsFormField {
+  const TvSettingsFormField();
+}
+
+/// A text field kept in Keith's [controller]. [onChanged] runs after the page changes the text.
+final class TvSettingsFormText extends TvSettingsFormField {
+  const TvSettingsFormText({
+    required this.label,
+    required this.controller,
+    this.placeholder,
+    this.helper,
+    this.obscure = false,
+    this.lines = false,
+    this.onChanged,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String? placeholder;
+  final String? helper;
+  final bool obscure;
+
+  /// One entry per line in the controller (the page edits them as a space-separated list).
+  final bool lines;
+  final ValueChanged<String>? onChanged;
+}
+
+/// A one-of-many choice; [onChanged] is null while the form is busy.
+final class TvSettingsFormChoice extends TvSettingsFormField {
+  const TvSettingsFormChoice({
+    required this.label,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    this.caption,
+  });
+
+  final String label;
+  final List<(String, String)> options;
+  final String value;
+  final String? caption;
+  final ValueChanged<String>? onChanged;
+}
+
+/// A yes or no row; [onChanged] is null while the form is busy.
+final class TvSettingsFormSwitch extends TvSettingsFormField {
+  const TvSettingsFormSwitch({required this.label, required this.value, required this.onChanged, this.caption});
+
+  final String label;
+  final String? caption;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+}
+
+/// A row that runs an action (pick a file, fill an example).
+final class TvSettingsFormButton extends TvSettingsFormField {
+  const TvSettingsFormButton({required this.label, required this.onPressed, this.caption});
+
+  final String label;
+  final String? caption;
+  final VoidCallback? onPressed;
+}
+
+/// A line of explanation under or between fields.
+final class TvSettingsFormNote extends TvSettingsFormField {
+  const TvSettingsFormNote(this.text);
+
+  final String text;
+}
+
+/// A heading for the fields that follow.
+final class TvSettingsFormHeading extends TvSettingsFormField {
+  const TvSettingsFormHeading(this.text);
+
+  final String text;
+}
+
+/// What a settings form draws.
+@immutable
+class TvSettingsFormRequest {
+  const TvSettingsFormRequest({
+    required this.title,
+    required this.fields,
+    required this.primaryLabel,
+    required this.onPrimary,
+    required this.busy,
+    this.message,
+    this.messageIsError = true,
+  });
+
+  final String title;
+  final List<TvSettingsFormField> fields;
+
+  /// The save button; [onPrimary] is null while it cannot run.
+  final String primaryLabel;
+  final VoidCallback? onPrimary;
+  final bool busy;
+
+  /// A line above the fields: a problem or a status.
+  final String? message;
+  final bool messageIsError;
 }
 
 /// What the report-a-problem page draws. [link] is null while the app details are still loading.

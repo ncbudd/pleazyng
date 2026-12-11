@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../services/settings_mutation_service.dart';
 import '../../../services/settings_service.dart';
@@ -15,6 +16,27 @@ import '../kit/ng_rows.dart';
 Future<void> ngWritePref<T>(BuildContext context, Pref<T> pref, T value) async {
   final failure = await const SettingsMutationService().write(context, pref, value);
   if (failure != null && context.mounted) showErrorSnackBar(context, failure.display);
+}
+
+/// Sends Down from [child] to [target] (the first pill of the row under it): a wide row is nearer to the last pill
+/// than the first by geometry, so the plain directional move would skip it.
+class NgDownTo extends StatelessWidget {
+  const NgDownTo({super.key, required this.target, required this.child});
+
+  final FocusNode target;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (node, event) {
+      if (event.logicalKey != LogicalKeyboardKey.arrowDown || !target.canRequestFocus) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) target.requestFocus();
+      return KeyEventResult.handled;
+    },
+    child: child,
+  );
 }
 
 /// Opens [builder] as a sub-page of the settings page ("Parent › Page"); Back returns to the row.

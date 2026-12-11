@@ -60,6 +60,7 @@ import 'pages/ng_set_services.dart';
 import 'pages/ng_set_system.dart';
 import 'ng_settings_organizer.dart';
 import 'pages/ng_set_edit_connection.dart';
+import 'pages/ng_set_form.dart';
 import 'pages/ng_set_iptv_channels.dart';
 import 'pages/ng_set_logs.dart';
 import 'pages/ng_set_report.dart';
@@ -82,6 +83,7 @@ const TvSettingsHooks ngTvSettings = TvSettingsHooks(
   logs: ngLogs,
   iptvChannels: ngIptvChannels,
   issueReport: ngIssueReport,
+  form: ngForm,
 );
 
 Widget? _root(BuildContext context, TvSettingsRootRequest request) =>

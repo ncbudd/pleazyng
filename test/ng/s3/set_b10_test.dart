@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/connection/connection.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/settings/pages/ng_set_form.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_iptv_channels.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_logs.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
@@ -353,6 +354,66 @@ void main() {
       expect(_focusedLabel(), t.ng.s3.set.report.copyLink);
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       expect(_focusedLabel(), ngSentenceCase(t.logs.uploadLogs));
+    });
+  });
+
+  group('set-19 add a playlist (form)', () {
+    final name = TextEditingController(text: 'Family playlist');
+    final endpoint = TextEditingController(text: 'http://lists.example.test/tv.m3u');
+    final guide = TextEditingController();
+    var kind = 'm3u';
+    var timeShift = true;
+    var saved = 0;
+
+    TvSettingsFormRequest request() => TvSettingsFormRequest(
+      title: 'Add a playlist',
+      primaryLabel: 'Check and add',
+      onPrimary: () => saved++,
+      busy: false,
+      fields: [
+        TvSettingsFormText(label: 'Name', controller: name),
+        TvSettingsFormChoice(
+          label: 'Provider',
+          options: const [('m3u', 'M3U playlist'), ('xtream', 'Xtream')],
+          value: kind,
+          onChanged: (v) => kind = v,
+        ),
+        const TvSettingsFormNote('A link to a playlist file.'),
+        TvSettingsFormText(label: 'Playlist address', controller: endpoint, placeholder: 'https://'),
+        TvSettingsFormText(label: 'Guide address', controller: guide, placeholder: 'Optional. An XMLTV file'),
+        TvSettingsFormSwitch(label: 'Keep a local recording buffer', value: timeShift, onChanged: (v) => timeShift = v),
+        TvSettingsFormButton(label: 'Choose a file', onPressed: () {}),
+      ],
+    );
+
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      saved = 0;
+      kind = 'm3u';
+      timeShift = true;
+      final context = await _openPane(tester, NgSettingsCategory.servers, board: board);
+      unawaited(ngOpenSettingsPage(context, (ctx) => ngForm(ctx, request())!));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await open(tester, board: true);
+      await expectBoard('set-19-form-add-source-1200');
+    });
+
+    testWidgets('focus walks the fields; the pill saves; Cancel leaves', (tester) async {
+      await open(tester, board: false);
+      expect(find.text('Playlist address'), findsOneWidget);
+      var guard = 0;
+      while (_focusedLabel() != 'Check and add' && guard++ < 12) {
+        await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(_focusedLabel(), 'Check and add');
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(saved, 1);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Playlist address'), findsNothing);
     });
   });
 }
