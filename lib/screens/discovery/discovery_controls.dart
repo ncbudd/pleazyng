@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../focus/focusable_button.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../focus/input_mode_tracker.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../i18n/strings.g.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/platform_detector.dart';
@@ -517,7 +518,36 @@ class DiscoveryActionBar extends StatelessWidget {
   );
 }
 
-Future<void> showDiscoveryHelp(BuildContext context) => OverlaySheetController.showAdaptive<void>(
+Future<void> showDiscoveryHelp(BuildContext context) {
+  final hooks = UiHooks.tvScreens;
+  final tv = hooks?.presentResult?.call<void>(context, (sheetContext) {
+    final input = DiscoveryInput.of(sheetContext);
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(t.discover.findNext.chooseHint),
+        const SizedBox(height: 16),
+        Text(_Decision.skip.label, style: Theme.of(sheetContext).textTheme.titleSmall),
+        Text(_Decision.skip.help),
+        const SizedBox(height: 16),
+        Text(_Decision.save.label, style: Theme.of(sheetContext).textTheme.titleSmall),
+        Text(_Decision.save.help),
+        const SizedBox(height: 16),
+        Text(t.discover.findNext.details, style: Theme.of(sheetContext).textTheme.titleSmall),
+        Text(t.discover.findNext.openHelp),
+        if (input != DiscoveryInput.touch) ...[const SizedBox(height: 16), Text(t.discover.findNext.controlsHelp)],
+        if (input == DiscoveryInput.remote) ...[const SizedBox(height: 8), Text(t.discover.findNext.remoteHint)],
+      ],
+    );
+    return hooks.infoSheet?.call(sheetContext, TvInfoSheetRequest(title: t.discover.findNext.howItWorks, child: body)) ??
+        body;
+  });
+  if (tv != null) return tv;
+  return _showClassicDiscoveryHelp(context);
+}
+
+Future<void> _showClassicDiscoveryHelp(BuildContext context) => OverlaySheetController.showAdaptive<void>(
   context,
   builder: (sheetContext) {
     final input = DiscoveryInput.of(sheetContext);
