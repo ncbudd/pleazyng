@@ -33,6 +33,7 @@ class NgPanelStrings {
   static String get sizeAndStyle => t.ng.s3c.player.panels.sizeAndStyle;
   static String get audioTiming => t.ng.s3c.player.panels.audioTiming;
   static String get findSubtitlesOnline => t.ng.s3c.player.panels.findSubtitlesOnline;
+  static String get moreSubtitleOptions => t.ng.s3c.player.panels.moreSubtitleOptions;
   static String get keyBack => t.ng.s3c.player.panels.keyBack;
   static String get closes => t.ng.s3c.player.panels.closes;
 
@@ -297,10 +298,7 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Title 20/26 at 24 in, 16 down; the line under it says what is playing.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-          child: NgPanelTitle(NgPanelStrings.tracksTitle),
-        ),
+        Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 0), child: NgPanelTitle(NgPanelStrings.tracksTitle)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(
@@ -318,17 +316,11 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
           child: Row(
             children: [
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: NgGroupLabel(NgPanelStrings.audio),
-                ),
+                child: Padding(padding: const EdgeInsets.only(left: 12), child: NgGroupLabel(NgPanelStrings.audio)),
               ),
               const SizedBox(width: 20),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: NgGroupLabel(NgPanelStrings.subtitles),
-                ),
+                child: Padding(padding: const EdgeInsets.only(left: 12), child: NgGroupLabel(NgPanelStrings.subtitles)),
               ),
             ],
           ),
@@ -349,10 +341,7 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
           ),
         ),
         const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.only(left: 24),
-          child: NgGroupLabel(NgPanelStrings.fineTune),
-        ),
+        Padding(padding: const EdgeInsets.only(left: 24), child: NgGroupLabel(NgPanelStrings.fineTune)),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -362,13 +351,10 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
               _tuneRow(NgPanelStrings.sizeAndStyle, 'text', s.fineTune.subtitleStyle, commands.openSubtitleStyle),
               _tuneRow(NgPanelStrings.audioTiming, 'audio', s.fineTune.audioTiming, commands.openAudioTiming),
               if (s.fineTune.secondSubtitle != null)
-                _tuneRow(
-                  NgPanelStrings.secondSubtitle,
-                  'sub',
-                  s.fineTune.secondSubtitle,
-                  commands.openSecondSubtitle,
-                ),
+                _tuneRow(NgPanelStrings.secondSubtitle, 'sub', s.fineTune.secondSubtitle, commands.openSecondSubtitle),
               _tuneRow(NgPanelStrings.findSubtitlesOnline, 'search', null, commands.findSubtitles),
+              // The rare tools (files, shared subtitles, external audio, replay, AI, attach to server).
+              _tuneRow(NgPanelStrings.moreSubtitleOptions, 'more', null, commands.openSubtitleOptions),
             ],
           ),
         ),
@@ -468,7 +454,10 @@ class NgUpNextCard extends StatelessWidget {
                 height: 99,
                 child: Stack(
                   fit: StackFit.expand,
-                  children: [ColoredBox(color: tokens.placeholder), ?still],
+                  children: [
+                    ColoredBox(color: tokens.placeholder),
+                    ?still,
+                  ],
                 ),
               ),
             ),
@@ -493,7 +482,10 @@ class NgUpNextCard extends StatelessWidget {
                   ),
                   if (length != null)
                     Text(
-                      [NgPanelStrings.length(length), if (upNext.quality case final q? when q.isNotEmpty) q].join(' · '),
+                      [
+                        NgPanelStrings.length(length),
+                        if (upNext.quality case final q? when q.isNotEmpty) q,
+                      ].join(' · '),
                       maxLines: 1,
                       softWrap: false,
                       style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
@@ -590,13 +582,7 @@ class _CountdownPill extends StatelessWidget {
 /// It fills its parent and anchors everything to the bottom (board y on 540: tabs 268, cards 306, timeline 452,
 /// times 464, hints 493). The scrims, logo and clock stay the controls' own.
 class NgChapterStrip extends StatefulWidget {
-  const NgChapterStrip({
-    super.key,
-    required this.state,
-    required this.commands,
-    required this.onClose,
-    this.image,
-  });
+  const NgChapterStrip({super.key, required this.state, required this.commands, required this.onClose, this.image});
 
   final ValueListenable<NgPlayerState> state;
   final NgPlayerCommands commands;
@@ -1047,10 +1033,7 @@ class _StripCard extends StatelessWidget {
                             decoration: ShapeDecoration(
                               shape: RoundedRectangleBorder(
                                 borderRadius: radius,
-                                side: BorderSide(
-                                  color: tokens.focus.cardKeyline,
-                                  width: tokens.focus.cardKeylineWidth,
-                                ),
+                                side: BorderSide(color: tokens.focus.cardKeyline, width: tokens.focus.cardKeylineWidth),
                               ),
                             ),
                           ),

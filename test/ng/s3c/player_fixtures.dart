@@ -26,6 +26,15 @@ class FakePlayerCommands implements NgPlayerCommands {
   void playNext() => calls.add('playNext');
 
   @override
+  void playPrevious() => calls.add('playPrevious');
+
+  @override
+  void stop() => calls.add('stop');
+
+  @override
+  void openSubtitleOptions(BuildContext context) => calls.add('openSubtitleOptions');
+
+  @override
   void dismissUpNext() => calls.add('dismissUpNext');
 
   @override

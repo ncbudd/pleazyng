@@ -6256,7 +6256,10 @@
           "version": "Version · ${label}",
           "remaining": "−${time}",
           "ends": "Ends ${time}",
-          "backReturnsTo": "Back returns to ${time}"
+          "backReturnsTo": "Back returns to ${time}",
+          "previous": "Previous episode",
+          "next": "Next episode",
+          "stop": "Stop"
         },
         "panels": {
           "tracksTitle": "Audio & subtitles",
@@ -6279,7 +6282,8 @@
           "playsIt": "plays it",
           "keyDown": "Down",
           "backToControls": "back to the controls",
-          "playIn": "Play in ${seconds} s"
+          "playIn": "Play in ${seconds} s",
+          "moreSubtitleOptions": "More subtitle options"
         },
         "extras": {
           "playbackDetails": "Playback details",

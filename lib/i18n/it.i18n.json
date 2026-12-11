@@ -5902,7 +5902,10 @@
           "version": "",
           "remaining": "",
           "ends": "",
-          "backReturnsTo": ""
+          "backReturnsTo": "",
+          "previous": "",
+          "next": "",
+          "stop": ""
         },
         "panels": {
           "tracksTitle": "",
@@ -5925,7 +5928,8 @@
           "playsIt": "",
           "keyDown": "",
           "backToControls": "",
-          "playIn": ""
+          "playIn": "",
+          "moreSubtitleOptions": ""
         },
         "extras": {
           "playbackDetails": "",
