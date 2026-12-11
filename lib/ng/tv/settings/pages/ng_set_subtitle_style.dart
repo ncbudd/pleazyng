@@ -6,7 +6,7 @@ import '../../../../i18n/presentation_formats.dart';
 import '../../../../i18n/strings.g.dart';
 import '../../../../screens/settings/settings_utils.dart';
 import '../../../../screens/settings/subtitle_style_preview.dart';
-import '../../../../screens/settings/subtitle_styling_screen.dart';
+import 'ng_set_subtitle_more.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../widgets/settings_builder.dart';
 import '../../../../navigation/tv_screen_hooks.dart';
@@ -80,7 +80,7 @@ class NgSetSubtitleStyle extends StatelessWidget {
         ),
         NgSettingsLabel(s.preview),
         const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 8), child: _Preview()),
-        NgPageRow(label: s.moreOptions, page: (_) => const SubtitleStylingScreen()),
+        NgPageRow(label: s.moreOptions, page: (_) => const NgSetSubtitleMore()),
       ],
     );
   }

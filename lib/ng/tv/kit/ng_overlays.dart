@@ -1,7 +1,8 @@
-import 'package:flutter/services.dart';
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
-import '../../../focus/dpad_navigator.dart';
+import '../../../focus/back_press.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../../../i18n/strings.g.dart';
 import '../theme/ng_tokens.dart';
@@ -204,19 +205,8 @@ class _NgOverlayBack extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    skipTraversal: true,
-    onKeyEvent: (node, event) {
-      if (event is KeyDownEvent && event.logicalKey.isBackKey) {
-        Navigator.of(context).maybePop();
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey.isBackKey) return KeyEventResult.handled;
-      return KeyEventResult.ignored;
-    },
-    child: child,
-  );
+  Widget build(BuildContext context) =>
+      BackKeyOwner(onBack: () => unawaited(Navigator.of(context).maybePop()), child: child);
 }
 
 /// Centres a dialog card on the 960 x 540 screen.

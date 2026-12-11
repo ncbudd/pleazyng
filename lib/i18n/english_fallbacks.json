@@ -2709,6 +2709,8 @@
     "ng.s3c.voice.unavailable",
     "ng.s3c.timing.exact",
     "ng.s3c.timing.exactLabel",
-    "ng.s3c.timing.invalid"
+    "ng.s3c.timing.invalid",
+    "ng.s3c.subtitleMore.colourBlack",
+    "ng.s3c.subtitleMore.custom"
   ]
 }
