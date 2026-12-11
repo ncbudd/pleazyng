@@ -38,7 +38,11 @@ class NgSetHome extends StatelessWidget {
             page: (_) => const HomeLayoutSettingsScreen(),
           ),
         ),
-        NgPageRow(label: h.librariesInSidebar, onPressed: () => unawaited(showLibraryManagementSheet(context))),
+        NgPageRow(
+          label: h.librariesInSidebar,
+          chevron: true,
+          onPressed: () => unawaited(showLibraryManagementSheet(context)),
+        ),
         NgPrefSwitch(pref: SettingsService.useGlobalHubs, label: h.oneDiscoveryRow),
         NgPrefSwitch(pref: SettingsService.nextUpOnHome, label: h.keepWatchingNextEpisodes),
         NgPrefSegmented<bool>(

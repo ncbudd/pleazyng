@@ -287,7 +287,7 @@ class _BackupPage extends StatelessWidget {
           NgPageRow(label: t.settings.exportSettings, onPressed: () => unawaited(_exportSettings(context))),
           NgPageRow(label: t.settings.importSettings, onPressed: () => unawaited(_importSettings(context))),
         ],
-        NgPageRow(label: t.settings.cloudBackup, onPressed: () => _showCloudBackup(context)),
+        NgPageRow(label: t.settings.cloudBackup, chevron: true, onPressed: () => _showCloudBackup(context)),
       ],
     );
   }
