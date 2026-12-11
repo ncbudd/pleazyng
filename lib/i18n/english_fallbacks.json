@@ -2338,6 +2338,10 @@
     "ng.b11.music.artistEmpty",
     "ng.b11.music.artistRadio",
     "ng.b11.music.albumCount",
-    "ng.b11.music.hintOpenAlbum"
+    "ng.b11.music.hintOpenAlbum",
+    "ng.b11.music.jumpTo",
+    "ng.b11.music.allLetters",
+    "ng.b11.music.libraryPick",
+    "ng.b11.music.libraryEmpty"
   ]
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../widgets/system_clock.dart';
+import '../../core/music/ng_music_library.dart';
 import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
@@ -14,6 +15,8 @@ import '../kit/ng_states.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_music_home_actions.dart';
 import 'ng_music_home_source.dart';
+import 'ng_music_library_source.dart';
+import 'ng_music_library_tab.dart';
 import 'ng_music_parts.dart';
 
 enum NgMusicTab { forYou, albums, artists, playlists, stations, songs }
@@ -29,12 +32,18 @@ class NgMusicHomeScreen extends StatefulWidget {
     this.actions = const AppNgMusicHomeActions(),
     this.showClock = true,
     this.initialTab = NgMusicTab.forYou,
+    this.library,
+    this.libraryActions = const AppNgMusicLibraryActions(),
   });
 
   final NgMusicHomeSource? source;
   final NgMusicHomeActions actions;
   final bool showClock;
   final NgMusicTab initialTab;
+
+  /// The library paging of the Albums, Artists, Playlists and Songs tabs (tests pass a fake).
+  final NgMusicLibrarySource? library;
+  final NgMusicLibraryActions libraryActions;
 
   @override
   State<NgMusicHomeScreen> createState() => NgMusicHomeScreenState();
@@ -53,7 +62,8 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
   final FocusNode _searchNode = FocusNode(debugLabel: 'music-search');
   final FocusNode _speakersNode = FocusNode(debugLabel: 'music-speakers');
   final FocusNode _moreNode = FocusNode(debugLabel: 'music-more');
-  final FocusNode _openNode = FocusNode(debugLabel: 'music-open-library');
+  NgMusicLibrarySource? _lib;
+  bool _ownsLib = false;
   final Map<String, FocusNode> _cardNodes = {};
   final Map<String, GlobalKey> _rowKeys = {};
   final ScrollController _page = ScrollController();
@@ -75,8 +85,9 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
   @override
   void dispose() {
     _source.removeListener(_changed);
+    if (_ownsLib && _lib is ChangeNotifier) (_lib! as ChangeNotifier).dispose();
     if (_ownsSource && _source is ChangeNotifier) (_source as ChangeNotifier).dispose();
-    for (final n in [..._tabNodes.values, ..._cardNodes.values, _searchNode, _speakersNode, _moreNode, _openNode]) {
+    for (final n in [..._tabNodes.values, ..._cardNodes.values, _searchNode, _speakersNode, _moreNode]) {
       n.dispose();
     }
     _page.dispose();
@@ -123,6 +134,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
       ('sync', m.sync),
       if (snap.canGuestDj) ('dj', t.musicTools.guestDj),
       if (snap.canReadNfc) ('nfc', t.musicTools.nfcRead),
+      ('library', m.openLibrary),
       ('refresh', t.common.refresh),
       ('classic', m.classic),
     ];
@@ -160,6 +172,8 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
         await _tool(NgMusicTool.nfc);
       case 'refresh':
         await _source.reload();
+      case 'library':
+        await _tool(NgMusicTool.library);
       case 'classic':
         await _tool(NgMusicTool.classic);
     }
@@ -294,23 +308,30 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
 
   late final NgMusicCardActions _cardActions = _CardActions(this);
 
-  Widget _library() {
-    final m = t.ng.b11.music;
-    return Padding(
-      padding: const EdgeInsets.only(top: 36),
-      child: NgStateBlock(
-        icon: 'music',
-        title: m.libraryTitle,
-        body: m.libraryBody,
-        actions: [
-          NgPill(
-            label: m.openLibrary,
-            focusNode: _openNode,
-            autofocus: true,
-            onPressed: () => unawaited(_tool(NgMusicTool.library)),
-          ),
-        ],
-      ),
+  NgLibraryView? _viewOf(NgMusicTab tab) => switch (tab) {
+    NgMusicTab.albums => NgLibraryView.albums,
+    NgMusicTab.artists => NgLibraryView.artists,
+    NgMusicTab.playlists => NgLibraryView.playlists,
+    NgMusicTab.songs => NgLibraryView.songs,
+    _ => null,
+  };
+
+  Widget _libraryTab() {
+    final view = _viewOf(_tab)!;
+    var lib = _lib;
+    if (lib == null) {
+      lib = widget.library ?? AppNgMusicLibrarySource(context, view: view);
+      _ownsLib = widget.library == null;
+      _lib = lib;
+      unawaited(widget.library == null ? lib.reload() : lib.setView(view));
+    } else if (lib.view != view) {
+      unawaited(lib.setView(view));
+    }
+    return NgMusicLibraryTab(
+      key: const ValueKey('music-library-tab'),
+      source: lib,
+      actions: widget.libraryActions,
+      onOpenLibrary: () => unawaited(_tool(NgMusicTool.library)),
     );
   }
 
@@ -368,7 +389,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
   Widget _content() => switch (_tab) {
     NgMusicTab.forYou => _forYou(),
     NgMusicTab.stations => _stations(),
-    _ => _library(),
+    _ => _libraryTab(),
   };
 
   String _tabLabel(NgMusicTab tab) {

@@ -6208,7 +6208,11 @@
         "artistEmpty": "No albums for this artist",
         "artistRadio": "Artist radio",
         "albumCount": "${n} albums",
-        "hintOpenAlbum": "opens the album"
+        "hintOpenAlbum": "opens the album",
+        "jumpTo": "A-Z",
+        "allLetters": "Everything",
+        "libraryPick": "Music library",
+        "libraryEmpty": "Nothing here yet"
       }
     },
     "b7": {

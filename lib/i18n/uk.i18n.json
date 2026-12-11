@@ -5893,7 +5893,11 @@
         "artistEmpty": "",
         "artistRadio": "",
         "albumCount": "",
-        "hintOpenAlbum": ""
+        "hintOpenAlbum": "",
+        "jumpTo": "",
+        "allLetters": "",
+        "libraryPick": "",
+        "libraryEmpty": ""
       }
     },
     "b7": {

@@ -104,7 +104,9 @@ class AppNgArtistActions extends NgArtistActions {
       offline: client.isOfflineMode,
       playContext: MusicPlayContext(title: artist.displayTitle, kind: MusicPlayContextKind.artist),
       onError: (e, stackTrace) =>
+          // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
           showErrorSnackBar(context, localizedLoadErrorMessage(e, stackTrace, context: artist.displayTitle)),
+      // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
       onEmpty: () => showAppSnackBar(context, t.messages.noItemsAvailable),
       shuffle: shuffle,
     );

@@ -7,6 +7,7 @@ import 'package:plezy/ng/tv/music/ng_music_home_actions.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import '../s3c/s3c_board.dart';
+import 'library_test.dart' show FakeLibrary;
 
 class FakeHomeSource extends ChangeNotifier implements NgMusicHomeSource {
   FakeHomeSource(this._snap);
@@ -133,7 +134,7 @@ Future<void> pump(
   await BoardArt.prepare(tester, ['art:${_covers[0]}', ..._covers.map((c) => 'art:$c')]);
   await pumpCanvas(
     tester,
-    NgMusicHomeScreen(source: source, actions: actions, showClock: false, initialTab: tab),
+    NgMusicHomeScreen(source: source, actions: actions, showClock: false, initialTab: tab, library: FakeLibrary(hasLibrary: false)),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -219,6 +220,7 @@ void main() {
       'Sync libraries',
       'Guest DJ',
       'Scan NFC tag',
+      'Open the music library',
       'Refresh',
       'Classic Music home',
     ]) {

@@ -118,6 +118,7 @@ class AppNgMusicHomeActions extends NgMusicHomeActions {
       final link = await nfc.read(prompt: t.musicTools.nfcRead);
       if (link != null) DeepLinkService.instance.receive(link.toString());
     } catch (_) {
+      // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
       if (context.mounted) showErrorSnackBar(context, t.musicExperience.error);
     }
   }

@@ -308,6 +308,7 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
       await _experience.pins.remove(pin);
       await reload(quiet: true);
     } catch (_) {
+      // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
       if (context.mounted) showErrorSnackBar(context, t.musicExperience.error);
     }
   }
@@ -335,6 +336,7 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
           return;
       }
     } catch (_) {
+      // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
       if (context.mounted) showErrorSnackBar(context, t.musicExperience.error);
     }
   }
@@ -644,6 +646,7 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
     if (!selection.isCurrent) return;
     final music = _experience.music;
     if (music is! MusicServerRadioControls) {
+      // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
       showErrorSnackBar(context, t.musicExperience.error);
       return;
     }
@@ -651,11 +654,13 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
       final outcome = await (music as MusicServerRadioControls).playServerRadio(selection.radio);
       if (!context.mounted || !selection.isCurrent) return;
       if (outcome == InstantMixOutcome.empty) {
+        // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
         showErrorSnackBar(context, t.music.instantMixEmpty);
       } else if (outcome == InstantMixOutcome.started) {
         await openNowPlaying(context);
       }
     } catch (_) {
+      // TODO(ng-toast): show this with the NG toast (kit ng_transient, S1, built by A13) instead of a snackbar.
       if (context.mounted) showErrorSnackBar(context, t.musicExperience.error);
     }
   }
