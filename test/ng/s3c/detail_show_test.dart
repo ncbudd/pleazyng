@@ -64,6 +64,23 @@ void main() {
       expect(find.text('Next: 4 · Carol of the Bells'), findsOneWidget);
     });
 
+    testWidgets('plain 1080p is silent: no tag in the meta line, the Play tile or the episode cards', (tester) async {
+      await _pumpShow(tester);
+      expect(find.textContaining('1080p'), findsNothing);
+    });
+
+    testWidgets('the cast row is left out of the S2 540 high canvas', (tester) async {
+      await _pumpShow(tester);
+      expect(find.byKey(const ValueKey('cast')), findsNothing);
+    });
+
+    testWidgets('the cast row fills the bottom of the 675 dp canvas', (tester) async {
+      await _pumpShow(tester, canvas: tvCanvas);
+      expect(find.byKey(const ValueKey('cast')), findsOneWidget);
+      final bottom = tester.getBottomLeft(find.byKey(const ValueKey('cast'))).dy;
+      expect(bottom / 2, lessThanOrEqualTo(675)); // the TV canvas draws at 2x
+    });
+
     testWidgets('the next episode is first at the content edge, the one before it peeks', (tester) async {
       await _pumpShow(tester);
       expect(tester.getTopLeft(find.text('4 · Carol of the Bells')).dx / 2, closeTo(48, 0.5));

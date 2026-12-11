@@ -87,7 +87,7 @@ int? ngAudiencePercent(MediaItem item) {
   required bool sharedResolution,
 }) {
   final s = t.ng.s3c.detail;
-  final res = option.resolutionWord;
+  final res = option.quietResolutionWord;
   final audio = option.version == null ? null : ngAudioWords(option.version!);
   final range = ngRangeWord(option.format, option.version);
   if (option.stereo3d) {
@@ -114,7 +114,7 @@ int? ngAudiencePercent(MediaItem item) {
 }
 
 /// A round cast photo with the name and role under it (S2 cast row): photo 52, text column 92 wide, name 12/15
-/// 600 t2 up to two lines, role 12/15 500 t3 up to two lines. Focused: the card ring around the photo, 1.06, the
+/// 600 t2 on one line, role 12/15 500 t3 on one line (each ellipsized). Focused: the card ring around the photo, 1.06, the
 /// name t1.
 class NgPersonTile extends StatefulWidget {
   const NgPersonTile({
@@ -198,15 +198,9 @@ class _NgPersonTileState extends State<NgPersonTile> {
               photo,
               if (!widget.peek) ...[
                 const SizedBox(height: 5),
-                // A fixed two-line name block, so every role line in the row sits on one baseline.
-                SizedBox(
-                  height: 2 * (textStyle.height! * textStyle.fontSize!),
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: NgFitLines(p.name, maxLines: 2, style: textStyle),
-                  ),
-                ),
-                if (role != null && role.isNotEmpty) NgFitLines(role, maxLines: 2, style: roleStyle),
+                // Name and role are one line each (ellipsis), so every card in the row is the same height.
+                NgFitLines(p.name, maxLines: 1, style: textStyle),
+                if (role != null && role.isNotEmpty) NgFitLines(role, maxLines: 1, style: roleStyle),
               ],
             ],
           ),
@@ -263,7 +257,7 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
     final e = widget.episode;
     final dimmed = NgDimRow.of(context);
     final format = NgTitleFormat.of(e);
-    final res = format.resolution == null ? null : ngResolutionWord(format.resolution!);
+    final res = format.resolution == null ? null : ngQuietResolutionWord(format.resolution!);
     final progress = NgCaptions.progress(e);
     final name = [if (e.index != null) '${e.index}', e.title ?? ''].join(NgCaptions.separator);
     final minutes = e.durationMs == null ? null : t.ng.s3c.detail.minutes(n: (e.durationMs! / 60000).round());

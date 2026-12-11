@@ -149,14 +149,7 @@ class _StateTitle extends StatelessWidget {
 /// st-11: a detail page while nothing but the card is known. The title and year show at once; the rest are quiet
 /// flat shapes at the movie page's places. Nothing is focusable; Back works through the route.
 class NgDetailLoading extends StatefulWidget {
-  const NgDetailLoading({
-    super.key,
-    required this.title,
-    this.year,
-    this.posterPath,
-    this.serverId,
-    this.serverName,
-  });
+  const NgDetailLoading({super.key, required this.title, this.year, this.posterPath, this.serverId, this.serverName});
 
   final String title;
   final int? year;

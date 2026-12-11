@@ -196,7 +196,7 @@ void main() {
 
     testWidgets('one tile per copy, best first, 3D last; focus starts on the copy in progress', (tester) async {
       await _pumpMovie(tester, movieVersions());
-      final tiles = ['Resume 4K', 'Play 1080p', 'Play 3D'];
+      final tiles = ['Resume 4K', 'Play', 'Play 3D'];
       final xs = [for (final t in tiles) tester.getTopLeft(find.text(t)).dx];
       expect(xs, orderedEquals([...xs]..sort()));
       final focused = FocusManager.instance.primaryFocus;
@@ -243,7 +243,8 @@ void main() {
       expect(find.text('Compare versions'), findsNothing);
       expect(find.textContaining('Last played'), findsNothing);
       expect(find.text('Play'), findsOneWidget);
-      expect(find.text('1080p · Dolby Digital 5.1'), findsOneWidget);
+      expect(find.textContaining('Dolby Digital 5.1'), findsOneWidget);
+      expect(find.textContaining('1080p'), findsNothing);
     });
 
     testWidgets('Compare versions lists every version and plays the chosen one', (tester) async {

@@ -14,6 +14,14 @@ bool _fits(String text, TextStyle style, double maxWidth, int maxLines, TextScal
   return fits;
 }
 
+/// Collapses whitespace and puts the missing space after sentence punctuation that provider text runs together
+/// ("investigation.But" -> "investigation. But"). Only after a lowercase word of 2+ letters and before a capitalised
+/// word, so "U.S.A." and "Dr.Who"-style abbreviations stay as they are.
+String ngTidyText(String text) => text
+    .trim()
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAllMapped(RegExp(r'([a-z]{2,}[.!?]["\u201d\u2019]?)(?=[A-Z][a-z])'), (m) => '${m[1]} ');
+
 /// [text] in at most [maxLines] lines of [maxWidth], clamped at a word boundary with an ellipsis (the multi-line
 /// form of [ngFitWords]: never mid-word, never ending on a short function word).
 String ngFitLines(
@@ -23,7 +31,7 @@ String ngFitLines(
   int maxLines, {
   TextScaler scaler = TextScaler.noScaling,
 }) {
-  final trimmed = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final trimmed = ngTidyText(text);
   if (trimmed.isEmpty || _fits(trimmed, style, maxWidth, maxLines, scaler)) return trimmed;
   final words = trimmed.split(' ');
   // The most words that still fit with the ellipsis.

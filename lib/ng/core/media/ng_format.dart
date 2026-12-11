@@ -134,5 +134,9 @@ String ngResolutionWord(NgResolution resolution) => switch (resolution) {
   NgResolution.sd => 'SD',
 };
 
+/// The resolution word where it is shown at all: plain 1080p is silent everywhere (Nick), so null for it.
+String? ngQuietResolutionWord(NgResolution resolution) =>
+    resolution == NgResolution.fullHd ? null : ngResolutionWord(resolution);
+
 /// The 3D word.
 const String ngThreeDWord = '3D';

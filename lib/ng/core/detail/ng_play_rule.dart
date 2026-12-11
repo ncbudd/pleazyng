@@ -94,4 +94,3 @@ final ngPlayRulesPref = JsonPref<Map<String, String>>(
   encode: json.encode,
   decode: (raw) => {for (final e in (raw as Map).entries) '${e.key}': '${e.value}'},
 );
-

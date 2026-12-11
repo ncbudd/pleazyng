@@ -205,7 +205,7 @@ void main() {
       expect(ngShippedHooks.tvShell, equals(buildNgTvShell));
       expect(ngShippedHooks.palette, equals(ngWarmPalette));
       expect(ngShippedHooks.detailRoute, equals(buildNgDetailRoute));
-      expect(ngShippedHooks.playerControls, isNull);
+      expect(ngShippedHooks.playerControls, isNotNull);
       expect(ngShippedHooks.settingsScreen, equals(buildNgSettings));
       expect(ngShippedHooks.tvAuthFrame, equals(buildS3TvAuthFrame));
       expect(ngShippedHooks.tvAuthChoices, equals(buildS3TvAuthChoices));

@@ -386,7 +386,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     final b = best;
     if (b == null || b.resolution == null) return const [];
     return [
-      ngResolutionWord(b.resolution!),
+      ?ngQuietResolutionWord(b.resolution!),
       if (b.dynamicRange == NgDynamicRange.dolbyVision)
         'Dolby Vision'
       else if (b.dynamicRange == NgDynamicRange.hdr)

@@ -13,7 +13,6 @@ import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
-import '../kit/ng_pressable.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_art.dart';
 import '../parts/ng_fit_lines.dart';
@@ -575,12 +574,10 @@ class _NgPersonPageState extends State<NgPersonPage> {
   }
 }
 
-/// The resolution that gets no poster badge (S3-KIT §2.5: 1080p is silent).
-const String _silentResolution = '1080p';
-
-/// A title's poster on the person page: 98 x 147 in the card frame (ring 4 and 1.06 when focused, row-mates and
-/// the peeking card dimmed), quality badges stacked bottom-right with 3D last.
-class _PersonPoster extends StatelessWidget {
+/// A title's poster on the person page: 98 x 147 in the card frame (ring and lift when focused, row-mates and
+/// the peeking card dimmed), quality badges stacked bottom-right (1080p is silent). The title and role under the
+/// focused poster are the page's own caption row.
+class _PersonPoster extends StatefulWidget {
   const _PersonPoster({
     super.key,
     required this.title,
@@ -600,4 +597,59 @@ class _PersonPoster extends StatelessWidget {
   final VoidCallback onFocused;
   final VoidCallback onPressed;
 
-  /// "4K" (nothing for 1080p), then "3D" when one of the title's vers
+  @override
+  State<_PersonPoster> createState() => _PersonPosterState();
+}
+
+class _PersonPosterState extends State<_PersonPoster> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.title.item;
+    final badges = NgCaptions.badges(NgTitleFormat.of(item));
+    final size = NgPersonLayout.poster;
+    final progress = NgCaptions.progress(item);
+    return Focus(
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      onFocusChange: (f) {
+        setState(() => _focused = f);
+        if (f) widget.onFocused();
+      },
+      onKeyEvent: (node, event) => ngHandleCardKey(event, (key) {
+        if (key == NgCardKey.select) {
+          widget.onPressed();
+          return true;
+        }
+        return false;
+      }),
+      child: GestureDetector(
+        onTap: widget.onPressed,
+        child: NgCardFrame(
+          size: size,
+          radius: NgTokens.of(context).posterRadius,
+          focused: _focused,
+          dimmed: widget.peek || (widget.rowFocused && !_focused),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              NgArt.poster(item, width: size.width, height: size.height, radius: 0),
+              if (progress != null)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: NgProgressBar(fraction: progress),
+                ),
+              if (badges.isNotEmpty)
+                Positioned(
+                  right: 5,
+                  bottom: progress != null ? 18 : 5,
+                  child: NgQualityBadges(labels: badges),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

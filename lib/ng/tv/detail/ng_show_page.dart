@@ -11,6 +11,7 @@ import '../../core/detail/ng_detail_controller.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_art.dart';
@@ -32,6 +33,12 @@ abstract final class NgShowLayout {
   static const double episodesTop = 310;
   static const double descriptionTop = 462;
   static const double descriptionWidth = 600;
+
+  /// The cast row sits on the bottom edge (its photos end 16 above it); the S2 board's 540 high canvas has no
+  /// room for it, the 675 high TV canvas does.
+  static const double castFromBottom = 107;
+  static const double castTitleFromBottom = 135;
+  static const double castMinHeight = 640;
 }
 
 /// The NG show page (S2 show): the backdrop as on a movie (with the show's lower tone), logo, facts with the best
@@ -52,6 +59,7 @@ class _NgShowPageState extends State<NgShowPage> {
   final FocusNode _playNode = FocusNode(debugLabel: 'ng-show-play');
   final Map<String, FocusNode> _tabNodes = {};
   ScrollController? _episodes;
+  final ScrollController _castScroll = ScrollController();
   String? _episodesFor;
   MediaItem? _focusedEpisode;
 
@@ -71,6 +79,7 @@ class _NgShowPageState extends State<NgShowPage> {
       n.dispose();
     }
     _episodes?.dispose();
+    _castScroll.dispose();
     super.dispose();
   }
 
@@ -170,19 +179,7 @@ class _NgShowPageState extends State<NgShowPage> {
           left: NgShowLayout.tabsLeft,
           top: NgShowLayout.tabsTop,
           right: 300,
-          child: _tabs(),
-        ),
-      if (season != null && eps != null && eps.isNotEmpty)
-        Positioned(
-          key: const ValueKey('facts'),
-          right: NgMovieLayout.right,
-          top: NgShowLayout.factsTop,
-          child: Text(
-            _seasonFacts(eps),
-            style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true).copyWith(
-              shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 4, offset: Offset(0, 1))],
-            ),
-          ),
+          child: _tabs(tokens, season == null || eps == null || eps.isEmpty ? null : _seasonFacts(eps)),
         ),
       if (season != null && eps != null && eps.isNotEmpty) ...[
         Positioned(
@@ -201,6 +198,28 @@ class _NgShowPageState extends State<NgShowPage> {
             width: math.min(NgShowLayout.descriptionWidth, size.width - 2 * NgMovieLayout.left),
             child: _description(e, tokens),
           ),
+      ],
+      if (_c.people.isNotEmpty && size.height >= NgShowLayout.castMinHeight) ...[
+        Positioned(
+          key: const ValueKey('cast-title'),
+          left: NgMovieLayout.left,
+          top: size.height - NgShowLayout.castTitleFromBottom,
+          child: NgRowTitle(t.ng.s3c.detail.cast),
+        ),
+        Positioned(
+          key: const ValueKey('cast'),
+          left: 0,
+          top: size.height - NgShowLayout.castFromBottom,
+          width: size.width,
+          height: NgPersonTile.photo + 5 + 30 + 8,
+          child: NgCastRow(
+            people: _c.people,
+            serverId: _c.item.serverId,
+            controller: _castScroll,
+            canvasWidth: size.width,
+            onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+          ),
+        ),
       ],
     ];
   }
@@ -297,7 +316,7 @@ class _NgShowPageState extends State<NgShowPage> {
         for (var i = 0; i < eps.length; i++)
           if (resolutions[i] == best) eps[i].index ?? i + 1,
       ];
-      if (inBest.isNotEmpty && inBest.length < eps.length) {
+      if (best != NgResolution.fullHd && inBest.isNotEmpty && inBest.length < eps.length) {
         final res = ngResolutionWord(best);
         facts.add(
           inBest.length == 1
@@ -321,7 +340,7 @@ class _NgShowPageState extends State<NgShowPage> {
     final b = best;
     if (b == null || b.resolution == null) return const [];
     return [
-      ngResolutionWord(b.resolution!),
+      ?ngQuietResolutionWord(b.resolution!),
       if (b.dynamicRange == NgDynamicRange.dolbyVision)
         'Dolby Vision'
       else if (b.dynamicRange == NgDynamicRange.hdr)
@@ -346,12 +365,12 @@ class _NgShowPageState extends State<NgShowPage> {
       title = resume ? s.resumeEpisode(s: sn, e: en) : s.playEpisode(s: sn, e: en);
       final f = NgTitleFormat.of(next);
       // A long episode name is cut, never the quality that follows it.
-      final quality = f.resolution == null ? '' : ngResolutionWord(f.resolution!);
+      // 1080p stays silent (Nick: only 4K, HD below 1080p, SD and 3D are named).
+      final quality = f.resolution == null || f.resolution == NgResolution.fullHd
+          ? ''
+          : ngResolutionWord(f.resolution!);
       final room = _playSubtitleChars - (quality.isEmpty ? 0 : NgCaptions.separator.length + quality.length);
-      subtitle = [
-        _fitTitle(next.title ?? '', room),
-        quality,
-      ].where((x) => x.isNotEmpty).join(NgCaptions.separator);
+      subtitle = [_fitTitle(next.title ?? '', room), quality].where((x) => x.isNotEmpty).join(NgCaptions.separator);
     }
     final progress = next == null ? null : NgCaptions.progress(next);
     // As wide as "Play S2 E4" and the episode name need, up to 320 (no sound format to protect here).
@@ -406,7 +425,8 @@ class _NgShowPageState extends State<NgShowPage> {
     );
   }
 
-  Widget _tabs() {
+  /// The season tabs; the season facts follow them on the same line, over the flat part of the page.
+  Widget _tabs(NgTokens tokens, String? facts) {
     final s = t.ng.s3c.detail;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -421,6 +441,16 @@ class _NgShowPageState extends State<NgShowPage> {
               chosen: i == _c.seasonIndex,
               focusNode: _tabNode(season.globalKey),
               onSelected: () => _c.selectSeason(i),
+            ),
+          ],
+          if (facts != null && facts.isNotEmpty) ...[
+            const SizedBox(width: 28),
+            Text(
+              facts,
+              key: const ValueKey('facts'),
+              maxLines: 1,
+              softWrap: false,
+              style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
             ),
           ],
         ],

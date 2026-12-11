@@ -25,13 +25,7 @@ const _stats = NgPlaybackStats(
 );
 
 const _streams = [
-  NgStreamOption(
-    id: 's1',
-    title: '4K · Dolby Vision',
-    sound: 'Dolby Atmos 7.1',
-    size: '48 GB',
-    source: 'Real-Debrid',
-  ),
+  NgStreamOption(id: 's1', title: '4K · Dolby Vision', sound: 'Dolby Atmos 7.1', size: '48 GB', source: 'Real-Debrid'),
   NgStreamOption(id: 's2', title: '4K · HDR10', sound: 'TrueHD 7.1', size: '41.7 GB', source: 'Real-Debrid'),
   NgStreamOption(id: 's3', title: '1080p · Remux', sound: 'DTS-HD MA 5.1', size: '28.4 GB', source: 'Real-Debrid'),
   NgStreamOption(id: 's4', title: '1080p · WEB-DL', sound: 'Dolby Digital+ 5.1', size: '9.8 GB', source: 'TorBox'),
@@ -188,12 +182,7 @@ void main() {
 
       testWidgets('mini player$suffix', (tester) async {
         await BoardArt.prepare(tester, [avatarArt]);
-        await pumpCanvas(
-          tester,
-          _mini(canvas, back: playerFrame(avatarArt), art: true),
-          canvas: canvas,
-          golden: true,
-        );
+        await pumpCanvas(tester, _mini(canvas, back: playerFrame(avatarArt), art: true), canvas: canvas, golden: true);
         // The board draws Play/Pause focused.
         _nodeLabelled('ng-mini-play').requestFocus();
         await tester.pump();

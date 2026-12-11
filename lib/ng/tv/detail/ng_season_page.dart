@@ -473,7 +473,7 @@ class _SeasonEpisodeRow extends StatelessWidget {
       builder: (context, state) {
         final tokens = NgTokens.of(context);
         final format = NgTitleFormat.of(e);
-        final res = format.resolution == null ? null : ngResolutionWord(format.resolution!);
+        final res = format.resolution == null ? null : ngQuietResolutionWord(format.resolution!);
         final progress = e.isWatched ? null : NgCaptions.progress(e);
         final minutes = e.durationMs == null ? null : NgSeasonStrings.minutes((e.durationMs! / 60000).round());
         final Color? fill = state.pressed

@@ -366,7 +366,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             children: [
               Text('${s.lastPlayed} '),
               Text(
-                played.stereo3d ? '3D' : played.resolutionWord ?? '',
+                played.stereo3d ? '3D' : played.quietResolutionWord ?? '',
                 style: style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700),
               ),
               if (tag != null) ...[const SizedBox(width: 5), NgTag(tag), const SizedBox(width: 2)],
@@ -674,7 +674,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
           top: NgMovieLayout.castTop + _below,
           width: size.width,
           height: NgPersonTile.photo + 5 + 60 + 8,
-          child: _CastRow(
+          child: NgCastRow(
             people: people,
             serverId: _c.item.serverId,
             controller: _castScroll,
@@ -721,8 +721,9 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
 /// The cast row: round photos on a 108 pitch from x 48. A person whose text column would pass the safe line on
 /// the right peeks as a dimmed photo; it becomes a full tile when focus scrolls it in.
-class _CastRow extends StatefulWidget {
-  const _CastRow({
+class NgCastRow extends StatefulWidget {
+  const NgCastRow({
+    super.key,
     required this.people,
     required this.serverId,
     required this.controller,
@@ -737,10 +738,10 @@ class _CastRow extends StatefulWidget {
   final ValueChanged<NgPerson> onOpen;
 
   @override
-  State<_CastRow> createState() => _CastRowState();
+  State<NgCastRow> createState() => _NgCastRowState();
 }
 
-class _CastRowState extends State<_CastRow> {
+class _NgCastRowState extends State<NgCastRow> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(

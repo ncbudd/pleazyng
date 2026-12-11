@@ -110,6 +110,9 @@ class NgVersionOption {
   String get key => '${copy.globalKey}#$mediaIndex';
 
   /// The resolution word, or null when unknown.
+  /// [resolutionWord] without plain 1080p, which is never shown on the detail pages.
+  String? get quietResolutionWord => format.resolution == null ? null : ngQuietResolutionWord(format.resolution!);
+
   String? get resolutionWord => format.resolution == null ? null : ngResolutionWord(format.resolution!);
 
   /// The edition name, when the copy has one.

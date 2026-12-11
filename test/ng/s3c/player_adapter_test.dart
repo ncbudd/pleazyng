@@ -39,10 +39,7 @@ void main() {
         ngSkipKindForMarker(MediaMarker(id: 5, type: 'ad', startTimeOffset: 0, endTimeOffset: 1000)),
         NgSkipKind.commercial,
       );
-      expect(
-        ngSkipKindForMarker(MediaMarker(id: 6, type: 'unknown', startTimeOffset: 0, endTimeOffset: 1000)),
-        isNull,
-      );
+      expect(ngSkipKindForMarker(MediaMarker(id: 6, type: 'unknown', startTimeOffset: 0, endTimeOffset: 1000)), isNull);
     });
 
     test('shows offer only from marker start until marker end', () {
@@ -127,13 +124,7 @@ void main() {
   group('chapters mapping', () {
     test('maps start, trimmed title, fallback label, and thumbPath', () {
       final chapters = [
-        MediaChapter(
-          id: 1,
-          index: 0,
-          startTimeOffset: 0,
-          title: ' Arrival ',
-          thumb: '/library/metadata/1/chapter/1',
-        ),
+        MediaChapter(id: 1, index: 0, startTimeOffset: 0, title: ' Arrival ', thumb: '/library/metadata/1/chapter/1'),
         MediaChapter(id: 2, index: 1, startTimeOffset: 120000, title: '  ', thumb: ''),
         MediaChapter(id: 3, startTimeOffset: 300000, title: null, thumb: null),
       ];
@@ -230,11 +221,7 @@ void main() {
         const AudioTrack(id: '1', language: 'ja', codec: 'flac', channels: 2),
       ];
 
-      final mapped = ngMapAudioTracks(
-        sourceTracks: const [],
-        nativeTracks: native,
-        selectedNativeTrack: native[2],
-      );
+      final mapped = ngMapAudioTracks(sourceTracks: const [], nativeTracks: native, selectedNativeTrack: native[2]);
 
       expect(mapped, hasLength(1));
       expect(mapped[0].id, '1');
@@ -340,24 +327,13 @@ void main() {
     test('sets versionLabel only when more than one version exists', () {
       final movie = MediaItem.plex(id: 'm1', kind: MediaKind.movie, title: 'Avatar');
 
+      expect(ngBuildVersionLabel(metadata: movie, availableVersions: [version4kHdr], selectedMediaIndex: 0), isNull);
       expect(
-        ngBuildVersionLabel(metadata: movie, availableVersions: [version4kHdr], selectedMediaIndex: 0),
-        isNull,
-      );
-      expect(
-        ngBuildVersionLabel(
-          metadata: movie,
-          availableVersions: [version4kHdr, version1080pSdr],
-          selectedMediaIndex: 0,
-        ),
+        ngBuildVersionLabel(metadata: movie, availableVersions: [version4kHdr, version1080pSdr], selectedMediaIndex: 0),
         '4K',
       );
       expect(
-        ngBuildVersionLabel(
-          metadata: movie,
-          availableVersions: [version4kHdr, version1080pSdr],
-          selectedMediaIndex: 1,
-        ),
+        ngBuildVersionLabel(metadata: movie, availableVersions: [version4kHdr, version1080pSdr], selectedMediaIndex: 1),
         '1080p',
       );
 
@@ -408,9 +384,7 @@ void main() {
         parts: [
           MediaPart(
             id: 'p-dv',
-            streams: [
-              MediaStream(id: 'v', kind: MediaStreamKind.video, codec: 'hevc', dolbyVision: true),
-            ],
+            streams: [MediaStream(id: 'v', kind: MediaStreamKind.video, codec: 'hevc', dolbyVision: true)],
           ),
         ],
       );

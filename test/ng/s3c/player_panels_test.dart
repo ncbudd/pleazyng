@@ -115,13 +115,7 @@ Future<_Strip> _pumpStrip(WidgetTester tester, {Size canvas = boardCanvas, bool 
       children: [
         playerFrame(avatarArt),
         // Stands in for the controls' own bottom scrim, which stays up while the strip is open.
-        const Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 300,
-          child: NgFadeScrim(strength: .88, fromTop: false),
-        ),
+        const Positioned(left: 0, right: 0, bottom: 0, height: 300, child: NgFadeScrim(strength: .88, fromTop: false)),
         Positioned.fill(
           child: NgChapterStrip(
             state: state,

@@ -40,13 +40,7 @@ enum NgPersonFilter { all, movies, shows, outside }
 
 /// The data of one person page. The details and the titles load on their own; a part that fails stays empty.
 class NgPersonController extends ChangeNotifier {
-  NgPersonController({
-    required this.name,
-    this.thumbPath,
-    this.role,
-    this.thumbServerId,
-    required this.source,
-  });
+  NgPersonController({required this.name, this.thumbPath, this.role, this.thumbServerId, required this.source});
 
   final String name;
   final String? thumbPath;
