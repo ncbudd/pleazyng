@@ -377,6 +377,7 @@ class TvSettingsHooks {
     this.issueReport,
     this.form,
     this.cloudFiles,
+    this.themeEditor,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -425,6 +426,96 @@ class TvSettingsHooks {
 
   /// The cloud files browser (RemoteCloudFilesScreen): Keith keeps the listing, paging and playing.
   final Widget? Function(BuildContext context, TvSettingsCloudFilesRequest request)? cloudFiles;
+
+  /// The custom theme editor (CustomThemeEditorScreen): Keith keeps the draft palette, the colour maths, the
+  /// contrast checks, the preview and the save.
+  final Widget? Function(BuildContext context, TvSettingsThemeEditorRequest request)? themeEditor;
+}
+
+/// One colour of the palette being edited.
+@immutable
+class TvSettingsThemeSlot {
+  const TvSettingsThemeSlot({
+    required this.id,
+    required this.label,
+    required this.color,
+    required this.hex,
+    required this.selected,
+    required this.warning,
+  });
+
+  final String id;
+  final String label;
+  final Color color;
+  final String hex;
+  final bool selected;
+
+  /// The colour is part of a pair with too little contrast.
+  final bool warning;
+}
+
+/// A ready-made colour for the selected slot, taken from another theme.
+@immutable
+class TvSettingsThemeSwatch {
+  const TvSettingsThemeSwatch({required this.color, required this.label, required this.selected, required this.onPressed});
+
+  final Color color;
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+}
+
+/// What the custom theme editor draws. The channel values are the selected slot's colour in HSV (hue 0 to 360, the
+/// rest 0 to 1); [onChannel] takes `hue`, `saturation`, `value` or `alpha` and the new value.
+@immutable
+class TvSettingsThemeEditorRequest {
+  const TvSettingsThemeEditorRequest({
+    required this.slots,
+    required this.onSelect,
+    required this.selectedLabel,
+    required this.hex,
+    required this.hexValid,
+    required this.onHex,
+    required this.hue,
+    required this.saturation,
+    required this.value,
+    required this.alpha,
+    required this.onChannel,
+    required this.warnings,
+    required this.swatches,
+    required this.preview,
+    required this.onStartFrom,
+    required this.onSave,
+    required this.onCancel,
+    this.onReset,
+  });
+
+  final List<TvSettingsThemeSlot> slots;
+  final ValueChanged<String> onSelect;
+  final String selectedLabel;
+  final String hex;
+  final bool hexValid;
+
+  /// A hex colour typed in the page.
+  final ValueChanged<String> onHex;
+  final double hue;
+  final double saturation;
+  final double value;
+  final double alpha;
+  final void Function(String channel, double value) onChannel;
+
+  /// Contrast problems of the selected colour, as sentences.
+  final List<String> warnings;
+  final List<TvSettingsThemeSwatch> swatches;
+
+  /// Keith's preview of the draft (an app bar, cards, a button and more), drawn in the draft palette.
+  final Widget preview;
+  final VoidCallback onStartFrom;
+  final VoidCallback? onSave;
+  final VoidCallback onCancel;
+
+  /// Null while there is nothing to reset.
+  final VoidCallback? onReset;
 }
 
 /// One folder or video in the cloud files browser.

@@ -64,6 +64,7 @@ import 'pages/ng_set_cloud_files.dart';
 import 'pages/ng_set_form.dart';
 import 'pages/ng_set_iptv_channels.dart';
 import 'pages/ng_set_logs.dart';
+import 'pages/ng_set_theme_editor.dart';
 import 'pages/ng_set_report.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
@@ -86,6 +87,7 @@ const TvSettingsHooks ngTvSettings = TvSettingsHooks(
   issueReport: ngIssueReport,
   form: ngForm,
   cloudFiles: ngCloudFiles,
+  themeEditor: ngThemeEditor,
 );
 
 Widget? _root(BuildContext context, TvSettingsRootRequest request) =>

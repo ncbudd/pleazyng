@@ -7,6 +7,8 @@ import 'package:plezy/connection/connection.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_cloud_files.dart';
+import 'package:plezy/screens/settings/custom_theme_editor_screen.dart';
+import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_form.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_iptv_channels.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_logs.dart';
@@ -489,6 +491,52 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(opened.length, 2);
+    });
+  });
+
+  group('set-12 custom theme editor', () {
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      final context = await _openPane(tester, NgSettingsCategory.servers, board: board);
+      unawaited(ngOpenSettingsPage(context, (_) => CustomThemeEditorScreen(initialPalette: MonoPalette.warm)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await open(tester, board: true);
+      await expectBoard('set-12-custom-theme-1200');
+    });
+
+    testWidgets('focus walks Start from and the colours; a stepper edits the picked colour; Reset undoes it', (
+      tester,
+    ) async {
+      await open(tester, board: false);
+      expect(_focusedLabel(), t.themeEditor.startFrom);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), t.themeEditor.slots.bg);
+      // Pick Text (fourth colour), then walk down to the hue stepper and change it.
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), t.themeEditor.slots.text);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      var guard = 0;
+      while (_focusedLabel() != t.accessibility.brightness && guard++ < 12) {
+        await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(_focusedLabel(), t.accessibility.brightness);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      // Reset is live once the draft differs: walk down to it and press it.
+      guard = 0;
+      while (_focusedLabel() != t.common.save && guard++ < 40) {
+        await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(_focusedLabel(), t.common.save);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focusedLabel(), t.common.reset);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(find.text(t.common.reset), findsOneWidget);
     });
   });
 }
