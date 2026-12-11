@@ -15,6 +15,7 @@ NgPlayerState _state({
   bool stop = false,
   bool chapters = true,
   Duration? position,
+  Duration skipStep = const Duration(seconds: 10),
 }) {
   final s = avatarState();
   return NgPlayerState(
@@ -31,6 +32,7 @@ NgPlayerState _state({
     canPrevious: prev,
     canNext: next,
     canStop: stop,
+    skipStep: skipStep,
   );
 }
 
@@ -134,14 +136,21 @@ void main() {
       expect(commands.calls, contains('seekTo ${at(1, 1, 44).inSeconds}'));
     });
 
-    testWidgets('without chapters, Next/Previous Track change episode and Fast forward steps 30 s', (tester) async {
-      final commands = await _pump(tester, _state(prev: true, next: true, chapters: false));
+    testWidgets('without chapters all four keys skip by the configured step and never change episode', (tester) async {
+      final commands = await _pump(
+        tester,
+        _state(prev: true, next: true, chapters: false, skipStep: const Duration(seconds: 15)),
+      );
+      final from = at(1, 12, 40).inSeconds;
       await _key(tester, LogicalKeyboardKey.mediaTrackNext);
-      expect(commands.calls, contains('playNext'));
-      await _key(tester, LogicalKeyboardKey.mediaTrackPrevious);
-      expect(commands.calls, contains('playPrevious'));
       await _key(tester, LogicalKeyboardKey.mediaFastForward);
-      expect(commands.calls, contains('seekTo ${(at(1, 12, 40) + const Duration(seconds: 30)).inSeconds}'));
+      expect(commands.calls.where((c) => c == 'seekTo ${from + 15}').length, 2);
+      commands.calls.clear();
+      await _key(tester, LogicalKeyboardKey.mediaTrackPrevious);
+      await _key(tester, LogicalKeyboardKey.mediaRewind);
+      expect(commands.calls.where((c) => c == 'seekTo ${from - 15}').length, 2);
+      expect(commands.calls, isNot(contains('playNext')));
+      expect(commands.calls, isNot(contains('playPrevious')));
     });
 
     test('ngPlayerChapterStep', () {

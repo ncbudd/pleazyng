@@ -604,22 +604,15 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     return KeyEventResult.handled;
   }
 
-  /// A media skip key: chapters when the title has them, else the 10 s / 30 s steps. Next / Previous Track play
-  /// the next / previous episode when there is one and the title has no chapters.
+  /// A media skip key (Fast forward, Rewind, Next / Previous Track: all four, as in Keith's player): the next or
+  /// previous chapter, or without chapters the configured skip step. Changing episode is the on-screen buttons' job.
   void _onSkipKey(LogicalKeyboardKey key, {required bool forward}) {
     _poke();
     final state = _state;
     if (state.duration <= Duration.zero) return;
     final step = ngPlayerChapterStep(state.chapters, state.position, forward: forward);
     if (state.chapters.isEmpty) {
-      final track = classifyMediaTrackKey(key) != null;
-      if (track && forward && state.canNext) {
-        widget.commands.playNext();
-      } else if (track && !forward && state.canPrevious) {
-        widget.commands.playPrevious();
-      } else {
-        _jump(Duration(seconds: forward ? 30 : -10));
-      }
+      _jump(forward ? state.skipStep : -state.skipStep);
       return;
     }
     if (step == null) return;

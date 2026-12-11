@@ -112,10 +112,7 @@ class _NgFadeScrimState extends State<NgFadeScrim> {
           if (size.isFinite && !size.isEmpty) _ensure(size, ratio);
           final image = _image;
           if (image == null) return const SizedBox.expand();
-          return CustomPaint(
-            size: Size.infinite,
-            painter: _ScrimPainter(image, widget.fromTop),
-          );
+          return CustomPaint(size: Size.infinite, painter: _ScrimPainter(image, widget.fromTop));
         },
       ),
     );

@@ -806,6 +806,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       queue: queue,
       canPrevious: controls.onPrevious != null && controls.canNavigateMediaItems && !controls.isLive,
       canNext: controls.onNext != null && controls.canNavigateMediaItems && !controls.isLive,
+      skipStep: Duration(
+        seconds: (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.seekTimeSmall) ?? 10,
+      ),
       canStop:
           controls.onStop != null &&
           (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.showStopButton) != false,

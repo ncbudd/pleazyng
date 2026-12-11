@@ -109,6 +109,7 @@ class NgPlayerState {
     this.canPrevious = false,
     this.canNext = false,
     this.canStop = false,
+    this.skipStep = const Duration(seconds: 10),
   });
 
   /// The title (for an episode: the show) and its clear logo path, if any.
@@ -144,6 +145,10 @@ class NgPlayerState {
   final bool canPrevious;
   final bool canNext;
   final bool canStop;
+
+  /// The configured skip step (Settings > Playback > Skip back/forward): what the media skip keys move by in a
+  /// title without chapters.
+  final Duration skipStep;
 
   /// The chapter playing at [at], or null without chapters.
   NgPlayerChapter? chapterAt(Duration at) {
@@ -185,6 +190,7 @@ class NgPlayerState {
     canPrevious: canPrevious,
     canNext: canNext,
     canStop: canStop,
+    skipStep: skipStep,
   );
 }
 
