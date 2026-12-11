@@ -266,7 +266,7 @@ class _ExtraCardState extends State<_ExtraCard> {
               future: _progress,
               builder: (context, snapshot) => Text(
                 [entry.caption, ?snapshot.data].join(' · '),
-                maxLines: 2,
+                maxLines: 1, // Inter runs wider than Fira: a second line no longer fits the 176 dp card
                 overflow: TextOverflow.ellipsis,
                 style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500),
               ),

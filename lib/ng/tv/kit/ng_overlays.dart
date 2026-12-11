@@ -5,14 +5,16 @@ import 'package:flutter/widgets.dart';
 import '../../../focus/back_press.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../../../i18n/strings.g.dart';
+import '../theme/ng_obsidian.dart';
+import '../widgets/ng_glass.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_buttons.dart';
 import 'ng_glyph.dart';
 import 'ng_headers.dart';
 import 'ng_kit_theme.dart';
 
-/// What a floating surface sits over, which decides its fill (S3-KIT §2.9): the plain page (opaque #1C1A18), art
-/// (thick glass .94, one per screen) or video (opaque #171513).
+/// What a floating surface sits over, which decides its fill (S3-KIT §2.9): the plain page (opaque #0E1014), art
+/// (thick glass .94, one per screen) or video (opaque #0B0D11).
 enum NgSurfaceOver { page, art, video }
 
 Color ngSurfaceColor(NgSurfaceOver over) => switch (over) {
@@ -41,24 +43,33 @@ class NgSurfaceBox extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => NgBox(
-    width: width,
-    height: height,
-    padding: padding,
-    decoration: ShapeDecoration(
-      color: color ?? ngSurfaceColor(over),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: NgKit.surfaceLine),
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(20));
+    final box = NgBox(
+      width: width,
+      height: height,
+      padding: padding,
+      decoration: ShapeDecoration(
+        color: color ?? ngSurfaceColor(over),
+        // A lift of white 6% at the top fading out, over the obsidian fill (S4 glass fill, no live blur needed
+        // under an opaque surface).
+        shape: const RoundedRectangleBorder(borderRadius: radius),
+        shadows: NgKit.surfaceShadow,
       ),
-      shadows: NgKit.surfaceShadow,
-    ),
-    child: child,
-  );
+      child: child,
+    );
+    // Modals are one of the three glass surfaces: the specular 1 dp edge with a brighter top rim and the inner top
+    // highlight; over art the surface is translucent, so it also blurs what is behind it.
+    final edged = CustomPaint(
+      foregroundPainter: const NgGlassEdgePainter(radius: radius, highlight: NgObsidian.glassInnerHighlightModal),
+      child: box,
+    );
+    return over == NgSurfaceOver.art ? NgGlassBackdrop(borderRadius: radius, child: edged) : edged;
+  }
 }
 
 /// A dialog card (S3-KIT §2.10): [width] 420 (566 for input with the keyboard), radius 20, padding 22/24/24,
-/// opaque #1C1A18. Title 20/26 700 (with an optional [icon] 22 before it, coral for errors); [body] 14/20 in the
+/// opaque #0E1014. Title 20/26 700 (with an optional [icon] 22 before it, coral for errors); [body] 14/20 in the
 /// body colour, 8 below; [content] after it; [actions] 20 below, 3 in, [ngPillGap] apart.
 class NgDialogCard extends StatelessWidget {
   const NgDialogCard({

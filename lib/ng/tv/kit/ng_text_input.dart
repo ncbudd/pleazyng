@@ -50,8 +50,8 @@ class NgFieldView extends StatelessWidget {
     final Color fill;
     BorderSide side;
     if (disabled) {
-      fill = const Color(0x08F6EFE7);
-      side = const BorderSide(color: Color(0x0FF6EFE7));
+      fill = const Color(0x08F5F7FA);
+      side = const BorderSide(color: Color(0x0FF5F7FA));
     } else if (focused) {
       fill = Color.alphaBlend(tokens.focus.fill, NgKit.field);
       side = BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside);
@@ -680,7 +680,7 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
   }
 }
 
-/// The opaque panel a form keyboard sits in: #1C1A18, radius 20, 18 padding, 530 wide.
+/// The opaque panel a form keyboard sits in: #0E1014, radius 20, 18 padding, 530 wide.
 class NgKeyboardPanel extends StatelessWidget {
   const NgKeyboardPanel({super.key, required this.child, this.width = 530});
 

@@ -24,17 +24,17 @@ abstract final class NgKit {
   static const Color done = Color(0xFFA9BFA3);
 
   /// Any control while OK is held: rgba(242,180,142,.44) over the rest fill.
-  static const Color pressedTint = Color(0x70F2B48E);
-  static const Color disabledText = Color(0x8CA9A39A);
-  static const Color disabledFill = Color(0x0AF6EFE7);
-  static const Color disabledLine = Color(0x0DF6EFE7);
+  static const Color pressedTint = Color(0x70F5F7FA);
+  static const Color disabledText = Color(0x8C8B95A5);
+  static const Color disabledFill = Color(0x0AF5F7FA);
+  static const Color disabledLine = Color(0x0DF5F7FA);
 
   /// A disabled row's focus ring: apricot at .45, no tint.
-  static const Color disabledRing = Color(0x73F2B48E);
+  static const Color disabledRing = Color(0x73F5F7FA);
 
   /// Text fields, code boxes and the segmented track.
-  static const Color field = Color(0x730C0B0A);
-  static const Color fieldLine = Color(0x24F6EFE7);
+  static const Color field = Color(0x73050608);
+  static const Color fieldLine = Color(0x24F5F7FA);
 
   /// Side cards beside a list (server details, the household code): opaque #181715.
   static const Color sideCard = Color(0xFF181715);
@@ -42,44 +42,44 @@ abstract final class NgKit {
   /// The page colour under a divider label ("or" on the Plex link page).
   static const Color dividerChip = Color(0xFF151312);
 
-  /// The dim behind the PIN panel and other full-page panels: #0C0B0A at .62, solid (no gradient).
-  static const Color panelDim = Color(0x9E0C0B0A);
+  /// The dim behind the PIN panel and other full-page panels: #050608 at .62, solid (no gradient).
+  static const Color panelDim = Color(0x9E050608);
 
   /// The ink of the short fade where a grid runs under the hint line.
   static const Color edgeInk = Color(0xFF0E0D0C);
 
-  /// The settings pane (S3 §6): #1A1917 at .70 over the page, solid (no gradient).
-  static const Color settingsPane = Color(0xB31A1917);
+  /// The settings pane (S3 §6): #0F1115 at .70 over the page, solid (no gradient).
+  static const Color settingsPane = Color(0xB30F1115);
 
   /// The settings pane as it reads over the page: the ink of the fade at its clipped edge.
   static const Color settingsPaneInk = Color(0xFF1A1816);
 
   /// The thin line round a colour swatch.
-  static const Color swatchLine = Color(0x40F6EFE7);
+  static const Color swatchLine = Color(0x40F5F7FA);
 
   /// Toasts, snackbars, banners, coach tips and avatar badges.
   static const Color opaqueChip = Color(0xFF26211E);
-  static const Color opaqueChipLine = Color(0x1FF6EFE7);
+  static const Color opaqueChipLine = Color(0x1FF5F7FA);
   static const Color skeleton = Color(0xFF201C19);
   static const Color skeletonBand = Color(0xFF2A2420);
 
   /// Dialogs, keyboards and sheets over the plain page: fully opaque.
-  static const Color dialogSurface = Color(0xFF1C1A18);
+  static const Color dialogSurface = Color(0xFF0E1014);
 
   /// Side panels and anything over video.
-  static const Color playerSurface = Color(0xFF171513);
+  static const Color playerSurface = Color(0xFF0B0D11);
 
   /// Thick glass without a live blur, over art (one per screen).
-  static const Color glassSurface = Color(0xF01C1A18);
-  static const Color surfaceLine = Color(0x1AF6EFE7);
+  static const Color glassSurface = Color(0xF00E1014);
+  static const Color surfaceLine = Color(0x1AF5F7FA);
 
   /// The dim under a dialog (.58) and under a sheet or panel (.38).
-  static const Color dialogDim = Color(0x940C0B0A);
-  static const Color sheetDim = Color(0x610C0B0A);
+  static const Color dialogDim = Color(0x94050608);
+  static const Color sheetDim = Color(0x61050608);
 
   /// The QR tile and its modules.
-  static const Color qrTile = Color(0xFFF6EFE7);
-  static const Color qrInk = Color(0xFF121110);
+  static const Color qrTile = Color(0xFFF5F7FA);
+  static const Color qrInk = Color(0xFF050608);
 
   /// The eight warm avatar tones, picked by profile id.
   static const List<Color> avatarTones = [
@@ -116,7 +116,7 @@ abstract final class NgKit {
     leadingDistribution: TextLeadingDistribution.even,
     color: color,
     fontWeight: weight,
-    letterSpacing: 0,
+    letterSpacing: size * -0.02, // Inter runs wider than the old Fira: a touch tighter keeps the S2 widths
     decoration: TextDecoration.none,
     fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
   );

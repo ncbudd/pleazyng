@@ -91,12 +91,12 @@ class NgAvatar extends StatelessWidget {
       height: size,
       foregroundDecoration: ring
           ? const ShapeDecoration(
-              shape: CircleBorder(side: BorderSide(color: Color(0xFF121110), width: 1.5)),
+              shape: CircleBorder(side: BorderSide(color: Color(0xFF050608), width: 1.5)),
             )
           : (add || size < 60
                 ? null
                 : const ShapeDecoration(
-                    shape: CircleBorder(side: BorderSide(color: Color(0x1AF6EFE7))),
+                    shape: CircleBorder(side: BorderSide(color: Color(0x1AF5F7FA))),
                   )),
       decoration: ring
           ? ShapeDecoration(
@@ -123,7 +123,7 @@ class NgAvatar extends StatelessWidget {
                   decoration: const ShapeDecoration(
                     color: NgKit.opaqueChip,
                     shape: CircleBorder(
-                      side: BorderSide(color: Color(0xFF121110), width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+                      side: BorderSide(color: Color(0xFF050608), width: 2, strokeAlign: BorderSide.strokeAlignOutside),
                     ),
                   ),
                   alignment: Alignment.center,
@@ -151,7 +151,7 @@ class _DashedCircle extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..color = const Color(0x57F6EFE7);
+      ..color = const Color(0x57F5F7FA);
     final r = size.width / 2 - 0.75;
     final c = size.center(Offset.zero);
     const dashes = 36;
@@ -159,7 +159,7 @@ class _DashedCircle extends CustomPainter {
       final a0 = i * 6.2831853 / dashes;
       canvas.drawArc(Rect.fromCircle(center: c, radius: r), a0, 6.2831853 / dashes * .55, false, paint);
     }
-    canvas.drawCircle(c, r, Paint()..color = const Color(0x14F6EFE7));
+    canvas.drawCircle(c, r, Paint()..color = const Color(0x14F5F7FA));
   }
 
   @override
@@ -281,7 +281,7 @@ class NgCodeBoxes extends StatelessWidget {
               color: NgKit.field,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0x29F6EFE7)),
+                side: const BorderSide(color: Color(0x29F5F7FA)),
               ),
             ),
             child: Text(
@@ -289,7 +289,7 @@ class NgCodeBoxes extends StatelessWidget {
               style: NgKit.text(
                 fontSize,
                 fontSize * 1.2,
-                dim ? const Color(0x73A9A39A) : tokens.textPrimary,
+                dim ? const Color(0x738B95A5) : tokens.textPrimary,
                 weight: FontWeight.w700,
                 tabular: true,
               ),
@@ -365,7 +365,7 @@ class NgQrExpiredTile extends StatelessWidget {
       width: size,
       height: size,
       decoration: ShapeDecoration(
-        color: const Color(0x1AF6EFE7),
+        color: const Color(0x1AF5F7FA),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: tokens.innerLine),

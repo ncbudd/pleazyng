@@ -200,7 +200,7 @@ class NgArcPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
-        ..color = const Color(0x2EF6EFE7),
+        ..color = const Color(0x2EF5F7FA),
     );
     const start = -1.5707963 + 0.6981317; // CSS conic "from 40deg" starts at 12 o'clock + 40 degrees
     canvas.drawArc(
@@ -585,7 +585,7 @@ class NgBar extends StatelessWidget {
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0x33F6EFE7),
+                  color: const Color(0x33F5F7FA),
                   borderRadius: BorderRadius.circular(height / 2 + 0.5),
                 ),
               ),
@@ -829,7 +829,7 @@ class NgSegmentedView extends StatelessWidget {
       height: 32,
       padding: const EdgeInsets.all(2),
       decoration: ShapeDecoration(
-        color: const Color(0x660C0B0A),
+        color: const Color(0x66050608),
         shape: StadiumBorder(side: BorderSide(color: tokens.innerLine)),
       ),
       child: Row(
@@ -989,7 +989,7 @@ class NgTag extends StatelessWidget {
       decoration: ShapeDecoration(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(5),
-          side: const BorderSide(color: Color(0x61F6EFE7)),
+          side: const BorderSide(color: Color(0x61F5F7FA)),
         ),
       ),
       child: Center(
@@ -1015,8 +1015,8 @@ class NgStatusBadge extends StatelessWidget {
       height: 18,
       padding: const EdgeInsets.symmetric(horizontal: 7),
       decoration: ShapeDecoration(
-        color: const Color(0xD1121110),
-        shape: const StadiumBorder(side: BorderSide(color: Color(0x38F6EFE7))),
+        color: const Color(0xD1050608),
+        shape: const StadiumBorder(side: BorderSide(color: Color(0x38F5F7FA))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -25,7 +25,7 @@ class NgGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paint = color ?? IconTheme.of(context).color ?? const Color(0xFFF6EFE7);
+    final paint = color ?? IconTheme.of(context).color ?? const Color(0xFFF5F7FA);
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(painter: _GlyphPainter(ngGlyphShapes(name), paint, strokeWidth, filled: filled)),

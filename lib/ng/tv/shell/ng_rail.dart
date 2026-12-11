@@ -9,7 +9,11 @@ import '../../../focus/dpad_navigator.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
+import '../../core/prefs/ng_prefs.dart';
+import '../theme/ng_obsidian.dart';
+import '../theme/ng_accent.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_glass.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_rail_entries.dart';
 
@@ -108,21 +112,29 @@ class NgRail extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(left, inset, 0, inset),
         child: AnimatedContainer(
           duration: tokens.railToggle,
-          curve: Curves.easeOut,
+          curve: NgObsidian.spring,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(open ? tokens.railSheetRadius : 0),
-            // Open: an opaque sheet (12-10: the page must not show through it).
-            gradient: LinearGradient(
-              colors: open
-                  ? [_sheetSurface(tokens), _sheetSurface(tokens)]
-                  : [tokens.base.withValues(alpha: 0), tokens.base.withValues(alpha: 0)],
-            ),
-            // A 1 dp edge at 12% white, so the sheet separates from the dimmed page (12-10 review).
-            border: open ? Border.all(color: const Color(0x1FFFFFFF)) : null,
-            boxShadow: open ? const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 24))] : null,
+            // The glass edge (S4): a 1 dp hairline on the right at rest (6% white), a full 13% edge when open.
+            border: Border.all(color: open ? const Color(0x21FFFFFF) : const Color(0x00FFFFFF)),
+            boxShadow: open ? const [BoxShadow(color: Color(0xE0000000), blurRadius: 90, offset: Offset(30, 0))] : null,
           ),
-          child: OverflowBox(
+          // The rail is one of the three live-glass surfaces (rail, tab bar, modals): blur 20 and saturate 140%
+          // behind an obsidian gradient (88% to 44% at rest; open, a denser sheet so the page never shows through).
+          child: NgGlassBackdrop(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: open ? null : const Border(right: BorderSide(color: Color(0x0FFFFFFF))),
+                gradient: LinearGradient(
+                  colors: NgPrefs.reduceTransparency
+                      ? [_sheetSurface(tokens), _sheetSurface(tokens)]
+                      : open
+                      ? [const Color(0xF50B0D11), const Color(0xE60A0C10)]
+                      : [tokens.base.withValues(alpha: 0.88), tokens.base.withValues(alpha: 0.44)],
+                ),
+              ),
+              child: OverflowBox(
             alignment: Alignment.topLeft,
             minWidth: tokens.railOpenWidth,
             maxWidth: tokens.railOpenWidth,
@@ -182,6 +194,8 @@ class NgRail extends StatelessWidget {
                 for (final e in bottom) _entry(context, e, tokens),
                 SizedBox(height: open ? 8 : 26.5),
               ],
+            ),
+          ),
             ),
           ),
         ),
@@ -262,6 +276,18 @@ class _NgRailItemState extends State<_NgRailItem> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final restCurrent = widget.current && !widget.open;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _row(context, tokens, restCurrent),
+        // The active route's luminous pill (S4): 3 x 18, platinum with the art's accent glow, on the left edge.
+        if (widget.current)
+          Positioned(left: widget.open ? 1 : 14, top: 0, bottom: 0, child: const Center(child: _ActivePill())),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, NgTokens tokens, bool restCurrent) {
     return Padding(
       // At rest the 32 icon circles sit at x 48 to 80 on a 33 pitch (S3); open, rows 30 tall on a 32 pitch.
       padding: EdgeInsets.symmetric(horizontal: widget.open ? 8 : 48, vertical: widget.open ? 1 : 0.5),
@@ -330,4 +356,24 @@ class _NgRailItemState extends State<_NgRailItem> {
       ),
     );
   }
+}
+
+/// The active route's pill: 3 x 18, platinum, glowing in the focused art's accent.
+class _ActivePill extends StatelessWidget {
+  const _ActivePill();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Color>(
+    valueListenable: NgAccent.color,
+    builder: (context, accent, _) => Container(
+      key: const ValueKey('ng-rail-active-pill'),
+      width: 3,
+      height: 18,
+      decoration: BoxDecoration(
+        color: NgObsidian.platinum,
+        borderRadius: BorderRadius.circular(2),
+        boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.85), blurRadius: 8)],
+      ),
+    ),
+  );
 }

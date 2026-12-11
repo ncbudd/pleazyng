@@ -25,11 +25,14 @@ void main() {
 
   test('stronger focus outline thickens the ring; reduce transparency makes panels opaque', () async {
     final normal = NgTokens.tv.focus.ringWidth;
+    final normalCard = NgTokens.tv.focus.cardRingWidth;
     final panel = NgTokens.tv.panelSurface;
     await SettingsService.instance.write(NgPrefs.strongFocusPref, true);
     await SettingsService.instance.write(NgPrefs.reduceTransparencyPref, true);
     expect(NgTokens.tv.focus.ringWidth, greaterThan(normal));
-    expect(NgTokens.tv.focus.cardRingWidth, greaterThan(4));
+    // S4's card ring is 2 dp (it was 4); "Stronger focus outline" adds 2.
+    expect(NgTokens.tv.focus.cardRingWidth, greaterThan(normalCard));
+    expect(NgTokens.tv.focus.cardRingWidth, 4);
     expect(NgTokens.tv.panelSurface.a, 1.0);
     expect(panel.a, lessThan(1.0));
   });

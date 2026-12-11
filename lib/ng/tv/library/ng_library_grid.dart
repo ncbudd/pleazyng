@@ -277,7 +277,7 @@ class _NgSelectionMark extends StatelessWidget {
       height: 20,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? tokens.accent : const Color(0xB3121110),
+        color: selected ? tokens.accent : const Color(0xB3050608),
         border: Border.all(color: tokens.textPrimary.withValues(alpha: 0.6), width: 1.5),
       ),
       child: selected ? Icon(Icons.check_rounded, size: 14, color: tokens.accentInk) : null,
@@ -306,7 +306,7 @@ class NgAlphaStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final available = MediaQuery.sizeOf(context).height - 112 - 27;
+    final available = MediaQuery.sizeOf(context).height - 112 - 27 - 12;
     // The whole alphabet shows: letters the library has are keys, the others stay as disabled marks (R3).
     final all = <String>[
       if (letters.contains('#')) '#',
@@ -315,7 +315,17 @@ class NgAlphaStrip extends StatelessWidget {
         if (l != '#' && !(l.length == 1 && l.codeUnitAt(0) >= 0x41 && l.codeUnitAt(0) <= 0x5A)) l,
     ];
     final step = all.length * pitch > available && all.isNotEmpty ? available / all.length : pitch;
-    return SizedBox(
+    // S4: the alphabet sits in a glass capsule (cheap: a tinted fill with the glass edge, no live blur).
+    return DecoratedBox(
+      key: const ValueKey('ng-alpha-capsule'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        color: const Color(0x14FFFFFF),
+        border: Border.all(color: const Color(0x24FFFFFF)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 7),
+        child: SizedBox(
       key: const ValueKey('ng-alpha-strip'),
       width: 16,
       child: Column(
@@ -344,6 +354,8 @@ class NgAlphaStrip extends StatelessWidget {
                     ),
             ),
         ],
+      ),
+        ),
       ),
     );
   }

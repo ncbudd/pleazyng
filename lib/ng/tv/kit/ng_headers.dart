@@ -129,7 +129,7 @@ class NgKeyHints extends StatelessWidget {
             decoration: ShapeDecoration(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(5),
-                side: const BorderSide(color: Color(0x4DF6EFE7)),
+                side: const BorderSide(color: Color(0x4DF5F7FA)),
               ),
             ),
             alignment: Alignment.center,
@@ -163,7 +163,7 @@ class NgCoachTip extends StatelessWidget {
         color: NgKit.opaqueChip,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: Color(0x24F6EFE7)),
+          side: const BorderSide(color: Color(0x24F5F7FA)),
         ),
         shadows: [NgKit.cssShadow(0, 10, 24, const Color(0x80000000))],
       ),
@@ -207,7 +207,7 @@ class NgScrollThumb extends StatelessWidget {
       children: [
         Positioned.fill(
           child: DecoratedBox(
-            decoration: BoxDecoration(color: const Color(0x1AF6EFE7), borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: const Color(0x1AF5F7FA), borderRadius: BorderRadius.circular(2)),
           ),
         ),
         Positioned(
@@ -216,7 +216,7 @@ class NgScrollThumb extends StatelessWidget {
           top: height * start.clamp(0.0, 1.0),
           height: height * fraction.clamp(0.0, 1.0),
           child: DecoratedBox(
-            decoration: BoxDecoration(color: const Color(0x61F6EFE7), borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: const Color(0x61F5F7FA), borderRadius: BorderRadius.circular(2)),
           ),
         ),
       ],
@@ -241,7 +241,7 @@ class NgPagerMarks extends StatelessWidget {
           width: 14,
           height: 3,
           decoration: BoxDecoration(
-            color: i == current ? NgTokens.of(context).textPrimary : const Color(0x61F6EFE7),
+            color: i == current ? NgTokens.of(context).textPrimary : const Color(0x61F5F7FA),
             borderRadius: BorderRadius.circular(2),
           ),
         ),

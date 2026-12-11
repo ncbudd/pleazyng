@@ -313,7 +313,7 @@ class _NgFiltersPanelState extends State<NgFiltersPanel> {
         if (filter.isRequired)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-            child: Text(t.streaming.catalogRequiredLabel, style: NgKit.text(13, 18, const Color(0x99F6EFE7))),
+            child: Text(t.streaming.catalogRequiredLabel, style: NgKit.text(13, 18, const Color(0x99F5F7FA))),
           )
         else
           _clearRow(selected.isEmpty, () => emit(const [], LibraryFilterOperator.is_), radio: false),
@@ -345,7 +345,7 @@ class _NgFiltersPanelState extends State<NgFiltersPanel> {
         if (visible.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Text(t.libraries.advancedFilters.noValues, style: NgKit.text(14, 20, const Color(0x99F6EFE7))),
+            child: Text(t.libraries.advancedFilters.noValues, style: NgKit.text(14, 20, const Color(0x99F5F7FA))),
           ),
         for (var i = 0; i < visible.length; i++)
           NgChoiceRow(

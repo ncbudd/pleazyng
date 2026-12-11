@@ -88,7 +88,7 @@ class NgRowView extends StatelessWidget {
       if (s.focused) side = const BorderSide(color: NgKit.disabledRing, width: 2.5);
     } else if (adjusting) {
       fill = Color.alphaBlend(tokens.focus.fill, tokens.restFill);
-      side = const BorderSide(color: Color(0x73F2B48E));
+      side = const BorderSide(color: Color(0x73F5F7FA));
     } else if (s.pressed) {
       fill = Color.alphaBlend(NgKit.pressedTint, tokens.restFill);
       side = BorderSide(color: tokens.accent, width: 2.5);
@@ -238,7 +238,7 @@ abstract final class NgRowEnd {
   static Widget chevron() => const _ValueEnd(text: null, chevron: true);
 
   /// The apricot check of the chosen row in a single-choice list.
-  static Widget check() => const NgGlyph('check', size: 16, color: Color(0xFFF2B48E), strokeWidth: 2.4);
+  static Widget check() => const NgGlyph('check', size: 16, color: Color(0xFFF5F7FA), strokeWidth: 2.4);
 
   static Widget toggle(bool on) => _Dimmed(child: NgSwitchView(on: on));
   static Widget checkbox(bool on, {bool some = false}) => _Dimmed(
@@ -323,7 +323,7 @@ class NgSwitchView extends StatelessWidget {
       width: 38,
       height: 22,
       decoration: BoxDecoration(
-        color: on ? tokens.accent : const Color(0x33F6EFE7),
+        color: on ? tokens.accent : const Color(0x33F5F7FA),
         borderRadius: BorderRadius.circular(11),
       ),
       child: AnimatedAlign(
@@ -425,7 +425,7 @@ class NgSliderView extends StatelessWidget {
         children: [
           Container(
             height: 4,
-            decoration: BoxDecoration(color: const Color(0x3DF6EFE7), borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: const Color(0x3DF5F7FA), borderRadius: BorderRadius.circular(2)),
           ),
           Container(
             width: width * f,
@@ -476,7 +476,7 @@ class NgStepperView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    Color arrow(bool limit) => adjusting ? (limit ? const Color(0x66A9A39A) : tokens.accent) : tokens.textTertiary;
+    Color arrow(bool limit) => adjusting ? (limit ? const Color(0x668B95A5) : tokens.accent) : tokens.textTertiary;
     return NgBox(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 4),

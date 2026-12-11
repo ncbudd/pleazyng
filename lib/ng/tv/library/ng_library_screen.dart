@@ -46,6 +46,7 @@ import '../shell/ng_menu_panel.dart';
 import '../shell/ng_shell_frame.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
+import '../widgets/ng_tab_bar.dart';
 import 'ng_library_actions.dart';
 import 'ng_library_grid.dart';
 import 'ng_library_search.dart';
@@ -552,8 +553,14 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   // ---- Pills ----
 
+  /// Recommended (S4): no Search / Sort & filter / More pills, just a round glass "..." button beside the clock
+  /// that opens one panel with all three.
+  bool get _compactHeader => _tab == LibraryTabType.recommended && !_selecting;
+
   List<NgFocusKey> get _pillKeys => _selecting
       ? [NgLibraryKeys.markWatched, NgLibraryKeys.markUnwatched, NgLibraryKeys.done]
+      : _compactHeader
+      ? [NgLibraryKeys.more]
       : [NgLibraryKeys.search, NgLibraryKeys.sort, NgLibraryKeys.more];
 
   bool _onPillKey(int index, NgCardKey key) {
@@ -1037,6 +1044,22 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     if (frame == null) return;
     final primary = subject.primary;
     final items = <NgMenuItem>[
+      // Recommended shows the round "..." button beside the clock instead of the three pills (S4): its panel
+      // leads with the two pills' actions, then everything More holds on the other tabs.
+      if (_compactHeader) ...[
+        NgMenuItem(
+          id: 'search',
+          label: t.ng.searchIn(title: subject.title),
+          icon: Symbols.search_rounded,
+          onSelect: _openSearch,
+        ),
+        NgMenuItem(
+          id: 'sort-filter',
+          label: t.ng.sortAndFilter,
+          icon: Symbols.tune_rounded,
+          onSelect: _openSortAndFilter,
+        ),
+      ],
       if (_tab == LibraryTabType.browse && _model.count > 0)
         NgMenuItem(id: 'select', label: t.ng.select, icon: Symbols.check_box_rounded, onSelect: _startSelection),
       ...?widget.libraryMenu?.call(),
@@ -1174,7 +1197,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 ? const Positioned(left: 0, right: 0, top: 0, child: NgTopShade())
                 : const Positioned(top: 0, left: 0, child: SizedBox.shrink()),
             Positioned(left: left - 6, top: 30, child: _tabBar(tokens)),
-            Positioned(right: tokens.contentRightInset + 100, top: 28, child: _pills(tokens)),
+            // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
+            Positioned(
+              right: tokens.contentRightInset + 100,
+              top: 28,
+              child: _pills(tokens),
+            ),
             Positioned(top: 0, right: 0, child: recommended ? const NgClockTone() : const SizedBox.shrink()),
             Positioned(
               top: 33,
@@ -1190,8 +1218,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             ),
             if (_tab == LibraryTabType.browse && !_foldersMode && _model.letters.isNotEmpty && !_selecting)
               Positioned(
-                left: MediaQuery.sizeOf(context).width - 64 - tokens.railRestWidth,
-                top: 112,
+                left: MediaQuery.sizeOf(context).width - 64 - tokens.railRestWidth - 7,
+                top: 106,
                 child: NgAlphaStrip(
                   letters: _model.letters,
                   current: _model.letterFilter ?? _model.letterAt(_gridIndex),
@@ -1232,7 +1260,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         ? t.ng.countOf(count: number.format(count), total: number.format(full))
         : t.ng.titlesCount(count: number.format(count));
     // The sort, as the board words it ("Title A to Z"), wherever the page has one (not Recommended).
-    final sort = _tab == LibraryTabType.browse ? _sortPhrase : null;
+    // S4 puts the sort inside the Sort & filter pill instead.
+    const String? sort = null;
     // K2: the Collections and Playlists tabs count what they show, not the library's titles.
     final tabCount = switch (_tab) {
       LibraryTabType.collections => _collections?.length,
@@ -1275,22 +1304,19 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     );
   }
 
+  /// The glass segmented tab bar with its sliding pill (S4).
   Widget _tabBar(NgTokens tokens) => NgFocusRegion(
     regionKey: NgLibraryKeys.tabs,
     initial: NgLibraryKeys.tab(_tab),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < _tabs.length; i++) ...[
-          if (i > 0) const SizedBox(width: 16),
-          NgFocusableBuilder(
-            focusKey: NgLibraryKeys.tab(_tabs[i]),
-            onKey: (key) => _onTabKey(i, key),
-            builder: (context, focused) =>
-                NgTab(label: _tabLabel(_tabs[i]), focused: focused, chosen: _tabs[i] == _tab, pill: true),
-          ),
-        ],
-      ],
+    child: NgGlassTabBar(
+      labels: [for (final tab in _tabs) _tabLabel(tab)],
+      chosen: _tabs.indexOf(_tab),
+      itemBuilder: (context, i, width) => NgFocusableBuilder(
+        focusKey: NgLibraryKeys.tab(_tabs[i]),
+        onKey: (key) => _onTabKey(i, key),
+        builder: (context, focused) =>
+            NgSegmentLabel(label: _tabLabel(_tabs[i]), width: width, focused: focused, chosen: _tabs[i] == _tab),
+      ),
     ),
   );
 
@@ -1308,11 +1334,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// Whether the tab row (from x 98) and the right-aligned pills (ending 48 from the page's right edge) would come
   /// closer than 46 dp with full labels.
   bool _pillsWouldOverlap(NgTokens tokens, List<String> labels, List<IconData?> icons) {
-    var tabs = 0.0;
-    for (var i = 0; i < _tabs.length; i++) {
-      tabs += _textWidth(_tabLabel(_tabs[i]), tokens.tabLabel(tokens.textPrimary, focused: false, chosen: true)) + 12;
-      if (i > 0) tabs += 16;
-    }
+    final tabs =
+        NgGlassTabBar.widthsFor([for (final tab in _tabs) _tabLabel(tab)], tokens).fold<double>(0, (a, b) => a + b) +
+        NgGlassTabBar.inset * 2;
     var pills = 0.0;
     for (var i = 0; i < labels.length; i++) {
       pills += _textWidth(labels[i], tokens.buttonLabel(tokens.textPrimary, focused: true)) + 32;
@@ -1327,6 +1351,20 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   Widget _pills(NgTokens tokens) {
     final keys = _pillKeys;
+    if (_compactHeader) {
+      return NgFocusRegion(
+        regionKey: NgLibraryKeys.pills,
+        child: NgFocusableBuilder(
+          focusKey: NgLibraryKeys.more,
+          onKey: (key) => _onPillKey(0, key),
+          builder: (context, focused) => NgRoundGlassButton(
+            key: const ValueKey('ng-library-more-round'),
+            icon: Symbols.more_horiz_rounded,
+            focused: focused,
+          ),
+        ),
+      );
+    }
     final labels = _selecting
         ? [t.mediaMenu.markAsWatched, t.mediaMenu.markAsUnwatched, t.ng.done]
         : [
@@ -1359,6 +1397,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 icon: icons[i],
                 growFrom: Alignment.centerRight,
                 solid: true,
+                detail: i == 1 && _tab == LibraryTabType.browse && shown[1].isNotEmpty ? _sortPhrase : null,
               ),
             ),
           ],

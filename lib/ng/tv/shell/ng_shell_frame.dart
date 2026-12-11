@@ -6,6 +6,7 @@ import '../focus/ng_back_ladder.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_ambient.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_menu_panel.dart';
 import 'ng_rail.dart';
@@ -410,6 +411,8 @@ class NgShellFrameState extends State<NgShellFrame> {
                 children: [
                   // One warm vignette under everything, the rail included: no strip behind the rail (S2).
                   const Positioned.fill(child: NgWarmVignette()),
+                  // The adaptive ambient bloom in the focused art's colour, behind the page (S4).
+                  const Positioned.fill(child: NgAmbientBloom()),
                   Positioned(
                     top: 0,
                     bottom: 0,
@@ -487,6 +490,8 @@ class NgShellFrameState extends State<NgShellFrame> {
                         child: FocusScope(node: _panelScope, child: _menuPanel(panelItems)),
                       ),
                     ),
+                  // The OLED micro-grain over everything (2.5%): one tiled bitmap, no per-frame work.
+                  const Positioned.fill(child: NgGrain()),
                   ?widget.overlay,
                 ],
               ),

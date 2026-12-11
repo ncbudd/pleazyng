@@ -26,6 +26,7 @@ import 'package:plezy/ng/tv/library/ng_library_screen.dart';
 import 'package:plezy/ng/tv/library/ng_library_search.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 import 'package:plezy/ng/tv/widgets/ng_surfaces.dart';
+import 'package:plezy/widgets/system_clock.dart';
 import 'package:plezy/screens/libraries/alpha_jump_helper.dart';
 import 'package:plezy/screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
 
@@ -369,12 +370,24 @@ void main() {
       expect(focusedNgKey(tester), NgLibraryKeys.tab(tabs[i]));
     }
     expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'tabs choose on OK, not on focus');
+    // S4: Recommended has no Search / Sort & filter / More pills, just the round "..." beside the clock, so Right
+    // past the last tab lands on it.
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgLibraryKeys.more);
+    expect(find.text('Sort & filter'), findsNothing);
+    // On Browse they are back, and Right past the last tab walks them.
+    await _chooseTab(tester, LibraryTabType.browse);
+    expect(find.text('Sort & filter'), findsOneWidget);
+    ngTvController.focus(NgLibraryKeys.tab(tabs.last));
+    await tester.pump();
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgLibraryKeys.search);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgLibraryKeys.sort);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgLibraryKeys.more);
+    await _chooseTab(tester, LibraryTabType.recommended);
+    await tester.pumpAndSettle();
 
     // Back from the body returns to the current tab.
     ngTvController.focus(NgLibraryKeys.rowItem(0, 3));
@@ -382,6 +395,32 @@ void main() {
     rig.ladder.handleBack();
     await tester.pump();
     expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
+  });
+
+  testWidgets('header pills: hidden on Recommended, Search and Sort & filter (and More) on Browse', (tester) async {
+    final rig = await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs),
+    );
+    expect(rig.state.currentTab, LibraryTabType.recommended);
+    expect(find.text('Sort & filter'), findsNothing);
+    expect(find.text('Search Movies'), findsNothing);
+    expect(find.text('More'), findsNothing);
+    // The clock stays, with the round glass "..." button beside it.
+    expect(find.byType(SystemClock), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-library-more-round')), findsOneWidget);
+    await _chooseTab(tester, LibraryTabType.browse);
+    await tester.pumpAndSettle();
+    expect(find.text('Sort & filter'), findsOneWidget);
+    expect(find.text('Search Movies'), findsOneWidget);
+    expect(find.text('More'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-library-more-round')), findsNothing);
+    // S4: the sort reads inside the Sort & filter pill, (the A-Z glass capsule is covered by the strip geometry tests).
+    expect(find.textContaining('Title A to Z'), findsWidgets);
+    await _chooseTab(tester, LibraryTabType.recommended);
+    await tester.pumpAndSettle();
+    expect(find.text('Sort & filter'), findsNothing);
   });
 
   testWidgets('tab rule: a chosen tab stays while the page lives; opening from the rail goes back to Recommended', (
@@ -740,10 +779,11 @@ void main() {
       expect(avatarCard, findsOneWidget, reason: 'the standard copy is the card');
       final badges = find.descendant(of: avatarCard, matching: find.byKey(const ValueKey('ng-quality-badges')));
       expect(find.descendant(of: badges, matching: find.text('4K')), findsOneWidget);
-      // Bottom-right, 5 in, inside the poster.
+      // S4: a frosted badge at the top-right, 6 in, inside the poster (it was bottom-right, 5 in).
       final badgeBox = tester.getRect(badges);
       final posterBox = tester.getRect(avatarCard);
-      expect(posterBox.right - badgeBox.right, closeTo(5, 0.5));
+      expect(posterBox.right - badgeBox.right, closeTo(6, 0.5));
+      expect(badgeBox.top - posterBox.top, closeTo(6, 0.5));
       expect(badgeBox.left, greaterThan(posterBox.center.dx));
       final alienCard = find.byKey(ValueKey('ng-grid-${alien.globalKey}'));
       expect(
@@ -777,6 +817,8 @@ void main() {
       tester,
     ) async {
       final rig = await _pump(tester, NgLibrarySubject.merged(group), data());
+      // S4: the Search pill lives on Browse (Recommended shows the clock alone).
+      await _chooseTab(tester, LibraryTabType.browse);
       ngTvController.focus(NgLibraryKeys.search);
       await tester.pump();
       await pressKey(tester, LogicalKeyboardKey.select);
