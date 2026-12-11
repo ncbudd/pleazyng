@@ -387,7 +387,7 @@ void main() {
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       expect(frames[0].focused, isTrue, reason: 'Home opens on the first Keep watching card');
       expect(frames[1].dimmed, isTrue, reason: 'its row-mate dims');
-      final poster = frames.firstWhere((frame) => frame.size == const Size(135, 202));
+      final poster = frames.firstWhere((frame) => frame.size == NgTokens.tv.posterSize);
       expect(poster.dimmed, isFalse, reason: 'another row is not dimmed');
       await dispose(tester, feed);
     });
@@ -432,7 +432,7 @@ void main() {
       near(art.top, 0, 'art top');
       near(art.bottom, 300, 'art bottom');
 
-      // Keep watching: title y 300; cards 300 x 169 (R7 R3, 18 apart) at y 338, pitch 318, from x 104.
+      // Keep watching: title y 300; cards 176 x 99 at y 338, pitch 188, from x 104.
       near(screen(find.text('Keep watching')).top, 300, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
@@ -441,18 +441,18 @@ void main() {
       near(first.left, 104, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
       near(first.top, 338, 'cards top');
-      near(first.width, 300, 'card width');
-      near(first.height, 169, 'card height');
-      near(second.left - first.left, 318, 'card pitch');
+      near(first.width, 176, 'card width');
+      near(first.height, 99, 'card height');
+      near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
-      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 574; posters 135 x 202 at y 612.
-      near(screen(find.text('Just added: movies')).top, 574, 'row 2 title');
-      final posterIndex = frames.indexWhere((frame) => frame.size == const Size(135, 202));
+      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 504; posters 100 x 150 at y 542.
+      near(screen(find.text('Just added: movies')).top, 504, 'row 2 title');
+      final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 612, 'posters top');
-      near(poster.width, 135, 'poster width');
-      near(poster.height, 202, 'poster height');
+      near(poster.top, 542, 'posters top');
+      near(poster.width, 100, 'poster width');
+      near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');
       await dispose(tester, feed);
     });

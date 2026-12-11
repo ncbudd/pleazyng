@@ -9,6 +9,7 @@ import '../../../focus/dpad_navigator.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
@@ -48,6 +49,7 @@ class NgSpotlight extends StatefulWidget {
     required this.onStep,
     this.showActions = true,
     this.actionsVisible = true,
+    this.libraryMeta = false,
     this.logoMaxHeight = NgSpotlightLayout.logoMaxHeight,
   });
 
@@ -67,6 +69,9 @@ class NgSpotlight extends StatefulWidget {
   /// Whether the pills show: Home hides them while focus browses the rows (R7 G1); they stay built so Up returns
   /// to them.
   final bool actionsVisible;
+
+  /// The library Recommended meta lines, and an episode's own title above them.
+  final bool libraryMeta;
 
   /// The logo box's height; the library pages keep it under their tab row.
   final double logoMaxHeight;
@@ -153,6 +158,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
                 item: item,
                 kicker: widget.kicker(item),
                 logoMaxHeight: widget.logoMaxHeight,
+                libraryMeta: widget.libraryMeta,
               ),
             ),
           ),
@@ -249,9 +255,16 @@ abstract final class NgSpotlightLayout {
 }
 
 class _SpotlightText extends StatelessWidget {
-  const _SpotlightText({super.key, required this.item, required this.kicker, required this.logoMaxHeight});
+  const _SpotlightText({
+    super.key,
+    required this.item,
+    required this.kicker,
+    required this.logoMaxHeight,
+    required this.libraryMeta,
+  });
 
   final double logoMaxHeight;
+  final bool libraryMeta;
 
   final MediaItem item;
   final String kicker;
@@ -268,7 +281,12 @@ class _SpotlightText extends StatelessWidget {
       if (best?.atmos ?? false) 'Atmos',
       if (best?.dtsX ?? false) 'DTS:X',
     ].take(3).toList();
-    final meta = NgCaptions.heroMeta(item);
+    final meta = NgCaptions.heroMeta(item, library: libraryMeta);
+    // An episode names itself above its meta line (library pages); the lines under it move down.
+    final episodeTitle = libraryMeta && item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty
+        ? item.title
+        : null;
+    final shift = episodeTitle == null ? 0.0 : 20.0;
     final logo = NgPrefs.titleLogos ? item.clearLogoPath : null;
     final title = NgFitLines(
       item.displayTitle,
@@ -344,9 +362,21 @@ class _SpotlightText extends StatelessWidget {
           )
         else
           column(textTitle),
+        if (episodeTitle != null)
+          Positioned(
+            left: 0,
+            top: NgSpotlightLayout.metaTop - 2,
+            width: NgSpotlightLayout.synopsisWidth,
+            child: Text(
+              episodeTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.text(16, 20, tokens.textPrimary, weight: FontWeight.w600),
+            ),
+          ),
         Positioned(
           left: 0,
-          top: NgSpotlightLayout.metaTop,
+          top: NgSpotlightLayout.metaTop + shift,
           child: SizedBox(
             height: 18,
             child: Row(
@@ -368,7 +398,7 @@ class _SpotlightText extends StatelessWidget {
         ),
         Positioned(
           left: 0,
-          top: NgSpotlightLayout.synopsisTop,
+          top: NgSpotlightLayout.synopsisTop + shift,
           width: NgSpotlightLayout.synopsisWidth,
           child: NgFitLines(item.summary?.trim() ?? '', maxLines: NgSpotlightLayout.synopsisLines, style: tokens.body),
         ),

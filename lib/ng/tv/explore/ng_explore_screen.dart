@@ -324,7 +324,10 @@ class NgExploreScreenState extends State<NgExploreScreen>
     final controller = _rowScrolls[row];
     if (controller != null && controller.hasClients) {
       final pitch = tokens.posterSize.width + tokens.cardGap;
-      final target = (index * pitch).clamp(0.0, controller.position.maxScrollExtent);
+      // The row stops when the rest fits: its last card ends at the right safe edge (R7 R5 / H3); the row's trailing
+      // padding holds one extra card width, which is not scrolled into.
+      final lastStop = (controller.position.maxScrollExtent - tokens.posterSize.width).clamp(0.0, double.infinity);
+      final target = (index * pitch).clamp(0.0, lastStop);
       if (animate) {
         unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
       } else {

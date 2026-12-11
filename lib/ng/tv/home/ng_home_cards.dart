@@ -106,16 +106,11 @@ class NgHomeCard extends StatefulWidget {
   static double blockHeight(HomeCardShape shape, NgTokens tokens, {Size? size}) =>
       (size ?? sizeOf(shape, tokens)).height + captionSlot(shape);
 
-  /// The band's card sizes (R7 R3, Nick's Plex reference): posters 135 x 202 (2:3), the landscape cards 300 x 169 (202 tall made two cards fill the row)
-  /// 18 apart. Home and Recommended rows use these; grids keep the S2 sizes.
-  static const double bandGap = 18;
-  static const double bandHeight = 202;
+  /// The band's card sizes: the S2 sizes (Nick 12-10: it is a big TV, nothing needs to be giant; the Plex-size
+  /// try of R7 R3 was reverted), 12 apart.
+  static const double bandGap = 12;
 
-  static Size bandSizeOf(HomeCardShape shape, NgTokens tokens) => switch (shape) {
-    HomeCardShape.poster => const Size(135, bandHeight),
-    HomeCardShape.landscape => const Size(300, 169),
-    HomeCardShape.collection => Size(tokens.collectionTileSize.width * 1.5, tokens.collectionTileSize.height * 1.5),
-  };
+  static Size bandSizeOf(HomeCardShape shape, NgTokens tokens) => sizeOf(shape, tokens);
 
   /// The caption slot in the band: a band poster shows no caption (the hero is the caption), so it keeps only room
   /// for the focus ring (R7 G3); landscape cards keep their two lines.

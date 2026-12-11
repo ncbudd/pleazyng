@@ -297,6 +297,24 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         ladder.add(
           NgBackStep(
             rung: NgBackRung.returnToFirstRegion,
+            // Recommended: Back from a lower row or a later card goes to the first card of the first row.
+            isActive: () =>
+                _hasFocus &&
+                _tab == LibraryTabType.recommended &&
+                _focusIn(NgLibraryKeys.region(LibraryTabType.recommended)) &&
+                _focus?.focusedKey != NgLibraryKeys.rowItem(0, 0),
+            run: () {
+              _band.currentState?.scrollToRow(0);
+              _focus?.focus(NgLibraryKeys.rowItem(0, 0));
+            },
+            debugLabel: 'library recommended to first card',
+          ),
+        ),
+      )
+      ..add(
+        ladder.add(
+          NgBackStep(
+            rung: NgBackRung.returnToFirstRegion,
             isActive: () => _hasFocus && (_focusIn(NgLibraryKeys.body) || _focusIn(NgLibraryKeys.alpha)),
             run: _focusCurrentTab,
             debugLabel: 'library grid to tabs',
@@ -667,8 +685,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         MainScreenFocusScope.focusSidebarOf(context);
         return true;
       case NgCardKey.up:
-        _follow.release();
-        _band.currentState?.animateTop();
+        // The hero freezes on the last item (never blank); Down returns to the same card.
         _focusCurrentTab();
         return true;
       case NgCardKey.select:
@@ -1319,6 +1336,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onStep: (_) {},
                 showActions: false,
                 logoMaxHeight: 72,
+                libraryMeta: true,
               ),
             ),
           ),

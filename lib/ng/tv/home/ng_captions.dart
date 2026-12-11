@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
@@ -80,15 +82,43 @@ abstract final class NgCaptions {
     return item.viewOffsetMs! / item.durationMs!;
   }
 
-  /// The hero meta line before the tags: "2010 · PG · 1h 38m · Animation".
-  static String heroMeta(MediaItem item) => [
-    if (item.kind == MediaKind.episode && item.parentIndex != null && item.index != null)
-      t.ng.seasonEpisode(season: item.parentIndex!, episode: item.index!),
-    if (item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty) item.title!,
-    if (item.year != null) '${item.year}',
-    if (item.contentRating != null && item.contentRating!.isNotEmpty) item.contentRating!,
-    if (item.durationMs != null && item.durationMs! > 0 && item.kind == MediaKind.movie) ngRuntime(item.durationMs!),
-    if (item.durationMs != null && item.durationMs! > 0 && item.kind == MediaKind.episode) ngRuntime(item.durationMs!),
-    if (item.kind != MediaKind.episode && item.genres != null && item.genres!.isNotEmpty) item.genres!.first,
-  ].join(separator);
+  /// The hero meta line before the tags: "2010 · PG · 1h 38m · Animation". The library Recommended pages
+  /// ([library]) use the Plex-style lines: episode "S22 E5 · Oct 1, 2026 · 47m · TV-14", series "2015 · 22 seasons ·
+  /// TV-14", movie "2024 · 2h 14m · PG-13", each with "· 12m left" when partly watched.
+  static String heroMeta(MediaItem item, {bool library = false}) {
+    final rating = item.contentRating != null && item.contentRating!.isNotEmpty ? item.contentRating! : null;
+    final runtime = item.durationMs != null && item.durationMs! > 0 ? ngRuntime(item.durationMs!) : null;
+    if (library) {
+      final left = remainingMs(item);
+      final leftText = left == null ? null : t.ng.timeLeft(time: ngRuntime(left));
+      switch (item.kind) {
+        case MediaKind.episode:
+          final aired = DateTime.tryParse(item.originallyAvailableAt ?? '');
+          return [
+            if (item.parentIndex != null && item.index != null)
+              t.ng.seasonEpisode(season: item.parentIndex!, episode: item.index!),
+            if (aired != null) DateFormat.yMMMd().format(aired),
+            ?runtime,
+            ?rating,
+            ?leftText,
+          ].join(separator);
+        case MediaKind.show:
+          final seasons = item.childCount ?? 0;
+          final s = t.ng.s3c.detail;
+          return [
+            if (item.year != null) '${item.year}',
+            if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
+            ?rating,
+          ].join(separator);
+        default:
+          return [if (item.year != null) '${item.year}', ?runtime, ?rating, ?leftText].join(separator);
+      }
+    }
+    return [
+      if (item.year != null) '${item.year}',
+      ?rating,
+      if (runtime != null && item.kind == MediaKind.movie) runtime,
+      if (item.genres != null && item.genres!.isNotEmpty) item.genres!.first,
+    ].join(separator);
+  }
 }
