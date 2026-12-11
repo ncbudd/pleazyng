@@ -37,6 +37,7 @@ class NgRowView extends StatelessWidget {
     this.end,
     this.small = false,
     this.current = false,
+    this.currentFill = true,
     this.adjusting = false,
     this.width,
     this.height,
@@ -59,6 +60,10 @@ class NgRowView extends StatelessWidget {
   final Widget? end;
   final bool small;
   final bool current;
+
+  /// Whether the current row carries the current fill when it is not focused. Track lists turn it off: a chosen
+  /// row shows the check and bright text only, so it never reads as focused.
+  final bool currentFill;
   final bool adjusting;
   final double? width;
   final double? height;
@@ -91,7 +96,7 @@ class NgRowView extends StatelessWidget {
       fill = Color.alphaBlend(s.destructive ? NgKit.errorTint : tokens.focus.fill, tokens.restFill);
       side = BorderSide(color: tokens.accent, width: 2.5);
       lifted = true;
-    } else if (current) {
+    } else if (current && currentFill) {
       fill = tokens.currentFill;
     }
 
@@ -520,6 +525,7 @@ class NgRow extends StatelessWidget {
     this.end,
     this.small = false,
     this.current = false,
+    this.currentFill = true,
     this.destructive = false,
     this.enabled = true,
     this.focusKey,
@@ -546,6 +552,9 @@ class NgRow extends StatelessWidget {
   final Widget? end;
   final bool small;
   final bool current;
+
+  /// See [NgRowView.currentFill].
+  final bool currentFill;
   final bool destructive;
   final bool enabled;
   final NgFocusKey? focusKey;
@@ -585,6 +594,7 @@ class NgRow extends StatelessWidget {
       end: end,
       small: small,
       current: current,
+      currentFill: currentFill,
       width: width,
       height: height,
     ),

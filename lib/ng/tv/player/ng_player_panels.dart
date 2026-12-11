@@ -198,6 +198,7 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
       label: label,
       small: true,
       current: selected,
+      currentFill: false,
       focusNode: node,
       autofocus: autofocus,
       // The check leads the row (as on the board) because the right end carries the track's detail.

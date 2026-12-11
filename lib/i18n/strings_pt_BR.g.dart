@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 20c35a9e47e6ee634a0c460d1bd87454715a94a03013b275d66daceb35c4a0f1
+// Packed translations v2; inputs-sha256: 41a52c36cce4615c59a552a011754131fd01811b01e685031c0bd67f5e588296
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'strings_pt.g.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'pt_BR',
-  entryCount: 6060,
-  length: 43005,
-  sha256Digest: '7077b1f8e37bbaa39f13cd005338997b6db950836f9dd908b1a0d5a91a927e4d',
+  entryCount: 6061,
+  length: 43010,
+  sha256Digest: '0418d13b0926a6954c8c6e730a3a4a2e66bd35cc11dc937eaa0f93f0ea589268',
   packedLength: 6592,
-  packedSha256Digest: '4ffae3d6187e92072cb785579bee1cad94060644eb054d01fa7ba46f2b83c542',
+  packedSha256Digest: 'd5631db3c2067f4ff93f3a2ce580be86eca57fce146d16c830da23032af1ed78',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4Kf8GX9dAC2IhYaUGBzWxI3E0JplgRJ3HoJhS9EOBAR8sfuxZDlNYBJ3JgLAsyCw34Q8'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4KgBGX9dAC2IhYaUGBzWxI3E0JplgRJ3HoJhS9EOBAR8sfuxZDlNYBJ3JgLAsyCw34Q8'
     '0Ls/cugXZpBvVQ/kQh8w6f8dvlUIgHqCo//+whG9PiUoomZGyO+Tr68WuWAF6E18ItapHkWj5fhkLYPP92gJjyRQqF4nEdWQSJpw'
     'RWLRbb3zgGITKUU06QqN4VP7VTAV2BUCYHZjbaVSFaA0mqQ5amaQJ+NDkLZ5zdFMYRr0aaUOTj//ei2vL1muumFe+M89J0Nfvpb6'
     'Bmu2UWBXWixUyVsShvJD79r8KMo0JVn9uEZpq/GzqJR53rcAP0d08ES0JKFV6rOUmp9CJVGq1mvHu7+DU8iT7vp+OTQ5teiIMg/Y'
@@ -109,7 +109,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'nom05xRckcxQ4zrQYqw/fTVvshoiGUEXdJv+jNGgrgg5daCGQ9uRQBZDw0I5VIIPtgIE/CuBqSdhvPJilWYC4P6nvi3v5O6ZASiD'
     'ROjlp9pMeOp0B5bVugKCdDLbF1XD/F5dCC2B5g8m0L8KY4EWNLodLEO00+Gw5cXGmjHIXkIjYhKgAyYetO7kE88NTa1rlLUiLOr3'
     'Hq7D568oyGnPQKJHuxyEHDDUfESjGaZs0Dcy3w0Jat1tCYrVOX3dQCJ6B2II4s2XNwVa0QfBIl+MJhma184LWgAlahvShYGYoReD'
-    'xO134e1J8vs0HLz6+rhp02cTSomI23kFgMwyRch7DKwAAACFO67T+vGoBAABmzP9zwIAjo28jrHEZ/sCAAAAAARZWg==',
+    'xO134e1J8vs0HLz6+rhp02cTSomI23kFgMwycmKfYfgAAACOFnQb35ylzwABmzOC0AIACdmaqrHEZ/sCAAAAAARZWg==',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

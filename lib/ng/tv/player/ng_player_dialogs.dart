@@ -261,6 +261,7 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
               label: options[i].label,
               small: true,
               current: i == chosen,
+              currentFill: false,
               focusNode: nodes[i],
               leading: SizedBox.square(
                 dimension: 16,

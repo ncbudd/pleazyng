@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,10 @@ import '../../../widgets/media_context_menu.dart';
 import '../../core/detail/ng_list_app_source.dart';
 import '../../core/detail/ng_list_controller.dart';
 import '../../core/media/ng_duration.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_target.dart';
+import '../home/ng_captions.dart';
+import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
@@ -21,6 +26,8 @@ import '../kit/ng_rows.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
+import '../../core/media/ng_format.dart';
 import '../debug/ng_legacy_detector.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
@@ -103,6 +110,7 @@ abstract final class NgListStrings {
   static String years(int from, int to) => from == to ? '$from' : t.ng.s3c.list.years(from: from, to: to);
   static String get playInOrder => t.ng.s3c.list.playInOrder;
   static String firstUnwatched(int n) => t.ng.s3c.list.firstUnwatched(n: n);
+  static String get startsWithFirst => t.ng.s3c.list.startsWithFirst;
   static String get play => t.ng.s3c.list.play;
   static String get shuffle => t.ng.s3c.list.shuffle;
   static String get more => t.ng.s3c.list.more;
@@ -257,6 +265,35 @@ class _NgListPageState extends State<NgListPage> {
     return parts.join(' · ');
   }
 
+  /// The collection's own art, when it has any.
+  bool get _usesOwnArt {
+    final art = widget.subject.collection?.artPath;
+    return art != null && art.isNotEmpty;
+  }
+
+  /// The item whose art fills the page: the collection's own, else the first item that has art (the featured one).
+  MediaItem? _backdropItem() {
+    if (_usesOwnArt) return widget.subject.collection;
+    for (final item in _c.items) {
+      final art = item.artPath;
+      if (art != null && art.isNotEmpty) return item;
+    }
+    return null;
+  }
+
+  /// A collection without art of its own: the first title's art, blurred and darkened so it reads as a mood, not a
+  /// picture (K1).
+  Widget _fallbackBackdrop(MediaItem item, Size size, NgTokens tokens) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.clamp),
+        child: NgDetailBackdrop(item: item, size: size),
+      ),
+      ColoredBox(color: tokens.base.withValues(alpha: 0.3)),
+    ],
+  );
+
   Widget _collection(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = widget.subject;
@@ -277,9 +314,9 @@ class _NgListPageState extends State<NgListPage> {
           child: Stack(
             clipBehavior: Clip.hardEdge,
             children: [
-              if (s.collection != null)
+              if (_backdropItem() case final art?)
                 Positioned.fill(
-                  child: NgDetailBackdrop(item: s.collection!, size: size),
+                  child: _usesOwnArt ? NgDetailBackdrop(item: art, size: size) : _fallbackBackdrop(art, size, tokens),
                 ),
               Positioned(
                 left: NgMovieLayout.left,
@@ -323,7 +360,9 @@ class _NgListPageState extends State<NgListPage> {
                     NgPlayTile(
                       key: const ValueKey('ng-list-play'),
                       title: NgListStrings.playInOrder,
-                      subtitle: first == null || first == 0 ? '' : NgListStrings.firstUnwatched(first + 1),
+                      subtitle: first == null || first == 0
+                          ? NgListStrings.startsWithFirst
+                          : NgListStrings.firstUnwatched(first + 1),
                       focusNode: _playNode,
                       autofocus: true,
                       underlay: ngDetailUnderlay,
@@ -388,16 +427,15 @@ class _NgListPageState extends State<NgListPage> {
         key: const ValueKey('ng-list-posters'),
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
-        padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+        padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
         itemCount: items.length,
         separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
         itemBuilder: (context, i) => widget.actions.decorate(
           context,
           items[i],
           Builder(
-            builder: (cell) => NgRelatedPoster(
+            builder: (cell) => NgListPoster(
               item: items[i],
-              index: i,
               onOpen: () => widget.actions.openItem(context, items[i]),
               onMenu: () => widget.actions.showMenu(cell),
             ),
@@ -472,22 +510,23 @@ class _NgListPageState extends State<NgListPage> {
                 left: left,
                 top: 236,
                 width: listLeft - left - 16,
-                child: Text(
-                  s.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: NgKit.text(24, 28, tokens.textPrimary, weight: FontWeight.w700),
-                ),
-              ),
-              Positioned(
-                left: left,
-                top: 292,
-                width: listLeft - left - 16,
-                child: Text(
-                  _playlistFacts(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(24, 28, tokens.textPrimary, weight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _playlistFacts(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                    ),
+                  ],
                 ),
               ),
               Positioned(
@@ -529,7 +568,7 @@ class _NgListPageState extends State<NgListPage> {
               ),
               Positioned(
                 left: listLeft,
-                top: 24,
+                top: 44,
                 right: NgMovieLayout.right + 16,
                 bottom: 56,
                 child: _playlistRows(context),
@@ -580,7 +619,7 @@ class _NgListPageState extends State<NgListPage> {
                   end: NgRowEnd.custom(
                     Text(
                       ngTrackLength(item.durationMs),
-                      style: NgKit.text(14, 18, tokens.textSecondary, tabular: true),
+                      style: NgKit.text(14, 18, tokens.textSecondary, weight: FontWeight.w500),
                     ),
                   ),
                   onPressed: () => unawaited(_c.source.play(widget.subject, shuffle: false, start: item)),
@@ -601,5 +640,116 @@ class _NgListPageState extends State<NgListPage> {
       if (item.grandparentTitle == null && item.parentTitle == null && item.year != null) '${item.year}',
     ];
     return parts.isEmpty ? null : parts.join(' · ');
+  }
+}
+
+/// A poster of the collection page (det-04): 110 x 165 with the quality badges (4K, 3D) on the art and a caption
+/// that is always there, the title and "year · Watched". Select opens the title, the menu key its menu.
+class NgListPoster extends StatefulWidget {
+  const NgListPoster({super.key, required this.item, required this.onOpen, this.onMenu});
+
+  final MediaItem item;
+  final VoidCallback onOpen;
+  final VoidCallback? onMenu;
+
+  static const Size size = Size(110, 165);
+
+  /// Under the art: 8, the title line (18), the year line (18).
+  static const double captionHeight = 46;
+
+  @override
+  State<NgListPoster> createState() => _NgListPosterState();
+}
+
+class _NgListPosterState extends State<NgListPoster> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final item = widget.item;
+    final badges = NgCaptions.badges(NgTitleFormat.of(item));
+    final progress = NgCaptions.progress(item);
+    final sub = [?NgCaptions.year(item), if (item.isWatched) NgListStrings.watched].join(' · ');
+    return NgFocusTarget(
+      focusKey: NgFocusKey('list/item:${item.globalKey}'),
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      onKeyEvent: (node, event) => ngHandleCardKey(event, (key) {
+        if (key == NgCardKey.select) {
+          widget.onOpen();
+          return true;
+        }
+        if (key == NgCardKey.menu && widget.onMenu != null) {
+          widget.onMenu!();
+          return true;
+        }
+        return false;
+      }),
+      child: GestureDetector(
+        onTap: widget.onOpen,
+        onLongPress: widget.onMenu,
+        child: SizedBox(
+          width: NgListPoster.size.width,
+          height: NgListPoster.size.height + NgListPoster.captionHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              NgCardFrame(
+                size: NgListPoster.size,
+                radius: tokens.posterRadius,
+                focused: _focused,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    NgArt.poster(item, width: NgListPoster.size.width, height: NgListPoster.size.height, radius: 0),
+                    if (progress != null)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: NgProgressBar(fraction: progress),
+                      ),
+                    if (badges.isNotEmpty)
+                      Positioned(
+                        right: 5,
+                        bottom: progress != null ? 18 : 5,
+                        child: NgQualityBadges(labels: badges),
+                      ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: NgListPoster.size.height + 8 + (_focused ? NgListPoster.size.height * 0.04 : 0),
+                width: NgListPoster.size.width,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.displayTitle,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(
+                        14,
+                        18,
+                        _focused ? tokens.textPrimary : tokens.textBody,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    if (sub.isNotEmpty)
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

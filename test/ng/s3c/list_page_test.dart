@@ -8,10 +8,12 @@ import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/media/media_playlist.dart';
 import 'package:plezy/ng/core/detail/ng_list_controller.dart';
 import 'package:plezy/ng/tv/detail/ng_list_page.dart';
+import 'package:plezy/ng/tv/home/ng_home_cards.dart' show NgQualityBadges;
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import '../../test_helpers/media_items.dart';
+import 'detail_fixtures.dart' show boardMovie, boardVersion;
 import 's3c_board.dart';
 
 const _posters = [
@@ -29,16 +31,17 @@ MediaItem _film(int i, {bool watched = false}) => testMediaItem(
   thumbPath: _posters[i % 4],
   durationMs: (90 + i) * 60000,
   viewCount: watched ? 1 : null,
+  artPath: _backdrop,
   serverId: 's1',
 );
 
-MediaItem _collection() => testMediaItem(
+MediaItem _collection({String? art = _backdrop}) => testMediaItem(
   id: 'c1',
   kind: MediaKind.collection,
   title: 'Family favourites',
   summary: 'Four films the house keeps coming back to.',
   thumbPath: _posters[0],
-  artPath: _backdrop,
+  artPath: art,
   serverId: 's1',
 );
 
@@ -132,6 +135,17 @@ void main() {
       await expectCanvas('s3c-list-collection-1200');
     });
 
+    testWidgets('collection without art of its own, 1200', (tester) async {
+      await _pump(
+        tester,
+        NgListSubject.collection(_collection(art: null)),
+        actions: _Actions(),
+        canvas: tvCanvas,
+        golden: true,
+      );
+      await expectCanvas('s3c-list-collection-fallback-1200');
+    });
+
     testWidgets('playlist', (tester) async {
       await _pump(tester, NgListSubject.playlist(_playlist()), actions: _Actions(), golden: true);
       await expectCanvas('s3c-list-playlist');
@@ -152,6 +166,46 @@ void main() {
       expect(find.text('2 unwatched'), findsOneWidget);
       expect(find.text('Play in order'), findsOneWidget);
       expect(find.text('First unwatched: no. 3'), findsOneWidget);
+    });
+
+    testWidgets('posters carry a caption (title, year, Watched) and the quality badges', (tester) async {
+      await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions());
+      expect(find.text('Coco'), findsOneWidget);
+      expect(find.text('2003 · Watched'), findsOneWidget);
+      expect(find.text('2007 · Watched'), findsOneWidget);
+      expect(find.text('2011'), findsOneWidget);
+      expect(find.byType(NgListPoster), findsNWidgets(4));
+      final size = tester.getSize(find.byType(NgListPoster).first);
+      expect(size.width, 110);
+    });
+
+    testWidgets('a 4K title shows its badge on the poster', (tester) async {
+      final version = boardVersion(id: 'v', height: 2160, videoCodec: 'hevc', audioCodec: 'eac3', channels: 6);
+      final film = boardMovie(id: 'k', title: 'Avatar', year: 2009, library: 'Movies', version: version);
+      await _pump(
+        tester,
+        NgListSubject.collection(_collection()),
+        actions: _Actions(),
+        source: _Source([film, _film(1)]),
+      );
+      expect(find.byType(NgQualityBadges), findsOneWidget);
+      expect(find.text('4K'), findsOneWidget);
+    });
+
+    testWidgets('Play in order never has a blank second line', (tester) async {
+      final allWatched = _Source([_film(0, watched: true), _film(1, watched: true)]);
+      await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions(), source: allWatched);
+      expect(find.text('Starts with no. 1'), findsOneWidget);
+      final fresh = _Source([_film(0), _film(1)]);
+      await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions(), source: fresh);
+      expect(find.text('Starts with no. 1'), findsOneWidget);
+    });
+
+    testWidgets('a collection with no art uses the first title\'s art, blurred; one with art does not', (tester) async {
+      await _pump(tester, NgListSubject.collection(_collection(art: null)), actions: _Actions());
+      expect(find.byType(ImageFiltered), findsWidgets);
+      await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions());
+      expect(find.byType(ImageFiltered), findsNothing);
     });
 
     testWidgets('OK on Play in order plays the list; Right then OK shuffles it', (tester) async {
