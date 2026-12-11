@@ -194,23 +194,41 @@ class NgAlphaStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final available = MediaQuery.sizeOf(context).height - 112 - 27;
-    final step = letters.length * pitch > available && letters.isNotEmpty ? available / letters.length : pitch;
+    // The whole alphabet shows: letters the library has are keys, the others stay as disabled marks (R3).
+    final all = <String>[
+      if (letters.contains('#')) '#',
+      for (var c = 0x41; c <= 0x5A; c++) String.fromCharCode(c),
+      for (final l in letters)
+        if (l != '#' && !(l.length == 1 && l.codeUnitAt(0) >= 0x41 && l.codeUnitAt(0) <= 0x5A)) l,
+    ];
+    final step = all.length * pitch > available && all.isNotEmpty ? available / all.length : pitch;
     return SizedBox(
       key: const ValueKey('ng-alpha-strip'),
       width: 16,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (var i = 0; i < letters.length; i++)
+          for (final letter in all)
             SizedBox(
               height: step,
-              child: _NgAlphaLetter(
-                letter: letters[i],
-                current: letters[i] == current,
-                focusKey: keyFor(letters[i]),
-                onKey: (key) => onKey(i, key),
-                tokens: tokens,
-              ),
+              child: letters.contains(letter)
+                  ? _NgAlphaLetter(
+                      letter: letter,
+                      current: letter == current,
+                      focusKey: keyFor(letter),
+                      onKey: (key) => onKey(letters.indexOf(letter), key),
+                      tokens: tokens,
+                    )
+                  : OverflowBox(
+                      maxWidth: 22,
+                      maxHeight: 20,
+                      child: Container(
+                        width: 22,
+                        height: 18,
+                        alignment: Alignment.center,
+                        child: Text(letter, style: tokens.alphaLetter(tokens.textTertiary.withValues(alpha: .4))),
+                      ),
+                    ),
             ),
         ],
       ),
@@ -262,7 +280,9 @@ class _NgAlphaLetterState extends State<_NgAlphaLetter> {
             width: 22,
             height: 18,
             alignment: Alignment.center,
-            decoration: _focused
+            decoration: !_focused && widget.current
+                ? ShapeDecoration(shape: const CircleBorder(), color: tokens.restFill)
+                : _focused
                 ? ShapeDecoration(
                     color: Color.alphaBlend(focus.fill, tokens.restFill),
                     shape: RoundedRectangleBorder(

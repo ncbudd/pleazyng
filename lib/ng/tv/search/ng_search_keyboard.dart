@@ -294,14 +294,42 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
                   builder: (context, focused) => NgKey(
                     focused: focused,
                     size: const Size(94, 33),
-                    child: Text(switch (i) {
-                      0 => t.ng.space,
-                      1 => t.ng.deleteKey,
-                      _ => t.ng.clear,
-                    }),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (i < 2) ...[
+                            Icon(
+                              i == 0 ? Symbols.space_bar_rounded : Symbols.backspace_rounded,
+                              size: 18,
+                              weight: 400,
+                              fill: 0,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(switch (i) {
+                            0 => t.ng.space,
+                            1 => t.ng.deleteKey,
+                            _ => t.ng.clear,
+                          }),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
+            if (recents.isEmpty) ...[
+              Positioned(left: 12, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
+              Positioned(
+                left: 12,
+                top: 420,
+                child: Text(
+                  t.ng.noRecentSearches,
+                  style: tokens.text(13, 18, tokens.textTertiary, weight: FontWeight.w500),
+                ),
+              ),
+            ],
             if (recents.isNotEmpty) ...[
               Positioned(left: 12, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
               for (var i = 0; i < recents.length; i++)
@@ -339,6 +367,8 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
       ),
       child: Row(
         children: [
+          Icon(Symbols.search_rounded, size: 18, weight: 400, fill: 0, color: tokens.textSecondary),
+          const SizedBox(width: 8),
           Flexible(
             child: Text(
               empty ? widget.title : widget.text,

@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../widgets/system_clock.dart';
 import '../../core/library/ng_browse_model.dart';
 import '../../core/library/ng_library_data.dart';
+import '../../core/titles/title_group.dart';
 import '../../core/search/library_search.dart';
 import '../focus/ng_focus_controller.dart';
 import '../focus/ng_focus_key.dart';
@@ -37,6 +39,7 @@ abstract final class NgSearchKeys {
   static final NgFocusKey tabs = root.child('tabs');
   static final NgFocusKey inLibrary = tabs.child('in-library');
   static final NgFocusKey everywhere = tabs.child('everywhere');
+  static final NgFocusKey sort = tabs.child('sort');
 
   static final NgFocusKey results = root.child('results');
   static NgFocusKey result(int index) => results.child('i$index');
@@ -79,7 +82,6 @@ final Map<String, List<String>> _recents = {};
 class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
   static const String keys = NgSearchKeyboard.letters;
   static const int keyColumns = NgSearchKeyboard.columns;
-  static const int resultColumns = 5;
   static const int maxRecents = NgSearchKeyboard.maxRecents;
 
   late final NgLibrarySearch _search = NgLibrarySearch(
@@ -88,6 +90,29 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
     debounce: widget.debounce,
   )..addListener(_onSearch);
   final ScrollController _results = ScrollController();
+
+  /// Result order: 0 relevance, 1 title A to Z, 2 newest first (the Sort & filter pill cycles it).
+  int _sort = 0;
+
+  /// As many poster columns as fit between the results' left edge (x 422) and the right safe line (S3 search).
+  int get resultColumns {
+    final tokens = NgTokens.of(context);
+    final room = MediaQuery.sizeOf(context).width - tokens.contentRightInset - 422 - tokens.gridPosterSize.width;
+    return (room / NgTitleGrid.columnPitch(tokens)).floor().clamp(2, 9) + 1;
+  }
+
+  List<TitleGroup> get _sorted {
+    final list = _search.results;
+    if (_sort == 0) return list;
+    final copy = [...list];
+    if (_sort == 1) {
+      copy.sort((a, b) => a.display.displayTitle.toLowerCase().compareTo(b.display.displayTitle.toLowerCase()));
+    } else {
+      copy.sort((a, b) => (b.display.year ?? 0).compareTo(a.display.year ?? 0));
+    }
+    return copy;
+  }
+
   final GlobalKey<NgSearchKeyboardState> _keyboard = GlobalKey<NgSearchKeyboardState>();
   String _text = '';
 
@@ -185,7 +210,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
   }
 
   void _focusResultsStart() {
-    final results = _search.results;
+    final results = _sorted;
     if (results.isNotEmpty) {
       _focusResult(0);
     } else if (_search.hasQuery && widget.onSearchEverywhere != null) {
@@ -200,18 +225,29 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
       case NgCardKey.left:
         if (index == 0) {
           _focusKeyboardLast();
+        } else if (index == 2 && widget.onSearchEverywhere != null) {
+          _focus?.focus(NgSearchKeys.everywhere);
         } else {
           _focus?.focus(NgSearchKeys.inLibrary);
         }
         return true;
       case NgCardKey.right:
-        if (index == 0 && widget.onSearchEverywhere != null) _focus?.focus(NgSearchKeys.everywhere);
+        if (index == 0 && widget.onSearchEverywhere != null) {
+          _focus?.focus(NgSearchKeys.everywhere);
+        } else if (index < 2) {
+          _focus?.focus(NgSearchKeys.sort);
+        }
         return true;
       case NgCardKey.down:
         _focusResultsStart();
         return true;
       case NgCardKey.select:
-        if (index == 1) _searchEverywhere();
+        if (index == 1) {
+          _searchEverywhere();
+        } else if (index == 2) {
+          setState(() => _sort = (_sort + 1) % 3);
+          if (_results.hasClients) _results.jumpTo(0);
+        }
         return true;
       case NgCardKey.up:
       case NgCardKey.play:
@@ -224,7 +260,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
 
   bool get _hasEverythingTile => _search.hasQuery && widget.onSearchEverywhere != null;
 
-  int get _everythingIndex => NgTitleGrid.trailingIndexOf(_search.results.length, resultColumns);
+  int get _everythingIndex => NgTitleGrid.trailingIndexOf(_sorted.length, resultColumns);
 
   void _focusResult(int index) {
     final tokens = NgTokens.of(context);
@@ -242,9 +278,9 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
   }
 
   bool _onResultKey(int index, NgCardKey key) {
-    final count = _search.results.length;
+    final count = _sorted.length;
     final column = index % resultColumns;
-    final title = index < count ? _search.results[index] : null;
+    final title = index < count ? _sorted[index] : null;
     final lastSlot = _hasEverythingTile ? _everythingIndex : count - 1;
     switch (key) {
       case NgCardKey.left:
@@ -297,7 +333,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
 
   bool _onEverythingKey(NgCardKey key) {
     final index = _everythingIndex;
-    final count = _search.results.length;
+    final count = _sorted.length;
     switch (key) {
       case NgCardKey.left:
         if (index % resultColumns == 0 || count == 0) {
@@ -363,6 +399,18 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
               ),
             ),
             Positioned(left: 422 - rail, top: 58, child: _tabs(tokens)),
+            // The clock, 48 from the right like every page's (S2 search-scoped).
+            Positioned(
+              top: 27,
+              right: tokens.contentRightInset,
+              child: SystemClock(
+                style: tokens
+                    .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                    .copyWith(
+                      shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                    ),
+              ),
+            ),
             Positioned.fill(left: 422 - rail, top: 102 - 6, child: _resultsBody(tokens)),
           ],
         ),
@@ -373,31 +421,48 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
   Widget _tabs(NgTokens tokens) => NgFocusRegion(
     regionKey: NgSearchKeys.tabs,
     initial: NgSearchKeys.inLibrary,
-    child: Row(
-      children: [
-        NgFocusableBuilder(
-          focusKey: NgSearchKeys.inLibrary,
-          onKey: (key) => _onTabKey(0, key),
-          builder: (context, focused) => NgTab(
-            label: t.ng.inLibrary(title: widget.subject.title),
-            focused: focused,
-            chosen: true,
-          ),
-        ),
-        if (widget.onSearchEverywhere != null) ...[
-          const SizedBox(width: 16),
+    child: SizedBox(
+      width: MediaQuery.sizeOf(context).width - tokens.contentRightInset - 422,
+      child: Row(
+        children: [
           NgFocusableBuilder(
-            focusKey: NgSearchKeys.everywhere,
-            onKey: (key) => _onTabKey(1, key),
-            builder: (context, focused) => NgTab(label: t.ng.everywhere, focused: focused, chosen: false),
+            focusKey: NgSearchKeys.inLibrary,
+            onKey: (key) => _onTabKey(0, key),
+            builder: (context, focused) => NgTab(
+              label: t.ng.inLibrary(title: widget.subject.title),
+              focused: focused,
+              chosen: true,
+              count: _search.hasQuery && !_search.isSearching ? '${_search.results.length}' : null,
+            ),
+          ),
+          if (widget.onSearchEverywhere != null) ...[
+            const SizedBox(width: 16),
+            NgFocusableBuilder(
+              focusKey: NgSearchKeys.everywhere,
+              onKey: (key) => _onTabKey(1, key),
+              builder: (context, focused) => NgTab(label: t.ng.everywhere, focused: focused, chosen: false),
+            ),
+          ],
+          // Sort & filter: OK cycles relevance, title A to Z, newest first; the pill says so when it is not relevance.
+          const Spacer(),
+          NgFocusableBuilder(
+            focusKey: NgSearchKeys.sort,
+            onKey: (key) => _onTabKey(2, key),
+            builder: (context, focused) => NgPillButton(
+              label: _sort == 0 ? t.ng.sortAndFilter : '${t.ng.sortAndFilter} · $_sort',
+              focused: focused,
+              icon: Symbols.tune_rounded,
+              iconFill: 0,
+              growFrom: Alignment.centerRight,
+            ),
           ),
         ],
-      ],
+      ),
     ),
   );
 
   Widget _resultsBody(NgTokens tokens) {
-    final results = _search.results;
+    final results = _sorted;
     final message = !_search.hasQuery
         ? t.ng.typeToSearch
         : _search.failed
@@ -433,7 +498,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
 
   Widget _everythingTile(NgTokens tokens) {
     const size = Size(190, 135);
-    final first = _search.results.isEmpty ? null : _search.results.first.display;
+    final first = _sorted.isEmpty ? null : _sorted.first.display;
     return NgLabelTile(
       key: const ValueKey('ng-search-everything'),
       focusKey: NgSearchKeys.searchEverything,

@@ -6701,6 +6701,7 @@
     "findNextTune": "Tune my picks",
     "findNextHintLeftRight": "Left / Right",
     "findNextHintTurnDeck": "previous or next pick",
-    "findNextHintUndo": "undoes the last skip, then leaves"
+    "findNextHintUndo": "undoes the last skip, then leaves",
+    "noRecentSearches": "Your searches show up here"
   }
 }

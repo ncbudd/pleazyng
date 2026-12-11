@@ -1099,8 +1099,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         children: [
           TextSpan(text: subject.title, style: tokens.pageTitle),
           if (count > 0)
+            // 12 dp between the title and the count (R3): two spaces plus letter spacing.
             TextSpan(
-              text: '  $countText',
+              children: [
+                TextSpan(text: '  ', style: const TextStyle(letterSpacing: 2)),
+                TextSpan(text: countText),
+              ],
               style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
             ),
           if (sort != null)

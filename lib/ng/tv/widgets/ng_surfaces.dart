@@ -173,6 +173,15 @@ class NgCardFrame extends StatelessWidget {
                     child: const ColoredBox(color: Color(0xFF000000)),
                   ),
                 ),
+              // A 1 dp inner line at 10% white keeps a dark poster's edge on the dark page (R3).
+              if (!focused)
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: shape.copyWith(side: const BorderSide(color: Color(0x1AFFFFFF), width: 1)),
+                    ),
+                  ),
+                ),
               if (focused && focus.cardKeylineWidth > 0)
                 IgnorePointer(
                   child: DecoratedBox(
@@ -209,7 +218,7 @@ class NgProgressBar extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(color: tokens.textPrimary.withValues(alpha: 0.25)),
+              const ColoredBox(color: Color(0x80000000)),
               FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: fraction.clamp(0.0, 1.0),

@@ -6348,6 +6348,7 @@
     "findNextTune": "",
     "findNextHintLeftRight": "",
     "findNextHintTurnDeck": "",
-    "findNextHintUndo": ""
+    "findNextHintUndo": "",
+    "noRecentSearches": ""
   }
 }

@@ -401,7 +401,27 @@ class NgShellFrameState extends State<NgShellFrame> {
                         duration: tokens.dim,
                         child: Stack(
                           fit: StackFit.expand,
-                          children: [ColoredBox(color: tokens.railDim)],
+                          children: [
+                            ColoredBox(color: tokens.railDim),
+                            // S2 rail-open: a 72 dp fade to the right of the sheet (x 244 to 316), smooth ease.
+                            Positioned(
+                              left: tokens.railSheetLeft + tokens.railOpenWidth,
+                              top: 0,
+                              bottom: 0,
+                              width: 72,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      for (var i = 0; i <= 16; i++)
+                                        tokens.base.withValues(alpha: .34 * (1 - Curves.easeOut.transform(i / 16))),
+                                    ],
+                                    stops: [for (var i = 0; i <= 16; i++) i / 16],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

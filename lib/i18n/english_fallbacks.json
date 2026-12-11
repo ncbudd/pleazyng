@@ -2102,6 +2102,7 @@
     "ng.s3.set.help.resetPleazyng",
     "ng.s3.set.advanced",
     "ng.s3.set.appearance.logosOn",
-    "ng.s3.set.appearance.logosOff"
+    "ng.s3.set.appearance.logosOff",
+    "ng.noRecentSearches"
   ]
 }

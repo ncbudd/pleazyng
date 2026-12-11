@@ -6273,5 +6273,6 @@
   "ng.findNextTune": "48401a8c14e7b86a",
   "ng.findNextHintLeftRight": "58ae63ba21331ea0",
   "ng.findNextHintTurnDeck": "3bc20e7ef861da01",
-  "ng.findNextHintUndo": "d25e65622f4a741e"
+  "ng.findNextHintUndo": "d25e65622f4a741e",
+  "ng.noRecentSearches": "f89f081c97ce344e"
 }

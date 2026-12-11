@@ -410,15 +410,19 @@ void main() {
       void near(double actual, double spec, String what) =>
           expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, expected $spec');
 
-      // Content from x 104, pills 18 apart, y 262 to 298; meta y 158; synopsis y 182, 460 wide, three lines.
+      // Content from x 104, pills 18 apart, y 240 to 276; meta y 158; synopsis y 182, 460 wide, two lines.
       final pills = find.byType(NgPillButton);
       final play = screen(pills.first);
       near(play.left, 104, 'Play left');
       near(screen(pills.at(1)).left - play.right, 18, 'pill gap');
-      near(play.top, 262, 'pills top');
-      near(play.bottom, 298, 'pills bottom');
-      near(screen(find.text(_summary)).top, 182, 'synopsis top');
-      expect(screen(find.text(_summary)).width <= 462, isTrue, reason: 'synopsis at most 460 wide');
+      near(play.top, 240, 'pills top');
+      near(play.bottom, 276, 'pills bottom');
+      near(screen(find.textContaining('A long enough', findRichText: true).first).top, 182, 'synopsis top');
+      expect(
+        screen(find.textContaining('A long enough', findRichText: true).first).width <= 462,
+        isTrue,
+        reason: 'synopsis at most 460 wide',
+      );
       near(screen(find.textContaining('2020').first).top, 158, 'meta top');
       expect(screen(find.byType(NgSpotlight)).top, 0);
       // The kicker sits 6 above the title block, whose bottom is the logo box's bottom (y 150).
@@ -427,32 +431,32 @@ void main() {
         matching: find.textContaining(RegExp('pick|added', caseSensitive: false)),
       );
       expect(screen(kicker.first).bottom < 150, isTrue, reason: 'the kicker above the logo box');
-      // The art full-bleed across the top (S2 home.png): the whole canvas width, the rail included, 322 tall.
+      // The art full-bleed across the top (S2 home.png): the whole canvas width, the rail included, 300 tall.
       final art = screen(find.byType(NgSpotlightBackdrop));
       near(art.left, 0, 'art left');
       near(art.right, 1200, 'art right (the canvas edge)');
       near(art.top, 0, 'art top');
-      near(art.bottom, 322, 'art bottom');
+      near(art.bottom, 300, 'art bottom');
 
-      // Keep watching: title y 322; cards 176 x 99 at y 348, pitch 188, from x 104.
-      near(screen(find.text('Keep watching')).top, 322, 'Keep watching title');
+      // Keep watching: title y 300; cards 176 x 99 at y 326, pitch 188, from x 104.
+      near(screen(find.text('Keep watching')).top, 300, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
       final first = screen(kwFrames.at(0));
       final second = screen(kwFrames.at(1));
       near(first.left, 104, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
-      near(first.top, 348, 'cards top');
+      near(first.top, 326, 'cards top');
       near(first.width, 176, 'card width');
       near(first.height, 99, 'card height');
       near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
-      // Row 2: title y 504; posters 100 x 150 at y 530.
-      near(screen(find.text('Just added: movies')).top, 504, 'row 2 title');
+      // Row 2: title y 482; posters 100 x 150 at y 508.
+      near(screen(find.text('Just added: movies')).top, 482, 'row 2 title');
       final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 530, 'posters top');
+      near(poster.top, 508, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');
