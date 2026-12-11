@@ -12,9 +12,9 @@ typedef TitleSourceEntry = ({MediaItem item, String? libraryKey, NgLibraryRole r
 /// Groups [items] from multiple libraries into [TitleGroup]s.
 ///
 /// Two items join when they share a [titleIdentityKeys] key and have the same
-/// [MediaKind], unless unioning their groups would place two items from the
-/// same library together (same-library quarantine, resolved first-come). Items
-/// without identity keys remain singletons. Output preserves the order of each
+/// [MediaKind], across libraries and within one library alike (editions, 3D and
+/// duplicate items are copies of one title). Items without identity keys
+/// remain singletons. Output preserves the order of each
 /// group's first item in [items].
 List<TitleGroup> groupTitles(List<MediaItem> items, {Map<String, NgLibraryRole> roles = const {}}) {
   final entries = [
@@ -35,10 +35,6 @@ List<TitleGroup> groupTitleEntries(List<TitleSourceEntry> entries) {
 
   final parent = List<int>.generate(n, (i) => i);
   final firstIndex = List<int>.generate(n, (i) => i);
-  final groupLibs = <int, Set<String>>{
-    for (var i = 0; i < n; i++)
-      if (entries[i].libraryKey case final lib?) i: {lib},
-  };
   final members = <int, List<int>>{
     for (var i = 0; i < n; i++) i: [i],
   };
@@ -51,16 +47,6 @@ List<TitleGroup> groupTitleEntries(List<TitleSourceEntry> entries) {
     return x;
   }
 
-  bool canUnion(int a, int b) {
-    final libsA = groupLibs[a];
-    final libsB = groupLibs[b];
-    if (libsA == null || libsB == null) return true;
-    for (final lib in libsA) {
-      if (libsB.contains(lib)) return false;
-    }
-    return true;
-  }
-
   void union(int a, int b) {
     final rootA = find(a);
     final rootB = find(b);
@@ -70,10 +56,6 @@ List<TitleGroup> groupTitleEntries(List<TitleSourceEntry> entries) {
     final drop = keep == rootA ? rootB : rootA;
 
     parent[drop] = keep;
-    final dropLibs = groupLibs.remove(drop);
-    if (dropLibs != null) {
-      (groupLibs[keep] ??= {}).addAll(dropLibs);
-    }
     final dropMembers = members.remove(drop)!;
     members[keep]!.addAll(dropMembers);
   }
@@ -100,9 +82,7 @@ List<TitleGroup> groupTitleEntries(List<TitleSourceEntry> entries) {
         final myRoot = find(i);
         final targetRoot = find(candidate);
         if (myRoot == targetRoot) continue;
-        if (canUnion(myRoot, targetRoot)) {
-          union(myRoot, targetRoot);
-        }
+        union(myRoot, targetRoot);
       }
     }
 

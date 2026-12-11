@@ -49,7 +49,7 @@ void main() {
       expect(titleIdentityKeys(localOnly), isEmpty);
     });
 
-    test('appends lowercase edition suffix when editionTitle is non-empty', () {
+    test('ignores editionTitle: editions are copies of one title', () {
       final directorsCut = MediaItem.plex(
         id: 'm-ed',
         kind: MediaKind.movie,
@@ -62,10 +62,7 @@ void main() {
         },
       );
 
-      expect(titleIdentityKeys(directorsCut), {
-        "movie/imdb:tt0083658#ed:director's cut",
-        "plex:plex://movie/5d776824880197001ec9038e#ed:director's cut",
-      });
+      expect(titleIdentityKeys(directorsCut), {'movie/imdb:tt0083658', 'plex:plex://movie/5d776824880197001ec9038e'});
 
       final emptyEdition = MediaItem.plex(
         id: 'm-noed',
