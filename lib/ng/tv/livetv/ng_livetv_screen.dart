@@ -25,7 +25,6 @@ import '../../../screens/livetv/guide_search_sheet.dart';
 import '../../../screens/livetv/live_tv_actions_mixin.dart';
 import '../../../screens/livetv/live_tv_screen.dart';
 import '../../../screens/livetv/reorder_favorites_sheet.dart';
-import '../../../screens/livetv/tabs/recordings_tab.dart';
 import '../../../screens/livetv/live_tv_show_schedule_screen.dart';
 import '../../../services/settings_service.dart';
 import '../../../utils/snackbar_helper.dart';
@@ -33,7 +32,6 @@ import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/settings_builder.dart';
 import '../../../widgets/system_clock.dart';
 import '../../core/livetv/ng_livetv_model.dart';
-import '../debug/ng_legacy_detector.dart';
 import '../focus/ng_back_ladder.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
@@ -44,6 +42,8 @@ import 'ng_livetv_guide.dart';
 import 'ng_livetv_source.dart';
 import 'ng_onnow.dart';
 import 'ng_onnow_source.dart';
+import 'ng_recordings.dart';
+import 'ng_recordings_source.dart';
 
 /// What the Live TV page does besides drawing: tune, open the programme sheet, search, and hand over to Keith's
 /// screens (the live player, his tabs, IPTV, the classic Live TV). The app version calls Keith's code; tests
@@ -76,16 +76,19 @@ abstract class NgLiveTvActions {
   void openOnNow(BuildContext context, LiveTvHubEntry entry, List<LiveTvChannel> channels);
   void sheetOnNow(BuildContext context, LiveTvHubEntry entry, List<LiveTvChannel> channels);
 
-  /// Keith's Recordings tab, hosted until it is restyled; null in tests.
-  Widget? recordings(BuildContext context, VoidCallback focusTabs);
+  /// The Recordings tab (liv-03); null in tests that do not draw it. [hostNode] holds focus while the tab does.
+  Widget? recordings(BuildContext context, VoidCallback focusTabs, FocusNode hostNode);
   Future<void> reloadRecordings();
+
+  /// Lets the actions release what they hold when the page goes.
+  void dispose() {}
 }
 
 class AppNgLiveTvActions extends NgLiveTvActions {
   AppNgLiveTvActions(this.host);
 
   final LiveTvActionsMixin<NgLiveTvScreen> host;
-  final GlobalKey<RecordingsTabState> _recordingsKey = GlobalKey<RecordingsTabState>();
+  AppNgRecordingsSource? _recordingsSource;
 
   @override
   Future<void> tune(BuildContext context, LiveTvChannel channel, List<LiveTvChannel> channels) =>
@@ -207,16 +210,24 @@ class AppNgLiveTvActions extends NgLiveTvActions {
   );
 
   @override
-  Widget? recordings(BuildContext context, VoidCallback focusTabs) => NgLegacy(
-    name: 'RecordingsTab',
-    child: Material(
-      type: MaterialType.transparency,
-      child: RecordingsTab(key: _recordingsKey, onNavigateUp: focusTabs, onBack: focusTabs),
-    ),
-  );
+  Widget? recordings(BuildContext context, VoidCallback focusTabs, FocusNode hostNode) {
+    final source = _recordingsSource ??= AppNgRecordingsSource(
+      multiServer: context.read<MultiServerProvider>(),
+      profiles: context.read<ActiveProfileProvider>(),
+      repository: context.read<IptvSourceRepository>(),
+      is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return NgRecordings(source: source, onUp: focusTabs, hostNode: hostNode);
+  }
 
   @override
-  Future<void> reloadRecordings() async => _recordingsKey.currentState?.reload();
+  Future<void> reloadRecordings() async => _recordingsSource?.reload();
+
+  @override
+  void dispose() {
+    _recordingsSource?.dispose();
+    _recordingsSource = null;
+  }
 }
 
 enum NgLtvTab { guide, onNow, recordings, vod, sports }
@@ -329,6 +340,7 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
     _source.removeListener(_changed);
     _source.notify = null;
     if (_ownsSource) _source.dispose();
+    if (widget.actions == null) _actions.dispose();
     if (_ownsOnNow) _onNow?.dispose();
     for (final n in _tabNodes.values) {
       n.dispose();
@@ -557,6 +569,9 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
 
   List<NgHint> _hints() {
     final d = t.ng.b7.livetv;
+    if (_tab == NgLtvTab.recordings) {
+      return [('OK', t.ng.s3c.recordings.hintOk), (d.holdOk, t.ng.s3c.recordings.hintHold)];
+    }
     if (_tab != NgLtvTab.guide) return const [];
     return _onChannel
         ? [('OK', d.hintOkChannel), (d.holdOk, d.hintHoldChannel), (d.keyPlayPause, d.hintPlayPause)]
@@ -631,7 +646,7 @@ class NgLiveTvScreenState extends State<NgLiveTvScreen>
           onUp: _focusTabs,
         );
       case NgLtvTab.recordings:
-        return _actions.recordings(context, _focusTabs) ?? const SizedBox.shrink();
+        return _actions.recordings(context, _focusTabs, _hostedNode) ?? const SizedBox.shrink();
       case NgLtvTab.vod:
         return _openBlock(d.vodTitle, d.vodBody, d.openVod, () => _actions.openVod(context));
       case NgLtvTab.sports:

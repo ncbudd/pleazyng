@@ -6305,6 +6305,17 @@
         "openClassic": "",
         "openClassicCaption": "",
         "startsWithFirst": ""
+      },
+      "recordings": {
+        "chipRecorded": "",
+        "chipComingUp": "",
+        "chipSeries": "",
+        "chipProblems": "",
+        "episodes": "",
+        "newest": "",
+        "nothing": "",
+        "hintOk": "",
+        "hintHold": ""
       }
     },
     "s3": {

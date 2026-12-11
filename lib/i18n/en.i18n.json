@@ -6659,6 +6659,17 @@
         "openClassic": "Manage and download",
         "openClassicCaption": "Downloads, sync rules, edit details, delete and more",
         "startsWithFirst": "Starts with no. 1"
+      },
+      "recordings": {
+        "chipRecorded": "Recorded",
+        "chipComingUp": "Coming up",
+        "chipSeries": "Series",
+        "chipProblems": "Problems",
+        "episodes": "${n} episodes",
+        "newest": "newest ${day}",
+        "nothing": "Nothing here yet",
+        "hintOk": "plays, or opens a group",
+        "hintHold": "more actions"
       }
     },
     "s3": {

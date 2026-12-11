@@ -259,7 +259,7 @@ class FakeActions extends NgLiveTvActions {
   void sheetOnNow(BuildContext context, LiveTvHubEntry entry, List<LiveTvChannel> channels) =>
       calls.add('onnow-sheet:${entry.metadata.displayTitle}');
   @override
-  Widget? recordings(BuildContext context, VoidCallback focusTabs) => null;
+  Widget? recordings(BuildContext context, VoidCallback focusTabs, FocusNode hostNode) => null;
   @override
   Future<void> reloadRecordings() async => calls.add('reloadRec');
 }

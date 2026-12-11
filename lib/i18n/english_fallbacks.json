@@ -2583,6 +2583,15 @@
     "ng.b11.music.histSyncWith",
     "ng.b11.music.histServer",
     "ng.b11.music.histLoadingMore",
-    "ng.b11.music.histEmptyMost"
+    "ng.b11.music.histEmptyMost",
+    "ng.s3c.recordings.chipRecorded",
+    "ng.s3c.recordings.chipComingUp",
+    "ng.s3c.recordings.chipSeries",
+    "ng.s3c.recordings.chipProblems",
+    "ng.s3c.recordings.episodes",
+    "ng.s3c.recordings.newest",
+    "ng.s3c.recordings.nothing",
+    "ng.s3c.recordings.hintOk",
+    "ng.s3c.recordings.hintHold"
   ]
 }
