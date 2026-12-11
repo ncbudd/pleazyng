@@ -16,6 +16,8 @@ import '../../../services/remote_streams/remote_streaming_provider.dart';
 import '../../../utils/apple_store_profile.dart';
 import '../../../utils/external_ids.dart';
 import '../../../utils/snackbar_helper.dart';
+import '../../../widgets/seerr_title_action.dart';
+import '../search/ng_search_request.dart';
 
 import '../../../media/media_item.dart';
 import '../../../providers/catalog_sources_provider.dart';
@@ -35,6 +37,17 @@ import 'ng_more_panel.dart';
 
 /// What a detail page does. The app version goes through the app's own navigation, player and menu helpers
 /// (so parental controls, downloads and Watch Together behave as everywhere else); tests record the calls.
+/// The two things the "gone" page may offer, each null when it is not available. They run with the page's
+/// own context.
+class NgGoneOffers {
+  const NgGoneOffers({this.lookFor, this.request});
+
+  static const none = NgGoneOffers();
+
+  final void Function(BuildContext context)? lookFor;
+  final void Function(BuildContext context)? request;
+}
+
 abstract interface class NgDetailActions {
   /// Plays [option] (its copy and version); a copy in progress resumes. Picking one of a copy's versions is
   /// remembered as the title's last choice, as the app's own version picker does.
@@ -92,6 +105,10 @@ abstract interface class NgDetailActions {
 
   /// The title's bonus extras, or null when it cannot have any. The page loads them and disposes the handle.
   NgExtras? extras(BuildContext context, MediaItem item);
+
+  /// What the "gone" page can offer for [item], which the server no longer has: look it up in the libraries
+  /// again, and request it from the connected Seerr. An offer is null when it is not available.
+  Future<NgGoneOffers> goneOffers(BuildContext context, MediaItem item);
 }
 
 class AppDetailActions implements NgDetailActions {
@@ -183,6 +200,46 @@ class AppDetailActions implements NgDetailActions {
 
   @override
   NgExtras? extras(BuildContext context, MediaItem item) => AppExtras.create(context, item);
+
+  @override
+  Future<NgGoneOffers> goneOffers(BuildContext context, MediaItem item) async {
+    final title = (item.kind == MediaKind.episode ? (item.grandparentTitle ?? item.displayTitle) : item.displayTitle)
+        .trim();
+    final lookFor = title.isEmpty
+        ? null
+        : (BuildContext page) {
+            // Leave the page (its row refreshes), then the shell opens the search with the title typed in.
+            Navigator.of(page).pop(true);
+            NgSearchRequest.ask(title);
+          };
+    return NgGoneOffers(lookFor: lookFor, request: await _requestOffer(context, item, title));
+  }
+
+  /// "Request it": the connected Seerr, when the viewer may request this kind and the card still carries a TMDB id.
+  /// Keith's own request flow (quick request or season / quality sheet) does the asking.
+  Future<void Function(BuildContext)?> _requestOffer(BuildContext context, MediaItem item, String title) async {
+    final kind = switch (item.kind) {
+      MediaKind.movie => MediaKind.movie,
+      MediaKind.show || MediaKind.season || MediaKind.episode => MediaKind.show,
+      _ => null,
+    };
+    if (kind == null) return null;
+    try {
+      final source = context.read<CatalogSourcesProvider>().seerrSource;
+      final tmdb = ExternalIds.fromMediaMetadata(item.raw, item.guid).tmdb;
+      if (source == null || tmdb == null || !source.supportsTitleActions(kind)) return null;
+      await source.client.intents.load(kind, tmdb);
+      final state = source.client.intents.peek(kind, tmdb);
+      final action = seerrTitleActions(source, kind, state).firstOrNull;
+      if (action == null) return null;
+      return (page) => unawaited(
+        performSeerrTitleAction(page, source: source, kind: kind, tmdbId: tmdb, title: title, action: action),
+      );
+    } catch (_) {
+      // best-effort: without Seerr (or its answer) the page simply does not offer a request.
+      return null;
+    }
+  }
 
   /// "Watch with services" (remote streams) and "Links" (where to watch), the same two entries the existing
   /// detail screen adds to its menu; they live in the More panel's Details section.

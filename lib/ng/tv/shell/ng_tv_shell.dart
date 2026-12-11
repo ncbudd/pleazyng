@@ -73,6 +73,7 @@ import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
 import '../search/ng_global_search.dart';
 import '../search/ng_search_source.dart';
+import '../search/ng_search_request.dart';
 import '../widgets/ng_surfaces.dart';
 import '../kit/ng_identity.dart';
 import 'ng_menu_panel.dart';
@@ -174,6 +175,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     super.initState();
     _isOffline = widget.isOfflineMode;
     _offlineUntilConnected = widget.isOfflineMode;
+    NgSearchRequest.pending.addListener(_onSearchRequest);
     _copyWatchSync = NgCopyWatchSync(
       enabled: () => _libraryPrefs.shareWatched,
       mark: (item, watched) async {
@@ -333,6 +335,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
 
   @override
   void dispose() {
+    NgSearchRequest.pending.removeListener(_onSearchRequest);
     _libraryPrefs
       ..removeListener(_onLibraryPrefs)
       ..dispose();
@@ -712,6 +715,16 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   }
 
   /// "Search everything" from a library's search: the search page with the typed text.
+  /// A page over the shell asked for a search (NgSearchRequest): run it once the shell is back on top.
+  void _onSearchRequest() {
+    final query = NgSearchRequest.pending.value;
+    if (query == null) return;
+    NgSearchRequest.pending.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchEverywhere(query);
+    });
+  }
+
   void _searchEverywhere(String query) {
     _selectTab(NavigationTabId.search, focusSearchInput: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
