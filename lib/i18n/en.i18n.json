@@ -6254,7 +6254,12 @@
         "histSyncWith": "Sync with ${device}",
         "histServer": "Show a server's history",
         "histLoadingMore": "Loading more",
-        "histEmptyMost": "Nothing played twice yet"
+        "histEmptyMost": "Nothing played twice yet",
+        "menuMake": "Make",
+        "menuBrowse": "Browse",
+        "menuListening": "Listening",
+        "menuLibrary": "Library",
+        "menuSmart": "Smart playlist"
       }
     },
     "b7": {

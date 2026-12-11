@@ -45,7 +45,7 @@ class NgSpeakersPanel extends StatefulWidget {
 
   final NgSpeakersSource source;
 
-  static const double width = 424;
+  static const double width = 530;
 
   @override
   State<NgSpeakersPanel> createState() => _NgSpeakersPanelState();
@@ -171,7 +171,7 @@ class _NgSpeakersPanelState extends State<NgSpeakersPanel> {
       current: speaker.chosen,
       currentFill: false,
       autofocus: first,
-      end: NgRowEnd.checkbox(speaker.chosen),
+      end: speaker.chosen ? NgRowEnd.radio(true) : null,
       enabled: !snap.busy && (snap.canPick || speaker.chosen),
       onPressed: () => unawaited(widget.source.choose(context, speaker)),
       onMenu: speaker.canForget ? () => unawaited(_forget(speaker)) : null,

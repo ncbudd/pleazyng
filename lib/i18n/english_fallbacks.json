@@ -2592,6 +2592,11 @@
     "ng.s3c.recordings.newest",
     "ng.s3c.recordings.nothing",
     "ng.s3c.recordings.hintOk",
-    "ng.s3c.recordings.hintHold"
+    "ng.s3c.recordings.hintHold",
+    "ng.b11.music.menuMake",
+    "ng.b11.music.menuBrowse",
+    "ng.b11.music.menuListening",
+    "ng.b11.music.menuLibrary",
+    "ng.b11.music.menuSmart"
   ]
 }

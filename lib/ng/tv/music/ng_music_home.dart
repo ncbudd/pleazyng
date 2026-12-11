@@ -22,6 +22,7 @@ import 'ng_history_page.dart';
 import 'ng_history_source.dart';
 import '../../core/music/ng_history_model.dart';
 import 'ng_music_home_actions.dart';
+import 'ng_music_menu.dart';
 import 'ng_music_home_source.dart';
 import 'ng_music_library_source.dart';
 import 'ng_music_library_tab.dart';
@@ -204,25 +205,42 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
   Future<void> _more() async {
     final m = t.ng.b11.music;
     final snap = _snap;
-    final options = <(String, String)>[
-      ('arrange', m.arrange),
-      ('period', m.chartPeriod),
-      ('by', m.chartBy),
-      ('shared', t.musicTools.sharedPlaylists),
-      ('smart', t.playlists.smartPlaylist),
-      ('station', t.musicTools.stations),
-      ('prompt', t.musicTools.prompt),
-      ('driving', t.musicExperience.driving),
-      ('audio', t.settings.audio),
-      ('history', t.musicTools.recent),
-      ('sync', m.sync),
-      if (snap.canGuestDj) ('dj', t.musicTools.guestDj),
-      if (snap.canReadNfc) ('nfc', t.musicTools.nfcRead),
-      ('library', m.openLibrary),
-      ('refresh', t.common.refresh),
-      ('classic', m.classic),
-    ];
-    final pick = await showNgChoiceDialog<String>(context, title: m.moreTitle, options: options);
+    final pick = await showNgGroupedMenu<String>(
+      context,
+      title: m.moreTitle,
+      groups: [
+        (
+          m.menuMake,
+          [
+            ('smart', m.menuSmart),
+            ('prompt', t.musicTools.prompt),
+            if (snap.canGuestDj) ('dj', t.musicTools.guestDj),
+            ('station', t.musicTools.stations),
+          ],
+        ),
+        (
+          m.menuBrowse,
+          [
+            ('history', t.musicTools.recent),
+            ('shared', t.musicTools.sharedPlaylists),
+            ('period', m.chartPeriod),
+            ('by', m.chartBy),
+            ('arrange', m.arrange),
+          ],
+        ),
+        (m.menuListening, [('driving', t.musicExperience.driving), ('audio', t.settings.audio)]),
+        (
+          m.menuLibrary,
+          [
+            ('sync', m.sync),
+            ('refresh', t.common.refresh),
+            ('library', m.openLibrary),
+            if (snap.canReadNfc) ('nfc', t.musicTools.nfcRead),
+            ('classic', m.classic),
+          ],
+        ),
+      ],
+    );
     if (!mounted || pick == null) {
       if (mounted) _moreNode.requestFocus();
       return;

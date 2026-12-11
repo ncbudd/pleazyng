@@ -256,13 +256,14 @@ void main() {
 
   testWidgets('Music home: More > Recently played opens History in place and Back returns', (tester) async {
     final hist = FakeHistory(_history());
+    final histActions = FakeHistoryActions();
     await pumpCanvas(
       tester,
       NgMusicHomeScreen(
         source: FakeHomeSource(snapshot(<String>[])),
         actions: FakeHomeActions(),
         history: hist,
-        historyActions: FakeHistoryActions(),
+        historyActions: histActions,
       ),
       canvas: tvCanvas,
     );
@@ -273,6 +274,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Play all again'), findsOneWidget);
+    // Focus opens on the first row, not the tab: OK plays it.
+    await key(tester, LogicalKeyboardKey.select);
+    expect(histActions.calls, ['play:thisTv:Sky Songs']);
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Play all again'), findsNothing);

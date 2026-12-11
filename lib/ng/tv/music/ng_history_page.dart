@@ -68,6 +68,7 @@ class NgHistoryPageState extends State<NgHistoryPage> {
 
   NgHistoryTab _tab = NgHistoryTab.thisTv;
   final Map<NgHistoryTab, FocusNode> _tabNodes = {for (final t in NgHistoryTab.values) t: FocusNode()};
+  final FocusNode _firstRow = FocusNode(debugLabel: 'history-first-row');
   final FocusNode _playAllNode = FocusNode();
   final FocusNode _clearNode = FocusNode();
   final FocusNode _moreNode = FocusNode();
@@ -82,7 +83,7 @@ class NgHistoryPageState extends State<NgHistoryPage> {
   @override
   void dispose() {
     widget.source.removeListener(_changed);
-    for (final n in [..._tabNodes.values, _playAllNode, _clearNode, _moreNode]) {
+    for (final n in [..._tabNodes.values, _firstRow, _playAllNode, _clearNode, _moreNode]) {
       n.dispose();
     }
     _scroll.dispose();
@@ -96,7 +97,13 @@ class NgHistoryPageState extends State<NgHistoryPage> {
   NgHistorySnapshot get _snap => widget.source.snapshot;
 
   /// Where focus goes when the page opens or a Back step lands on it: the first row, or the tab when empty.
-  void focusFirst() => _tabNodes[_tab]!.requestFocus();
+  void focusFirst() {
+    if (_firstRow.context != null && _firstRow.canRequestFocus) {
+      _firstRow.requestFocus();
+    } else {
+      _tabNodes[_tab]!.requestFocus();
+    }
+  }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (!widget.embedded || event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.arrowLeft) {
@@ -202,6 +209,7 @@ class NgHistoryPageState extends State<NgHistoryPage> {
             caption: _caption(context, e),
             height: _rowHeight,
             autofocus: index == 0,
+            focusNode: index == 0 ? _firstRow : null,
             leading: NgMusicCover(
               path: e.item.thumbPath ?? e.item.parentThumbPath,
               serverId: e.item.serverId,

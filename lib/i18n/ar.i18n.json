@@ -5999,7 +5999,12 @@
         "histSyncWith": "",
         "histServer": "",
         "histLoadingMore": "",
-        "histEmptyMost": ""
+        "histEmptyMost": "",
+        "menuMake": "",
+        "menuBrowse": "",
+        "menuListening": "",
+        "menuLibrary": "",
+        "menuSmart": ""
       }
     },
     "b7": {
