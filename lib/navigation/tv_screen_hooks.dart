@@ -90,6 +90,7 @@ class TvScreenHooks {
 
   /// Where to watch / the official-site links of a title (his ExternalAccessScreen).
   final Widget? Function(BuildContext context, TvExternalAccessRequest request)? externalAccess;
+
   /// The remote stream picker (his `RemoteStreamPickerScreen`): the streams the add-ons offered and his methods.
   final Widget? Function(BuildContext context, TvStreamPickerRequest request)? streamPicker;
 

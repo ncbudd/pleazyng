@@ -205,9 +205,9 @@ void main() {
     expect(rig.feed.model.spotlight, isNotEmpty, reason: 'the spotlight now comes from the hub rows');
     expect(rig.feed.model.spotlight.every((item) => item.kind == MediaKind.movie), isTrue);
     expect(
-      focusedNgKey(tester),
-      NgSpotlightKeys.play,
-      reason: 'the picks arriving move the ring to Play (nothing was pressed)',
+      focusedNgKey(tester)!.isWithin(NgHomeKeys.root) && focusedNgKey(tester) != NgSpotlightKeys.play,
+      isTrue,
+      reason: 'the picks arriving leave the ring on the first row card (Home starts on Keep watching)',
     );
 
     // A second re-bind does not retry again.
@@ -230,7 +230,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(rig.feed.model.spotlight, isNotEmpty, reason: 'picks come from Keep watching while the hub rows are out');
     expect(rig.feed.model.spotlight.map((item) => item.id), everyElement(isIn(['kw1', 'kw2', 'kw3'])));
-    expect(focusedNgKey(tester), NgSpotlightKeys.play, reason: 'the spotlight arriving keeps focus');
+    expect(focusedNgKey(tester)!.isWithin(NgHomeKeys.root), isTrue, reason: 'the spotlight arriving keeps focus on the row');
 
     await tester.pump(const Duration(seconds: 5));
     expect(rig.source.loads, 1, reason: 'the shelf still out at 8 s is asked for once more');
@@ -248,7 +248,8 @@ void main() {
     expect(rig.feed.hubsState, HomePartState.loaded);
     expect(find.text('Just added: movies'), findsOneWidget);
     expect(rig.feed.model.spotlight.every((item) => item.kind == MediaKind.movie), isTrue);
-    expect(focusedNgKey(tester), NgSpotlightKeys.play);
+    expect(focusedNgKey(tester), isNot(NgSpotlightKeys.play));
+    expect(focusedNgKey(tester)!.isWithin(NgHomeKeys.root), isTrue);
 
     await rig.dispose(tester);
   });
@@ -268,9 +269,9 @@ void main() {
     final kwRow = rig.feed.model.rows.first;
     expect(kwRow.kind, HomeRowKind.keepWatching);
     expect(
-      focusedNgKey(tester),
-      NgSpotlightKeys.play,
-      reason: 'the first focus waits for Keep watching when Home was asked before it landed',
+      focusedNgKey(tester)!.isWithin(NgHomeKeys.row(kwRow)),
+      isTrue,
+      reason: 'the ring moves to Keep watching when it lands (Home was asked before it did)',
     );
 
     await rig.dispose(tester);

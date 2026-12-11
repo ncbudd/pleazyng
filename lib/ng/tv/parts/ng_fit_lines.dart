@@ -108,3 +108,32 @@ class NgFitLines extends StatelessWidget {
     },
   );
 }
+
+/// A title that is never cut with an ellipsis while a smaller size would hold it: up to [maxLines] lines, the size
+/// stepping down (to [minScale] of [style]) until the whole title fits; only below that is it clamped at a word.
+class NgStepTitle extends StatelessWidget {
+  const NgStepTitle(this.text, {super.key, required this.style, this.maxLines = 3, this.minScale = 0.6});
+
+  final String text;
+  final TextStyle style;
+  final int maxLines;
+  final double minScale;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final tidy = ngTidyText(text);
+      final base = style.fontSize ?? 14;
+      var scale = 1.0;
+      var chosen = style;
+      while (true) {
+        chosen = style.copyWith(fontSize: base * scale);
+        if (_fits(tidy, chosen, constraints.maxWidth, maxLines, scaler) || scale <= minScale) break;
+        scale = (scale - 0.08).clamp(minScale, 1.0);
+      }
+      final fitted = ngFitLines(tidy, chosen, constraints.maxWidth, maxLines, scaler: scaler);
+      return Text(fitted, maxLines: maxLines, style: chosen, textScaler: scaler);
+    },
+  );
+}

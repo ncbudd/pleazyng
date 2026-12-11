@@ -368,9 +368,9 @@ class _SpotlightText extends StatelessWidget {
         : null;
     final shift = episodeTitle == null ? 0.0 : 20.0;
     final logo = NgPrefs.titleLogos ? item.clearLogoPath : null;
-    final title = NgFitLines(
+    final title = NgStepTitle(
       item.displayTitle,
-      maxLines: 2,
+      maxLines: 3,
       style: tokens.display.copyWith(
         shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
       ),

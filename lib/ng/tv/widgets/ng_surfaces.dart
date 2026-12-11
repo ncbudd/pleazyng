@@ -151,7 +151,7 @@ class NgCardFrame extends StatelessWidget {
         decoration: ShapeDecoration(
           color: tokens.placeholder,
           shape: shape,
-          shadows: focused ? focus.cardLift : const [],
+          shadows: focused ? [...focus.cardLift, ...focus.cardGlow] : const [],
         ),
         foregroundDecoration: focused && focus.cardRingWidth > 0
             ? ShapeDecoration(

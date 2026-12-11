@@ -366,13 +366,13 @@ void main() {
     testWidgets('spotlight: follows the focused card in the rows', (tester) async {
       final (home, _, _, feed) = await pump(tester, const {});
       List<MediaItem> picks() => (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).picks;
-      expect(focusedNgKey(tester), NgSpotlightKeys.play, reason: 'at rest the ring is on the hero Play (R9 P8)');
+      expect(focusedNgKey(tester)!.isWithin(NgHomeKeys.root), isTrue, reason: 'Home opens on the first row (12-11)');
+      expect(focusedNgKey(tester), isNot(NgSpotlightKeys.play));
 
       // At rest the hero keeps the page's own pick (and its Tonight's pick kicker); once the viewer moves, after the
       // pause it shows exactly the focused card's item, without pills' kicker.
       await tester.pump(const Duration(milliseconds: 400));
       expect(picks().length, greaterThan(1), reason: 'at rest: the pick list, not a followed card');
-      await pressKey(tester, LogicalKeyboardKey.arrowDown);
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       await tester.pump(const Duration(milliseconds: 400));
       expect(picks(), hasLength(1));
@@ -382,14 +382,14 @@ void main() {
       await dispose(tester, feed);
     });
 
-    testWidgets("the focused card's row-mates dim (S2: 68%); other rows stay bright", (tester) async {
+    testWidgets("the focused card's row-mates are not dimmed (Nick 12-11); the card itself carries the glow", (
+      tester,
+    ) async {
       final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
-      await pressKey(tester, LogicalKeyboardKey.arrowDown);
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
-      expect(frames[0].focused, isTrue, reason: 'Down from the hero Play lands on the first Keep watching card');
-      expect(frames[1].dimmed, isTrue, reason: 'its row-mate dims');
-      final poster = frames.firstWhere((frame) => frame.size == NgTokens.tv.posterSize);
-      expect(poster.dimmed, isFalse, reason: 'another row is not dimmed');
+      expect(frames[0].focused, isTrue, reason: 'Home opens on the first Keep watching card');
+      expect(NgTokens.tv.focus.rowMateBrightness, 1, reason: 'no row-mate dimming anywhere');
+      expect(NgTokens.tv.focus.cardGlow, isNotEmpty);
       await dispose(tester, feed);
     });
 

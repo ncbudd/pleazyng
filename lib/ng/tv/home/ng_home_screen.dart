@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import '../../../media/ids.dart';
+import '../../../utils/provider_extensions.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -194,6 +197,13 @@ class NgHomeScreenState extends State<NgHomeScreen>
   NgCloudFeed? _cloud;
   DiscoverProvider? _discover;
   final NgHeroFollow _follow = NgHeroFollow();
+
+  Future<MediaItem?> _resolveLogo(MediaItem item) {
+    final id = item.serverId;
+    if (id == null || !mounted) return Future.value();
+    return context.tryGetMediaClientForServer(ServerId(id))?.fetchItem(item.id) ?? Future.value();
+  }
+
   final NgHeroSync _heroSync = NgHeroSync();
   final GlobalKey<NgBandRowsState> _band = GlobalKey();
   int _heroIndex = 0;
@@ -257,6 +267,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     unawaited(_feed.start());
     _compose();
     _rotation = Timer.periodic(NgTokens.tv.heroInterval, (_) => _maybeRotate());
+    _follow.resolveLogo = _resolveLogo;
     _follow.addListener(_onFollow);
   }
 
@@ -390,8 +401,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _compose();
     });
     final rows = _rows;
-    if (_wantsFirstFocus &&
-        (_spotlight.isNotEmpty || (rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching))) {
+    if (_wantsFirstFocus && (_spotlight.isNotEmpty || (rows.isNotEmpty && rows.first.items.isNotEmpty))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_wantsFirstFocus || !_tabVisible) return;
         final primary = FocusManager.instance.primaryFocus;
@@ -446,28 +456,23 @@ class NgHomeScreenState extends State<NgHomeScreen>
   @override
   void onTabHidden() => _tabVisible = false;
 
-  /// Back to the top: the spotlight's Play (the hero is the focus at rest), else the first Keep watching card.
+  /// Back to the top: the first card of the first row (Nick 12-11: Home starts on Keep watching, not the hero's
+  /// Play), else the hero's Play while no row has loaded.
   @override
   void focusActiveTabIfReady() {
     _follow.release();
     final controller = NgFocusScope.maybeOf(context);
     if (controller == null) return;
     final rows = _rows;
-    // R9 P8: at rest the ring is on the hero's Play, so the hero IS the focused item; Down goes to Keep watching.
-    if (_spotlight.isNotEmpty) {
-      _band.currentState?.jumpTop(rowId: rows.isNotEmpty ? rows.first.id : null);
-      if (controller.focus(NgSpotlightKeys.play)) {
-        _wantsFirstFocus = false;
-        return;
-      }
+    final first = rows.isNotEmpty && rows.first.items.isNotEmpty ? rows.first : null;
+    _band.currentState?.jumpTop(rowId: rows.isNotEmpty ? rows.first.id : null);
+    if (first != null && controller.focus(NgHomeKeys.item(first, first.items.first))) {
+      // Another row first (Keep watching still out): the ring moves up when Keep watching lands, until a key is pressed.
+      _wantsFirstFocus = first.kind != HomeRowKind.keepWatching;
+      return;
     }
-    final first = rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching ? rows.first : null;
-    // No spotlight yet: the ring waits on the first card and moves to Play when the picks arrive (until a key is pressed).
+    // Nothing to land on yet: wait for the first row (or the picks) and take the ring then.
     _wantsFirstFocus = true;
-    _band.currentState?.jumpTop(rowId: first?.id);
-    if (first != null) {
-      if (controller.focus(NgHomeKeys.item(first, first.items.first))) return;
-    }
     if (_spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
     if (rows.isNotEmpty) {
       controller.focusRegion(NgHomeKeys.row(rows.first));

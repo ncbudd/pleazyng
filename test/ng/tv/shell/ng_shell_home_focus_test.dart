@@ -225,7 +225,7 @@ Future<_Harness> _pump(WidgetTester tester, {int extraMenuRows = 0, bool toCards
   await pumpNgTv(tester, h.build());
   h.home.currentState!.focusActiveTabIfReady();
   await tester.pumpAndSettle();
-  if (toCards) await pressKey(tester, LogicalKeyboardKey.arrowDown);
+  // Home opens on the first Keep watching card (Nick 12-11); [toCards] is kept for the callers.
   return h;
 }
 
@@ -234,11 +234,9 @@ Future<void> _back(WidgetTester tester) => pressKey(tester, LogicalKeyboardKey.e
 void main() {
   lateFocusTests();
   testWidgets(
-    'Home opens on the hero Play; Down reaches the first Keep watching card; rows are Keep watching, Just added, the hub',
+    'Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub',
     (tester) async {
       final h = await _pump(tester, toCards: false);
-      expect(focusedNgKey(tester), NgSpotlightKeys.play);
-      await pressKey(tester, LogicalKeyboardKey.arrowDown);
       expect(h.rows.map((r) => r.kind).toList(), [
         HomeRowKind.keepWatching,
         HomeRowKind.justAddedMovies,
@@ -413,7 +411,7 @@ void main() {
     expect(h.goHome, 1);
     expect(h.exitBacks, 0);
     expect(h.frameState.isRailOpen, isFalse);
-    expect(focusedNgKey(tester), NgSpotlightKeys.play);
+    expect(focusedNgKey(tester), h.card(0, 0));
 
     // R9: Back from Home's content opens the rail first; the next Back (in the rail) arms the exit.
     await _back(tester);
@@ -445,7 +443,7 @@ void main() {
     expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(h.chosen, [_home.id]);
-    expect(focusedNgKey(tester), NgSpotlightKeys.play);
+    expect(focusedNgKey(tester), h.card(0, 0));
   });
 
   testWidgets('the profile entry opens its panel; Back closes it onto the entry; a row runs and closes all', (

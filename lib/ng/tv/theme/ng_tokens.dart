@@ -43,10 +43,10 @@ class NgFocusStyle {
     cardRingWidth: 4,
     cardKeyline: Color(0xFF121110),
     cardKeylineWidth: 1.5,
-    rowMateBrightness: 0.68,
+    rowMateBrightness: 1,
     buttonScale: 1.05,
     rowScale: 1,
-    cardScale: 1.06,
+    cardScale: 1.05,
     landscapeCardScale: 1.04,
     liftColor: Color(0x80000000),
     liftBlur: 24,
@@ -66,10 +66,10 @@ class NgFocusStyle {
     cardRingWidth: 4,
     cardKeyline: Color(0xFF121110),
     cardKeylineWidth: 1.5,
-    rowMateBrightness: 0.68,
+    rowMateBrightness: 1,
     buttonScale: 1.05,
     rowScale: 1,
-    cardScale: 1.06,
+    cardScale: 1.05,
     landscapeCardScale: 1.04,
     liftColor: Color(0x80000000),
     liftBlur: 24,
@@ -141,6 +141,14 @@ class NgFocusStyle {
 
   /// No shadow under a focused card (see [lift]).
   List<BoxShadow> get cardLift => const [];
+
+  /// The soft warm glow around a focused card (Nick 12-11): ember, three wide gaussians at low alpha so the falloff
+  /// has no visible steps.
+  List<BoxShadow> get cardGlow => const [
+    BoxShadow(color: Color(0x1FF2B48E), blurRadius: 24),
+    BoxShadow(color: Color(0x17F2B48E), blurRadius: 48),
+    BoxShadow(color: Color(0x0FF2B48E), blurRadius: 80),
+  ];
 
   /// The ring as a border side drawn inside the shape (list rows), or none.
   BorderSide get ringSide => ringWidth <= 0 ? BorderSide.none : BorderSide(color: ring, width: ringWidth);

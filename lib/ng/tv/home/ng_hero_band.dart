@@ -25,6 +25,11 @@ class NgHeroFollow extends ChangeNotifier {
   List<MediaItem> _neighbors = const [];
   bool _navigated = false;
 
+  /// Fetches the full item when a list card came without its clear logo (hub lists often do), so the hero can show
+  /// the logo the detail page shows. Null: the card's own item is used as it is.
+  Future<MediaItem?> Function(MediaItem item)? resolveLogo;
+  final Map<String, String> _logos = {};
+
   /// The followed item; null while the page shows its own pick.
   MediaItem? get item => _item;
 
@@ -45,10 +50,35 @@ class NgHeroFollow extends ChangeNotifier {
     _pending = item;
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 350), () {
-      if (_pending == null) return;
-      _item = _pending;
+      final pending = _pending;
+      if (pending == null) return;
+      _item = _withLogo(pending);
       notifyListeners();
+      unawaited(_fetchLogo(pending));
     });
+  }
+
+  MediaItem _withLogo(MediaItem item) {
+    if ((item.clearLogoPath ?? '').isNotEmpty) return item;
+    final logo = _logos[item.globalKey];
+    return logo == null ? item : item.copyWith(clearLogoPath: logo);
+  }
+
+  Future<void> _fetchLogo(MediaItem item) async {
+    final resolve = resolveLogo;
+    if (resolve == null || (item.clearLogoPath ?? '').isNotEmpty || _logos.containsKey(item.globalKey)) return;
+    String? logo;
+    try {
+      logo = (await resolve(item))?.clearLogoPath;
+    } on Object {
+      return;
+    }
+    if (logo == null || logo.isEmpty) return;
+    _logos[item.globalKey] = logo;
+    if (_pending == item && _item != null) {
+      _item = _withLogo(item);
+      notifyListeners();
+    }
   }
 
   /// Back to the page's own pick.
@@ -112,7 +142,7 @@ class NgBandRows extends StatefulWidget {
     this.onItemFocused,
     this.onNavigate,
     this.header,
-    this.footerHeight = 520,
+    this.footerHeight = 24,
   });
 
   final List<NgBandRow> rows;
@@ -212,7 +242,10 @@ class NgBandRowsState extends State<NgBandRows> {
     final left = widget.left;
     final contentEnd = left + _cardCount(row) * pitch - NgHomeCard.bandGap;
     final lastStop = contentEnd - (controller.position.viewportDimension - tokens.contentRightInset);
-    final target = (itemIndex * pitch).clamp(0.0, lastStop.clamp(0.0, controller.position.maxScrollExtent));
+    // Whole cards only at the left edge (Nick 12-11, HM3): the last stop is rounded up to the next card, never a card
+    // cut in half beside the rail; the rest of the row then ends a little short of the right edge.
+    final snappedLast = lastStop <= 0 ? 0.0 : (lastStop / pitch).ceil() * pitch;
+    final target = (itemIndex * pitch).clamp(0.0, snappedLast.clamp(0.0, controller.position.maxScrollExtent));
     unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
   }
 
