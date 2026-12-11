@@ -6527,6 +6527,16 @@
       "subtitleMore": {
         "colourBlack": "Black",
         "custom": "Custom colour"
+      },
+      "mpv": {
+        "preset": "Preset",
+        "custom": "Custom",
+        "yourLines": "Your lines · ${n}",
+        "hintOk": "on or off",
+        "hintRight": "edit, move, delete",
+        "keyRight": "Right",
+        "moveUp": "Move up",
+        "moveDown": "Move down"
       }
     },
     "b11": {

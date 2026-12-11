@@ -2711,6 +2711,14 @@
     "ng.s3c.timing.exactLabel",
     "ng.s3c.timing.invalid",
     "ng.s3c.subtitleMore.colourBlack",
-    "ng.s3c.subtitleMore.custom"
+    "ng.s3c.subtitleMore.custom",
+    "ng.s3c.mpv.preset",
+    "ng.s3c.mpv.custom",
+    "ng.s3c.mpv.yourLines",
+    "ng.s3c.mpv.hintOk",
+    "ng.s3c.mpv.hintRight",
+    "ng.s3c.mpv.keyRight",
+    "ng.s3c.mpv.moveUp",
+    "ng.s3c.mpv.moveDown"
   ]
 }

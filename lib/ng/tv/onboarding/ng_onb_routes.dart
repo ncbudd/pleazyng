@@ -24,7 +24,9 @@ import '../profile/ng_profile_detail.dart';
 import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
 import '../player/ng_track_dialogs.dart';
+import '../settings/pages/ng_set_mpv.dart';
 import '../settings/pages/ng_set_subtitle_style.dart';
+import '../settings/pages/ng_set_tracker_account.dart';
 import '../requests/ng_requests.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
@@ -59,7 +61,13 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   optionRow: ngOptionRow,
   optionSlider: ngOptionSlider,
   timingCard: ngTimingCard,
+  trackerAccount: ngTrackerAccount,
+  mpvConfig: ngMpvConfig,
 );
+
+Widget? ngMpvConfig(BuildContext context, TvMpvConfig config) => NgSetMpv(config: config);
+
+Widget? ngTrackerAccount(BuildContext context, TvTrackerAccount account) => NgSetTrackerAccount(account: account);
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty
     ? null

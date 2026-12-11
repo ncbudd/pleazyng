@@ -13,6 +13,9 @@ import 'package:plezy/media/media_server_user_profile.dart';
 import 'package:plezy/screens/settings/account_preferences_detail_screen.dart';
 import 'package:plezy/screens/settings/account_preferences_screen.dart';
 import 'package:plezy/services/account_preferences_repository.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/kit/ng_rows.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/widgets/backend_badge.dart';
 import 'package:provider/provider.dart';
@@ -230,6 +233,29 @@ void main() {
       reason: 'a rejected write must leave the account value on screen',
     );
     expect(find.text('Could not save changes. Try again.'), findsOneWidget);
+  });
+
+  testWidgets('on the TV front end a picker with option descriptions opens the NG sheet and writes the pick', (
+    tester,
+  ) async {
+    UiHooks.tvScreens = ngTvScreens;
+    addTearDown(() => UiHooks.tvScreens = null);
+    final source = _FakeAccountPreferencesSource(capabilities: AccountPreferencesCapabilities.jellyfin);
+    final repository = repositoryOf({jellyfinRef: source});
+
+    await pumpSection(tester, repository: repository, targets: const [jellyfinTarget]);
+    await tester.tap(find.text(t.accountPreferences.subtitleMode));
+    await tester.pumpAndSettle();
+
+    // The NG sheet: his option names with their descriptions as the second line.
+    expect(find.byType(NgChoiceRow), findsWidgets);
+    expect(find.text(t.accountPreferences.subtitleModes.onlyForcedDescription), findsOneWidget);
+    await tester.tap(find.text(t.accountPreferences.subtitleModes.onlyForced));
+    await tester.pumpAndSettle();
+
+    expect(source.writes, hasLength(1));
+    expect(source.writes.single.values[AccountPreferenceKey.subtitleMode], SubtitlePlaybackMode.onlyForced);
+    expect(find.byType(NgChoiceRow), findsNothing);
   });
 
   testWidgets('an accepted write keeps the new value', (tester) async {

@@ -6,6 +6,7 @@ import '../media/media_backend.dart';
 import '../media/media_item.dart';
 import '../media/media_kind.dart';
 import '../profiles/profile.dart';
+import '../services/settings_service.dart';
 
 /// Whole-screen replacements for the TV front end, one builder per Keith screen.
 ///
@@ -45,6 +46,8 @@ class TvScreenHooks {
     this.optionRow,
     this.optionSlider,
     this.timingCard,
+    this.trackerAccount,
+    this.mpvConfig,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -122,6 +125,94 @@ class TvScreenHooks {
 
   /// The Subtitle / Audio timing card of the player: the offset slider and every timing action.
   final Widget? Function(BuildContext context, TvTimingCard card)? timingCard;
+
+  /// A connected tracker account page (Trakt, Simkl, AniList, MAL, MDBList).
+  final Widget? Function(BuildContext context, TvTrackerAccount account)? trackerAccount;
+
+  /// The mpv.conf editor, one row per line.
+  final Widget? Function(BuildContext context, TvMpvConfig config)? mpvConfig;
+}
+
+/// The mpv.conf editor: the whole file as [text] (lines joined by newlines; every change goes to [onChanged], which
+/// saves it) and the saved presets. [onSavePreset] asks for a name and saves the current text; [onLoadPreset] and
+/// [onDeletePreset] act on [presets] by index (the page asks before deleting).
+@immutable
+class TvMpvConfig {
+  const TvMpvConfig({
+    required this.text,
+    required this.onChanged,
+    required this.presets,
+    required this.onSavePreset,
+    required this.onLoadPreset,
+    required this.onDeletePreset,
+  });
+
+  final String text;
+  final ValueChanged<String> onChanged;
+  final List<TvMpvPreset> presets;
+  final Future<void> Function() onSavePreset;
+  final Future<void> Function(int index) onLoadPreset;
+  final Future<void> Function(int index) onDeletePreset;
+}
+
+@immutable
+class TvMpvPreset {
+  const TvMpvPreset({required this.name, required this.text});
+
+  final String name;
+  final String text;
+}
+
+/// A service-specific action row of a tracker account page (history export, Simkl reconnect, MDBList shelves).
+@immutable
+class TvTrackerAction {
+  const TvTrackerAction({required this.label, this.caption, this.chevron = false, required this.onTap});
+
+  final String label;
+  final String? caption;
+
+  /// The action opens another page.
+  final bool chevron;
+  final VoidCallback onTap;
+}
+
+/// One on/off setting of a tracker account page.
+@immutable
+class TvTrackerToggle {
+  const TvTrackerToggle({required this.pref, required this.title, required this.subtitle});
+
+  final Pref<bool> pref;
+  final String title;
+  final String subtitle;
+}
+
+/// What a connected tracker account page shows: who is connected, the service's own action rows
+/// ([actions]), the on/off settings, the library filter and Disconnect.
+@immutable
+class TvTrackerAccount {
+  const TvTrackerAccount({
+    required this.title,
+    required this.accountTitle,
+    this.accountSubtitle,
+    required this.actions,
+    required this.toggles,
+    required this.filterPrefs,
+    required this.filterSubtitle,
+    required this.openFilter,
+    required this.onDisconnect,
+  });
+
+  final String title;
+  final String accountTitle;
+  final String? accountSubtitle;
+  final List<TvTrackerAction> actions;
+  final List<TvTrackerToggle> toggles;
+
+  /// The settings the library filter subtitle reads (the page rebuilds when one changes).
+  final List<Pref<dynamic>> filterPrefs;
+  final String Function() filterSubtitle;
+  final void Function(BuildContext context) openFilter;
+  final Future<void> Function() onDisconnect;
 }
 
 /// One action row of the timing card (cue stepping, rate calibration, undo, exact value, reset).
@@ -523,10 +614,16 @@ class TvTextInputRequest {
 /// One pick from a short list: the labels in order; the answer is the index.
 @immutable
 class TvChoiceRequest {
-  const TvChoiceRequest({required this.title, required this.labels, this.current});
+  const TvChoiceRequest({required this.title, required this.labels, this.current, this.captions, this.description});
 
   final String title;
   final List<String> labels;
+
+  /// A second line per label (same length as [labels]; null entries have none).
+  final List<String?>? captions;
+
+  /// What the question is about, when it needs a sentence.
+  final String? description;
 
   /// The index that is set now, when the question has one.
   final int? current;

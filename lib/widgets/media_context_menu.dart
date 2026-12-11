@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/ui_hooks.dart';
 import '../providers/watch_state_store.dart';
 import '../screens/show_rotation_screen.dart';
 import '../media/media_backend.dart';
@@ -258,7 +259,8 @@ class MediaMenuChoice {
 /// Shows the item menu in place of the default list and completes with the
 /// picked [MediaMenuChoice.value] (null when closed). The entries, their
 /// gates and what a pick does stay with [MediaContextMenu].
-typedef MediaMenuPresenter = Future<String?> Function(BuildContext context, String? title, List<MediaMenuChoice> choices);
+typedef MediaMenuPresenter =
+    Future<String?> Function(BuildContext context, String? title, List<MediaMenuChoice> choices);
 
 class MediaContextMenu extends StatefulWidget {
   /// Either a [MediaItem] or a [MediaPlaylist]. Typed as [Object] because
@@ -1462,6 +1464,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         await OverlaySheetController.showAdaptive(
           this.context,
           isScrollControlled: true,
+          // The NG info frame draws its own surface; the host must not add a second one.
+          backgroundColor: UiHooks.tvScreens?.infoSheet != null ? Colors.transparent : null,
           builder: (context) => FileInfoBottomSheet(fileInfo: fileInfo, title: item.displayTitle),
         );
       } else if (context.mounted) {
