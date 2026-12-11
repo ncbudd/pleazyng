@@ -20,12 +20,14 @@ import '../../core/titles/title_group.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
+import '../detail/ng_movie_page.dart' show NgMovieLayout;
 import '../home/ng_home_cards.dart' show NgCardKey;
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_states.dart';
 import '../library/ng_library_grid.dart';
+import '../onboarding/ng_onb_page.dart' show NgClock;
 import '../theme/ng_tokens.dart';
 
 abstract final class NgHubGridKeys {
@@ -93,7 +95,11 @@ class _NgHubGridState extends State<NgHubGrid> {
   String? _emptyHint;
   int _shown = 0;
   int _generation = 0;
-  bool _initialFocusDone = false;
+  Timer? _focusTimer;
+  int _focusTicks = 0;
+
+  /// Set once a key reaches the page: from then on the page leaves focus where the person put it.
+  bool _userTook = false;
 
   @override
   void initState() {
@@ -109,19 +115,41 @@ class _NgHubGridState extends State<NgHubGrid> {
     }
     if (source != null) unawaited(_loadFilterOptions(source));
     _rebuildView(reset: true);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focusInitial());
+    _wantFirst(reset: true);
   }
 
-  /// The page opens on its first title (once there is one), like the library.
-  void _focusInitial() {
-    if (!mounted || _initialFocusDone || _shown == 0) return;
-    _initialFocusDone = true;
+  /// The page opens on its first title (once there is one), like the library, and again after every load, sort or
+  /// filter change. A few quick checks follow the request: the page route is still sliding in when the first one runs,
+  /// and a slow load brings the titles in seconds later, so focus is looked for until it sits on a title (or on
+  /// anything the person chose).
+  void _wantFirst({bool reset = false}) {
+    if (reset) _userTook = false;
+    _focusTicks = 0;
+    _focusTimer?.cancel();
+    _focusTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _tryFirst());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryFirst());
+  }
+
+  void _tryFirst() {
+    if (!mounted || _userTook || ++_focusTicks > 80) {
+      _focusTimer?.cancel();
+      return;
+    }
+    if (_shown == 0) return;
+    final focus = NgFocusScope.of(context);
+    // Anything holding focus (a card, a dialog's own control) stays; only "nothing" is given to the first card. Once
+    // a card has it the watch runs two more seconds, for a route change that takes it away again.
+    if (focus.focusedKey != null) {
+      if (focus.focusedKey!.isWithin(NgHubGridKeys.root) && _focusTicks < 60) _focusTicks = 60;
+      return;
+    }
     _focusCell(0);
   }
 
   @override
   void dispose() {
     _generation++;
+    _focusTimer?.cancel();
     _scroll.dispose();
     _firstChip.dispose();
     _page.dispose();
@@ -151,7 +179,7 @@ class _NgHubGridState extends State<NgHubGrid> {
         _loaded = true;
         _rebuildView(reset: true);
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) => _focusInitial());
+      _wantFirst(reset: true);
     } catch (error, stackTrace) {
       appLogger.w('NG hub grid: loading ${widget.hub.title} failed', error: error, stackTrace: stackTrace);
       if (!mounted || generation != _generation) return;
@@ -225,6 +253,7 @@ class _NgHubGridState extends State<NgHubGrid> {
       _rebuildView(reset: true);
     });
     _scrollToRow(0, animate: false);
+    _wantFirst(reset: true);
   }
 
   void _openFilters() {
@@ -292,8 +321,11 @@ class _NgHubGridState extends State<NgHubGrid> {
     }
   }
 
+  /// The grid has no A-Z strip, so it takes every column that fits before the page's right margin.
+  int _columns() => NgTitleGrid.columnsFor(context, rightInset: NgTokens.of(context).contentRightInset);
+
   void _focusCell(int index) {
-    final columns = NgTitleGrid.columnsFor(context);
+    final columns = _columns();
     _scrollToRow(index ~/ columns);
     final focus = NgFocusScope.of(context);
     final key = NgHubGridKeys.cell(index);
@@ -310,14 +342,15 @@ class _NgHubGridState extends State<NgHubGrid> {
   /// Focus near the end of what is shown: show another few rows (the data is already loaded; this keeps the grid
   /// light, and is the paging step of the page).
   void _onCellFocused(int index) {
-    final columns = NgTitleGrid.columnsFor(context);
+    final columns = _columns();
     if (_shown < _view.length && index >= _shown - columns * 2) {
       setState(() => _shown = (_shown + columns * _pageRows).clamp(0, _view.length));
     }
   }
 
   bool _onGridKey(int index, NgCardKey key) {
-    final columns = NgTitleGrid.columnsFor(context);
+    _userTook = true;
+    final columns = _columns();
     switch (key) {
       case NgCardKey.left:
         if (index % columns > 0) _focusCell(index - 1);
@@ -352,6 +385,7 @@ class _NgHubGridState extends State<NgHubGrid> {
   }
 
   KeyEventResult _onChipKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent) _userTook = true;
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowDown && _shown > 0) {
       _focusCell(0);
       return KeyEventResult.handled;
@@ -434,6 +468,8 @@ class _NgHubGridState extends State<NgHubGrid> {
       key: const ValueKey('ng-hub-grid'),
       count: _shown,
       titleAt: (index) => index < _view.length ? TitleGroup.single(_view[index]) : null,
+      columns: _columns(),
+      fillRightInset: tokens.contentRightInset,
       keyFor: NgHubGridKeys.cell,
       onKey: _onGridKey,
       onFocused: _onCellFocused,
@@ -464,9 +500,10 @@ class _NgHubGridState extends State<NgHubGrid> {
                 Positioned(
                   left: tokens.contentLeft,
                   top: 40,
-                  right: tokens.contentRightInset,
+                  right: tokens.contentRightInset + 78,
                   child: NgPageTitle(widget.hub.title, count: t.ng.titlesCount(count: number.format(total))),
                 ),
+                const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
                 Positioned(left: tokens.contentLeft, top: 88, right: tokens.contentRightInset, child: _chips(tokens)),
                 Positioned(
                   left: 0,

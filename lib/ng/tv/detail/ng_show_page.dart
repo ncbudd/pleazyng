@@ -18,6 +18,7 @@ import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_art.dart';
 import '../parts/ng_fit_lines.dart';
+import '../parts/ng_logo_glow.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
@@ -424,11 +425,14 @@ class _NgShowPageState extends State<NgShowPage> {
     if (provider == null) return title;
     return ConstrainedBox(
       constraints: BoxConstraints.loose(NgMovieLayout.logoBox),
-      child: Image(
-        image: provider,
-        fit: BoxFit.contain,
-        alignment: Alignment.bottomLeft,
-        errorBuilder: (_, _, _) => title,
+      child: NgLogoGlow(
+        provider: provider,
+        builder: (_) => Image(
+          image: provider,
+          fit: BoxFit.contain,
+          alignment: Alignment.bottomLeft,
+          errorBuilder: (_, _, _) => title,
+        ),
       ),
     );
   }

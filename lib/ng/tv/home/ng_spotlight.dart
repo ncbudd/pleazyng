@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +22,7 @@ import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
 import '../parts/ng_fit_lines.dart';
+import '../parts/ng_logo_glow.dart';
 import '../widgets/ng_dither_mask.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
@@ -408,7 +408,7 @@ class _SpotlightText extends StatelessWidget {
             child: NgLogoShape(
               path: logo,
               serverId: item.serverId,
-              builder: (context, shape, aspect) {
+              builder: (context, shape, aspect, dark) {
                 final size = NgSpotlightLayout.logoSize(aspect ?? 0, maxHeight: logoMaxHeight);
                 return AnimatedOpacity(
                   opacity: shape == null ? 0 : 1,
@@ -419,20 +419,23 @@ class _SpotlightText extends StatelessWidget {
                       column(
                         shape == NgLogoShapeKind.failed
                             ? textTitle
-                            : SizedBox(
-                                width: size.width,
-                                height: size.height,
-                                child: OptimizedMediaImage(
-                                  client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
-                                  imagePath: logo,
+                            : NgLogoLift(
+                                dark: dark,
+                                child: SizedBox(
                                   width: size.width,
                                   height: size.height,
-                                  fit: BoxFit.contain,
-                                  alignment: Alignment.bottomLeft,
-                                  imageType: ImageType.heroLogo,
-                                  // Never a box behind a logo while it loads (R9 P2): nothing, then the logo.
-                                  placeholder: (context, url) => const SizedBox.shrink(),
-                                  errorWidget: (context, url, error) => textTitle,
+                                  child: OptimizedMediaImage(
+                                    client: context.watchArtworkClient(serverIdOrNull(item.serverId)),
+                                    imagePath: logo,
+                                    width: size.width,
+                                    height: size.height,
+                                    fit: BoxFit.contain,
+                                    alignment: Alignment.bottomLeft,
+                                    imageType: ImageType.heroLogo,
+                                    // Never a box behind a logo while it loads (R9 P2): nothing, then the logo.
+                                    placeholder: (context, url) => const SizedBox.shrink(),
+                                    errorWidget: (context, url, error) => textTitle,
+                                  ),
                                 ),
                               ),
                       ),
@@ -825,25 +828,6 @@ class _PosterFallback extends StatelessWidget {
   }
 }
 
-/// Whether the visible pixels of [image] average under 0.25 luminance (alpha-weighted). False when it cannot tell.
-Future<bool> ngLogoIsDark(ui.Image image) async {
-  try {
-    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    if (data == null) return false;
-    var weight = 0.0, sum = 0.0;
-    for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
-      final a = data.getUint8(i + 3) / 255;
-      if (a < 0.125) continue;
-      final luma = (0.2126 * data.getUint8(i) + 0.7152 * data.getUint8(i + 1) + 0.0722 * data.getUint8(i + 2)) / 255;
-      sum += luma * a;
-      weight += a;
-    }
-    return weight > 20 && sum / weight < 0.25;
-  } catch (_) {
-    return false;
-  }
-}
-
 /// What [NgLogoShape] found: a logo narrower than 3:1, a wide one, or none (failed or too slow).
 enum NgLogoShapeKind { narrow, wide, failed }
 
@@ -856,7 +840,7 @@ class NgLogoShape extends StatefulWidget {
   final String? serverId;
 
   /// Builds with the shape (null while unknown) and the logo's width / height (null when unknown).
-  final Widget Function(BuildContext context, NgLogoShapeKind? shape, double? aspect) builder;
+  final Widget Function(BuildContext context, NgLogoShapeKind? shape, double? aspect, bool dark) builder;
 
   /// Wide from 3:1 (S2-SPEC: the 74 box is for logos narrower than 3:1).
   static NgLogoShapeKind kindOf(double aspect) => aspect >= 3 ? NgLogoShapeKind.wide : NgLogoShapeKind.narrow;
@@ -868,6 +852,7 @@ class NgLogoShape extends StatefulWidget {
 class _NgLogoShapeState extends State<NgLogoShape> {
   NgLogoShapeKind? _shape;
   double? _aspect;
+  bool _dark = false;
   ImageStream? _stream;
   ImageStreamListener? _listener;
   Timer? _timeout;
@@ -915,12 +900,13 @@ class _NgLogoShapeState extends State<NgLogoShape> {
     final listener = ImageStreamListener((info, _) {
       final w = info.image.width, h = info.image.height;
       if (h > 0) _aspect = w / h;
-      // A dark logo (average luminance of its visible pixels under 0.25) vanishes on the dark page: it settles as
-      // failed, so the white text title shows instead (R9 P2+).
+      // A dark logo (average luminance of its visible pixels under 0.25) would vanish on the dark page: it gets a
+      // soft light lift behind it (G12) and keeps its own shape.
       unawaited(
         ngLogoIsDark(info.image).then((dark) {
           info.dispose();
-          _settle(dark ? NgLogoShapeKind.failed : (h > 0 ? NgLogoShape.kindOf(w / h) : NgLogoShapeKind.narrow));
+          _dark = dark;
+          _settle(h > 0 ? NgLogoShape.kindOf(w / h) : NgLogoShapeKind.narrow);
         }),
       );
     }, onError: (_, _) => _settle(NgLogoShapeKind.failed));
@@ -950,5 +936,5 @@ class _NgLogoShapeState extends State<NgLogoShape> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _shape, _aspect);
+  Widget build(BuildContext context) => widget.builder(context, _shape, _aspect, _dark);
 }

@@ -241,6 +241,23 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     const columns = NgSearchKeyboard.columns;
     final actionKeys = _actionKeys;
     final recents = _recents;
+    // G13: the card wraps its content (the S3 boards end the card on the last recent search, 14 from the bottom): the
+    // keys end at 381, and each recent adds its row.
+    final contentHeight = recents.isEmpty ? 397.0 : 416.0 + (recents.length - 1) * 30 + 28 + 14;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(height: contentHeight, child: _card(context, tokens, letters, columns, actionKeys, recents)),
+    );
+  }
+
+  Widget _card(
+    BuildContext context,
+    NgTokens tokens,
+    String letters,
+    int columns,
+    List<NgFocusKey> actionKeys,
+    List<String> recents,
+  ) {
     return DecoratedBox(
       key: const ValueKey('ng-search-panel'),
       decoration: BoxDecoration(

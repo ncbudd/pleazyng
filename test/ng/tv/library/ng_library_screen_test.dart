@@ -613,7 +613,8 @@ void main() {
       final rail = NgTokens.tv.railRestWidth;
       final panel = tester.getRect(find.byKey(const ValueKey('ng-search-panel'))).shift(Offset(rail, 0));
       expect((panel.left - 92).abs() <= 2 && (panel.right - 410).abs() <= 2, isTrue, reason: 'panel $panel');
-      expect((panel.top - 14).abs() <= 2 && (panel.bottom - (675 - 14)).abs() <= 2, isTrue, reason: 'panel $panel');
+      // G13: the card wraps its content (no recents: 397 tall).
+      expect((panel.top - 14).abs() <= 2 && (panel.height - 397).abs() <= 2, isTrue, reason: 'panel $panel');
 
       // a, then v (row 4, column 4).
       await pressKey(tester, LogicalKeyboardKey.select);

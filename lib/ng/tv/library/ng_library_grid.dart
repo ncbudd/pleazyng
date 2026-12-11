@@ -27,6 +27,7 @@ class NgTitleGrid extends StatelessWidget {
     this.trailing,
     this.topPadding = 0,
     this.columns,
+    this.fillRightInset,
   });
 
   final int count;
@@ -46,15 +47,19 @@ class NgTitleGrid extends StatelessWidget {
   final Widget? trailing;
   final double topPadding;
 
+  /// A grid without an A-Z strip: the room left over before this right inset is shared out as extra gap between the
+  /// columns, so the last column ends on the page margin.
+  final double? fillRightInset;
+
   /// Columns (the search results use 5); defaults to [columnsFor] the canvas.
   final int? columns;
 
   /// How many grid columns fit between the content edge (x 104) and the A-Z strip (64 from the right edge): 8 on
   /// the S2 960 canvas, 10 on the 1200 one.
-  static int columnsFor(BuildContext context) {
+  static int columnsFor(BuildContext context, {double rightInset = 64}) {
     final tokens = NgTokens.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final room = width - 64 - tokens.contentLeft - tokens.gridPosterSize.width;
+    final room = width - rightInset - tokens.contentLeft - tokens.gridPosterSize.width;
     final columns = (room / columnPitch(tokens)).floor() + 1;
     return columns < 1 ? tokens.gridColumns : columns;
   }
@@ -76,6 +81,20 @@ class NgTitleGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inset = fillRightInset;
+    if (inset == null) return _grid(context, NgTokens.of(context).cardGap);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tokens = NgTokens.of(context);
+        final columns = this.columns ?? columnsFor(context, rightInset: inset);
+        final room = box.maxWidth - inset - columns * tokens.gridPosterSize.width;
+        final gap = columns > 1 ? room / (columns - 1) : tokens.cardGap;
+        return _grid(context, gap < tokens.cardGap ? tokens.cardGap : gap);
+      },
+    );
+  }
+
+  Widget _grid(BuildContext context, double gap) {
     final tokens = NgTokens.of(context);
     final columns = this.columns ?? columnsFor(context);
     final rows = _rows(context);
@@ -94,7 +113,7 @@ class NgTitleGrid extends StatelessWidget {
             children: [
               for (var column = 0; column < columns; column++)
                 if (trailing == null || row * columns + column != _trailingIndex(columns) + 1) ...[
-                  if (column > 0) SizedBox(width: tokens.cardGap),
+                  if (column > 0) SizedBox(width: gap),
                   _cell(context, tokens, row * columns + column, column, columns),
                 ],
             ],
