@@ -12,6 +12,9 @@ import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/models/catalog/catalog_item.dart';
 import 'package:plezy/ng/tv/explore/ng_hub_grid.dart';
+import 'package:plezy/ng/tv/focus/ng_focus_scope.dart';
+import 'package:plezy/ng/tv/library/ng_library_grid.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart' show NgClock;
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 import 'package:plezy/screens/hub_detail_screen.dart' show HubFilterSource;
 
@@ -29,11 +32,11 @@ MediaItem _movie(int i) => CatalogItem(
   ids: CatalogItemIds(tmdb: i),
 ).toMediaItem();
 
-MediaHub _hub({bool more = true}) => MediaHub(
+MediaHub _hub({bool more = true, int items = 5}) => MediaHub(
   id: 'explore:trakt:watchlist',
   title: 'Watchlist',
   type: 'mixed',
-  items: [for (var i = 0; i < 5; i++) _movie(i)],
+  items: [for (var i = 0; i < items; i++) _movie(i)],
   more: more,
 );
 
@@ -58,10 +61,11 @@ Future<List<MediaItem>> _pump(
   Future<List<MediaItem>> Function()? loadItems,
   List<MediaItem>? opened,
   bool pushed = false,
+  MediaHub? hub,
 }) async {
   final log = opened ?? <MediaItem>[];
   final page = NgHubGrid(
-    hub: _hub(),
+    hub: hub ?? _hub(),
     loadItems: loadItems,
     filterSource: source,
     totalResults: 120,
@@ -92,7 +96,9 @@ void main() {
   setUpAll(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
     await loadNgFonts();
+    NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
   });
+  tearDownAll(() => NgClock.debugNow = null);
 
   setUp(resetSharedPreferencesForTest);
 
@@ -106,6 +112,7 @@ void main() {
     expect(find.byKey(const ValueKey('ng-hub-grid-filters')), findsOneWidget);
     expect(find.byKey(const ValueKey('ng-hub-grid-sort')), findsOneWidget);
     expect(calls, [<LibraryFilter>[]]);
+    expect(find.byType(NgClock), findsOneWidget);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/s3c-explore-hub-grid-1200.png'));
   });
 
@@ -151,6 +158,52 @@ void main() {
 
     await pressKey(tester, LogicalKeyboardKey.escape);
     expect(find.byType(NgHubGrid), findsNothing);
+  });
+
+  testWidgets('focus lands on the first card once a slow load brings the titles, and after a sort', (tester) async {
+    final gate = Completer<List<MediaItem>>();
+    await _pump(tester, hub: _hub(items: 0), loadItems: () => gate.future, pushed: true);
+    // Nothing to focus while the load runs.
+    expect(focusedNgKey(tester), isNull);
+    await tester.pump(const Duration(seconds: 3));
+    expect(focusedNgKey(tester), isNull);
+
+    gate.complete([for (var i = 0; i < 40; i++) _movie(i)]);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
+
+    // A sort reloads the view: focus goes back to the first card.
+    await tester.tap(find.byKey(const ValueKey('ng-hub-grid-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.hubDetail.releaseYear));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
+  });
+
+  testWidgets('focus taken by the route change is given back to the first card', (tester) async {
+    await _pump(tester, loadItems: () async => [for (var i = 0; i < 40; i++) _movie(i)], pushed: true);
+    expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    expect(focusedNgKey(tester), isNull);
+    // The page asks again while nothing holds focus.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
+  });
+
+  testWidgets('the grid takes every column that fits before the right margin; the clock is top right', (tester) async {
+    await _pump(tester, loadItems: () async => [for (var i = 0; i < 60; i++) _movie(i)]);
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(NgHubGrid));
+    final tokens = NgTokens.of(context);
+    final columns = NgTitleGrid.columnsFor(context, rightInset: tokens.contentRightInset);
+    expect(columns, greaterThanOrEqualTo(NgTitleGrid.columnsFor(context)));
+    final node = NgFocusScope.of(context).nodeFor(NgHubGridKeys.cell(columns - 1))!;
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final right = node.rect.right;
+    expect(right, closeTo(width - tokens.contentRightInset, 2));
+    expect(right, greaterThan(width - tokens.contentRightInset - NgTitleGrid.columnPitch(tokens)));
+    expect(tester.getTopRight(find.byType(NgClock)).dx, closeTo(width - 48, 1));
   });
 
   testWidgets('a hub that pages from its own server stays on Keith screen', (tester) async {

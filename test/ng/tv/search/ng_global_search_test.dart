@@ -192,7 +192,7 @@ void main() {
     expect((panel.left - 92).abs() <= 2, isTrue, reason: 'panel left ${panel.left}');
     expect((panel.right - 410).abs() <= 2, isTrue, reason: 'panel right ${panel.right}');
     expect((panel.top - 14).abs() <= 2, isTrue, reason: 'panel top ${panel.top}');
-    expect((panel.bottom - (675 - 14)).abs() <= 2, isTrue, reason: 'panel bottom ${panel.bottom}');
+    expect((panel.height - 397).abs() <= 2, isTrue, reason: 'panel wraps its content, height ${panel.height}');
 
     rig.state.searchFor('av');
     await tester.pumpAndSettle();

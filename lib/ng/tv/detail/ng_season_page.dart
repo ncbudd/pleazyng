@@ -21,6 +21,7 @@ import '../kit/ng_pressable.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_art.dart';
 import '../parts/ng_fit_lines.dart';
+import '../parts/ng_logo_glow.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
@@ -316,11 +317,10 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
     if (provider == null) return title;
     return ConstrainedBox(
       constraints: BoxConstraints.loose(NgSeasonLayout.logoBox),
-      child: Image(
-        image: provider,
-        fit: BoxFit.contain,
-        alignment: Alignment.topLeft,
-        errorBuilder: (_, _, _) => title,
+      child: NgLogoGlow(
+        provider: provider,
+        builder: (_) =>
+            Image(image: provider, fit: BoxFit.contain, alignment: Alignment.topLeft, errorBuilder: (_, _, _) => title),
       ),
     );
   }
