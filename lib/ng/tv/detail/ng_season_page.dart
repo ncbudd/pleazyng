@@ -600,7 +600,8 @@ class _DitherFadePainter extends CustomPainter {
   static ui.Image _tile(Color color, int rows) => _tiles.putIfAbsent((color, rows), () {
     final levels = <int, List<Offset>>{};
     for (var y = 0; y < rows; y++) {
-      final f = (y + .5) / rows;
+      // Solid by 60 % of the way down, so the key hints at the bottom sit on a clean surface.
+      final f = math.min(1.0, (y + .5) / rows / .6);
       final ramp = f * f * (3 - 2 * f) * 255;
       for (var x = 0; x < _tileWidth; x++) {
         final noise = _fract(52.9829189 * _fract(0.06711056 * x + 0.00583715 * y));

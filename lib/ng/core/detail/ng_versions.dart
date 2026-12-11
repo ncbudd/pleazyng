@@ -57,7 +57,8 @@ String? ngAudioWords(MediaVersion version) {
   final channels = ngChannelsWord(main.channels);
   final String name;
   if (text.contains('atmos')) {
-    name = codec == 'truehd' ? 'Atmos' : 'Dolby Atmos';
+    // Always "Atmos" (R3: the Dolby Vision picture word already says Dolby; "Dolby · Dolby Atmos" repeats it).
+    name = 'Atmos';
   } else if (text.contains('dts:x') || text.contains('dts-x')) {
     name = 'DTS:X';
   } else {

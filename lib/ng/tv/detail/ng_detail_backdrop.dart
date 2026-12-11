@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
 import '../../../utils/media_image_helper.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
@@ -22,7 +23,10 @@ String? ngDetailBackdropPath(MediaItem item, Size canvas) {
   final candidates = item.heroArtCandidates(containerAspectRatio: canvas.width / canvas.height);
   if (candidates.isNotEmpty) return candidates.first;
   final art = item.artPath;
-  return art == null || art.isEmpty ? null : art;
+  if (art != null && art.isNotEmpty) return art;
+  // An episode's own still stands in for the backdrop it does not have.
+  final still = item.kind == MediaKind.episode ? item.thumbPath : null;
+  return still == null || still.isEmpty ? null : still;
 }
 
 /// The detail page's art layers (S2 movie-single): the backdrop full-bleed, cover, anchored top right; the frost

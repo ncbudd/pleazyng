@@ -402,6 +402,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       if (show != null)
         NgPill(
           label: NgEpisodeStrings.goToShow,
+          icon: 'tv',
           underlay: ngDetailUnderlay,
           onPressed: () => widget.actions.openItem(context, show),
         ),
