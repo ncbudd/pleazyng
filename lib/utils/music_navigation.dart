@@ -7,6 +7,7 @@ import '../media/media_kind.dart';
 import '../media/media_playlist.dart';
 import '../media/media_server_client.dart';
 import '../navigation/profile_navigation_scope.dart';
+import '../navigation/ui_hooks.dart';
 import '../screens/music/album_detail_screen.dart';
 import '../screens/music/artist_detail_screen.dart';
 import '../screens/music/now_playing_screen.dart';
@@ -41,9 +42,11 @@ NavigatorState _musicDetailNavigator(BuildContext context) =>
 
 /// Push the artist detail screen for [artist] on the profile navigator.
 Future<void> navigateToArtist(BuildContext context, MediaItem artist) async {
-  await _musicDetailNavigator(
-    context,
-  ).push(MaterialPageRoute(builder: (context) => ArtistDetailScreen(artist: artist)));
+  await _musicDetailNavigator(context).push(
+    MaterialPageRoute(
+      builder: (context) => UiHooks.musicScreens?.artist?.call(context, artist) ?? ArtistDetailScreen(artist: artist),
+    ),
+  );
 }
 
 /// Fetch the artist [artistId] with [client], then push its detail screen on
@@ -65,7 +68,9 @@ Future<void> openArtistById(BuildContext context, MediaServerClient client, Stri
 Future<void> navigateToAlbum(BuildContext context, MediaItem album, {bool isOffline = false}) async {
   await _musicDetailNavigator(context).push(
     MaterialPageRoute(
-      builder: (context) => AlbumDetailScreen(album: album, isOffline: isOffline),
+      builder: (context) =>
+          UiHooks.musicScreens?.album?.call(context, album, isOffline) ??
+          AlbumDetailScreen(album: album, isOffline: isOffline),
     ),
   );
 }

@@ -46,6 +46,22 @@ typedef TvShellBuilder = Widget? Function(BuildContext context, TvShellRequest r
 /// Builds the detail route for an item; null keeps the default one.
 typedef DetailRouteBuilder = PageRoute<bool>? Function(DetailRouteRequest request);
 
+/// The music pages a front end may draw itself. Each builder returns null to keep the existing screen; a front end
+/// that wants the existing screen on purpose ("Classic view") pushes it directly.
+@immutable
+class MusicScreenHooks {
+  const MusicScreenHooks({this.home, this.album, this.artist});
+
+  /// The Music home page.
+  final Widget? Function(BuildContext context)? home;
+
+  /// An album's page; [isOffline] reads the tracks from downloads.
+  final Widget? Function(BuildContext context, MediaItem album, bool isOffline)? album;
+
+  /// An artist's page.
+  final Widget? Function(BuildContext context, MediaItem artist)? artist;
+}
+
 /// Builds the player controls. [defaultControls] is the `PlexVideoControls`
 /// the player screen configured, whose fields are the whole controls
 /// contract; null keeps it.
@@ -158,6 +174,9 @@ abstract final class UiHooks {
   /// Settings widgets drawn as S3 rows inside the TV settings pane; see [TvSettingsHooks].
   static TvSettingsHooks? tvSettings;
 
+  /// Music pages (home, album, artist) on TV; see [MusicScreenHooks].
+  static MusicScreenHooks? musicScreens;
+
   /// Wraps the whole app (debug overlays of a front end).
   static AppWrapper? appWrapper;
 
@@ -195,6 +214,7 @@ abstract final class UiHooks {
     pinEntry = null;
     tvScreens = null;
     tvSettings = null;
+    musicScreens = null;
     navigatorObservers = <NavigatorObserver>[];
   }
 }

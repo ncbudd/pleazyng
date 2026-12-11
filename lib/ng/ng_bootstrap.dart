@@ -7,6 +7,7 @@ import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/detail/ng_detail_route.dart';
+import 'tv/music/ng_music_hooks.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
 import 'tv/player/ng_player_adapter.dart';
 import 'tv/onboarding/ng_onb_routes.dart';
@@ -33,6 +34,7 @@ class NgHookSet {
     this.pinEntry,
     this.tvScreens,
     this.tvSettings,
+    this.musicScreens,
   });
 
   /// Nothing installed: every seam keeps the existing screen.
@@ -60,6 +62,9 @@ class NgHookSet {
   /// Settings widgets as S3 rows inside the settings pane.
   final TvSettingsHooks? tvSettings;
 
+  /// The Music home, album and artist pages.
+  final MusicScreenHooks? musicScreens;
+
   bool get isEmpty =>
       tvShell == null &&
       detailRoute == null &&
@@ -71,7 +76,8 @@ class NgHookSet {
       plexPinWait == null &&
       pinEntry == null &&
       tvScreens == null &&
-      tvSettings == null;
+      tvSettings == null &&
+      musicScreens == null;
 }
 
 /// The warm TV palette, whatever the stored theme resolves to.
@@ -91,6 +97,7 @@ const NgHookSet ngShippedHooks = NgHookSet(
   playerControls: ngPlayerControlsBuilder,
   settingsScreen: buildNgSettings,
   tvSettings: ngTvSettings,
+  musicScreens: ngMusicScreens,
 );
 
 /// Whether the new TV UI runs on this device: TV home layout, and not compiled out.
@@ -147,4 +154,5 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.pinEntry = hooks.pinEntry;
   UiHooks.tvScreens = hooks.tvScreens;
   UiHooks.tvSettings = hooks.tvSettings;
+  UiHooks.musicScreens = hooks.musicScreens;
 }
