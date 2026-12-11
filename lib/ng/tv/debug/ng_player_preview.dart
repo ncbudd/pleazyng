@@ -44,6 +44,15 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
     canNext: true,
     canStop: true,
     notice: _notice,
+    summary:
+        'A made-up synopsis for the pause panel: two lines at most, so a long description is cut with an ellipsis '
+        'and never pushes the controls around. Nothing here comes from a server.',
+    skip: const NgSkipOffer(
+      kind: NgSkipKind.intro,
+      end: Duration(minutes: 13),
+      shownFrom: Duration(minutes: 11, seconds: 50),
+      shownUntil: Duration(minutes: 13),
+    ),
     audio: const [
       NgPlayerTrack(id: 'a1', label: 'English', detail: 'DD+ 5.1', selected: true),
       NgPlayerTrack(id: 'a2', label: 'Español', detail: 'DD 5.1'),
@@ -101,7 +110,10 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
   }
 
   @override
-  void skip() => _publish('skip');
+  void skip() {
+    _position = const Duration(minutes: 13);
+    _publish('Skipped the intro');
+  }
 
   @override
   void playNext() => _publish('Would play the next episode');

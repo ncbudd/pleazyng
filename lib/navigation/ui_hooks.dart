@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../media/media_backend.dart';
@@ -76,6 +77,35 @@ typedef PersonRouteBuilder = PageRoute<void>? Function(PersonRouteRequest reques
 /// the player screen configured, whose fields are the whole controls
 /// contract; null keeps it.
 typedef PlayerControlsBuilder = Widget? Function(BuildContext context, Widget defaultControls);
+
+/// What the player's Play next prompt shows and does. The screen keeps the countdown, the timer, the focus rules
+/// and the Cancel / Play next decisions; a front end only draws the card.
+class PlayNextPromptRequest {
+  const PlayNextPromptRequest({
+    required this.nextEpisode,
+    required this.countdown,
+    required this.totalSeconds,
+    required this.playFocusNode,
+    required this.cancelFocusNode,
+    required this.onCancel,
+    required this.onPlayNext,
+  });
+
+  final MediaItem nextEpisode;
+
+  /// Seconds left; zero or below means no countdown is running (auto-play is off).
+  final ValueListenable<int> countdown;
+
+  /// The configured countdown length (Settings > Playback > Play next countdown).
+  final int totalSeconds;
+  final FocusNode playFocusNode;
+  final FocusNode cancelFocusNode;
+  final VoidCallback onCancel;
+  final VoidCallback onPlayNext;
+}
+
+/// Draws the Play next prompt card (bottom right of the player); null keeps the app's own card.
+typedef PlayNextPromptBuilder = Widget? Function(BuildContext context, PlayNextPromptRequest request);
 
 /// Builds the screen of the settings route; null keeps `SettingsScreen`.
 typedef SettingsScreenBuilder = Widget? Function(BuildContext context, {Key? key});
@@ -167,6 +197,7 @@ abstract final class UiHooks {
   static DetailRouteBuilder? detailRoute;
   static PersonRouteBuilder? personRoute;
   static PlayerControlsBuilder? playerControls;
+  static PlayNextPromptBuilder? playNextPrompt;
   static SettingsScreenBuilder? settingsScreen;
 
   /// Replaces the palette the stored theme resolves to, so a front end can keep
@@ -216,6 +247,7 @@ abstract final class UiHooks {
     detailRoute = null;
     personRoute = null;
     playerControls = null;
+    playNextPrompt = null;
     settingsScreen = null;
     palette = null;
     appWrapper = null;

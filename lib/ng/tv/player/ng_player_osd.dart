@@ -79,15 +79,17 @@ String ngPlayerTime(Duration d, {bool hours = false}) {
   return '$m:$ss';
 }
 
-/// "8:58 PM".
-String ngPlayerClock(DateTime time) {
+/// "8:58 PM", or "20:58" when the system clock is set to 24 hours ([is24Hour]).
+String ngPlayerClock(DateTime time, {bool is24Hour = false}) {
+  final minutes = time.minute.toString().padLeft(2, '0');
+  if (is24Hour) return '${time.hour.toString().padLeft(2, '0')}:$minutes';
   final hour12 = time.hour % 12 == 0 ? 12 : time.hour % 12;
-  return NgPlayerStrings.clock(hour12, time.minute.toString().padLeft(2, '0'), afternoon: time.hour >= 12);
+  return NgPlayerStrings.clock(hour12, minutes, afternoon: time.hour >= 12);
 }
 
-/// "Ends 10:27 PM": [now] plus what is left.
-String ngPlayerEnds(DateTime now, Duration remaining) =>
-    NgPlayerStrings.ends(ngPlayerClock(now.add(remaining.isNegative ? Duration.zero : remaining)));
+/// "Ends 10:27 PM" (or "Ends 22:27"): [now] plus what is left.
+String ngPlayerEnds(DateTime now, Duration remaining, {bool is24Hour = false}) =>
+    NgPlayerStrings.ends(ngPlayerClock(now.add(remaining.isNegative ? Duration.zero : remaining), is24Hour: is24Hour));
 
 /// Where a Previous / Next chapter key lands: the start of the next chapter, or (going back) the start of the
 /// chapter playing, or the previous one when less than 3 s into it; the very start of the title when no chapter
@@ -183,7 +185,18 @@ abstract final class NgPlayerLayout {
   static const double topScrim = 130;
 
   static const Duration hideAfter = Duration(seconds: 5);
-  static const Duration seekCommitAfter = Duration(milliseconds: 1200);
+
+  /// While paused the controls stay longer: nobody is watching the picture, they are deciding.
+  static const Duration pausedHideAfter = Duration(seconds: 10);
+
+  /// The skip pill is offered for this long, then fades; any D-pad press brings it back.
+  static const Duration skipFadeAfter = Duration(seconds: 6);
+
+  /// The pause scrim (gentle: 40% black) over the paused picture, and the width of the synopsis under the title.
+  static const double pauseScrim = .40;
+  static const double pauseSummaryWidth = 560;
+  static const double pauseSummaryTop = 102;
+  static const Duration seekCommitAfter = Duration(milliseconds: 600);
   static const Duration feedbackTime = Duration(milliseconds: 1200);
   static const Duration fade = Duration(milliseconds: 150);
   static const Duration pillFade = Duration(milliseconds: 160);
@@ -251,6 +264,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   _Mode _mode = _Mode.hidden;
   Timer? _hideTimer;
+  Timer? _skipTimer;
+
+  /// The skip pill is showing (it fades [NgPlayerLayout.skipFadeAfter] after it appears, and returns on a key).
+  bool _skipShown = true;
   Timer? _commitTimer;
   Timer? _feedbackTimer;
   String? _feedback;
@@ -283,7 +300,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.sheetLayer == null) _rootNode.requestFocus();
     });
-    if (_offerVisible(_state)) _focusSkipSoon();
+    if (_offerVisible(_state)) {
+      _startSkipTimer();
+      _focusSkipSoon();
+    }
   }
 
   @override
@@ -315,6 +335,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   void dispose() {
     widget.state.removeListener(_onState);
     _hideTimer?.cancel();
+    _skipTimer?.cancel();
     _commitTimer?.cancel();
     _feedbackTimer?.cancel();
     _fade.dispose();
@@ -342,7 +363,43 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   static bool _offerVisible(NgPlayerState s) {
     final offer = s.skip;
-    return offer != null && s.position >= offer.shownFrom && s.position <= offer.shownUntil;
+    return offer != null && !s.promptOpen && s.position >= offer.shownFrom && s.position <= offer.shownUntil;
+  }
+
+  /// Paused with a picture to look at: the pause scrim and the title and synopsis show (not while seeking, behind a
+  /// panel, or behind the app's own Play next prompt).
+  bool _pausedLook(NgPlayerState s) =>
+      !s.playing &&
+      !s.buffering &&
+      s.position > Duration.zero &&
+      !s.promptOpen &&
+      _mode != _Mode.seeking &&
+      widget.sheetLayer == null;
+
+  /// The pill is on screen for [NgPlayerLayout.skipFadeAfter] from now.
+  void _startSkipTimer() {
+    _skipShown = true;
+    _skipTimer?.cancel();
+    _skipTimer = Timer(NgPlayerLayout.skipFadeAfter, _fadeSkip);
+  }
+
+  void _fadeSkip() {
+    if (!mounted) return;
+    // While the controls are up the pill is part of them; it fades once they are gone.
+    if (_mode != _Mode.hidden) {
+      _startSkipTimer();
+      return;
+    }
+    if (_skipNode.hasFocus) _rootNode.requestFocus();
+    setState(() => _skipShown = false);
+  }
+
+  /// Any D-pad press brings a faded pill back (focus stays where it is; Up takes it to the pill).
+  void _revealSkip() {
+    if (!_offerVisible(_state)) return;
+    if (!_skipShown) setState(() => _skipShown = true);
+    _skipTimer?.cancel();
+    _skipTimer = Timer(NgPlayerLayout.skipFadeAfter, _fadeSkip);
   }
 
   void _onState() {
@@ -353,8 +410,12 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     if (prev.playing != next.playing) {
       _flash(next.playing ? NgPlayerStrings.playing : NgPlayerStrings.paused, icon: next.playing ? 'play' : 'pause');
     }
+    // Paused or resumed: the controls wait out the right idle time from now.
+    if (prev.playing != next.playing && _mode == _Mode.controls) _restartHide();
     final was = _offerVisible(prev);
     final now = _offerVisible(next);
+    if (now && !was) _startSkipTimer();
+    if (!now && was) _skipTimer?.cancel();
     if (now && !was && _mode == _Mode.hidden && _rootNode.hasFocus) _focusSkipSoon();
     if (!now && was && _skipNode.hasFocus) {
       (_mode == _Mode.controls ? (_timelineNode.canRequestFocus ? _timelineNode : _playNode) : _rootNode)
@@ -372,7 +433,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   /// Focuses the skip pill once it is built, if the overlay is still hidden.
   void _focusSkipSoon() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _mode != _Mode.hidden || widget.sheetLayer != null) return;
+      if (!mounted || _mode != _Mode.hidden || widget.sheetLayer != null || !_skipShown) return;
       if (_skipNode.context != null) _skipNode.requestFocus();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -392,7 +453,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   void _restartHide() {
     _hideTimer?.cancel();
-    _hideTimer = Timer(NgPlayerLayout.hideAfter, () {
+    _hideTimer = Timer(_state.playing ? NgPlayerLayout.hideAfter : NgPlayerLayout.pausedHideAfter, () {
       if (mounted && _mode == _Mode.controls) _hideControls();
     });
   }
@@ -549,6 +610,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       return KeyEventResult.handled;
     }
     final first = event is KeyDownEvent;
+    if (first && (left || right || up || down || select)) _revealSkip();
     _poke();
 
     if (back) {
@@ -684,6 +746,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    // Paused: a gentle scrim, the title and a two-line synopsis (the controls add themselves on top).
+                    Positioned.fill(key: const ValueKey('pause'), child: _pauseLayer(size, state, tokens)),
                     if (_mode == _Mode.seeking)
                       Positioned.fill(key: const ValueKey('seek'), child: _seek(size, state, tokens)),
                     if (controlsMounted)
@@ -694,7 +758,19 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                         key: const ValueKey('skip'),
                         right: NgPlayerLayout.skipRight,
                         top: size.height - NgPlayerLayout.skipUp,
-                        child: _skipPill(state, offer),
+                        // Faded after a few seconds; out of the focus order until it is back.
+                        child: ExcludeFocus(
+                          excluding: !_skipShown,
+                          child: IgnorePointer(
+                            ignoring: !_skipShown,
+                            child: AnimatedOpacity(
+                              opacity: _skipShown ? 1 : 0,
+                              duration: _fadeTime * 2,
+                              curve: Curves.easeOut,
+                              child: _skipPill(state, offer),
+                            ),
+                          ),
+                        ),
                       ),
                     // ply-01 top right: a warning that stays until it clears.
                     if (notice != null && notice.isNotEmpty)
@@ -741,6 +817,66 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     );
   }
 
+  /// The logo (or the title in text) bottom-left in its 220 x 40 box, over the facts line.
+  List<Widget> _titleBlock(NgPlayerState state, NgTokens tokens, double w, {String prefix = ''}) => [
+    Positioned(
+      key: ValueKey('${prefix}logo'),
+      left: NgPlayerLayout.left,
+      top: NgPlayerLayout.logoTop,
+      height: NgPlayerLayout.logoBox.height,
+      width: math.max(NgPlayerLayout.logoBox.width, w / 2 - NgPlayerLayout.left),
+      child: Align(alignment: Alignment.bottomLeft, child: _logo(state, tokens)),
+    ),
+    if (state.facts.isNotEmpty)
+      Positioned(
+        key: ValueKey('${prefix}facts'),
+        left: NgPlayerLayout.left,
+        top: NgPlayerLayout.factsTop,
+        right: 200,
+        child: Text(
+          state.facts,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+        ),
+      ),
+  ];
+
+  /// Paused: a 40% scrim, and the title block with the synopsis (2 lines) under it. While it shows it owns the
+  /// title block, so the controls fading in over it do not draw it twice.
+  Widget _pauseLayer(Size size, NgPlayerState state, NgTokens tokens) {
+    final paused = _pausedLook(state);
+    final summary = state.summary?.trim() ?? '';
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: paused ? 1 : 0,
+        duration: _fadeTime * 2,
+        curve: Curves.easeOut,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(child: ColoredBox(color: Color.fromRGBO(0, 0, 0, NgPlayerLayout.pauseScrim))),
+            ..._titleBlock(state, tokens, size.width, prefix: 'pause-'),
+            if (summary.isNotEmpty)
+              Positioned(
+                key: const ValueKey('pause-summary'),
+                left: NgPlayerLayout.left,
+                top: NgPlayerLayout.pauseSummaryTop,
+                width: math.min(NgPlayerLayout.pauseSummaryWidth, size.width / 2),
+                child: Text(
+                  summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: NgKit.text(14, 20, tokens.textBody, weight: FontWeight.w500),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   static double _fraction(Duration at, Duration total) =>
       total <= Duration.zero ? 0 : (at.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
 
@@ -754,6 +890,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     final remaining = state.duration - state.position;
     final chapter = state.chapterAt(state.position);
     final now = widget.now();
+    // The system's 12 / 24 hour setting, as every other clock in the app reads it.
+    final is24Hour = MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false;
     final rowTop = h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.pillHeight / 2;
     final timeStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return FadeTransition(
@@ -777,29 +915,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               height: NgPlayerLayout.bottomScrim,
               child: NgFadeScrim(strength: .88, fromTop: false),
             ),
-            // Logo bottom-left in 220 x 40, else the title 30/36.
-            Positioned(
-              key: const ValueKey('logo'),
-              left: NgPlayerLayout.left,
-              top: NgPlayerLayout.logoTop,
-              height: NgPlayerLayout.logoBox.height,
-              width: math.max(NgPlayerLayout.logoBox.width, w / 2 - NgPlayerLayout.left),
-              child: Align(alignment: Alignment.bottomLeft, child: _logo(state, tokens)),
-            ),
-            if (state.facts.isNotEmpty)
-              Positioned(
-                key: const ValueKey('facts'),
-                left: NgPlayerLayout.left,
-                top: NgPlayerLayout.factsTop,
-                right: 200,
-                child: Text(
-                  state.facts,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
-                ),
-              ),
+            // Logo bottom-left in 220 x 40, else the title 30/36 (while paused the pause layer draws it).
+            if (!_pausedLook(state)) ..._titleBlock(state, tokens, w),
             Positioned(
               key: const ValueKey('clock'),
               right: NgPlayerLayout.clockRight,
@@ -808,10 +925,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(ngPlayerClock(now), style: timeStyle),
+                  Text(ngPlayerClock(now, is24Hour: is24Hour), style: timeStyle),
                   if (state.duration > Duration.zero)
                     Text(
-                      ngPlayerEnds(now, remaining),
+                      ngPlayerEnds(now, remaining, is24Hour: is24Hour),
                       style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
                     ),
                 ],
