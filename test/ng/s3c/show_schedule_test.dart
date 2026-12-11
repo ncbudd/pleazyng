@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/models/livetv_channel.dart';
 import 'package:plezy/models/livetv_program.dart';
+import 'package:plezy/widgets/system_clock.dart';
 import 'package:plezy/ng/core/livetv/ng_livetv_extras_model.dart';
 import 'package:plezy/ng/tv/livetv/ng_show_schedule.dart';
 
@@ -19,23 +20,31 @@ final LiveTvChannel _channel = LiveTvChannel(
 
 int _t(int day, int h, int m) => DateTime(2099, 1, day, h, m).millisecondsSinceEpoch ~/ 1000;
 
-LiveTvProgram _p(String key, int day, int h, {bool premiere = false, String? rule, String? guid = 'g'}) =>
-    LiveTvProgram(
-      key: key,
-      guid: guid,
-      title: 'The Daily Show',
-      beginsAt: _t(day, h, 0),
-      endsAt: _t(day, h, 30),
-      premiere: premiere,
-      channelIdentifier: 'kpix',
-      serverId: 's1',
-      subscriptionId: rule,
-    );
+LiveTvProgram _p(
+  String key,
+  int day,
+  int h, {
+  bool premiere = false,
+  String? rule,
+  String? guid = 'g',
+  bool airing = false,
+}) => LiveTvProgram(
+  key: key,
+  guid: guid,
+  title: 'The Daily Show',
+  beginsAt: airing ? DateTime(2000, 1, 1, h).millisecondsSinceEpoch ~/ 1000 : _t(day, h, 0),
+  endsAt: _t(day, h, 30),
+  premiere: premiere,
+  channelIdentifier: 'kpix',
+  serverId: 's1',
+  subscriptionId: rule,
+);
 
 class _Fake extends NgShowScheduleSource {
-  _Fake({this.dvr = true, List<LiveTvProgram>? programs})
-    : programs = programs ?? [_p('a', 1, 21, premiere: true), _p('b', 1, 23, rule: 'r1'), _p('c', 2, 21)];
+  _Fake({this.dvr = true, this.series = false, List<LiveTvProgram>? programs})
+    : programs = programs ?? [_p('a', 1, 21, premiere: true, airing: true), _p('b', 1, 23, rule: 'r1'), _p('c', 2, 21)];
   final bool dvr;
+  final bool series;
   final log = <String>[];
 
   @override
@@ -57,6 +66,10 @@ class _Fake extends NgShowScheduleSource {
   @override
   Future<void> toggle(BuildContext context, LiveTvProgram program) async => log.add('toggle:${program.key}');
   @override
+  bool get seriesRecording => series;
+  @override
+  Future<void> toggleSeries(BuildContext context) async => log.add('series');
+  @override
   Future<void> recordShow(BuildContext context) async => log.add('show');
   @override
   void open(BuildContext context, LiveTvProgram program) => log.add('open:${program.key}');
@@ -66,7 +79,7 @@ class _Fake extends NgShowScheduleSource {
 
 Future<void> _pump(WidgetTester tester, NgShowScheduleSource source, {bool golden = false}) => pumpCanvas(
   tester,
-  NgShowSchedulePage(source: source, showClock: false),
+  NgShowSchedulePage(source: source, clockNow: () => DateTime(2099, 1, 1, 20, 41)),
   canvas: tvCanvas,
   golden: golden,
 );
@@ -81,7 +94,9 @@ void main() {
       expect(find.text('Every showing in the next 2 days'), findsOneWidget);
       expect(find.textContaining('KPIX'), findsWidgets);
       expect(find.text('Series recording'), findsOneWidget);
-      expect(find.text('Record show'), findsOneWidget);
+      expect(find.text('Record every new episode'), findsOneWidget);
+      expect(find.byType(SystemClock), findsOneWidget);
+      expect(find.textContaining('on now'), findsOneWidget);
       expect(find.textContaining('New'), findsWidgets);
       expect(find.textContaining('Will record'), findsOneWidget);
       await expectCanvas('s3c-live-show-schedule-1200');
@@ -97,12 +112,12 @@ void main() {
       expect(f.log, ['toggle:a', 'open:b']);
     });
 
-    testWidgets('Record show is Keith\'s app-bar action', (tester) async {
-      final f = _Fake();
+    testWidgets('the series switch is Keith\'s Record show', (tester) async {
+      final f = _Fake(series: true);
       await _pump(tester, f);
       await tester.tap(find.byKey(const ValueKey('ng-show-record')));
       await tester.pump();
-      expect(f.log, ['show']);
+      expect(f.log, ['series']);
     });
 
     testWidgets('without a DVR there are no switches and no panel; OK does Keith\'s tap', (tester) async {

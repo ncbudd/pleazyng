@@ -6447,12 +6447,13 @@
         "seriesTitle": "Series recording",
         "range": "${from} to ${to}",
         "isNew": "New",
-        "onNow": "On now",
+        "onNow": "on now",
         "willRecord": "Will record",
         "hintOk": "records a showing, or watches it if it is on",
         "hintHold": "opens the details",
         "hintBack": "returns to the guide",
-        "keyBack": "Back"
+        "keyBack": "Back",
+        "recordNew": "Record every new episode"
       },
       "sports": {
         "matched": "Matched to your channels",

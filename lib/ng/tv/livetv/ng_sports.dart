@@ -15,6 +15,7 @@ import '../../../utils/formatters.dart';
 import '../../core/livetv/ng_livetv_extras_model.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
+import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
@@ -177,7 +178,7 @@ class _NgSportsState extends State<NgSports> {
           label: d.matchup(first: f.firstTeam, second: f.secondTeam),
           caption: caption.isEmpty ? null : caption,
           height: 54,
-          icon: followed ? 'star' : null,
+          leading: SizedBox(width: 20, child: followed ? NgGlyph('star', size: 16, color: tokens.accent) : null),
           end: feed == null
               ? NgRowEnd.value(d.noChannel, chevron: false)
               : NgRowEnd.value(d.watch(channel: feed.displayName)),

@@ -2574,6 +2574,7 @@
     "ng.s3c.airTimes.hintHold",
     "ng.s3c.airTimes.hintBack",
     "ng.s3c.airTimes.keyBack",
+    "ng.s3c.airTimes.recordNew",
     "ng.s3c.sports.matched",
     "ng.s3c.sports.all",
     "ng.s3c.sports.onNow",

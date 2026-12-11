@@ -32,10 +32,13 @@ const int ngShowScheduleDays = 2;
 /// did (watch it if it is on, else the programme sheet); Hold OK always opens the programme sheet. The panel's
 /// "Record show" is his app-bar action.
 class NgShowSchedulePage extends StatefulWidget {
-  const NgShowSchedulePage({super.key, required this.source, this.showClock = true});
+  const NgShowSchedulePage({super.key, required this.source, this.showClock = true, this.clockNow = DateTime.now});
 
   final NgShowScheduleSource source;
   final bool showClock;
+
+  /// The clock's time source; tests pin it.
+  final DateTime Function() clockNow;
 
   @override
   State<NgShowSchedulePage> createState() => _NgShowSchedulePageState();
@@ -178,7 +181,7 @@ class _NgShowSchedulePageState extends State<NgShowSchedulePage> {
           Positioned(left: 64, top: 150, width: 600, bottom: 52, child: body),
           if (source.canRecordShow)
             Positioned(
-              left: 692,
+              right: 48,
               top: 150,
               width: 330,
               child: NgSurfaceBox(
@@ -195,16 +198,16 @@ class _NgShowSchedulePageState extends State<NgShowSchedulePage> {
                     ),
                     NgRow(
                       key: const ValueKey('ng-show-record'),
-                      label: t.liveTv.recordShow,
-                      icon: 'rec',
+                      label: d.recordNew,
                       focusNode: _panelNode,
-                      onPressed: () => unawaited(source.recordShow(context)),
+                      end: NgRowEnd.toggle(source.seriesRecording),
+                      onPressed: () => unawaited(source.toggleSeries(context)),
                     ),
                   ],
                 ),
               ),
             ),
-          if (widget.showClock) const Positioned(right: 48, top: 27, child: _Clock()),
+          if (widget.showClock) Positioned(right: 48, top: 27, child: _Clock(now: widget.clockNow)),
           Positioned(
             left: 64,
             bottom: 22,
@@ -219,12 +222,17 @@ class _NgShowSchedulePageState extends State<NgShowSchedulePage> {
 }
 
 class _Clock extends StatelessWidget {
-  const _Clock();
+  const _Clock({required this.now});
+
+  final DateTime Function() now;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    return SystemClock(style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600));
+    return SystemClock(
+      now: now,
+      style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600),
+    );
   }
 }
 
@@ -343,6 +351,19 @@ class AppNgShowScheduleSource extends NgShowScheduleSource {
     if (!context.mounted) return;
     await recordProgram(context, client, program);
     await load();
+  }
+
+  @override
+  bool get seriesRecording => _programs.any((p) => p.grandparentSubscriptionId?.trim().isNotEmpty ?? false);
+
+  @override
+  Future<void> toggleSeries(BuildContext context) async {
+    final ruled = _programs.where((p) => p.grandparentSubscriptionId?.trim().isNotEmpty ?? false).firstOrNull;
+    if (ruled != null) {
+      sheet(context, ruled);
+    } else {
+      await recordShow(context);
+    }
   }
 
   @override

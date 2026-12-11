@@ -29,6 +29,13 @@ abstract class NgShowScheduleSource extends ChangeNotifier {
   /// Records this showing through Keith's options sheet, or (already scheduled) manages it: his delete-rule confirm.
   Future<void> toggle(BuildContext context, LiveTvProgram program);
 
+  /// A series rule already records this show (any showing carries one): the board's switch is on.
+  bool get seriesRecording;
+
+  /// The series switch: off records the show (Keith's Record show), on opens the programme sheet of a showing
+  /// that has the rule, where his cancel and confirm are.
+  Future<void> toggleSeries(BuildContext context);
+
   /// Keith's Record show: the options sheet seeded with the first showing that has a guide id.
   Future<void> recordShow(BuildContext context);
 
