@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
+import '../detail/ng_detail_backdrop.dart';
+import '../detail/ng_movie_page.dart' show NgMovieLayout;
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_glyph.dart';
@@ -12,6 +14,8 @@ import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
+import '../onboarding/ng_onb_page.dart' show NgClock;
+import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 
 /// Back (Escape, the remote's back key) pops the route, like the system back does on a device.
@@ -125,7 +129,14 @@ class _NgDiscoveryListState extends State<NgDiscoveryList> {
           key: ValueKey('ng-pick-${row.id}'),
           label: row.title,
           caption: row.subtitle.isEmpty ? null : row.subtitle,
-          icon: row.glyph,
+          icon: null,
+          leading: row.art == null
+              ? SizedBox(
+                  width: 32,
+                  height: 44,
+                  child: Center(child: NgGlyph(row.glyph, size: 22, color: NgTokens.of(context).textSecondary)),
+                )
+              : NgArt.poster(row.art!, width: 32, height: 44, radius: 4),
           enabled: row.onOpen != null,
           onPressed: row.onOpen ?? () {},
           onMenu: row.menu.isEmpty ? null : () => unawaited(_menu(row)),
@@ -147,7 +158,8 @@ class _NgDiscoveryListState extends State<NgDiscoveryList> {
         backgroundColor: tokens.base,
         body: Stack(
           children: [
-            Positioned(left: 64, top: 36, right: 48, child: NgPageTitle(r.title, count: r.subtitle)),
+            Positioned(left: 64, top: 36, right: 120, child: NgPageTitle(r.title, count: r.subtitle)),
+            const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
             Positioned(left: 64, top: 84, right: 48, child: _chips()),
             Positioned(left: 64, top: 128, right: 48, bottom: 52, child: _body()),
             Positioned(
@@ -185,13 +197,29 @@ class NgVoteStage extends StatelessWidget {
         backgroundColor: tokens.base,
         body: Stack(
           children: [
+            if (r.art != null)
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, box) => NgDetailBackdrop(
+                    item: r.art!,
+                    size: Size(box.maxWidth, box.maxHeight),
+                    tone: NgDetailTone.show,
+                    blurArt: true,
+                  ),
+                ),
+              ),
             Positioned(left: 64, top: 36, child: NgPageTitle(r.title)),
+            const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
             Center(
               child: SizedBox(
                 width: 560,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (voting && r.art != null) ...[
+                      NgArt.poster(r.art!, key: const ValueKey('ng-vote-poster'), width: 150, height: 225, radius: 8),
+                      const SizedBox(height: 16),
+                    ],
                     if (!voting) ...[NgGlyph(r.glyph, size: 40, color: tokens.accent), const SizedBox(height: 16)],
                     if (voting && r.progressLabel != null) ...[
                       Text(

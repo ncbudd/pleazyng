@@ -143,6 +143,7 @@ class _DiscoveryHistoryScreenState extends State<DiscoveryHistoryScreen> {
                         formatDateTime(DateTime.fromMillisecondsSinceEpoch(decision.createdAtMs!)),
                     ].where((value) => value.isNotEmpty).join(' · '),
                     glyph: _glyphFor(decision.choice),
+                    art: tvChoiceArt(decision.choice),
                     onOpen: () => widget.onDetails(decision.choice),
                     menu: [
                       TvListAction(

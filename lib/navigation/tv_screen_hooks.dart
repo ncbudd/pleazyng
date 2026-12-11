@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../discovery/discovery_choice.dart';
 import '../media/media_backend.dart';
+import '../media/media_item.dart';
+import '../media/media_kind.dart';
 import '../profiles/profile.dart';
 
 /// Whole-screen replacements for the TV front end, one builder per Keith screen.
@@ -27,6 +31,7 @@ class TvScreenHooks {
     this.confirm,
     this.discoveryList,
     this.voteStage,
+    this.profileDetail,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -59,6 +64,105 @@ class TvScreenHooks {
 
   /// One stage of his shortlist vote.
   final Widget? Function(BuildContext context, TvVoteStageRequest request)? voteStage;
+
+  /// Manage one profile (his ProfileDetailScreen): name, PIN state, links, connections, delete.
+  final Widget? Function(BuildContext context, TvProfileDetailRequest request)? profileDetail;
+}
+
+/// One connection of the profile (a server account or Plex Home account) and its own actions.
+@immutable
+class TvConnectionRow {
+  const TvConnectionRow({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    this.badge,
+    this.menu = const [],
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+
+  /// His backend badge, drawn as he draws it.
+  final Widget? badge;
+
+  /// Make default, Edit, Remove, Sign out: only the ones he offers for this row.
+  final List<TvListAction> menu;
+}
+
+/// Manage one profile: his state and methods. The PIN is only ever a yes or no here: no value, hash or digits pass
+/// through this request, and his own PIN dialogs do the capturing.
+@immutable
+class TvProfileDetailRequest {
+  const TvProfileDetailRequest({
+    required this.name,
+    required this.avatar,
+    required this.canRename,
+    required this.onRename,
+    required this.pinEditable,
+    required this.hasPin,
+    required this.pinNote,
+    required this.onSetPin,
+    required this.onRemovePin,
+    required this.exploreValue,
+    required this.onExplore,
+    required this.connections,
+    required this.onAddConnection,
+    this.onCopyLink,
+    this.onDelete,
+  });
+
+  final String name;
+  final Widget avatar;
+
+  /// Local profiles only (Plex owns the name of a Plex Home profile).
+  final bool canRename;
+
+  /// Saves a new name through his rename (empty or unchanged text does nothing).
+  final ValueChanged<String> onRename;
+
+  /// Local profiles can set, change or remove a PIN; a Plex Home profile's PIN lives on Plex ([pinNote] says so).
+  final bool pinEditable;
+  final bool hasPin;
+  final String pinNote;
+
+  /// Set or change the PIN: his capture-and-confirm flow runs.
+  final VoidCallback onSetPin;
+  final VoidCallback onRemovePin;
+  final ValueListenable<bool> exploreValue;
+  final ValueChanged<bool> onExplore;
+
+  /// Draws the connection rows: he builds his streams and hands the rows to [draw].
+  final Widget Function(Widget Function(BuildContext context, List<TvConnectionRow> rows) draw) connections;
+  final VoidCallback onAddConnection;
+
+  /// Null where he offers none (Apple TV).
+  final VoidCallback? onCopyLink;
+
+  /// Local profiles only.
+  final VoidCallback? onDelete;
+}
+
+/// The picture of a Find your next choice as a [MediaItem] (its own item, or one built from its artwork path); null
+/// when it has none.
+MediaItem? tvChoiceArt(DiscoveryChoice choice) {
+  final item = choice.mediaItem;
+  if (item != null && (item.posterThumb() ?? '').isNotEmpty) return item;
+  final path = choice.artworkPath;
+  if (path == null || path.isEmpty) return item;
+  return MediaItem(
+    id: choice.mediaId ?? choice.id,
+    backend: MediaBackend.plex,
+    kind: choice.mediaKind ?? MediaKind.movie,
+    title: choice.title,
+    summary: choice.summary,
+    year: choice.year,
+    artPath: path,
+    thumbPath: path,
+    durationMs: choice.durationMs,
+    serverId: choice.serverId,
+  );
 }
 
 /// A button or menu entry of a Find your next page. A null [onPressed] is disabled.
@@ -85,6 +189,7 @@ class TvDiscoveryRow {
     required this.onOpen,
     this.selected,
     this.menu = const [],
+    this.art,
   });
 
   final String id;
@@ -102,6 +207,9 @@ class TvDiscoveryRow {
 
   /// The row's own actions (Remove, Details, Restore): Hold OK or Right opens them.
   final List<TvListAction> menu;
+
+  /// The pick's picture, when it has one (a thumbnail replaces the glyph).
+  final MediaItem? art;
 }
 
 /// Find your next, saved picks or history: Keith's rows and header actions, drawn by the page.
@@ -156,6 +264,7 @@ class TvVoteStageRequest {
     this.progress,
     this.subject,
     this.subjectDetail,
+    this.art,
   });
 
   final TvVoteStage stage;
@@ -174,6 +283,9 @@ class TvVoteStageRequest {
   final double? progress;
   final String? subject;
   final String? subjectDetail;
+
+  /// Voting only: the candidate's picture (poster above the title, blurred art behind the page).
+  final MediaItem? art;
   final List<TvListAction> buttons;
   final VoidCallback onClose;
 }

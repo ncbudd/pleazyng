@@ -163,6 +163,7 @@ class _DiscoveryShortlistVoteScreenState extends State<DiscoveryShortlistVoteScr
             count: formatCount(_guestCount),
           ),
           progress: (_choice + 1) / widget.choices.length,
+          art: tvChoiceArt(candidate),
           subject: isolateDisplayText(candidate.title),
           subjectDetail: [
             candidate.typeLabel,

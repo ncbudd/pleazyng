@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/main_screen_scope.dart';
 import 'package:plezy/navigation/tv_screen_hooks.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart' show NgClock;
 import 'package:plezy/ng/tv/requests/ng_requests.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 
@@ -61,7 +62,7 @@ Widget _page(TvRequestsRequest r) => MainScreenFocusScope(
   sideNavigationWidth: NgTokens.tv.railRestWidth,
   child: Padding(
     padding: EdgeInsets.only(left: NgTokens.tv.railRestWidth),
-    child: NgRequestsPage(request: r, showClock: false),
+    child: NgRequestsPage(request: r, showClock: true),
   ),
 );
 
@@ -69,7 +70,9 @@ void main() {
   setUpAll(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
     await loadNgFonts();
+    NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
   });
+  tearDownAll(() => NgClock.debugNow = null);
 
   testWidgets('title and count, his chips and one row per request; golden', (tester) async {
     final entry = FocusNode();

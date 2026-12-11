@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_backend.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/navigation/tv_screen_hooks.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart' show NgClock;
 import 'package:plezy/ng/tv/discovery/ng_discovery_pages.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
@@ -10,11 +14,30 @@ import 's3c_board.dart';
 
 /// Find your next, saved picks and history (hb-02) and the shortlist vote stages (hb-03 language) over Keith's screens.
 
+const _posters = [
+  'art:kit-coraline-2009-poster.jpg',
+  'art:kit-dune-2021-poster.jpg',
+  null,
+  'art:kit-elf-2003-poster.jpg',
+  'art:kit-gravity-2013-poster.jpg',
+];
+
+MediaItem _art(String poster, {String? backdrop}) => MediaItem(
+  id: 'x',
+  backend: MediaBackend.plex,
+  kind: MediaKind.movie,
+  title: 'x',
+  thumbPath: poster,
+  artPath: backdrop ?? poster,
+  serverId: 's',
+);
+
 TvDiscoveryRow _row(int i, List<String> log, {bool? selected, bool menu = true}) => TvDiscoveryRow(
   id: 'pick$i',
   title: const ['How to Train Your Dragon', "Howl's Moving Castle", 'Humint', 'Hundreds of Beavers', 'Hungry'][i],
   subtitle: 'Movie · ${2000 + i} · 1h 40m',
   glyph: 'film',
+  art: _posters[i] == null ? null : _art(_posters[i]!),
   selected: selected,
   onOpen: () => log.add('open:$i'),
   menu: menu ? [TvListAction(label: t.common.delete, icon: 'trash', onPressed: () => log.add('remove:$i'))] : const [],
@@ -52,11 +75,15 @@ void main() {
   setUpAll(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
     await loadNgFonts();
+    NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
   });
+  tearDownAll(() => NgClock.debugNow = null);
 
   testWidgets('saved picks: title, chips with his enabling, one row per pick; golden', (tester) async {
     final log = <String>[];
+    await BoardArt.prepare(tester, _posters);
     await pumpCanvas(tester, NgDiscoveryList(request: _list(log)), canvas: tvCanvas, golden: true);
+    await settleArt(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump(const Duration(milliseconds: 300));
@@ -158,6 +185,7 @@ void main() {
         progress: 0.4,
         subject: "Howl's Moving Castle",
         subjectDetail: 'Movie · 2004',
+        art: _art('art:kit-dune-2021-poster.jpg', backdrop: 'art:kit-avatar-2009-backdrop.jpg'),
         buttons: [
           TvListAction(label: t.common.yes, icon: 'heart', onPressed: () => log.add('yes')),
           TvListAction(label: t.discover.findNext.maybe, icon: 'help', onPressed: () => log.add('maybe')),
@@ -192,8 +220,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ng-vote-button-0')));
     expect(log, ['count:5', 'begin']);
 
+    await BoardArt.prepare(
+      tester,
+      ['art:kit-dune-2021-poster.jpg', 'art:kit-avatar-2009-backdrop.jpg'],
+      frosts: ['art:kit-avatar-2009-backdrop.jpg'],
+    );
     await pumpCanvas(tester, NgVoteStage(request: stage(TvVoteStage.voting)), canvas: tvCanvas, golden: true);
-    await tester.pump(const Duration(milliseconds: 300));
+    await settleArt(tester);
+    expect(find.byKey(const ValueKey('ng-vote-poster')), findsOneWidget);
+    expect(find.byType(NgClock), findsOneWidget);
     expect(find.text('Guest 1 of 3'), findsOneWidget);
     expect(find.text('Movie · 2004'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);

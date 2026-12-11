@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../navigation/tv_screen_hooks.dart';
-import '../../../widgets/system_clock.dart';
+
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
@@ -14,6 +14,7 @@ import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
+import '../onboarding/ng_onb_page.dart' show NgClock;
 import '../theme/ng_tokens.dart';
 
 /// The Requests tab (`hb-04`) over Keith's RequestsScreen: his Discover and category filters, his search, refresh and
@@ -162,12 +163,7 @@ class _NgRequestsPageState extends State<NgRequestsPage> {
         ),
         Positioned(left: left, top: 68, right: tokens.contentRightInset, child: _chips()),
         Positioned(left: left, top: 112, right: tokens.contentRightInset, bottom: 52, child: _body()),
-        if (widget.showClock)
-          Positioned(
-            top: 27,
-            right: tokens.contentRightInset,
-            child: SystemClock(style: tokens.text(13, 18, tokens.textPrimary, weight: FontWeight.w600)),
-          ),
+        if (widget.showClock) Positioned(top: 27, right: tokens.contentRightInset, child: const NgClock()),
         if (r.rows.isNotEmpty)
           Positioned(
             left: left,

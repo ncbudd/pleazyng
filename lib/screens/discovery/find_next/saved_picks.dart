@@ -736,6 +736,7 @@ class _SavedPicksScreenState extends State<_SavedPicksScreen> {
                     choice.durationMs == null ? null : formatDurationTextual(choice.durationMs!),
                   ].whereType<String>().where((value) => value.isNotEmpty).join(' · '),
                   glyph: _savedGlyph(choice),
+                  art: tvChoiceArt(choice),
                   selected: selecting ? _comparisonIds.contains(choice.id) : null,
                   onOpen: picking
                       ? null
