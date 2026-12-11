@@ -52,6 +52,11 @@ class TvScreenHooks {
     this.timingCard,
     this.trackerAccount,
     this.mpvConfig,
+    this.extrasPage,
+    this.extrasSettings,
+    this.extrasTranscript,
+    this.trackerLibraryFilter,
+    this.seerrConnect,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -150,6 +155,320 @@ class TvScreenHooks {
 
   /// The mpv.conf editor, one row per line.
   final Widget? Function(BuildContext context, TvMpvConfig config)? mpvConfig;
+
+  /// A title's extras: the videos grouped by kind, with search, Find more, Add a link and Settings.
+  final Widget? Function(BuildContext context, TvExtrasPage page)? extrasPage;
+
+  /// The extras settings (switches, server addresses, AI mode, housekeeping).
+  final Widget? Function(BuildContext context, TvExtrasSettings settings)? extrasSettings;
+
+  /// The transcript of one extra: search, the passages and the import action.
+  final Widget? Function(BuildContext context, TvExtrasTranscript transcript)? extrasTranscript;
+
+  /// The libraries a tracker syncs (a block list or an allow list).
+  final Widget? Function(BuildContext context, TvLibraryFilter filter)? trackerLibraryFilter;
+
+  /// Connecting a Seerr server: the address, then the way to sign in.
+  final Widget? Function(BuildContext context, TvSeerrConnect connect)? seerrConnect;
+}
+
+@immutable
+class TvLibraryFilterItem {
+  const TvLibraryFilterItem({required this.label, required this.value, required this.onChanged});
+
+  final String label;
+  final bool value;
+  final void Function(bool value) onChanged;
+}
+
+@immutable
+class TvLibraryFilterGroup {
+  const TvLibraryFilterGroup({this.title, required this.items});
+
+  final String? title;
+  final List<TvLibraryFilterItem> items;
+}
+
+/// The library filter of a tracker: the [hint] for the mode, the mode choice, then the libraries by server.
+@immutable
+class TvLibraryFilter {
+  const TvLibraryFilter({
+    required this.title,
+    required this.hint,
+    required this.modeLabel,
+    required this.modeOptions,
+    required this.modeCurrent,
+    required this.onMode,
+    required this.groups,
+    required this.librariesLabel,
+    required this.emptyText,
+  });
+
+  final String title;
+  final String hint;
+  final String modeLabel;
+  final List<String> modeOptions;
+  final int modeCurrent;
+  final void Function(int index) onMode;
+  final List<TvLibraryFilterGroup> groups;
+  final String librariesLabel;
+
+  /// Shown when there are no libraries at all.
+  final String emptyText;
+}
+
+/// One row of the Seerr connect page.
+sealed class TvSeerrRow {
+  const TvSeerrRow();
+}
+
+/// A text the user fills in (the page asks for it with the keyboard dialog).
+class TvSeerrField extends TvSeerrRow {
+  const TvSeerrField({required this.label, required this.value, required this.onChanged, this.obscure = false});
+
+  final String label;
+  final String value;
+  final bool obscure;
+  final void Function(String value) onChanged;
+}
+
+class TvSeerrAction extends TvSeerrRow {
+  const TvSeerrAction({required this.label, required this.onTap, this.caption, this.value, this.primary = false});
+
+  final String label;
+  final String? caption;
+
+  /// A word at the right of the row ("Change").
+  final String? value;
+  final bool primary;
+  final VoidCallback onTap;
+}
+
+/// The Jellyfin Quick Connect code waiting for approval.
+@immutable
+class TvSeerrQuickConnect {
+  const TvSeerrQuickConnect({required this.code, required this.onCancel, required this.onNewCode});
+
+  final String code;
+  final VoidCallback onCancel;
+  final VoidCallback onNewCode;
+}
+
+@immutable
+class TvSeerrConnect {
+  const TvSeerrConnect({
+    required this.title,
+    required this.rows,
+    required this.busy,
+    required this.error,
+    required this.quickConnect,
+    required this.serverLine,
+  });
+
+  final String title;
+  final List<TvSeerrRow> rows;
+  final bool busy;
+  final String? error;
+
+  /// Non-null while a Quick Connect code is on screen (then [rows] are not shown).
+  final TvSeerrQuickConnect? quickConnect;
+
+  /// The server being connected to (a line above the code).
+  final String serverLine;
+}
+
+/// One extra on the extras page.
+@immutable
+class TvExtrasEntry {
+  const TvExtrasEntry({
+    required this.id,
+    required this.title,
+    required this.caption,
+    required this.thumbnail,
+    required this.progress,
+    required this.passages,
+    required this.menu,
+    required this.onPlay,
+    required this.onMenu,
+  });
+
+  final String id;
+  final String title;
+
+  /// Source, kind, scope, length and language on one line.
+  final String caption;
+
+  /// The picture for a [width] by [height] card.
+  final Widget Function(BuildContext context, double width, double height) thumbnail;
+
+  /// "Resume · 4:12", "Completed" or "Opened"; null when it was never opened.
+  final Future<String?> Function() progress;
+
+  /// Passages an AI search found in this extra: time and text, each starting playback there.
+  final List<TvExtrasPassage> passages;
+
+  /// The actions for this extra (value, label); [onMenu] runs one by its value.
+  final List<(String, String)> menu;
+  final VoidCallback onPlay;
+  final void Function(String value) onMenu;
+}
+
+@immutable
+class TvExtrasPassage {
+  const TvExtrasPassage({required this.time, required this.text, required this.onTap});
+
+  final String time;
+  final String text;
+  final VoidCallback onTap;
+}
+
+@immutable
+class TvExtrasGroup {
+  const TvExtrasGroup({required this.label, required this.entries});
+
+  final String label;
+  final List<TvExtrasEntry> entries;
+}
+
+@immutable
+class TvExtrasAction {
+  const TvExtrasAction({required this.label, required this.onTap, this.enabled = true});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool enabled;
+}
+
+/// The extras page: [groups] by kind (the library's and the online ones), the [notices] above them (partial
+/// results, restricted profile, spoiler hint), [actions] (Find more, Add a link, Settings). [onSearch] gets the
+/// question typed in the keyboard dialog ("" clears it).
+@immutable
+class TvExtrasPage {
+  const TvExtrasPage({
+    required this.title,
+    required this.groups,
+    required this.notices,
+    required this.emptyText,
+    required this.loading,
+    required this.query,
+    required this.onSearch,
+    required this.actions,
+  });
+
+  final String title;
+  final List<TvExtrasGroup> groups;
+  final List<String> notices;
+
+  /// Shown when [groups] is empty and nothing is loading.
+  final String emptyText;
+  final bool loading;
+  final String query;
+  final void Function(String query) onSearch;
+  final List<TvExtrasAction> actions;
+}
+
+/// A text setting of the extras settings: the page asks for the new text with the keyboard dialog.
+@immutable
+class TvExtrasField {
+  const TvExtrasField({required this.label, required this.value, required this.onChanged, this.obscure = false});
+
+  final String label;
+  final String value;
+  final bool obscure;
+  final void Function(String value) onChanged;
+}
+
+@immutable
+class TvExtrasSwitch {
+  const TvExtrasSwitch({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.caption,
+    this.enabled = true,
+  });
+
+  final String label;
+  final String? caption;
+  final bool value;
+  final bool enabled;
+  final void Function(bool value) onChanged;
+}
+
+@immutable
+class TvExtrasSettings {
+  const TvExtrasSettings({
+    required this.title,
+    required this.switches,
+    required this.discovery,
+    required this.aiLabel,
+    required this.aiOptions,
+    required this.aiCurrent,
+    required this.aiEnabled,
+    required this.aiNotices,
+    required this.aiFields,
+    required this.onAiChanged,
+    required this.actions,
+    required this.error,
+    required this.saveLabel,
+    required this.canSave,
+    required this.onSave,
+  });
+
+  final String title;
+  final List<TvExtrasSwitch> switches;
+
+  /// The discovery server address and token.
+  final List<TvExtrasField> discovery;
+  final String aiLabel;
+  final List<String> aiOptions;
+  final int aiCurrent;
+  final bool aiEnabled;
+
+  /// Explanations under the AI choice.
+  final List<String> aiNotices;
+
+  /// The AI server address, model and token (empty when AI is off).
+  final List<TvExtrasField> aiFields;
+  final void Function(int index) onAiChanged;
+
+  /// Reset hidden extras, clear the cache.
+  final List<TvExtrasAction> actions;
+  final String? error;
+  final String saveLabel;
+  final bool canSave;
+  final VoidCallback onSave;
+}
+
+@immutable
+class TvExtrasTranscript {
+  const TvExtrasTranscript({
+    required this.title,
+    required this.heading,
+    required this.query,
+    required this.busy,
+    required this.notice,
+    required this.passages,
+    required this.emptyText,
+    required this.hint,
+    required this.importLabel,
+    required this.onSearch,
+    required this.onImport,
+  });
+
+  final String title;
+  final String heading;
+  final String query;
+  final bool busy;
+  final String? notice;
+  final List<TvExtrasPassage> passages;
+
+  /// "No searchable transcript is available." when there is none.
+  final String? emptyText;
+  final String hint;
+  final String importLabel;
+  final void Function(String query) onSearch;
+  final VoidCallback onImport;
 }
 
 /// The mpv.conf editor: the whole file as [text] (lines joined by newlines; every change goes to [onChanged], which

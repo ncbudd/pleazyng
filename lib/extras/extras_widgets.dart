@@ -66,6 +66,35 @@ MediaItem extraDisplayItem(ExtraEntry entry) => MediaItem(
   parentTitle: extraSourceLabel(entry),
 );
 
+/// The picture of an extra: the library item's own art, else its online thumbnail (not offline or on a restricted
+/// profile), else a placeholder.
+Widget extraImage(BuildContext context, ExtrasSession session, ExtraEntry entry, double width, double height) {
+  const placeholder = Center(child: AppIcon(Symbols.movie_filter_rounded, size: 40));
+  final native = session.nativeItem(entry);
+  final serverId = serverIdOrNull(native?.serverId);
+  final client = serverId == null ? null : context.read<MultiServerProvider?>()?.getClientForServer(serverId);
+  return native != null && !session.subject.offline
+      ? OptimizedMediaImage.thumb(
+          client: client,
+          imagePath: native.thumbPath,
+          width: width,
+          height: height,
+          fit: BoxFit.cover,
+        )
+      : entry.thumbnailUrl != null && !session.subject.offline && !session.subject.restricted
+      ? VisibilityAwareImage(
+          builder: (context) => Image.network(
+            entry.thumbnailUrl!,
+            fit: BoxFit.cover,
+            width: width,
+            height: height,
+            cacheWidth: 640,
+            errorBuilder: (_, _, _) => placeholder,
+          ),
+        )
+      : placeholder;
+}
+
 class ExtraCard extends StatelessWidget {
   const ExtraCard({
     super.key,
@@ -81,30 +110,7 @@ class ExtraCard extends StatelessWidget {
   final bool interactive;
   @override
   Widget build(BuildContext context) {
-    const placeholder = Center(child: AppIcon(Symbols.movie_filter_rounded, size: 40));
-    final native = session.nativeItem(entry);
-    final serverId = serverIdOrNull(native?.serverId);
-    final client = serverId == null ? null : context.read<MultiServerProvider?>()?.getClientForServer(serverId);
-    final image = native != null && !session.subject.offline
-        ? OptimizedMediaImage.thumb(
-            client: client,
-            imagePath: native.thumbPath,
-            width: width,
-            height: height,
-            fit: BoxFit.cover,
-          )
-        : entry.thumbnailUrl != null && !session.subject.offline && !session.subject.restricted
-        ? VisibilityAwareImage(
-            builder: (context) => Image.network(
-              entry.thumbnailUrl!,
-              fit: BoxFit.cover,
-              width: width,
-              height: height,
-              cacheWidth: 640,
-              errorBuilder: (_, _, _) => placeholder,
-            ),
-          )
-        : placeholder;
+    final image = extraImage(context, session, entry, width, height);
     final content = SizedBox(
       width: width,
       height: height,

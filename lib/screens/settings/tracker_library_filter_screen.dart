@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../media/media_library.dart';
 import '../../providers/libraries_provider.dart';
 import '../../services/settings_service.dart';
@@ -71,6 +74,57 @@ class TrackerLibraryFilterScreen extends StatelessWidget {
                 await settings.write(idsPref, next.toList());
               },
             );
+
+            final hook = UiHooks.tvScreens?.trackerLibraryFilter;
+            if (hook != null) {
+              Future<void> toggle(MediaLibrary lib, bool v) async {
+                final next = Set<String>.of(selectedIds);
+                if (v) {
+                  next.add(lib.globalKey);
+                } else {
+                  next.remove(lib.globalKey);
+                }
+                await settings.write(idsPref, next.toList());
+              }
+
+              TvLibraryFilterItem item(MediaLibrary lib) => TvLibraryFilterItem(
+                label: lib.title,
+                value: selectedIds.contains(lib.globalKey),
+                onChanged: (v) => unawaited(toggle(lib, v)),
+              );
+              final modes = [TrackerLibraryFilterMode.blacklist, TrackerLibraryFilterMode.whitelist];
+              final tv = hook(
+                context,
+                TvLibraryFilter(
+                  title: t.services.libraryFilter.title,
+                  hint: mode == TrackerLibraryFilterMode.blacklist
+                      ? t.services.libraryFilter.modeHintBlacklist
+                      : t.services.libraryFilter.modeHintWhitelist,
+                  modeLabel: t.services.libraryFilter.mode,
+                  modeOptions: [t.services.libraryFilter.modeBlacklist, t.services.libraryFilter.modeWhitelist],
+                  modeCurrent: modes.indexOf(mode),
+                  onMode: (i) => unawaited(settings.write(modePref, modes[i])),
+                  groups: [
+                    if (showServerHeaders)
+                      for (final entry in grouped.entries)
+                        TvLibraryFilterGroup(
+                          title: entry.value.first.serverName ?? entry.key,
+                          items: [for (final lib in entry.value) item(lib)],
+                        )
+                    else if (grouped.isNotEmpty)
+                      TvLibraryFilterGroup(
+                        items: [
+                          for (final libs in grouped.values)
+                            for (final lib in libs) item(lib),
+                        ],
+                      ),
+                  ],
+                  librariesLabel: t.services.libraryFilter.libraries,
+                  emptyText: t.services.libraryFilter.noLibraries,
+                ),
+              );
+              if (tv != null) return tv;
+            }
 
             final children = <Widget>[
               Padding(

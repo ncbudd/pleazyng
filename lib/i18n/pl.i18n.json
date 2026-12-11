@@ -6413,6 +6413,11 @@
         "keyRight": "",
         "moveUp": "",
         "moveDown": ""
+      },
+      "extras": {
+        "videos": "",
+        "okJumps": "",
+        "backReturns": ""
       }
     },
     "b7": {
