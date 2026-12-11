@@ -385,6 +385,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       if (duration.isNotEmpty) duration,
       ?genre,
       if (pct != null) s.audience(pct: pct),
+      ...ngScoreFacts(_c.scores),
       ?ends,
     ];
   }

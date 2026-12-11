@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_rating.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
@@ -116,6 +117,20 @@ void main() {
         }
       });
     }
+
+    testWidgets('tracker scores join the facts line: the first two in the app\'s order', (tester) async {
+      final fixture = movieSingle();
+      fixture.source.community = const [
+        MediaRatingSource(source: 'imdb', value: 7.9),
+        MediaRatingSource(source: 'trakt', value: 8.6),
+        MediaRatingSource(source: 'tmdb', value: 7.0),
+      ];
+      await _pumpMovie(tester, fixture);
+      await tester.pump();
+      expect(find.textContaining('IMDb'), findsWidgets);
+      expect(find.textContaining('TMDB'), findsWidgets);
+      expect(find.textContaining('Trakt'), findsNothing);
+    });
 
     testWidgets('long sound formats keep their words: DD+, DTS-HD MA', (tester) async {
       await _pumpMovie(tester, movieLongAudio());

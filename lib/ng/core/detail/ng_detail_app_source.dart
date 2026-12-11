@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
+import '../../../media/media_rating.dart';
 import '../../../media/media_server_client.dart';
 import '../../../media/title_copies.dart';
 import '../../../providers/catalog_sources_provider.dart';
@@ -81,5 +82,12 @@ class AppDetailSource implements NgDetailSource {
     final candidates = await sources.watchlistCandidatesFor(item, client: _client(item));
     if (candidates.isEmpty) return null;
     return candidates.any((c) => c.source.isOnWatchlist(item.kind, c.ids) == true);
+  }
+
+  @override
+  Stream<List<MediaRatingSource>> communityRatings(MediaItem item) {
+    final sources = catalog;
+    if (sources == null) return const Stream.empty();
+    return sources.communityRatingsForLibraryItem(item, client: _client(item));
   }
 }

@@ -6062,6 +6062,21 @@
           "timingLabel": "",
           "filter": "",
           "nowPlaying": ""
+        },
+        "more": {
+          "title": "",
+          "groupPlayback": "",
+          "groupPictureSync": "",
+          "groupAdvanced": "",
+          "speed": "",
+          "sleepTimer": "",
+          "endOfVideo": "",
+          "autoPlayNext": "",
+          "zoom": "",
+          "ambient": "",
+          "advanced": "",
+          "advancedCaption": "",
+          "backToMore": ""
         }
       },
       "season": {
@@ -6129,6 +6144,30 @@
         "goBack": "",
         "lookFor": "",
         "request": ""
+      },
+      "list": {
+        "collection": "",
+        "playlist": "",
+        "titles": "",
+        "songs": "",
+        "unwatched": "",
+        "years": "",
+        "playInOrder": "",
+        "firstUnwatched": "",
+        "play": "",
+        "shuffle": "",
+        "more": "",
+        "watched": "",
+        "empty": "",
+        "loadFailed": "",
+        "loading": "",
+        "keyOk": "",
+        "hintPlaysFromHere": "",
+        "keyRight": "",
+        "hintMenu": "",
+        "moreTitle": "",
+        "openClassic": "",
+        "openClassicCaption": ""
       }
     },
     "s3": {
