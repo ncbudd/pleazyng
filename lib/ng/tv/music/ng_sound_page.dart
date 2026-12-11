@@ -94,6 +94,7 @@ class _NgSoundPageState extends State<NgSoundPage> {
           Expanded(
             child: NgSoundBody(source: s, tab: _tab == _SoundTab.equaliser ? NgSoundTab.equaliser : NgSoundTab.output),
           ),
+          if (_tab == _SoundTab.equaliser) const NgSoundHints(),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -138,6 +139,20 @@ Future<void> _savePreset(BuildContext context, NgSoundSource source) async {
 }
 
 enum NgSoundTab { equaliser, output }
+
+/// The equaliser's key hints, at the foot of the page and of the Settings pane.
+class NgSoundHints extends StatelessWidget {
+  const NgSoundHints({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = t.ng.b11.music;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 0, 6),
+      child: NgKeyHints([(m.soundKeyBands, m.soundHintPick), (m.soundKeyAdjust, '1 dB')]),
+    );
+  }
+}
 
 /// The sound settings' content (the equaliser or the output and cache rows), shared by the full page and by the
 /// Settings detail panels. With [settings] it lists in place (no scroll of its own) and ends with the save rows.
@@ -343,10 +358,6 @@ class _NgSoundBodyState extends State<NgSoundBody> {
           end: NgRowEnd.value(_levelLabel(snap.leveling)),
           onPressed: () => unawaited(_pickLevel(snap)),
         ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
-        child: NgKeyHints([(m.soundKeyBands, m.soundHintPick), (m.soundKeyAdjust, '1 dB')]),
-      ),
     ];
   }
 

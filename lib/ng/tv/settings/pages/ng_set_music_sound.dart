@@ -75,6 +75,7 @@ class _SoundPaneState extends State<_SoundPane> {
   @override
   Widget build(BuildContext context) => NgSettingsPage(
     title: widget.title,
+    footer: widget.tab == NgSoundTab.equaliser ? const NgSoundHints() : null,
     children: [NgSoundBody(source: _source!, tab: widget.tab, settings: true)],
   );
 }
