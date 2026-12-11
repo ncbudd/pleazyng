@@ -336,7 +336,33 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   // ---- Shell ----
 
   /// The page's first focus: the current tab.
-  void focusFirst() => _focusCurrentTab();
+  void focusFirst() {
+    if (_tab != LibraryTabType.recommended) return _focusCurrentTab();
+    // Recommended opens on a poster (R8 L1): the first card of the first row, once the rows have loaded.
+    if (_hubs?.isNotEmpty ?? false) {
+      _focusFirstCard();
+    } else {
+      _wantFirstCard = true;
+      _focusCurrentTab();
+    }
+  }
+
+  bool _wantFirstCard = false;
+
+  void _focusFirstCard() {
+    _wantFirstCard = false;
+    // The band builds its cards a frame after the rows arrive: try again once if the card is not there yet.
+    void go(int tries) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _tab != LibraryTabType.recommended) return;
+        _focus?.focus(NgLibraryKeys.rowItem(0, 0));
+        if (tries > 0 && _focus?.focusedKey != NgLibraryKeys.rowItem(0, 0)) go(tries - 1);
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    go(3);
+  }
 
   void _focusCurrentTab() {
     _focus?.focus(NgLibraryKeys.tab(_tab));
@@ -382,7 +408,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       switch (tab) {
         case LibraryTabType.recommended:
           final hubs = await widget.data.hubs(subject.primary);
-          _hubs = ngDedupeConsecutiveHubs(ngOrderHubs(hubs));
+          _hubs = ngPrepareHubs(hubs);
         case LibraryTabType.collections:
           final lists = await Future.wait([
             for (final library in subject.members)
@@ -407,6 +433,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     } finally {
       _loading.remove(tab);
       if (mounted) setState(() {});
+      if (_wantFirstCard && tab == LibraryTabType.recommended && mounted && (_hubs?.isNotEmpty ?? false)) {
+        if (_focusIn(NgLibraryKeys.tabs) || _focus?.focusedKey == null) {
+          _focusFirstCard();
+        } else {
+          _wantFirstCard = false;
+        }
+      }
     }
   }
 
@@ -1147,7 +1180,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             focusKey: NgLibraryKeys.tab(_tabs[i]),
             onKey: (key) => _onTabKey(i, key),
             builder: (context, focused) =>
-                NgTab(label: _tabLabel(_tabs[i]), focused: focused, chosen: _tabs[i] == _tab),
+                NgTab(label: _tabLabel(_tabs[i]), focused: focused, chosen: _tabs[i] == _tab, pill: true),
           ),
         ],
       ],
@@ -1213,8 +1246,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               focusKey: keys[i],
               onKey: (key) => _onPillKey(i, key),
               // A right-aligned row: a focused pill grows from its right edge (S3).
-              builder: (context, focused) =>
-                  NgPillButton(label: shown[i], focused: focused, icon: icons[i], growFrom: Alignment.centerRight),
+              builder: (context, focused) => NgPillButton(
+                label: shown[i],
+                focused: focused,
+                icon: icons[i],
+                growFrom: Alignment.centerRight,
+                solid: true,
+              ),
             ),
           ],
         ],
@@ -1571,6 +1609,13 @@ String ngHubTitle(String title) {
       .replaceAll(RegExp(r'\s+(Movies|TV Shows|Shows)\b'), '')
       .trim();
   if (out.isEmpty) return title;
+  // "Top by richard linklater": a person or title after "by" is a name, so it is title-cased, never lowered.
+  final by = RegExp(r'^(.*?\bby\s+)(.+)$', caseSensitive: false).firstMatch(out);
+  String name = '';
+  if (by != null) {
+    out = by.group(1)!.trimRight();
+    name = by.group(2)!.split(RegExp(r'\s+')).map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
+  }
   if (RegExp(r'^(Trending|Recently|Recent|Just|Top|Popular|New)\b').hasMatch(out)) {
     final words = out.split(RegExp(r'\s+'));
     out = [
@@ -1578,7 +1623,7 @@ String ngHubTitle(String title) {
       for (final w in words.skip(1)) RegExp(r'^[A-Z][a-z]+$').hasMatch(w) ? w.toLowerCase() : w,
     ].join(' ');
   }
-  return out;
+  return name.isEmpty ? out : '$out $name';
 }
 
 /// Drops the posters a hub row repeats from any row above it (R3: the earlier row wins; 12-10: "Trending" and
@@ -1609,11 +1654,12 @@ List<MediaHub> ngOrderHubs(List<MediaHub> hubs) {
     final id = '${hub.identifier ?? ''} ${hub.title}'.toLowerCase();
     if (id.contains('continue') || id.contains('ondeck') || id.contains('on deck')) return 0;
     if (id.contains('recentlyadded') || id.contains('recently added') || id.contains('just added')) return 1;
-    if (id.contains('collection')) return 4;
+    if (id.contains('released') || id.contains('recentlyreleased')) return 2;
+    if (id.contains('collection')) return 5;
     if (id.contains('trending') || id.contains('popular') || id.contains('toprated') || id.contains('top rated')) {
-      return 3;
+      return 4;
     }
-    return 2;
+    return 3;
   }
 
   final indexed = [for (var i = 0; i < hubs.length; i++) (i, hubs[i])];
@@ -1622,4 +1668,47 @@ List<MediaHub> ngOrderHubs(List<MediaHub> hubs) {
     return r != 0 ? r : a.$1.compareTo(b.$1);
   });
   return [for (final e in indexed) e.$2];
+}
+
+bool _isContinue(MediaHub hub) {
+  final id = '${hub.identifier ?? ''} ${hub.title}'.toLowerCase();
+  return id.contains('continue') || id.contains('ondeck') || id.contains('on deck');
+}
+
+/// One item per show in a hub of episodes (newest first): a row of one show's poster four times reads as a bug.
+@visibleForTesting
+MediaHub ngGroupHubByShow(MediaHub hub) {
+  final seen = <String>{};
+  final items = [
+    for (final item in hub.items)
+      if (seen.add(item.seriesGlobalKey ?? item.globalKey)) item,
+  ];
+  return items.length == hub.items.length ? hub : hub.copyWith(items: items);
+}
+
+/// The Recommended rows (R8 L2, L3, L6): episode hubs one poster per show, the order of [ngOrderHubs], Continue
+/// watching topped up to [minRow] from the recently added rows (Home's Keep watching rule), repeats across rows
+/// dropped, and any other hub under [minRow] items hidden (a half-empty row reads as broken).
+@visibleForTesting
+List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {int minRow = 6}) {
+  final ordered = ngOrderHubs([for (final hub in hubs) ngGroupHubByShow(hub)]);
+  final continueAt = ordered.indexWhere(_isContinue);
+  if (continueAt >= 0 && ordered[continueAt].items.length < minRow) {
+    final hub = ordered[continueAt];
+    final have = {for (final item in hub.items) item.seriesGlobalKey ?? item.globalKey};
+    final items = [...hub.items];
+    for (var i = 0; i < ordered.length && items.length < minRow; i++) {
+      if (i == continueAt) continue;
+      for (final item in ordered[i].items) {
+        if (items.length >= minRow) break;
+        if (have.add(item.seriesGlobalKey ?? item.globalKey)) items.add(item);
+      }
+    }
+    ordered[continueAt] = hub.copyWith(items: items);
+  }
+  final deduped = ngDedupeConsecutiveHubs(ordered);
+  return [
+    for (final hub in deduped)
+      if (_isContinue(hub) || hub.items.length >= minRow) hub,
+  ];
 }

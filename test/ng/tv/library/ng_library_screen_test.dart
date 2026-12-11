@@ -288,11 +288,10 @@ void main() {
     );
     final tabs = visibleLibraryTabs(_movies);
     expect(rig.state.currentTab, LibraryTabType.recommended);
-    expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
+    // R8 L1: Recommended opens with the ring on the first poster.
+    expect(focusedNgKey(tester), NgLibraryKeys.rowItem(0, 0));
     expect(find.text('Recently added'), findsOneWidget);
 
-    await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    expect(focusedNgKey(tester), NgLibraryKeys.rowItem(0, 0));
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(focusedNgKey(tester), NgLibraryKeys.rowItem(1, 0));
     await pressKey(tester, LogicalKeyboardKey.arrowUp);

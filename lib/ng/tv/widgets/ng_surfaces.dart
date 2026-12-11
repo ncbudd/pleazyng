@@ -19,6 +19,7 @@ class NgPillButton extends StatelessWidget {
     this.iconFill = 1,
     this.overArt = false,
     this.growFrom = Alignment.centerLeft,
+    this.solid = false,
   });
 
   final String label;
@@ -34,12 +35,16 @@ class NgPillButton extends StatelessWidget {
   /// The edge a focused pill grows from (S3: the left edge; the right edge in a right-aligned row).
   final Alignment growFrom;
 
+  /// The rest fill over an opaque page base, so the pill reads on any art behind it (R8 L5).
+  final bool solid;
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final focus = tokens.focus;
     final foreground = focused ? focus.onFill : tokens.textPrimary;
-    final rest = overArt ? tokens.restFillOverArt : tokens.restFill;
+    final translucent = overArt ? tokens.restFillOverArt : tokens.restFill;
+    final rest = solid ? Color.alphaBlend(translucent, tokens.base) : translucent;
     return AnimatedScale(
       scale: focused ? focus.buttonScale : 1,
       alignment: growFrom,
@@ -49,7 +54,7 @@ class NgPillButton extends StatelessWidget {
         height: tokens.buttonHeight,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: ShapeDecoration(
-          color: focused ? Color.alphaBlend(focus.fill, Color.alphaBlend(rest, tokens.base)) : rest,
+          color: focused ? Color.alphaBlend(focus.fill, Color.alphaBlend(translucent, tokens.base)) : rest,
           // No lift shadow on pills (12-10: it read as a dark square box behind the ring on the TV).
           shape: StadiumBorder(side: focused ? focus.outsideRing : BorderSide(color: tokens.innerLine)),
         ),
@@ -355,12 +360,22 @@ class NgListRow extends StatelessWidget {
 /// A tab: text only at rest (t3 500); chosen, t1 600 with a 2 x 16 apricot bar under it; focused, the tint and an
 /// outside ring at radius 8, bolder, no scale. [count] follows the label in the tertiary tone ("In Movies  7").
 class NgTab extends StatelessWidget {
-  const NgTab({super.key, required this.label, required this.focused, required this.chosen, this.count});
+  const NgTab({
+    super.key,
+    required this.label,
+    required this.focused,
+    required this.chosen,
+    this.count,
+    this.pill = false,
+  });
 
   final String label;
   final bool focused;
   final bool chosen;
   final String? count;
+
+  /// The library tab group (R8 L4): the chosen tab is a filled pill whether or not it has focus, with no underline.
+  final bool pill;
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +396,11 @@ class NgTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6),
           alignment: Alignment.center,
           decoration: ShapeDecoration(
-            color: focused ? Color.alphaBlend(focus.fill, tokens.restFill) : Colors.transparent,
+            color: focused
+                ? Color.alphaBlend(focus.fill, tokens.restFill)
+                : pill && chosen
+                ? Color.alphaBlend(tokens.restFillOverArt, tokens.base)
+                : Colors.transparent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(tokens.tabFocusRadius),
               side: focused ? focus.outsideRing : BorderSide.none,
@@ -409,7 +428,7 @@ class NgTab extends StatelessWidget {
           padding: const EdgeInsets.only(left: 6),
           // One indicator at a time: the underline hides while the tab has the focus ring (12-10).
           child: AnimatedOpacity(
-            opacity: chosen && !focused ? 1 : 0,
+            opacity: chosen && !focused && !pill ? 1 : 0,
             duration: tokens.focusMove,
             child: Container(
               width: 16,

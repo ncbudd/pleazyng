@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_hub.dart';
 import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/tv/library/ng_library_screen.dart';
 
 import '../../../test_helpers/media_items.dart';
@@ -11,6 +12,7 @@ MediaHub _hub(String id, List<String> ids) =>
     MediaHub(id: id, title: id, type: 'movie', items: [for (final i in ids) _m(i)]);
 
 void main() {
+  hubPrepareTests();
   hubTitleTests();
   hubOrderTests();
   test('a hub row drops the posters the row above already shows, while it keeps 4', () {
@@ -33,6 +35,7 @@ void hubTitleTests() {
     expect(ngHubTitle('Recently Added Movies'), 'Recently added');
     expect(ngHubTitle('Top Rated in Movies'), 'Top rated');
     expect(ngHubTitle('More from Alien'), 'More from Alien');
+    expect(ngHubTitle('Top by richard linklater'), 'Top by Richard Linklater');
   });
 }
 
@@ -48,5 +51,38 @@ void hubOrderTests() {
       h('f', 'Drama for you'),
     ]);
     expect(out.map((x) => x.id), ['e', 'd', 'b', 'f', 'a', 'c']);
+  });
+}
+
+void hubPrepareTests() {
+  MediaHub h(String id, String title, List<String> ids) =>
+      MediaHub(id: id, identifier: id, title: title, type: 'movie', items: [for (final i in ids) _m(i)]);
+  final nine = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
+
+  test('Recommended hides short rows, tops up Continue watching and puts Recently released after Recently added', () {
+    final out = ngPrepareHubs([
+      h('trend', 'Trending', ['t1', 't2', 't3', 't4', 't5', 't6', 't7']),
+      h('short', 'Top in indie', ['x', 'y', 'z']),
+      h('rel', 'Recently released', ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']),
+      h('cont', 'Continue Watching', ['c1', 'c2']),
+      h('add', 'Recently Added', nine),
+    ]);
+    expect(out.map((x) => x.id), ['cont', 'add', 'rel', 'trend']);
+    expect(out.first.items.map((i) => i.id), ['c1', 'c2', 'a', 'b', 'c', 'd']);
+    expect(out[1].items.map((i) => i.id), ['e', 'f', 'g', 'h', 'i', 'j', 'k']);
+  });
+
+  test('an episode hub shows one poster per show', () {
+    final ep = [
+      for (final n in ['1', '2', '3'])
+        testMediaItem(
+          id: 'e$n',
+          title: 'e$n',
+          serverId: 'tower',
+        ).copyWith(kind: MediaKind.episode, grandparentId: 'show'),
+      testMediaItem(id: 'e4', title: 'e4', serverId: 'tower').copyWith(kind: MediaKind.episode, grandparentId: 'other'),
+    ];
+    final out = ngGroupHubByShow(MediaHub(id: 'x', title: 'x', type: 'episode', items: ep));
+    expect(out.items.map((i) => i.id), ['e1', 'e4']);
   });
 }
