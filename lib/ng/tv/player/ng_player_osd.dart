@@ -171,6 +171,7 @@ abstract final class NgPlayerLayout {
   /// Skip pill: right edge on the safe line, y 384 to 420.
   static const double skipRight = 48;
   static const double skipUp = 156;
+  static const double skipLift = 40;
 
   /// ply-01: top-centre pill 36 tall at y 27; the notice pill 32 tall ending 48 from the right.
   static const double feedbackTop = 27;
@@ -754,10 +755,17 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                       Positioned.fill(key: const ValueKey('controls'), child: _controls(size, state, tokens)),
                     // The skip pill: bottom right, right edge on the safe line; not while seeking.
                     if (offer != null && _offerVisible(state) && _mode != _Mode.seeking)
-                      Positioned(
+                      AnimatedPositioned(
                         key: const ValueKey('skip'),
+                        duration: _fadeTime,
+                        curve: Curves.easeOut,
                         right: NgPlayerLayout.skipRight,
-                        top: size.height - NgPlayerLayout.skipUp,
+                        // R11: with the controls up the pill rides 40 dp higher, 24 dp clear of the chapter name and
+                        // the scrubber (the player-skip board has no controls under it).
+                        top:
+                            size.height -
+                            NgPlayerLayout.skipUp -
+                            (_mode == _Mode.controls ? NgPlayerLayout.skipLift : 0),
                         // Faded after a few seconds; out of the focus order until it is back.
                         child: ExcludeFocus(
                           excluding: !_skipShown,

@@ -319,17 +319,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
                   ),
                 ),
               ),
-            if (recents.isEmpty) ...[
-              Positioned(left: 12, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
-              Positioned(
-                left: 12,
-                top: 420,
-                child: Text(
-                  t.ng.noRecentSearches,
-                  style: tokens.text(13, 18, tokens.textTertiary, weight: FontWeight.w500),
-                ),
-              ),
-            ],
+            // R13: nothing to show before the first search, so no label and no "No recent searches" line.
             if (recents.isNotEmpty) ...[
               Positioned(left: 12, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
               for (var i = 0; i < recents.length; i++)

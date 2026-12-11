@@ -114,6 +114,15 @@ abstract final class NgCaptions {
           return [if (item.year != null) '${item.year}', ?runtime, ?rating, ?leftText].join(separator);
       }
     }
+    // R1: an episode pick carries its own synopsis, so its meta line names the episode ("S1 E5 - Title").
+    if (item.kind == MediaKind.episode) {
+      return [
+        if (item.parentIndex != null && item.index != null)
+          t.ng.seasonEpisode(season: item.parentIndex!, episode: item.index!),
+        if ((item.title ?? '').isNotEmpty) item.title!,
+        ?rating,
+      ].join(separator);
+    }
     return [
       if (item.year != null) '${item.year}',
       ?rating,

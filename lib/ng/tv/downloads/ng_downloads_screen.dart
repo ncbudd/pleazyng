@@ -714,6 +714,13 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
     return n == 0 ? null : '$n';
   }
 
+  bool _tabEmpty(NgDownloadsSnapshot snap) => switch (_tab) {
+    NgDlTab.queue => snap.queue.isEmpty,
+    NgDlTab.movies => snap.movies.isEmpty,
+    NgDlTab.shows => snap.shows.isEmpty,
+    NgDlTab.music => snap.albums.isEmpty,
+  };
+
   List<NgHint> _hints() {
     final d = t.ng.b6.downloads;
     return switch (_tab) {
@@ -791,11 +798,13 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
               ),
             ),
             Positioned(left: left, right: tokens.contentRightInset, top: _listTop, bottom: 56, child: _content(snap)),
-            Positioned(
-              left: left,
-              bottom: 24,
-              child: IgnorePointer(child: NgKeyHints(_hints())),
-            ),
+            // R12: no key hints over an empty list (nothing to press OK or hold on).
+            if (!_tabEmpty(snap))
+              Positioned(
+                left: left,
+                bottom: 24,
+                child: IgnorePointer(child: NgKeyHints(_hints())),
+              ),
           ],
         ),
       ),

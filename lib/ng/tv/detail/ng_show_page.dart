@@ -36,7 +36,7 @@ abstract final class NgShowLayout {
   static const double tabsTop = 266;
   static const double factsTop = 274;
   static const double episodesTop = 310;
-  static const double descriptionTop = 462;
+  static const double descriptionTop = 458;
   static const double descriptionWidth = 600;
 
   /// The cast row sits on the bottom edge (its photos end 16 above it); the S2 board's 540 high canvas has no
@@ -45,9 +45,10 @@ abstract final class NgShowLayout {
   static const double castTitleFromBottom = 135;
   static const double castMinHeight = 640;
 
-  /// While another row follows the cast row, the cast row sits this much higher, so the next row's title peeks
-  /// in at the bottom edge.
-  static const double nextRowPeek = 16;
+  /// While another row follows the cast row, the cast row could sit this much higher so the next row's title peeks
+  /// in at the bottom edge. R4: no half-clipped title; the next row is simply below the edge and the page scrolls to
+  /// it, so the description keeps 20+ dp clear of the Cast & crew title.
+  static const double nextRowPeek = 0;
 }
 
 /// The NG show page (S2 show): the backdrop as on a movie (with the show's lower tone), logo, facts with the best
@@ -173,6 +174,7 @@ class _NgShowPageState extends State<NgShowPage> {
                     height: size.height + _lowerShift(size, tokens) + 40,
                     child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
                   ),
+                  NgDetailTopFade(controller: _scrim),
                   const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
                 ],
               ),

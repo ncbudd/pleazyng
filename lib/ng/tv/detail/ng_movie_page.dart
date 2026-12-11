@@ -256,6 +256,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
               height: size.height + _relatedShift(size, tokens) + 40,
               child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
             ),
+            NgDetailTopFade(controller: _scrim),
             const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
           ],
         ),

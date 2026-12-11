@@ -286,23 +286,21 @@ class _NgRailItemState extends State<_NgRailItem> {
                   scaleOnFocus: false,
                   // S2 rail-open: "Switch profile" right of the owner's name, 12 t3.
                   trailing: widget.entry.action == NgRailAction.profile
-                      ? Flexible(
-                          // Whole or not at all: a cut "Switch profil" reads as a bug (R3).
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final style = tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500);
-                              final painter = TextPainter(
-                                text: TextSpan(text: t.ng.switchProfile, style: style),
-                                textDirection: TextDirection.ltr,
-                                maxLines: 1,
-                              )..layout();
-                              final fits = painter.width <= constraints.maxWidth;
-                              painter.dispose();
-                              return fits
-                                  ? Text(t.ng.switchProfile, maxLines: 1, softWrap: false, style: style)
-                                  : const SizedBox.shrink();
-                            },
-                          ),
+                      ? // Whole or not at all: a cut "Switch profil" reads as a bug (R3).
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final style = tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500);
+                            final painter = TextPainter(
+                              text: TextSpan(text: t.ng.switchProfile, style: style),
+                              textDirection: TextDirection.ltr,
+                              maxLines: 1,
+                            )..layout();
+                            final fits = painter.width <= constraints.maxWidth;
+                            painter.dispose();
+                            return fits
+                                ? Text(t.ng.switchProfile, maxLines: 1, softWrap: false, style: style)
+                                : const SizedBox.shrink();
+                          },
                         )
                       : null,
                 )

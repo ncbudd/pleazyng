@@ -331,8 +331,10 @@ class NgListRow extends StatelessWidget {
             ),
             if (showLabel) ...[
               const SizedBox(width: 12),
-              Expanded(
-                child: Text(
+              // R10: with a trailing widget the label takes its own width, so the trailing one (Switch profile) gets
+              // the rest of the row instead of the label swallowing it.
+              _labelSlot(
+                Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -350,12 +352,19 @@ class NgListRow extends StatelessWidget {
                 ),
               ),
             ],
-            if (showLabel && trailing != null) trailing!,
+            if (showLabel && trailing != null) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(alignment: Alignment.centerRight, child: trailing),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+
+  Widget _labelSlot(Widget text) => trailing == null ? Expanded(child: text) : Flexible(child: text);
 }
 
 /// A tab: text only at rest (t3 500); chosen, t1 600 with a 2 x 16 apricot bar under it; focused, the tint and an

@@ -22,7 +22,8 @@ class NgPersonCard extends StatelessWidget {
 
   /// Card width; the photo is [photo] across.
   static const double width = 120;
-  static const double photo = 96;
+  // R5: the cast-row scale (72 dp), not a poster-sized circle.
+  static const double photo = 72;
 
   /// Room under the photo for two lines of name and the credit.
   static const double captionRoom = 54;

@@ -31,8 +31,9 @@ class NgDetailScrimController extends ChangeNotifier {
   bool get lower => _lower;
 
   /// Opacity of the scrim at its top and bottom edge while [lower].
-  static const double topStrength = .4;
-  static const double bottomStrength = .9;
+  // R2: scrolled past the action row the art is nearly gone (at most ~12% shows through with the page tone).
+  static const double topStrength = .8;
+  static const double bottomStrength = .96;
   static const Duration ramp = Duration(milliseconds: 250);
 
   static bool _within(FocusNode node, FocusNode ancestor) =>
@@ -134,6 +135,51 @@ class NgDetailScrimLayer extends StatelessWidget {
           duration: NgKit.debugFreezeMotion ? Duration.zero : NgDetailScrimController.ramp,
           curve: NgKit.ease,
           child: SizedBox.expand(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [for (final a in alphas) base.withValues(alpha: a)],
+                  stops: const [0, .25, .5, .75, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// R3: while the page is scrolled (focus on a row below the action row) the top edge fades into the page colour over
+/// 48 dp, drawn above the content, so the sliver of the row that scrolled off never hard-clips at y 0. Eased in
+/// five stops so the fade shows no band.
+class NgDetailTopFade extends StatelessWidget {
+  const NgDetailTopFade({super.key, required this.controller});
+
+  final NgDetailScrimController controller;
+
+  static const double height = 48;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = NgTokens.of(context).base;
+    final alphas = [
+      for (final f in const [0.0, .25, .5, .75, 1.0]) 1 - f * f * (3 - 2 * f),
+    ];
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      height: height,
+      child: IgnorePointer(
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => AnimatedOpacity(
+            opacity: controller.lower ? 1 : 0,
+            duration: NgKit.debugFreezeMotion ? Duration.zero : NgDetailScrimController.ramp,
+            curve: NgKit.ease,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(

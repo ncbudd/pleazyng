@@ -394,14 +394,10 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(h.frameState.isRailOpen, isTrue);
 
+    // R9 (Keith's MainScreen): at Home the open rail does not close on Back; the press goes to the exit prompt.
     await _back(tester);
-    expect(h.frameState.isRailOpen, isFalse, reason: 'Back closes the rail, it never asks to exit');
-    expect(focusedNgKey(tester), card);
-    expect(h.exitBacks, 0);
-
-    await _back(tester);
-    expect(h.exitBacks, 1, reason: 'Home content arms the exit');
-    expect(h.frameState.isRailOpen, isFalse);
+    expect(h.exitBacks, 1, reason: 'Back in the Home rail arms the exit');
+    expect(h.frameState.isRailOpen, isTrue);
     await _back(tester);
     expect(h.exitBacks, 2, reason: 'the second press goes to the shell, which exits inside its window');
   });
@@ -419,6 +415,10 @@ void main() {
     expect(h.frameState.isRailOpen, isFalse);
     expect(focusedNgKey(tester), NgSpotlightKeys.play);
 
+    // R9: Back from Home's content opens the rail first; the next Back (in the rail) arms the exit.
+    await _back(tester);
+    expect(h.frameState.isRailOpen, isTrue);
+    expect(h.exitBacks, 0);
     await _back(tester);
     expect(h.exitBacks, 1);
   });

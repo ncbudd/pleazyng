@@ -305,7 +305,7 @@ class NgTileFrost extends StatelessWidget {
 class NgClockTone extends StatelessWidget {
   const NgClockTone({super.key});
 
-  static const double threshold = 0.33;
+  static const double threshold = 0.24;
   static final ValueNotifier<double> lightness = ValueNotifier<double>(0);
   static final Map<String, double> _cache = {};
   static String? _latest;

@@ -108,6 +108,8 @@ class NgShellFrameState extends State<NgShellFrame> {
   /// The profile panel was opened from the open rail, which it closed: closing the panel opens the rail again.
   bool _panelFromRail = false;
 
+  bool get _onHome => widget.homeEntryId != null && widget.currentEntryId == widget.homeEntryId;
+
   bool get isRailOpen => _railOpen;
   bool get isPanelOpen => _panelItems != null;
   FocusScopeNode get contentScope => _contentScope;
@@ -121,7 +123,25 @@ class NgShellFrameState extends State<NgShellFrame> {
     _removeSteps
       ..add(
         _ladder.add(
-          NgBackStep(rung: NgBackRung.closeOverlay, isActive: () => _railOpen, run: closeRail, debugLabel: 'rail'),
+          // R9 (matches Keith's MainScreen): at Home the open rail does not close on Back, the press falls through
+          // to the exit prompt (press Back again). On every other page Back closes the rail first.
+          NgBackStep(
+            rung: NgBackRung.closeOverlay,
+            isActive: () => _railOpen && !_onHome,
+            run: closeRail,
+            debugLabel: 'rail',
+          ),
+        ),
+      )
+      ..add(
+        _ladder.add(
+          // R9: Back from Home's content opens the rail (Keith: content goes to the sidebar first).
+          NgBackStep(
+            rung: NgBackRung.focusRail,
+            isActive: () => !_railOpen && !isPanelOpen && _onHome,
+            run: openRail,
+            debugLabel: 'home-rail',
+          ),
         ),
       )
       ..add(

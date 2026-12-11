@@ -351,26 +351,24 @@ void main() {
   });
 
   group('show page rows after the cast', () {
-    testWidgets('Extras and More like this follow Cast, with the next title peeking at the bottom edge', (
-      tester,
-    ) async {
+    testWidgets('Extras and More like this follow Cast, below the bottom edge at rest', (tester) async {
       final extras = _Extras([testMediaItem(id: 'extra:1', kind: MediaKind.clip, title: 'Behind the scenes')]);
       await _pumpShow(tester, _show(related: true), canvas: tvCanvas, extras: extras);
       expect(find.byKey(const ValueKey('extras')), findsOneWidget);
       expect(find.byKey(const ValueKey('related')), findsOneWidget);
       expect(find.text('More like this'), findsOneWidget);
       final extrasTop = tester.getTopLeft(find.byKey(const ValueKey('extras-title'))).dy / 2;
-      expect(extrasTop, lessThan(675 - 8));
-      expect(extrasTop, greaterThan(675 - 40));
+      // R4: no half-clipped title at rest; the next row starts at the bottom edge and the page moves up to it.
+      expect(extrasTop, greaterThanOrEqualTo(675 - 8));
       final relatedTop = tester.getTopLeft(find.byKey(const ValueKey('related-title'))).dy / 2;
       expect(relatedTop, greaterThan(extrasTop + 150));
     });
 
-    testWidgets('related alone peeks too, and the page moves up to reach it', (tester) async {
+    testWidgets('related alone sits below the edge, and the page moves up to reach it', (tester) async {
       await _pumpShow(tester, _show(related: true), canvas: tvCanvas);
       expect(find.byKey(const ValueKey('extras')), findsNothing);
       final top = tester.getTopLeft(find.byKey(const ValueKey('related-title'))).dy / 2;
-      expect(top, lessThan(675 - 8));
+      expect(top, greaterThanOrEqualTo(675 - 8));
       for (var i = 0; i < 4; i++) {
         await _key(tester, LogicalKeyboardKey.arrowDown);
       }

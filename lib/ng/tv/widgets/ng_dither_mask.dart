@@ -43,10 +43,10 @@ abstract final class NgHeroMasks {
     return (1 - s) * (1 - s * 0.35);
   }
 
-  /// A smooth shade along the top edge (R9 P4+): the art dims by up to 45% at the very top and is back to full
-  /// brightness by 84 dp of the 300 dp box, so the tabs, pills and clock read on bright art. Baked into the dithered
+  /// A smooth shade along the top edge (R9 P4+): the art dims by up to 58% at the very top (R7: the clock corner) and is back to full
+  /// brightness by 90 dp of the 300 dp box, so the tabs, pills and clock read on bright art. Baked into the dithered
   /// mask, so it cannot band.
-  static double topShade(double y) => 1 - 0.45 * (1 - _smooth(0, 0.28, y));
+  static double topShade(double y) => 1 - 0.58 * (1 - _smooth(0, 0.30, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
   static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * topShade(y);

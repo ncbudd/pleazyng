@@ -354,32 +354,36 @@ class NgBandRowsState extends State<NgBandRows> {
                 // Cut at the content's left edge (less the focus ring), so a card scrolled past never shows as a
                 // sliver beside the rail.
                 clipper: _RowClip(left: left - 10),
-                child: NgDimRow(
-                  child: ListView.separated(
-                    controller: _scrollFor(row),
-                    scrollDirection: Axis.horizontal,
-                    physics: const NeverScrollableScrollPhysics(),
-                    clipBehavior: Clip.none,
-                    padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
-                    itemCount: _cardCount(row),
-                    separatorBuilder: (context, index) => const SizedBox(width: NgHomeCard.bandGap),
-                    itemBuilder: (context, i) => i >= row.items.length
-                        ? _viewAllTile(row, rowIndex, size)
-                        : widget.cardBuilder(
-                            context,
-                            row,
-                            rowIndex,
-                            i,
-                            NgBandCard(
-                              size: size,
-                              focusKey: widget.itemKey(rowIndex, i),
-                              onKey: (key) => _onCardKey(rowIndex, i, key),
-                              onFocused: () {
-                                widget.onItemFocused?.call(rowIndex, i);
-                                _scrollRowTo(row, i);
-                              },
+                child: _RowLeftFade(
+                  controller: _scrollFor(row),
+                  from: left - 10,
+                  child: NgDimRow(
+                    child: ListView.separated(
+                      controller: _scrollFor(row),
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      clipBehavior: Clip.none,
+                      padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
+                      itemCount: _cardCount(row),
+                      separatorBuilder: (context, index) => const SizedBox(width: NgHomeCard.bandGap),
+                      itemBuilder: (context, i) => i >= row.items.length
+                          ? _viewAllTile(row, rowIndex, size)
+                          : widget.cardBuilder(
+                              context,
+                              row,
+                              rowIndex,
+                              i,
+                              NgBandCard(
+                                size: size,
+                                focusKey: widget.itemKey(rowIndex, i),
+                                onKey: (key) => _onCardKey(rowIndex, i, key),
+                                onFocused: () {
+                                  widget.onItemFocused?.call(rowIndex, i);
+                                  _scrollRowTo(row, i);
+                                },
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -387,6 +391,48 @@ class NgBandRowsState extends State<NgBandRows> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// R6: a row that has scrolled left fades out over 32 dp at its left edge (the rail edge) instead of cutting a card or
+/// a word in half. At rest (offset 0) there is no fade, so the first card is never dimmed. Eased in four stops.
+class _RowLeftFade extends StatelessWidget {
+  const _RowLeftFade({required this.controller, required this.from, required this.child});
+
+  final ScrollController controller;
+  final double from;
+  final Widget child;
+
+  static const double width = 32;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      child: child,
+      builder: (context, child) {
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final k = (offset / 24).clamp(0.0, 1.0);
+        // Always a ShaderMask (fully opaque at rest): swapping the tree shape at the first scroll would re-parent the
+        // row and lose its focus.
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) {
+            final w = bounds.width <= 0 ? 1.0 : bounds.width;
+            double a(double f) => 1 - k * (1 - f * f * (3 - 2 * f));
+            return LinearGradient(
+              colors: [
+                for (final f in const [0.0, .33, .66, 1.0]) Color.fromRGBO(0, 0, 0, a(f)),
+              ],
+              stops: [
+                for (final f in const [0.0, .33, .66, 1.0]) (from + width * f) / w,
+              ],
+            ).createShader(bounds);
+          },
+          child: child,
+        );
+      },
     );
   }
 }
