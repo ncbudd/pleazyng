@@ -12,7 +12,6 @@ import '../../../media/library_query.dart';
 import '../../../media/media_hub.dart';
 import '../../../media/media_item.dart';
 import '../../../screens/hub_detail_screen.dart' show HubFilterSource;
-import '../../../screens/libraries/filters_bottom_sheet.dart';
 import '../../../focus/dpad_navigator.dart' show SelectKeyUpSuppressor;
 import '../../../utils/app_logger.dart';
 import '../../../widgets/overlay_sheet.dart';
@@ -28,6 +27,7 @@ import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_states.dart';
+import '../library/ng_filters_panel.dart';
 import '../library/ng_library_grid.dart';
 import '../onboarding/ng_onb_page.dart' show NgClock;
 import '../theme/ng_tokens.dart';
@@ -70,7 +70,7 @@ abstract final class NgHubGridKeys {
 /// The "View all" page of an Explore row (5.12): the hub's title and count, Keith's [HubFilterSource] filters and a
 /// sort as chips, and the hub's titles as the library's poster grid. The data is Keith's: the hub's own items first,
 /// then everything his loader returns (`loadAllForHub`, or the filter source's `loadItems` for the chosen filters).
-/// The filters editor is his [FiltersBottomSheet], so every filter, value list and Plex watchlist filter is kept.
+/// The filters editor is the NG [showNgFiltersPanel] over his filter logic, so every filter, value list and Plex watchlist filter is kept.
 /// The grid shows the titles a screenful at a time and grows as focus reaches the end. OK opens the title (the
 /// caller's [onOpen], Keith's navigation), Hold OK opens its menu ([onMenu]), Back pops to the tile.
 class NgHubGrid extends StatefulWidget {
@@ -377,29 +377,25 @@ class _NgHubGridState extends State<NgHubGrid> {
 
   void _openFilters() {
     final source = widget.filterSource;
-    final controller = OverlaySheetController.maybeOf(context);
-    if (source == null || controller == null) return;
+    if (source == null) return;
     SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
     var pending = _filters;
-    controller
-        .show<void>(
-          builder: (_) => FiltersBottomSheet(
-            filters: _filterOptions.filters,
-            cachedValues: _filterOptions.cachedValues,
-            selectedFilters: _filters,
-            serverId: 'catalog',
-            libraryKey: widget.hub.id,
-            loadFilterValues: source.loadFilterValues,
-            onFiltersChanged: (filters) => pending = filters,
-          ),
-        )
-        .then((_) {
-          if (!mounted) return;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || listEquals<LibraryFilter>(pending, _filters)) return;
-            _applyFilters(pending);
-          });
-        });
+    showNgFiltersPanel(
+      context,
+      filters: _filterOptions.filters,
+      cachedValues: _filterOptions.cachedValues,
+      selected: _filters,
+      serverId: 'catalog',
+      libraryKey: widget.hub.id,
+      loadFilterValues: source.loadFilterValues,
+      onFiltersChanged: (filters) => pending = filters,
+    ).then((_) {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || listEquals<LibraryFilter>(pending, _filters)) return;
+        _applyFilters(pending);
+      });
+    });
   }
 
   void _applyFilters(List<LibraryFilter> filters) {

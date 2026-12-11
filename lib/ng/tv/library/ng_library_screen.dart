@@ -16,13 +16,11 @@ import '../../../media/media_kind.dart';
 import '../../../media/media_playlist.dart';
 import '../../../media/media_sort.dart';
 import '../../../navigation/main_screen_scope.dart';
-import '../../../screens/libraries/filters_bottom_sheet.dart';
 import '../../../screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
 import '../../../services/storage_service.dart';
 import '../../../utils/app_logger.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../widgets/optimized_media_image.dart';
-import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/system_clock.dart';
 import '../../core/home/home_row.dart';
 import '../../core/library/library_tab_rule.dart';
@@ -47,6 +45,7 @@ import '../widgets/ng_surfaces.dart';
 import 'ng_library_actions.dart';
 import 'ng_library_grid.dart';
 import 'ng_library_search.dart';
+import 'ng_filters_panel.dart';
 import 'ng_sort_panel.dart';
 
 /// Focus keys of the library page.
@@ -914,32 +913,28 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   void _openFiltersSheet() {
     SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
-    final controller = OverlaySheetController.maybeOf(context);
     final serverId = subject.primary.serverId;
-    if (controller == null || serverId == null) return;
+    if (serverId == null) return;
     var pending = _model.filters;
     final defs = _model.filterDefinitions;
-    controller
-        .show<void>(
-          builder: (_) => FiltersBottomSheet(
-            filters: defs.filters,
-            selectedFilters: _model.filters,
-            serverId: serverId,
-            libraryKey: subject.primary.globalKey,
-            loadFilterValues: (_) async => const [],
-            cachedValues: defs.cachedValues.isEmpty ? null : defs.cachedValues,
-            onFiltersChanged: (filters) => pending = filters,
-          ),
-        )
-        .then((_) {
-          if (!mounted) return;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || listEquals<LibraryFilter>(pending, _model.filters)) return;
-            unawaited(_model.applyFilters(pending));
-            _resetGridPosition();
-            _focus?.focus(NgLibraryKeys.sort);
-          });
-        });
+    showNgFiltersPanel(
+      context,
+      filters: defs.filters,
+      selected: _model.filters,
+      serverId: serverId,
+      libraryKey: subject.primary.globalKey,
+      loadFilterValues: (_) async => const [],
+      cachedValues: defs.cachedValues.isEmpty ? null : defs.cachedValues,
+      onFiltersChanged: (filters) => pending = filters,
+    ).then((_) {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || listEquals<LibraryFilter>(pending, _model.filters)) return;
+        unawaited(_model.applyFilters(pending));
+        _resetGridPosition();
+        _focus?.focus(NgLibraryKeys.sort);
+      });
+    });
   }
 
   void _resetGridPosition() {
