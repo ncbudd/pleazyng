@@ -45,7 +45,7 @@ abstract final class NgHeroMasks {
 
   /// A soft shade under the clock (top right): the art dims by up to 40% there, so the time reads on bright art.
   /// Baked into the dithered mask, so it cannot band as the old radial scrim did.
-  static double clockShade(double x, double y) => 1 - 0.22 * _smooth(0.7, 0.98, x) * (1 - _smooth(0.06, 0.4, y));
+  static double clockShade(double x, double y) => 1 - 0.45 * _smooth(0.74, 0.98, x) * (1 - _smooth(0.06, 0.4, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
   static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * clockShade(x, y);
