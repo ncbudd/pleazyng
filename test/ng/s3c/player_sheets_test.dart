@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/models/livetv_channel.dart';
 import 'package:plezy/navigation/tv_screen_hooks.dart';
+import 'package:plezy/screens/video_player_screen.dart' show liveChannelIndexForNumber;
 import 'package:plezy/ng/tv/player/ng_stream_page.dart';
 import 'package:plezy/ng/tv/player/ng_subtitle_search.dart';
 import 'package:plezy/ng/tv/player/ng_track_dialogs.dart';
@@ -479,6 +481,39 @@ void main() {
       await tester.pump();
       expect(model.log, ['delay 100', 'pick mix', 'clear']);
       expect(find.text('100 ms'), findsOneWidget);
+    });
+  });
+
+  group('live channel entry', () {
+    test('digits find the channel by number, leading zeros ignored', () {
+      final channels = [
+        LiveTvChannel(key: 'a', number: '2'),
+        LiveTvChannel(key: 'b', number: '12'),
+        LiveTvChannel(key: 'c'),
+        LiveTvChannel(key: 'd', number: '104.1'),
+      ];
+      expect(liveChannelIndexForNumber(channels, '12'), 1);
+      expect(liveChannelIndexForNumber(channels, '012'), 1);
+      expect(liveChannelIndexForNumber(channels, '2'), 0);
+      expect(liveChannelIndexForNumber(channels, '104'), -1);
+      expect(liveChannelIndexForNumber(channels, '99'), -1);
+    });
+
+    testWidgets('the pill reads Channel 12_', (tester) async {
+      await pumpCanvas(
+        tester,
+        Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Builder(builder: (c) => ngChannelEntryPill(c, '12')!),
+          ),
+        ),
+        canvas: tvCanvas,
+        golden: true,
+      );
+      expect(find.text('Channel 12_'), findsOneWidget);
+      await expectCanvas('ply-channel-entry-1200');
     });
   });
 }

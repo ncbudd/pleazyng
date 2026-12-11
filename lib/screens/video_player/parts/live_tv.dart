@@ -2,7 +2,99 @@ part of '../../video_player_screen.dart';
 
 const _liveClockReadyTimeout = Duration(seconds: 15);
 
+/// The index of the channel whose number is [digits] (leading zeros ignored), or -1.
+@visibleForTesting
+int liveChannelIndexForNumber(List<LiveTvChannel> channels, String digits) {
+  final wanted = int.tryParse(digits);
+  return channels.indexWhere((c) {
+    final number = c.number?.trim();
+    return number != null &&
+        number.isNotEmpty &&
+        (number == digits || (wanted != null && int.tryParse(number) == wanted));
+  });
+}
+
 extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
+  static final _channelDigitKeys = <LogicalKeyboardKey, String>{
+    LogicalKeyboardKey.digit0: '0',
+    LogicalKeyboardKey.digit1: '1',
+    LogicalKeyboardKey.digit2: '2',
+    LogicalKeyboardKey.digit3: '3',
+    LogicalKeyboardKey.digit4: '4',
+    LogicalKeyboardKey.digit5: '5',
+    LogicalKeyboardKey.digit6: '6',
+    LogicalKeyboardKey.digit7: '7',
+    LogicalKeyboardKey.digit8: '8',
+    LogicalKeyboardKey.digit9: '9',
+    LogicalKeyboardKey.numpad0: '0',
+    LogicalKeyboardKey.numpad1: '1',
+    LogicalKeyboardKey.numpad2: '2',
+    LogicalKeyboardKey.numpad3: '3',
+    LogicalKeyboardKey.numpad4: '4',
+    LogicalKeyboardKey.numpad5: '5',
+    LogicalKeyboardKey.numpad6: '6',
+    LogicalKeyboardKey.numpad7: '7',
+    LogicalKeyboardKey.numpad8: '8',
+    LogicalKeyboardKey.numpad9: '9',
+  };
+
+  /// The remote's Channel up and Channel down keys and the number keys in the Live TV player. Channel up is the
+  /// next channel in the list, as the Next button; the digits collect in [_liveChannelEntry] and tune by channel
+  /// number after a short pause (OK tunes at once, Back drops them). Returns null when the key is not one of these.
+  KeyEventResult? _handleLiveChannelKey(KeyEvent event) {
+    final key = event.logicalKey;
+    final entering = _liveChannelEntry.value.isNotEmpty;
+    if (key == LogicalKeyboardKey.channelUp || key == LogicalKeyboardKey.channelDown) {
+      if (event is KeyDownEvent) {
+        _clearLiveChannelEntry();
+        unawaited(_switchLiveChannel(key == LogicalKeyboardKey.channelUp ? 1 : -1));
+      }
+      return KeyEventResult.handled;
+    }
+    final digit = _channelDigitKeys[key];
+    if (digit != null) {
+      if (event is KeyDownEvent) {
+        final next = '${_liveChannelEntry.value}$digit';
+        _liveChannelEntry.value = next.length > 4 ? digit : next;
+        _liveChannelEntryTimer?.cancel();
+        _liveChannelEntryTimer = Timer(const Duration(milliseconds: 1500), _tuneLiveChannelEntry);
+      }
+      return KeyEventResult.handled;
+    }
+    if (entering && (key.isSelectKey || key.isBackKey)) {
+      if (event is KeyDownEvent) {
+        if (key.isSelectKey) {
+          _tuneLiveChannelEntry();
+        } else {
+          _clearLiveChannelEntry();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
+
+  void _clearLiveChannelEntry() {
+    _liveChannelEntryTimer?.cancel();
+    _liveChannelEntryTimer = null;
+    _liveChannelEntry.value = '';
+  }
+
+  /// Tunes the channel whose number is what was typed (leading zeros ignored); says so when there is none.
+  void _tuneLiveChannelEntry() {
+    final digits = _liveChannelEntry.value;
+    _clearLiveChannelEntry();
+    final channels = widget.live?.channels;
+    if (digits.isEmpty || channels == null || !mounted) return;
+    final index = liveChannelIndexForNumber(channels, digits);
+    if (index < 0) {
+      showSnackBar(context, t.ng.s3c.liveChannel.notFound(digits: digits));
+      return;
+    }
+    if (index == _live.channelIndex) return;
+    unawaited(_switchLiveChannel(index - _live.channelIndex));
+  }
+
   Future<void> _showLiveChannelPicker() async {
     final channels = widget.live?.channels;
     if (channels == null || channels.length < 2 || _shuttingDown) {

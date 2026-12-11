@@ -42,6 +42,7 @@ class TvScreenHooks {
     this.valueStep,
     this.subtitleAttach,
     this.audioAttach,
+    this.channelEntry,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -112,6 +113,9 @@ class TvScreenHooks {
 
   /// The movie audio tools (attach, mix, delay, clear), shown until closed.
   final Future<void>? Function(BuildContext context, TvAudioAttachModel model)? audioAttach;
+
+  /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
+  final Widget? Function(BuildContext context, String digits)? channelEntry;
 }
 
 /// His subtitle search sheet drawn by the TV front end (body only; the app sheet around it is his).

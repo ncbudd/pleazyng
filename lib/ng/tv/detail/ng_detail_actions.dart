@@ -24,6 +24,8 @@ import '../search/ng_search_request.dart';
 import '../../../media/media_item.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../services/catalog/library_watchlist_candidates.dart';
+import '../../../providers/account_preferences_controller.dart';
+import '../../../services/playback_track_preview.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/watch_actions.dart';
 import '../../../utils/media_navigation_helper.dart';
@@ -57,6 +59,11 @@ abstract interface class NgDetailActions {
 
   /// The version of [copy] the viewer chose last (the app's remembered version for the title), if any.
   Future<int?> savedVersion(MediaItem copy);
+
+  /// The quiet line for the page: the audio and subtitles Play will start with for [item] ("Audio English ·
+  /// Atmos 5.1 · Subtitles Off"), from the app's own track ladder; null when the server has no track rows (or
+  /// cannot be asked). [mediaIndex] is the copy's version when the page knows it.
+  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex});
 
   /// Remembers version [index] of [copy] as the one Play starts on; null forgets the choice.
   Future<void> rememberVersion(MediaItem copy, int? index);
@@ -175,6 +182,43 @@ class AppDetailActions implements NgDetailActions {
       if (!context.mounted) return;
     }
     await _start(context, option.copy, mediaIndex: option.mediaIndex);
+  }
+
+  @override
+  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex}) async {
+    try {
+      final client = context.getMediaClientForItemOrNull(item);
+      if (client == null) return null;
+      final fetched = await client.fetchItem(item.id);
+      if (fetched == null || !context.mounted) return null;
+      final full = fetched.copyWith(
+        serverId: item.serverId ?? fetched.serverId,
+        serverName: item.serverName ?? fetched.serverName,
+      );
+      final resolved = await fetchPlaybackSource(client, full, mediaIndex: mediaIndex);
+      final source = resolved.source;
+      if (source == null || !context.mounted) return null;
+      final preview = previewPlaybackTracks(
+        full,
+        source,
+        profile: context.read<AccountPreferencesController?>()?.activePreferences,
+        alwaysShowSubtitlesOnDevice:
+            SettingsService.instanceOrNull?.read(SettingsService.alwaysShowSubtitlesOnDevice) ?? false,
+      );
+      if (preview == null) return null;
+      String join(String primary, String? secondary) =>
+          secondary == null || secondary.isEmpty ? primary : '$primary · $secondary';
+      final audio = preview.audio?.label;
+      final subtitle = preview.subtitle?.label;
+      final s = t.ng.s3c.detail;
+      return [
+        if (audio != null) s.audioLine(label: join(audio.primary, audio.secondary)),
+        s.subtitlesLine(label: subtitle == null ? t.common.off : join(subtitle.primary, subtitle.secondary)),
+      ].join(' · ');
+    } catch (_) {
+      // best-effort: the line is only a hint.
+      return null;
+    }
   }
 
   @override
