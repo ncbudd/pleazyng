@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/player/ng_player_model.dart';
+import '../../../services/sleep_timer_service.dart';
+import '../player/ng_player_more.dart';
 import '../player/ng_player_osd.dart';
 import '../player/ng_player_panels.dart';
 
@@ -22,6 +24,9 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
   String? _notice;
   Duration _position = const Duration(minutes: 12, seconds: 5);
   bool _playing = true;
+  double _speed = 1.0;
+  double _zoom = 1.0;
+  final _autoPlayNext = ValueNotifier<bool>(true);
 
   static const _chapters = [
     NgPlayerChapter(start: Duration.zero, title: 'Cold open'),
@@ -82,6 +87,7 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
   @override
   void dispose() {
     _tick?.cancel();
+    _autoPlayNext.dispose();
     _state.dispose();
     super.dispose();
   }
@@ -140,7 +146,35 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
   void openVersions(BuildContext context) => _publish('Versions (preview)');
 
   @override
-  void openMore(BuildContext context) => _publish('More (preview)');
+  void openMore(BuildContext context) => unawaited(
+    showNgMoreSheet(
+      context,
+      config: NgMoreConfig(
+        title: 'Preview show',
+        speed: _speed,
+        onSpeed: (rate) async {
+          _speed = rate;
+          _publish('Would set speed $rate');
+        },
+        zoom: _zoom,
+        onZoom: (zoom) {
+          _zoom = zoom;
+          _publish('Would set zoom $zoom');
+        },
+        autoPlayNext: _autoPlayNext,
+        onAutoPlayNext: (on) {
+          _autoPlayNext.value = on;
+          _publish('Would set auto-play next $on');
+        },
+        sleepTimer: SleepTimerService(),
+        subtitleTiming: '0.0 s',
+        openSubtitleTiming: (_) => _publish('Subtitle timing (preview)'),
+        audioTiming: '0 ms',
+        openAudioTiming: (_) => _publish('Audio timing (preview)'),
+        openAdvanced: (_) => _publish('All player options (preview)'),
+      ),
+    ),
+  );
 
   @override
   void openSubtitleTiming(BuildContext context) => _publish('Subtitle timing (preview)');
