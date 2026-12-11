@@ -6,7 +6,14 @@ import '../../core/player/ng_player_model.dart';
 import '../../../services/sleep_timer_service.dart';
 import '../player/ng_player_more.dart';
 import '../player/ng_player_osd.dart';
+import '../../../navigation/tv_screen_hooks.dart';
 import '../player/ng_player_panels.dart';
+import '../player/ng_stream_page.dart';
+import '../player/ng_subtitle_search.dart';
+import '../settings/pages/ng_set_subtitle_style.dart';
+import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
+import '../player/ng_version_quality.dart';
 
 /// Debug-only (`--dart-define=NG_PREVIEW=player`): the TV player controls over a dark frame with a made-up
 /// episode, for emulator checks that must not press Play on a real library item. Nothing is played or sent:
@@ -143,7 +150,27 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
   void selectSubtitle(String? id) => _publish('Would pick subtitles $id');
 
   @override
-  void openVersions(BuildContext context) => _publish('Versions (preview)');
+  void openVersions(BuildContext context) => unawaited(
+    showNgVersionQualitySheet(
+      context,
+      config: NgVersionQualityConfig(
+        title: 'Version and quality',
+        versions: const [
+          NgVersionQualityOption(label: '4K HDR · Remux', selected: true),
+          NgVersionQualityOption(label: '1080p · x265'),
+          NgVersionQualityOption(label: '720p · x264'),
+        ],
+        qualities: const [
+          NgVersionQualityOption(label: 'Original', detail: '38.2 GB', selected: true),
+          NgVersionQualityOption(label: '1080p 8 Mbps', detail: '2.7 GB'),
+          NgVersionQualityOption(label: '720p 4 Mbps', detail: '1.4 GB'),
+          NgVersionQualityOption(label: '480p 1.5 Mbps', detail: '0.5 GB', enabled: false),
+        ],
+        onVersion: (i) => _publish('Would switch to version ${i + 1}'),
+        onQuality: (i) => _publish('Would switch to quality ${i + 1}'),
+      ),
+    ),
+  );
 
   @override
   void openMore(BuildContext context) => unawaited(
@@ -171,22 +198,97 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
         openSubtitleTiming: (_) => _publish('Subtitle timing (preview)'),
         audioTiming: '0 ms',
         openAudioTiming: (_) => _publish('Audio timing (preview)'),
-        openAdvanced: (_) => _publish('All player options (preview)'),
+        // The preview has no advanced sheet; Advanced opens the stream picker with made-up streams instead.
+        openAdvanced: (sheet) {
+          Navigator.of(sheet).pop();
+          unawaited(
+            Navigator.of(
+              context,
+            ).push<void>(MaterialPageRoute<void>(builder: (_) => NgStreamPage(request: _fakeStreams()))),
+          );
+        },
       ),
     ),
+  );
+
+  TvStreamPickerRequest _fakeStreams() => TvStreamPickerRequest(
+    title: 'Choose a stream',
+    heading: 'Preview show',
+    loading: false,
+    failed: false,
+    partial: true,
+    stateActions: const [],
+    rows: [
+      TvStreamRow(
+        id: 'p1',
+        label: '4K · Dolby Vision',
+        addonName: 'Example debrid',
+        description: 'Dolby Atmos 7.1\n48 GB',
+        notes: const ['3 subtitle tracks'],
+        activate: () => _publish('Would play stream 1'),
+        actions: [
+          TvStreamAction(label: 'Play on this device', onPressed: () => _publish('Would play on this device')),
+          TvStreamAction(label: 'Choose a subtitle', onPressed: () => _publish('Would choose a subtitle')),
+        ],
+      ),
+      TvStreamRow(
+        id: 'p2',
+        label: 'Preview show S1E4 1080p WEB-DL DDP5.1',
+        addonName: 'Example debrid',
+        description: '9.8 GB',
+        ready: false,
+        notes: const ['Preparing through your debrid service…'],
+        activate: () => _publish('Would wait for stream 2'),
+      ),
+      TvStreamRow(
+        id: 'p3',
+        label: 'preview-show-s01e04.mkv',
+        addonName: 'Cloud files',
+        cloud: true,
+        activate: () => _publish('Would play the cloud file'),
+      ),
+    ],
   );
 
   @override
   void openSubtitleTiming(BuildContext context) => _publish('Subtitle timing (preview)');
 
   @override
-  void openSubtitleStyle(BuildContext context) => _publish('Subtitle style (preview)');
+  void openSubtitleStyle(BuildContext context) => unawaited(
+    showNgOverlay<void>(
+      context,
+      name: 'ng-preview-subtitle-style',
+      dim: NgKit.sheetDim,
+      motion: NgOverlayMotion.fromRight,
+      builder: (_) => NgSurfaceBox(
+        width: 700,
+        child: SizedBox(
+          height: 640,
+          child: NgSubtitleStyleBody(
+            request: TvSubtitleStyleRequest(
+              title: 'Subtitle style',
+              onChanged: () async => _publish('Subtitle style changed (preview, not applied)'),
+              onReset: () async => _publish('Subtitle style reset (preview)'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   @override
   void openAudioTiming(BuildContext context) => _publish('Audio timing (preview)');
 
   @override
-  void findSubtitles(BuildContext context) => _publish('Find subtitles (preview)');
+  void findSubtitles(BuildContext context) => unawaited(
+    showNgOverlay<void>(
+      context,
+      name: 'ng-preview-subtitle-search',
+      dim: NgKit.sheetDim,
+      motion: NgOverlayMotion.fromRight,
+      builder: (_) => NgSurfaceBox(width: 700, child: _PreviewSubtitleSearch(onNotice: _publish)),
+    ),
+  );
 
   @override
   void openSubtitleOptions(BuildContext context) => _publish('More subtitle options (preview)');
@@ -199,4 +301,92 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
 
   @override
   void exit() => Navigator.of(context).pop();
+}
+
+/// A made-up subtitle search: three matches, a language list, a hidden revision; downloads only publish a notice.
+class _PreviewSubtitleSearch extends StatefulWidget {
+  const _PreviewSubtitleSearch({required this.onNotice});
+
+  final void Function(String notice) onNotice;
+
+  @override
+  State<_PreviewSubtitleSearch> createState() => _PreviewSubtitleSearchState();
+}
+
+class _PreviewSubtitleSearchState extends State<_PreviewSubtitleSearch> {
+  String _language = 'English';
+  String _query = '';
+  bool _pickingLanguage = false;
+  bool _showHidden = false;
+  final Set<String> _rejected = {'r3'};
+
+  @override
+  Widget build(BuildContext context) {
+    TvSubtitleResult row(String id, String title, String detail, {bool perfect = false, int? score}) {
+      final rejected = _rejected.contains(id);
+      return TvSubtitleResult(
+        id: id,
+        title: title,
+        detail: rejected ? '$detail · Ignored revision' : detail,
+        perfect: perfect,
+        score: score,
+        rejected: rejected,
+        onDownload: () {
+          widget.onNotice('Would download $title');
+          Navigator.of(context).pop();
+        },
+        onToggleRejected: () => setState(() => rejected ? _rejected.remove(id) : _rejected.add(id)),
+      );
+    }
+
+    final all = [
+      row(
+        'r1',
+        'Preview.Show.S01E04.1080p.WEB-DL',
+        'English · Format SRT · Provider Example',
+        perfect: true,
+        score: 98,
+      ),
+      row('r2', 'Preview Show 1x04', 'English · Hearing impaired · Format SRT · Provider Example', score: 81),
+      row('r3', 'Preview.Show.S01E04.720p', 'English · Format ASS · Provider Example', score: 64),
+    ];
+    final shown = [
+      for (final r in all)
+        if (_showHidden || !r.rejected) r,
+    ];
+    final hidden = all.where((r) => r.rejected).length;
+    return SizedBox(
+      height: 560,
+      child: NgSubtitleSearchBody(
+        request: TvSubtitleSearchRequest(
+          title: 'Search subtitles',
+          languageName: _language,
+          query: _query,
+          queryHint: 'Preview Show',
+          searching: false,
+          results: shown,
+          hiddenCount: hidden,
+          showingHidden: _showHidden,
+          onToggleHidden: hidden == 0 ? null : () => setState(() => _showHidden = !_showHidden),
+          onLanguage: () => setState(() => _pickingLanguage = true),
+          onQuery: (value) => setState(() => _query = value),
+          onBack: () => setState(() => _pickingLanguage = false),
+          languages: _pickingLanguage
+              ? TvLanguageList(
+                  all: const [
+                    (code: 'en', name: 'English'),
+                    (code: 'es', name: 'Spanish'),
+                    (code: 'fr', name: 'French'),
+                  ],
+                  currentCode: 'en',
+                  onSelected: (code, name) => setState(() {
+                    _language = name;
+                    _pickingLanguage = false;
+                  }),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
 }

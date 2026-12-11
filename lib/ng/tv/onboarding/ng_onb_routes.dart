@@ -23,6 +23,9 @@ import '../discovery/ng_discovery_pages.dart';
 import '../profile/ng_profile_detail.dart';
 import '../detail/ng_container_picker.dart';
 import '../detail/ng_where_to_watch.dart';
+import '../player/ng_stream_page.dart';
+import '../player/ng_subtitle_search.dart';
+import '../settings/pages/ng_set_subtitle_style.dart';
 import '../requests/ng_requests.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
@@ -48,6 +51,9 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   choice: ngChoice,
   containerPicker: ngContainerPicker,
   externalAccess: ngExternalAccess,
+  streamPicker: ngStreamPicker,
+  subtitleSearch: ngSubtitleSearch,
+  subtitleStyle: ngSubtitleStyleSheet,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty

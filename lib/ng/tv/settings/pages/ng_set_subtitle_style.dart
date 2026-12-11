@@ -9,7 +9,10 @@ import '../../../../screens/settings/subtitle_style_preview.dart';
 import '../../../../screens/settings/subtitle_styling_screen.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../widgets/settings_builder.dart';
+import '../../../../navigation/tv_screen_hooks.dart';
 import '../../kit/ng_dialogs.dart';
+import '../../kit/ng_kit_theme.dart';
+import '../../theme/ng_tokens.dart';
 import '../../kit/ng_glyph.dart';
 import '../../kit/ng_rows.dart';
 import '../ng_settings.dart';
@@ -79,6 +82,121 @@ class NgSetSubtitleStyle extends StatelessWidget {
         const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 8), child: _Preview()),
         NgPageRow(label: s.moreOptions, page: (_) => const SubtitleStylingScreen()),
       ],
+    );
+  }
+}
+
+/// His in-player subtitle style sheet (dlg-05 over set-07): the same rows as the settings page with the live
+/// preview on top; every change is saved by the row and applied to the playing video by his method.
+Widget? ngSubtitleStyleSheet(BuildContext context, TvSubtitleStyleRequest request) =>
+    NgSubtitleStyleBody(request: request);
+
+final _styleSheetPrefs = <Pref<Object?>>[
+  SettingsService.subtitleFontSize,
+  SettingsService.subtitlePosition,
+  SettingsService.subtitleTextColor,
+  SettingsService.subtitleBold,
+  SettingsService.subtitleItalic,
+  SettingsService.subtitleBorderSize,
+  SettingsService.subtitleBorderColor,
+  SettingsService.subtitleBackgroundOpacity,
+  SettingsService.subtitleBackgroundColor,
+];
+
+class NgSubtitleStyleBody extends StatefulWidget {
+  const NgSubtitleStyleBody({super.key, required this.request});
+
+  final TvSubtitleStyleRequest request;
+
+  @override
+  State<NgSubtitleStyleBody> createState() => _NgSubtitleStyleBodyState();
+}
+
+class _NgSubtitleStyleBodyState extends State<NgSubtitleStyleBody> {
+  late final Listenable _changes = SettingsService.instance.listenableOfAll(_styleSheetPrefs);
+
+  @override
+  void initState() {
+    super.initState();
+    _changes.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _changes.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => unawaited(widget.request.onChanged());
+
+  @override
+  Widget build(BuildContext context) {
+    final s = t.ng.s3.set.subtitleStyle;
+    final tokens = NgTokens.of(context);
+    final style = t.subtitlingStyling;
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
+            child: Text(widget.request.title, style: NgKit.text(20, 26, tokens.textPrimary, weight: FontWeight.w700)),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              children: [
+                const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 8), child: _Preview()),
+                if (widget.request.presentation != null) widget.request.presentation!,
+                NgPrefSlider(
+                  pref: SettingsService.subtitleFontSize,
+                  label: s.size,
+                  values: _sizes,
+                  format: (v) => formatPercent((v * 100 / _defaultFont).round() / 100),
+                ),
+                NgPrefSlider(
+                  pref: SettingsService.subtitlePosition,
+                  label: s.height,
+                  values: _heights,
+                  descending: true,
+                  format: (v) => v >= 100
+                      ? s.heightLow
+                      : v <= 50
+                      ? s.heightHigh
+                      : formatPercent((100 - v) / 100),
+                ),
+                _ColourRow(pref: SettingsService.subtitleTextColor, label: s.colour),
+                NgPrefSwitch(pref: SettingsService.subtitleBold, label: style.bold),
+                NgPrefSwitch(pref: SettingsService.subtitleItalic, label: style.italic),
+                NgPrefChoice<int>(
+                  pref: SettingsService.subtitleBorderSize,
+                  label: s.outline,
+                  options: [
+                    (_outlines[0], s.outlineNone),
+                    (_outlines[1], s.outlineThin),
+                    (_outlines[2], s.outlineMedium),
+                    (_outlines[3], s.outlineThick),
+                  ],
+                ),
+                _ColourRow(pref: SettingsService.subtitleBorderColor, label: style.borderColor),
+                NgPrefSlider(
+                  pref: SettingsService.subtitleBackgroundOpacity,
+                  label: s.box,
+                  values: _boxes,
+                  format: (v) => v == 0 ? s.boxOff : formatPercent(v / 100),
+                ),
+                _ColourRow(pref: SettingsService.subtitleBackgroundColor, label: style.backgroundColor),
+                NgRow(
+                  key: const ValueKey('ng-substyle-reset'),
+                  label: t.common.reset,
+                  onPressed: () => unawaited(widget.request.onReset()),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

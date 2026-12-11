@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../focus/focusable_slider.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../i18n/presentation_formats.dart';
 import '../../../mpv/mpv.dart';
@@ -145,8 +146,26 @@ class _InPlayerSubtitleStyleSheetState extends State<InPlayerSubtitleStyleSheet>
     await _apply();
   }
 
+  /// The TV front end changed a setting itself: take size and height from the settings, then apply.
+  Future<void> _applyFromSettings() async {
+    final settings = await SettingsService.getInstance();
+    _fontSize = settings.read(SettingsService.subtitleFontSize);
+    _position = settings.read(SettingsService.subtitlePosition);
+    await _apply();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvScreens?.subtitleStyle?.call(
+      context,
+      TvSubtitleStyleRequest(
+        title: t.screens.subtitleStyling,
+        onChanged: _applyFromSettings,
+        onReset: _resetAppearance,
+        presentation: PlaybackPresentationControl(player: widget.player, brightness: true),
+      ),
+    );
+    if (hooked != null) return hooked;
     return BaseVideoControlSheet(
       title: t.screens.subtitleStyling,
       icon: Symbols.subtitles_rounded,

@@ -52,8 +52,11 @@ abstract final class NgExtrasStrings {
   static String get notReady => t.ng.s3c.player.extras.notReady;
 
   /// Line 2 of a stream row: "Dolby Atmos 7.1 · 48 GB · Real-Debrid · Ready".
-  static String streamLine(String sound, String size, String source, {required bool isReady}) =>
-      '$sound · $size · $source · ${isReady ? ready : notReady}';
+  static String streamLine(String sound, String size, String source, {required bool isReady}) => [
+    for (final part in [sound, size, source])
+      if (part.isNotEmpty) part,
+    isReady ? ready : notReady,
+  ].join(' · ');
   static String get noStreams => t.ng.s3c.player.extras.noStreams;
   static String get plays => t.ng.s3c.player.extras.plays;
   static String get keyHoldOk => t.ng.s3c.player.extras.keyHoldOk;
