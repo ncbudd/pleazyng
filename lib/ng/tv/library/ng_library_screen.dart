@@ -124,6 +124,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   late LibraryTabType _tab;
   final ScrollController _grid = ScrollController();
   final NgHeroFollow _follow = NgHeroFollow();
+  final NgHeroSync _heroSync = NgHeroSync();
   final GlobalKey<NgBandRowsState> _band = GlobalKey();
   final Map<LibraryTabType, ScrollController> _tileScroll = {};
   final List<VoidCallback> _removeSteps = [];
@@ -233,6 +234,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _model.dispose();
     _grid.dispose();
     _follow.dispose();
+    _heroSync.dispose();
     for (final c in _tileScroll.values) {
       c.dispose();
     }
@@ -1077,20 +1079,18 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
             Positioned(
               left: left,
-              top: 24,
+              top: 68,
               right: tokens.contentRightInset + 96,
               child: recommended ? const SizedBox.shrink() : _head(tokens),
             ),
             // Recommended: the tab pills lead the page at the top, the pills sit left of the clock (R7 R4).
-            Positioned(left: left - 6, top: recommended ? 22 : 68, child: _tabBar(tokens)),
-            Positioned(
-              right: tokens.contentRightInset + (recommended ? 100 : 0),
-              top: recommended ? 20 : 66,
-              child: _pills(tokens),
-            ),
+            // One header for every tab (R9 P5): the tab pills lead at y 30 (text at 30 dp or more, P4), the pills sit
+            // left of the clock; grid tabs add their title line under them.
+            Positioned(left: left - 6, top: 30, child: _tabBar(tokens)),
+            Positioned(right: tokens.contentRightInset + 100, top: 28, child: _pills(tokens)),
             Positioned(top: 0, right: 0, child: recommended ? const NgClockTone() : const SizedBox.shrink()),
             Positioned(
-              top: 27,
+              top: 33,
               right: tokens.contentRightInset,
               child: SystemClock(
                 style: tokens
@@ -1221,7 +1221,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     }
     final pageWidth = MediaQuery.sizeOf(context).width - tokens.railRestWidth;
     final tabsRight = tokens.contentLeft - tokens.railRestWidth - 6 + tabs;
-    final pillsLeft = pageWidth - tokens.contentRightInset - pills - (_tab == LibraryTabType.recommended ? 100 : 0);
+    final pillsLeft = pageWidth - tokens.contentRightInset - pills - 100;
     return tabsRight + 46 > pillsLeft;
   }
 
@@ -1323,7 +1323,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     if (hubs.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
     final rows = [
       for (final hub in hubs)
-        NgBandRow(id: hub.id, title: ngHubTitle(hub.title), shape: HomeCardShape.poster, items: hub.items),
+        // Continue watching: the same 16:9 cards as Home, with the progress bar and the "S2 E13 · 9 min left" caption.
+        NgBandRow(
+          id: hub.id,
+          title: ngHubTitle(hub.title),
+          shape: _isContinueHubId(hub.id) ? HomeCardShape.landscape : HomeCardShape.poster,
+          items: hub.items,
+        ),
     ];
     // The hero shows the first card (Continue watching, when the library has it) until the viewer moves, then follows
     // focus (the same band as Home).
@@ -1337,6 +1343,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           left: -tokens.railRestWidth,
           height: NgSpotlightBackdrop.boxHeight,
           neighbors: _follow.neighbors,
+          sync: _heroSync,
           art: heroItem == null ? null : widget.actions.artworkFor(heroItem),
         ),
         Positioned.fill(
@@ -1360,7 +1367,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onChanged: () => unawaited(_loadTab(LibraryTabType.recommended, force: true)),
                 NgHomeCard(
                   item: item,
-                  shape: HomeCardShape.poster,
+                  shape: row.shape,
                   size: card.size,
                   format: title.format,
                   focusKey: card.focusKey,
@@ -1389,6 +1396,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onStep: (_) {},
                 showActions: false,
                 logoMaxHeight: 72,
+                sync: _heroSync,
                 libraryMeta: true,
               ),
             ),

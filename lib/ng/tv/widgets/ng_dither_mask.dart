@@ -43,12 +43,13 @@ abstract final class NgHeroMasks {
     return (1 - s) * (1 - s * 0.35);
   }
 
-  /// A soft shade under the clock (top right): the art dims by up to 40% there, so the time reads on bright art.
-  /// Baked into the dithered mask, so it cannot band as the old radial scrim did.
-  static double clockShade(double x, double y) => 1 - 0.45 * _smooth(0.74, 0.98, x) * (1 - _smooth(0.06, 0.4, y));
+  /// A smooth shade along the top edge (R9 P4+): the art dims by up to 45% at the very top and is back to full
+  /// brightness by 84 dp of the 300 dp box, so the tabs, pills and clock read on bright art. Baked into the dithered
+  /// mask, so it cannot band.
+  static double topShade(double y) => 1 - 0.45 * (1 - _smooth(0, 0.28, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
-  static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * clockShade(x, y);
+  static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * topShade(y);
 
   /// Interleaved gradient noise (Jimenez 2014): blue-ish, in [0, 1), the same for the same pixel every time.
   static double noise(int x, int y) {
@@ -69,7 +70,7 @@ abstract final class NgHeroMasks {
       final fy = (y + 0.5) / height;
       final b = bottom(fy);
       for (var x = 0; x < width; x++) {
-        final a = xs[x] * b * clockShade((x + 0.5) / width, fy) * 255 + noise(x, y) - 0.5;
+        final a = xs[x] * b * topShade(fy) * 255 + noise(x, y) - 0.5;
         out[i + 3] = a <= 0 ? 0 : (a >= 255 ? 255 : a.round());
         i += 4;
       }

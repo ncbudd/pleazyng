@@ -191,6 +191,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   late final NgHomeActions _actions = widget.actions ?? const AppHomeActions();
   DiscoverProvider? _discover;
   final NgHeroFollow _follow = NgHeroFollow();
+  final NgHeroSync _heroSync = NgHeroSync();
   final GlobalKey<NgBandRowsState> _band = GlobalKey();
   int _heroIndex = 0;
 
@@ -364,6 +365,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   void dispose() {
     _rotation?.cancel();
     _follow.dispose();
+    _heroSync.dispose();
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
     _feed.removeListener(_onFeed);
     if (_ownsFeed) _feed.dispose();
@@ -596,6 +598,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
               left: -tokens.railRestWidth,
               height: NgSpotlightBackdrop.boxHeight,
               neighbors: _follow.neighbors,
+          sync: _heroSync,
+              sync: _heroSync,
               art: heroItem == null ? null : _actions.artworkFor(heroItem),
             ),
             NgFocusRegion(
@@ -668,6 +672,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                             onKey: _onSpotlightKey,
                             onStep: _step,
                             actionsVisible: focusItem == null,
+                            sync: _heroSync,
                           ),
                         ),
                       ),
@@ -679,7 +684,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
             if (widget.showClock) const Positioned(top: 0, right: 0, child: NgClockTone()),
             if (widget.showClock)
               Positioned(
-                top: 27,
+                top: 33,
                 right: tokens.contentRightInset,
                 child: _ClockFormat(
                   child: SystemClock(

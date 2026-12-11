@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +28,21 @@ import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_captions.dart';
 
+/// Which item's art the backdrop has on screen. The spotlight text follows it, so a new pick's logo and text appear
+/// together with its art and never over the previous pick's picture (R9 P1).
+class NgHeroSync extends ChangeNotifier {
+  String? _readyKey;
+
+  /// The [MediaItem.globalKey] whose art is showing (or settled: no art, or it failed).
+  String? get readyKey => _readyKey;
+
+  void ready(String? key) {
+    if (key == _readyKey) return;
+    _readyKey = key;
+    notifyListeners();
+  }
+}
+
 /// Keys the spotlight hands back to Home.
 enum NgSpotlightKey { down, left, play, details, menu }
 
@@ -51,7 +67,11 @@ class NgSpotlight extends StatefulWidget {
     this.actionsVisible = true,
     this.libraryMeta = false,
     this.logoMaxHeight = NgSpotlightLayout.logoMaxHeight,
+    this.sync,
   });
+
+  /// When set, the text changes to a new item only once the backdrop reports that item's art as showing.
+  final NgHeroSync? sync;
 
   final List<MediaItem> picks;
   final int index;
@@ -83,6 +103,34 @@ class NgSpotlight extends StatefulWidget {
 class _NgSpotlightState extends State<NgSpotlight> {
   bool _playFocused = false;
   bool _detailsFocused = false;
+
+  /// The item whose text is on screen: the current pick once its art is ready, until then the one before.
+  MediaItem? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.sync?.addListener(_synced);
+  }
+
+  @override
+  void didUpdateWidget(NgSpotlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sync != widget.sync) {
+      oldWidget.sync?.removeListener(_synced);
+      widget.sync?.addListener(_synced);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.sync?.removeListener(_synced);
+    super.dispose();
+  }
+
+  void _synced() {
+    if (mounted) setState(() {});
+  }
 
   KeyEventResult _key(KeyEvent event, {required bool isPlay}) {
     if (event is KeyUpEvent) {
@@ -129,7 +177,12 @@ class _NgSpotlightState extends State<NgSpotlight> {
     final tokens = NgTokens.of(context);
     final picks = widget.picks;
     if (picks.isEmpty) return const SizedBox.shrink();
-    final item = picks[widget.index.clamp(0, picks.length - 1)];
+    final current = picks[widget.index.clamp(0, picks.length - 1)];
+    final shown = _shown;
+    if (shown == null || widget.sync == null || widget.sync!.readyKey == current.globalKey || shown.globalKey == current.globalKey) {
+      _shown = current;
+    }
+    final item = _shown!;
     final best = NgTitleFormat.of(item).best;
     final playLabel = best?.resolution != null && ngResolutionWord(best!.resolution!) == '4K'
         ? '${t.common.play} 4K'
@@ -147,7 +200,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
             child: AnimatedSwitcher(
               // Sequenced (R6 H5): the old text is gone by the half, then the new text fades in, so two logos or
               // titles never overlap. The art behind crossfades on its own.
-              duration: const Duration(milliseconds: 300),
+              duration: const Duration(milliseconds: 240),
               transitionBuilder: (child, animation) => FadeTransition(
                 opacity: animation.drive(CurveTween(curve: const Interval(0.5, 1))),
                 child: child,
@@ -233,11 +286,11 @@ class _NgSpotlightState extends State<NgSpotlight> {
 /// the logo box Nick settled on (12-10: up to 420 x 120, bottom-aligned on the meta line) and a two-line synopsis (S2).
 abstract final class NgSpotlightLayout {
   /// The kicker sits 6 above the logo (or text title), whatever its height.
-  static const double kickerGap = 6;
+  static const double kickerGap = 4;
 
-  /// The logo box: up to 420 wide and 120 tall, its bottom at y 150; narrow and tall logos cap at 120 tall.
+  /// The logo box: up to 420 wide and 100 tall (R9 P4: the kicker above it stays at or below y 30), its bottom at y 150.
   static const double logoMaxWidth = 420;
-  static const double logoMaxHeight = 120;
+  static const double logoMaxHeight = 100;
   static const double logoBottom = 150;
 
   /// S2 gaps: meta 8 under the logo, synopsis 24 under the meta (two lines, 460 wide), pills 14 under the synopsis.
@@ -355,6 +408,8 @@ class _SpotlightText extends StatelessWidget {
                                   fit: BoxFit.contain,
                                   alignment: Alignment.bottomLeft,
                                   imageType: ImageType.heroLogo,
+                                  // Never a box behind a logo while it loads (R9 P2): nothing, then the logo.
+                                  placeholder: (context, url) => const SizedBox.shrink(),
                                   errorWidget: (context, url, error) => textTitle,
                                 ),
                               ),
@@ -426,7 +481,11 @@ class NgSpotlightBackdrop extends StatefulWidget {
     this.art,
     this.opacity = 1,
     this.neighbors = const [],
+    this.sync,
   });
+
+  /// Told which item's art is showing, so the spotlight text can follow it.
+  final NgHeroSync? sync;
 
   /// 1 at the top of the page, falling to 0 as the page scrolls past the spotlight.
   final double opacity;
@@ -510,17 +569,38 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
 
   void _want(MediaItem item, double w, double h) {
     final key = item.globalKey;
-    if (_shown?.key == key || _wantKey == key) return;
+    if (_shown?.key == key) {
+      _publish(key);
+      return;
+    }
+    if (_wantKey == key) return;
     _wantKey = key;
+    // A slow image never holds the text for long: after 2 s the text changes anyway.
+    Timer(const Duration(seconds: 2), () {
+      if (mounted && _wantKey == key) widget.sync?.ready(key);
+    });
     unawaited(
       _load(item, w, h, (provider) {
         if (_wantKey != key) return; // focus moved on; a newer item is already being fetched
         _wantKey = null;
-        if (provider == null && _shown != null) return; // nothing loads: keep the art on screen
+        if (provider == null && _shown != null) {
+          widget.sync?.ready(key); // nothing loads: keep the art on screen, the text still moves on
+          return;
+        }
         if (provider != null) _probeTone(item, h);
         setState(() => _shown = _ShownArt(key, provider));
+        widget.sync?.ready(key);
       }),
     );
+  }
+
+  /// Reports [key] as showing, after this frame (it is called from build).
+  void _publish(String? key) {
+    final sync = widget.sync;
+    if (sync == null || sync.readyKey == key) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) sync.ready(key);
+    });
   }
 
   void _probeTone(MediaItem item, double h) {
@@ -579,6 +659,7 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                       Widget? child;
                       if (widget.art != null) {
                         if (item != null) {
+                          _publish(item.globalKey);
                           child = KeyedSubtree(
                             key: ValueKey(item.globalKey),
                             child: NgHeroMasked(kind: NgHeroMaskKind.sharp, child: widget.art!),
@@ -587,6 +668,7 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                       } else if (item != null) {
                         if (_candidates(item, w, h).isEmpty) {
                           // No art of its own or inherited: the poster on a blurred fill (never a glyph).
+                          _publish(item.globalKey);
                           child = KeyedSubtree(
                             key: ValueKey('${item.globalKey}/poster'),
                             child: NgHeroMasked(
@@ -687,6 +769,25 @@ class _PosterFallback extends StatelessWidget {
   }
 }
 
+/// Whether the visible pixels of [image] average under 0.25 luminance (alpha-weighted). False when it cannot tell.
+Future<bool> ngLogoIsDark(ui.Image image) async {
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (data == null) return false;
+    var weight = 0.0, sum = 0.0;
+    for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
+      final a = data.getUint8(i + 3) / 255;
+      if (a < 0.125) continue;
+      final luma = (0.2126 * data.getUint8(i) + 0.7152 * data.getUint8(i + 1) + 0.0722 * data.getUint8(i + 2)) / 255;
+      sum += luma * a;
+      weight += a;
+    }
+    return weight > 20 && sum / weight < 0.25;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// What [NgLogoShape] found: a logo narrower than 3:1, a wide one, or none (failed or too slow).
 enum NgLogoShapeKind { narrow, wide, failed }
 
@@ -757,9 +858,15 @@ class _NgLogoShapeState extends State<NgLogoShape> {
     ).resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener((info, _) {
       final w = info.image.width, h = info.image.height;
-      info.dispose();
       if (h > 0) _aspect = w / h;
-      _settle(h > 0 ? NgLogoShape.kindOf(w / h) : NgLogoShapeKind.narrow);
+      // A dark logo (average luminance of its visible pixels under 0.25) vanishes on the dark page: it settles as
+      // failed, so the white text title shows instead (R9 P2+).
+      unawaited(
+        ngLogoIsDark(info.image).then((dark) {
+          info.dispose();
+          _settle(dark ? NgLogoShapeKind.failed : (h > 0 ? NgLogoShape.kindOf(w / h) : NgLogoShapeKind.narrow));
+        }),
+      );
     }, onError: (_, _) => _settle(NgLogoShapeKind.failed));
     stream.addListener(listener);
     _stream = stream;
