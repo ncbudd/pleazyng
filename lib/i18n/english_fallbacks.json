@@ -2316,6 +2316,20 @@
     "ng.b11.music.byAlbums",
     "ng.b11.music.byArtists",
     "ng.b11.music.sync",
-    "ng.b11.music.classic"
+    "ng.b11.music.classic",
+    "ng.b11.music.playing",
+    "ng.b11.music.dlDownload",
+    "ng.b11.music.dlQueued",
+    "ng.b11.music.dlDownloading",
+    "ng.b11.music.dlPercent",
+    "ng.b11.music.dlDone",
+    "ng.b11.music.dlPartial",
+    "ng.b11.music.minutes",
+    "ng.b11.music.moreActions",
+    "ng.b11.music.classicAlbum",
+    "ng.b11.music.tracksLoading",
+    "ng.b11.music.tracksFailed",
+    "ng.b11.music.tracksEmpty",
+    "ng.b11.music.hintPlayFrom"
   ]
 }

@@ -6186,7 +6186,21 @@
         "byAlbums": "Albums",
         "byArtists": "Artists",
         "sync": "Sync libraries",
-        "classic": "Classic Music home"
+        "classic": "Classic Music home",
+        "playing": "Playing",
+        "dlDownload": "Download",
+        "dlQueued": "Queued",
+        "dlDownloading": "Downloading",
+        "dlPercent": "Downloading ${percent}%",
+        "dlDone": "Downloaded",
+        "dlPartial": "Finish download",
+        "minutes": "${n} min",
+        "moreActions": "All album actions",
+        "classicAlbum": "Classic album view",
+        "tracksLoading": "Loading the tracks",
+        "tracksFailed": "The tracks could not be loaded",
+        "tracksEmpty": "This album has no tracks",
+        "hintPlayFrom": "plays the album from here"
       }
     },
     "b7": {

@@ -5823,7 +5823,21 @@
         "byAlbums": "",
         "byArtists": "",
         "sync": "",
-        "classic": ""
+        "classic": "",
+        "playing": "",
+        "dlDownload": "",
+        "dlQueued": "",
+        "dlDownloading": "",
+        "dlPercent": "",
+        "dlDone": "",
+        "dlPartial": "",
+        "minutes": "",
+        "moreActions": "",
+        "classicAlbum": "",
+        "tracksLoading": "",
+        "tracksFailed": "",
+        "tracksEmpty": "",
+        "hintPlayFrom": ""
       }
     },
     "b7": {
