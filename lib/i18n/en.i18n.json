@@ -6333,7 +6333,8 @@
         "sizeM": "Medium",
         "sizeL": "Large",
         "sizeXl": "Extra large",
-        "retry": "Retry"
+        "retry": "Retry",
+        "backToView": "Back to View"
       },
       "home": {
         "offlineTitle": "You are offline",

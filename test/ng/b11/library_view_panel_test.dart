@@ -70,4 +70,15 @@ void main() {
     expect(o.grouping, 'seasons');
     expect(applied, 1);
   });
+
+  testWidgets('a choice opens as a page inside the panel and Back returns to the View rows', (tester) async {
+    await pumpCanvas(tester, NgLibraryViewPanel(options: _Fake(), onChanged: () {}), canvas: tvCanvas);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ng-view-group')), findsNothing);
+    expect(find.text('Seasons'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ng-view-group')), findsOneWidget);
+  });
 }
