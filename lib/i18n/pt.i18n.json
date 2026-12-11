@@ -5978,6 +5978,12 @@
           "advanced": "",
           "advancedCaption": "",
           "backToMore": ""
+        },
+        "prompts": {
+          "keepWatching": "",
+          "stop": "",
+          "lookingForCopy": "",
+          "chooseTracksSubtitle": ""
         }
       },
       "season": {

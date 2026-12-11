@@ -6332,6 +6332,12 @@
           "advanced": "All player options",
           "advancedCaption": "Motion, HDR, shaders, equalizer and more",
           "backToMore": "returns to More"
+        },
+        "prompts": {
+          "keepWatching": "Keep watching",
+          "stop": "Stop",
+          "lookingForCopy": "Looking for a copy on your other servers",
+          "chooseTracksSubtitle": "Pick the tracks for this one"
         }
       },
       "season": {

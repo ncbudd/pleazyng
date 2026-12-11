@@ -317,8 +317,32 @@ class _PrePlaybackTrackDialogState extends State<_PrePlaybackTrackDialog> {
     return sourceTrack?.label.joined ?? track.title ?? t.videoControls.subtitlesLabel;
   }
 
+  void _play() =>
+      Navigator.of(context).pop((audio: _audio.id == AudioTrack.auto.id ? null : _audio, subtitle: _subtitle));
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) {
+    // A front end may draw the dialog; the options and what Play returns stay ours.
+    final custom = UiHooks.prePlayTracks?.call(
+      context,
+      PrePlayTracksRequest(
+        title: widget.item.displayTitle,
+        audio: [for (final track in _audioOptions) PrePlayTrackOption(label: _audioLabel(track))],
+        subtitles: [for (final track in _subtitleOptions) PrePlayTrackOption(label: _subtitleLabel(track))],
+        initialAudio: _audioOptions.indexOf(_audio),
+        initialSubtitle: _subtitleOptions.indexOf(_subtitle),
+        onCancel: () => Navigator.of(context).pop(),
+        onPlay: (audio, subtitle) {
+          _audio = _audioOptions[audio];
+          _subtitle = _subtitleOptions[subtitle];
+          _play();
+        },
+      ),
+    );
+    return custom ?? _buildAlert(context);
+  }
+
+  Widget _buildAlert(BuildContext context) => AlertDialog(
     title: Text(t.videoControls.trackSelectionTitle),
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
@@ -356,13 +380,7 @@ class _PrePlaybackTrackDialogState extends State<_PrePlaybackTrackDialog> {
     ),
     actions: [
       DialogActionButton(onPressed: () => Navigator.of(context).pop(), label: t.common.cancel),
-      DialogActionButton(
-        autofocus: true,
-        onPressed: () =>
-            Navigator.of(context).pop((audio: _audio.id == AudioTrack.auto.id ? null : _audio, subtitle: _subtitle)),
-        label: t.common.play,
-        isPrimary: true,
-      ),
+      DialogActionButton(autofocus: true, onPressed: _play, label: t.common.play, isPrimary: true),
     ],
   );
 }

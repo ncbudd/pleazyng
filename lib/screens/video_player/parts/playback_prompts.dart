@@ -370,7 +370,7 @@ extension _VideoPlayerPlaybackPromptMethods on VideoPlayerScreenState {
 
     _setPlayerState(() {
       _showStillWatchingPrompt = true;
-      _stillWatchingCountdown.value = 30;
+      _stillWatchingCountdown.value = kStillWatchingSeconds;
     });
 
     if (isKeyboardMode) {

@@ -113,6 +113,95 @@ class PlayNextPromptRequest {
 /// Draws the Play next prompt card (bottom right of the player); null keeps the app's own card.
 typedef PlayNextPromptBuilder = Widget? Function(BuildContext context, PlayNextPromptRequest request);
 
+/// What the player's Still watching prompt shows and does. The screen keeps the 30 s countdown, its timer, the
+/// focus rules and what Pause and Continue do; a front end only draws the card.
+class StillWatchingPromptRequest {
+  const StillWatchingPromptRequest({
+    required this.countdown,
+    required this.totalSeconds,
+    required this.pauseFocusNode,
+    required this.continueFocusNode,
+    required this.onPause,
+    required this.onContinue,
+  });
+
+  /// Seconds left before playback pauses.
+  final ValueListenable<int> countdown;
+
+  /// Where the countdown starts.
+  final int totalSeconds;
+  final FocusNode pauseFocusNode;
+  final FocusNode continueFocusNode;
+  final VoidCallback onPause;
+  final VoidCallback onContinue;
+}
+
+/// Draws the Still watching card; null keeps the app's own card.
+typedef StillWatchingPromptBuilder = Widget? Function(BuildContext context, StillWatchingPromptRequest request);
+
+/// What the "episode N is missing" dialog of the player offers. The player decides what is shown and what each
+/// choice does; the dialog closes with the chosen episode ([onPlayCopy], [onPlayLater]) or with nothing
+/// ([onCancel]). [copy] resolves to the same episode on another server, or null when there is none.
+class MissingEpisodeDialogRequest {
+  const MissingEpisodeDialogRequest({
+    required this.missing,
+    required this.next,
+    required this.copy,
+    required this.onCancel,
+    required this.onPlayCopy,
+    required this.onPlayLater,
+  });
+
+  /// The episode number that is not in the sequence.
+  final int missing;
+
+  /// The episode that follows the gap (what "play anyway" plays).
+  final MediaItem next;
+  final Future<MediaItem?> copy;
+  final VoidCallback onCancel;
+  final ValueChanged<MediaItem> onPlayCopy;
+  final VoidCallback onPlayLater;
+}
+
+/// Draws the missing-episode dialog inside the player's dialog route; null keeps the app's own dialog.
+typedef MissingEpisodeDialogBuilder = Widget? Function(BuildContext context, MissingEpisodeDialogRequest request);
+
+/// One audio track or subtitle of the pre-play track dialog.
+@immutable
+class PrePlayTrackOption {
+  const PrePlayTrackOption({required this.label});
+
+  final String label;
+}
+
+/// What the dialog that asks for tracks before playback (Settings > Playback > Choose tracks before playback)
+/// shows and does. The details page builds the option lists (the first audio option is the automatic choice, the
+/// first subtitle option is Off) and the starting choice; [onPlay] takes the chosen indexes into those lists and
+/// closes the dialog with the result, [onCancel] closes it with none.
+class PrePlayTracksRequest {
+  const PrePlayTracksRequest({
+    required this.title,
+    required this.audio,
+    required this.subtitles,
+    required this.initialAudio,
+    required this.initialSubtitle,
+    required this.onCancel,
+    required this.onPlay,
+  });
+
+  /// The item that is about to play.
+  final String title;
+  final List<PrePlayTrackOption> audio;
+  final List<PrePlayTrackOption> subtitles;
+  final int initialAudio;
+  final int initialSubtitle;
+  final VoidCallback onCancel;
+  final void Function(int audio, int subtitle) onPlay;
+}
+
+/// Draws the pre-play track dialog inside the details page's dialog route; null keeps the app's own dialog.
+typedef PrePlayTracksBuilder = Widget? Function(BuildContext context, PrePlayTracksRequest request);
+
 /// Builds the screen of the settings route; null keeps `SettingsScreen`.
 typedef SettingsScreenBuilder = Widget? Function(BuildContext context, {Key? key});
 
@@ -206,6 +295,9 @@ abstract final class UiHooks {
   static PlaylistRouteBuilder? playlistRoute;
   static PlayerControlsBuilder? playerControls;
   static PlayNextPromptBuilder? playNextPrompt;
+  static StillWatchingPromptBuilder? stillWatchingPrompt;
+  static MissingEpisodeDialogBuilder? missingEpisodeDialog;
+  static PrePlayTracksBuilder? prePlayTracks;
   static SettingsScreenBuilder? settingsScreen;
 
   /// Replaces the palette the stored theme resolves to, so a front end can keep
@@ -262,6 +354,9 @@ abstract final class UiHooks {
     playlistRoute = null;
     playerControls = null;
     playNextPrompt = null;
+    stillWatchingPrompt = null;
+    missingEpisodeDialog = null;
+    prePlayTracks = null;
     settingsScreen = null;
     palette = null;
     appWrapper = null;
