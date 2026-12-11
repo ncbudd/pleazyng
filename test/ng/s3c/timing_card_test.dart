@@ -73,21 +73,48 @@ void main() {
     );
     await tester.pump();
     await expectCanvas('ply-timing-card-1200');
-    expect(find.text('Subtitle Sync'), findsOneWidget);
+    expect(find.text('Subtitle timing'), findsOneWidget);
     expect(find.textContaining('250'), findsWidgets);
     expect(find.text('Previous subtitle cue'), findsOneWidget);
     expect(find.text('Next subtitle cue'), findsOneWidget);
     expect(find.text('Type an exact value'), findsOneWidget);
     expect(find.text('Reset'), findsOneWidget);
 
-    // Down onto the slider row, OK enters adjust mode, Left steps 50 ms earlier.
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.select);
-    await tester.pump();
+    // The slider holds the remote when the card opens; Left steps 50 ms earlier with no OK first.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(writes, contains('sub-delay=0.2'));
     expect(saved, contains(200));
+  });
+
+  testWidgets('audio timing steps with Left and Right at once, 10 ms a press, with the audio name as its title', (
+    tester,
+  ) async {
+    final writes = <String>[];
+    await pumpCanvas(
+      tester,
+      Theme(
+        data: ThemeData(brightness: Brightness.dark, extensions: const [testMonoTokens]),
+        child: ColoredBox(
+          color: const Color(0xFF14110F),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SyncOffsetControl(
+              player: _TimingPlayer(writes),
+              propertyName: 'audio-delay',
+              initialOffset: 0,
+              onOffsetChanged: (_) async {},
+            ),
+          ),
+        ),
+      ),
+      canvas: tvCanvas,
+    );
+    await tester.pump();
+    expect(find.text('Audio timing'), findsOneWidget);
+    expect(find.text('Previous subtitle cue'), findsNothing, reason: 'cue stepping is for subtitles');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(writes, contains('audio-delay=0.01'));
   });
 }

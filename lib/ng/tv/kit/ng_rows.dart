@@ -753,12 +753,17 @@ class NgAdjustRow extends StatefulWidget {
     this.autofocus = false,
     this.width,
     this.initiallyAdjusting = false,
+    this.directKeys = false,
   });
 
   final String label;
   final int index;
   final int count;
   final ValueChanged<int> onChanged;
+
+  /// Left and Right step the value as soon as the row has focus (no OK first), for a control that exists to be
+  /// stepped, such as the timing card's offset.
+  final bool directKeys;
 
   /// Builds the end for [index] and whether the row is adjusting.
   final Widget Function(BuildContext context, int index, bool adjusting) endBuilder;
@@ -805,7 +810,11 @@ class _NgAdjustRowState extends State<NgAdjustRow> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (!widget.enabled) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (!_adjusting) {
+    final stepping =
+        _adjusting ||
+        (widget.directKeys && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight));
+    if (!stepping) {
+      if (widget.directKeys) return KeyEventResult.ignored;
       if (key.isSelectKey && event is KeyUpEvent) {
         setState(() {
           _adjusting = true;
@@ -861,7 +870,7 @@ class _NgAdjustRowState extends State<NgAdjustRow> {
       width: widget.width,
       state: _adjusting ? state.copyWith(focused: false, pressed: false) : state,
       adjusting: _adjusting,
-      end: widget.endBuilder(context, widget.index, _adjusting),
+      end: widget.endBuilder(context, widget.index, _adjusting || (widget.directKeys && state.focused)),
     ),
   );
 }
@@ -879,6 +888,8 @@ class NgSliderRow extends StatelessWidget {
     this.enabled = true,
     this.focusKey,
     this.width,
+    this.autofocus = false,
+    this.directKeys = false,
   });
 
   final String label;
@@ -890,6 +901,10 @@ class NgSliderRow extends StatelessWidget {
   final bool enabled;
   final NgFocusKey? focusKey;
   final double? width;
+  final bool autofocus;
+
+  /// See [NgAdjustRow.directKeys].
+  final bool directKeys;
 
   @override
   Widget build(BuildContext context) => NgAdjustRow(
@@ -901,6 +916,8 @@ class NgSliderRow extends StatelessWidget {
     enabled: enabled,
     focusKey: focusKey,
     width: width,
+    autofocus: autofocus,
+    directKeys: directKeys,
     endBuilder: (context, i, adjusting) =>
         NgSliderEnd(fraction: count <= 1 ? 0 : i / (count - 1), value: valueLabel(i), adjusting: adjusting),
   );

@@ -23,6 +23,7 @@ class NgMoreConfig {
     required this.onAutoPlayNext,
     required this.sleepTimer,
     required this.openAdvanced,
+    this.startOnAdvanced = false,
     this.speed,
     this.onSpeed,
     this.zoom,
@@ -60,6 +61,9 @@ class NgMoreConfig {
 
   /// Keith's full options sheet (everything the rows here do not cover), over this one.
   final void Function(BuildContext context) openAdvanced;
+
+  /// The sheet comes back from his options: the focus starts on that row, not on the first.
+  final bool startOnAdvanced;
 
   static const List<double> speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0];
   static const List<double> zooms = [0.5, 0.75, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2.0];
@@ -141,7 +145,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           label: m.speed,
           icon: 'speed',
           small: true,
-          autofocus: true,
+          autofocus: !_c.startOnAdvanced,
           end: NgRowEnd.value(formatPlaybackRate(_speed!, normalAtOne: true)),
           onPressed: () => _go(_MorePage.speed),
         ),
@@ -224,6 +228,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           caption: m.advancedCaption,
           icon: 'more',
           small: false,
+          autofocus: _c.startOnAdvanced,
           end: NgRowEnd.chevron(),
           onPressed: () => _c.openAdvanced(rowContext),
         ),

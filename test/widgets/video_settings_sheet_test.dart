@@ -9,6 +9,8 @@ import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/focus/focusable_slider.dart';
 import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:plezy/media/ids.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_file_info.dart';
 import 'package:plezy/media/media_item.dart';
@@ -114,6 +116,35 @@ void main() {
       expect(find.byType(VideoSettingsSheet), findsNothing);
     }
   }, skip: !Platform.isLinux && !Platform.isWindows);
+
+  testWidgets('TV front end: labels in sentence case, and Back from a page lands on the row it came from', (
+    tester,
+  ) async {
+    UiHooks.tvScreens = ngTvScreens;
+    addTearDown(() => UiHooks.tvScreens = null);
+    final player = _FakeSettingsPlayer();
+    addTearDown(player.dispose);
+    await _pumpSheetViaOverlayRoute(tester, player);
+    expect(find.text('Playback speed'), findsOneWidget);
+    expect(find.text('Playback Speed'), findsNothing);
+    await tester.tap(find.text('Playback speed'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    String? focused;
+    void visit(Element e) {
+      if (focused != null) return;
+      final w = e.widget;
+      if (w is Text && w.data != null) {
+        focused = w.data;
+        return;
+      }
+      e.visitChildElements(visit);
+    }
+
+    (FocusManager.instance.primaryFocus!.context! as Element).visitChildElements(visit);
+    expect(focused, 'Playback speed', reason: 'the menu row it came from has the focus, not the first row');
+  });
 
   testWidgets('offers requested playback speeds through 8x and persists the selection', (tester) async {
     final appliedRates = <double>[];
