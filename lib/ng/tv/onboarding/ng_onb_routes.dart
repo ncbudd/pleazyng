@@ -38,6 +38,8 @@ import '../settings/pages/ng_set_seerr_connect.dart';
 import '../settings/pages/ng_set_subtitle_style.dart';
 import '../settings/pages/ng_set_tracker_account.dart';
 import '../requests/ng_requests.dart';
+import '../kit/ng_app_menu.dart';
+import '../livetv/ng_record_options.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
 const TvScreenHooks ngTvScreens = TvScreenHooks(
@@ -64,6 +66,9 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   externalAccess: ngExternalAccess,
   ratingSheet: ngRatingSheet,
   filterSheet: ngFilterSheet,
+  appMenu: ngAppMenu,
+  presentResult: ngPresentResult,
+  recordOptions: ngRecordOptions,
   presentSheet: ngPresentSheet,
   streamPicker: ngStreamPicker,
   subtitleSearch: ngSubtitleSearch,

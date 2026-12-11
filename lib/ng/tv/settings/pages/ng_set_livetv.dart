@@ -8,10 +8,10 @@ import '../../../../iptv/iptv_models.dart';
 import '../../../../iptv/iptv_source_repository.dart';
 import '../../../../profiles/active_profile_provider.dart';
 import '../../../../screens/iptv/iptv_channels_settings_screen.dart';
-import '../../../../screens/iptv/iptv_lineup_order_screen.dart';
 import '../../../../screens/iptv/iptv_sources_settings_screen.dart';
 import '../../../../utils/snackbar_helper.dart';
 import '../../kit/ng_dialogs.dart';
+import '../../livetv/ng_lineup_order.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
@@ -55,9 +55,7 @@ class NgSetLivetv extends StatelessWidget {
     final channels = await repository.editableChannels(profileId, source.id);
     if (!context.mounted) return;
     final original = [for (final c in channels) c.id];
-    final order = await Navigator.of(
-      context,
-    ).push<List<String>>(MaterialPageRoute(builder: (_) => IptvLineupOrderScreen(channels: channels)));
+    final order = await showNgLineupOrder(context, channels);
     if (order == null || !context.mounted) return;
     try {
       await repository.saveLineupOrder(profileId, source.id, original, order);

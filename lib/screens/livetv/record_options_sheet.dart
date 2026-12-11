@@ -12,6 +12,8 @@ import '../../media/media_kind.dart';
 import '../../media/media_library.dart';
 import '../../media/media_server_client.dart';
 import '../../mixins/controller_disposer_mixin.dart';
+import '../../navigation/tv_screen_hooks.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../models/livetv_program.dart';
 import '../../models/media_subscription.dart';
 import '../../services/plex_constants.dart';
@@ -43,6 +45,11 @@ class RecordOptionsSheet {
     required LiveTvProgram program,
     required List<MediaSubscription> entries,
   }) {
+    final tv = UiHooks.tvScreens?.presentResult?.call<RecordOutcome>(
+      context,
+      (_) => _RecordOptionsContent(client: client, headerTitle: program.displayTitle, entries: entries, tvPanel: true),
+    );
+    if (tv != null) return tv;
     return OverlaySheetController.pushAdaptive<RecordOutcome>(
       context,
       isScrollControlled: true,
@@ -59,6 +66,18 @@ class RecordOptionsSheet {
     required MediaServerClient client,
     required MediaSubscription rule,
   }) {
+    final tv = UiHooks.tvScreens?.presentResult?.call<RecordOutcome>(
+      context,
+      (_) => _RecordOptionsContent(
+        client: client,
+        headerTitle: rule.title ?? '',
+        entries: [rule],
+        isEdit: true,
+        editingId: rule.key,
+        tvPanel: true,
+      ),
+    );
+    if (tv != null) return tv;
     return OverlaySheetController.pushAdaptive<RecordOutcome>(
       context,
       isScrollControlled: true,
@@ -81,12 +100,16 @@ class _RecordOptionsContent extends StatefulWidget {
   final bool isEdit;
   final String? editingId;
 
+  /// Shown as the TV front end's panel (the hook draws it and the route pops with the result).
+  final bool tvPanel;
+
   const _RecordOptionsContent({
     required this.client,
     required this.headerTitle,
     required this.entries,
     this.isEdit = false,
     this.editingId,
+    this.tvPanel = false,
   });
 
   @override
@@ -263,7 +286,50 @@ class _RecordOptionsContentState extends State<_RecordOptionsContent> {
   }
 
   void _close([RecordOutcome? result]) {
+    if (widget.tvPanel) {
+      Navigator.of(context).pop(result ?? RecordOutcome.cancelled);
+      return;
+    }
     OverlaySheetController.popAdaptive(context, result ?? RecordOutcome.cancelled);
+  }
+
+  TvRecordSetting _tvSetting(SubscriptionSetting setting) {
+    final label = setting.label ?? setting.id;
+    final current = _currentValueFor(setting);
+    void change(Object? value) => _setPref(setting, value);
+    if (setting.type == 'bool') {
+      return TvRecordSetting(
+        id: setting.id,
+        label: label,
+        summary: setting.summary,
+        kind: 'toggle',
+        value: '',
+        on: _coerceBool(current),
+        onChanged: change,
+      );
+    }
+    if (setting.type == 'int' && setting.options.isNotEmpty) {
+      final str = current?.toString() ?? '';
+      final match = setting.options.where((o) => o.value == str).firstOrNull;
+      return TvRecordSetting(
+        id: setting.id,
+        label: label,
+        summary: setting.summary,
+        kind: 'choice',
+        value: match?.label ?? str,
+        choices: [for (final option in setting.options) (option.value, option.label)],
+        chosen: str,
+        onChanged: change,
+      );
+    }
+    return TvRecordSetting(
+      id: setting.id,
+      label: label,
+      summary: setting.summary,
+      kind: setting.type == 'int' ? 'number' : 'text',
+      value: current?.toString() ?? '',
+      onChanged: change,
+    );
   }
 
   Future<void> _openTargetPicker(List<MediaLibrary> eligible) async {
@@ -282,6 +348,28 @@ class _RecordOptionsContentState extends State<_RecordOptionsContent> {
     final eligibleLibraries = widget.isEdit ? const <MediaLibrary>[] : _eligibleLibraries;
     final targetLabel = widget.isEdit ? (_entry.librarySectionTitle ?? '') : _targetLibraryLabel(eligibleLibraries);
     final showTargetRow = targetLabel.isNotEmpty || eligibleLibraries.length > 1;
+
+    if (widget.tvPanel) {
+      final tv = UiHooks.tvScreens?.recordOptions?.call(
+        context,
+        TvRecordOptionsModel(
+          title: widget.isEdit ? t.liveTv.editRule : t.liveTv.recordOptions,
+          subtitle: widget.headerTitle,
+          entryLabels: [for (final e in widget.entries) e.title ?? ''],
+          entryIndex: widget.entries.indexWhere((e) => identical(e, _entry)),
+          onEntry: (i) => _selectEntry(widget.entries[i]),
+          targetLabel: showTargetRow ? targetLabel : '',
+          onTarget: eligibleLibraries.length > 1 ? () => _openTargetPicker(eligibleLibraries) : null,
+          settings: [for (final s in visibleSettings) _tvSetting(s)],
+          emptyNote: _entry.airingsType ?? '',
+          saving: _saving,
+          saveLabel: widget.isEdit ? t.common.save : t.liveTv.record,
+          onSave: _save,
+          onCancel: _close,
+        ),
+      );
+      if (tv != null) return tv;
+    }
 
     return Padding(
       padding: const EdgeInsets.all(20),

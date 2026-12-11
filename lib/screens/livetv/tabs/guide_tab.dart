@@ -1387,6 +1387,7 @@ class GuideTabState extends State<GuideTab>
       context,
       anchorRect: anchorRect,
       focusFirstItem: InputModeTracker.isKeyboardMode(context),
+      title: t.liveTv.guide,
       entries: [
         AppMenuItem<Object>(value: 'now', label: t.liveTv.now),
         ...days.map((day) {
@@ -1437,6 +1438,7 @@ class GuideTabState extends State<GuideTab>
       context,
       anchorRect: anchorRect,
       focusFirstItem: InputModeTracker.isKeyboardMode(context),
+      title: label,
       entries: [
         AppMenuItem<int>(
           value: -1,

@@ -7,6 +7,7 @@ import '../media/media_item.dart';
 import '../media/media_kind.dart';
 import '../profiles/profile.dart';
 import '../services/settings_service.dart';
+import '../widgets/app_menu.dart' show AppMenuEntry;
 
 /// Whole-screen replacements for the TV front end, one builder per Keith screen.
 ///
@@ -39,6 +40,9 @@ class TvScreenHooks {
     this.externalAccess,
     this.ratingSheet,
     this.filterSheet,
+    this.appMenu,
+    this.presentResult,
+    this.recordOptions,
     this.presentSheet,
     this.streamPicker,
     this.subtitleSearch,
@@ -120,6 +124,17 @@ class TvScreenHooks {
   /// A sheet of single-choice filters with a few actions below (his Find Next Filters sheet). Returns null when the
   /// hook does not take it; otherwise a future with the picks (and the action pressed, if any), or null when closed.
   final Future<TvFilterResult?>? Function(BuildContext context, TvFilterRequest request)? filterSheet;
+
+  /// His anchored pop-up menu (`showAppMenu`) as one right-hand panel: the entries in order, answering with the chosen
+  /// item's value, or null when closed. Returns null when the hook does not take the menu.
+  final Future<T?>? Function<T>(BuildContext context, List<AppMenuEntry<T>> entries, {String? title})? appMenu;
+
+  /// Shows [builder] as the TV front end's right-hand sheet and completes with what the sheet pops (a result type
+  /// the caller owns). Returns null when the hook does not take it.
+  final Future<T?>? Function<T>(BuildContext context, WidgetBuilder builder)? presentResult;
+
+  /// The DVR record options (his `RecordOptionsSheet` body) from [model]; his state keeps every value and the save.
+  final Widget? Function(BuildContext context, TvRecordOptionsModel model)? recordOptions;
 
   /// Shows [builder] as the TV front end's right-hand sheet instead of his bottom sheet. Returns null when the hook
   /// does not take it; otherwise a future that completes when the sheet closes.
@@ -2795,4 +2810,70 @@ class TvFilterResult {
 
   /// The extra action pressed, or null when Apply was.
   final String? action;
+}
+
+/// One setting of the DVR record options: [kind] is `toggle`, `choice`, `number` or `text`; [value] is its shown value.
+@immutable
+class TvRecordSetting {
+  const TvRecordSetting({
+    required this.id,
+    required this.label,
+    required this.kind,
+    required this.value,
+    required this.onChanged,
+    this.summary,
+    this.on = false,
+    this.choices = const [],
+    this.chosen,
+  });
+
+  final String id;
+  final String label;
+  final String? summary;
+  final String kind;
+  final String value;
+  final bool on;
+
+  /// (value, label) pairs of a `choice` setting and the value that is set now.
+  final List<(String value, String label)> choices;
+  final String? chosen;
+
+  /// Takes a bool (toggle), a choice value (choice), an int or null (number) or the text (text).
+  final void Function(Object? value) onChanged;
+}
+
+/// Everything the DVR record options sheet shows and does, from his state.
+@immutable
+class TvRecordOptionsModel {
+  const TvRecordOptionsModel({
+    required this.title,
+    required this.subtitle,
+    required this.entryLabels,
+    required this.entryIndex,
+    required this.onEntry,
+    required this.targetLabel,
+    required this.onTarget,
+    required this.settings,
+    required this.emptyNote,
+    required this.saving,
+    required this.saveLabel,
+    required this.onSave,
+    required this.onCancel,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<String> entryLabels;
+  final int entryIndex;
+  final void Function(int index) onEntry;
+
+  /// The "Save to" row: empty label = none; [onTarget] null = shown but fixed.
+  final String targetLabel;
+  final VoidCallback? onTarget;
+  final List<TvRecordSetting> settings;
+  final String emptyNote;
+  final bool saving;
+  final String saveLabel;
+  final VoidCallback onSave;
+  final VoidCallback onCancel;
 }
