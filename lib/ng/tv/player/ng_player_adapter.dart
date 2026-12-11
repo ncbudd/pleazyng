@@ -2,12 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../database/app_database.dart';
 import '../../../focus/dpad_navigator.dart';
-import '../../../focus/focusable_wrapper.dart';
 import '../../../focus/transport_keys.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
@@ -40,7 +38,6 @@ import '../../../utils/resolution_label.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../utils/track_label_builder.dart';
 import '../../../watch_together/providers/watch_together_provider.dart';
-import '../../../widgets/app_icon.dart';
 import '../../../utils/quality_preset_labels.dart';
 import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/video_controls/helpers/track_filter_helper.dart';
@@ -58,6 +55,7 @@ import '../../core/media/ng_format.dart';
 import '../../core/player/ng_player_model.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_track_dialogs.dart' show ngInkTheme;
@@ -1422,35 +1420,34 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
     if (!isSubtitle && !_controls.player.canAdjustAudioDelay) return;
     final offsets = PlayerSyncOffsets.of(_controls.player);
     final metadata = _controls.metadata;
-    final sliderFocusNode = FocusNode(debugLabel: isSubtitle ? 'ng-sub-sync-slider' : 'ng-audio-sync-slider');
 
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgOverlay<void>(
         context,
-        alignment: Alignment.topCenter,
-        constraints: const BoxConstraints(maxHeight: 80, maxWidth: 900),
-        initialFocusNode: sliderFocusNode,
-        builder: (_) => _AdapterSyncBar(
-          title: isSubtitle ? t.videoSettings.subtitleSync : t.videoSettings.audioSync,
-          icon: isSubtitle ? Symbols.subtitles_rounded : Symbols.sync_rounded,
-          player: _controls.player,
-          propertyName: isSubtitle ? PlayerSyncOffsets.subtitleProperty : PlayerSyncOffsets.audioProperty,
-          contentIdentity: metadata.globalKey,
-          initialOffset: isSubtitle ? offsets.subtitleMs : offsets.audioMs,
-          initialSubtitleRate: isSubtitle
-              ? ScopedPlayerPrefs.resolve(ScopedPlayerPrefs.subtitleSyncRate, metadata)
-              : 1.0,
-          onSubtitleRateChanged: isSubtitle
-              ? (rate) => ScopedPlayerPrefs.write(ScopedPlayerPrefs.subtitleSyncRate, metadata, rate)
-              : null,
-          onOffsetChanged: (offset) => ScopedPlayerPrefs.write(
-            isSubtitle ? ScopedPlayerPrefs.subtitleSyncOffset : ScopedPlayerPrefs.audioSyncOffset,
-            metadata,
-            offset,
+        name: 'ng-player-timing',
+        dim: NgKit.sheetDim,
+        motion: NgOverlayMotion.fromRight,
+        builder: (sheet) => ngInkTheme(
+          sheet,
+          SyncOffsetControl(
+            player: _controls.player,
+            propertyName: isSubtitle ? PlayerSyncOffsets.subtitleProperty : PlayerSyncOffsets.audioProperty,
+            contentIdentity: metadata.globalKey,
+            initialOffset: isSubtitle ? offsets.subtitleMs : offsets.audioMs,
+            initialSubtitleRate: isSubtitle
+                ? ScopedPlayerPrefs.resolve(ScopedPlayerPrefs.subtitleSyncRate, metadata)
+                : 1.0,
+            onSubtitleRateChanged: isSubtitle
+                ? (rate) => ScopedPlayerPrefs.write(ScopedPlayerPrefs.subtitleSyncRate, metadata, rate)
+                : null,
+            onOffsetChanged: (offset) => ScopedPlayerPrefs.write(
+              isSubtitle ? ScopedPlayerPrefs.subtitleSyncOffset : ScopedPlayerPrefs.audioSyncOffset,
+              metadata,
+              offset,
+            ),
           ),
-          sliderFocusNode: sliderFocusNode,
         ),
-      ).whenComplete(sliderFocusNode.dispose),
+      ),
     );
   }
 
@@ -1518,108 +1515,5 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
       return;
     }
     unawaited(Navigator.maybePop(_host.context));
-  }
-}
-
-void _closeSheet(BuildContext context) {
-  final sheet = OverlaySheetController.maybeOf(context);
-  if (sheet != null) {
-    sheet.close();
-  } else {
-    Navigator.maybePop(context);
-  }
-}
-
-class _AdapterSyncBar extends StatefulWidget {
-  const _AdapterSyncBar({
-    required this.title,
-    required this.icon,
-    required this.player,
-    required this.propertyName,
-    required this.contentIdentity,
-    required this.initialOffset,
-    required this.initialSubtitleRate,
-    required this.onSubtitleRateChanged,
-    required this.onOffsetChanged,
-    required this.sliderFocusNode,
-  });
-
-  final String title;
-  final IconData icon;
-  final Player player;
-  final String propertyName;
-  final String? contentIdentity;
-  final int initialOffset;
-  final double initialSubtitleRate;
-  final Future<void> Function(double rate)? onSubtitleRateChanged;
-  final Future<void> Function(int offset) onOffsetChanged;
-  final FocusNode sliderFocusNode;
-
-  @override
-  State<_AdapterSyncBar> createState() => _AdapterSyncBarState();
-}
-
-class _AdapterSyncBarState extends State<_AdapterSyncBar> {
-  final _resetFocusNode = FocusNode(debugLabel: 'ng-sync-reset');
-  final _closeFocusNode = FocusNode(debugLabel: 'ng-sync-close');
-
-  @override
-  void dispose() {
-    _resetFocusNode.dispose();
-    _closeFocusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ng = NgTokens.of(context);
-    final muted = ng.textSecondary;
-    return ngInkTheme(
-      context,
-      ColoredBox(
-        color: NgKit.dialogSurface,
-        child: Row(
-          children: [
-            const SizedBox(width: 16),
-            AppIcon(widget.icon, fill: 1, color: muted, size: 20),
-            const SizedBox(width: 8),
-            Text(widget.title, style: NgKit.text(16, 22, ng.textPrimary, weight: FontWeight.w700)),
-            Expanded(
-              child: SyncOffsetControl(
-                player: widget.player,
-                propertyName: widget.propertyName,
-                contentIdentity: widget.contentIdentity,
-                initialOffset: widget.initialOffset,
-                initialSubtitleRate: widget.initialSubtitleRate,
-                onSubtitleRateChanged: widget.onSubtitleRateChanged,
-                onOffsetChanged: widget.onOffsetChanged,
-                sliderFocusNode: widget.sliderFocusNode,
-                resetFocusNode: _resetFocusNode,
-                closeFocusNode: _closeFocusNode,
-              ),
-            ),
-            const SizedBox(width: 8),
-            FocusableWrapper(
-              focusNode: _closeFocusNode,
-              onSelect: () => _closeSheet(context),
-              onNavigateLeft: () => _resetFocusNode.requestFocus(),
-              borderRadius: 18,
-              autoScroll: false,
-              useBackgroundFocus: true,
-              child: GestureDetector(
-                onTap: () => _closeSheet(context),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  child: AppIcon(Symbols.close_rounded, fill: 1, color: muted, size: 22),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
-        ),
-      ),
-    );
   }
 }

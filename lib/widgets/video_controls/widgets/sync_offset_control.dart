@@ -14,6 +14,8 @@ import '../../../services/scoped_player_prefs.dart';
 import '../../../services/subtitle_calibration_source.dart';
 import '../../../services/subtitle_sync_calibration.dart';
 import '../sheets/subtitle_calibration_dialog.dart';
+import '../../../navigation/ui_hooks.dart';
+import '../../../utils/snackbar_helper.dart';
 import '../../../theme/mono_tokens.dart';
 import '../../../utils/formatters.dart';
 import '../../../utils/app_logger.dart';
@@ -964,6 +966,31 @@ class _SyncOffsetControlState extends State<SyncOffsetControl> {
       : t.videoSettings.audioSync;
 
   Future<void> _editExactOffset() async {
+    final input = UiHooks.tvScreens?.textInput;
+    if (input != null) {
+      final text = await input(
+        context,
+        TvTextInputRequest(
+          title: _syncTitle,
+          label: t.ng.s3c.timing.exactLabel,
+          hint: t.settings.validationErrorDuration(
+            min: _absoluteMin.toInt(),
+            max: ScopedPlayerPrefs.maximumSyncOffsetMs,
+            unit: 'ms',
+          ),
+          initial: _currentOffset.round().toString(),
+        ),
+      );
+      final parsed = int.tryParse(text?.trim() ?? '');
+      if (!mounted || text == null) return;
+      if (parsed == null || parsed < _absoluteMin || parsed > _absoluteMax) {
+        showErrorSnackBar(context, t.ng.s3c.timing.invalid);
+        return;
+      }
+      setState(() => _currentOffset = parsed.toDouble());
+      _applyOffset(parsed.toDouble());
+      return;
+    }
     final formKey = GlobalKey<FormState>();
     final controller = TextEditingController(text: _currentOffset.round().toString());
     final offset = await showDialog<int>(
@@ -1084,6 +1111,59 @@ class _SyncOffsetControlState extends State<SyncOffsetControl> {
         widget.player.supportsSubtitleStepSync &&
         (widget.propertyName == PlayerSyncOffsets.subtitleProperty ||
             widget.propertyName == PlayerSyncOffsets.secondarySubtitleProperty);
+
+    final cardHook = UiHooks.tvScreens?.timingCard;
+    if (cardHook != null) {
+      final canReset = _currentOffset != 0;
+      final card = cardHook(
+        context,
+        TvTimingCard(
+          title: _syncTitle,
+          offsetText: formatSyncOffset(_currentOffset),
+          slider: TvOptionSlider(
+            label: _syncTitle,
+            value: sliderValue,
+            min: _sliderMin,
+            max: _sliderMax,
+            divisions: _sliderDivisions,
+            valueText: formatSyncOffset(_currentOffset),
+            onChanged: (value) => setState(() => _currentOffset = value),
+            onChangeEnd: _applyOffset,
+          ),
+          actions: [
+            if (supportsCueSync) ...[
+              TvTimingAction(
+                label: t.videoSettings.subtitlePreviousCue,
+                onTap: () => unawaited(_stepSubtitleToNow(previous: true)),
+              ),
+              TvTimingAction(
+                label: t.videoSettings.subtitleNextCue,
+                onTap: () => unawaited(_stepSubtitleToNow(previous: false)),
+              ),
+              if (_supportsSubtitleDriftCalibration)
+                TvTimingAction(
+                  label: t.videoSettings.subtitleDriftCalibration,
+                  value: formatPercent(_currentSubtitleRate),
+                  onTap: () => unawaited(_openSubtitleDriftCalibration()),
+                ),
+              if (widget.subtitleCalibrationRequest != null)
+                TvTimingAction(
+                  label: t.videoSettings.subtitleDriftCalibration,
+                  onTap: () => unawaited(_openSidecarCalibration()),
+                ),
+              if (_undoSubtitleCalibration != null)
+                TvTimingAction(
+                  label: t.videoSettings.subtitleDriftUndo,
+                  onTap: () => unawaited(_undoLastSubtitleCalibration()),
+                ),
+            ],
+            TvTimingAction(label: t.ng.s3c.timing.exact, onTap: () => unawaited(_editExactOffset())),
+            TvTimingAction(label: t.common.reset, enabled: canReset, onTap: canReset ? _resetOffset : null),
+          ],
+        ),
+      );
+      if (card != null) return card;
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

@@ -44,6 +44,7 @@ class TvScreenHooks {
     this.infoSheet,
     this.optionRow,
     this.optionSlider,
+    this.timingCard,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -118,6 +119,33 @@ class TvScreenHooks {
 
   /// One slider row of his player options pages (equalizer band, threshold, pitch), stepped with Left and Right.
   final Widget? Function(BuildContext context, TvOptionSlider slider)? optionSlider;
+
+  /// The Subtitle / Audio timing card of the player: the offset slider and every timing action.
+  final Widget? Function(BuildContext context, TvTimingCard card)? timingCard;
+}
+
+/// One action row of the timing card (cue stepping, rate calibration, undo, exact value, reset).
+@immutable
+class TvTimingAction {
+  const TvTimingAction({required this.label, this.value, this.enabled = true, this.onTap});
+
+  final String label;
+  final String? value;
+  final bool enabled;
+  final VoidCallback? onTap;
+}
+
+/// The timing card: [slider] steps the offset (each step is applied and saved), [actions] follow in order.
+@immutable
+class TvTimingCard {
+  const TvTimingCard({required this.title, required this.offsetText, required this.slider, required this.actions});
+
+  final String title;
+
+  /// The offset now ("+250 ms").
+  final String offsetText;
+  final TvOptionSlider slider;
+  final List<TvTimingAction> actions;
 }
 
 @immutable
