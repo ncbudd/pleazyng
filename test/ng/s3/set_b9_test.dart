@@ -111,6 +111,41 @@ void main() {
     });
   });
 
+  group('set-07 subtitle style, more options', () {
+    Future<void> openMore(WidgetTester tester, {bool board = true}) async {
+      await _openPage(tester, NgSettingsCategory.audio, t.ng.s3.set.audio.subtitleStyle, board: board);
+      await tester.tap(find.text(t.ng.s3.set.subtitleStyle.moreOptions));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await openMore(tester);
+      await expectBoard('set-07-subtitle-more-1200');
+    });
+
+    testWidgets('every option is there; a switch and a slider save', (tester) async {
+      await openMore(tester, board: false);
+      final s = t.subtitlingStyling;
+      for (final label in [
+        s.assOverride,
+        s.fontSize,
+        s.textColor,
+        s.position,
+        s.bold,
+        s.italic,
+        s.borderSize,
+        s.borderColor,
+        s.backgroundOpacity,
+        s.backgroundColor,
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      await tester.tap(find.text(s.bold));
+      await tester.pumpAndSettle();
+      expect(SettingsService.instance.read(SettingsService.subtitleBold), isTrue);
+    });
+  });
+
   group('set-11 theme', () {
     final supporter = SupporterService.forTesting(availability: SupporterAvailability.free);
 

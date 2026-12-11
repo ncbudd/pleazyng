@@ -6523,6 +6523,10 @@
         "exact": "Type an exact value",
         "exactLabel": "Offset in milliseconds",
         "invalid": "Enter a whole number of milliseconds"
+      },
+      "subtitleMore": {
+        "colourBlack": "Black",
+        "custom": "Custom colour"
       }
     },
     "b11": {
