@@ -101,6 +101,7 @@ class NgLiveInfo {
     this.canRecord = false,
     this.recording = false,
     this.canJumpToLive = false,
+    this.playhead,
   });
 
   final String channelName;
@@ -123,6 +124,10 @@ class NgLiveInfo {
   final bool canRecord;
   final bool recording;
   final bool canJumpToLive;
+
+  /// The wall-clock time the picture shows (behind now after rewinding); the progress runs on it, because the
+  /// programme is the one airing at the playhead. Null: now.
+  final DateTime? playhead;
 
   /// How far into the programme [now] is, 0 to 1; null without both ends.
   double? progressAt(DateTime now) {

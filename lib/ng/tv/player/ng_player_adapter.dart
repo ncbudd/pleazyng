@@ -354,7 +354,7 @@ String ngAudioFactsSummary(NgPlayerTrack track) {
     ...track.label.split(RegExp(r'\s+')),
     ...(track.detail ?? '').replaceAll(NgCaptions.separator, ' ').split(RegExp(r'\s+')),
   ].where((w) => w.isNotEmpty).toList();
-  final layout = RegExp(r'^\d(\.\d)?$');
+  final layout = RegExp(r'^\d\.\d$');
   final numeric = words.where(layout.hasMatch).toList();
   final seen = <String>{};
   final kept = <String>[];
@@ -841,6 +841,8 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   NgLiveInfo _buildLiveInfo(PlexVideoControls controls) {
     final program = controls.liveProgram?.call();
+    final epoch = controls.liveTimelineForPosition?.call(controls.player.state.position).playback.epoch;
+    final playhead = epoch == null ? null : DateTime.fromMillisecondsSinceEpoch((epoch * 1000).round());
     DateTime? at(int? epoch) => epoch == null ? null : DateTime.fromMillisecondsSinceEpoch(epoch * 1000);
     final series = program?.grandparentTitle;
     final episode = [
@@ -860,6 +862,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       canRecord: controls.onToggleLiveRecording != null,
       recording: controls.isRecordingLiveStream,
       canJumpToLive: controls.onJumpToLive != null,
+      playhead: playhead,
     );
   }
 

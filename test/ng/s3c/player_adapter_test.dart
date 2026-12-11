@@ -413,6 +413,11 @@ void main() {
         'English AAC Stereo',
       );
       expect(ngAudioFactsSummary(const NgPlayerTrack(id: '4', label: 'English')), 'English');
+      expect(
+        ngAudioFactsSummary(const NgPlayerTrack(id: '5', label: 'Commentary 2', detail: 'AC3 5.1')),
+        'Commentary 2 AC3 5.1',
+        reason: 'a bare number in the name is not a layout',
+      );
     });
   });
 }
