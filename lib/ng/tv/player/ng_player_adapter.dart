@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../database/app_database.dart';
-import '../../../focus/dpad_navigator.dart';
 import '../../../focus/transport_keys.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
@@ -54,6 +52,7 @@ import '../../core/detail/ng_versions.dart';
 import '../../core/media/ng_format.dart';
 import '../../core/player/ng_player_model.dart';
 import '../home/ng_captions.dart';
+import '../../../focus/back_press.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../parts/ng_art.dart';
@@ -928,21 +927,19 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
           ),
           if (_panel == _NgPlayerPanel.tracks)
             Positioned.fill(
-              child: Focus(
-                // Holds the remote while the sheet has no row to take it (no tracks yet), so Back still closes it and
-                // the arrows never fall through to Keith's screen node.
-                focusNode: _tracksPanelNode,
-                skipTraversal: true,
-                onKeyEvent: (_, event) {
-                  if (event is KeyDownEvent && event.logicalKey.isBackKey) {
-                    _closePanel();
-                    return KeyEventResult.handled;
-                  }
-                  return KeyEventResult.ignored;
-                },
-                child: ColoredBox(
-                  color: NgKit.sheetDim,
-                  child: NgTracksSheet(state: _state, commands: _commands),
+              // Back, by key or as the system's own (Android turns the remote's Back into a pop of the route), closes
+              // only this panel: the gate owns the press from KeyDown to KeyUp so the release never reaches the route.
+              child: BackKeyOwner(
+                onBack: _closePanel,
+                child: Focus(
+                  // Holds the remote while the sheet has no row to take it (no tracks yet), so Back still closes it
+                  // and the arrows never fall through to Keith's screen node.
+                  focusNode: _tracksPanelNode,
+                  skipTraversal: true,
+                  child: ColoredBox(
+                    color: NgKit.sheetDim,
+                    child: NgTracksSheet(state: _state, commands: _commands),
+                  ),
                 ),
               ),
             ),
