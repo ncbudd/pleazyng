@@ -58,6 +58,8 @@ class NgPersonCard extends StatelessWidget {
           width: width,
           height: height,
           child: Column(
+            // R12 G9: circle and labels left-aligned like Cast & crew.
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AnimatedScale(
                 scale: focused ? focus.buttonScale : 1,
@@ -87,7 +89,7 @@ class NgPersonCard extends StatelessWidget {
                 person.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+                textAlign: TextAlign.start,
                 style: tokens.text(
                   13,
                   16,
