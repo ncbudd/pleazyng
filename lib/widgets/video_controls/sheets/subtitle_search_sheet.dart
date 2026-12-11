@@ -10,6 +10,7 @@ import '../../../focus/focusable_text_field.dart';
 import '../../../focus/input_mode_tracker.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../mixins/controller_disposer_mixin.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../models/subtitles/subtitle_search_result.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/subtitle_rejection_service.dart';
@@ -354,9 +355,97 @@ class _SubtitleSearchSheetState extends State<SubtitleSearchSheet> with Controll
     }
   }
 
+  /// The same search state and the same methods, handed to the TV front end.
+  TvSubtitleSearchRequest _tvRequest(BuildContext context, {TvLanguageList? languages}) {
+    final settings = SettingsService.instanceOrNull;
+    final rows = <TvSubtitleResult>[];
+    for (final result in _results ?? const <SubtitleSearchResult>[]) {
+      final revisionKey = SubtitleRejectionService.revisionKey(
+        serverId: widget.serverId,
+        itemId: widget.ratingKey,
+        mediaIndex: widget.mediaIndex,
+        result: result,
+      );
+      final rejected =
+          _sessionRejectedRevisions.contains(revisionKey) ||
+          (settings != null &&
+              SubtitleRejectionService.isRejected(
+                settings,
+                serverId: widget.serverId,
+                itemId: widget.ratingKey,
+                mediaIndex: widget.mediaIndex,
+                result: result,
+              ));
+      final primaryTitle = result.title ?? result.displayTitle ?? t.common.unknown;
+      final languageDisplay = resolveTrackLanguageDisplay(language: result.language, languageCode: result.languageCode);
+      final detailParts = <String>[
+        ?languageDisplay,
+        if (result.forced || titleSaysForced(result.title) || titleSaysForced(result.displayTitle))
+          t.fileInfo.flagForced,
+        if (result.hearingImpaired ||
+            titleSaysHearingImpaired(result.title) ||
+            titleSaysHearingImpaired(result.displayTitle))
+          t.fileInfo.flagHearingImpaired,
+        if (result.codec?.trim().isNotEmpty == true) 'Format ${result.codec!.toUpperCase()}',
+        if (result.providerTitle?.trim().isNotEmpty == true) 'Provider ${result.providerTitle!.trim()}',
+        if (result.displayTitle?.trim().isNotEmpty == true && result.displayTitle!.trim() != primaryTitle.trim())
+          result.displayTitle!.trim(),
+        if (rejected) 'Ignored revision',
+      ];
+      final downloading = _downloadingKey == result.key;
+      rows.add(
+        TvSubtitleResult(
+          id: result.key,
+          title: primaryTitle,
+          detail: detailParts.join(' · '),
+          perfect: result.perfectMatch,
+          score: result.score?.toInt(),
+          downloading: downloading,
+          rejected: rejected,
+          onDownload: downloading || _downloadingKey != null ? null : () => unawaited(_downloadSubtitle(result)),
+          onToggleRejected: result.key.trim().isEmpty || downloading
+              ? null
+              : () => unawaited(_setRevisionRejected(result, rejected: !rejected)),
+        ),
+      );
+    }
+    return TvSubtitleSearchRequest(
+      title: t.videoControls.searchSubtitles,
+      languageName: _languageName,
+      query: _titleController.text,
+      queryHint: widget.mediaTitle ?? t.metadataEdit.title,
+      searching: _isSearching,
+      error: _error,
+      results: rows,
+      hiddenCount: _hiddenRejectedRevisionCount,
+      showingHidden: _showRejectedRevisions,
+      onToggleHidden: _hiddenRejectedRevisionCount > 0 ? _toggleRejectedRevisionVisibility : null,
+      onLanguage: _showLanguagePickerView,
+      onQuery: (value) {
+        _titleController.text = value;
+        _debounceTimer?.cancel();
+        unawaited(_search());
+      },
+      onBack: languages != null ? _hideLanguagePickerView : () => OverlaySheetController.of(context).pop(),
+      languages: languages,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_showLanguagePicker) {
+      final hooked = UiHooks.tvScreens?.subtitleSearch?.call(
+        context,
+        _tvRequest(
+          context,
+          languages: TvLanguageList(
+            all: LanguageCodes.getAllLanguages(includeRegional: true),
+            currentCode: _languageCode,
+            onSelected: _onLanguageSelected,
+          ),
+        ),
+      );
+      if (hooked != null) return hooked;
       return _LanguagePickerView(
         currentCode: _languageCode,
         onSelected: _onLanguageSelected,
@@ -364,6 +453,8 @@ class _SubtitleSearchSheetState extends State<SubtitleSearchSheet> with Controll
       );
     }
 
+    final hooked = UiHooks.tvScreens?.subtitleSearch?.call(context, _tvRequest(context));
+    if (hooked != null) return hooked;
     final fillColor = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08);
     final hasResults = _results != null && _results!.isNotEmpty && !_isSearching && _error == null;
 

@@ -34,6 +34,9 @@ class TvScreenHooks {
     this.profileDetail,
     this.textInput,
     this.choice,
+    this.streamPicker,
+    this.subtitleSearch,
+    this.subtitleStyle,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -77,6 +80,197 @@ class TvScreenHooks {
   /// One pick from a short list (his `showOptionPickerDialog`). Returns null when the hook does not take the
   /// question; otherwise a future with the chosen index, or null when cancelled.
   final Future<int?>? Function(BuildContext context, TvChoiceRequest request)? choice;
+
+  /// The remote stream picker (his `RemoteStreamPickerScreen`): the streams the add-ons offered and his methods.
+  final Widget? Function(BuildContext context, TvStreamPickerRequest request)? streamPicker;
+
+  /// The in-player subtitle search sheet body.
+  final Widget? Function(BuildContext context, TvSubtitleSearchRequest request)? subtitleSearch;
+
+  /// The in-player subtitle style sheet body (live over the playing video).
+  final Widget? Function(BuildContext context, TvSubtitleStyleRequest request)? subtitleStyle;
+}
+
+/// His subtitle search sheet drawn by the TV front end (body only; the app sheet around it is his).
+@immutable
+class TvSubtitleSearchRequest {
+  const TvSubtitleSearchRequest({
+    required this.title,
+    required this.languageName,
+    required this.query,
+    required this.queryHint,
+    required this.searching,
+    required this.results,
+    required this.onLanguage,
+    required this.onQuery,
+    required this.onBack,
+    this.error,
+    this.hiddenCount = 0,
+    this.showingHidden = false,
+    this.onToggleHidden,
+    this.languages,
+  });
+
+  final String title;
+  final String languageName;
+  final String query;
+  final String queryHint;
+  final bool searching;
+  final String? error;
+  final List<TvSubtitleResult> results;
+
+  /// Revisions he hides (rejected earlier) and whether they show now.
+  final int hiddenCount;
+  final bool showingHidden;
+  final VoidCallback? onToggleHidden;
+
+  /// Opens his language list.
+  final VoidCallback onLanguage;
+
+  /// The user typed a new title to search for.
+  final ValueChanged<String> onQuery;
+  final VoidCallback onBack;
+
+  /// Set while his language list is open: draw it instead of the results.
+  final TvLanguageList? languages;
+}
+
+@immutable
+class TvLanguageList {
+  const TvLanguageList({required this.all, required this.currentCode, required this.onSelected});
+
+  final List<({String code, String name})> all;
+  final String currentCode;
+  final void Function(String code, String name) onSelected;
+}
+
+/// One subtitle the server found.
+@immutable
+class TvSubtitleResult {
+  const TvSubtitleResult({
+    required this.id,
+    required this.title,
+    required this.detail,
+    this.perfect = false,
+    this.score,
+    this.downloading = false,
+    this.rejected = false,
+    this.onDownload,
+    this.onToggleRejected,
+  });
+
+  final String id;
+  final String title;
+  final String detail;
+  final bool perfect;
+  final int? score;
+  final bool downloading;
+  final bool rejected;
+
+  /// OK downloads and applies it; null while another download runs.
+  final VoidCallback? onDownload;
+
+  /// Hold OK or Menu hides it from future suggestions, or brings it back.
+  final VoidCallback? onToggleRejected;
+}
+
+/// His in-player subtitle style sheet: the settings stay his; the TV front end draws the rows and calls these.
+@immutable
+class TvSubtitleStyleRequest {
+  const TvSubtitleStyleRequest({
+    required this.title,
+    required this.onChanged,
+    required this.onReset,
+    this.presentation,
+  });
+
+  final String title;
+
+  /// A style setting changed: apply it to the playing video now (his method).
+  final Future<void> Function() onChanged;
+
+  /// Back to his defaults (his method; applies too).
+  final Future<void> Function() onReset;
+
+  /// His brightness and presentation control, when the player has one.
+  final Widget? presentation;
+}
+
+/// A button on a stream row or under an empty or failed list; the method is his.
+@immutable
+class TvStreamAction {
+  const TvStreamAction({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+}
+
+/// One stream the add-ons offered, or one matching file in the user's cloud.
+@immutable
+class TvStreamRow {
+  const TvStreamRow({
+    required this.id,
+    required this.label,
+    required this.addonName,
+    this.description,
+    this.notes = const [],
+    this.ready = true,
+    this.busy = false,
+    this.cloud = false,
+    this.activate,
+    this.actions = const [],
+  });
+
+  final String id;
+
+  /// The add-on's own title for the stream ("4K · Dolby Vision ...").
+  final String label;
+  final String addonName;
+  final String? description;
+
+  /// His words about this row ("Connect a debrid service...", "Preparing...", "2 subtitle tracks", the chosen one).
+  final List<String> notes;
+
+  /// False while the debrid service is still preparing the file.
+  final bool ready;
+  final bool busy;
+
+  /// A file from the user's own cloud, not an add-on stream.
+  final bool cloud;
+
+  /// What OK does (play, open the link, or open the services page); null when nothing can be done.
+  final VoidCallback? activate;
+
+  /// The other things the row can do: play on this device, play via debrid, choose a subtitle.
+  final List<TvStreamAction> actions;
+}
+
+/// The picker: the rows, or the loading, failed or empty state with his buttons.
+@immutable
+class TvStreamPickerRequest {
+  const TvStreamPickerRequest({
+    required this.title,
+    required this.heading,
+    required this.rows,
+    required this.loading,
+    required this.failed,
+    required this.partial,
+    required this.stateActions,
+  });
+
+  final String title;
+
+  /// What the streams are for ("Avatar", or "Show S1 E4").
+  final String heading;
+  final List<TvStreamRow> rows;
+  final bool loading;
+  final bool failed;
+
+  /// Some add-ons could not be reached.
+  final bool partial;
+
+  /// Retry, manage services and browse files, shown under a failed or empty list.
+  final List<TvStreamAction> stateActions;
 }
 
 /// One line of text to ask for. Never logged; [obscure] fields stay hidden.

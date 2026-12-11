@@ -42,11 +42,11 @@ import '../../../utils/snackbar_helper.dart';
 import '../../../utils/track_label_builder.dart';
 import '../../../watch_together/providers/watch_together_provider.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../utils/quality_preset_labels.dart';
 import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/video_controls/helpers/track_filter_helper.dart';
 import '../../../widgets/video_controls/models/track_controls_state.dart';
 import '../../../widgets/video_controls/playback_extras_loader.dart';
-import '../../../widgets/video_controls/sheets/base_video_control_sheet.dart';
 import '../../../widgets/video_controls/sheets/subtitle_search_sheet.dart';
 import '../../../widgets/video_controls/sheets/subtitle_style_sheet.dart';
 import '../../../widgets/video_controls/sheets/track_sheet.dart';
@@ -63,6 +63,7 @@ import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_player_osd.dart';
 import 'ng_player_more.dart';
+import 'ng_version_quality.dart';
 import 'ng_player_panels.dart';
 
 /// Adapts [PlexVideoControls] for the TV [NgPlayerOsd] hook when eligible, or returns `null` to keep
@@ -1279,21 +1280,57 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
     final showQuality = versionQuality.serverSupportsTranscoding;
     if (!showVersions && !showQuality) return;
 
+    final versions = versionQuality.availableVersions;
+    final selectedVersion = _controls.selectedMediaIndex;
+    int? sourceBitrate;
+    int? sourceSize;
+    if (selectedVersion >= 0 && selectedVersion < versions.length) {
+      final version = versions[selectedVersion];
+      if (version.bitrate != null && version.bitrate! > 0) sourceBitrate = version.bitrate;
+      var total = 0;
+      var known = version.parts.isNotEmpty;
+      for (final part in version.parts) {
+        final bytes = part.sizeBytes;
+        if (bytes == null || bytes <= 0) {
+          known = false;
+          break;
+        }
+        total += bytes;
+      }
+      if (known && total > 0) sourceSize = total;
+    }
+    final presets = TranscodeQualityPreset.displayOrder;
+    final selectedPreset = _controls.selectedQualityPreset;
+    final canTranscode = versionQuality.serverSupportsTranscoding;
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgVersionQualitySheet(
         context,
-        builder: (_) => BaseVideoControlSheet(
+        config: NgVersionQualityConfig(
           title: versionQualityPickerTitle(showVersions: showVersions, showQuality: showQuality),
-          icon: Symbols.art_track_rounded,
-          child: VersionQualityPicker(
-            availableVersions: versionQuality.availableVersions,
-            selectedMediaIndex: _controls.selectedMediaIndex,
-            selectedQualityPreset: _controls.selectedQualityPreset,
-            serverSupportsTranscoding: versionQuality.serverSupportsTranscoding,
-            sourceDurationMs: _controls.metadata.durationMs,
-            onVersionSelected: (index) => unawaited(_switchSource(newMediaIndex: index)),
-            onQualitySelected: (preset) => unawaited(_switchSource(newPreset: preset)),
-          ),
+          versions: showVersions
+              ? [
+                  for (var i = 0; i < versions.length; i++)
+                    NgVersionQualityOption(label: versions[i].displayLabel, selected: i == selectedVersion),
+                ]
+              : const [],
+          qualities: showQuality
+              ? [
+                  for (final preset in presets)
+                    NgVersionQualityOption(
+                      label: qualityPresetLabel(preset, sourceBitrateKbps: sourceBitrate),
+                      detail: qualityPresetSizeEstimate(
+                        preset: preset,
+                        sourceBitrateKbps: sourceBitrate,
+                        sourceDurationMs: _controls.metadata.durationMs,
+                        sourceSizeBytes: sourceSize,
+                      ),
+                      selected: preset == selectedPreset,
+                      enabled: preset.isOriginal || canTranscode,
+                    ),
+                ]
+              : const [],
+          onVersion: (index) => unawaited(_switchSource(newMediaIndex: index)),
+          onQuality: (index) => unawaited(_switchSource(newPreset: presets[index])),
         ),
       ),
     );

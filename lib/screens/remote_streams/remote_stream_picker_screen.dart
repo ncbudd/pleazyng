@@ -26,6 +26,7 @@ import '../../sources/source_models.dart';
 import '../../sources/source_playback.dart';
 import '../sources/source_widgets.dart';
 import '../../screens/video_player_screen.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
@@ -972,6 +973,11 @@ class _RemoteStreamPickerScreenState extends State<RemoteStreamPickerScreen> {
     }
     final hasDebrid = streaming.accounts.isNotEmpty;
     final hasHosterResolver = streaming.accounts.any((account) => account.service != RemoteStreamService.torbox);
+    final hooked = UiHooks.tvScreens?.streamPicker?.call(
+      context,
+      _tvRequest(streaming, result, staleProfile, hasDebrid, hasHosterResolver),
+    );
+    if (hooked != null) return hooked;
     return FocusedScrollScaffold(
       title: Text(t.streaming.streamsTitle),
       slivers: [
@@ -1060,6 +1066,99 @@ class _RemoteStreamPickerScreenState extends State<RemoteStreamPickerScreen> {
               const SizedBox(height: 24),
             ]),
           ),
+      ],
+    );
+  }
+
+  /// The same streams and the same actions as the list below, handed to the TV front end.
+  TvStreamPickerRequest _tvRequest(
+    RemoteStreamingProvider streaming,
+    RemoteStreamSearchResult? result,
+    bool staleProfile,
+    bool hasDebrid,
+    bool hasHosterResolver,
+  ) {
+    final nativeEnabled = streaming.nativePeerEnabled;
+    final loading = _loading || staleProfile;
+    final failed = !loading && (_error || result == null);
+    final candidates = result?.candidates ?? const <RemoteStreamCandidate>[];
+    final rows = <TvStreamRow>[];
+    if (!loading && !failed) {
+      final sources = context.read<SourceController?>();
+      for (final entry in _cloudMatches) {
+        final sourceName = sources?.sources.where((source) => source.id == entry.sourceId).firstOrNull?.name;
+        final busy = _busyCloudMatch == entry.key;
+        rows.add(
+          TvStreamRow(
+            id: 'cloud:${entry.key}',
+            label: entry.displayTitle,
+            addonName: sourceName?.isNotEmpty == true ? sourceName! : t.streaming.cloudFiles,
+            busy: busy,
+            cloud: true,
+            activate: busy ? null : () => _playCloudMatch(entry),
+          ),
+        );
+      }
+      for (final candidate in candidates) {
+        final preparation = _preparationFor(candidate, streaming);
+        final busy = _busyCandidate == '${candidate.addonId}${candidate.label}';
+        final selectedSubtitle = _selectedSubtitles[_candidateKey(candidate)];
+        final external = candidate.externalUrl != null && candidate.url == null && candidate.infoHash == null;
+        final canPlay = candidate.url != null || candidate.infoHash != null && (hasDebrid || nativeEnabled);
+        final needsProvider = !canPlay && candidate.infoHash != null && !hasDebrid;
+        rows.add(
+          TvStreamRow(
+            id: _candidateKey(candidate),
+            label: candidate.label,
+            addonName: candidate.addonName,
+            description: candidate.description,
+            notes: [
+              if (candidate.infoHash != null && !hasDebrid)
+                nativeEnabled ? t.streaming.nativePeerPlay : t.streaming.streamNeedsProvider,
+              if (preparation?.state == RemotePreparationState.preparing) t.streaming.streamPrepare,
+              if (preparation?.state == RemotePreparationState.failed ||
+                  preparation?.state == RemotePreparationState.interrupted)
+                t.streaming.streamPrepareFailed,
+              if (candidate.subtitles.isNotEmpty) t.streaming.subtitleTracks(count: candidate.subtitles.length),
+              if (selectedSubtitle != null) _subtitleLabel(selectedSubtitle),
+            ],
+            ready: preparation?.state != RemotePreparationState.preparing,
+            busy: busy,
+            activate: busy
+                ? null
+                : external
+                ? () => _openExternal(candidate.externalUrl!)
+                : canPlay
+                ? () => _play(candidate)
+                : needsProvider
+                ? _openStreamingSettings
+                : null,
+            actions: [
+              if (candidate.infoHash != null && nativeEnabled && !busy)
+                TvStreamAction(label: t.streaming.nativePeerPlay, onPressed: () => _play(candidate, native: true)),
+              if (candidate.subtitles.isNotEmpty && !busy)
+                TvStreamAction(label: t.streaming.chooseSubtitle, onPressed: () => _chooseSubtitle(candidate)),
+              if (candidate.url != null && candidate.url!.scheme == 'https' && hasHosterResolver && !busy)
+                TvStreamAction(
+                  label: t.streaming.playViaProvider,
+                  onPressed: () => _play(candidate, viaProvider: true),
+                ),
+            ],
+          ),
+        );
+      }
+    }
+    return TvStreamPickerRequest(
+      title: t.streaming.streamsTitle,
+      heading: widget.seriesTitle ?? widget.request.title,
+      rows: rows,
+      loading: loading,
+      failed: failed,
+      partial: (result?.failedAddons ?? 0) > 0,
+      stateActions: [
+        if (failed) TvStreamAction(label: t.common.retry, onPressed: _load),
+        TvStreamAction(label: t.streaming.manageConnections, onPressed: _openStreamingSettings),
+        if (hasDebrid) TvStreamAction(label: t.streaming.browseCloud, onPressed: _browseCloudFiles),
       ],
     );
   }
