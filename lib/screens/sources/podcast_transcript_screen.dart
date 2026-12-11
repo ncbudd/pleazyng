@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../../navigation/ui_hooks.dart';
 import '../../widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart';
@@ -205,11 +208,102 @@ class _PodcastTranscriptScreenState extends State<PodcastTranscriptScreen> {
     super.dispose();
   }
 
+  int _shown = 200;
+
+  /// The transcript as the TV front end's list page: cues as rows (a tap plays from there), or the paragraphs and
+  /// search snippets of an untimed transcript.
+  TvSources _tvData(SourcePlayback playback, bool canSeek) {
+    final transcript = _transcript;
+    final rows = <TvSourcesRow>[];
+    var more = false;
+    if (transcript != null && transcript.cues.isNotEmpty) {
+      final cues = _visible;
+      more = cues.length > _shown;
+      for (final cue in cues.take(_shown)) {
+        rows.add(
+          TvSourcesRow(
+            title: cue.text,
+            subtitle: Duration(milliseconds: cue.startMs).toString().split('.').first,
+            glyph: canSeek && playback.positionMs >= cue.startMs && playback.positionMs <= cue.endMs
+                ? TvSourcesGlyph.play
+                : TvSourcesGlyph.file,
+            onTap: () => unawaited(sourceAction(context, () => _playAt(cue.startMs, playback, canSeek))),
+          ),
+        );
+      }
+    } else if (transcript != null) {
+      final text = transcript.text;
+      if (_query.isEmpty) {
+        final paragraphs = text.split(RegExp(r'\n+')).map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+        more = paragraphs.length > _shown;
+        for (final p in paragraphs.take(_shown)) {
+          rows.add(TvSourcesRow(title: p, glyph: TvSourcesGlyph.file));
+        }
+      } else {
+        more = _matches.length > _shown;
+        for (final m in _matches.take(_shown)) {
+          final start = (m.start - 80).clamp(0, text.length), end = (m.end + 80).clamp(0, text.length);
+          rows.add(
+            TvSourcesRow(
+              title:
+                  '${start == 0 ? '' : '…'}${text.substring(start, end).replaceAll(RegExp(r'\s+'), ' ')}${end == text.length ? '' : '…'}',
+              glyph: TvSourcesGlyph.file,
+            ),
+          );
+        }
+      }
+    }
+    return TvSources(
+      title: t.subtitleAiUi.searchTranscript,
+      hint: widget.entry.displayTitle,
+      loading: _loading,
+      indexing: false,
+      error: _error == null ? null : sourceFailureText(_error!),
+      sections: const [],
+      rows: rows,
+      posters: const [],
+      kinds: const [],
+      actions: [
+        TvSourcesAction(
+          label: t.fileSources.refresh,
+          glyph: 'refresh',
+          enabled: !_loading,
+          onTap: () {
+            setState(() => _loading = true);
+            unawaited(_load(refresh: true));
+          },
+        ),
+        TvSourcesAction(
+          label: t.downloads.deleteDownload,
+          glyph: 'trash',
+          enabled: !_loading,
+          onTap: () => unawaited(_forget()),
+        ),
+      ],
+      menu: const [],
+      optionsLabel: t.common.options,
+      query: _query,
+      searchLabel: t.common.search,
+      onSearch: (value) => setState(() {
+        _search.text = value;
+        _query = value.trim();
+        _shown = 200;
+        _filter();
+      }),
+      emptyText: t.fileSources.noMatches,
+      showEmpty: transcript != null && rows.isEmpty,
+      onLoadMore: more ? () => setState(() => _shown += 200) : null,
+      loadMoreLabel: t.podcasts.viewAll,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final playback = context.watch<SourcePlayback>();
     final active = playback.entry?.key == widget.entry.key;
     final canSeek = active && playback.player?.state.seekable == true;
+    final tvPage = UiHooks.tvScreens?.sourcesPage?.call(context, _tvData(playback, canSeek));
+    if (tvPage != null) return tvPage;
     final cues = _visible;
     final transcript = FocusedScrollScaffold(
       title: Text(t.subtitleAiUi.searchTranscript),

@@ -37,6 +37,7 @@ import '../../sources/reader_preferences.dart';
 import '../../sources/scanned_publication.dart';
 import '../../widgets/fold_regions.dart';
 import '../../theme/mono_tokens.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
@@ -363,8 +364,9 @@ class _PublicationReaderScreenState extends State<_FullPublicationReaderScreen> 
   Future<String?> _requestComicPassword({required bool rejected}) async {
     final controller = TextEditingController();
     try {
-      return await showDialog<String>(
+      return await showScopedDialog<String>(
         context: context,
+        tvShell: true,
         builder: (dialogContext) => AlertDialog(
           title: Text(t.fileSources.comicPasswordPromptTitle),
           content: Column(
@@ -1150,6 +1152,7 @@ class _PublicationReaderScreenState extends State<_FullPublicationReaderScreen> 
     final form = GlobalKey<FormState>();
     final page = await showScopedDialog<int>(
       context: context,
+      tvShell: true,
       builder: (context) => AlertDialog(
         title: Text(actionLabel),
         content: Form(
@@ -2126,7 +2129,41 @@ class _ReaderContents extends StatelessWidget {
   final PdfDocument? document;
   final int currentPage;
   @override
-  Widget build(BuildContext context) => FocusedScrollScaffold(
+  Widget build(BuildContext context) => _tvList(context) ?? _legacy(context);
+
+  /// The text contents list on TV (thumbnail grids of a PDF or a comic stay as they are).
+  Widget? _tvList(BuildContext context) {
+    if (document != null || (comic && origin != null)) return null;
+    return UiHooks.tvScreens?.sourcesPage?.call(
+      context,
+      TvSources(
+        title: comic ? t.comics.thumbnails : t.fileSources.contents,
+        loading: false,
+        indexing: false,
+        sections: const [],
+        rows: [
+          for (final item in items)
+            TvSourcesRow(
+              title: '${'    ' * (sourceInt(item['depth']) ?? 0).clamp(0, 5)}${item['title'] as String? ?? ''}',
+              glyph: TvSourcesGlyph.book,
+              onTap: () => Navigator.pop(context, item),
+            ),
+        ],
+        posters: const [],
+        kinds: const [],
+        actions: const [],
+        menu: const [],
+        optionsLabel: t.common.options,
+        query: '',
+        searchLabel: t.common.search,
+        onSearch: (_) {},
+        emptyText: t.fileSources.noMatches,
+        showEmpty: items.isEmpty,
+      ),
+    );
+  }
+
+  Widget _legacy(BuildContext context) => FocusedScrollScaffold(
     title: Text(comic ? t.comics.thumbnails : t.fileSources.contents),
     slivers: [
       if (document case final pdf?)
@@ -2282,8 +2319,44 @@ class _BookSearchScreenState extends State<_BookSearchScreen> {
     super.dispose();
   }
 
+  String _lastQuery = '';
+
   @override
-  Widget build(BuildContext context) => FocusedScrollScaffold(
+  Widget build(BuildContext context) =>
+      UiHooks.tvScreens?.sourcesPage?.call(
+        context,
+        TvSources(
+          title: t.fileSources.searchBook,
+          loading: _searching,
+          indexing: false,
+          sections: const [],
+          rows: [
+            for (final result in _results)
+              TvSourcesRow(
+                title: result['text'] as String? ?? '',
+                glyph: TvSourcesGlyph.book,
+                onTap: () => Navigator.pop(context, result['cfi']),
+              ),
+          ],
+          posters: const [],
+          kinds: const [],
+          actions: const [],
+          menu: const [],
+          optionsLabel: t.common.options,
+          query: _lastQuery,
+          searchLabel: t.fileSources.searchBook,
+          onSearch: (q) {
+            _lastQuery = q;
+            _query.text = q;
+            unawaited(sourceAction(context, () => _search(q)));
+          },
+          emptyText: t.fileSources.noMatches,
+          showEmpty: !_searching && _results.isEmpty,
+        ),
+      ) ??
+      _legacy(context);
+
+  Widget _legacy(BuildContext context) => FocusedScrollScaffold(
     title: Text(t.fileSources.searchBook),
     slivers: [
       SliverPadding(
@@ -2372,6 +2445,7 @@ class _PdfPageTextScreenState extends State<_PdfPageTextScreen> {
     _offsetInput.clear();
     final offset = await showScopedDialog<int>(
       context: context,
+      tvShell: true,
       builder: (_) {
         var value = 0;
         return AlertDialog(

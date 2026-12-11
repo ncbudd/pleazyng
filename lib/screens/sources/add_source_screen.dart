@@ -444,32 +444,40 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         showSnackBar(context, t.sourceSetup.dlnaNone);
         return;
       }
-      final selected = await showModalBottomSheet<DlnaDiscoveredDevice>(
-        context: context,
-        isScrollControlled: true,
-        builder: (sheetContext) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(t.sourceSetup.dlnaServers, style: Theme.of(sheetContext).textTheme.titleLarge),
-              ),
-              for (final device in devices)
-                FocusableListTile(
-                  title: Text(isolateDisplayText(device.name), maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    isolateDisplayText(device.location.toString()),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textDirection: TextDirection.ltr,
-                  ),
-                  onTap: () => Navigator.pop(sheetContext, device),
-                ),
-            ],
-          ),
-        ),
+      final tv = askTvChoice(
+        context,
+        title: t.sourceSetup.dlnaServers,
+        labels: [for (final d in devices) isolateDisplayText(d.name)],
+        captions: [for (final d in devices) isolateDisplayText(d.location.toString())],
       );
+      final selected = tv != null
+          ? await tv.then((i) => i == null || i < 0 || i >= devices.length ? null : devices[i])
+          : await showModalBottomSheet<DlnaDiscoveredDevice>(
+              context: context,
+              isScrollControlled: true,
+              builder: (sheetContext) => SafeArea(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(t.sourceSetup.dlnaServers, style: Theme.of(sheetContext).textTheme.titleLarge),
+                    ),
+                    for (final device in devices)
+                      FocusableListTile(
+                        title: Text(isolateDisplayText(device.name), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                          isolateDisplayText(device.location.toString()),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                        ),
+                        onTap: () => Navigator.pop(sheetContext, device),
+                      ),
+                  ],
+                ),
+              ),
+            );
       if (selected == null || !mounted) return;
       field('endpoint').text = selected.location.toString();
       setState(() => _allowHttp = selected.location.scheme == 'http');

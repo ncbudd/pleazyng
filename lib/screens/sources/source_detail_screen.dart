@@ -35,6 +35,7 @@ import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../settings/services_settings_screen.dart';
+import '../../navigation/ui_hooks.dart';
 import 'source_video_navigation.dart';
 import 'publication_handoff.dart';
 import '../external_access_screen.dart';
@@ -374,7 +375,28 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
     return query;
   }
 
-  Future<TraktCatalogEntry?> _chooseMetadataMatch(List<TraktCatalogEntry> candidates) =>
+  Future<TraktCatalogEntry?> _chooseMetadataMatch(List<TraktCatalogEntry> candidates) {
+    final tv = askTvChoice(
+      context,
+      title: t.sourceSetup.chooseMatch,
+      description: t.sourceSetup.metadataMatchHelp,
+      labels: [
+        for (final c in candidates)
+          () {
+            final media = c.media!, title = isolateDisplayText(media.title?.trim() ?? '');
+            return media.year == null ? title : '$title (${formatDecimal(media.year!, maximumDecimals: 0)})';
+          }(),
+      ],
+      captions: [
+        for (final c in candidates)
+          c.media!.overview?.trim().isNotEmpty == true ? isolateDisplayText(c.media!.overview!) : null,
+      ],
+    );
+    if (tv != null) return tv.then((i) => i == null || i < 0 || i >= candidates.length ? null : candidates[i]);
+    return _metadataSheet(candidates);
+  }
+
+  Future<TraktCatalogEntry?> _metadataSheet(List<TraktCatalogEntry> candidates) =>
       showModalBottomSheet<TraktCatalogEntry>(
         context: context,
         isScrollControlled: true,
@@ -1543,7 +1565,46 @@ class _AudioOrderState extends State<_AudioOrder> {
   }
 
   @override
-  Widget build(BuildContext context) => FocusedScrollScaffold(
+  Widget build(BuildContext context) =>
+      UiHooks.tvScreens?.sourcesPage?.call(
+        context,
+        TvSources(
+          title: t.fileSources.order,
+          loading: false,
+          indexing: false,
+          sections: const [],
+          rows: [
+            for (final (i, file) in _files.indexed)
+              TvSourcesRow(
+                title: '${i + 1}. ${file.name}',
+                glyph: TvSourcesGlyph.audio,
+                menu: [
+                  TvSourcesMenuItem(label: t.fileSources.moveUp, enabled: i > 0, onTap: () => move(i, -1)),
+                  TvSourcesMenuItem(
+                    label: t.fileSources.moveDown,
+                    enabled: i + 1 < _files.length,
+                    onTap: () => move(i, 1),
+                  ),
+                ],
+              ),
+          ],
+          posters: const [],
+          kinds: const [],
+          actions: [
+            TvSourcesAction(label: t.fileSources.save, glyph: 'check', onTap: () => Navigator.pop(context, _files)),
+          ],
+          menu: const [],
+          optionsLabel: t.common.options,
+          query: '',
+          searchLabel: t.common.search,
+          onSearch: (_) {},
+          emptyText: '',
+          showEmpty: false,
+        ),
+      ) ??
+      _legacy(context);
+
+  Widget _legacy(BuildContext context) => FocusedScrollScaffold(
     title: Text(t.fileSources.order),
     focusableAppBarActions: true,
     actions: [TextButton(onPressed: () => Navigator.pop(context, _files), child: Text(t.fileSources.save))],

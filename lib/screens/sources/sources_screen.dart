@@ -300,6 +300,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final list = _magazinePublications, epoch = sources.generation;
     final choice = await showScopedDialog<int>(
       context: context,
+      tvShell: true,
       builder: (dialog) => AlertDialog(
         title: Text(t.fileSources.publicationName),
         content: SizedBox(

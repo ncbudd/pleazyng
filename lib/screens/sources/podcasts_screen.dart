@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../i18n/strings.g.dart';
 import '../../i18n/locale_preferences.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../sources/podcast_library.dart';
 import '../../sources/podcast_metadata.dart';
 import '../../sources/offline_readiness.dart';
@@ -311,6 +312,196 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
     super.dispose();
   }
 
+  void _searchFor(String text) {
+    _search.text = text;
+    _searchTimer?.cancel();
+    _request++;
+    setState(() {
+      _limit = 200;
+      _loading = true;
+    });
+    _load();
+  }
+
+  /// The page for the TV front end: the same filters, rows and actions as below, as plain data.
+  TvSources _tvData({
+    required bool root,
+    required List<SourceEntry> visible,
+    required List<FileSource> shows,
+    required List<FileSource> servers,
+  }) {
+    final showShows = _shows && root;
+    void go(Future<void> Function() run) => unawaited(sourceAction(context, run));
+    void reload(VoidCallback change) {
+      setState(() {
+        change();
+        _limit = 200;
+      });
+      _load();
+    }
+
+    return TvSources(
+      title: widget.title ?? t.podcasts.title,
+      loading: _loading,
+      indexing: false,
+      error: _error == null ? null : sourceFailureText(_error!),
+      sections: [
+        if (_shows && servers.isNotEmpty)
+          TvSourcesSection(
+            title: t.podcasts.serverHelp,
+            rows: [
+              for (final server in servers)
+                TvSourcesRow(
+                  title: server.name,
+                  subtitle: 'Audiobookshelf',
+                  glyph: TvSourcesGlyph.source,
+                  chevron: true,
+                  onTap: () => unawaited(_route(SourcesScreen(source: server))),
+                ),
+            ],
+          ),
+      ],
+      rows: showShows
+          ? [
+              for (final source in shows)
+                TvSourcesRow(
+                  title: source.name,
+                  glyph: TvSourcesGlyph.podcast,
+                  chevron: true,
+                  onTap: () => unawaited(
+                    _route(PodcastsScreen(sourceId: source.id, parentId: 'podcast:episodes', title: source.name)),
+                  ),
+                  menu: [
+                    TvSourcesMenuItem(
+                      label: t.common.settings,
+                      onTap: () => go(() => _route(AddSourceScreen(existing: source), refresh: true)),
+                    ),
+                    TvSourcesMenuItem(
+                      label: t.common.disconnect,
+                      destructive: true,
+                      onTap: () => go(() => _disconnect(source)),
+                    ),
+                  ],
+                ),
+            ]
+          : [
+              for (final entry in visible)
+                () {
+                  final progress = _progress[entry.key];
+                  final busy = _actions.contains(entry.key), date = podcastPublishedAt(entry);
+                  return TvSourcesRow(
+                    title: entry.title,
+                    subtitle: [
+                      entry.series,
+                      if (date != null) DateFormat.yMMMd(LocalePreferences.formattingLocaleName).format(date),
+                      if ((entry.files.firstOrNull?.durationMs ?? 0) > 0) sourceTime(entry.files.first.durationMs!),
+                      if (_offline.contains(entry.key)) t.fileSources.offline,
+                      if (progress?.finished == true) t.fileSources.finished,
+                      if (const {'yes', 'true', 'explicit'}.contains(entry.identifiers['explicit']?.toLowerCase()))
+                        t.podcasts.explicit,
+                    ].where((value) => value.isNotEmpty).join(' · '),
+                    glyph: TvSourcesGlyph.podcast,
+                    progress: progress?.finished == true ? 1 : progress?.fraction,
+                    onTap: () => go(() => _episodeAction(entry, 'play')),
+                    menu: [
+                      TvSourcesMenuItem(
+                        label: t.fileSources.download,
+                        enabled: !busy && !_offline.contains(entry.key),
+                        onTap: () => go(() => _episodeAction(entry, 'download')),
+                      ),
+                      TvSourcesMenuItem(
+                        label: progress?.finished == true ? t.fileSources.markUnfinished : t.fileSources.markFinished,
+                        enabled: !busy,
+                        onTap: () => go(() => _episodeAction(entry, 'finished')),
+                      ),
+                      TvSourcesMenuItem(
+                        label: t.podcasts.inLibrary,
+                        onTap: () => go(() => _episodeAction(entry, 'details')),
+                      ),
+                    ],
+                  );
+                }(),
+            ],
+      posters: const [],
+      kinds: [
+        if (root) ...[
+          TvSourcesKind(label: t.podcasts.episodes, selected: !_shows, onTap: () => setState(() => _shows = false)),
+          TvSourcesKind(label: t.podcasts.shows, selected: _shows, onTap: () => setState(() => _shows = true)),
+        ],
+        if (!showShows) ...[
+          for (final value in PublicationStatus.values)
+            TvSourcesKind(
+              label: _statusLabel(value),
+              selected: _status == value,
+              onTap: () => reload(() => _status = value),
+            ),
+          TvSourcesKind(
+            label: t.fileSources.offline,
+            selected: _offlineOnly,
+            onTap: () => reload(() => _offlineOnly = !_offlineOnly),
+          ),
+          TvSourcesKind(
+            label: _oldest ? t.podcasts.oldest : t.podcasts.newest,
+            selected: false,
+            onTap: () => reload(() => _oldest = !_oldest),
+          ),
+        ],
+      ],
+      actions: [
+        if (root)
+          TvSourcesAction(
+            label: t.podcasts.discover,
+            glyph: 'search',
+            onTap: () => unawaited(_route(const PodcastDiscoverScreen(), refresh: true)),
+          ),
+        TvSourcesAction(
+          label: t.fileSources.refresh,
+          glyph: 'refresh',
+          enabled: !_loading,
+          onTap: () => unawaited(_load(refresh: true)),
+        ),
+      ],
+      menu: [
+        TvSourcesMenuGroup(
+          items: [
+            TvSourcesMenuItem(label: t.podcasts.syncConnect, onTap: () => go(() => _route(const PodcastSyncScreen()))),
+            TvSourcesMenuItem(label: t.common.settings, onTap: () => go(() => _route(const PodcastSettingsScreen()))),
+            TvSourcesMenuItem(
+              label: t.podcasts.addFeed,
+              onTap: () =>
+                  go(() => _route(const AddSourceScreen(initialKind: FileSourceKind.podcastRss), refresh: true)),
+            ),
+            TvSourcesMenuItem(
+              label: 'Audiobookshelf',
+              onTap: () => go(() => _route(const AddSourceScreen(initialKind: FileSourceKind.audiobookshelf))),
+            ),
+            TvSourcesMenuItem(
+              label: t.podcasts.importOpml,
+              onTap: () => go(() async {
+                await importPodcastOpml(context);
+                if (mounted) await _load(refresh: true);
+              }),
+            ),
+            TvSourcesMenuItem(label: t.podcasts.exportOpml, onTap: () => go(() => exportPodcastOpml(context))),
+          ],
+        ),
+      ],
+      optionsLabel: t.common.options,
+      query: _search.text.trim(),
+      searchLabel: t.common.search,
+      onSearch: _searchFor,
+      emptyText: t.podcasts.empty,
+      showEmpty: !_loading && (showShows ? shows.isEmpty : visible.isEmpty),
+      onLoadMore: _more && !_shows && _limit < 10000 && !_loading
+          ? () {
+              _limit = (_limit + 200).clamp(200, 10000);
+              _load();
+            }
+          : null,
+      loadMoreLabel: t.podcasts.viewAll,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sources = context.watch<SourceController>();
@@ -352,6 +543,11 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
               }).firstOrNull ??
               visible.firstOrNull
         : null;
+    final tvPage = UiHooks.tvScreens?.sourcesPage?.call(
+      context,
+      _tvData(root: root, visible: visible, shows: shows, servers: servers),
+    );
+    if (tvPage != null) return tvPage;
     return FocusedScrollScaffold(
       title: Text(widget.title ?? t.podcasts.title),
       focusableAppBarActions: true,

@@ -39,6 +39,8 @@ class SourceErrorMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tv = UiHooks.tvScreens?.errorLine?.call(context, message);
+    if (tv != null) return tv;
     final theme = Theme.of(context);
     return Semantics(
       liveRegion: true,

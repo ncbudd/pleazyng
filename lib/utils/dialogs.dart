@@ -294,6 +294,19 @@ Future<int?> showTvNotice(
   return await asked ?? dismissAs;
 }
 
+/// One pick from [labels] in the TV front end's choice dialog or side sheet: the chosen index, or null when it is
+/// closed. The future itself is null when there is no TV front end (the caller shows his sheet).
+Future<int?>? askTvChoice(
+  BuildContext context, {
+  required String title,
+  required List<String> labels,
+  List<String?>? captions,
+  String? description,
+}) => UiHooks.tvScreens?.choice?.call(
+  context,
+  TvChoiceRequest(title: title, labels: labels, captions: captions, description: description),
+);
+
 /// A dialog around his own form [body] in the TV front end (confirm and cancel buttons): true when confirmed, false
 /// when cancelled or closed with Back, or null when there is no TV front end (the caller shows his dialog).
 Future<bool?> showTvFormDialog(

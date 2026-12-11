@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../focus/focusable_text_field.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../sources/podcast_directory.dart';
 import '../../sources/podcast_library.dart';
 import '../../sources/source_controller.dart';
@@ -240,8 +243,124 @@ class _PodcastDiscoverScreenState extends State<PodcastDiscoverScreen> {
     super.dispose();
   }
 
+  TvSources _tvData() {
+    void go(Future<void> Function() run) => unawaited(sourceAction(context, run));
+    final needsIndexKey = _provider == PodcastDirectoryProvider.podcastIndex && (_apiKey.isEmpty || _apiSecret.isEmpty);
+    return TvSources(
+      title: t.podcasts.discover,
+      hint: needsIndexKey ? t.podcasts.indexHelp : t.podcasts.searchHelp,
+      loading: _busy,
+      indexing: false,
+      error: _error == null
+          ? null
+          : _error is SourceException && (_error as SourceException).status == 429
+          ? t.podcasts.rateLimited
+          : sourceFailureText(_error!),
+      sections: const [],
+      rows: [
+        for (final item in _results)
+          () {
+            final subscribed = _subscribed.contains(item.feed.toString());
+            return TvSourcesRow(
+              title: item.title,
+              subtitle: [item.author, if (subscribed) t.podcasts.subscribed].where((v) => v.isNotEmpty).join(' · '),
+              glyph: TvSourcesGlyph.podcast,
+              onTap: _busy || subscribed ? null : () => unawaited(_subscribe(item)),
+              menu: [
+                TvSourcesMenuItem(
+                  label: t.podcasts.subscribe,
+                  enabled: !_busy && !subscribed,
+                  onTap: () => unawaited(_subscribe(item)),
+                ),
+                if (item.website != null)
+                  TvSourcesMenuItem(
+                    label: t.podcasts.directoryLink,
+                    onTap: () => go(() async {
+                      if (!await launchUrl(item.website!, mode: LaunchMode.externalApplication)) {
+                        throw const SourceException(SourceFailure.unavailable);
+                      }
+                    }),
+                  ),
+              ],
+            );
+          }(),
+      ],
+      posters: const [],
+      kinds: [
+        for (final provider in PodcastDirectoryProvider.values)
+          TvSourcesKind(
+            label: provider == PodcastDirectoryProvider.apple ? 'Apple Podcasts' : 'Podcast Index',
+            selected: _provider == provider,
+            onTap: () {
+              if (_busy) return;
+              setState(() {
+                _provider = provider;
+                _results = const [];
+                _searched = false;
+                _error = null;
+              });
+            },
+          ),
+      ],
+      actions: [
+        if (_provider == PodcastDirectoryProvider.podcastIndex)
+          TvSourcesAction(
+            label: t.podcasts.trending,
+            glyph: 'star',
+            enabled: !_busy,
+            onTap: () => go(() => _searchDirectory(trending: true)),
+          ),
+        TvSourcesAction(
+          label: t.podcasts.addFeed,
+          glyph: 'plus',
+          enabled: !_busy,
+          onTap: () => unawaited(
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AddSourceScreen(initialKind: FileSourceKind.podcastRss)),
+            ),
+          ),
+        ),
+      ],
+      menu: [
+        TvSourcesMenuGroup(
+          items: [
+            TvSourcesMenuItem(
+              label: '${t.podcasts.country}: $_country',
+              onTap: () => unawaited(() async {
+                final value = await showTextInputDialog(
+                  context,
+                  title: t.podcasts.country,
+                  labelText: t.podcasts.country,
+                  initialValue: _country,
+                );
+                if (value == null || !mounted) return;
+                setState(() {
+                  _country = PodcastDirectory.countryCode(value);
+                  _countryInput.text = _country;
+                });
+              }()),
+            ),
+            TvSourcesMenuItem(label: t.podcasts.indexSetup, enabled: !_busy, onTap: () => go(_settings)),
+          ],
+        ),
+      ],
+      optionsLabel: t.common.options,
+      query: _search.text.trim(),
+      searchLabel: t.podcasts.searchHint,
+      onSearch: (text) {
+        _search.text = text;
+        go(_searchDirectory);
+      },
+      emptyText: t.podcasts.noResults,
+      showEmpty: !_busy && _searched && _error == null && _results.isEmpty,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FocusedScrollScaffold(
+  Widget build(BuildContext context) => UiHooks.tvScreens?.sourcesPage?.call(context, _tvData()) ?? _legacy(context);
+
+  Widget _legacy(BuildContext context) => FocusedScrollScaffold(
     title: Text(t.podcasts.discover),
     focusableAppBarActions: true,
     actions: [

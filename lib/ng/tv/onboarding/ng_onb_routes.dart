@@ -12,6 +12,7 @@ import '../../../utils/media_image_helper.dart';
 import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
 import '../kit/ng_dialogs.dart';
+import '../kit/ng_glyph.dart';
 import '../kit/ng_progress.dart';
 import '../kit/ng_states.dart';
 import '../kit/ng_buttons.dart';
@@ -70,6 +71,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   channelEntry: ngChannelEntryPill,
   toast: _ngToastHook,
   stateMessage: _ngStateMessage,
+  errorLine: _ngErrorLine,
   loading: _ngLoading,
   infoSheet: ngInfoSheet,
   optionRow: ngOptionRow,
@@ -441,6 +443,23 @@ bool _ngToastHook(String message, TvToastKind kind, Duration duration) => ngToas
     TvToastKind.info => NgToastKind.neutral,
   },
   holdFor: duration,
+);
+
+Widget? _ngErrorLine(BuildContext context, String message) => Semantics(
+  liveRegion: true,
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: NgGlyph('alert', size: 16, color: NgKit.error),
+      ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(message, style: NgKit.text(14, 20, NgKit.error, weight: FontWeight.w500)),
+      ),
+    ],
+  ),
 );
 
 Widget? _ngStateMessage(BuildContext context, TvStateMessage m) => Center(

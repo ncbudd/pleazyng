@@ -551,6 +551,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
       if (!mounted) return;
       final editSource = await showScopedDialog<bool>(
         context: context,
+        tvShell: true,
         builder: (dialogContext) => AlertDialog(
           title: Text(t.sourceSetup.subtitleKeyRequired),
           content: Text(t.sourceSetup.subtitleKeyHelp),
@@ -1642,6 +1643,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
     try {
       return await showScopedDialog<String>(
         context: context,
+        tvShell: true,
         builder: (dialogContext) => AlertDialog(
           title: Text(title),
           content: Form(

@@ -60,6 +60,7 @@ class TvScreenHooks {
     this.checklist,
     this.toast,
     this.stateMessage,
+    this.errorLine,
     this.loading,
   });
 
@@ -137,6 +138,9 @@ class TvScreenHooks {
 
   /// The empty or error block shown in place of a list or page with nothing to show (his `StateMessageWidget`).
   final Widget? Function(BuildContext context, TvStateMessage message)? stateMessage;
+
+  /// One error sentence inside a page or form (his `SourceErrorMessage`); null keeps his red text.
+  final Widget? Function(BuildContext context, String message)? errorLine;
 
   /// The busy spinner of a page, a row or a dialog at [size] dp (his `AppLoadingIndicator`, `LoadingIndicatorBox`).
   final Widget? Function(BuildContext context, double size)? loading;

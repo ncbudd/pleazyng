@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -8,6 +9,7 @@ import 'package:plezy/widgets/app_icon.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../sources/comic_reading_list.dart';
 import '../../sources/publication_library.dart';
 import '../../utils/platform_detector.dart';
@@ -16,6 +18,7 @@ import '../../sources/publication_shelf.dart';
 import '../../sources/source_controller.dart';
 import '../../sources/source_models.dart';
 import '../../utils/bounded_picked_file.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/snackbar_helper.dart';
 import 'publication_reader_screen.dart';
 
@@ -45,6 +48,7 @@ class _ReadingListsState extends State<_ReadingLists> {
   ComicIssueIndex index = ComicIssueIndex([]);
   List<PublicationProgress> progress = [];
   String? selected;
+  String filter = '';
   bool loading = true;
   int revision = 0;
   bool valid(SourceController sources, int epoch) => sources.current(epoch) && sources.profileId == widget.profile;
@@ -167,8 +171,9 @@ class _ReadingListsState extends State<_ReadingLists> {
 
   Future<void> _remove(String id, String title) async {
     final sources = context.read<SourceController>(), epoch = sources.generation;
-    final confirm = await showDialog<bool>(
+    final confirm = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         actions: [
@@ -248,87 +253,166 @@ class _ReadingListsState extends State<_ReadingLists> {
       }
     }
 
+    final tvPage = UiHooks.tvScreens?.sourcesPage?.call(
+      context,
+      TvSources(
+        title: list?.title ?? t.comics.readLists,
+        loading: loading,
+        indexing: false,
+        sections: [
+          if (list != null && next >= 0 && filter.isEmpty)
+            TvSourcesSection(
+              rows: [
+                TvSourcesRow(
+                  title: t.mediaConveniences.readNext,
+                  subtitle: '${rows.where((r) => r.finished).length} / ${rows.length}',
+                  glyph: TvSourcesGlyph.comic,
+                  chevron: true,
+                  onTap: () => open(next),
+                ),
+              ],
+            ),
+        ],
+        rows: [
+          if (!loading && list == null)
+            for (final e in lists.entries)
+              if ((sourceMap(e.value)['title'] as String).toLowerCase().contains(filter))
+                TvSourcesRow(
+                  title: sourceMap(e.value)['title'] as String,
+                  glyph: TvSourcesGlyph.comic,
+                  chevron: true,
+                  onTap: () {
+                    setState(() {
+                      selected = e.key;
+                      filter = '';
+                      loading = true;
+                    });
+                    _load();
+                  },
+                ),
+          if (!loading && list != null)
+            for (final (i, row) in rows.indexed)
+              if (filter.isEmpty || row.issue.label.toLowerCase().contains(filter))
+                TvSourcesRow(
+                  title: row.issue.label,
+                  subtitle:
+                      row.entry?.title ??
+                      (row.matches.isEmpty ? t.fileSources.noMatches : '${row.matches.length} · ${t.romm.select}'),
+                  glyph: row.finished ? TvSourcesGlyph.bookmark : TvSourcesGlyph.comic,
+                  onTap: () => open(i),
+                  menu: [
+                    TvSourcesMenuItem(
+                      label: t.matchScreen.search,
+                      onTap: () => unawaited(_resolve(i, row.issue, row.matches)),
+                    ),
+                  ],
+                ),
+        ],
+        posters: const [],
+        kinds: const [],
+        actions: [
+          if (list == null)
+            TvSourcesAction(label: importLabel, glyph: 'plus', onTap: () => unawaited(_import()))
+          else
+            TvSourcesAction(
+              label: t.common.delete,
+              glyph: 'trash',
+              onTap: () => unawaited(_remove(selected!, list.title)),
+            ),
+        ],
+        menu: const [],
+        optionsLabel: t.common.options,
+        query: filter,
+        searchLabel: t.common.search,
+        onSearch: (text) => setState(() => filter = text.trim().toLowerCase()),
+        emptyText: lists.isEmpty ? importLabel : t.fileSources.noMatches,
+        showEmpty: !loading && (list == null ? lists.isEmpty : rows.isEmpty),
+      ),
+    );
+
     return PopScope(
       canPop: list == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped && mounted) setState(() => selected = null);
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(list?.title ?? t.comics.readLists),
-          actions: [
-            if (list != null)
-              IconButton(
-                tooltip: t.common.delete,
-                icon: const AppIcon(Symbols.delete_rounded),
-                onPressed: () => _remove(selected!, list.title),
-              ),
-            if (list == null)
-              IconButton(tooltip: importLabel, icon: const AppIcon(Symbols.file_open_rounded), onPressed: _import),
-          ],
-        ),
-        body: loading
-            ? const Center(child: CircularProgressIndicator())
-            : list == null
-            ? (lists.isEmpty
-                  ? Center(
-                      child: OutlinedButton.icon(
-                        onPressed: _import,
-                        icon: const AppIcon(Symbols.file_open_rounded),
-                        label: Text(importLabel),
+      child:
+          tvPage ??
+          Scaffold(
+            appBar: AppBar(
+              title: Text(list?.title ?? t.comics.readLists),
+              actions: [
+                if (list != null)
+                  IconButton(
+                    tooltip: t.common.delete,
+                    icon: const AppIcon(Symbols.delete_rounded),
+                    onPressed: () => _remove(selected!, list.title),
+                  ),
+                if (list == null)
+                  IconButton(tooltip: importLabel, icon: const AppIcon(Symbols.file_open_rounded), onPressed: _import),
+              ],
+            ),
+            body: loading
+                ? const Center(child: CircularProgressIndicator())
+                : list == null
+                ? (lists.isEmpty
+                      ? Center(
+                          child: OutlinedButton.icon(
+                            onPressed: _import,
+                            icon: const AppIcon(Symbols.file_open_rounded),
+                            label: Text(importLabel),
+                          ),
+                        )
+                      : ListView(
+                          children: [
+                            for (final e in lists.entries)
+                              ListTile(
+                                title: Text(sourceMap(e.value)['title'] as String),
+                                trailing: const AppIcon(Symbols.chevron_right_rounded),
+                                onTap: () {
+                                  setState(() {
+                                    selected = e.key;
+                                    loading = true;
+                                  });
+                                  _load();
+                                },
+                              ),
+                          ],
+                        ))
+                : Column(
+                    children: [
+                      ListTile(
+                        title: Text(next < 0 ? t.fileSources.finished : t.mediaConveniences.readNext),
+                        subtitle: Text('${rows.where((r) => r.finished).length} / ${rows.length}'),
+                        trailing: next < 0 ? null : const AppIcon(Symbols.menu_book_rounded),
+                        onTap: next < 0 ? null : () => open(next),
                       ),
-                    )
-                  : ListView(
-                      children: [
-                        for (final e in lists.entries)
-                          ListTile(
-                            title: Text(sourceMap(e.value)['title'] as String),
-                            trailing: const AppIcon(Symbols.chevron_right_rounded),
-                            onTap: () {
-                              setState(() {
-                                selected = e.key;
-                                loading = true;
-                              });
-                              _load();
-                            },
-                          ),
-                      ],
-                    ))
-            : Column(
-                children: [
-                  ListTile(
-                    title: Text(next < 0 ? t.fileSources.finished : t.mediaConveniences.readNext),
-                    subtitle: Text('${rows.where((r) => r.finished).length} / ${rows.length}'),
-                    trailing: next < 0 ? null : const AppIcon(Symbols.menu_book_rounded),
-                    onTap: next < 0 ? null : () => open(next),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: rows.length,
+                          itemBuilder: (_, i) {
+                            final row = rows[i], entry = row.entry;
+                            return ListTile(
+                              leading: row.finished ? const AppIcon(Symbols.check_rounded) : Text('${i + 1}'),
+                              title: Text(row.issue.label),
+                              subtitle: Text(
+                                entry?.title ??
+                                    (row.matches.isEmpty
+                                        ? t.fileSources.noMatches
+                                        : '${row.matches.length} · ${t.romm.select}'),
+                              ),
+                              onTap: () => open(i),
+                              trailing: IconButton(
+                                tooltip: t.matchScreen.search,
+                                icon: const AppIcon(Symbols.link_rounded),
+                                onPressed: () => _resolve(i, row.issue, row.matches),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (_, i) {
-                        final row = rows[i], entry = row.entry;
-                        return ListTile(
-                          leading: row.finished ? const AppIcon(Symbols.check_rounded) : Text('${i + 1}'),
-                          title: Text(row.issue.label),
-                          subtitle: Text(
-                            entry?.title ??
-                                (row.matches.isEmpty
-                                    ? t.fileSources.noMatches
-                                    : '${row.matches.length} · ${t.romm.select}'),
-                          ),
-                          onTap: () => open(i),
-                          trailing: IconButton(
-                            tooltip: t.matchScreen.search,
-                            icon: const AppIcon(Symbols.link_rounded),
-                            onPressed: () => _resolve(i, row.issue, row.matches),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-      ),
+          ),
     );
   }
 }
@@ -355,6 +439,39 @@ class _ComicPickerState extends State<_ComicPicker> {
                     .contains(query),
               )
               .toList();
+    final tvPage = UiHooks.tvScreens?.sourcesPage?.call(
+      context,
+      TvSources(
+        title: widget.issue.label,
+        loading: false,
+        indexing: false,
+        sections: const [],
+        rows: [
+          for (final item in items.take(300))
+            TvSourcesRow(
+              title: item.title,
+              subtitle: [
+                widget.names[item.sourceId] ?? item.sourceId,
+                item.series,
+                item.files.firstOrNull?.name ?? '',
+              ].where((s) => s.isNotEmpty).join(' · '),
+              glyph: TvSourcesGlyph.comic,
+              onTap: () => Navigator.pop(context, item),
+            ),
+        ],
+        posters: const [],
+        kinds: const [],
+        actions: const [],
+        menu: const [],
+        optionsLabel: t.common.options,
+        query: query,
+        searchLabel: t.common.search,
+        onSearch: (s) => setState(() => query = s.trim().toLowerCase()),
+        emptyText: t.fileSources.noMatches,
+        showEmpty: items.isEmpty,
+      ),
+    );
+    if (tvPage != null) return tvPage;
     return Scaffold(
       appBar: AppBar(title: Text(widget.issue.label)),
       body: Column(

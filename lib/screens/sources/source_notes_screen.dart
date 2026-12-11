@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -38,6 +39,7 @@ Future<String?> editSourceNote(BuildContext context, {String initial = '', Strin
   final controller = TextEditingController(text: initial);
   final value = await showScopedDialog<String>(
     context: context,
+    tvShell: true,
     builder: (context) => AlertDialog(
       title: Text(t.fileSources.note),
       content: SizedBox(
@@ -85,6 +87,7 @@ class SourceNotesScreen extends StatefulWidget {
 
 class _SourceNotesScreenState extends State<SourceNotesScreen> {
   List<BookAnnotation> _notes = [];
+  String _filter = '';
   String _positionLabel(BookAnnotation note) {
     final index = note.fileIndex, position = note.filePositionMs;
     if (index != null && position != null && index >= 0 && index < widget.entry.files.length) {
@@ -156,8 +159,68 @@ class _SourceNotesScreenState extends State<SourceNotesScreen> {
     if (result != null && mounted) showSnackBar(context, t.fileSources.exported);
   }
 
+  String _noteTitle(BookAnnotation note) => note.note.isNotEmpty
+      ? note.note
+      : note.quote.isNotEmpty
+      ? note.quote
+      : _positionLabel(note);
+
+  String _noteSubtitle(BookAnnotation note) =>
+      note.mode == PublicationMode.reading ? (note.locator?.href ?? '') : _positionLabel(note);
+
+  TvSources _tvData() {
+    final shown = _filter.isEmpty
+        ? _notes
+        : _notes.where((n) => '${_noteTitle(n)} ${_noteSubtitle(n)}'.toLowerCase().contains(_filter)).toList();
+    return TvSources(
+      title: t.fileSources.bookmarks,
+      hint: widget.entry.displayTitle,
+      loading: false,
+      indexing: false,
+      sections: const [],
+      rows: [
+        for (final note in shown)
+          TvSourcesRow(
+            title: _noteTitle(note),
+            subtitle: _noteSubtitle(note),
+            glyph: TvSourcesGlyph.bookmark,
+            onTap: () => Navigator.pop(context, note),
+            menu: [
+              TvSourcesMenuItem(
+                label: t.fileSources.note,
+                onTap: () => unawaited(sourceAction(context, () => _update(note))),
+              ),
+              TvSourcesMenuItem(
+                label: t.fileSources.delete,
+                destructive: true,
+                onTap: () => unawaited(sourceAction(context, () => _update(note, delete: true))),
+              ),
+            ],
+          ),
+      ],
+      posters: const [],
+      kinds: const [],
+      actions: [
+        TvSourcesAction(
+          label: t.fileSources.export,
+          glyph: 'send',
+          onTap: () => unawaited(sourceAction(context, _export)),
+        ),
+      ],
+      menu: const [],
+      optionsLabel: t.common.options,
+      query: _filter,
+      searchLabel: t.common.search,
+      onSearch: (text) => setState(() => _filter = text.trim().toLowerCase()),
+      emptyText: t.fileSources.empty,
+      showEmpty: shown.isEmpty,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FocusedScrollScaffold(
+  Widget build(BuildContext context) => UiHooks.tvScreens?.sourcesPage?.call(context, _tvData()) ?? _legacy(context);
+
+  Widget _legacy(BuildContext context) => FocusedScrollScaffold(
     title: Text(t.fileSources.bookmarks),
     focusableAppBarActions: true,
     actions: [
