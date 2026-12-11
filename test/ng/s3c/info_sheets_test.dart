@@ -8,6 +8,7 @@ import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/widgets/file_info_bottom_sheet.dart';
+import 'package:plezy/widgets/video_controls/sheets/base_video_control_sheet.dart';
 import 'package:plezy/widgets/media_details_sheet.dart';
 
 import '../../test_helpers/theme.dart';
@@ -109,5 +110,35 @@ void main() {
     expect(find.text('Avatar'), findsOneWidget);
     expect(find.textContaining('paraplegic Marine'), findsOneWidget);
     await expectCanvas('dlg-media-info-1200');
+  });
+
+  testWidgets('#5 his options pages sit in the NG frame; a page Back goes to its owner, the menu closes', (
+    tester,
+  ) async {
+    var back = 0;
+    await pumpCanvas(
+      tester,
+      _themed(
+        BaseVideoControlSheet(
+          tvFrame: true,
+          title: 'Playback Speed',
+          icon: Icons.speed,
+          onBack: () => back++,
+          child: ListView(
+            children: const [
+              ListTile(title: Text('Normal')),
+              ListTile(title: Text('1.25x')),
+            ],
+          ),
+        ),
+      ),
+      canvas: tvCanvas,
+    );
+    await tester.pump();
+    expect(find.text('Playback Speed'), findsOneWidget);
+    expect(find.text('1.25x'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(back, 1);
   });
 }
