@@ -1002,7 +1002,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// Digits typed on the remote in the Live TV player, until they tune after a pause.
   final ValueNotifier<String> _liveChannelEntry = ValueNotifier<String>('');
   Timer? _liveChannelEntryTimer;
-  LiveTvPlaybackSession? _liveGuideSession;
+  Object? _liveGuideSession;
   final _liveGuideAge = Stopwatch();
   final _liveBufferAge = Stopwatch();
   ({LiveTvPlaybackSession session, int intent, int epoch})? _lateLiveRestore;
