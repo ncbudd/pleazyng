@@ -376,6 +376,7 @@ class TvSettingsHooks {
     this.iptvChannels,
     this.issueReport,
     this.form,
+    this.cloudFiles,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -421,6 +422,65 @@ class TvSettingsHooks {
   /// A settings form (the add or edit IPTV source screen): Keith keeps the controllers, the validation, the
   /// conditional fields and the save; the page paints [TvSettingsFormRequest.fields] in order.
   final Widget? Function(BuildContext context, TvSettingsFormRequest request)? form;
+
+  /// The cloud files browser (RemoteCloudFilesScreen): Keith keeps the listing, paging and playing.
+  final Widget? Function(BuildContext context, TvSettingsCloudFilesRequest request)? cloudFiles;
+}
+
+/// One folder or video in the cloud files browser.
+@immutable
+class TvSettingsCloudFile {
+  const TvSettingsCloudFile({required this.id, required this.name, required this.isFolder, this.sizeLabel, this.busy = false});
+
+  final String id;
+  final String name;
+  final bool isFolder;
+
+  /// The file size as text ("18.2 GB"); null for folders.
+  final String? sizeLabel;
+
+  /// The file is being prepared for playing.
+  final bool busy;
+}
+
+/// What the cloud files browser draws.
+@immutable
+class TvSettingsCloudFilesRequest {
+  const TvSettingsCloudFilesRequest({
+    required this.title,
+    required this.account,
+    required this.items,
+    required this.loading,
+    required this.failed,
+    required this.empty,
+    required this.loadingMore,
+    required this.moreFailed,
+    required this.hasMore,
+    required this.onOpen,
+    required this.onRefresh,
+    required this.onLoadMore,
+    this.onManage,
+  });
+
+  final String title;
+
+  /// "Service - signed in as ...", or just the service.
+  final String account;
+  final List<TvSettingsCloudFile> items;
+  final bool loading;
+  final bool failed;
+  final bool empty;
+  final bool loadingMore;
+  final bool moreFailed;
+  final bool hasMore;
+  final ValueChanged<String> onOpen;
+
+  /// Reloads the list; null while it cannot run.
+  final VoidCallback? onRefresh;
+  final VoidCallback? onLoadMore;
+
+  /// Opens the connections settings; null when this browser has no way there.
+  final VoidCallback? onManage;
 }
 
 /// One entry of a settings form.

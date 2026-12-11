@@ -6981,6 +6981,10 @@
         "report": {
           "phone": "Or write it on your phone",
           "copyLink": "Copy the link"
+        },
+        "cloud": {
+          "refresh": "Refresh the list",
+          "hint": "OK plays or opens"
         }
       }
     },

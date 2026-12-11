@@ -2427,6 +2427,8 @@
     "ng.s3.set.channels.firstOnly",
     "ng.s3.set.channels.hint",
     "ng.s3.set.report.phone",
-    "ng.s3.set.report.copyLink"
+    "ng.s3.set.report.copyLink",
+    "ng.s3.set.cloud.refresh",
+    "ng.s3.set.cloud.hint"
   ]
 }

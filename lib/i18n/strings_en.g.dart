@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 7a60e8af5c1f7e0860c0123d6377e2936a5a383f8f586c47b5ac40453328203b
+// Packed translations v2; inputs-sha256: d62826a540a1b97c76d9323727f3af643c3a8f7b917227eb118e5769ba14815d
 ///
 /// Generated file. Do not edit.
 ///
@@ -20668,6 +20668,7 @@ class Translations$ng$s3$set$en {
 	late final Translations$ng$s3$set$logs$en logs = Translations$ng$s3$set$logs$en.internal(_root);
 	late final Translations$ng$s3$set$channels$en channels = Translations$ng$s3$set$channels$en.internal(_root);
 	late final Translations$ng$s3$set$report$en report = Translations$ng$s3$set$report$en.internal(_root);
+	late final Translations$ng$s3$set$cloud$en cloud = Translations$ng$s3$set$cloud$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21892,4 +21893,19 @@ class Translations$ng$s3$set$report$en {
 
 	/// en: 'Copy the link'
 	String get copyLink => _root.$packedText(5945, 'Copy the link');
+}
+
+// Path: ng.s3.set.cloud
+class Translations$ng$s3$set$cloud$en {
+	Translations$ng$s3$set$cloud$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Refresh the list'
+	String get refresh => _root.$packedText(5946, 'Refresh the list');
+
+	/// en: 'OK plays or opens'
+	String get hint => _root.$packedText(5947, 'OK plays or opens');
 }

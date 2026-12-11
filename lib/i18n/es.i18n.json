@@ -6700,6 +6700,10 @@
         "report": {
           "phone": "",
           "copyLink": ""
+        },
+        "cloud": {
+          "refresh": "",
+          "hint": ""
         }
       }
     },

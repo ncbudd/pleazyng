@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/connection/connection.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/settings/pages/ng_set_cloud_files.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_form.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_iptv_channels.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_logs.dart';
@@ -414,6 +415,80 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(find.text('Playlist address'), findsNothing);
+    });
+  });
+
+  group('set-39 cloud files', () {
+    final opened = <String>[];
+    var refreshed = 0;
+    var loading = false;
+
+    TvSettingsCloudFilesRequest request() => TvSettingsCloudFilesRequest(
+      title: 'My cloud files',
+      account: 'Example Cloud · Signed in as alex',
+      loading: loading,
+      failed: false,
+      empty: false,
+      loadingMore: false,
+      moreFailed: false,
+      hasMore: true,
+      items: const [
+        TvSettingsCloudFile(id: 'f1', name: 'Extras', isFolder: true),
+        TvSettingsCloudFile(id: 'f2', name: 'Subtitles', isFolder: true),
+        TvSettingsCloudFile(
+          id: 'v1',
+          name: 'Example Show S01E01 Pilot 2160p.mkv',
+          isFolder: false,
+          sizeLabel: '18.2 GB',
+        ),
+        TvSettingsCloudFile(
+          id: 'v2',
+          name: 'Example Show S01E02 Second 2160p.mkv',
+          isFolder: false,
+          sizeLabel: '17.9 GB',
+        ),
+        TvSettingsCloudFile(
+          id: 'v3',
+          name: 'Example Show S01E03 Third 2160p.mkv',
+          isFolder: false,
+          sizeLabel: '18.4 GB',
+          busy: true,
+        ),
+      ],
+      onOpen: opened.add,
+      onRefresh: () => refreshed++,
+      onLoadMore: () {},
+      onManage: () {},
+    );
+
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      opened.clear();
+      refreshed = 0;
+      loading = false;
+      final context = await _openPane(tester, NgSettingsCategory.servers, board: board);
+      unawaited(ngOpenSettingsPage(context, (ctx) => ngCloudFiles(ctx, request())!));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await open(tester, board: true);
+      await expectBoard('set-39-file-browser-1200');
+    });
+
+    testWidgets('focus walks folders then files; OK opens; a busy file does not', (tester) async {
+      await open(tester, board: false);
+      expect(_focusedLabel(), 'Extras');
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(opened, ['f1']);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), 'Example Show S01E01 Pilot 2160p.mkv');
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(opened, ['f1', 'v1']);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(opened.length, 2);
     });
   });
 }
