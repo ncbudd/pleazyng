@@ -13,9 +13,9 @@ import '../../../utils/provider_extensions.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../karaoke/karaoke_screen.dart';
 import '../../../widgets/media_context_menu.dart';
-import '../../../widgets/music/music_device_picker.dart';
 import '../../../widgets/music/music_visualizer.dart';
 import '../detail/ng_more_panel.dart';
+import 'ng_speakers_panel.dart';
 import 'ng_player_page.dart';
 
 /// The app's player actions: Keith's `MusicPlaybackService`, queue sheet, device picker, sleep timer, karaoke and
@@ -49,7 +49,7 @@ class AppNgPlayerActions extends NgPlayerActions {
   @override
   Future<void> openQueue(BuildContext context) => showQueueSheet(context);
   @override
-  Future<void> openSpeakers(BuildContext context) => showMusicDevicePicker(context);
+  Future<void> openSpeakers(BuildContext context) => showNgSpeakers(context);
 
   @override
   Future<void> Function()? openArtist(BuildContext context, MediaItem track) {

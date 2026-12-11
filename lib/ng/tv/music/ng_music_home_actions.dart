@@ -21,10 +21,10 @@ import '../../../services/music/music_guest_dj.dart';
 import '../../../services/music/music_nfc_writer.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../widgets/media_context_menu.dart';
-import '../../../widgets/music/music_device_picker.dart';
 import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../detail/ng_more_panel.dart';
+import 'ng_speakers_panel.dart';
 import 'ng_music_parts.dart';
 
 /// The tools and screens of Keith's Music home that the NG page reaches by name.
@@ -80,7 +80,7 @@ class AppNgMusicHomeActions extends NgMusicHomeActions {
           ),
         );
       case NgMusicTool.speakers:
-        await showMusicDevicePicker(context);
+        await showNgSpeakers(context);
       case NgMusicTool.sharedPlaylists:
         await _push(context, const MusicSharedPlaylistsScreen());
       case NgMusicTool.smartPlaylists:

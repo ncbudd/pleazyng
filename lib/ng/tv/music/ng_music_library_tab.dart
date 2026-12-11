@@ -75,7 +75,13 @@ class NgMusicLibraryTab extends StatefulWidget {
 }
 
 class _NgMusicLibraryTabState extends State<NgMusicLibraryTab> {
-  static const double _rowPitch = NgMusicLayout.card + NgMusicLayout.captionHeight + 10;
+  static const double _rowGap = NgMusicLayout.captionHeight + 10;
+  static const double _minCard = 118;
+
+  /// The cover size of the grid, set from the width so the columns fill it (N4); at least [_minCard].
+  double _card = NgMusicLayout.card;
+
+  double get _rowPitch => _card + _rowGap;
   static const double _songHeight = 44;
 
   final Map<int, FocusNode> _nodes = {};
@@ -146,11 +152,12 @@ class _NgMusicLibraryTabState extends State<NgMusicLibraryTab> {
   }
 
   Widget _cell(BuildContext context, int index, {bool autofocus = false}) {
+    final size = _card;
     final entry = _source.entryAt(index);
     if (entry == null) {
       return SizedBox(
-        width: NgMusicLayout.card,
-        height: NgMusicLayout.card,
+        width: size,
+        height: size,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: NgTokens.of(context).placeholder,
@@ -167,6 +174,7 @@ class _NgMusicLibraryTabState extends State<NgMusicLibraryTab> {
         builder: (cardContext) => NgMusicCardView(
           card: card,
           focusNode: _node(index),
+          size: size,
           autofocus: autofocus,
           artwork: widget.actions.artworkFor(card),
           onPressed: () => unawaited(card.onOpen?.call(cardContext) ?? Future<void>.value()),
@@ -178,7 +186,11 @@ class _NgMusicLibraryTabState extends State<NgMusicLibraryTab> {
   }
 
   Widget _grid(double width) {
-    final columns = ((width + NgMusicLayout.cardGap) / NgMusicLayout.pitch).floor().clamp(1, 20);
+    // Columns of at least [_minCard] wide, then the covers grow to fill the width (8 columns on the 1200 canvas).
+    const gap = NgMusicLayout.cardGap;
+    final usable = width - 8;
+    final columns = ((usable + gap) / (_minCard + gap)).floor().clamp(1, 20);
+    _card = ((usable - gap * (columns - 1)) / columns).clamp(_minCard, 148);
     final rows = (_source.count / columns).ceil();
     return ListView.builder(
       controller: _scroll,
