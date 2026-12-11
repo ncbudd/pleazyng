@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 4393fd28d9bf1d9b55b30b66ab52e218400426a1248e48d1c5bc35976354538c
+// Packed translations v2; inputs-sha256: 2d3c8e8cb0350382c3990cfed76364a773b2465180a519470423f02cd08bc121
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'pt',
-  entryCount: 6221,
-  length: 161199,
-  sha256Digest: '3be3e1d38f5df5eff9d7b68e2a560e5ad1ce42119ef792d305987c0e251fc80a',
+  entryCount: 6222,
+  length: 161204,
+  sha256Digest: 'b7d34de4a7bc4bce94f6a090b0ca3f0769ab06d730049507b88a9a1498ca7052',
   packedLength: 42164,
-  packedSha256Digest: 'e9d510acac73fae75e13eed66871b2f1a68e466db858c0db7fc370d07b6bfd0a',
+  packedSha256Digest: '89d1a61c1444f2df81c7939a24a5d2f8d9359b55223a98c06d5dd4ee5a4711bf',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4nWupHFdAC2IhYaUGBzWxI3E0JplgRJ3HoJhS9IZcqGBlb7bXQwVlvEw4EgdeEW8lZSO'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4nWzpHFdAC2IhYaUGBzWxI3E0JplgRJ3HoJhS9IZcqGBlb7bXQwVlvEw4EgdeEW8lZSO'
     'cOZNOf93I6nz0J3h11YEMCvHI3glz0L17lc7P5mEpnI6VkS7K6L4kfU3VOkQlqwNsJU+O8UeBcot3RGiNUiEZ4ApgibxBbL6qu/7'
     'NMRLxTM583Ae8ynX5uCVJbMs1JC5MIGKM/VKEBtuUV8r79NAwC0BBgAXlV8O4mXOn1h8aDovBzPpgb3ccMXVO1mhN1R9QKTBL2C0'
     'lufsoOLzmZ1K+QnpBKZADj9dPJenMKumCYCyOFDS6oIdLLr2sAtabuLG/ftDo3h55byMavoc5qiUOyBzoSHL+p2d1lSQrw+ezq9B'
@@ -582,8 +582,8 @@ final _plainTextCatalog = PackedTranslationCatalog(
     '8BQz0bCyIvfgmR4fDGajqeAVoq7iOpFv7DrWWVXQ9GNdmfSy7iEX1ULhaKBXDlVAoC6nqM70A1x3zlFGhdBkHdsFXWBtuj8hKbal'
     '7PZ2OevWM4Jmir7WMgzdgjTiPaoL6TEdlcKeT7JJHI8+yBRuIxSTvyIXxqAmG84srywU43jic+zyftAFxdRW1IIqfc8Hhz8pbdIK'
     'iKEYFh73hmY64ELVt8Uf6UqHTs6QRH/mptQLTUxb80i1cWXghcauZY3y/EDVtThaPaKWmKYsPuuEJcCkBhKTwtKHJtLUZ0kY3tAV'
-    'wsODXVKOh5KMGqbuEBF/vj18y/eYS6OVzclmsV9ovBhTZ26qsd4EwX7LzM6ScnJIe9vXTmAAAAAAzN9zpHiqYNkAAY3JAq/rCSQZ'
-    'BTmxxGf7AgAAAAAEWVo=',
+    'wsODXVKOh5KMGqbuEBF/vj18y/eYS6OVzclmsV9ovBhTZ26qsd4EwX7LzM6ScnJvAU03SDMAAAAAPBrU7ZLIkVcAAY3JArTrCbVV'
+    'dimxxGf7AgAAAAAEWVo=',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
