@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_glyph.dart';
@@ -586,10 +587,11 @@ class _NgStreamPickerState extends State<NgStreamPicker> {
     return KeyEventResult.ignored;
   }
 
+  final BackPressGate _backGate = BackPressGate();
+
   KeyEventResult _onPanelKey(FocusNode node, KeyEvent event) {
     if (!event.logicalKey.isBackKey) return KeyEventResult.ignored;
-    if (event is KeyDownEvent) widget.onClose();
-    return KeyEventResult.handled;
+    return _backGate.handle(event, widget.onClose);
   }
 
   Widget _chip(_StreamFilter f) {

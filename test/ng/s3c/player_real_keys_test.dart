@@ -12,6 +12,8 @@ import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/mpv/mpv.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
+import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/player/ng_player_adapter.dart';
 import 'package:plezy/ng/tv/player/ng_player_more.dart';
 import 'package:plezy/ng/tv/player/ng_player_osd.dart';
@@ -299,6 +301,168 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(NgTracksSheet), findsOneWidget);
     expect(find.byType(NgMoreSheet), findsNothing);
+    await unmount(tester);
+  });
+
+  // The device: Android turns the remote's Back into a pop of the route (WidgetsBinding.handlePopRoute), not only a
+  // key event. A panel must take it; the player route must stay.
+  Future<NavigatorState> mountRouted(WidgetTester tester) async {
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MultiProvider(
+          providers: [
+            Provider<AppDatabase>.value(value: database),
+            ChangeNotifierProvider<PlaybackStateProvider>.value(value: playbackState),
+            ChangeNotifierProvider<WatchTogetherProvider>.value(value: watchTogether),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(extensions: const [testMonoTokens]),
+            home: const Scaffold(body: Text('base-page')),
+          ),
+        ),
+      ),
+    );
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: SizedBox(
+              width: 1280,
+              height: 720,
+              child: Focus(
+                focusNode: screenFocusNode,
+                autofocus: true,
+                onKeyEvent: (node, event) => KeyEventResult.ignored,
+                child: seamControls(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    return navigator;
+  }
+
+  Future<void> systemBack(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  Future<void> focusButton(WidgetTester tester, String label, LogicalKeyboardKey toward) async {
+    await press(tester, LogicalKeyboardKey.select);
+    for (var i = 0; i < 12 && focusLabel() != label; i++) {
+      await press(tester, toward);
+    }
+    expect(focusLabel(), label);
+  }
+
+  testWidgets('system Back closes the tracks panel only; the player route stays and focus returns to the button', (
+    tester,
+  ) async {
+    final navigator = await mountRouted(tester);
+    await focusButton(tester, 'ng-player-tracks', LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.select);
+    await screenTakesFocus(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsOneWidget);
+    await systemBack(tester);
+    expect(find.byType(NgTracksSheet), findsNothing, reason: 'the panel closed');
+    expect(find.byType(NgPlayerOsd), findsOneWidget, reason: 'the player stays');
+    expect(navigator.canPop(), isTrue, reason: 'the player route was not popped');
+    expect(focusLabel(), 'ng-player-tracks');
+
+    // Open it again, pick a subtitle, system Back right after the pick.
+    await press(tester, LogicalKeyboardKey.select);
+    await screenTakesFocus(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 200));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(milliseconds: 50));
+    await systemBack(tester);
+    expect(find.byType(NgTracksSheet), findsNothing);
+    expect(navigator.canPop(), isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('a Back key press closes the tracks panel on release, and the release never reaches the route', (
+    tester,
+  ) async {
+    final navigator = await mountRouted(tester);
+    await focusButton(tester, 'ng-player-tracks', LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byType(NgTracksSheet), findsOneWidget, reason: 'the press is owned until its release');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsNothing);
+    expect(navigator.canPop(), isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('system Back closes the chapters strip and the More sheet (a page first), never the player', (
+    tester,
+  ) async {
+    final navigator = await mountRouted(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.tap(find.text(NgPlayerStrings.chapters));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgChapterStrip), findsOneWidget);
+    await systemBack(tester);
+    expect(find.byType(NgChapterStrip), findsNothing, reason: 'the strip closed');
+    expect(navigator.canPop(), isTrue, reason: 'the player route stays');
+
+    await screenTakesFocus(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.tap(find.text(NgPlayerStrings.more));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsOneWidget);
+    await tester.tap(find.text(t.ng.s3c.player.more.speed));
+    await tester.pump(const Duration(milliseconds: 400));
+    await systemBack(tester);
+    expect(find.byType(NgMoreSheet), findsOneWidget, reason: 'Back from the speed list returns to the menu');
+    await systemBack(tester);
+    expect(find.byType(NgMoreSheet), findsNothing, reason: 'Back from the menu closes the sheet');
+    expect(find.byType(NgPlayerOsd), findsOneWidget);
+    expect(navigator.canPop(), isTrue, reason: 'the player route stays');
+    await unmount(tester);
+  });
+
+  testWidgets('system Back closes any kit overlay over the player (timing card, version, subtitle sheets) only', (
+    tester,
+  ) async {
+    final navigator = await mountRouted(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    final context = tester.element(find.byType(NgPlayerOsd));
+    for (final name in ['ng-player-timing', 'ng-stream-picker', 'ng-subtitle-search']) {
+      unawaited(
+        showNgOverlay<void>(
+          context,
+          name: name,
+          motion: NgOverlayMotion.fromRight,
+          builder: (_) => NgSheetFrame(
+            title: name,
+            child: NgSheetList(
+              children: [NgRow(label: 'row $name', small: true, onPressed: () {})],
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('row $name'), findsOneWidget);
+      await systemBack(tester);
+      expect(find.text('row $name'), findsNothing, reason: '$name closed');
+      expect(find.byType(NgPlayerOsd), findsOneWidget, reason: 'the player stays');
+      expect(navigator.canPop(), isTrue);
+    }
     await unmount(tester);
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_glyph.dart';
@@ -828,7 +829,9 @@ class _NgChapterStripState extends State<NgChapterStrip> {
       if (down) _tabNodes[_shownTab].requestFocus();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowDown || key.isBackKey) {
+    // Back is owned by the strip's BackKeyOwner (key and system back, one action per press).
+    if (key.isBackKey) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowDown) {
       if (down) widget.onClose();
       return KeyEventResult.handled;
     }
@@ -858,10 +861,6 @@ class _NgChapterStripState extends State<NgChapterStrip> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
-    if (key.isBackKey) {
-      if (down) widget.onClose();
-      return KeyEventResult.handled;
-    }
     return KeyEventResult.ignored;
   }
 
@@ -919,7 +918,9 @@ class _NgChapterStripState extends State<NgChapterStrip> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<NgPlayerState>(
+  Widget build(BuildContext context) => BackKeyOwner(onBack: widget.onClose, child: _strip(context));
+
+  Widget _strip(BuildContext context) => ValueListenableBuilder<NgPlayerState>(
     valueListenable: widget.state,
     builder: (context, s, _) => LayoutBuilder(
       builder: (context, constraints) {

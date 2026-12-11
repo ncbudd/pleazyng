@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../services/sleep_timer_service.dart';
@@ -100,10 +100,20 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
 
   void _go(_MorePage page) => setState(() => _page = page);
 
+  final BackPressGate _backGate = BackPressGate();
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (!event.logicalKey.isBackKey || _page == _MorePage.menu) return KeyEventResult.ignored;
-    if (event is KeyDownEvent) _go(_MorePage.menu);
-    return KeyEventResult.handled;
+    return _backGate.handle(event, () => _go(_MorePage.menu));
+  }
+
+  /// The system's Back: a pick list returns to the menu, the menu closes the sheet.
+  void _systemBack() {
+    if (_page == _MorePage.menu) {
+      unawaited(Navigator.maybePop(context));
+    } else {
+      _go(_MorePage.menu);
+    }
   }
 
   String _sleepValue() {
@@ -323,18 +333,21 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
       _MorePage.zoom => (m.zoom, _zoomList()),
       _MorePage.sleep => (m.sleepTimer, _sleepList()),
     };
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: _key,
-      child: NgSheetFrame(
-        key: ValueKey('ng-more-$_page'),
-        title: title,
-        subtitle: _page == _MorePage.menu ? _c.title : null,
-        width: NgMoreSheet.width,
-        over: NgSurfaceOver.video,
-        hints: _page == _MorePage.menu ? null : [(t.ng.s3.kit.keyBack, m.backToMore)],
-        child: NgSheetList(fadeColor: NgKit.playerSurface, children: rows),
+    return SystemBackHandler(
+      onBack: _systemBack,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _key,
+        child: NgSheetFrame(
+          key: ValueKey('ng-more-$_page'),
+          title: title,
+          subtitle: _page == _MorePage.menu ? _c.title : null,
+          width: NgMoreSheet.width,
+          over: NgSurfaceOver.video,
+          hints: _page == _MorePage.menu ? null : [(t.ng.s3.kit.keyBack, m.backToMore)],
+          child: NgSheetList(fadeColor: NgKit.playerSurface, children: rows),
+        ),
       ),
     );
   }
