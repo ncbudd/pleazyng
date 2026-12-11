@@ -59,6 +59,7 @@ class NgHomeCard extends StatefulWidget {
     this.format,
     this.progress,
     this.alignCaptionEnd = false,
+    this.captionOnFocus = true,
   });
 
   final MediaItem item;
@@ -80,6 +81,9 @@ class NgHomeCard extends StatefulWidget {
 
   /// The watched fraction to draw, when it comes from another copy; else the item's own.
   final double? progress;
+
+  /// Whether a focused poster shows its title line. Home and Recommended turn it off: the hero is the caption.
+  final bool captionOnFocus;
 
   /// Right-align the focused title line to the card (a grid's last two columns).
   final bool alignCaptionEnd;
@@ -246,7 +250,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             width: size.width,
             child: NgFitText(resting, style: tokens.qualityLine(tokens.textSecondary)),
           ),
-        if (_focused) ...[
+        if (_focused && widget.captionOnFocus) ...[
           if (focusedQualityLine)
             Positioned(
               left: 0,

@@ -363,49 +363,21 @@ void main() {
       await dispose(tester, feed);
     });
 
-    testWidgets('spotlight: rotates only with focus in the rows and the remote idle; stops after two rounds', (
-      tester,
-    ) async {
+    testWidgets('spotlight: follows the focused card in the rows', (tester) async {
       final (home, _, _, feed) = await pump(tester, const {});
-      final interval = NgTokens.tv.heroInterval;
-      int index() => (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).index;
-      final picks = (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).picks.length;
-      expect(picks, greaterThanOrEqualTo(2));
+      List<MediaItem> picks() => (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).picks;
       expect(focusedNgKey(tester)?.isWithin(NgHomeKeys.root), isTrue);
       expect(focusedNgKey(tester)?.isWithin(NgSpotlightKeys.region), isFalse);
 
-      // Idle in the rows: the next pick.
-      expect(index(), 0);
-      expect(home.currentState!.autoSteps, 0);
-      now = now.add(const Duration(seconds: 10));
-      await tester.pump(interval);
-      expect(index(), 1);
-      expect(home.currentState!.autoSteps, 1);
-
-      // A key press just now: the rows are busy, no step.
+      // Browsing the rows: after the pause the hero shows exactly the focused card's item.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(picks(), hasLength(1));
+      final first = home.currentState!.rows.first.items.first;
+      expect(picks().single.id, first.id);
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
-      await tester.pump(interval);
-      expect(index(), 1, reason: 'the remote was used less than three seconds ago');
-
-      // Focus on the spotlight itself: it holds still however long it waits.
-      ngTvController.focus(NgSpotlightKeys.play);
-      await tester.pump();
-      now = now.add(const Duration(seconds: 30));
-      await tester.pump(interval);
-      await tester.pump(interval);
-      expect(index(), 1, reason: 'never rotates under focus');
-
-      // Back in the rows: it goes on, and stops after picks x two automatic steps.
-      await pressKey(tester, LogicalKeyboardKey.arrowDown);
-      for (var i = 0; i < picks * 2 + 3; i++) {
-        now = now.add(const Duration(seconds: 10));
-        await tester.pump(interval);
-      }
-      expect(home.currentState!.autoSteps, picks * NgTokens.tv.heroCycles);
-      final stoppedAt = index();
-      now = now.add(const Duration(seconds: 10));
-      await tester.pump(interval);
-      expect(index(), stoppedAt);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(picks().single.id, home.currentState!.rows.first.items[1].id);
+      expect(home.currentState!.autoSteps, 0, reason: 'no rotation while the hero follows focus');
 
       await dispose(tester, feed);
     });
@@ -441,7 +413,11 @@ void main() {
         isTrue,
         reason: 'synopsis at most 460 wide',
       );
-      near(screen(find.textContaining('2020').first).top, 158, 'meta top');
+      near(
+        screen(find.descendant(of: find.byType(NgSpotlight), matching: find.textContaining('2020')).first).top,
+        158,
+        'meta top',
+      );
       expect(screen(find.byType(NgSpotlight)).top, 0);
       // The kicker sits 6 above the title block, whose bottom is the logo box's bottom (y 150).
       final kicker = find.descendant(
@@ -456,7 +432,7 @@ void main() {
       near(art.top, 0, 'art top');
       near(art.bottom, 300, 'art bottom');
 
-      // Keep watching: title y 300; cards 176 x 99 at y 326, pitch 188, from x 104.
+      // Keep watching: title y 300; cards 176 x 99 at y 338 (R6 row rule: 12 under the 26 tall title), pitch 188, from x 104.
       near(screen(find.text('Keep watching')).top, 300, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
@@ -464,17 +440,17 @@ void main() {
       final second = screen(kwFrames.at(1));
       near(first.left, 104, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
-      near(first.top, 326, 'cards top');
+      near(first.top, 338, 'cards top');
       near(first.width, 176, 'card width');
       near(first.height, 99, 'card height');
       near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
-      // Row 2: title y 482; posters 100 x 150 at y 508.
-      near(screen(find.text('Just added: movies')).top, 482, 'row 2 title');
+      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 504; posters 100 x 150 at y 542.
+      near(screen(find.text('Just added: movies')).top, 504, 'row 2 title');
       final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 508, 'posters top');
+      near(poster.top, 542, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');

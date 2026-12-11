@@ -202,8 +202,8 @@ void main() {
     await tester.pump();
     expect(find.text('Just added: movies'), findsOneWidget);
     expect(find.text('Top in Movies'), findsOneWidget);
-    expect(rig.picks, isNotEmpty, reason: 'the spotlight now comes from the hub rows');
-    expect(rig.picks.every((item) => item.kind == MediaKind.movie), isTrue);
+    expect(rig.feed.model.spotlight, isNotEmpty, reason: 'the spotlight now comes from the hub rows');
+    expect(rig.feed.model.spotlight.every((item) => item.kind == MediaKind.movie), isTrue);
     expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items.first), reason: 'nothing moved focus');
 
     // A second re-bind does not retry again.
@@ -225,8 +225,8 @@ void main() {
     final kwRow = rig.feed.model.rows.single;
 
     await tester.pump(const Duration(seconds: 3));
-    expect(rig.picks, isNotEmpty, reason: 'picks come from Keep watching while the hub rows are out');
-    expect(rig.picks.map((item) => item.id), everyElement(isIn(['kw1', 'kw2', 'kw3'])));
+    expect(rig.feed.model.spotlight, isNotEmpty, reason: 'picks come from Keep watching while the hub rows are out');
+    expect(rig.feed.model.spotlight.map((item) => item.id), everyElement(isIn(['kw1', 'kw2', 'kw3'])));
     expect(
       focusedNgKey(tester),
       NgHomeKeys.item(kwRow, kwRow.items.first),
@@ -248,7 +248,7 @@ void main() {
     await tester.pump();
     expect(rig.feed.hubsState, HomePartState.loaded);
     expect(find.text('Just added: movies'), findsOneWidget);
-    expect(rig.picks.every((item) => item.kind == MediaKind.movie), isTrue);
+    expect(rig.feed.model.spotlight.every((item) => item.kind == MediaKind.movie), isTrue);
     expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items.first));
 
     await rig.dispose(tester);
