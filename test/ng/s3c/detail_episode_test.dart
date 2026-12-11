@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
@@ -5,6 +6,9 @@ import 'package:plezy/media/media_item.dart';
 import 'package:plezy/ng/core/detail/ng_episode_controller.dart';
 import 'package:plezy/ng/tv/detail/ng_episode_page.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
+import 'package:plezy/services/settings_service.dart';
+
+import '../../test_helpers/prefs.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import 'detail_fixtures.dart';
@@ -97,6 +101,18 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 200));
       expect(r.actions.calls, isNotEmpty);
+    });
+
+    testWidgets('Hide spoilers on: an unwatched episode page shows no plot; off: it does', (tester) async {
+      resetSharedPreferencesForTest();
+      SettingsService.resetForTesting();
+      await tester.runAsync(SettingsService.getInstance);
+      addTearDown(SettingsService.resetForTesting);
+      await _pumpEpisode(tester);
+      expect(find.byKey(const ValueKey('synopsis')), findsOneWidget);
+      await SettingsService.instance.write(SettingsService.hideSpoilers, true);
+      await _pumpEpisode(tester);
+      expect(find.byKey(const ValueKey('synopsis')), findsNothing);
     });
 
     testWidgets('shows the season and the other episodes of it', (tester) async {

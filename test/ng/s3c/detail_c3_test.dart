@@ -10,8 +10,11 @@ import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/ng/core/detail/ng_extras.dart';
 import 'package:plezy/ng/core/detail/ng_person_app_source.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
+import 'package:plezy/media/runtime_playback_capabilities.dart';
+import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_parts.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -75,6 +78,42 @@ void main() {
     test('hide spoilers is off without the setting; watched episodes are never hidden', () {
       final e = testMediaItem(kind: MediaKind.episode, title: 'Pilot');
       expect(ngHideSpoiler(e), isFalse);
+    });
+  });
+
+  group('compare sheet', () {
+    testWidgets('an On this TV row says what the TV decodes; a 2-copy sheet is narrow', (tester) async {
+      RuntimePlaybackCapabilities.recordMpvDecoders([
+        {'codec': 'h264', 'driver': 'h264'},
+      ]);
+      addTearDown(RuntimePlaybackCapabilities.reset);
+      final item = boardMovie(
+        id: 'm1',
+        title: 'Avatar',
+        year: 2009,
+        library: 'Movies',
+        version: boardVersion(id: 'v1', height: 2160, videoCodec: 'hevc', audioCodec: 'eac3', channels: 6),
+        versions: [
+          boardVersion(id: 'v1', height: 2160, videoCodec: 'hevc', audioCodec: 'eac3', channels: 6),
+          boardVersion(id: 'v2', height: 1080, videoCodec: 'h264', audioCodec: 'ac3', channels: 6),
+        ],
+      );
+      NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
+      addTearDown(() => NgClock.debugNow = null);
+      await pumpCanvas(
+        tester,
+        NgDetailPage(item: item, source: FakeDetailSource(), actions: FakeDetailActions()),
+        canvas: tvCanvas,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Compare versions'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('On this TV'), findsOneWidget);
+      expect(find.text('Server converts it'), findsOneWidget);
+      expect(find.text('Plays as it is'), findsOneWidget);
+      final width = tester.getSize(find.byType(NgSurfaceBox)).width / 2;
+      expect(width, lessThanOrEqualTo(NgCompareSheet.minWidthTwo + 0.5));
     });
   });
 

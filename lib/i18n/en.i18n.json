@@ -6232,7 +6232,10 @@
         "sectionManage": "Manage (admins)",
         "quickTag": "Quick tag",
         "refreshMetadata": "Refresh metadata",
-        "fixMatch": "Fix match"
+        "fixMatch": "Fix match",
+        "rowOnThisTv": "On this TV",
+        "onThisTvDirect": "Plays as it is",
+        "onThisTvConverted": "Server converts it"
       },
       "player": {
         "osd": {

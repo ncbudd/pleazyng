@@ -165,7 +165,15 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
                 clipBehavior: Clip.hardEdge,
                 children: [
                   Positioned.fill(
-                    child: NgDetailBackdrop(item: _c.item, size: size),
+                    child: NgDetailBackdrop(
+                      item: _c.item,
+                      size: size,
+                      // Hide spoilers: an unwatched episode's own still, standing in as the backdrop, is blurred.
+                      blurArt:
+                          ngHideSpoiler(_c.item) &&
+                          ngDetailBackdropPath(_c.item, size) == _c.item.thumbPath &&
+                          (_c.item.thumbPath ?? '').isNotEmpty,
+                    ),
                   ),
                   ..._content(context, size, tokens),
                   const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
@@ -308,7 +316,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           child: NgFactsLine(_facts(), trailing: [for (final b in _badges()) NgTag(b)]),
         ),
       ),
-      if ((item.summary ?? '').isNotEmpty)
+      if ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item))
         Positioned(
           key: const ValueKey('synopsis'),
           left: NgMovieLayout.left,

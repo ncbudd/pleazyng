@@ -5951,7 +5951,10 @@
         "sectionManage": "",
         "quickTag": "",
         "refreshMetadata": "",
-        "fixMatch": ""
+        "fixMatch": "",
+        "rowOnThisTv": "",
+        "onThisTvDirect": "",
+        "onThisTvConverted": ""
       },
       "player": {
         "osd": {

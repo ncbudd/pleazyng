@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -34,11 +35,20 @@ String? ngDetailBackdropPath(MediaItem item, Size canvas) {
 /// colour (dithered gradients) so the text column on the left sits on a dark, calm surface: horizontal .78 at the
 /// left edge, .55 half-way, gone by 72 %; vertical per [tone]; a soft scrim under the clock.
 class NgDetailBackdrop extends StatelessWidget {
-  const NgDetailBackdrop({super.key, required this.item, required this.size, this.tone = NgDetailTone.movie});
+  const NgDetailBackdrop({
+    super.key,
+    required this.item,
+    required this.size,
+    this.tone = NgDetailTone.movie,
+    this.blurArt = false,
+  });
 
   final MediaItem item;
   final Size size;
   final NgDetailTone tone;
+
+  /// Hide spoilers: the art is the episode's own still, blurred past recognition.
+  final bool blurArt;
 
   @override
   Widget build(BuildContext context) {
@@ -66,15 +76,29 @@ class NgDetailBackdrop extends StatelessWidget {
           children: [
             ColoredBox(color: base),
             if (path != null) ...[
-              NgArt(
-                path: path,
-                serverId: item.serverId,
-                width: size.width,
-                height: size.height,
-                type: ImageType.art,
-                alignment: Alignment.topRight,
-                placeholder: false,
-              ),
+              if (blurArt)
+                ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.clamp),
+                  child: NgArt(
+                    path: path,
+                    serverId: item.serverId,
+                    width: size.width,
+                    height: size.height,
+                    type: ImageType.art,
+                    alignment: Alignment.topRight,
+                    placeholder: false,
+                  ),
+                )
+              else
+                NgArt(
+                  path: path,
+                  serverId: item.serverId,
+                  width: size.width,
+                  height: size.height,
+                  type: ImageType.art,
+                  alignment: Alignment.topRight,
+                  placeholder: false,
+                ),
               NgFrostArt(path: path, serverId: item.serverId, size: size),
             ],
             // Horizontal: the text column's dark side. Eased in seven stops so the falloff shows no band.
