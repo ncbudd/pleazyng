@@ -95,6 +95,30 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     unawaited(_switchLiveChannel(index - _live.channelIndex));
   }
 
+  /// The programme airing now on the tuned channel, for the TV overlay: from the timeline for a time-shifted stream,
+  /// from the guide for any other.
+  LiveTvProgram? _liveProgramNow() {
+    final session = _live.session;
+    if (session is LiveTvTimeshiftSession) {
+      return _liveTimelineForPosition(player?.currentPosition ?? Duration.zero).program;
+    }
+    final channels = widget.live?.channels;
+    final index = _live.channelIndex;
+    final channel = channels != null && index >= 0 && index < channels.length ? channels[index] : widget.live?.channel;
+    if (channel == null || !identical(_liveGuideSession, channel)) {
+      return null;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final program in _liveGuide.programs) {
+      final start = program.beginsAt;
+      final end = program.endsAt;
+      if (start != null && end != null && start <= now && now < end) {
+        return program;
+      }
+    }
+    return null;
+  }
+
   /// The number of the channel now tuned, for the TV overlay.
   String? _liveChannelNumber() {
     final channels = widget.live?.channels;
@@ -861,7 +885,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
       _liveBufferAge.reset();
       if (mounted) {
         _setPlayerState(() {});
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.universalMedia.recordingStarted)));
+        showSnackBar(context, t.universalMedia.recordingStarted);
       }
     } catch (error) {
       if (buffered != null) {
@@ -944,16 +968,13 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
         errorCode: result.complete ? null : 'finalize_failed',
       );
       if (notify && mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              result.complete
-                  ? t.universalMedia.recordingSaved
-                  : result.size > 0
-                  ? t.iptv.recordingInterrupted
-                  : t.iptv.recordingSaveFailed,
-            ),
-          ),
+        showSnackBar(
+          context,
+          result.complete
+              ? t.universalMedia.recordingSaved
+              : result.size > 0
+              ? t.iptv.recordingInterrupted
+              : t.iptv.recordingSaveFailed,
         );
       }
     } catch (error, stack) {
@@ -1081,12 +1102,23 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
 
   Future<void> _refreshLiveGuide() async {
     final session = _live.session;
-    if (session == null || session is! LiveTvTimeshiftSession || !mounted) {
+    final args = widget.live;
+    if (!mounted || args == null) {
       return;
     }
-    if (!identical(_liveGuideSession, session)) {
-      _liveGuideSession = session;
-      _liveGuide.reset(session);
+    final channels = args.channels;
+    final channel = channels != null && _live.channelIndex >= 0 && _live.channelIndex < channels.length
+        ? channels[_live.channelIndex]
+        : args.channel;
+    // A time-shifted stream owns its guide by session; any other live stream (direct IPTV) by the channel, so the
+    // overlay can name the programme airing now there too.
+    final Object? owner = session is LiveTvTimeshiftSession ? session : channel;
+    if (owner == null) {
+      return;
+    }
+    if (!identical(_liveGuideSession, owner)) {
+      _liveGuideSession = owner;
+      _liveGuide.reset(owner);
       _liveGuideLoading = false;
       _liveGuideAge.reset();
       _liveBufferAge
@@ -1095,14 +1127,16 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     } else if (_liveGuideLoading || (_liveGuideAge.isRunning && _liveGuideAge.elapsed < const Duration(minutes: 1))) {
       return;
     }
-    final args = widget.live!;
-    final channels = args.channels;
-    final channel = channels != null && _live.channelIndex >= 0 && _live.channelIndex < channels.length
-        ? channels[_live.channelIndex]
-        : args.channel;
-    final multiServer = context.read<MultiServerProvider>();
+    final MultiServerProvider multiServer;
+    final String? profileId;
+    try {
+      multiServer = context.read<MultiServerProvider>();
+      profileId = context.read<ActiveProfileProvider>().activeId;
+    } on ProviderNotFoundException {
+      // No sources above this screen (isolated tests): no guide to fetch.
+      return;
+    }
     final serverInfo = liveTvServerInfoForChannel(multiServer, channel);
-    final profileId = context.read<ActiveProfileProvider>().activeId;
     final iptvSourceId = channel.iptvSourceId;
     final iptvChannelId = channel.iptvChannelId;
     final client = serverInfo == null ? null : multiServer.getClientForServer(ServerId(serverInfo.serverId));
@@ -1118,7 +1152,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
       from = playback;
     }
     final changed = await _liveGuide.refresh(
-      owner: session,
+      owner: owner,
       channel: channel,
       fromEpoch: from,
       toEpoch: now + 6 * 3600,
@@ -1139,7 +1173,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
         return client.liveTv.fetchSchedule(from: from, to: to);
       },
     );
-    if (!mounted || !identical(_live.session, session) || !identical(_liveGuideSession, session)) {
+    if (!mounted || !identical(_live.session, session) || !identical(_liveGuideSession, owner)) {
       return;
     }
     _liveGuideLoading = false;

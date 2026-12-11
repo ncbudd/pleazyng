@@ -26,6 +26,7 @@ import 'extras_policy.dart';
 import 'extras_repository.dart';
 import 'extras_session.dart';
 import 'extras_widgets.dart' show extraImage;
+import '../utils/snackbar_helper.dart';
 
 Future<void> openExtras(BuildContext context, ExtrasSession session) async {
   if (!session.active || !context.mounted) return;
@@ -125,7 +126,7 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
     if (address == null || !mounted) return false;
     url.text = address.trim().length > 2000 ? address.trim().substring(0, 2000) : address.trim();
     if (title.text.trim().isEmpty || canonicalExtraUrl(Uri.tryParse(url.text.trim())) == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.bonusExtras.invalidLink)));
+      showSnackBar(context, t.bonusExtras.invalidLink);
       return false;
     }
     return true;
@@ -197,7 +198,7 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
         await session.refresh();
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.bonusExtras.failed)));
+      if (mounted) showSnackBar(context, t.bonusExtras.failed);
     } finally {
       title.dispose();
       url.dispose();
@@ -237,7 +238,7 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
       }
       await session.refresh();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.bonusExtras.failed)));
+      if (mounted) showSnackBar(context, t.bonusExtras.failed);
     }
   }
 

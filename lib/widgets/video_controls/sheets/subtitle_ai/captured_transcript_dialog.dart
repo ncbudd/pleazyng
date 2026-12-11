@@ -82,9 +82,7 @@ class _CapturedTranscriptDialogState extends State<_CapturedTranscriptDialog> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(context.t.subtitleAiUi.couldNotSeekToThisTranscriptCue)));
+      showSnackBar(context, context.t.subtitleAiUi.couldNotSeekToThisTranscriptCue);
     }
   }
 

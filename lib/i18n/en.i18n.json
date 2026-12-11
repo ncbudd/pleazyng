@@ -6468,7 +6468,8 @@
           "backReturnsTo": "Back returns to ${time}",
           "previous": "Previous episode",
           "next": "Next episode",
-          "stop": "Stop"
+          "stop": "Stop",
+          "hostControls": "The host controls playback"
         },
         "panels": {
           "tracksTitle": "Audio & subtitles",

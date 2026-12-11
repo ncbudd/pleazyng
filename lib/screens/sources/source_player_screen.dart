@@ -501,7 +501,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
       _workspaceSessionId = null;
       _workspaceDetached = false;
       playback.fullPlayerVisible = false;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.videoControls.pipFailed)));
+      showSnackBar(context, t.videoControls.pipFailed);
       return;
     }
     setState(() {});

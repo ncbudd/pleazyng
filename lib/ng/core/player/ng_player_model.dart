@@ -101,6 +101,7 @@ class NgLiveInfo {
     this.canRecord = false,
     this.recording = false,
     this.canJumpToLive = false,
+    this.playhead,
   });
 
   final String channelName;
@@ -123,6 +124,10 @@ class NgLiveInfo {
   final bool canRecord;
   final bool recording;
   final bool canJumpToLive;
+
+  /// The wall-clock time the picture shows (behind now after rewinding); the progress runs on it, because the
+  /// programme is the one airing at the playhead. Null: now.
+  final DateTime? playhead;
 
   /// How far into the programme [now] is, 0 to 1; null without both ends.
   double? progressAt(DateTime now) {
@@ -162,6 +167,7 @@ class NgPlayerState {
     this.summary,
     this.promptOpen = false,
     this.live,
+    this.locked = false,
   });
 
   /// The title (for an episode: the show) and its clear logo path, if any.
@@ -212,6 +218,9 @@ class NgPlayerState {
   /// Set for Live TV: the overlay then draws the channel and programme instead of a seek bar.
   final NgLiveInfo? live;
 
+  /// Watch Together without the say over playback: play, pause and seeking are off (the host decides).
+  final bool locked;
+
   /// The chapter playing at [at], or null without chapters.
   NgPlayerChapter? chapterAt(Duration at) {
     NgPlayerChapter? found;
@@ -256,6 +265,7 @@ class NgPlayerState {
     summary: summary,
     promptOpen: promptOpen,
     live: live,
+    locked: locked,
   );
 }
 

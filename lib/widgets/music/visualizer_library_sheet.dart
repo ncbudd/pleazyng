@@ -11,6 +11,7 @@ import '../../services/visualization/visualizer_session.dart';
 import '../../theme/mono_tokens.dart';
 import '../app_icon.dart';
 import 'visualizer_preset_browser.dart';
+import '../../utils/snackbar_helper.dart';
 
 /// In-app entry point for license-cleared pack downloads and user-owned imports.
 /// Link-only historical collections are never rehosted by Pleazyng.
@@ -331,15 +332,12 @@ class _VisualizerLibrarySheetState extends State<VisualizerLibrarySheet> {
       final skipped = failures.isEmpty
           ? ''
           : '; skipped ${failures.length}: ${failures.take(2).join(' · ')}${failures.length > 2 ? ' · …' : ''}';
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            context.t.visualizerUi.importedOfPresetFiles(
-              imported: imported,
-              fileCount: result.files.length,
-              skipped: skipped,
-            ),
-          ),
+      showSnackBar(
+        context,
+        context.t.visualizerUi.importedOfPresetFiles(
+          imported: imported,
+          fileCount: result.files.length,
+          skipped: skipped,
         ),
       );
     } catch (error) {
@@ -384,11 +382,7 @@ class _VisualizerLibrarySheetState extends State<VisualizerLibrarySheet> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(context.t.visualizerUi.imported(packName: pack.name, packVersion: pack.version)),
-        ),
-      );
+      showSnackBar(context, context.t.visualizerUi.imported(packName: pack.name, packVersion: pack.version));
     } catch (error) {
       if (mounted) {
         setState(() => _failure = error.toString());
@@ -421,12 +415,9 @@ class _VisualizerLibrarySheetState extends State<VisualizerLibrarySheet> {
       final pack = await _store.importPresetFolder(path, cancellation: cancellation);
       await _refresh();
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.t.visualizerUi.importedPresetsFrom(packPresetCount: pack.presetCount, packName: pack.name),
-            ),
-          ),
+        showSnackBar(
+          context,
+          context.t.visualizerUi.importedPresetsFrom(packPresetCount: pack.presetCount, packName: pack.name),
         );
       }
     } on VisualizerPackCanceledException {

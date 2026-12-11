@@ -9,6 +9,7 @@ import '../../profiles/active_profile_provider.dart';
 import '../../profiles/profile.dart';
 import '../../services/base_shared_preferences_service.dart';
 import '../../widgets/app_icon.dart';
+import '../../utils/snackbar_helper.dart';
 
 class IptvSportsScreen extends StatefulWidget {
   const IptvSportsScreen({super.key, required this.profileId});
@@ -57,7 +58,7 @@ class _IptvSportsScreenState extends State<IptvSportsScreen> {
     } catch (_) {
       if (mounted && _owned) {
         // Keep the previous followed teams when saving fails.
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.iptv.genericError)));
+        showSnackBar(context, t.iptv.genericError);
       }
     } finally {
       if (mounted) setState(() => _writing = false);

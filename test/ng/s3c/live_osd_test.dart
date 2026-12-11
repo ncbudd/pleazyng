@@ -14,6 +14,7 @@ import 'package:plezy/models/livetv_program.dart';
 import 'package:plezy/mpv/mpv.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/player/ng_live_osd.dart';
+import 'package:plezy/ng/tv/player/ng_player_more.dart';
 import 'package:plezy/ng/tv/player/ng_player_adapter.dart';
 import 'package:plezy/ng/tv/player/ng_player_panels.dart';
 import 'package:plezy/providers/playback_state_provider.dart';
@@ -299,6 +300,80 @@ void main() {
     expect(find.byType(NgTracksSheet), findsNothing, reason: 'Back closes only the panel');
     expect(find.byType(NgLiveOsd), findsOneWidget);
     await unmount(tester);
+  });
+
+  testWidgets('an open sheet keeps the controls up: no hide timer, no focus pulled out of it', (tester) async {
+    await mount(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.tap(find.text(t.ng.s3c.player.osd.more));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsOneWidget);
+    final inSheet = FocusManager.instance.primaryFocus;
+    await tester.pump(const Duration(seconds: 9));
+    expect(find.byType(NgMoreSheet), findsOneWidget, reason: 'the sheet is still open');
+    expect(find.text('The Late Show'), findsOneWidget, reason: 'the controls under it stayed');
+    expect(FocusManager.instance.primaryFocus, inSheet, reason: 'focus stays in the sheet');
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsNothing);
+    expect(find.text('The Late Show'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.text('The Late Show'), findsNothing, reason: 'the timer runs again once it closed');
+    await unmount(tester);
+  });
+
+  testWidgets('system Back with the controls up hides them first, then leaves the player', (tester) async {
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MultiProvider(
+          providers: [
+            Provider<AppDatabase>.value(value: database),
+            ChangeNotifierProvider<PlaybackStateProvider>.value(value: playbackState),
+            ChangeNotifierProvider<WatchTogetherProvider>.value(value: watchTogether),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(extensions: const [testMonoTokens]),
+            home: const Scaffold(body: Text('base-page')),
+          ),
+        ),
+      ),
+    );
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: SizedBox(
+              width: 1280,
+              height: 720,
+              child: Focus(
+                focusNode: screenFocusNode,
+                autofocus: true,
+                onKeyEvent: (node, event) => KeyEventResult.ignored,
+                child: liveControls(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await press(tester, LogicalKeyboardKey.select);
+    expect(find.text('The Late Show'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('The Late Show'), findsNothing, reason: 'Back hid the controls');
+    expect(find.byType(NgLiveOsd), findsOneWidget, reason: 'the player stays');
+    expect(navigator.canPop(), isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.byType(NgLiveOsd, skipOffstage: false), findsNothing, reason: 'the second Back leaves');
+    expect(find.text('base-page'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 12));
   });
 }
 

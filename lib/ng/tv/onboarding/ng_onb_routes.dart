@@ -29,6 +29,7 @@ import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
 import '../player/ng_track_dialogs.dart';
 import '../extras/ng_extras_pages.dart';
+import '../kit/ng_transient.dart';
 import '../library/ng_sources_page.dart';
 import '../settings/pages/ng_checklist_sheet.dart';
 import '../settings/pages/ng_set_library_filter.dart';
@@ -71,6 +72,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   subtitleAttach: ngSubtitleAttach,
   audioAttach: ngAudioAttach,
   channelEntry: ngChannelEntryPill,
+  toast: _ngToastHook,
   infoSheet: ngInfoSheet,
   optionRow: ngOptionRow,
   optionSlider: ngOptionSlider,
@@ -432,3 +434,13 @@ Widget _discoveryList(BuildContext context, TvDiscoveryListRequest r) => NgDisco
 Widget _voteStage(BuildContext context, TvVoteStageRequest r) => NgVoteStage(request: r);
 
 Widget _profileDetail(BuildContext context, TvProfileDetailRequest r) => NgProfileDetail(request: r);
+
+bool _ngToastHook(String message, TvToastKind kind, Duration duration) => ngToast(
+  message,
+  kind: switch (kind) {
+    TvToastKind.success => NgToastKind.done,
+    TvToastKind.error => NgToastKind.error,
+    TvToastKind.info => NgToastKind.neutral,
+  },
+  holdFor: duration,
+);

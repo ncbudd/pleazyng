@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../navigation/ui_hooks.dart';
+import 'tv/kit/ng_transient.dart';
 import '../services/bundled_fonts.dart';
 import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
@@ -152,8 +153,13 @@ bool ngInstallLook({NgHookSet hooks = ngShippedHooks}) {
 
 /// Every route of the TV app lays out on the 1200 x 675 [NgCanvas]; with the `NG_LEGACY_TAGS` build flag, routes
 /// not built from lib/ng are tagged too.
-Widget ngAppWrapper(BuildContext context, Widget child) =>
-    NgCanvasScale(child: ngLegacyTags ? NgLegacyRouteTags(child: child) : child);
+Widget ngAppWrapper(BuildContext context, Widget child) => NgCanvasScale(
+  child: NgToastHost(
+    key: ngRootToastKey,
+    raised: true,
+    child: ngLegacyTags ? NgLegacyRouteTags(child: child) : child,
+  ),
+);
 
 /// Starts the new TV UI: on a TV device (and only there) registers the UI font and installs [hooks] into
 /// [UiHooks]. Returns whether it installed anything. Call once, after `TvDetectionService` has resolved.

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../focus/back_press.dart' show SystemBackHandler;
 import '../../../focus/dpad_navigator.dart';
 import '../../../focus/transport_keys.dart';
 import '../kit/ng_buttons.dart';
@@ -528,7 +529,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   void _seekStep(int direction, KeyEvent event) {
     final state = _state;
-    if (state.duration <= Duration.zero) return;
+    if (state.duration <= Duration.zero || state.locked) return;
     if (_mode != _Mode.seeking) {
       _seekFromControls = _mode == _Mode.controls;
       _seekFrom = state.position;
@@ -577,6 +578,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   void _jump(Duration by) {
     _poke();
     final state = _state;
+    if (state.locked) return;
     var target = state.position + by;
     if (target < Duration.zero) target = Duration.zero;
     if (state.duration > Duration.zero && target > state.duration) target = state.duration;
@@ -675,7 +677,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
             key == LogicalKeyboardKey.mediaPlayPause ||
             (key == LogicalKeyboardKey.mediaPlay && !playing) ||
             (key == LogicalKeyboardKey.mediaPause && playing);
-        if (toggle) widget.commands.playPause();
+        if (toggle && !_state.locked) widget.commands.playPause();
         if (_mode == _Mode.hidden) _showControls();
       }
       return KeyEventResult.handled;
@@ -774,92 +776,107 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
         final controlsMounted = _mode == _Mode.controls || _fade.value > 0;
         final offer = state.skip;
         final notice = state.notice;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            ExcludeFocus(
-              excluding: widget.sheetLayer != null,
-              child: Focus(
-                focusNode: _rootNode,
-                skipTraversal: true,
-                onKeyEvent: _onKey,
-                onFocusChange: _onOsdFocus,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Paused: a gentle scrim, the title and a two-line synopsis (the controls add themselves on top).
-                    Positioned.fill(key: const ValueKey('pause'), child: _pauseLayer(size, state, tokens)),
-                    if (_mode == _Mode.seeking)
-                      Positioned.fill(key: const ValueKey('seek'), child: _seek(size, state, tokens)),
-                    if (controlsMounted)
-                      Positioned.fill(key: const ValueKey('controls'), child: _controls(size, state, tokens)),
-                    // The skip pill: bottom right, right edge on the safe line; not while seeking.
-                    if (offer != null && _offerVisible(state) && _mode != _Mode.seeking)
-                      AnimatedPositioned(
-                        key: const ValueKey('skip'),
-                        duration: _fadeTime,
-                        curve: Curves.easeOut,
-                        right: NgPlayerLayout.skipRight,
-                        // R11: with the controls up the pill rides 40 dp higher, 24 dp clear of the chapter name and
-                        // the scrubber (the player-skip board has no controls under it).
-                        top:
-                            size.height -
-                            NgPlayerLayout.skipUp -
-                            (_mode == _Mode.controls ? NgPlayerLayout.skipLift : 0),
-                        // Faded after a few seconds; out of the focus order until it is back.
-                        child: ExcludeFocus(
-                          excluding: !_skipShown,
+        return SystemBackHandler(
+          // The remote's Back arrives as the system's own: end a seek, hide the controls, then leave.
+          onBack: () {
+            switch (_mode) {
+              case _Mode.seeking:
+                _endSeek();
+              case _Mode.controls:
+                _hideControls();
+              case _Mode.hidden:
+                widget.commands.exit();
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: widget.sheetLayer != null,
+                child: Focus(
+                  focusNode: _rootNode,
+                  skipTraversal: true,
+                  onKeyEvent: _onKey,
+                  onFocusChange: _onOsdFocus,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Paused: a gentle scrim, the title and a two-line synopsis (the controls add themselves on top).
+                      Positioned.fill(key: const ValueKey('pause'), child: _pauseLayer(size, state, tokens)),
+                      if (_mode == _Mode.seeking)
+                        Positioned.fill(key: const ValueKey('seek'), child: _seek(size, state, tokens)),
+                      if (controlsMounted)
+                        Positioned.fill(key: const ValueKey('controls'), child: _controls(size, state, tokens)),
+                      // The skip pill: bottom right, right edge on the safe line; not while seeking.
+                      if (offer != null && _offerVisible(state) && _mode != _Mode.seeking)
+                        AnimatedPositioned(
+                          key: const ValueKey('skip'),
+                          duration: _fadeTime,
+                          curve: Curves.easeOut,
+                          right: NgPlayerLayout.skipRight,
+                          // R11: with the controls up the pill rides 40 dp higher, 24 dp clear of the chapter name and
+                          // the scrubber (the player-skip board has no controls under it).
+                          top:
+                              size.height -
+                              NgPlayerLayout.skipUp -
+                              (_mode == _Mode.controls ? NgPlayerLayout.skipLift : 0),
+                          // Faded after a few seconds; out of the focus order until it is back.
+                          child: ExcludeFocus(
+                            excluding: !_skipShown,
+                            child: IgnorePointer(
+                              ignoring: !_skipShown,
+                              child: AnimatedOpacity(
+                                opacity: _skipShown ? 1 : 0,
+                                duration: _fadeTime * 2,
+                                curve: Curves.easeOut,
+                                child: _skipPill(state, offer),
+                              ),
+                            ),
+                          ),
+                        ),
+                      // ply-01 top right: a warning that stays until it clears.
+                      if (notice != null && notice.isNotEmpty)
+                        Positioned(
+                          key: const ValueKey('notice'),
+                          right: NgPlayerLayout.noticeRight,
+                          top: _mode == _Mode.controls
+                              ? NgPlayerLayout.noticeTopUnderClock
+                              : NgPlayerLayout.feedbackTop,
                           child: IgnorePointer(
-                            ignoring: !_skipShown,
-                            child: AnimatedOpacity(
-                              opacity: _skipShown ? 1 : 0,
-                              duration: _fadeTime * 2,
-                              curve: Curves.easeOut,
-                              child: _skipPill(state, offer),
-                            ),
-                          ),
-                        ),
-                      ),
-                    // ply-01 top right: a warning that stays until it clears.
-                    if (notice != null && notice.isNotEmpty)
-                      Positioned(
-                        key: const ValueKey('notice'),
-                        right: NgPlayerLayout.noticeRight,
-                        top: _mode == _Mode.controls ? NgPlayerLayout.noticeTopUnderClock : NgPlayerLayout.feedbackTop,
-                        child: IgnorePointer(
-                          child: NgPlayerPill(
-                            text: notice,
-                            icon: 'alert',
-                            iconColor: NgKit.warning,
-                            height: NgPlayerLayout.noticeHeight,
-                            maxWidth: math.max(160, size.width * .5),
-                          ),
-                        ),
-                      ),
-                    // ply-01 top centre: the last seek step or Paused / Playing, 1.2 s.
-                    if (_feedback != null)
-                      Positioned(
-                        key: const ValueKey('feedback'),
-                        left: 0,
-                        right: 0,
-                        top: NgPlayerLayout.feedbackTop,
-                        child: IgnorePointer(
-                          child: Center(
                             child: NgPlayerPill(
-                              text: _feedback!,
-                              icon: _feedbackIcon,
-                              height: NgPlayerLayout.feedbackHeight,
-                              large: true,
+                              text: notice,
+                              icon: 'alert',
+                              iconColor: NgKit.warning,
+                              height: NgPlayerLayout.noticeHeight,
+                              maxWidth: math.max(160, size.width * .5),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                      // ply-01 top centre: the last seek step or Paused / Playing, 1.2 s.
+                      if (_feedback != null)
+                        Positioned(
+                          key: const ValueKey('feedback'),
+                          left: 0,
+                          right: 0,
+                          top: NgPlayerLayout.feedbackTop,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: NgPlayerPill(
+                                text: _feedback!,
+                                icon: _feedbackIcon,
+                                height: NgPlayerLayout.feedbackHeight,
+                                large: true,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (widget.sheetLayer != null) Positioned.fill(child: widget.sheetLayer!),
-          ],
+              if (widget.sheetLayer != null) Positioned.fill(child: widget.sheetLayer!),
+            ],
+          ),
         );
       },
     );
@@ -1007,7 +1024,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 height: 20,
                 child: NgPressable(
                   focusNode: _timelineNode,
-                  enabled: state.duration > Duration.zero,
+                  enabled: state.duration > Duration.zero && !state.locked,
                   onPressed: _poke,
                   semanticLabel: NgPlayerStrings.timeline,
                   builder: (context, part) => CustomPaint(
@@ -1106,6 +1123,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   forward: false,
                   name: NgPlayerStrings.back10,
                   focusNode: _back10Node,
+                  enabled: !state.locked,
                   onPressed: () => _jump(const Duration(seconds: -10)),
                 ),
               ),
@@ -1118,6 +1136,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   forward: true,
                   name: NgPlayerStrings.forward30,
                   focusNode: _forward30Node,
+                  enabled: !state.locked,
                   onPressed: () => _jump(const Duration(seconds: 30)),
                 ),
               ),
@@ -1179,6 +1198,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   size: NgPlayerLayout.playSize,
                   focusNode: _playNode,
                   overArt: true,
+                  enabled: !state.locked,
                   onPressed: () {
                     _poke();
                     widget.commands.playPause();
@@ -1446,8 +1466,10 @@ class _StepButton extends StatelessWidget {
     required this.name,
     required this.focusNode,
     required this.onPressed,
+    this.enabled = true,
   });
 
+  final bool enabled;
   final int seconds;
   final bool forward;
   final String name;
@@ -1457,6 +1479,7 @@ class _StepButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NgPressable(
     focusNode: focusNode,
+    enabled: enabled,
     onPressed: onPressed,
     semanticLabel: name,
     builder: (context, state) {

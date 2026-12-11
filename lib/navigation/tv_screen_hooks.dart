@@ -61,6 +61,7 @@ class TvScreenHooks {
     this.sourcesPage,
     this.sourcePoster,
     this.checklist,
+    this.toast,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -143,6 +144,10 @@ class TvScreenHooks {
   /// The movie audio tools (attach, mix, delay, clear), shown until closed.
   final Future<void>? Function(BuildContext context, TvAudioAttachModel model)? audioAttach;
 
+  /// A short message shown for a moment (his snack bar): true when the TV front end showed it, false to fall back to
+  /// the Material snack bar.
+  final bool Function(String message, TvToastKind kind, Duration duration)? toast;
+
   /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
   final Widget? Function(BuildContext context, String digits)? channelEntry;
 
@@ -189,6 +194,9 @@ class TvScreenHooks {
   /// caller updates [state] as items load and are ticked.
   final Future<void>? Function(BuildContext context, ValueListenable<TvChecklist> state)? checklist;
 }
+
+/// What a [TvScreenHooks.toast] message says: plain, done, or a problem.
+enum TvToastKind { info, success, error }
 
 @immutable
 class TvChecklistItem {

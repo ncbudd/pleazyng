@@ -2501,6 +2501,7 @@
     "ng.s3c.player.osd.previous",
     "ng.s3c.player.osd.next",
     "ng.s3c.player.osd.stop",
+    "ng.s3c.player.osd.hostControls",
     "ng.s3c.player.panels.tracksTitle",
     "ng.s3c.player.panels.audio",
     "ng.s3c.player.panels.subtitles",

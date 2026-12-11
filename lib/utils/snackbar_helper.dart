@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../navigation/profile_navigation_scope.dart';
+import '../navigation/ui_hooks.dart';
 import 'layout_constants.dart';
 import 'platform_detector.dart';
 
@@ -66,6 +67,18 @@ double _desktopSnackBarWidth(BuildContext context) {
   SnackBarType.error => (Colors.red, AppDurations.snackBarLong),
 };
 
+/// The TV front end's toast for [message], when it is running and has a host; false to use the Material snack bar.
+bool _tvToast(String message, SnackBarType type, Duration? duration) {
+  final hook = UiHooks.tvScreens?.toast;
+  if (hook == null) return false;
+  final kind = switch (type) {
+    SnackBarType.info => TvToastKind.info,
+    SnackBarType.success => TvToastKind.success,
+    SnackBarType.error => TvToastKind.error,
+  };
+  return hook(message, kind, duration ?? _snackBarStyle(type).$2);
+}
+
 void showSnackBar(
   BuildContext context,
   String message, {
@@ -74,6 +87,7 @@ void showSnackBar(
   bool? dismissible,
 }) {
   if (!context.mounted) return;
+  if (_tvToast(message, type, duration)) return;
 
   final (backgroundColor, defaultDuration) = _snackBarStyle(type);
   final messenger = ScaffoldMessenger.of(context);
@@ -99,6 +113,7 @@ void showErrorSnackBar(BuildContext context, String message) {
 
 /// Shows an error snackbar using the root ScaffoldMessenger (survives navigation).
 void showGlobalErrorSnackBar(String message) {
+  if (_tvToast(message, SnackBarType.error, null)) return;
   final messenger = rootScaffoldMessengerKey.currentState;
   if (messenger == null) return;
   messenger.showSnackBar(
@@ -115,6 +130,7 @@ void showGlobalErrorSnackBar(String message) {
 /// Shows a success snackbar through the root messenger, including after a
 /// settings update has disposed the screen that initiated it.
 void showGlobalSuccessSnackBar(String message) {
+  if (_tvToast(message, SnackBarType.success, null)) return;
   final messenger = rootScaffoldMessengerKey.currentState;
   if (messenger == null) return;
   messenger.showSnackBar(
@@ -132,6 +148,7 @@ void showGlobalSuccessSnackBar(String message) {
 /// (so it floats above the mobile NavigationBar), falling back to the root
 /// messenger when the main screen is not mounted.
 void showMainSnackBar(String message, {Duration duration = AppDurations.snackBarDefault}) {
+  if (_tvToast(message, SnackBarType.info, duration)) return;
   final messenger = profileNavigationRegistry.mainScaffoldMessenger ?? rootScaffoldMessengerKey.currentState;
   if (messenger == null) return;
   messenger

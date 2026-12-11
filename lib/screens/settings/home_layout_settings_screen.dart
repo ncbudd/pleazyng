@@ -34,6 +34,7 @@ import '../../widgets/setting_tile.dart';
 import '../../widgets/settings_page.dart';
 import '../../widgets/settings_section.dart';
 import 'tv_row_organizer_screen.dart';
+import '../../utils/snackbar_helper.dart';
 
 class HomeLayoutSettingsScreen extends StatefulWidget {
   const HomeLayoutSettingsScreen({super.key});
@@ -245,7 +246,7 @@ class _HomeLayoutSettingsScreenState extends State<HomeLayoutSettingsScreen> {
     await settings.write(SettingsService.showHeroSection, true);
     await _save(_sections.map((s) => s.copyWith(heroStyle: false)).toList());
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.homeLayout.resetToast)));
+      showSnackBar(context, t.homeLayout.resetToast);
     }
   }
 

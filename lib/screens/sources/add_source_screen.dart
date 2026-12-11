@@ -29,6 +29,7 @@ import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/provider_mark.dart';
 import '../settings/trakt_settings_screen.dart';
 import 'source_widgets.dart';
+import '../../utils/snackbar_helper.dart';
 
 class AddSourceScreen extends StatefulWidget {
   const AddSourceScreen({super.key, this.existing, this.initialKind, this.initialEndpoint});
@@ -437,7 +438,7 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
       final devices = await DlnaDiscovery().discover();
       if (!mounted) return;
       if (devices.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.sourceSetup.dlnaNone)));
+        showSnackBar(context, t.sourceSetup.dlnaNone);
         return;
       }
       final selected = await showModalBottomSheet<DlnaDiscoveredDevice>(
@@ -471,7 +472,7 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
       setState(() => _allowHttp = selected.location.scheme == 'http');
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.sourceSetup.dlnaUnavailable)));
+        showSnackBar(context, t.sourceSetup.dlnaUnavailable);
       }
     } finally {
       if (mounted) setState(() => _discoveringDlna = false);

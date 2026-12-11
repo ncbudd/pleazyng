@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../focus/back_press.dart' show SystemBackHandler;
 import '../../../focus/dpad_navigator.dart';
 import '../../../i18n/strings.g.dart';
 import '../../core/player/ng_player_model.dart';
@@ -183,6 +184,9 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
   void _hide() {
     _hideTimer?.cancel();
     if (!mounted || !_shown) return;
+    // A sheet (More, Channels) is open above the player: its pill anchors it and it owns the remote, so the
+    // controls stay until it closes (the focus returns here and re-arms the timer).
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     setState(() => _shown = false);
     if (!widget.suspendFocusReclaim) _rootNode.requestFocus();
   }
@@ -293,45 +297,63 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        return Focus(
-          focusNode: _rootNode,
-          skipTraversal: true,
-          onKeyEvent: _onKey,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (_shown && info != null) Positioned.fill(child: _controls(size, state, info, tokens)),
-              if (state.notice != null && state.notice!.isNotEmpty)
-                Positioned(
-                  right: NgPlayerLayout.noticeRight,
-                  top: _shown ? NgPlayerLayout.noticeTopUnderClock : NgPlayerLayout.feedbackTop,
-                  child: IgnorePointer(
-                    child: NgPlayerPill(
-                      text: state.notice!,
-                      icon: 'alert',
-                      iconColor: NgKit.warning,
-                      height: NgPlayerLayout.noticeHeight,
-                      maxWidth: math.max(160, size.width * .5),
-                    ),
-                  ),
-                ),
-              if (_feedback != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: NgPlayerLayout.feedbackTop,
-                  child: IgnorePointer(
-                    child: Center(
+        return SystemBackHandler(
+          // The remote's Back arrives as the system's own: hide the controls first, then leave.
+          onBack: () {
+            if (_shown) {
+              _hide();
+            } else {
+              widget.commands.exit();
+            }
+          },
+          child: Focus(
+            focusNode: _rootNode,
+            skipTraversal: true,
+            onKeyEvent: _onKey,
+            onFocusChange: (has) {
+              // A sheet took the remote: no hiding under it. Focus back: the timer runs again.
+              if (has) {
+                _poke();
+              } else {
+                _hideTimer?.cancel();
+              }
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_shown && info != null) Positioned.fill(child: _controls(size, state, info, tokens)),
+                if (state.notice != null && state.notice!.isNotEmpty)
+                  Positioned(
+                    right: NgPlayerLayout.noticeRight,
+                    top: _shown ? NgPlayerLayout.noticeTopUnderClock : NgPlayerLayout.feedbackTop,
+                    child: IgnorePointer(
                       child: NgPlayerPill(
-                        text: _feedback!,
-                        icon: _feedbackIcon,
-                        height: NgPlayerLayout.feedbackHeight,
-                        large: true,
+                        text: state.notice!,
+                        icon: 'alert',
+                        iconColor: NgKit.warning,
+                        height: NgPlayerLayout.noticeHeight,
+                        maxWidth: math.max(160, size.width * .5),
                       ),
                     ),
                   ),
-                ),
-            ],
+                if (_feedback != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: NgPlayerLayout.feedbackTop,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: NgPlayerPill(
+                          text: _feedback!,
+                          icon: _feedbackIcon,
+                          height: NgPlayerLayout.feedbackHeight,
+                          large: true,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -345,7 +367,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
     final h = size.height;
     final w = size.width;
     final now = widget.now();
-    final progress = info.progressAt(now);
+    final progress = info.progressAt(info.playhead ?? now);
     final rowTop = h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.pillHeight / 2;
     final timeStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     final title = (info.programTitle ?? '').isNotEmpty ? info.programTitle! : info.channelName;
@@ -550,6 +572,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
                     size: NgPlayerLayout.playSize,
                     focusNode: _playNode,
                     overArt: true,
+                    enabled: !state.locked,
                     onPressed: () {
                       _poke();
                       widget.commands.playPause();
