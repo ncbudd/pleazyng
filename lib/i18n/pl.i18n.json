@@ -6465,7 +6465,11 @@
         "hintOk": "",
         "keyBack": "",
         "hintBack": ""
-      }
+      },
+      "exploreSearch": {
+        "all": ""
+      },
+      "viewAll": ""
     },
     "s3": {
       "kit": {

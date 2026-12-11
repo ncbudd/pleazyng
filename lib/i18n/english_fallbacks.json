@@ -2686,6 +2686,8 @@
     "ng.b11.music.soundKeyBands",
     "ng.b11.music.soundHintPick",
     "ng.b11.music.soundKeyAdjust",
-    "ng.b11.music.visualizerPreset"
+    "ng.b11.music.visualizerPreset",
+    "ng.s3c.exploreSearch.all",
+    "ng.s3c.viewAll"
   ]
 }

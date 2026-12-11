@@ -1,0 +1,490 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show NumberFormat;
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/catalog_item_ref.dart';
+import '../../../media/library_filter_result.dart';
+import '../../../media/library_query.dart';
+import '../../../media/media_hub.dart';
+import '../../../media/media_item.dart';
+import '../../../screens/hub_detail_screen.dart' show HubFilterSource;
+import '../../../screens/libraries/filters_bottom_sheet.dart';
+import '../../../focus/dpad_navigator.dart' show SelectKeyUpSuppressor;
+import '../../../utils/app_logger.dart';
+import '../../../widgets/overlay_sheet.dart';
+import '../../core/titles/title_group.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_region.dart';
+import '../focus/ng_focus_scope.dart';
+import '../home/ng_home_cards.dart' show NgCardKey;
+import '../kit/ng_buttons.dart';
+import '../kit/ng_dialogs.dart';
+import '../kit/ng_headers.dart';
+import '../kit/ng_states.dart';
+import '../library/ng_library_grid.dart';
+import '../theme/ng_tokens.dart';
+
+abstract final class NgHubGridKeys {
+  static final NgFocusKey root = NgFocusKey('hub-grid');
+  static NgFocusKey cell(int index) => root.child('cell:$index');
+}
+
+/// The "View all" page of an Explore row (5.12): the hub's title and count, Keith's [HubFilterSource] filters and a
+/// sort as chips, and the hub's titles as the library's poster grid. The data is Keith's: the hub's own items first,
+/// then everything his loader returns (`loadAllForHub`, or the filter source's `loadItems` for the chosen filters).
+/// The filters editor is his [FiltersBottomSheet], so every filter, value list and Plex watchlist filter is kept.
+/// The grid shows the titles a screenful at a time and grows as focus reaches the end. OK opens the title (the
+/// caller's [onOpen], Keith's navigation), Hold OK opens its menu ([onMenu]), Back pops to the tile.
+class NgHubGrid extends StatefulWidget {
+  const NgHubGrid({
+    super.key,
+    required this.hub,
+    required this.onOpen,
+    this.loadItems,
+    this.filterSource,
+    this.totalResults,
+    this.onMenu,
+    this.artworkFor,
+  });
+
+  final MediaHub hub;
+  final Future<List<MediaItem>> Function()? loadItems;
+  final HubFilterSource? filterSource;
+  final int? totalResults;
+  final Future<void> Function(BuildContext context, MediaItem item) onOpen;
+  final Future<void> Function(BuildContext context, MediaItem item)? onMenu;
+  final Widget? Function(MediaItem item)? artworkFor;
+
+  /// Whether the NG grid can serve [hub]. A hub that pages from its own media server (no loader, no filter source)
+  /// stays on Keith's screen, which owns that paging.
+  static bool canServe(MediaHub hub, {Future<List<MediaItem>> Function()? loadItems, HubFilterSource? filterSource}) =>
+      !hub.more || loadItems != null || filterSource != null;
+
+  @override
+  State<NgHubGrid> createState() => _NgHubGridState();
+}
+
+class _SortChoice {
+  const _SortChoice(this.key, this.label, {this.descending = false});
+  final String key;
+  final String label;
+  final bool descending;
+}
+
+class _NgHubGridState extends State<NgHubGrid> {
+  static const int _pageRows = 4;
+
+  final ScrollController _scroll = ScrollController();
+  final FocusNode _firstChip = FocusNode(debugLabel: 'hub-grid-first-chip');
+  final FocusNode _page = FocusNode(debugLabel: 'hub-grid-page');
+
+  List<MediaItem> _items = const [];
+  List<MediaItem> _view = const [];
+  List<LibraryFilter> _filters = const [];
+  LibraryFilterResult _filterOptions = LibraryFilterResult.empty;
+  _SortChoice? _sort;
+  bool _loading = false;
+  bool _loaded = false;
+  Object? _error;
+  String? _emptyHint;
+  int _shown = 0;
+  int _generation = 0;
+  bool _initialFocusDone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = widget.filterSource;
+    _items = widget.hub.items;
+    _filters = source?.initialFilters ?? const [];
+    if (widget.hub.more && (source?.canLoadInitially ?? true)) {
+      unawaited(_load());
+    } else if (source != null && !source.canLoadInitially) {
+      _items = const [];
+      _emptyHint = source.initialHint;
+    }
+    if (source != null) unawaited(_loadFilterOptions(source));
+    _rebuildView(reset: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusInitial());
+  }
+
+  /// The page opens on its first title (once there is one), like the library.
+  void _focusInitial() {
+    if (!mounted || _initialFocusDone || _shown == 0) return;
+    _initialFocusDone = true;
+    _focusCell(0);
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _scroll.dispose();
+    _firstChip.dispose();
+    _page.dispose();
+    super.dispose();
+  }
+
+  // ---- Data (Keith's rules, as in HubDetailScreen._loadMoreItems) ----
+
+  Future<void> _load() async {
+    final source = widget.filterSource;
+    final loader = source == null ? widget.loadItems : () => source.loadItems(_filters);
+    if (loader == null) {
+      setState(() => _loaded = true);
+      return;
+    }
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await loader();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items = items;
+        _loading = false;
+        _loaded = true;
+        _rebuildView(reset: true);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusInitial());
+    } catch (error, stackTrace) {
+      appLogger.w('NG hub grid: loading ${widget.hub.title} failed', error: error, stackTrace: stackTrace);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadFilterOptions(HubFilterSource source) async {
+    try {
+      final options = await source.loadFilters();
+      if (!mounted) return;
+      setState(() => _filterOptions = options);
+    } catch (error, stackTrace) {
+      appLogger.w('NG hub grid: filter list failed', error: error, stackTrace: stackTrace);
+    }
+  }
+
+  void _rebuildView({bool reset = false}) {
+    final sort = _sort;
+    final list = List<MediaItem>.of(_items);
+    if (sort != null) {
+      final compare = _comparatorFor(sort.key);
+      if (compare != null) list.sort((a, b) => sort.descending ? compare(b, a) : compare(a, b));
+    }
+    _view = list;
+    if (reset) {
+      _shown = 0;
+    }
+    _shown = _shown == 0 ? _initialCount() : _shown.clamp(0, _view.length);
+  }
+
+  int _initialCount() => 80.clamp(0, _view.length);
+
+  static Comparator<MediaItem>? _comparatorFor(String key) {
+    Comparator<MediaItem> by(Comparable<Object> Function(MediaItem item) value) =>
+        (a, b) => value(a).compareTo(value(b));
+    return switch (key) {
+      'titleSort' => by((item) => (item.titleSort ?? item.title ?? '').toLowerCase()),
+      'addedAt' => by((item) => item.addedAt ?? 0),
+      'year' => by((item) => item.year ?? 0),
+      'rating' => by((item) => item.rating ?? 0),
+      _ => null,
+    };
+  }
+
+  bool get _isCatalogHub => _items.firstOrNull?.isCatalogItem ?? widget.hub.items.firstOrNull?.isCatalogItem ?? false;
+
+  List<_SortChoice> get _sortChoices => [
+    _SortChoice('titleSort', t.hubDetail.title),
+    _SortChoice('year', t.hubDetail.releaseYear, descending: true),
+    if (!_isCatalogHub) _SortChoice('addedAt', t.hubDetail.dateAdded, descending: true),
+    _SortChoice('rating', t.hubDetail.rating, descending: true),
+  ];
+
+  // ---- Chips ----
+
+  Future<void> _pickSort() async {
+    final choices = _sortChoices;
+    final picked = await showNgChoiceDialog<String>(
+      context,
+      title: t.libraries.sort,
+      current: _sort?.key,
+      options: [for (final c in choices) (c.key, c.label)],
+    );
+    if (!mounted || picked == null || picked == _sort?.key) return;
+    setState(() {
+      _sort = choices.firstWhere((c) => c.key == picked);
+      _rebuildView(reset: true);
+    });
+    _scrollToRow(0, animate: false);
+  }
+
+  void _openFilters() {
+    final source = widget.filterSource;
+    final controller = OverlaySheetController.maybeOf(context);
+    if (source == null || controller == null) return;
+    SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
+    var pending = _filters;
+    controller
+        .show<void>(
+          builder: (_) => FiltersBottomSheet(
+            filters: _filterOptions.filters,
+            cachedValues: _filterOptions.cachedValues,
+            selectedFilters: _filters,
+            serverId: 'catalog',
+            libraryKey: widget.hub.id,
+            loadFilterValues: source.loadFilterValues,
+            onFiltersChanged: (filters) => pending = filters,
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || listEquals<LibraryFilter>(pending, _filters)) return;
+            _applyFilters(pending);
+          });
+        });
+  }
+
+  void _applyFilters(List<LibraryFilter> filters) {
+    setState(() {
+      _filters = filters;
+      _items = const [];
+      _emptyHint = null;
+      _loaded = false;
+      _rebuildView(reset: true);
+    });
+    _scrollToRow(0, animate: false);
+    unawaited(_load());
+  }
+
+  void _removeFilter(LibraryFilter filter) => _applyFilters([
+    for (final f in _filters)
+      if (f != filter) f,
+  ]);
+
+  String _filterLabel(LibraryFilter filter) {
+    final title = _filterOptions.filters.where((f) => f.filter == filter.field).firstOrNull?.title;
+    final values = filter.values.join(', ');
+    return '${title ?? filter.field}: $values';
+  }
+
+  // ---- Grid ----
+
+  void _scrollToRow(int row, {bool animate = true}) {
+    if (!_scroll.hasClients) return;
+    final tokens = NgTokens.of(context);
+    final target = ((row - 1).clamp(0, 1 << 30) * tokens.gridRowPitch).toDouble();
+    final clamped = target > _scroll.position.maxScrollExtent ? _scroll.position.maxScrollExtent : target;
+    if ((_scroll.offset - clamped).abs() < 1) return;
+    if (animate) {
+      unawaited(_scroll.animateTo(clamped, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
+    } else {
+      _scroll.jumpTo(clamped);
+    }
+  }
+
+  void _focusCell(int index) {
+    final columns = NgTitleGrid.columnsFor(context);
+    _scrollToRow(index ~/ columns);
+    final focus = NgFocusScope.of(context);
+    final key = NgHubGridKeys.cell(index);
+    if (focus.focus(key)) return;
+    var tries = 0;
+    void retry(Duration _) {
+      if (!mounted || tries++ > 6) return;
+      if (!focus.focus(key)) WidgetsBinding.instance.addPostFrameCallback(retry);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(retry);
+  }
+
+  /// Focus near the end of what is shown: show another few rows (the data is already loaded; this keeps the grid
+  /// light, and is the paging step of the page).
+  void _onCellFocused(int index) {
+    final columns = NgTitleGrid.columnsFor(context);
+    if (_shown < _view.length && index >= _shown - columns * 2) {
+      setState(() => _shown = (_shown + columns * _pageRows).clamp(0, _view.length));
+    }
+  }
+
+  bool _onGridKey(int index, NgCardKey key) {
+    final columns = NgTitleGrid.columnsFor(context);
+    switch (key) {
+      case NgCardKey.left:
+        if (index % columns > 0) _focusCell(index - 1);
+        return true;
+      case NgCardKey.right:
+        if (index + 1 < _shown) _focusCell(index + 1);
+        return true;
+      case NgCardKey.up:
+        if (index - columns >= 0) {
+          _focusCell(index - columns);
+        } else {
+          _firstChip.requestFocus();
+        }
+        return true;
+      case NgCardKey.down:
+        if (index + columns < _shown) {
+          _focusCell(index + columns);
+        } else if (index + columns >= _shown && (index ~/ columns) < ((_shown - 1) ~/ columns)) {
+          _focusCell(_shown - 1);
+        }
+        return true;
+      case NgCardKey.select:
+      case NgCardKey.play:
+        if (index < _view.length) unawaited(widget.onOpen(context, _view[index]));
+        return true;
+      case NgCardKey.menu:
+        final onMenu = widget.onMenu;
+        if (onMenu == null || index >= _view.length) return false;
+        unawaited(onMenu(context, _view[index]));
+        return true;
+    }
+  }
+
+  KeyEventResult _onChipKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowDown && _shown > 0) {
+      _focusCell(0);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _onPageKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.escape || event.logicalKey == LogicalKeyboardKey.goBack)) {
+      unawaited(Navigator.of(context).maybePop());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---- Build ----
+
+  Widget _chips(NgTokens tokens) {
+    final hasFilters = widget.filterSource != null;
+    final count = _filters.length;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onChipKey,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            if (hasFilters) ...[
+              NgChip(
+                key: const ValueKey('ng-hub-grid-filters'),
+                label: count == 0 ? t.libraries.filters : t.libraries.filtersWithCount(count: count),
+                icon: 'filter',
+                focusNode: _firstChip,
+                enabled: _filterOptions.filters.isNotEmpty,
+                onPressed: _openFilters,
+              ),
+              const SizedBox(width: 8),
+            ],
+            NgChip(
+              key: const ValueKey('ng-hub-grid-sort'),
+              label: _sort == null ? t.libraries.sort : '${t.libraries.sort} · ${_sort!.label}',
+              focusNode: hasFilters ? null : _firstChip,
+              onPressed: () => unawaited(_pickSort()),
+            ),
+            for (var i = 0; i < _filters.length; i++) ...[
+              const SizedBox(width: 8),
+              NgChip(
+                key: ValueKey('ng-hub-grid-filter-$i'),
+                label: _filterLabel(_filters[i]),
+                chosen: true,
+                removable: true,
+                onPressed: () => _removeFilter(_filters[i]),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _message(String text) => Align(
+    alignment: Alignment.topLeft,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: NgStateBlock(icon: 'compass', title: text, body: ''),
+    ),
+  );
+
+  Widget _body(NgTokens tokens) {
+    if (_error != null && _view.isEmpty) return _message(t.ng.loadFailed);
+    if (_view.isEmpty && (_loading || (widget.hub.more && !_loaded && _emptyHint == null))) {
+      return const SizedBox.shrink();
+    }
+    if (_view.isEmpty) {
+      return _message(_emptyHint ?? (_filters.isEmpty ? t.hubDetail.noItemsFound : t.libraries.noItemsMatchFilters));
+    }
+    return NgTitleGrid(
+      key: const ValueKey('ng-hub-grid'),
+      count: _shown,
+      titleAt: (index) => index < _view.length ? TitleGroup.single(_view[index]) : null,
+      keyFor: NgHubGridKeys.cell,
+      onKey: _onGridKey,
+      onFocused: _onCellFocused,
+      controller: _scroll,
+      topPadding: 12,
+      shareWatched: false,
+      artworkFor: widget.artworkFor,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final number = NumberFormat.decimalPattern(Localizations.maybeLocaleOf(context)?.toLanguageTag());
+    final total = _loaded || _filters.isNotEmpty ? _view.length : (widget.totalResults ?? _view.length);
+    return OverlaySheetHost(
+      child: Focus(
+        focusNode: _page,
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onPageKey,
+        child: Scaffold(
+          backgroundColor: tokens.base,
+          body: NgFocusRegion(
+            regionKey: NgHubGridKeys.root,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: tokens.contentLeft,
+                  top: 40,
+                  right: tokens.contentRightInset,
+                  child: NgPageTitle(widget.hub.title, count: t.ng.titlesCount(count: number.format(total))),
+                ),
+                Positioned(left: tokens.contentLeft, top: 88, right: tokens.contentRightInset, child: _chips(tokens)),
+                Positioned(
+                  left: 0,
+                  top: 126,
+                  right: 0,
+                  bottom: 0,
+                  child: ClipRect(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: tokens.contentLeft),
+                      child: _body(tokens),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -6774,7 +6774,11 @@
         "hintOk": "jumps to it in the guide",
         "keyBack": "Back",
         "hintBack": "closes the search"
-      }
+      },
+      "exploreSearch": {
+        "all": "Search all your libraries and requests"
+      },
+      "viewAll": "View all"
     },
     "s3": {
       "kit": {

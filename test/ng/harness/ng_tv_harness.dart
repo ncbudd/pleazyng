@@ -42,6 +42,7 @@ Future<void> pumpNgTv(WidgetTester tester, Widget child, {NgRouteMemory? memory,
 
   await tester.pumpWidget(
     MaterialApp(
+      debugShowCheckedModeBanner: false,
       home: Scaffold(
         body: NgFocusScope(memory: routeMemory, controller: effectiveController, child: child),
       ),

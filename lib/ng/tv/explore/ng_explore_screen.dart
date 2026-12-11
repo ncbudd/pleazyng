@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show NumberFormat;
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../media/media_hub.dart';
 import '../../../media/media_item.dart';
 import '../../../mixins/refreshable.dart';
 import '../../../mixins/tab_visibility_aware.dart';
@@ -16,6 +18,8 @@ import '../../../models/catalog/catalog_metadata.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/explore_provider.dart';
+import '../../../screens/catalog_search_screen.dart';
+import '../../../screens/hub_detail_screen.dart';
 import '../../../screens/settings/mdblist_explore_shelves_screen.dart';
 import '../../../services/catalog/catalog_source.dart';
 import '../../../utils/media_navigation_helper.dart';
@@ -31,12 +35,14 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_dialogs.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_progress.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
 import '../library/ng_library_grid.dart';
+import 'ng_hub_grid.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -51,6 +57,7 @@ abstract final class NgExploreKeys {
   static final NgFocusKey rows = root.child('rows');
   static NgFocusKey row(int index) => rows.child('row:$index');
   static NgFocusKey item(int row, int index) => rows.child('row:$row').child('item:$index');
+  static NgFocusKey viewAll(int row) => rows.child('row:$row').child('view-all');
 }
 
 /// Side-effect surface of [NgExploreScreen], injectable so widget tests stay in memory.
@@ -64,6 +71,32 @@ abstract class NgExploreActions {
   void manageMdblistShelves(BuildContext context);
 
   Widget? artworkFor(MediaItem item);
+
+  /// "View all" on a row (5.12): the NG hub grid over Keith's data, or his own screen for a hub the grid cannot
+  /// serve (one that pages from its media server).
+  Future<void> openHub(
+    BuildContext context, {
+    required MediaHub hub,
+    Future<List<MediaItem>> Function()? loadItems,
+    HubFilterSource? filterSource,
+    int? totalResults,
+  }) async {
+    final Widget page = NgHubGrid.canServe(hub, loadItems: loadItems, filterSource: filterSource)
+        ? NgHubGrid(
+            hub: hub,
+            loadItems: loadItems,
+            filterSource: filterSource,
+            totalResults: totalResults,
+            onOpen: open,
+            onMenu: (context, item) async {
+              final catalogItem = item.catalogItem;
+              if (catalogItem != null) await showMenu(context, catalogItem);
+            },
+            artworkFor: artworkFor,
+          )
+        : HubDetailScreen(hub: hub, loadItems: loadItems, filterSource: filterSource);
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+  }
 }
 
 /// Live-app implementation of [NgExploreActions] reusing legacy navigation and catalog menus.
@@ -379,11 +412,38 @@ class NgExploreScreenState extends State<NgExploreScreen>
       case NgCardKey.right:
         return true;
       case NgCardKey.select:
-        widget.onSearch?.call();
+        unawaited(_onSearchPressed());
         return true;
       case NgCardKey.play:
       case NgCardKey.menu:
         return false;
+    }
+  }
+
+  /// The Search pill. Keith's Explore searched the active catalog source (Plex catalog, Trakt, MAL...) on its own
+  /// screen; NG's global search does not look there. With a source active the pill asks which; without one it is
+  /// the global search as before.
+  Future<void> _onSearchPressed() async {
+    final active = _explore.activeSource ?? _sources.activeSource;
+    if (active == null) {
+      widget.onSearch?.call();
+      return;
+    }
+    final pick = await showNgChoiceDialog<bool>(
+      context,
+      title: t.common.search,
+      options: [
+        (true, t.explore.searchHint(source: active.displayName)),
+        if (widget.onSearch != null) (false, t.ng.s3c.exploreSearch.all),
+      ],
+    );
+    if (!mounted || pick == null) return;
+    if (pick) {
+      unawaited(
+        Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => CatalogSearchScreen(source: active))),
+      );
+    } else {
+      widget.onSearch?.call();
     }
   }
 
@@ -456,7 +516,11 @@ class NgExploreScreenState extends State<NgExploreScreen>
         }
         return true;
       case NgCardKey.right:
-        if (index + 1 < items.length) _focusItem(row, index + 1);
+        if (index + 1 < items.length) {
+          _focusItem(row, index + 1);
+        } else if (_hasViewAll(hubs[row])) {
+          _focusViewAll(row);
+        }
         return true;
       case NgCardKey.up:
         if (row == 0) {
@@ -734,9 +798,10 @@ class NgExploreScreenState extends State<NgExploreScreen>
                       physics: const NeverScrollableScrollPhysics(),
                       clipBehavior: Clip.none,
                       padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
-                      itemCount: hub.items.length,
+                      itemCount: hub.items.length + (_hasViewAll(rowHub) ? 1 : 0),
                       separatorBuilder: (context, _) => SizedBox(width: tokens.cardGap),
                       itemBuilder: (context, itemIndex) {
+                        if (itemIndex >= hub.items.length) return _viewAllTile(index, size);
                         final item = hub.items[itemIndex];
                         return _buildPosterCard(tokens, index, itemIndex, item, size);
                       },
@@ -747,6 +812,144 @@ class NgExploreScreenState extends State<NgExploreScreen>
             ),
           );
         },
+      ),
+    );
+  }
+
+  // ---- View all (5.12) ----
+
+  /// Keith's own filter source for a row (same rules as `ExploreScreen._filterSourceFor`).
+  HubFilterSource? _filterSourceFor(ExploreRowHub rowHub) {
+    final source = _explore.activeSource;
+    if (rowHub.row case final row?) {
+      if (source is! CatalogRowFilters) return null;
+      final filtering = source as CatalogRowFilters;
+      return HubFilterSource(
+        loadFilters: () => filtering.fetchRowFilters(row),
+        loadFilterValues: filtering.fetchRowFilterValues,
+        loadItems: (filters) => _explore.loadAllForFilteredRow(row, filters),
+      );
+    }
+    final hubId = rowHub.providerHubId;
+    final hub = rowHub.providerHub;
+    if (hubId == null || hub == null || source is! CatalogHubFiltersSource || hub.filters.isEmpty) return null;
+    final filtering = source as CatalogHubFiltersSource;
+    return HubFilterSource(
+      loadFilters: () => filtering.fetchHubFilters(hubId),
+      loadFilterValues: (filter) => filtering.fetchHubFilterValues(hubId, filter),
+      loadItems: (filters) => _explore.loadAllForFilteredHub(rowHub, filters),
+      initialFilters: hub.initialFilters,
+      canLoadInitially: !hub.requiresFilterInput,
+      initialHint: hub.requiresFilterInput ? t.streaming.catalogFiltersRequired : null,
+    );
+  }
+
+  bool _hasViewAll(ExploreRowHub rowHub) => rowHub.hub.more || _filterSourceFor(rowHub) != null;
+
+  /// OK on "View all": Keith's full-hub page (his filters, paging and watchlist filters), unchanged.
+  void _openViewAll(int row) {
+    final hubs = _explore.rowHubs;
+    if (row < 0 || row >= hubs.length) return;
+    final rowHub = hubs[row];
+    unawaited(
+      widget.actions
+          .openHub(
+            context,
+            hub: rowHub.hub,
+            loadItems: rowHub.hub.more ? () => _explore.loadAllForHub(rowHub) : null,
+            filterSource: _filterSourceFor(rowHub),
+            totalResults: rowHub.totalResults,
+          )
+          .whenComplete(() {
+            // Back returns to the tile.
+            if (mounted) _focus?.focus(NgExploreKeys.viewAll(row));
+          }),
+    );
+  }
+
+  void _focusViewAll(int row) {
+    _pendingInitialFocus = false;
+    final tokens = NgTokens.of(context);
+    final controller = _rowScrolls[row];
+    final count = _explore.rowHubs[row].hub.items.length;
+    if (controller != null && controller.hasClients) {
+      final pitch = tokens.posterSize.width + tokens.cardGap;
+      final lastStop = (controller.position.maxScrollExtent - tokens.posterSize.width).clamp(0.0, double.infinity);
+      unawaited(
+        controller.animateTo(
+          (count * pitch).clamp(0.0, lastStop),
+          duration: tokens.rowScroll,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+    _focus?.focus(NgExploreKeys.viewAll(row));
+  }
+
+  bool _onViewAllKey(int row, NgCardKey key) {
+    final hubs = _explore.rowHubs;
+    if (row < 0 || row >= hubs.length) return false;
+    switch (key) {
+      case NgCardKey.left:
+        final count = hubs[row].hub.items.length;
+        if (count > 0) {
+          _focusItem(row, count - 1);
+        } else {
+          MainScreenFocusScope.of(context, listen: false)?.focusSidebar();
+        }
+        return true;
+      case NgCardKey.right:
+        return true;
+      case NgCardKey.up:
+        if (row == 0) {
+          _focusSourcePill();
+        } else {
+          final prev = hubs[row - 1].hub.items;
+          if (prev.isNotEmpty) {
+            _scrollRowsTo(row - 1);
+            _focusItem(row - 1, prev.length - 1);
+          } else {
+            _focusSourcePill();
+          }
+        }
+        return true;
+      case NgCardKey.down:
+        if (row + 1 < hubs.length) {
+          final next = hubs[row + 1].hub.items;
+          if (next.isNotEmpty) {
+            _scrollRowsTo(row + 1);
+            _focusItem(row + 1, next.length - 1);
+          }
+        } else if (_explore.failedHubs.isNotEmpty) {
+          _scrollRowsTo(hubs.length);
+          _focus?.focus(NgExploreKeys.failedRetry(_explore.failedHubs.first.id));
+        }
+        return true;
+      case NgCardKey.select:
+        _openViewAll(row);
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return true;
+    }
+  }
+
+  Widget _viewAllTile(int row, Size size) {
+    return Align(
+      alignment: Alignment.topLeft,
+      child: NgLabelTile(
+        key: ValueKey('ng-explore-view-all-$row'),
+        focusKey: NgExploreKeys.viewAll(row),
+        size: size,
+        onKey: (key) => _onViewAllKey(row, key),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Symbols.arrow_forward_rounded, size: 28),
+            const SizedBox(height: 8),
+            Text(t.ng.s3c.viewAll, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
       ),
     );
   }

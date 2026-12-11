@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/screens/catalog_search_screen.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -248,9 +249,15 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgExploreKeys.searchPill);
 
+    // With a source active the pill asks: Keith's catalog search of that source, or the global search.
     await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Search Trakt'), findsWidgets);
+    await tester.tap(find.text('Search all your libraries and requests').first);
+    await tester.pump(const Duration(milliseconds: 400));
     expect(rig.searchCalls(), 1);
 
+    await tester.pump(const Duration(milliseconds: 400));
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
 
@@ -309,5 +316,16 @@ void main() {
     expect(rig.ladder.handleBack(), NgBackOutcome.exitArmed);
     expect(rig.ladder.handleBack(), NgBackOutcome.exit);
     expect(rig.exits(), 1);
+  });
+
+  testWidgets('the Search pill offers the active source\'s catalog search (Keith\'s screen)', (tester) async {
+    await _pumpExplore(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(CatalogSearchScreen), findsOneWidget);
   });
 }
