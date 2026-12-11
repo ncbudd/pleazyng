@@ -1,0 +1,210 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../navigation/tv_screen_hooks.dart';
+import '../kit/ng_buttons.dart';
+import '../kit/ng_dialogs.dart';
+import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
+import '../kit/ng_rows.dart';
+import '../kit/ng_value_dialogs.dart';
+
+/// The dialogs under the Audio and subtitles sheet (his `TrackSheet` footer) in the NG look. Each takes the
+/// question from his code and gives the answer back; his code does the work.
+
+/// A whole number adjusted with Left and Right (the subtitle replay lead-in); OK saves, Back cancels.
+Future<int?>? ngValueStep(BuildContext context, TvValueStepRequest r) => showNgValueDialog<int>(
+  context,
+  title: r.title,
+  initial: r.initial,
+  step: (value, delta) => (value + delta * r.step).clamp(r.min, r.max),
+  builder: (context, value) =>
+      NgNumberValueView(value: '$value', unit: r.unit, atStart: value <= r.min, atEnd: value >= r.max),
+  name: 'ng-value-step',
+);
+
+/// The language, forced and SDH choices before a subtitle file is uploaded.
+Future<TvSubtitleAttachResult?>? ngSubtitleAttach(BuildContext context, TvSubtitleAttachRequest r) =>
+    showNgOverlay<TvSubtitleAttachResult>(
+      context,
+      name: 'ng-subtitle-attach',
+      builder: (_) => NgCentered(child: _NgSubtitleAttach(request: r)),
+    );
+
+class _NgSubtitleAttach extends StatefulWidget {
+  const _NgSubtitleAttach({required this.request});
+
+  final TvSubtitleAttachRequest request;
+
+  @override
+  State<_NgSubtitleAttach> createState() => _NgSubtitleAttachState();
+}
+
+class _NgSubtitleAttachState extends State<_NgSubtitleAttach> {
+  late String _language = widget.request.language;
+  late bool _forced = widget.request.forced;
+  late bool _sdh = widget.request.hearingImpaired;
+  String? _error;
+
+  Future<void> _editLanguage() async {
+    final value = await showNgInputDialog(
+      context,
+      title: widget.request.languageLabel,
+      initial: _language,
+      placeholder: widget.request.languageHint,
+    );
+    if (value != null && mounted) {
+      setState(() {
+        _language = value.trim();
+        _error = null;
+      });
+    }
+  }
+
+  void _upload() {
+    final code = widget.request.normalizeLanguage(_language);
+    if (code == null) {
+      setState(() => _error = widget.request.invalidLanguage);
+      return;
+    }
+    Navigator.of(context).pop(TvSubtitleAttachResult(language: code, forced: _forced, hearingImpaired: _sdh));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.request;
+    return NgDialogCard(
+      title: r.title,
+      body: r.fileName,
+      width: 480,
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NgRow(
+              key: const ValueKey('ng-attach-language'),
+              label: r.languageLabel,
+              autofocus: true,
+              end: NgRowEnd.value(_language),
+              onPressed: () => unawaited(_editLanguage()),
+            ),
+            NgSwitchRow(label: r.forcedLabel, value: _forced, onChanged: (v) => setState(() => _forced = v)),
+            NgSwitchRow(label: r.hearingImpairedLabel, value: _sdh, onChanged: (v) => setState(() => _sdh = v)),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(_error!, style: NgKit.text(13, 18, NgKit.error, weight: FontWeight.w600)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        NgPill(key: const ValueKey('ng-attach-upload'), label: r.uploadLabel, onPressed: _upload),
+        NgPill(label: t.common.cancel, onPressed: () => Navigator.of(context).pop()),
+      ],
+    );
+  }
+}
+
+/// His movie audio tools: attach or mix a file, the two volumes, the delay, remove.
+Future<void>? ngAudioAttach(BuildContext context, TvAudioAttachModel model) => showNgOverlay<void>(
+  context,
+  name: 'ng-audio-attach',
+  builder: (_) => NgCentered(child: NgAudioAttachCard(model: model)),
+);
+
+class NgAudioAttachCard extends StatelessWidget {
+  const NgAudioAttachCard({super.key, required this.model});
+
+  final TvAudioAttachModel model;
+
+  static const _steps = 21;
+
+  Widget _gain(String label, double value, ValueChanged<double> change, bool enabled) => NgSliderRow(
+    label: label,
+    index: (value * (_steps - 1)).round().clamp(0, _steps - 1),
+    count: _steps,
+    enabled: enabled,
+    valueLabel: (i) => '${(i * 100 / (_steps - 1)).round()}%',
+    onChanged: (i) {
+      change(i / (_steps - 1));
+      model.commitGain();
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      final busy = model.busy;
+      return NgDialogCard(
+        title: model.title,
+        body: model.label,
+        width: 520,
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NgRow(
+                key: const ValueKey('ng-audio-replace'),
+                label: t.viewing.replaceSoundtrack,
+                autofocus: true,
+                enabled: !busy,
+                onPressed: () => model.pick(mix: false),
+              ),
+              NgRow(
+                key: const ValueKey('ng-audio-mix'),
+                label: t.viewing.mixMovie,
+                enabled: !busy,
+                onPressed: () => model.pick(mix: true),
+              ),
+              if (model.hasAudio) ...[
+                if (model.mix) ...[
+                  _gain(t.viewing.movieLevel, model.movieGain, model.setMovieGain, !busy),
+                  _gain(t.viewing.commentaryLevel, model.voiceGain, model.setVoiceGain, !busy),
+                ],
+                NgRow(
+                  key: const ValueKey('ng-audio-delay-less'),
+                  label: '-100 ms',
+                  caption: '${model.delayMs} ms',
+                  enabled: !busy,
+                  onPressed: () => model.nudgeDelay(-100),
+                ),
+                NgRow(
+                  key: const ValueKey('ng-audio-delay-more'),
+                  label: '+100 ms',
+                  enabled: !busy,
+                  onPressed: () => model.nudgeDelay(100),
+                ),
+                NgRow(
+                  key: const ValueKey('ng-audio-clear'),
+                  label: t.viewing.clearAudio,
+                  destructive: true,
+                  enabled: !busy,
+                  onPressed: model.clear,
+                ),
+              ],
+              if (model.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(model.error!, style: NgKit.text(13, 18, NgKit.error, weight: FontWeight.w600)),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          NgPill(
+            key: const ValueKey('ng-audio-close'),
+            label: t.common.close,
+            enabled: !busy,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    },
+  );
+}

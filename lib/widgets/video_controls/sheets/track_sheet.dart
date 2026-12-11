@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:provider/provider.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../profiles/active_profile_provider.dart';
 import '../../../services/movie_audio_attachment.dart';
 import '../../../services/episode_file_boundaries.dart';
@@ -635,35 +636,48 @@ Future<void> _configureSubtitleReplayPreroll(BuildContext context) async {
   final settings = SettingsService.instance;
   final pref = SettingsService.subtitleReplayPrerollMs;
   var selected = settings.read(pref).clamp(0, 2500).toDouble();
-  final value = await showDialog<int>(
-    context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        title: Text(context.t.subtitleAiUi.subtitleReplayLeadIn),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(context.t.subtitleAiUi.subtitleReplayLeadInOffset(milliseconds: selected.round())),
-            Slider(
-              value: selected,
-              min: 0,
-              max: 2500,
-              divisions: 50,
-              label: '${selected.round()} ms',
-              onChanged: (value) => setDialogState(() => selected = value),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(context.t.common.cancel)),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(selected.round()),
-            child: Text(context.t.common.save),
-          ),
-        ],
-      ),
+  final hooked = UiHooks.tvScreens?.valueStep?.call(
+    context,
+    TvValueStepRequest(
+      title: context.t.subtitleAiUi.subtitleReplayLeadIn,
+      initial: selected.round(),
+      min: 0,
+      max: 2500,
+      step: 50,
+      unit: 'ms',
     ),
   );
+  final value =
+      await (hooked ??
+          showDialog<int>(
+            context: context,
+            builder: (dialogContext) => StatefulBuilder(
+              builder: (context, setDialogState) => AlertDialog(
+                title: Text(context.t.subtitleAiUi.subtitleReplayLeadIn),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(context.t.subtitleAiUi.subtitleReplayLeadInOffset(milliseconds: selected.round())),
+                    Slider(
+                      value: selected,
+                      min: 0,
+                      max: 2500,
+                      divisions: 50,
+                      label: '${selected.round()} ms',
+                      onChanged: (value) => setDialogState(() => selected = value),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(context.t.common.cancel)),
+                  FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(selected.round()),
+                    child: Text(context.t.common.save),
+                  ),
+                ],
+              ),
+            ),
+          ));
   if (value == null || !context.mounted) return;
   await settings.write(pref, value.clamp(0, 2500).toInt());
   if (context.mounted) showSnackBar(context, 'Subtitle replay lead-in saved.');
@@ -916,57 +930,86 @@ Future<void> _attachSubtitleFile(BuildContext context, TrackControlsState state)
     var forced = RegExp(r'(^|[._ -])forced([._ -]|$)', caseSensitive: false).hasMatch(file.name);
     var hearingImpaired = RegExp(r'(^|[._ -])(sdh|cc)([._ -]|$)', caseSensitive: false).hasMatch(file.name);
     String? languageError;
-    final options = await showDialog<({String language, bool forced, bool hearingImpaired})>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(context.t.subtitleAiUi.attachSubtitleToServerLibrary),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: languageController,
-                  decoration: InputDecoration(
-                    labelText: context.t.subtitleAiUi.languageCode,
-                    helperText: context.t.subtitleAiUi.iSO6391ForExampleEnOrJa,
-                    errorText: languageError,
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(context.t.accountPreferences.forcedSubtitles),
-                  value: forced,
-                  onChanged: (value) => setDialogState(() => forced = value),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(context.t.subtitleAiUi.sDHClosedCaptions),
-                  value: hearingImpaired,
-                  onChanged: (value) => setDialogState(() => hearingImpaired = value),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(t.common.cancel)),
-            FilledButton(
-              onPressed: () {
-                final language = LanguageCodes.getIso6391Code(languageController.text.trim());
-                if (language == null) {
-                  setDialogState(() => languageError = context.t.subtitleAiUi.enterAValidISO6391LanguageCode);
-                  return;
-                }
-                Navigator.of(dialogContext).pop((language: language, forced: forced, hearingImpaired: hearingImpaired));
-              },
-              child: Text(context.t.subtitleAiUi.upload),
-            ),
-          ],
-        ),
+    final hookedAttach = UiHooks.tvScreens?.subtitleAttach?.call(
+      context,
+      TvSubtitleAttachRequest(
+        title: context.t.subtitleAiUi.attachSubtitleToServerLibrary,
+        fileName: file.name,
+        language: defaultLanguage,
+        forced: forced,
+        hearingImpaired: hearingImpaired,
+        languageLabel: context.t.subtitleAiUi.languageCode,
+        languageHint: context.t.subtitleAiUi.iSO6391ForExampleEnOrJa,
+        forcedLabel: context.t.accountPreferences.forcedSubtitles,
+        hearingImpairedLabel: context.t.subtitleAiUi.sDHClosedCaptions,
+        uploadLabel: context.t.subtitleAiUi.upload,
+        invalidLanguage: context.t.subtitleAiUi.enterAValidISO6391LanguageCode,
+        normalizeLanguage: (text) => LanguageCodes.getIso6391Code(text.trim()),
       ),
     );
+    final hookedOptions = hookedAttach == null ? null : await hookedAttach;
+    if (!context.mounted) return;
+    final options = hookedAttach != null
+        ? (hookedOptions == null
+              ? null
+              : (
+                  language: hookedOptions.language,
+                  forced: hookedOptions.forced,
+                  hearingImpaired: hookedOptions.hearingImpaired,
+                ))
+        : await showDialog<({String language, bool forced, bool hearingImpaired})>(
+            context: context,
+            builder: (dialogContext) => StatefulBuilder(
+              builder: (dialogContext, setDialogState) => AlertDialog(
+                title: Text(context.t.subtitleAiUi.attachSubtitleToServerLibrary),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: languageController,
+                        decoration: InputDecoration(
+                          labelText: context.t.subtitleAiUi.languageCode,
+                          helperText: context.t.subtitleAiUi.iSO6391ForExampleEnOrJa,
+                          errorText: languageError,
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(context.t.accountPreferences.forcedSubtitles),
+                        value: forced,
+                        onChanged: (value) => setDialogState(() => forced = value),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(context.t.subtitleAiUi.sDHClosedCaptions),
+                        value: hearingImpaired,
+                        onChanged: (value) => setDialogState(() => hearingImpaired = value),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(t.common.cancel)),
+                  FilledButton(
+                    onPressed: () {
+                      final language = LanguageCodes.getIso6391Code(languageController.text.trim());
+                      if (language == null) {
+                        setDialogState(() => languageError = context.t.subtitleAiUi.enterAValidISO6391LanguageCode);
+                        return;
+                      }
+                      Navigator.of(
+                        dialogContext,
+                      ).pop((language: language, forced: forced, hearingImpaired: hearingImpaired));
+                    },
+                    child: Text(context.t.subtitleAiUi.upload),
+                  ),
+                ],
+              ),
+            ),
+          );
     languageController.dispose();
     if (options == null || !context.mounted) return;
 
@@ -1126,8 +1169,18 @@ Future<void> _importSubtitlePaths(BuildContext context, Player player, List<Stri
     return;
   }
 
+  final hookedPick = candidates.length == 1
+      ? null
+      : UiHooks.tvScreens?.choice?.call(
+          context,
+          TvChoiceRequest(title: context.t.streaming.chooseSubtitle, labels: [for (final c in candidates) c.name]),
+        );
+  final hookedIndex = hookedPick == null ? null : await hookedPick;
+  if (!context.mounted) return;
   final chosen = candidates.length == 1
       ? candidates.single
+      : hookedPick != null
+      ? (hookedIndex == null ? null : candidates[hookedIndex])
       : await showDialog<({String path, String name})>(
           context: context,
           builder: (dialogContext) => AlertDialog(
@@ -1171,8 +1224,21 @@ Future<String?> _selectArchivedSubtitle(
   );
   if (!context.mounted) return null;
 
+  final hookedPick = document.candidates.length == 1
+      ? null
+      : UiHooks.tvScreens?.choice?.call(
+          context,
+          TvChoiceRequest(
+            title: t.videoControls.loadSubtitleFile,
+            labels: [for (final c in document.candidates) isolateDisplayText(c.displayName)],
+          ),
+        );
+  final hookedIndex = hookedPick == null ? null : await hookedPick;
+  if (!context.mounted) return null;
   final selected = document.candidates.length == 1
       ? document.candidates.single
+      : hookedPick != null
+      ? (hookedIndex == null ? null : document.candidates[hookedIndex])
       : await showDialog<SubtitleArchiveCandidate>(
           context: context,
           builder: (dialogContext) => AlertDialog(
@@ -1218,6 +1284,23 @@ Future<void> _editMovieAudio(BuildContext context, MovieAudioAttachment attachme
   if (!context.mounted || !sameOpen) {
     await sourceSubscription.cancel();
     return;
+  }
+  final driver = UiHooks.tvScreens?.audioAttach == null
+      ? null
+      : _MovieAudioDriver(attachment: attachment, player: player, opened: opened, profile: profile, context: context);
+  if (driver != null) {
+    final shown = UiHooks.tvScreens!.audioAttach!.call(context, driver);
+    if (shown != null) {
+      try {
+        await shown;
+      } finally {
+        driver.closed = true;
+        driver.dispose();
+        await sourceSubscription.cancel();
+      }
+      return;
+    }
+    driver.dispose();
   }
   try {
     await showDialog<void>(
@@ -1343,4 +1426,104 @@ Future<void> _editMovieAudio(BuildContext context, MovieAudioAttachment attachme
   } finally {
     await sourceSubscription.cancel();
   }
+}
+
+/// His movie-audio actions for the TV front end: the same checks and calls as the dialog above, as methods.
+class _MovieAudioDriver extends ChangeNotifier implements TvAudioAttachModel {
+  _MovieAudioDriver({
+    required this.attachment,
+    required this.player,
+    required this.opened,
+    required this.profile,
+    required this.context,
+  });
+
+  final MovieAudioAttachment attachment;
+  final Player player;
+  final String? opened;
+  final String? profile;
+  final BuildContext context;
+  bool closed = false;
+  @override
+  bool busy = false;
+  @override
+  String? error;
+
+  bool _current() =>
+      !closed && !player.disposed && context.mounted && context.read<ActiveProfileProvider?>()?.activeId == profile;
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (busy) return;
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      if (await player.getProperty('path') == opened && _current()) await action();
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      busy = false;
+      if (!closed) notifyListeners();
+    }
+  }
+
+  Future<void> _applyAndSave() async {
+    await attachment.apply(_current);
+    await attachment.persist();
+  }
+
+  @override
+  String get title => t.viewing.attachAudio;
+  @override
+  String? get label => attachment.label;
+  @override
+  bool get hasAudio => attachment.path != null;
+  @override
+  bool get mix => attachment.mix;
+  @override
+  double get movieGain => attachment.movieGain;
+  @override
+  double get voiceGain => attachment.voiceGain;
+  @override
+  int get delayMs => attachment.delayMs;
+
+  @override
+  void pick({required bool mix}) => unawaited(
+    _run(() async {
+      final pick = await FilePickerService.instance.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['aac', 'ac3', 'dts', 'eac3', 'flac', 'm4a', 'mka', 'mp3', 'ogg', 'opus', 'wav'],
+      );
+      final file = pick?.files.firstOrNull;
+      if (file?.path != null && await player.getProperty('path') == opened && _current()) {
+        await attachment.attach(File(file!.path!), file.name, mix, _current);
+      }
+    }),
+  );
+
+  @override
+  void setMovieGain(double value) {
+    attachment.movieGain = value;
+    notifyListeners();
+  }
+
+  @override
+  void setVoiceGain(double value) {
+    attachment.voiceGain = value;
+    notifyListeners();
+  }
+
+  @override
+  void commitGain() => unawaited(_run(_applyAndSave));
+
+  @override
+  void nudgeDelay(int deltaMs) => unawaited(
+    _run(() async {
+      attachment.delayMs = (attachment.delayMs + deltaMs).clamp(-30000, 30000);
+      await _applyAndSave();
+    }),
+  );
+
+  @override
+  void clear() => unawaited(_run(attachment.forget));
 }

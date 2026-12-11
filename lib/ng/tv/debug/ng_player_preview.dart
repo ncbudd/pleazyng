@@ -10,6 +10,8 @@ import '../../../navigation/tv_screen_hooks.dart';
 import '../player/ng_player_panels.dart';
 import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
+import '../player/ng_track_dialogs.dart';
+import '../requests/ng_requests.dart' show ngChoice;
 import '../settings/pages/ng_set_subtitle_style.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
@@ -291,7 +293,61 @@ class _NgPlayerPreviewState extends State<NgPlayerPreview> implements NgPlayerCo
   );
 
   @override
-  void openSubtitleOptions(BuildContext context) => _publish('More subtitle options (preview)');
+  void openSubtitleOptions(BuildContext context) => unawaited(_trackTools(context));
+
+  /// The preview has no track sheet footer: this picks which of its dialogs to walk, each with made-up data.
+  Future<void> _trackTools(BuildContext context) async {
+    const names = ['Replay lead-in', 'Attach a subtitle file', 'Choose a shared subtitle', 'Movie audio tools'];
+    final pick = await ngChoice(context, const TvChoiceRequest(title: 'Track tools (preview)', labels: names));
+    if (pick == null || !context.mounted) return;
+    switch (pick) {
+      case 0:
+        final ms = await ngValueStep(
+          context,
+          const TvValueStepRequest(
+            title: 'Subtitle replay lead-in',
+            initial: 500,
+            min: 0,
+            max: 2500,
+            step: 50,
+            unit: 'ms',
+          ),
+        );
+        _publish(ms == null ? 'Lead-in unchanged' : 'Lead-in saved: $ms ms');
+      case 1:
+        final r = await ngSubtitleAttach(
+          context,
+          TvSubtitleAttachRequest(
+            title: 'Attach subtitle to server library',
+            fileName: 'Preview.Show.S01E04.en.forced.srt',
+            language: 'en',
+            forced: true,
+            hearingImpaired: false,
+            languageLabel: 'Language code',
+            languageHint: 'ISO 639-1, for example en or ja',
+            forcedLabel: 'Forced subtitles',
+            hearingImpairedLabel: 'SDH / closed captions',
+            uploadLabel: 'Upload',
+            invalidLanguage: 'Enter a valid ISO 639-1 language code.',
+            normalizeLanguage: (text) => text.trim().length == 2 ? text.trim().toLowerCase() : null,
+          ),
+        );
+        _publish(
+          r == null ? 'Upload cancelled' : 'Would upload ${r.language} forced=${r.forced} sdh=${r.hearingImpaired}',
+        );
+      case 2:
+        final i = await ngChoice(
+          context,
+          const TvChoiceRequest(
+            title: 'Choose a subtitle',
+            labels: ['Preview.en.srt', 'Preview.es.srt', 'Preview.fr.srt'],
+          ),
+        );
+        _publish(i == null ? 'Nothing chosen' : 'Would add subtitle ${i + 1}');
+      default:
+        await ngAudioAttach(context, _PreviewAudioModel(_publish));
+    }
+  }
 
   @override
   void openSecondSubtitle(BuildContext context) => _publish('Second subtitle (preview)');
@@ -388,5 +444,65 @@ class _PreviewSubtitleSearchState extends State<_PreviewSubtitleSearch> {
         ),
       ),
     );
+  }
+}
+
+/// Made-up movie audio state; every button only changes these fields.
+class _PreviewAudioModel extends ChangeNotifier implements TvAudioAttachModel {
+  _PreviewAudioModel(this._notice);
+
+  final void Function(String) _notice;
+  @override
+  String get title => 'Add audio file';
+  @override
+  String? label = 'Director commentary.mka';
+  @override
+  bool hasAudio = true;
+  @override
+  bool mix = true;
+  @override
+  double movieGain = 0.8;
+  @override
+  double voiceGain = 1;
+  @override
+  int delayMs = 0;
+  @override
+  bool get busy => false;
+  @override
+  String? get error => null;
+
+  @override
+  void pick({required bool mix}) {
+    this.mix = mix;
+    hasAudio = true;
+    _notice('Would pick an audio file (mix: $mix)');
+    notifyListeners();
+  }
+
+  @override
+  void setMovieGain(double value) {
+    movieGain = value;
+    notifyListeners();
+  }
+
+  @override
+  void setVoiceGain(double value) {
+    voiceGain = value;
+    notifyListeners();
+  }
+
+  @override
+  void commitGain() => _notice('Volumes saved (preview)');
+
+  @override
+  void nudgeDelay(int deltaMs) {
+    delayMs += deltaMs;
+    notifyListeners();
+  }
+
+  @override
+  void clear() {
+    hasAudio = false;
+    notifyListeners();
   }
 }
