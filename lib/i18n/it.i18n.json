@@ -5846,7 +5846,15 @@
         "tracksLoading": "",
         "tracksFailed": "",
         "tracksEmpty": "",
-        "hintPlayFrom": ""
+        "hintPlayFrom": "",
+        "moreArtistActions": "",
+        "classicArtist": "",
+        "artistFailed": "",
+        "artistLoading": "",
+        "artistEmpty": "",
+        "artistRadio": "",
+        "albumCount": "",
+        "hintOpenAlbum": ""
       }
     },
     "b7": {

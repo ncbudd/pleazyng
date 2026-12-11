@@ -6200,7 +6200,15 @@
         "tracksLoading": "Loading the tracks",
         "tracksFailed": "The tracks could not be loaded",
         "tracksEmpty": "This album has no tracks",
-        "hintPlayFrom": "plays the album from here"
+        "hintPlayFrom": "plays the album from here",
+        "moreArtistActions": "All artist actions",
+        "classicArtist": "Classic artist view",
+        "artistFailed": "The albums could not be loaded",
+        "artistLoading": "Loading the albums",
+        "artistEmpty": "No albums for this artist",
+        "artistRadio": "Artist radio",
+        "albumCount": "${n} albums",
+        "hintOpenAlbum": "opens the album"
       }
     },
     "b7": {

@@ -2330,6 +2330,14 @@
     "ng.b11.music.tracksLoading",
     "ng.b11.music.tracksFailed",
     "ng.b11.music.tracksEmpty",
-    "ng.b11.music.hintPlayFrom"
+    "ng.b11.music.hintPlayFrom",
+    "ng.b11.music.moreArtistActions",
+    "ng.b11.music.classicArtist",
+    "ng.b11.music.artistFailed",
+    "ng.b11.music.artistLoading",
+    "ng.b11.music.artistEmpty",
+    "ng.b11.music.artistRadio",
+    "ng.b11.music.albumCount",
+    "ng.b11.music.hintOpenAlbum"
   ]
 }
