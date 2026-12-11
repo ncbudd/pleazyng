@@ -32,8 +32,8 @@ LiveTvProgram _p(
   key: key,
   guid: guid,
   title: 'The Daily Show',
-  beginsAt: airing ? DateTime(2000, 1, 1, h).millisecondsSinceEpoch ~/ 1000 : _t(day, h, 0),
-  endsAt: _t(day, h, 30),
+  beginsAt: _t(day, h, 0),
+  endsAt: airing ? _t(day, h + 1, 0) : _t(day, h, 30),
   premiere: premiere,
   channelIdentifier: 'kpix',
   serverId: 's1',
@@ -42,7 +42,9 @@ LiveTvProgram _p(
 
 class _Fake extends NgShowScheduleSource {
   _Fake({this.dvr = true, this.series = false, List<LiveTvProgram>? programs})
-    : programs = programs ?? [_p('a', 1, 21, premiere: true, airing: true), _p('b', 1, 23, rule: 'r1'), _p('c', 2, 21)];
+    : programs =
+          programs ??
+          [_p('c', 2, 21), _p('a', 1, 20, premiere: true, airing: true), _p('d', 4, 21), _p('b', 1, 23, rule: 'r1')];
   final bool dvr;
   final bool series;
   final log = <String>[];
@@ -97,6 +99,13 @@ void main() {
       expect(find.text('Record every new episode'), findsOneWidget);
       expect(find.byType(SystemClock), findsOneWidget);
       expect(find.textContaining('on now'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Tomorrow'), findsOneWidget);
+      expect(find.text('Sunday'), findsOneWidget);
+      final y = [
+        for (final k in ['a', 'b', 'c', 'd']) tester.getTopLeft(find.byKey(ValueKey('ng-show-$k'))).dy,
+      ];
+      expect(y, orderedEquals([...y]..sort()), reason: 'showings run earliest first');
       expect(find.textContaining('New'), findsWidgets);
       expect(find.textContaining('Will record'), findsOneWidget);
       await expectCanvas('s3c-live-show-schedule-1200');

@@ -65,8 +65,15 @@ class _NgShowSchedulePageState extends State<NgShowSchedulePage> {
     if (mounted) setState(() {});
   }
 
+  bool _airing(LiveTvProgram p) {
+    final now = widget.clockNow().millisecondsSinceEpoch ~/ 1000;
+    final s = p.beginsAt;
+    final e = p.endsAt;
+    return s != null && e != null && s <= now && now < e;
+  }
+
   String _dayLabel(DateTime day) {
-    final now = DateTime.now();
+    final now = widget.clockNow();
     final today = DateTime(now.year, now.month, now.day);
     final target = DateTime(day.year, day.month, day.day);
     if (target == today) return t.liveTv.today;
@@ -97,7 +104,7 @@ class _NgShowSchedulePageState extends State<NgShowSchedulePage> {
     final caption = [
       ?episode,
       if (p.premiere == true) d.isNew,
-      if (p.isCurrentlyAiring) d.onNow,
+      if (_airing(p)) d.onNow,
       if (scheduled) d.willRecord,
     ].join(' · ');
     final label = [_range(p, is24), ?channel?.displayName].join(' · ');
@@ -122,7 +129,8 @@ class _NgShowSchedulePageState extends State<NgShowSchedulePage> {
     final children = <Widget>[];
     DateTime? day;
     var first = true;
-    for (final p in source.programs) {
+    final sorted = [...source.programs]..sort((a, b) => (a.beginsAt ?? 0).compareTo(b.beginsAt ?? 0));
+    for (final p in sorted) {
       final start = p.startTime;
       if (start != null) {
         final d0 = DateTime(start.year, start.month, start.day);
