@@ -51,6 +51,15 @@ abstract final class NgCaptions {
       parts.add(t.ng.timeLeft(time: ngRuntime(remaining)));
     } else if (item.kind == MediaKind.episode) {
       parts.add(t.ng.nextEpisode);
+    } else {
+      // A filler card (a title, not something in progress) still gets its second line: why it is here (R6 H2).
+      final added = item.addedAt;
+      final recent =
+          added != null && DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(added * 1000)).inDays <= 45;
+      if (recent) parts.add(t.ng.heroJustAdded);
+      if (item.year != null) parts.add('${item.year}');
+      final genres = item.genres;
+      if (!recent && genres != null && genres.isNotEmpty) parts.add(genres.first);
     }
     final format = NgTitleFormat.of(item);
     final resolution = format.resolution;

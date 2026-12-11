@@ -703,7 +703,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   /// Title 26, posters 150, then 30 for the focused title line (12-10: the old 42 left a dead band under each row).
-  static const double _recRowPitch = 206;
+  static final double _recRowPitch = NgRowPitch.poster(NgTokens.tv);
 
   void _scrollRowsTo(int row) {
     if (!_rows.hasClients) return;
@@ -1293,7 +1293,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                   ),
                 ),
               ),
-              // Row pitch 206: the title, then the posters and the focused title line in what is left.
+              // The shared NgRowPitch: the title, the ring gap, then the posters and the caption band in what is left.
+              const SizedBox(height: NgRowPitch.titleGap),
               Expanded(
                 child: NgDimRow(
                   child: ListView.separated(

@@ -22,7 +22,7 @@ abstract final class NgHeroMasks {
   static const double leftTo = 0.80;
 
   /// Where the bottom fade starts (a fraction of the art box's height); it is gone at the bottom edge.
-  static const double fadeFrom = 0.38;
+  static const double fadeFrom = 0.26;
 
   static double _smooth(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);

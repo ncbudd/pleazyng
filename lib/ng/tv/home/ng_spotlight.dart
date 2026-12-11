@@ -125,7 +125,13 @@ class _NgSpotlightState extends State<NgSpotlight> {
         children: [
           Positioned.fill(
             child: AnimatedSwitcher(
-              duration: tokens.heroCrossfade,
+              // Sequenced (R6 H5): the old text is gone by the half, then the new text fades in, so two logos or
+              // titles never overlap. The art behind crossfades on its own.
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation.drive(CurveTween(curve: const Interval(0.5, 1))),
+                child: child,
+              ),
               layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
               child: _SpotlightText(key: ValueKey(item.globalKey), item: item, kicker: widget.kicker(item)),
             ),

@@ -96,12 +96,8 @@ class NgHomeCard extends StatefulWidget {
     HomeCardShape.collection => 0,
   };
 
-  /// The clear space under a card's caption slot before the next row title.
-  static double rowGap(HomeCardShape shape) => switch (shape) {
-    HomeCardShape.poster => 12,
-    HomeCardShape.landscape => 10,
-    HomeCardShape.collection => 20,
-  };
+  /// The clear space under a card's caption slot before the next row title ([NgRowPitch.gapAfter], every shape).
+  static double rowGap(HomeCardShape shape) => NgRowPitch.gapAfter;
 
   /// Height a card takes under its row title, caption included.
   static double blockHeight(HomeCardShape shape, NgTokens tokens, {Size? size}) =>
@@ -115,6 +111,23 @@ class NgHomeCard extends StatefulWidget {
 
   @override
   State<NgHomeCard> createState() => _NgHomeCardState();
+}
+
+/// The ONE row-pitch rule of every poster/card row (Home, Explore, libraries, search, detail rows; Nick 12-10 H6):
+/// title line, a gap that keeps the focus ring (and its scale) clear of the row's own title, the card block with its
+/// caption band reserved even unfocused (so nothing jumps when focus moves), then at least [gapAfter] before the
+/// next row title.
+abstract final class NgRowPitch {
+  static const double titleHeight = 26;
+  static const double titleGap = 12;
+  static const double gapAfter = 20;
+
+  /// The height of a whole row of [shape] cards (art [size], default the shape's own size).
+  static double of(HomeCardShape shape, NgTokens tokens, {Size? size}) =>
+      titleHeight + titleGap + NgHomeCard.blockHeight(shape, tokens, size: size) + gapAfter;
+
+  /// The poster row's pitch: the same on Home, Explore and every library.
+  static double poster(NgTokens tokens) => of(HomeCardShape.poster, tokens);
 }
 
 /// Maps a key event to the card key it means, or null.

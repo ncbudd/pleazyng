@@ -141,15 +141,23 @@ class NgHomeScreen extends StatefulWidget {
   }
 
   /// A Keep watching row shorter than [HomeContext.keepWatchingMin] (a profile with little history and thin hubs)
-  /// borrows titles from the first extra rows, so it fills the row instead of leaving most of it empty.
+  /// borrows titles from the LAST extra rows first (so the rows right under it keep theirs), then from the new episodes
+  /// and recently added rows. [dedupeHomeRows] then removes whatever it
+  /// borrowed from the rows below, so no title shows twice on one screen (R6 H1).
   static List<HomeRow> _topUpKeepWatching(List<HomeRow> base, List<HomeExtraRow> extras) {
     final index = base.indexWhere((row) => row.kind == HomeRowKind.keepWatching);
     if (index < 0 || base[index].items.length >= HomeContext.keepWatchingMin) return base;
     final row = base[index];
     final items = [...row.items];
     final seen = {for (final item in items) homeTitleKey(item)};
-    for (final extra in extras) {
-      for (final item in extra.row.items) {
+    const recent = {HomeRowKind.newEpisodes, HomeRowKind.justAddedShows, HomeRowKind.justAddedMovies};
+    final pools = <List<MediaItem>>[
+      for (final extra in extras.reversed) extra.row.items,
+      for (final r in base)
+        if (recent.contains(r.kind)) r.items,
+    ];
+    for (final pool in pools) {
+      for (final item in pool) {
         if (items.length >= HomeContext.keepWatchingMin) break;
         if (item.kind != MediaKind.movie && item.kind != MediaKind.show && item.kind != MediaKind.episode) continue;
         if (seen.add(homeTitleKey(item))) items.add(item);
@@ -533,9 +541,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
     return top;
   }
 
-  /// Title 20, 6 to the cards, the card block with its captions, then the gap to the next row.
+  /// The shared [NgRowPitch]: title, gap, the card block with its caption band, then the gap to the next row.
   static double _rowHeight(HomeRow row, NgTokens tokens) =>
-      20 + 6 + NgHomeCard.blockHeight(row.shape, tokens, size: cardSize(row, tokens)) + NgHomeCard.rowGap(row.shape);
+      NgRowPitch.of(row.shape, tokens, size: cardSize(row, tokens));
 
   /// The card size of [row]: always the S2 size (S2-SPEC dimensions are binding; a short row stays short).
   static Size cardSize(HomeRow row, NgTokens tokens) => NgHomeCard.sizeOf(row.shape, tokens);
@@ -551,7 +559,11 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (controller == null || !controller.hasClients) return;
     final tokens = NgTokens.tv;
     final pitch = cardSize(row, tokens).width + tokens.cardGap;
-    final target = (itemIndex * pitch).clamp(0.0, controller.position.maxScrollExtent);
+    // The row stops when the rest fits: its last card ends at the right safe edge (R6 H3), never a void after it.
+    final left = tokens.contentLeft - tokens.railRestWidth;
+    final contentEnd = left + row.items.length * pitch - tokens.cardGap;
+    final lastStop = contentEnd - (controller.position.viewportDimension - tokens.contentRightInset);
+    final target = (itemIndex * pitch).clamp(0.0, lastStop.clamp(0.0, controller.position.maxScrollExtent));
     unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
   }
 
@@ -735,11 +747,11 @@ class NgHomeScreenState extends State<NgHomeScreen>
             Padding(
               padding: EdgeInsets.only(left: left),
               child: SizedBox(
-                height: 20,
+                height: NgRowPitch.titleHeight,
                 child: Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: NgRowPitch.titleGap),
             SizedBox(
               height: NgHomeCard.blockHeight(row.shape, tokens, size: size),
               child: ClipRect(

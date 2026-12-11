@@ -158,7 +158,7 @@ List<MediaHub> _hubs() => [
     title: 'Recently Added Movies',
     type: 'movie',
     serverId: 'tower',
-    items: [for (var i = 1; i <= 8; i++) _movie('new$i', addedAt: 1000 + i)],
+    items: [for (var i = 1; i <= 24; i++) _movie('new$i', addedAt: 1000 + i)],
   ),
   MediaHub(
     id: 'top',
@@ -174,7 +174,12 @@ List<MediaItem> _deck() => [_episode('kw1'), _episode('kw2'), _movie('kwm')];
 
 void main() {
   group('compose', () {
-    final kw = _row('kw', HomeRowKind.keepWatching, [_movie('kwm'), _episode('e1')]);
+    final kw = _row('kw', HomeRowKind.keepWatching, [
+      _movie('kwm'),
+      _episode('e1'),
+      for (var i = 1; i <= HomeContext.keepWatchingMin - 2; i++) _movie('k$i'),
+    ]);
+    final shortKw = _row('kw', HomeRowKind.keepWatching, [_movie('kwm'), _episode('e1')]);
     final justAdded = _row('movies', HomeRowKind.justAddedMovies, [for (var i = 1; i <= 8; i++) _movie('m$i')]);
     final hub = _row('hub', HomeRowKind.serverHub, [_movie('m1'), for (var i = 1; i <= 7; i++) _movie('h$i')]);
 
@@ -214,7 +219,8 @@ void main() {
         ],
       );
       final byId = {for (final row in rows) row.id: row};
-      expect(byId['because']!.items.map((item) => item.id), ['kwm', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
+      // kwm is in Keep watching: it never repeats below (R6 H1).
+      expect(byId['because']!.items.map((item) => item.id), ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
       expect(byId.containsKey('genre'), isFalse);
       expect(byId['hub']!.items.map((item) => item.id), isNot(contains('m1')), reason: 'm1 is in Just added');
     });
@@ -222,7 +228,7 @@ void main() {
     test('a short Keep watching borrows titles from the extra rows so the row is never mostly empty', () {
       final because = _row('because', HomeRowKind.becauseYouWatched, [for (var i = 1; i <= 8; i++) _movie('b$i')]);
       final rows = NgHomeScreen.compose(
-        [kw],
+        [shortKw],
         [HomeExtraRow(kind: HomeExtraKind.becauseYouWatched, order: 30, row: because)],
       );
       expect(rows.first.kind, HomeRowKind.keepWatching);

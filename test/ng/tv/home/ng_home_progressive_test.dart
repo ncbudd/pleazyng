@@ -123,7 +123,7 @@ List<MediaHub> _towerHubs() => [
     title: 'Recently Added Movies',
     type: 'movie',
     serverId: 'tower',
-    items: [for (var i = 1; i <= 10; i++) _movie('new$i', addedAt: 1000 + i)],
+    items: [for (var i = 1; i <= 24; i++) _movie('new$i', addedAt: 1000 + i)],
   ),
   MediaHub(
     id: 'top',

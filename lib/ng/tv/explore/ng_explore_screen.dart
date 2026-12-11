@@ -118,7 +118,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
     with Refreshable, ManualRefreshable, FullRefreshable, TabVisibilityAware, FocusableTab {
   /// First poster row aligns to y 110 (`hb-06`); the pitch is 16 above the board's 198 so the focused caption clears the next title.
   static const double _rowsTop = 110;
-  static const double _rowPitch = 214;
+  static final double _rowPitch = NgRowPitch.poster(NgTokens.tv);
 
   late ExploreProvider _explore;
   late CatalogSourcesProvider _sources;
@@ -722,6 +722,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
                     ),
                   ),
                 ),
+                const SizedBox(height: NgRowPitch.titleGap),
                 Expanded(
                   child: NgDimRow(
                     child: ListView.separated(

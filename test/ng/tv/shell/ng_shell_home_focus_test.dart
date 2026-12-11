@@ -117,7 +117,7 @@ HomeFeed _feed() {
     title: 'Recently Added Movies',
     type: 'movie',
     serverId: 's1',
-    items: [for (var i = 1; i <= 14; i++) _movie('new$i', spotlight: true, addedAt: 1000 + i)],
+    items: [for (var i = 1; i <= 24; i++) _movie('new$i', spotlight: true, addedAt: 1000 + i)],
   );
   final top = MediaHub(
     id: 'top',
