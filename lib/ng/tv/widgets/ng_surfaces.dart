@@ -219,11 +219,12 @@ class NgProgressBar extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(2),
         child: SizedBox(
-          height: 3,
+          height: 4,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const ColoredBox(color: Color(0x80000000)),
+              // A dark track so the bar reads on bright art (Gemini review, Home).
+              const ColoredBox(color: Color(0xB3000000)),
               FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: fraction.clamp(0.0, 1.0),

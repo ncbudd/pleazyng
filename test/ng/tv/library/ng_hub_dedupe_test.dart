@@ -35,6 +35,7 @@ void hubTitleTests() {
     expect(ngHubTitle('Recently Added Movies'), 'Recently added');
     expect(ngHubTitle('Top Rated in Movies'), 'Top rated');
     expect(ngHubTitle('More from Alien'), 'More from Alien');
+    expect(ngHubTitle('Continue Watching'), 'Continue watching');
     expect(ngHubTitle('Top by richard linklater'), 'Top by Richard Linklater');
   });
 }

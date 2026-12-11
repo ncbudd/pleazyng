@@ -1616,7 +1616,7 @@ String ngHubTitle(String title) {
     out = by.group(1)!.trimRight();
     name = by.group(2)!.split(RegExp(r'\s+')).map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
   }
-  if (RegExp(r'^(Trending|Recently|Recent|Just|Top|Popular|New)\b').hasMatch(out)) {
+  if (RegExp(r'^(Trending|Recently|Recent|Just|Top|Popular|New|Continue|Start)\b').hasMatch(out)) {
     final words = out.split(RegExp(r'\s+'));
     out = [
       words.first,
