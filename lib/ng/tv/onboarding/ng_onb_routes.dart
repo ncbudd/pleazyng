@@ -24,7 +24,10 @@ import '../profile/ng_profile_detail.dart';
 import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
 import '../player/ng_track_dialogs.dart';
+import '../extras/ng_extras_pages.dart';
+import '../settings/pages/ng_set_library_filter.dart';
 import '../settings/pages/ng_set_mpv.dart';
+import '../settings/pages/ng_set_seerr_connect.dart';
 import '../settings/pages/ng_set_subtitle_style.dart';
 import '../settings/pages/ng_set_tracker_account.dart';
 import '../requests/ng_requests.dart';
@@ -63,7 +66,16 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   timingCard: ngTimingCard,
   trackerAccount: ngTrackerAccount,
   mpvConfig: ngMpvConfig,
+  extrasPage: ngExtrasPage,
+  extrasSettings: ngExtrasSettings,
+  extrasTranscript: ngExtrasTranscript,
+  trackerLibraryFilter: ngTrackerLibraryFilter,
+  seerrConnect: ngSeerrConnect,
 );
+
+Widget? ngTrackerLibraryFilter(BuildContext context, TvLibraryFilter filter) => NgSetLibraryFilter(filter: filter);
+
+Widget? ngSeerrConnect(BuildContext context, TvSeerrConnect connect) => NgSetSeerrConnect(connect: connect);
 
 Widget? ngMpvConfig(BuildContext context, TvMpvConfig config) => NgSetMpv(config: config);
 

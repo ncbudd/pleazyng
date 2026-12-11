@@ -2719,6 +2719,9 @@
     "ng.s3c.mpv.hintRight",
     "ng.s3c.mpv.keyRight",
     "ng.s3c.mpv.moveUp",
-    "ng.s3c.mpv.moveDown"
+    "ng.s3c.mpv.moveDown",
+    "ng.s3c.extras.videos",
+    "ng.s3c.extras.okJumps",
+    "ng.s3c.extras.backReturns"
   ]
 }

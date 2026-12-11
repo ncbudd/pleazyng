@@ -6537,6 +6537,11 @@
         "keyRight": "Right",
         "moveUp": "Move up",
         "moveDown": "Move down"
+      },
+      "extras": {
+        "videos": "${n} videos",
+        "okJumps": "starts the video here",
+        "backReturns": "goes back"
       }
     },
     "b11": {
