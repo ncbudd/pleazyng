@@ -200,9 +200,23 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
 
   Future<void> _editConnection(Connection conn) async {
     if (conn is! JellyfinConnection) return;
-    final changed = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => EditJellyfinConnectionScreen(connection: conn)));
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EditJellyfinConnectionScreen(
+          connection: conn,
+          onRemove: () async {
+            final registry = context.read<ProfileConnectionRegistry>();
+            final nav = Navigator.of(context);
+            final pc = await registry.get(_profile.id, conn.id);
+            if (pc == null || !mounted) return;
+            await _removeConnection(pc, conn);
+            // Confirmed: the connection is gone, so leave the edit page it was open on.
+            final still = await registry.get(_profile.id, conn.id);
+            if (still == null && mounted) nav.maybePop();
+          },
+        ),
+      ),
+    );
     if (changed != true || !mounted) return;
     setState(() {});
     unawaited(context.read<ActiveProfileBinder>().rebindIfActive(_profile.id));

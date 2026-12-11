@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 2f04fa0ed3375eda0dad01f3f8e0b0738084c5765bfb04d796e9d14a2b92ae45
+// Packed translations v2; inputs-sha256: 1c08f8a3e18b96364095abfb274bcde68b8bed2208601f949a3599bc62e5b191
 ///
 /// Generated file. Do not edit.
 ///
@@ -20664,6 +20664,7 @@ class Translations$ng$s3$set$en {
 	late final Translations$ng$s3$set$subtitleStyle$en subtitleStyle = Translations$ng$s3$set$subtitleStyle$en.internal(_root);
 	late final Translations$ng$s3$set$theme$en theme = Translations$ng$s3$set$theme$en.internal(_root);
 	late final Translations$ng$s3$set$screenFit$en screenFit = Translations$ng$s3$set$screenFit$en.internal(_root);
+	late final Translations$ng$s3$set$editConnection$en editConnection = Translations$ng$s3$set$editConnection$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21747,4 +21748,28 @@ class Translations$ng$s3$set$screenFit$en {
 
 	/// en: 'Start over'
 	String get startOver => _root.$packedText(5915, 'Start over');
+}
+
+// Path: ng.s3.set.editConnection
+class Translations$ng$s3$set$editConnection$en {
+	Translations$ng$s3$set$editConnection$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Server address'
+	String get address => _root.$packedText(5916, 'Server address');
+
+	/// en: 'Where ${product} answers. Separate several addresses with commas.'
+	String addressHelp({required Object product}) => formatPackedTranslation(_root.$packedTemplate(621, const <Object>["Where ", 0, " answers. Separate several addresses with commas."]), <Object>[product]);
+
+	/// en: 'Test and save'
+	String get testAndSave => _root.$packedText(5917, 'Test and save');
+
+	/// en: 'Remove this connection'
+	String get remove => _root.$packedText(5918, 'Remove this connection');
+
+	/// en: 'Your sign-in stays as it is.'
+	String get note => _root.$packedText(5919, 'Your sign-in stays as it is.');
 }

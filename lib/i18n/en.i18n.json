@@ -6938,6 +6938,13 @@
           "keep": "keep",
           "undoAndLeave": "undo and leave",
           "startOver": "Start over"
+        },
+        "editConnection": {
+          "address": "Server address",
+          "addressHelp": "Where ${product} answers. Separate several addresses with commas.",
+          "testAndSave": "Test and save",
+          "remove": "Remove this connection",
+          "note": "Your sign-in stays as it is."
         }
       }
     },

@@ -371,6 +371,7 @@ class TvSettingsHooks {
     this.helpHint,
     this.slider,
     this.organizer,
+    this.editConnection,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -399,6 +400,34 @@ class TvSettingsHooks {
 
   /// The row organizer (TvRowOrganizerScreen): Keith keeps the d-pad logic and hands over what to draw.
   final Widget? Function(BuildContext context, TvSettingsOrganizerRequest request)? organizer;
+
+  /// The edit-connection page (EditJellyfinConnectionScreen): Keith keeps the text, the save and the errors.
+  final Widget? Function(BuildContext context, TvSettingsEditConnectionRequest request)? editConnection;
+}
+
+/// What the edit-connection page draws: the address text lives in Keith's controller; [onSave] tests the address
+/// and saves it, [onRemove] (when the screen was opened from a profile) runs Keith's remove-connection flow.
+@immutable
+class TvSettingsEditConnectionRequest {
+  const TvSettingsEditConnectionRequest({
+    required this.serverName,
+    required this.product,
+    required this.controller,
+    required this.busy,
+    required this.error,
+    required this.onSave,
+    required this.onCancel,
+    this.onRemove,
+  });
+
+  final String serverName;
+  final String product;
+  final TextEditingController controller;
+  final bool busy;
+  final String? error;
+  final VoidCallback onSave;
+  final VoidCallback onCancel;
+  final VoidCallback? onRemove;
 }
 
 @immutable

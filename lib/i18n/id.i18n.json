@@ -6548,6 +6548,13 @@
           "keep": "",
           "undoAndLeave": "",
           "startOver": ""
+        },
+        "editConnection": {
+          "address": "",
+          "addressHelp": "",
+          "testAndSave": "",
+          "remove": "",
+          "note": ""
         }
       }
     },

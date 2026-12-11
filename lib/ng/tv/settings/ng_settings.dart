@@ -59,6 +59,7 @@ import 'pages/ng_set_remote.dart';
 import 'pages/ng_set_services.dart';
 import 'pages/ng_set_system.dart';
 import 'ng_settings_organizer.dart';
+import 'pages/ng_set_edit_connection.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
 Widget? buildNgSettings(BuildContext context, {Key? key}) => PlatformDetector.isTV() ? SettingsScreen(key: key) : null;
@@ -74,6 +75,7 @@ const TvSettingsHooks ngTvSettings = TvSettingsHooks(
   helpHint: _helpHint,
   slider: _slider,
   organizer: ngOrganizer,
+  editConnection: ngEditConnection,
 );
 
 Widget? _root(BuildContext context, TvSettingsRootRequest request) =>
