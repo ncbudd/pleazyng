@@ -87,7 +87,8 @@ Future<void> openNowPlaying(BuildContext context) async {
       settings: const RouteSettings(name: kNowPlayingRouteName),
       transitionDuration: duration,
       reverseTransitionDuration: duration,
-      pageBuilder: (context, animation, secondaryAnimation) => const NowPlayingScreen(),
+      pageBuilder: (context, animation, secondaryAnimation) =>
+          UiHooks.musicScreens?.nowPlaying?.call(context) ?? const NowPlayingScreen(),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         if (MediaQuery.disableAnimationsOf(context)) return child;
         final curved = CurvedAnimation(

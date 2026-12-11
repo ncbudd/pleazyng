@@ -2342,6 +2342,19 @@
     "ng.b11.music.jumpTo",
     "ng.b11.music.allLetters",
     "ng.b11.music.libraryPick",
-    "ng.b11.music.libraryEmpty"
+    "ng.b11.music.libraryEmpty",
+    "ng.b11.music.upNext",
+    "ng.b11.music.upNextFrom",
+    "ng.b11.music.queueEnds",
+    "ng.b11.music.followSong",
+    "ng.b11.music.lyricsLoading",
+    "ng.b11.music.hintLineKeys",
+    "ng.b11.music.hintLine",
+    "ng.b11.music.hintPlayLine",
+    "ng.b11.music.hintBackNow",
+    "ng.b11.music.hintPlayPause",
+    "ng.b11.music.trackOptions",
+    "ng.b11.music.singAlong",
+    "ng.b11.music.allPlayerOptions"
   ]
 }

@@ -50,7 +50,7 @@ typedef DetailRouteBuilder = PageRoute<bool>? Function(DetailRouteRequest reques
 /// that wants the existing screen on purpose ("Classic view") pushes it directly.
 @immutable
 class MusicScreenHooks {
-  const MusicScreenHooks({this.home, this.album, this.artist});
+  const MusicScreenHooks({this.home, this.album, this.artist, this.nowPlaying});
 
   /// The Music home page.
   final Widget? Function(BuildContext context)? home;
@@ -60,6 +60,9 @@ class MusicScreenHooks {
 
   /// An artist's page.
   final Widget? Function(BuildContext context, MediaItem artist)? artist;
+
+  /// The full-screen player (Keith's session stays the source of truth).
+  final Widget? Function(BuildContext context)? nowPlaying;
 }
 
 /// Builds the player controls. [defaultControls] is the `PlexVideoControls`

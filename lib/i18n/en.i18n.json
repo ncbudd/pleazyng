@@ -6212,7 +6212,20 @@
         "jumpTo": "A-Z",
         "allLetters": "Everything",
         "libraryPick": "Music library",
-        "libraryEmpty": "Nothing here yet"
+        "libraryEmpty": "Nothing here yet",
+        "upNext": "Up next",
+        "upNextFrom": "Up next · from ${title}",
+        "queueEnds": "Nothing queued after this song",
+        "followSong": "Follow the song",
+        "lyricsLoading": "Loading the lyrics",
+        "hintLineKeys": "Up / Down",
+        "hintLine": "moves by a line",
+        "hintPlayLine": "plays from that line",
+        "hintBackNow": "returns to Now playing",
+        "hintPlayPause": "plays or pauses",
+        "trackOptions": "Track options",
+        "singAlong": "Sing along",
+        "allPlayerOptions": "All player options"
       }
     },
     "b7": {

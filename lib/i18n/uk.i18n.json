@@ -5897,7 +5897,20 @@
         "jumpTo": "",
         "allLetters": "",
         "libraryPick": "",
-        "libraryEmpty": ""
+        "libraryEmpty": "",
+        "upNext": "",
+        "upNextFrom": "",
+        "queueEnds": "",
+        "followSong": "",
+        "lyricsLoading": "",
+        "hintLineKeys": "",
+        "hintLine": "",
+        "hintPlayLine": "",
+        "hintBackNow": "",
+        "hintPlayPause": "",
+        "trackOptions": "",
+        "singAlong": "",
+        "allPlayerOptions": ""
       }
     },
     "b7": {
