@@ -37,7 +37,14 @@ abstract final class NgCaptions {
   static String focusedQuality(MediaItem item) => quality(NgTitleFormat.of(item));
 
   /// The year shown after a focused poster's title, or null.
-  static String? year(MediaItem item) => item.year == null ? null : '${item.year}';
+  /// Null when the title already ends in "(YYYY)" (R11 G1: "The Body (2026) · 2026").
+  static String? year(MediaItem item) {
+    final year = item.year;
+    if (year == null) return null;
+    final title = (item.displayTitle).trimRight();
+    if (title.endsWith('($year)')) return null;
+    return '$year';
+  }
 
   /// Line one of a landscape card: the show for an episode, else the title.
   static String landscapeTitle(MediaItem item) => item.displayTitle;
