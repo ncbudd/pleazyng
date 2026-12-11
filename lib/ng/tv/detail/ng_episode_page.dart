@@ -21,6 +21,7 @@ import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
 
@@ -57,6 +58,9 @@ abstract final class NgEpisodeLayout {
 
   /// The room the three pills need beside the tiles; wider tile rows put the pills on their own row.
   static const double pillsRoom = 356;
+
+  /// Start over (and its gap) beside them while the episode is in progress.
+  static const double startOverRoom = 124;
   static const double rowTitleTop = 316;
   static const double cardsTop = 342;
 }
@@ -79,6 +83,13 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
   final Map<String, FocusNode> _tileNodes = {};
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-episode');
   final ScrollController _moreScroll = ScrollController();
+  final FocusNode _playNode = FocusNode(debugLabel: 'ng-episode-play');
+  late final NgDetailScrimController _scrim = NgDetailScrimController(
+    primary: () {
+      final start = _start();
+      return start == null ? _playNode : _tileNodes[start.key];
+    },
+  );
   String? _startKey;
   int? _savedVersion;
   NgPlayRule? _titleRule;
@@ -114,6 +125,8 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       n.dispose();
     }
     _pageNode.dispose();
+    _playNode.dispose();
+    _scrim.dispose();
     _moreScroll.dispose();
     super.dispose();
   }
@@ -159,25 +172,28 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           return widget.actions.decorate(
             context,
             _c.item,
-            ColoredBox(
-              color: tokens.base,
-              child: Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  Positioned.fill(
-                    child: NgDetailBackdrop(
-                      item: _c.item,
-                      size: size,
-                      // Hide spoilers: an unwatched episode's own still, standing in as the backdrop, is blurred.
-                      blurArt:
-                          ngHideSpoiler(_c.item) &&
-                          ngDetailBackdropPath(_c.item, size) == _c.item.thumbPath &&
-                          (_c.item.thumbPath ?? '').isNotEmpty,
+            _scrim.wrap(
+              ColoredBox(
+                color: tokens.base,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned.fill(
+                      child: NgDetailBackdrop(
+                        item: _c.item,
+                        size: size,
+                        // Hide spoilers: an unwatched episode's own still, standing in as the backdrop, is blurred.
+                        blurArt:
+                            ngHideSpoiler(_c.item) &&
+                            ngDetailBackdropPath(_c.item, size) == _c.item.thumbPath &&
+                            (_c.item.thumbPath ?? '').isNotEmpty,
+                      ),
                     ),
-                  ),
-                  ..._content(context, size, tokens),
-                  const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
-                ],
+                    Positioned.fill(child: NgDetailScrimLayer(controller: _scrim)),
+                    ..._content(context, size, tokens),
+                    const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
+                  ],
+                ),
               ),
             ),
             more: _moreInfo(),
@@ -243,7 +259,12 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     for (final (i, w) in sizes.widths.indexed) {
       tilesWidth += w + (i > 0 ? NgMovieLayout.tileGap : 0);
     }
-    final inline = tilesWidth + NgEpisodeLayout.tilesToPills + NgEpisodeLayout.pillsRoom <= room;
+    final inline =
+        tilesWidth +
+            NgEpisodeLayout.tilesToPills +
+            NgEpisodeLayout.pillsRoom +
+            (start?.progress != null ? NgEpisodeLayout.startOverRoom : 0) <=
+        room;
     // What sits under the tiles moves down when they are taller than 56 or the pills take their own row.
     final below = sizes.height - 56 + (inline ? 0 : 36 + 12);
 
@@ -254,6 +275,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           NgPlayTile(
             title: NgEpisodeStrings.play,
             subtitle: '',
+            focusNode: _playNode,
             autofocus: true,
             underlay: ngDetailUnderlay,
             roomy: true,
@@ -328,12 +350,15 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,
         top: NgEpisodeLayout.tilesTop,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            tiles,
-            if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), pills],
-          ],
+        child: _scrim.markAction(
+          'tiles',
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              tiles,
+              if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), pills],
+            ],
+          ),
         ),
       ),
       if (!inline)
@@ -341,7 +366,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           key: const ValueKey('pills'),
           left: NgMovieLayout.controlLeft,
           top: NgEpisodeLayout.tilesTop + sizes.height + 12,
-          child: pills,
+          child: _scrim.markAction('pills', pills),
         ),
       if (others.isNotEmpty) ...[
         Positioned(
@@ -409,7 +434,15 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
   Widget _pills(BuildContext context, NgTokens tokens) {
     final show = _c.show;
     final watched = _c.watched;
+    final resuming = _start();
     final pills = <Widget>[
+      if (resuming != null && resuming.progress != null)
+        NgPill(
+          label: t.ng.s3c.detail.startOver,
+          icon: 'restart',
+          underlay: ngDetailUnderlay,
+          onPressed: () => widget.actions.playFromStart(context, resuming.copy, mediaIndex: resuming.mediaIndex),
+        ),
       if (show != null)
         NgPill(
           label: NgEpisodeStrings.goToShow,

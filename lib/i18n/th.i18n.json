@@ -5921,7 +5921,11 @@
         "fixMatch": "",
         "rowOnThisTv": "",
         "onThisTvDirect": "",
-        "onThisTvConverted": ""
+        "onThisTvConverted": "",
+        "startOver": "",
+        "chooseSeason": "",
+        "episodeCount": "",
+        "oneEpisode": ""
       },
       "player": {
         "osd": {

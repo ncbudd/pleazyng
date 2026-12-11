@@ -179,7 +179,10 @@ class _NgSpotlightState extends State<NgSpotlight> {
     if (picks.isEmpty) return const SizedBox.shrink();
     final current = picks[widget.index.clamp(0, picks.length - 1)];
     final shown = _shown;
-    if (shown == null || widget.sync == null || widget.sync!.readyKey == current.globalKey || shown.globalKey == current.globalKey) {
+    if (shown == null ||
+        widget.sync == null ||
+        widget.sync!.readyKey == current.globalKey ||
+        shown.globalKey == current.globalKey) {
       _shown = current;
     }
     final item = _shown!;

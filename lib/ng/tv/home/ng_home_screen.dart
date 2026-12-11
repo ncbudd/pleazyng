@@ -598,7 +598,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
               left: -tokens.railRestWidth,
               height: NgSpotlightBackdrop.boxHeight,
               neighbors: _follow.neighbors,
-          sync: _heroSync,
+              sync: _heroSync,
               sync: _heroSync,
               art: heroItem == null ? null : _actions.artworkFor(heroItem),
             ),

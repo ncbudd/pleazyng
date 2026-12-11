@@ -24,9 +24,11 @@ import '../parts/ng_fit_lines.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scrim.dart';
 import 'ng_detail_states.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
+import 'ng_season_picker.dart';
 
 /// Strings of this page: ng.s3c.season in the i18n files (English fallbacks).
 abstract final class NgSeasonStrings {
@@ -88,6 +90,17 @@ class NgSeasonPage extends StatefulWidget {
 class _NgSeasonPageState extends State<NgSeasonPage> {
   final Map<String, FocusNode> _tabNodes = {};
   final Map<String, FocusNode> _rowNodes = {};
+  final FocusNode _seasonPillNode = FocusNode(debugLabel: 'ng-season-pill');
+
+  /// Rows after the one the page opens on count as "below the action row" for the scrim; Back from one of them
+  /// goes up to that opening row (this page's Play), and Back from there leaves.
+  late final NgDetailScrimController _scrim = NgDetailScrimController(
+    primary: () {
+      final season = _c.season;
+      final eps = season == null ? null : _episodesOf(season);
+      return eps == null || eps.isEmpty ? null : _rowNode(eps[_startIndex(eps)]);
+    },
+  );
 
   /// Seasons marked watched or unwatched here, shown at once (the server call is the actions').
   final Map<String, bool> _marked = {};
@@ -112,6 +125,8 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
     for (final n in _rowNodes.values) {
       n.dispose();
     }
+    _seasonPillNode.dispose();
+    _scrim.dispose();
     _scroll?.dispose();
     super.dispose();
   }
@@ -198,64 +213,68 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
         final show = _c.item;
         final season = _c.season;
         final eps = season == null ? null : _episodesOf(season);
-        return ColoredBox(
-          color: tokens.base,
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              Positioned.fill(
-                child: NgDetailFrost(path: show.artPath, serverId: show.serverId),
-              ),
-              if (season != null && eps != null && eps.isNotEmpty)
-                Positioned(
-                  key: const ValueKey('episodes'),
+        return _scrim.wrap(
+          ColoredBox(
+            color: tokens.base,
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned.fill(
+                  child: NgDetailFrost(path: show.artPath, serverId: show.serverId),
+                ),
+                // The frost is already dark, so the scrim here is lighter than on the other pages.
+                Positioned.fill(child: NgDetailScrimLayer(controller: _scrim, strength: .5)),
+                if (season != null && eps != null && eps.isNotEmpty)
+                  Positioned(
+                    key: const ValueKey('episodes'),
+                    left: 0,
+                    top: NgSeasonLayout.listTop,
+                    right: 0,
+                    bottom: 0,
+                    child: _list(context, season, eps, size),
+                  ),
+                const Positioned(
                   left: 0,
-                  top: NgSeasonLayout.listTop,
                   right: 0,
                   bottom: 0,
-                  child: _list(context, season, eps, size),
+                  height: NgSeasonLayout.fadeHeight,
+                  child: _DitherFade(color: NgKit.edgeInk),
                 ),
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: NgSeasonLayout.fadeHeight,
-                child: _DitherFade(color: NgKit.edgeInk),
-              ),
-              Positioned(
-                key: const ValueKey('title'),
-                left: NgMovieLayout.left,
-                top: NgSeasonLayout.logoTop,
-                width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.left),
-                height: 32,
-                child: Align(alignment: Alignment.topLeft, child: _logo(context)),
-              ),
-              if (_c.seasons.isNotEmpty)
                 Positioned(
-                  key: const ValueKey('tabs'),
-                  left: NgSeasonLayout.tabsLeft,
-                  top: NgSeasonLayout.tabsTop,
-                  right: NgSeasonLayout.tabsRight,
-                  child: _header(eps, _tabs()),
+                  key: const ValueKey('title'),
+                  left: NgMovieLayout.left,
+                  top: NgSeasonLayout.logoTop,
+                  width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.left),
+                  height: 32,
+                  child: Align(alignment: Alignment.topLeft, child: _logo(context)),
                 ),
-              if (season != null)
+                if (_c.seasons.isNotEmpty)
+                  Positioned(
+                    key: const ValueKey('tabs'),
+                    left: NgSeasonLayout.tabsLeft,
+                    top: NgSeasonLayout.tabsTop,
+                    right: NgSeasonLayout.tabsRight,
+                    child: _header('tabs', eps, _tabs()),
+                  ),
+                if (season != null)
+                  Positioned(
+                    key: const ValueKey('pills'),
+                    right: NgMovieLayout.right,
+                    top: NgSeasonLayout.pillsTop,
+                    child: _header('pills', eps, _pills(context, season, eps ?? const [])),
+                  ),
                 Positioned(
-                  key: const ValueKey('pills'),
-                  right: NgMovieLayout.right,
-                  top: NgSeasonLayout.pillsTop,
-                  child: _header(eps, _pills(context, season, eps ?? const [])),
+                  key: const ValueKey('hints'),
+                  left: NgMovieLayout.left,
+                  bottom: NgSeasonLayout.hintsBottom,
+                  child: NgKeyHints([
+                    (NgSeasonStrings.keyOk, NgSeasonStrings.hintPlays),
+                    (NgSeasonStrings.keyRight, NgSeasonStrings.hintMenu),
+                  ]),
                 ),
-              Positioned(
-                key: const ValueKey('hints'),
-                left: NgMovieLayout.left,
-                bottom: NgSeasonLayout.hintsBottom,
-                child: NgKeyHints([
-                  (NgSeasonStrings.keyOk, NgSeasonStrings.hintPlays),
-                  (NgSeasonStrings.keyRight, NgSeasonStrings.hintMenu),
-                ]),
-              ),
-              const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
-            ],
+                const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
+              ],
+            ),
           ),
         );
       },
@@ -263,19 +282,22 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
   }
 
   /// The tabs and the pills: Up does nothing, Down goes to the season's next episode.
-  Widget _header(List<MediaItem>? eps, Widget child) => Focus(
-    skipTraversal: true,
-    canRequestFocus: false,
-    onKeyEvent: (node, event) {
-      final key = event.logicalKey;
-      if (key == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
-      if (key == LogicalKeyboardKey.arrowDown) {
-        if (event is KeyDownEvent && eps != null && eps.isNotEmpty) _focusRow(eps, _startIndex(eps));
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    },
-    child: child,
+  Widget _header(String id, List<MediaItem>? eps, Widget child) => _scrim.markAction(
+    id,
+    Focus(
+      skipTraversal: true,
+      canRequestFocus: false,
+      onKeyEvent: (node, event) {
+        final key = event.logicalKey;
+        if (key == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
+        if (key == LogicalKeyboardKey.arrowDown) {
+          if (event is KeyDownEvent && eps != null && eps.isNotEmpty) _focusRow(eps, _startIndex(eps));
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: child,
+    ),
   );
 
   Widget _logo(BuildContext context) {
@@ -304,25 +326,12 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
   }
 
   Widget _tabs() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: Row(
-        children: [
-          for (final (i, season) in _c.seasons.indexed) ...[
-            if (i > 0) const SizedBox(width: 16),
-            NgTab(
-              label: season.index == 0
-                  ? NgSeasonStrings.specials
-                  : (season.title ?? NgSeasonStrings.season(season.index ?? i + 1)),
-              count: season.leafCount == null ? null : '${season.leafCount}',
-              chosen: i == _c.seasonIndex,
-              focusNode: _tabNode(season),
-              onSelected: () => _c.selectSeason(i),
-            ),
-          ],
-        ],
-      ),
+    return NgSeasonSwitcher(
+      seasons: _c.seasons,
+      selected: _c.seasonIndex,
+      tabNode: _tabNode,
+      pillNode: _seasonPillNode,
+      onSelected: _c.selectSeason,
     );
   }
 
@@ -380,33 +389,37 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
       itemCount: eps.length,
       itemBuilder: (context, i) {
         final e = eps[i];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: NgSeasonLayout.rowPitch - NgSeasonLayout.rowHeight),
-          child: widget.actions.decorate(
-            context,
-            e,
-            Builder(
-              builder: (rowContext) => _SeasonEpisodeRow(
-                key: ValueKey('ng-season-episode-${e.globalKey}'),
-                episode: e,
-                focusNode: _rowNode(e),
-                autofocus: i == start,
-                onFocused: () => _reveal(i),
-                onPressed: () => widget.actions.playEpisode(context, e),
-                onMenu: () => widget.actions.showMenu(rowContext),
-                onUp: () => i == 0 ? _tabNodes[season.globalKey]?.requestFocus() : _focusRow(eps, i - 1),
-                onDown: () => _focusRow(eps, i + 1),
-              ),
-            ),
-            more: NgMoreInfo(
-              subtitle: [
-                _c.item.displayTitle,
-                NgSeasonStrings.shortEpisode(e.parentIndex ?? season.index ?? 1, e.index ?? i + 1),
-              ].join(NgCaptions.separator),
-              userRating: e.userRating,
-              onPage: const <String>{},
+        final row = widget.actions.decorate(
+          context,
+          e,
+          Builder(
+            builder: (rowContext) => _SeasonEpisodeRow(
+              key: ValueKey('ng-season-episode-${e.globalKey}'),
+              episode: e,
+              focusNode: _rowNode(e),
+              autofocus: i == start,
+              onFocused: () => _reveal(i),
+              onPressed: () => widget.actions.playEpisode(context, e),
+              onMenu: () => widget.actions.showMenu(rowContext),
+              onUp: () => i == 0
+                  ? (NgSeasonSwitcher.picker(_c.seasons.length) ? _seasonPillNode : _tabNodes[season.globalKey])
+                        ?.requestFocus()
+                  : _focusRow(eps, i - 1),
+              onDown: () => _focusRow(eps, i + 1),
             ),
           ),
+          more: NgMoreInfo(
+            subtitle: [
+              _c.item.displayTitle,
+              NgSeasonStrings.shortEpisode(e.parentIndex ?? season.index ?? 1, e.index ?? i + 1),
+            ].join(NgCaptions.separator),
+            userRating: e.userRating,
+            onPage: const <String>{},
+          ),
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: NgSeasonLayout.rowPitch - NgSeasonLayout.rowHeight),
+          child: i <= start ? _scrim.markAction('row$i', row) : row,
         );
       },
     );

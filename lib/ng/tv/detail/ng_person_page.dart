@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
-import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_person_controller.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
@@ -329,23 +328,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
     return ClipOval(
       child: SizedBox.square(
         dimension: NgPersonLayout.portrait,
-        child: (path ?? '').isNotEmpty
-            ? NgArt(
-                path: path,
-                serverId: serverId,
-                width: NgPersonLayout.portrait,
-                height: NgPersonLayout.portrait,
-                type: ImageType.avatar,
-              )
-            : ColoredBox(
-                color: const Color(0x1FF6EFE7),
-                child: Center(
-                  child: Text(
-                    ngInitials(d.name),
-                    style: NgKit.text(34, 40, tokens.textSecondary, weight: FontWeight.w600),
-                  ),
-                ),
-              ),
+        child: NgPersonAvatar(name: d.name, path: path, serverId: serverId, size: NgPersonLayout.portrait),
       ),
     );
   }

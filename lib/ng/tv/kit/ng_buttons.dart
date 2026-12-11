@@ -61,10 +61,14 @@ class NgPillView extends StatelessWidget {
     this.growFromRight = false,
     this.height,
     this.underlay,
+    this.trailingIcon,
   });
 
   final String label;
   final NgPartState state;
+
+  /// A glyph name drawn after the label (the "down" mark of a pill that opens a picker).
+  final String? trailingIcon;
 
   /// Detail pages: the rest fill laid over this colour (S2 "Detail-page underlay").
   final Color? underlay;
@@ -147,6 +151,10 @@ class NgPillView extends StatelessWidget {
                 weight: s.ringed && !s.disabled ? FontWeight.w700 : FontWeight.w600,
               ),
             ),
+            if (trailingIcon != null) ...[
+              const SizedBox(width: 6),
+              NgGlyph(trailingIcon!, size: 16, color: glyphColor),
+            ],
           ],
         ),
       ),
@@ -233,8 +241,10 @@ class NgPill extends StatelessWidget {
     this.onLongPress,
     this.underlay,
     this.onFocusChange,
+    this.trailingIcon,
   });
 
+  final String? trailingIcon;
   final Color? underlay;
   final ValueChanged<bool>? onFocusChange;
   final String label;
@@ -277,6 +287,7 @@ class NgPill extends StatelessWidget {
       busy: busy,
       growFromRight: growFromRight,
       underlay: underlay,
+      trailingIcon: trailingIcon,
     ),
   );
 }

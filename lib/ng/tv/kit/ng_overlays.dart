@@ -313,9 +313,18 @@ class NgSheetFrame extends StatelessWidget {
 /// A scrolling list for a sheet or panel that keeps the focused row in view, fades its clipped bottom edge over
 /// 40 dp in [fadeColor] and shows the scroll thumb.
 class NgSheetList extends StatefulWidget {
-  const NgSheetList({super.key, required this.children, this.fadeColor = NgKit.dialogSurface, this.gap = 2});
+  const NgSheetList({
+    super.key,
+    required this.children,
+    this.fadeColor = NgKit.dialogSurface,
+    this.gap = 2,
+    this.initialOffset = 0,
+  });
 
   final List<Widget> children;
+
+  /// Where the list starts scrolled to (a long list opening on its chosen row builds that row at once).
+  final double initialOffset;
   final Color fadeColor;
   final double gap;
 
@@ -324,7 +333,7 @@ class NgSheetList extends StatefulWidget {
 }
 
 class _NgSheetListState extends State<NgSheetList> {
-  final ScrollController _scroll = ScrollController();
+  late final ScrollController _scroll = ScrollController(initialScrollOffset: widget.initialOffset);
 
   @override
   void dispose() {
