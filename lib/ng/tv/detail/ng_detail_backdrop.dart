@@ -125,16 +125,17 @@ class NgDetailBackdrop extends StatelessWidget {
             Align(
               alignment: Alignment.topRight,
               child: SizedBox(
-                width: 340,
-                height: 150,
+                // R11 S2: wider and stronger, so the white clock holds on pale art (56 Days); eased in eight stops.
+                width: 460,
+                height: 200,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
                       center: Alignment.topRight,
                       radius: 1,
                       transform: const _Ellipse(),
-                      colors: [a(.90), a(.78), a(.66), a(.40), a(.16), a(0)],
-                      stops: const [0, 0.22, 0.45, 0.65, 0.84, 1],
+                      colors: [a(.94), a(.88), a(.80), a(.66), a(.46), a(.26), a(.10), a(0)],
+                      stops: const [0, 0.16, 0.32, 0.48, 0.62, 0.76, 0.9, 1],
                     ),
                   ),
                 ),

@@ -39,7 +39,12 @@ void setSubtitleStylePreviewOverride(String key, Object? value) {
 /// mpv relative to a 720-high window, so both are scaled by this widget's own
 /// height to keep the sample proportionate to what plays back.
 class SubtitleStylePreview extends StatelessWidget {
-  const SubtitleStylePreview({super.key, this.height = defaultHeight, this.padding = _defaultPadding});
+  const SubtitleStylePreview({
+    super.key,
+    this.height = defaultHeight,
+    this.padding = _defaultPadding,
+    this.fillWidth = false,
+  });
 
   static const EdgeInsets _defaultPadding = EdgeInsets.fromLTRB(16, 8, 16, 12);
 
@@ -53,8 +58,13 @@ class SubtitleStylePreview extends StatelessWidget {
   /// shadow has to hug the visible box, not the padding around it.
   final EdgeInsets padding;
 
-  /// mpv sizes `sub-font-size` and `sub-border-size` against a 720-high window.
+  /// Fills the width it is given (a wide strip of the picture) and sizes the sample against a 1280-wide frame, so
+  /// the line reads at the size it will have on screen instead of fitting a small 16:9 tile.
+  final bool fillWidth;
+
+  /// mpv sizes `sub-font-size` and `sub-border-size` against a 720-high (1280-wide) window.
   static const double _referenceHeight = 720;
+  static const double _referenceWidth = 1280;
 
   static final List<Pref<Object?>> watchedPrefs = [
     SettingsService.subtitleFontSize,
@@ -78,6 +88,11 @@ class SubtitleStylePreview extends StatelessWidget {
       ),
     );
   }
+
+  /// The frame size the 720-high reference scales against: its height, or (wide strip) the height a 1280-wide
+  /// frame of this width would have.
+  double _extent(BoxConstraints constraints) =>
+      fillWidth ? constraints.maxWidth * _referenceHeight / _referenceWidth : constraints.maxHeight;
 
   Widget _build(BuildContext context, Map<String, Object?> overrides) {
     final settings = SettingsService.instance;
@@ -110,8 +125,8 @@ class SubtitleStylePreview extends StatelessWidget {
           // Height-driven rather than width-driven: floating in a corner,
           // height is the scarce dimension and the 16:9 frame is sized from
           // it instead of from the page width.
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
+          child: _Frame(
+            fillWidth: fillWidth,
             child: LayoutBuilder(
               builder: (context, constraints) => Stack(
                 fit: .expand,
@@ -125,8 +140,8 @@ class SubtitleStylePreview extends StatelessWidget {
                       padding: EdgeInsets.symmetric(horizontal: 12, vertical: constraints.maxHeight * 0.04),
                       child: _SampleLine(
                         text: t.subtitlingStyling.previewSample,
-                        fontSize: fontSize * constraints.maxHeight,
-                        borderSize: borderSize * constraints.maxHeight,
+                        fontSize: fontSize * _extent(constraints),
+                        borderSize: borderSize * _extent(constraints),
                         textColor: textColor,
                         borderColor: borderColor,
                         backgroundColor: backgroundColor,
@@ -143,6 +158,17 @@ class SubtitleStylePreview extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A 16:9 tile, or (fillWidth) the whole area given.
+class _Frame extends StatelessWidget {
+  const _Frame({required this.fillWidth, required this.child});
+
+  final bool fillWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => fillWidth ? child : AspectRatio(aspectRatio: 16 / 9, child: child);
 }
 
 /// Stands in for video. Deliberately not flat: a subtitle that disappears over

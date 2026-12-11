@@ -89,7 +89,8 @@ class _Preview extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Align(
     alignment: Alignment.centerLeft,
-    child: ExcludeSemantics(child: SubtitleStylePreview(height: 150, padding: EdgeInsets.zero)),
+    // The board's wide strip across the pane, the line at its real size against a 1280-wide frame.
+    child: ExcludeSemantics(child: SubtitleStylePreview(height: 150, padding: EdgeInsets.zero, fillWidth: true)),
   );
 }
 
