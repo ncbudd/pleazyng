@@ -21,6 +21,7 @@ import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/libraries_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../services/settings_service.dart';
+import '../../core/home/home_hero_prefs.dart';
 import '../../../widgets/system_clock.dart';
 import '../../core/home/app_home_data_port.dart';
 import '../../core/home/home_cache.dart';
@@ -501,6 +502,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (!mounted || !_tabVisible) return;
     final picks = _spotlight.length;
     if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
+    if (!ngSpotlightMayAutoSlide(SettingsService.instanceOrNull)) return;
     if (!_focusInRows || _follow.item != null) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
     if (_now().difference(_lastInput) < NgTokens.tv.heroIdle) return;
