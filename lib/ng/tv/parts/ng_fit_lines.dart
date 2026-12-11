@@ -62,16 +62,49 @@ class NgFitLines extends StatelessWidget {
   final TextStyle style;
   final int maxLines;
 
+  /// R11 G4: a two-line title whose second line is a short tail ("Ghost in the Shell" / "2.0") is wrapped at the
+  /// narrowest width that still takes two lines, so both lines carry about the same.
+  static double balancedWidth(String text, TextStyle style, double maxWidth, TextScaler scaler) {
+    if (maxLines2(text, style, maxWidth, scaler) != 2) return maxWidth;
+    final first = _lineWidths(text, style, maxWidth, scaler);
+    if (first.length != 2 || first[1] >= first[0] * 0.45) return maxWidth;
+    var lo = first[0] / 2;
+    var hi = maxWidth;
+    for (var i = 0; i < 8; i++) {
+      final mid = (lo + hi) / 2;
+      if (_lineWidths(text, style, mid, scaler).length <= 2) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return hi.ceilToDouble() + 1;
+  }
+
+  static int maxLines2(String text, TextStyle style, double width, TextScaler scaler) =>
+      _lineWidths(text, style, width, scaler).length;
+
+  static List<double> _lineWidths(String text, TextStyle style, double width, TextScaler scaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: width);
+    final lines = [for (final m in painter.computeLineMetrics()) m.width];
+    painter.dispose();
+    return lines;
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final scaler = MediaQuery.textScalerOf(context);
-      return Text(
-        ngFitLines(text, style, constraints.maxWidth, maxLines, scaler: scaler),
-        maxLines: maxLines,
-        style: style,
-        textScaler: scaler,
-      );
+      final fitted = ngFitLines(text, style, constraints.maxWidth, maxLines, scaler: scaler);
+      final width = maxLines == 2 && constraints.maxWidth.isFinite
+          ? balancedWidth(fitted, style, constraints.maxWidth, scaler)
+          : constraints.maxWidth;
+      final child = Text(fitted, maxLines: maxLines, style: style, textScaler: scaler);
+      return width < constraints.maxWidth ? SizedBox(width: width, child: child) : child;
     },
   );
 }
