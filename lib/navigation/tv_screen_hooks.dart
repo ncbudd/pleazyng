@@ -44,6 +44,8 @@ class TvScreenHooks {
     this.audioAttach,
     this.channelEntry,
     this.infoSheet,
+    this.optionRow,
+    this.optionSlider,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -120,6 +122,72 @@ class TvScreenHooks {
 
   /// The frame of the Media info and File info sheets (his body, all his fields, inside the TV front end's sheet).
   final Widget? Function(BuildContext context, TvInfoSheetRequest request)? infoSheet;
+
+  /// One row of his player options pages (a choice, a switch, a value that opens a page) as the TV front end's row.
+  final Widget? Function(BuildContext context, TvOptionRow row)? optionRow;
+
+  /// One slider row of his player options pages (equalizer band, threshold, pitch), stepped with Left and Right.
+  final Widget? Function(BuildContext context, TvOptionSlider slider)? optionSlider;
+}
+
+@immutable
+class TvOptionRow {
+  const TvOptionRow({
+    required this.label,
+    this.caption,
+    this.value,
+    this.checked = false,
+    this.toggle,
+    this.chevron = false,
+    this.enabled = true,
+    this.onTap,
+    this.focusNode,
+    this.autofocus = false,
+  });
+
+  final String label;
+  final String? caption;
+
+  /// The current value shown at the right end (a row that opens a page).
+  final String? value;
+
+  /// The chosen row of a single-choice list.
+  final bool checked;
+
+  /// A switch row: its state (null for other rows).
+  final bool? toggle;
+  final bool chevron;
+  final bool enabled;
+  final VoidCallback? onTap;
+  final FocusNode? focusNode;
+  final bool autofocus;
+}
+
+@immutable
+class TvOptionSlider {
+  const TvOptionSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.valueText,
+    required this.onChanged,
+    required this.onChangeEnd,
+    this.caption,
+  });
+
+  final String label;
+  final String? caption;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+
+  /// What the value reads as ("3 dB").
+  final String valueText;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
 }
 
 /// The Media info and File info sheets: [child] is his scrolling body.
