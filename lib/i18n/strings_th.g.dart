@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 6340e10274d4ac7da464442b6f49c5fa7bb23e7e11538436080aff2c1c0983ad
+// Packed translations v2; inputs-sha256: 2c0871e228cb1eeee691fc43211b3b54c41baf07adc67fc097a94c73649c6524
 ///
 /// Generated file. Do not edit.
 ///
@@ -597,13 +597,13 @@ final _plainTextCatalog = PackedTranslationCatalog(
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
   locale: 'th',
-  entryCount: 597,
-  length: 26588,
-  sha256Digest: 'd1948b07fca51d8e5d2bc0472bbcccf95b031eecde8542f538ecd7c729dd96a5',
+  entryCount: 600,
+  length: 26603,
+  sha256Digest: 'b40b54edc733cf6f20c88cac79cd042c11873e8038c3272a15e35b8de696f08a',
   packedLength: 4800,
-  packedSha256Digest: 'db00392546ac9907a227fff97ddbd8325985e472b1c3e3266989d326a5287161',
+  packedSha256Digest: '4035657082420df01ba0ac14516b645b47bfa525b89aa9eee7460a6539547fb3',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4GfbEn1dAC3ghcC4SGoRkHrsR9w8ry5UDUbkCqA8tPjQXsAHqht3gQACEhpEGzBVw1Uf'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4GfqEn1dAC3ghcC4SGoRkHrsR9w8ry5UDUbkCqA8tPjQXsAHqht3gQACEhpEGzBVw1Uf'
     'tCwGCETNpqKV82i10rzEmVIE+gwfnYP/HAazvaZ0RAJ+bRT4O2BPfNOjBze28RSifq98M9yqaytOVE+KvGavvPOII0L4TPw93kqP'
     'BcJ8Kg0pGzkvTQ+NrJdnuFrAUkPRoiikQBpIHn1zSvvF5k0DKZE7pw4mi5Mlu4nR97T5DtLg2TmGuZa+odFT1HVMtPKF9qI2laa1'
     'FcC+chmvCkMafAGg8XHBfeCnSmxw/Nt65VNOcFHBnvr+XgyHcVNhBWKqH+DhV79eswvykSYa2U7VieKp2NdowCmBmNMeEuz80a+J'
@@ -666,7 +666,7 @@ final _templateCatalog = PackedTranslationTemplateCatalog(
     'Oq14OEPB8LzIhf4EQ3OB474RvfGAhCysT/AELrE6xO6RV/nFktFs8veYxX1sX1g9SDPwBTidQTdWIEVqOIFy34gDo6Rc3KHMO8z7'
     'lglZcsAI+zn0udKLh98z6smiBmOR8cbSs9IjC3S+Pu5SrOPWue3rGtQr7NnAccavmE8NJtmX9cKJTfW3GKtiDGMWG0a+zI5dLnly'
     '5nge6xQ8UwPICANMcnkdbabDHoybVMDtJLYRX28zEO0Lv/j2o0/IPLVZCJeVMjd8O+PQ47qlYXGwMSdt0uiWvmlvOzXAa2nGH9yM'
-    'DrjmDJiGdiHZRh2u3vkN9VBX3m8JUpUH1SyCtko8EUaoDlrOsWQAAAAAAKsn6WvfbrZmAAGZJdzPAQA/1XcfscRn+wIAAAAABFla',
+    'DrjmDJiGdiHZRh2u3vkN9VBX3m8JUpUH1SyCtko8EV59IQly+e0AAAAAAI44iHot2olFAAGZJevPAQAnFYtyscRn+wIAAAAABFla',
 );
 
 // Path: <root>

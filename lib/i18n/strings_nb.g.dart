@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 6340e10274d4ac7da464442b6f49c5fa7bb23e7e11538436080aff2c1c0983ad
+// Packed translations v2; inputs-sha256: 2c0871e228cb1eeee691fc43211b3b54c41baf07adc67fc097a94c73649c6524
 ///
 /// Generated file. Do not edit.
 ///
@@ -563,13 +563,13 @@ final _plainTextCatalog = PackedTranslationCatalog(
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
   locale: 'nb',
-  entryCount: 597,
-  length: 13889,
-  sha256Digest: '5d7cbf7f3276239407b89884a57df55d2b25c71cdff21013c1fc48691e9f549f',
+  entryCount: 600,
+  length: 13904,
+  sha256Digest: '81f0efed40f73fb980f8b70df15612066e5edc4405b35d5f7e958757d17e88f7',
   packedLength: 4072,
-  packedSha256Digest: '21b46c6b0330b1fbed3fa6dadc990385ce984017a8f7bccc1677158590cf1487',
+  packedSha256Digest: 'd2b4f5430fd3f1d0d0a5905aacb181b3c128add1d9e61d3d6e17ece5fc000836',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DZAD6hdAC3ghIpwMviujR48uSPBUv+w5WR92y57bc96KabDeu+dQAB5JDpP56kTlnb4'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DZPD6hdAC3ghIpwMviujR48uSPBUv+w5WR92y57bc96KabDeu+dQAB5JDpP56kTlnb4'
     'lhYvQ4cPTkObkvodVEP6Zg39GRHTmuPF8OfblZAVSoXZy/c+nba4UfXjlbVEoGO9E6olHv0XaoLYegwGLC5ZXvqsgQ45DFl6grHy'
     'ITk0aS2iLj/2fnqBX9068YsjjTca//v7g/+8XiWh6leAIs1435itjkT0C8HgQ43sa9Ll/wDOd77Q5YGPVN+MWd2vcuCFXMGyzx/1'
     'dvr0OX/uwwbdwTc94otewdQGvavXuo69HkIAbj4rkxGiERwxI2mOhzPbjJP6qUnUhj+F/nd2jAUMy8R3bnQinC0XJwgWqNIUkIxH'
@@ -622,8 +622,8 @@ final _templateCatalog = PackedTranslationTemplateCatalog(
     'atGSNDasStbd745Nsk3AtCe1jkE96LLfvLdXj3aaeCeq6UXCy/EB3UJrrFXZu+QdLqvAsMlUWq9FhE0POtR7SFXzUXWMbcCo6pbl'
     'OTnAwnkPxyXivDN7Lh6YOFhflLuD9saYY68QjJ/Emyt7nbu0WK6MMwt4WEgctLLLu3a53QN0mqzjLx6cL+21bFSSBkCD0aDP1fAI'
     'Hx/GU/R3ZVf5lZU8edcIzh+RmO8gAJnCZpXNXY5afSPDd+pEvH1TF/vOi7tbbo81p4+ZqLIIg/voW/sNEnQbKWLGphqG4Ir6esoW'
-    '3UfRUOzDXej7yP7yK2bZmWZ3xpBfsRosD/KL4kLUHqLNilzGxxo0HVRAT2Ss7LbXgZUkjerVxKLuf/iN5JycAAAu8m2+O3mwXgAB'
-    'xB/BbAAACzOgJLHEZ/sCAAAAAARZWg==',
+    '3UfRUOzDXej7yP7yK2bZmWZ3xpBfsRosD/KL4kLUHqLNilzGxxo0HVRAT2Ss7LbXgZUkjerVxKLu/NK7LmbIAAAAUZXw0uuyowAB'
+    'xB/QbAAA8QMFzLHEZ/sCAAAAAARZWg==',
 );
 
 // Path: <root>

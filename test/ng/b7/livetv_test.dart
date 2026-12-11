@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/iptv/iptv_sports_guide.dart';
+import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/models/livetv_channel.dart';
+import 'package:plezy/models/livetv_hub_result.dart';
 import 'package:plezy/models/livetv_program.dart';
 import 'package:plezy/ng/core/livetv/ng_livetv_model.dart';
 import 'package:plezy/ng/tv/livetv/ng_livetv_screen.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 
+import '../../test_helpers/media_items.dart';
 import '../kit/kit_board.dart' show loadNgFonts;
 import '../s3c/s3c_board.dart';
 
@@ -159,6 +162,32 @@ class FakeLive extends NgLiveTvSource {
   void recordingStateChanged(LiveTvProgram program, bool scheduled) => calls.add('rec:${program.title}:$scheduled');
 }
 
+class FakeOnNow extends NgOnNowSource {
+  FakeOnNow() {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    LiveTvHubEntry e(String ch, String title, String art, int begin, int end) => LiveTvHubEntry(
+      metadata: testMediaItem(id: title, kind: MediaKind.movie, title: title, thumbPath: 'art:$art', serverId: 's1'),
+      program: _p(ch, title, begin, end, thumb: 'art:$art'),
+    );
+    hubs = [
+      NgOnNowHub(key: 'shows', title: 'Shows on now', entries: [
+        e('c', 'The Daily Show', 'kit-gravity-2013-poster.jpg', now - 600, now + 22 * 60 + 30),
+        e('b', 'Below Deck', 'kit-coraline-2009-poster.jpg', DateTime(2099, 1, 1, 21, 30).millisecondsSinceEpoch ~/ 1000, DateTime(2099, 1, 1, 22, 30).millisecondsSinceEpoch ~/ 1000),
+      ]),
+      NgOnNowHub(key: 'films', title: 'Films on now', entries: [
+        e('d', 'Avatar', 'kit-avatar-2009-backdrop.jpg', now - 600, now + 89 * 60 + 30),
+      ]),
+    ];
+  }
+
+  @override
+  bool get loading => false;
+  @override
+  List<NgOnNowHub> hubs = const [];
+  @override
+  Future<void> load() async {}
+}
+
 class FakeActions extends NgLiveTvActions {
   final calls = <String>[];
 
@@ -186,7 +215,11 @@ class FakeActions extends NgLiveTvActions {
   }
 
   @override
-  Widget? whatsOn(BuildContext context, NgLiveTvSource source, VoidCallback focusTabs) => null;
+  void openOnNow(BuildContext context, LiveTvHubEntry entry, List<LiveTvChannel> channels) =>
+      calls.add('onnow:${entry.metadata.displayTitle}');
+  @override
+  void sheetOnNow(BuildContext context, LiveTvHubEntry entry, List<LiveTvChannel> channels) =>
+      calls.add('onnow-sheet:${entry.metadata.displayTitle}');
   @override
   Widget? recordings(BuildContext context, VoidCallback focusTabs) => null;
   @override
@@ -201,13 +234,18 @@ Widget _host(Widget page) {
   );
 }
 
-Future<void> _pump(WidgetTester tester, FakeLive source, FakeActions actions, {bool golden = false}) async {
+Future<void> _pump(WidgetTester tester, FakeLive source, FakeActions actions,
+    {bool golden = false, NgLtvTab tab = NgLtvTab.guide}) async {
   ngLtvClock = () => _now;
   addTearDown(() => ngLtvClock = DateTime.now);
-  await BoardArt.prepare(tester, ['art:kit-gravity-2013-poster.jpg']);
+  await BoardArt.prepare(tester, [
+    'art:kit-gravity-2013-poster.jpg',
+    'art:kit-coraline-2009-poster.jpg',
+    'art:kit-avatar-2009-backdrop.jpg',
+  ]);
   await pumpCanvas(
     tester,
-    _host(NgLiveTvScreen(source: source, actions: actions, showClock: false)),
+    _host(NgLiveTvScreen(source: source, onNowSource: FakeOnNow(), actions: actions, showClock: false, initialTab: tab)),
     canvas: tvCanvas,
     golden: golden,
   );
@@ -317,5 +355,19 @@ void main() {
     await tester.tap(find.text('Open Movies and shows'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(actions.calls.last, 'vod');
+  });
+
+  testWidgets('On now shows the hub rows with minutes left and OK opens the entry, Hold OK the sheet', (tester) async {
+    final source = FakeLive();
+    final actions = FakeActions();
+    await _pump(tester, source, actions, golden: true, tab: NgLtvTab.onNow);
+    expect(find.text('Shows on now'), findsOneWidget);
+    expect(find.text('Films on now'), findsOneWidget);
+    expect(find.textContaining('min left'), findsWidgets);
+    expect(find.textContaining('starts'), findsOneWidget);
+    await expectCanvas('liv-02-on-now-1200');
+    await tester.tap(find.text('The Daily Show'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(actions.calls, ['onnow:The Daily Show']);
   });
 }

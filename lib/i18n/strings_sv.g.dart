@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 6340e10274d4ac7da464442b6f49c5fa7bb23e7e11538436080aff2c1c0983ad
+// Packed translations v2; inputs-sha256: 2c0871e228cb1eeee691fc43211b3b54c41baf07adc67fc097a94c73649c6524
 ///
 /// Generated file. Do not edit.
 ///
@@ -571,13 +571,13 @@ final _plainTextCatalog = PackedTranslationCatalog(
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
   locale: 'sv',
-  entryCount: 597,
-  length: 14384,
-  sha256Digest: '2bc220efb2b28b0b100d8fc95367311c3ee2fe5eae965ac006e3da8d2769baf6',
+  entryCount: 600,
+  length: 14399,
+  sha256Digest: 'af3d3e823cc76d56fb14cbc545b42d2f694a40a2c1b60e599d43d34c78746709',
   packedLength: 4192,
-  packedSha256Digest: '9ba5ea8ea557624b9066aea1d43167941490f6e621f764a4e0ec626fbb982b18',
+  packedSha256Digest: '47bd551ca5e74fb95dd4b0c2bcd80209acb655b53236f0221a6d511d8b86d3f8',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DgvECBdAC3ghIJ2N88gPjKhGa2kAE9qNz8NjoWPb8Ru7oetKc7kemXLQkmFHWP4z6kv'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4Dg+ECBdAC3ghIJ2N88gPjKhGa2kAE9qNz8NjoWPb8Ru7oetKc7kemXLQkmFHWP4z6kv'
     'NJg5FAjc+zSMn/ihNdAXfzNDfo2mYoJpPbCyL2bfFEcfqHdbI5+cezEGCbMmUOaz50SbUKhyRLalcEeyXWGjosG8HYguIAmZZ4cQ'
     '00lTKtEqBOmJNQ+FZ3bY4w6jhSPQCD+3QTeMAO2QtmTsL3KjVDEsQNGA6SCyfIwTBjpb9XnuoyjY0s1I9rJo7keF6E6I2UJJHXcG'
     '5Z40eaO7f+bfp3jVzieV8vuX3g480YXLqYKwaf3SmE2uBRTsSJIq2jh2k/DNJQ35PtLViUDwI5aLxB0zRC1HzR/OPUU9f47pRPr8'
@@ -632,7 +632,7 @@ final _templateCatalog = PackedTranslationTemplateCatalog(
     'x2PcDTEdPhaO0IwgunEcYU3W4rfW7dM+EEA+3fA7DvufYgLHoAVv1rmjwC4d5/ymps1nUv0nmpPb68GyHMhInHxTJ6tsrhX2JHmR'
     'qaA+Tbab/5BVAtT5QbjPexROJwxoe+7IHzH5oOu+DWNNMw7nLC0NYGCSvppgEtTdg8qY1/6yFpib4UC1NGxLQ0lMNdsfTvvPXfL4'
     'zjFuIgrcPmWqjNGSw8utIlxWpXrt/rbnDZD76NkNS3nOXrmSItmWlsnxDW8MtOo4liWNA48ajt8fnBhqQpn70u0GrUENUaCgCoMS'
-    'u74JXzN7N+RVa8ezTL+a6MHyJ5sgxhyTPpwf0RIIcitcAABy2pMP+CFEZAABvCCwcAAAHQ4fJrHEZ/sCAAAAAARZWg==',
+    'u74JXzN7N+RVa8ezTL+a6MHyJ5sgxhyTPpwglgxUdFSwAADRFzxhvJp4AwABvCC/cAAASx58frHEZ/sCAAAAAARZWg==',
 );
 
 // Path: <root>

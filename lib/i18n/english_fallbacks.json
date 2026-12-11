@@ -2271,6 +2271,9 @@
     "ng.b7.livetv.openVod",
     "ng.b7.livetv.sportsTitle",
     "ng.b7.livetv.sportsBody",
-    "ng.b7.livetv.openSports"
+    "ng.b7.livetv.openSports",
+    "ng.b7.livetv.minLeft",
+    "ng.b7.livetv.hourMinLeft",
+    "ng.b7.livetv.startsAt"
   ]
 }

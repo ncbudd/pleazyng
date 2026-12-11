@@ -6176,7 +6176,10 @@
         "openVod": "Open Movies and shows",
         "sportsTitle": "Sports",
         "sportsBody": "The sports guide lists matches and the channels showing them. Pick one to jump to it in the Guide.",
-        "openSports": "Open the sports guide"
+        "openSports": "Open the sports guide",
+        "minLeft": "${n} min left",
+        "hourMinLeft": "${h} h ${m} min left",
+        "startsAt": "starts ${time}"
       }
     },
     "b6": {

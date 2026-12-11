@@ -5861,7 +5861,10 @@
         "openVod": "",
         "sportsTitle": "",
         "sportsBody": "",
-        "openSports": ""
+        "openSports": "",
+        "minLeft": "",
+        "hourMinLeft": "",
+        "startsAt": ""
       }
     },
     "b6": {

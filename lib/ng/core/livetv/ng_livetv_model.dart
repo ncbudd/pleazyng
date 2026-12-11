@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../models/livetv_channel.dart';
+import '../../../models/livetv_hub_result.dart';
 import '../../../models/livetv_program.dart';
 
 /// One saved IPTV channel group the guide can be narrowed to.
@@ -107,3 +108,19 @@ DateTime ngLtvDefaultWindowStart(DateTime now) {
 }
 
 const Duration ngLtvWindowLength = Duration(hours: 6);
+
+/// One row of the On now page: a hub from the server's Live TV discover (Shows on now, Films on now, ...).
+class NgOnNowHub {
+  const NgOnNowHub({required this.key, required this.title, required this.entries});
+
+  final String key;
+  final String title;
+  final List<LiveTvHubEntry> entries;
+}
+
+/// What the On now tab reads (Plex's Live TV hubs). The app version wraps the Plex clients; tests use a fake.
+abstract class NgOnNowSource extends ChangeNotifier {
+  bool get loading;
+  List<NgOnNowHub> get hubs;
+  Future<void> load();
+}

@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 6340e10274d4ac7da464442b6f49c5fa7bb23e7e11538436080aff2c1c0983ad
+// Packed translations v2; inputs-sha256: 2c0871e228cb1eeee691fc43211b3b54c41baf07adc67fc097a94c73649c6524
 ///
 /// Generated file. Do not edit.
 ///
@@ -19335,6 +19335,15 @@ class Translations$ng$b7$livetv$en {
 
 	/// en: 'Open the sports guide'
 	String get openSports => _root.$packedText(5317, 'Open the sports guide');
+
+	/// en: '${n} min left'
+	String minLeft({required Object n}) => formatPackedTranslation(_root.$packedTemplate(535, const <Object>["", 0, " min left"]), <Object>[n]);
+
+	/// en: '${h} h ${m} min left'
+	String hourMinLeft({required Object h, required Object m}) => formatPackedTranslation(_root.$packedTemplate(536, const <Object>["", 0, " h ", 1, " min left"]), <Object>[h, m]);
+
+	/// en: 'starts ${time}'
+	String startsAt({required Object time}) => formatPackedTranslation(_root.$packedTemplate(537, const <Object>["starts ", 0, ""]), <Object>[time]);
 }
 
 // Path: ng.b6.downloads
@@ -19361,10 +19370,10 @@ class Translations$ng$b6$downloads$en {
 	String get tabMusic => _root.$packedText(5322, 'Music');
 
 	/// en: '${size} on this TV'
-	String usedOnTv({required Object size}) => formatPackedTranslation(_root.$packedTemplate(535, const <Object>["", 0, " on this TV"]), <Object>[size]);
+	String usedOnTv({required Object size}) => formatPackedTranslation(_root.$packedTemplate(538, const <Object>["", 0, " on this TV"]), <Object>[size]);
 
 	/// en: '${size} free'
-	String freeSpace({required Object size}) => formatPackedTranslation(_root.$packedTemplate(536, const <Object>["", 0, " free"]), <Object>[size]);
+	String freeSpace({required Object size}) => formatPackedTranslation(_root.$packedTemplate(539, const <Object>["", 0, " free"]), <Object>[size]);
 
 	/// en: 'Auto-downloads'
 	String get autoDownloads => _root.$packedText(5323, 'Auto-downloads');
@@ -19382,10 +19391,10 @@ class Translations$ng$b6$downloads$en {
 	String get paused => _root.$packedText(5327, 'Paused');
 
 	/// en: '${percent}%'
-	String percent({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(537, const <Object>["", 0, "%"]), <Object>[percent]);
+	String percent({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(540, const <Object>["", 0, "%"]), <Object>[percent]);
 
 	/// en: 'Paused at ${percent}%'
-	String pausedAt({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(538, const <Object>["Paused at ", 0, "%"]), <Object>[percent]);
+	String pausedAt({required Object percent}) => formatPackedTranslation(_root.$packedTemplate(541, const <Object>["Paused at ", 0, "%"]), <Object>[percent]);
 
 	/// en: 'Didn't finish · OK tries again'
 	String get failedRow => _root.$packedText(5328, 'Didn\'t finish · OK tries again');
@@ -19394,7 +19403,7 @@ class Translations$ng$b6$downloads$en {
 	String get watched => _root.$packedText(5329, 'watched');
 
 	/// en: 'Season ${n}'
-	String season({required Object n}) => formatPackedTranslation(_root.$packedTemplate(539, const <Object>["Season ", 0, ""]), <Object>[n]);
+	String season({required Object n}) => formatPackedTranslation(_root.$packedTemplate(542, const <Object>["Season ", 0, ""]), <Object>[n]);
 
 	/// en: 'Specials'
 	String get specials => _root.$packedText(5330, 'Specials');
@@ -19457,7 +19466,7 @@ class Translations$ng$b6$downloads$en {
 	String get cancelTitle => _root.$packedText(5349, 'Cancel this download?');
 
 	/// en: '${title} stops downloading and is taken off the queue.'
-	String cancelBody({required Object title}) => formatPackedTranslation(_root.$packedTemplate(540, const <Object>["", 0, " stops downloading and is taken off the queue."]), <Object>[title]);
+	String cancelBody({required Object title}) => formatPackedTranslation(_root.$packedTemplate(543, const <Object>["", 0, " stops downloading and is taken off the queue."]), <Object>[title]);
 
 	/// en: 'Cancel download'
 	String get cancelConfirm => _root.$packedText(5350, 'Cancel download');
@@ -19480,7 +19489,7 @@ class Translations$ng$b6$downloads$en {
 	late final Translations$ng$b6$downloads$auto$en auto = Translations$ng$b6$downloads$auto$en.internal(_root);
 
 	/// en: '${percent}% · ${min} min left'
-	String percentLeft({required Object percent, required Object min}) => formatPackedTranslation(_root.$packedTemplate(541, const <Object>["", 0, "% · ", 1, " min left"]), <Object>[percent, min]);
+	String percentLeft({required Object percent, required Object min}) => formatPackedTranslation(_root.$packedTemplate(544, const <Object>["", 0, "% · ", 1, " min left"]), <Object>[percent, min]);
 }
 
 // Path: ng.s3c.detail
@@ -19495,10 +19504,10 @@ class Translations$ng$s3c$detail$en {
 	String get play => _root.$packedText(5356, 'Play');
 
 	/// en: 'Play ${res}'
-	String playRes({required Object res}) => formatPackedTranslation(_root.$packedTemplate(542, const <Object>["Play ", 0, ""]), <Object>[res]);
+	String playRes({required Object res}) => formatPackedTranslation(_root.$packedTemplate(545, const <Object>["Play ", 0, ""]), <Object>[res]);
 
 	/// en: 'Resume ${res}'
-	String resumeRes({required Object res}) => formatPackedTranslation(_root.$packedTemplate(543, const <Object>["Resume ", 0, ""]), <Object>[res]);
+	String resumeRes({required Object res}) => formatPackedTranslation(_root.$packedTemplate(546, const <Object>["Resume ", 0, ""]), <Object>[res]);
 
 	/// en: 'Resume'
 	String get resume => _root.$packedText(5357, 'Resume');
@@ -19519,16 +19528,16 @@ class Translations$ng$s3c$detail$en {
 	String get lastPlayed => _root.$packedText(5362, 'Last played:');
 
 	/// en: '${time} left'
-	String timeLeft({required Object time}) => formatPackedTranslation(_root.$packedTemplate(544, const <Object>["", 0, " left"]), <Object>[time]);
+	String timeLeft({required Object time}) => formatPackedTranslation(_root.$packedTemplate(547, const <Object>["", 0, " left"]), <Object>[time]);
 
 	/// en: '${n} copies, best first'
-	String copiesBestFirst({required Object n}) => formatPackedTranslation(_root.$packedTemplate(545, const <Object>["", 0, " copies, best first"]), <Object>[n]);
+	String copiesBestFirst({required Object n}) => formatPackedTranslation(_root.$packedTemplate(548, const <Object>["", 0, " copies, best first"]), <Object>[n]);
 
 	/// en: 'Ends ${time}'
-	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(546, const <Object>["Ends ", 0, ""]), <Object>[time]);
+	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(549, const <Object>["Ends ", 0, ""]), <Object>[time]);
 
 	/// en: 'Audience ${pct}%'
-	String audience({required Object pct}) => formatPackedTranslation(_root.$packedTemplate(547, const <Object>["Audience ", 0, "%"]), <Object>[pct]);
+	String audience({required Object pct}) => formatPackedTranslation(_root.$packedTemplate(550, const <Object>["Audience ", 0, "%"]), <Object>[pct]);
 
 	/// en: 'Trailer'
 	String get trailer => _root.$packedText(5363, 'Trailer');
@@ -19561,31 +19570,31 @@ class Translations$ng$s3c$detail$en {
 	String get director => _root.$packedText(5372, 'Director');
 
 	/// en: '${n} seasons'
-	String seasons({required Object n}) => formatPackedTranslation(_root.$packedTemplate(548, const <Object>["", 0, " seasons"]), <Object>[n]);
+	String seasons({required Object n}) => formatPackedTranslation(_root.$packedTemplate(551, const <Object>["", 0, " seasons"]), <Object>[n]);
 
 	/// en: '1 season'
 	String get oneSeason => _root.$packedText(5373, '1 season');
 
 	/// en: '${from} to ${to}'
-	String yearRange({required Object from, required Object to}) => formatPackedTranslation(_root.$packedTemplate(549, const <Object>["", 0, " to ", 1, ""]), <Object>[from, to]);
+	String yearRange({required Object from, required Object to}) => formatPackedTranslation(_root.$packedTemplate(552, const <Object>["", 0, " to ", 1, ""]), <Object>[from, to]);
 
 	/// en: 'Play S${s} E${e}'
-	String playEpisode({required Object s, required Object e}) => formatPackedTranslation(_root.$packedTemplate(550, const <Object>["Play S", 0, " E", 1, ""]), <Object>[s, e]);
+	String playEpisode({required Object s, required Object e}) => formatPackedTranslation(_root.$packedTemplate(553, const <Object>["Play S", 0, " E", 1, ""]), <Object>[s, e]);
 
 	/// en: 'Resume S${s} E${e}'
-	String resumeEpisode({required Object s, required Object e}) => formatPackedTranslation(_root.$packedTemplate(551, const <Object>["Resume S", 0, " E", 1, ""]), <Object>[s, e]);
+	String resumeEpisode({required Object s, required Object e}) => formatPackedTranslation(_root.$packedTemplate(554, const <Object>["Resume S", 0, " E", 1, ""]), <Object>[s, e]);
 
 	/// en: 'E${e}'
-	String episodeShort({required Object e}) => formatPackedTranslation(_root.$packedTemplate(552, const <Object>["E", 0, ""]), <Object>[e]);
+	String episodeShort({required Object e}) => formatPackedTranslation(_root.$packedTemplate(555, const <Object>["E", 0, ""]), <Object>[e]);
 
 	/// en: 'Season ${n}'
-	String season({required Object n}) => formatPackedTranslation(_root.$packedTemplate(553, const <Object>["Season ", 0, ""]), <Object>[n]);
+	String season({required Object n}) => formatPackedTranslation(_root.$packedTemplate(556, const <Object>["Season ", 0, ""]), <Object>[n]);
 
 	/// en: 'Specials'
 	String get specials => _root.$packedText(5374, 'Specials');
 
 	/// en: '${n} min'
-	String minutes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(554, const <Object>["", 0, " min"]), <Object>[n]);
+	String minutes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(557, const <Object>["", 0, " min"]), <Object>[n]);
 
 	/// en: 'Compare versions'
 	String get compareTitle => _root.$packedText(5375, 'Compare versions');
@@ -19618,7 +19627,7 @@ class Translations$ng$s3c$detail$en {
 	String get notLoaded => _root.$packedText(5384, 'Couldn’t load this title');
 
 	/// en: '${server} didn’t answer. Try again in a moment.'
-	String notLoadedBody({required Object server}) => formatPackedTranslation(_root.$packedTemplate(555, const <Object>["", 0, " didn’t answer. Try again in a moment."]), <Object>[server]);
+	String notLoadedBody({required Object server}) => formatPackedTranslation(_root.$packedTemplate(558, const <Object>["", 0, " didn’t answer. Try again in a moment."]), <Object>[server]);
 
 	/// en: 'Try again'
 	String get tryAgain => _root.$packedText(5385, 'Try again');
@@ -19645,13 +19654,13 @@ class Translations$ng$s3c$detail$en {
 	String get rowSource => _root.$packedText(5392, 'Source');
 
 	/// en: '${n} languages'
-	String languages({required Object n}) => formatPackedTranslation(_root.$packedTemplate(556, const <Object>["", 0, " languages"]), <Object>[n]);
+	String languages({required Object n}) => formatPackedTranslation(_root.$packedTemplate(559, const <Object>["", 0, " languages"]), <Object>[n]);
 
 	/// en: '${n} copies, one title'
-	String copiesOneTitle({required Object n}) => formatPackedTranslation(_root.$packedTemplate(557, const <Object>["", 0, " copies, one title"]), <Object>[n]);
+	String copiesOneTitle({required Object n}) => formatPackedTranslation(_root.$packedTemplate(560, const <Object>["", 0, " copies, one title"]), <Object>[n]);
 
 	/// en: '+${n} more'
-	String moreCopies({required Object n}) => formatPackedTranslation(_root.$packedTemplate(558, const <Object>["+", 0, " more"]), <Object>[n]);
+	String moreCopies({required Object n}) => formatPackedTranslation(_root.$packedTemplate(561, const <Object>["+", 0, " more"]), <Object>[n]);
 
 	/// en: 'All versions'
 	String get moreCopiesSub => _root.$packedText(5393, 'All versions');
@@ -19666,16 +19675,16 @@ class Translations$ng$s3c$detail$en {
 	String get needs3dGlasses => _root.$packedText(5396, 'Needs a 3D TV and glasses');
 
 	/// en: 'Next: ${title}'
-	String next({required Object title}) => formatPackedTranslation(_root.$packedTemplate(559, const <Object>["Next: ", 0, ""]), <Object>[title]);
+	String next({required Object title}) => formatPackedTranslation(_root.$packedTemplate(562, const <Object>["Next: ", 0, ""]), <Object>[title]);
 
 	/// en: '${n} watched'
-	String watchedCount({required Object n}) => formatPackedTranslation(_root.$packedTemplate(560, const <Object>["", 0, " watched"]), <Object>[n]);
+	String watchedCount({required Object n}) => formatPackedTranslation(_root.$packedTemplate(563, const <Object>["", 0, " watched"]), <Object>[n]);
 
 	/// en: 'E${from} to E${to} in ${res}'
-	String episodesIn({required Object from, required Object to, required Object res}) => formatPackedTranslation(_root.$packedTemplate(561, const <Object>["E", 0, " to E", 1, " in ", 2, ""]), <Object>[from, to, res]);
+	String episodesIn({required Object from, required Object to, required Object res}) => formatPackedTranslation(_root.$packedTemplate(564, const <Object>["E", 0, " to E", 1, " in ", 2, ""]), <Object>[from, to, res]);
 
 	/// en: 'E${e} in ${res}'
-	String episodeIn({required Object e, required Object res}) => formatPackedTranslation(_root.$packedTemplate(562, const <Object>["E", 0, " in ", 1, ""]), <Object>[e, res]);
+	String episodeIn({required Object e, required Object res}) => formatPackedTranslation(_root.$packedTemplate(565, const <Object>["E", 0, " in ", 1, ""]), <Object>[e, res]);
 
 	/// en: 'side by side'
 	String get sideBySide => _root.$packedText(5397, 'side by side');
@@ -19684,16 +19693,16 @@ class Translations$ng$s3c$detail$en {
 	String get topBottom => _root.$packedText(5398, 'top and bottom');
 
 	/// en: 'Last choice: ${title}'
-	String lastChoice({required Object title}) => formatPackedTranslation(_root.$packedTemplate(563, const <Object>["Last choice: ", 0, ""]), <Object>[title]);
+	String lastChoice({required Object title}) => formatPackedTranslation(_root.$packedTemplate(566, const <Object>["Last choice: ", 0, ""]), <Object>[title]);
 
 	/// en: 'Always ${title}'
-	String always({required Object title}) => formatPackedTranslation(_root.$packedTemplate(564, const <Object>["Always ", 0, ""]), <Object>[title]);
+	String always({required Object title}) => formatPackedTranslation(_root.$packedTemplate(567, const <Object>["Always ", 0, ""]), <Object>[title]);
 
 	/// en: 'Best available'
 	String get bestAvailable => _root.$packedText(5399, 'Best available');
 
 	/// en: '${n} copies'
-	String copies({required Object n}) => formatPackedTranslation(_root.$packedTemplate(565, const <Object>["", 0, " copies"]), <Object>[n]);
+	String copies({required Object n}) => formatPackedTranslation(_root.$packedTemplate(568, const <Object>["", 0, " copies"]), <Object>[n]);
 
 	/// en: 'Movie'
 	String get kindMovie => _root.$packedText(5400, 'Movie');
@@ -19729,7 +19738,7 @@ class Translations$ng$s3c$detail$en {
 	String get notRated => _root.$packedText(5410, 'Not rated');
 
 	/// en: '${n} of 10'
-	String ratedOutOf10({required Object n}) => formatPackedTranslation(_root.$packedTemplate(566, const <Object>["", 0, " of 10"]), <Object>[n]);
+	String ratedOutOf10({required Object n}) => formatPackedTranslation(_root.$packedTemplate(569, const <Object>["", 0, " of 10"]), <Object>[n]);
 
 	/// en: 'Play'
 	String get sectionPlay => _root.$packedText(5411, 'Play');
@@ -19972,7 +19981,7 @@ class Translations$ng$s3$onb$en {
 	String get addByAddress => _root.$packedText(5480, 'Add a server by address');
 
 	/// en: 'Signed in as ${name}'
-	String signedInAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(567, const <Object>["Signed in as ", 0, ""]), <Object>[name]);
+	String signedInAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(570, const <Object>["Signed in as ", 0, ""]), <Object>[name]);
 
 	/// en: 'Finding your servers'
 	String get findingServers => _root.$packedText(5481, 'Finding your servers');
@@ -19990,7 +19999,7 @@ class Translations$ng$s3$onb$en {
 	String get chooseServer => _root.$packedText(5485, 'Choose a server');
 
 	/// en: 'Signed in as ${name}. You can add or switch servers later in Settings.'
-	String chooseServerLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(568, const <Object>["Signed in as ", 0, ". You can add or switch servers later in Settings."]), <Object>[name]);
+	String chooseServerLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(571, const <Object>["Signed in as ", 0, ". You can add or switch servers later in Settings."]), <Object>[name]);
 
 	/// en: 'Online'
 	String get online => _root.$packedText(5486, 'Online');
@@ -20005,10 +20014,10 @@ class Translations$ng$s3$onb$en {
 	String get otherAccount => _root.$packedText(5489, 'Sign in with a different account');
 
 	/// en: 'Connecting to ${server}'
-	String connectingTo({required Object server}) => formatPackedTranslation(_root.$packedTemplate(569, const <Object>["Connecting to ", 0, ""]), <Object>[server]);
+	String connectingTo({required Object server}) => formatPackedTranslation(_root.$packedTemplate(572, const <Object>["Connecting to ", 0, ""]), <Object>[server]);
 
 	/// en: 'Still trying to reach ${server}'
-	String stillTrying({required Object server}) => formatPackedTranslation(_root.$packedTemplate(570, const <Object>["Still trying to reach ", 0, ""]), <Object>[server]);
+	String stillTrying({required Object server}) => formatPackedTranslation(_root.$packedTemplate(573, const <Object>["Still trying to reach ", 0, ""]), <Object>[server]);
 
 	/// en: 'It’s taking longer than usual. You can keep waiting or pick another way in.'
 	String get slowLine => _root.$packedText(5490, 'It’s taking longer than usual. You can keep waiting or pick another way in.');
@@ -20089,7 +20098,7 @@ class Translations$ng$s3$onb$en {
 	String get whoIsWatching => _root.$packedText(5515, 'Who’s watching?');
 
 	/// en: '${count} profiles on ${server}'
-	String profilesOn({required Object count, required Object server}) => formatPackedTranslation(_root.$packedTemplate(571, const <Object>["", 0, " profiles on ", 1, ""]), <Object>[count, server]);
+	String profilesOn({required Object count, required Object server}) => formatPackedTranslation(_root.$packedTemplate(574, const <Object>["", 0, " profiles on ", 1, ""]), <Object>[count, server]);
 
 	/// en: 'Manage profiles'
 	String get manageProfiles => _root.$packedText(5516, 'Manage profiles');
@@ -20107,10 +20116,10 @@ class Translations$ng$s3$onb$en {
 	String get editsOrRemoves => _root.$packedText(5520, 'edits or removes');
 
 	/// en: 'Row ${row} of ${rows}'
-	String rowOf({required Object row, required Object rows}) => formatPackedTranslation(_root.$packedTemplate(572, const <Object>["Row ", 0, " of ", 1, ""]), <Object>[row, rows]);
+	String rowOf({required Object row, required Object rows}) => formatPackedTranslation(_root.$packedTemplate(575, const <Object>["Row ", 0, " of ", 1, ""]), <Object>[row, rows]);
 
 	/// en: 'Enter ${name}’s PIN'
-	String enterPin({required Object name}) => formatPackedTranslation(_root.$packedTemplate(573, const <Object>["Enter ", 0, "’s PIN"]), <Object>[name]);
+	String enterPin({required Object name}) => formatPackedTranslation(_root.$packedTemplate(576, const <Object>["Enter ", 0, "’s PIN"]), <Object>[name]);
 
 	/// en: 'That PIN isn’t right'
 	String get pinWrong => _root.$packedText(5521, 'That PIN isn’t right');
@@ -20122,19 +20131,19 @@ class Translations$ng$s3$onb$en {
 	String get closesThis => _root.$packedText(5523, 'closes this');
 
 	/// en: 'Switching to ${name}'
-	String switchingTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(574, const <Object>["Switching to ", 0, ""]), <Object>[name]);
+	String switchingTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(577, const <Object>["Switching to ", 0, ""]), <Object>[name]);
 
 	/// en: 'Getting ${name}’s Home ready'
-	String gettingHomeReady({required Object name}) => formatPackedTranslation(_root.$packedTemplate(575, const <Object>["Getting ", 0, "’s Home ready"]), <Object>[name]);
+	String gettingHomeReady({required Object name}) => formatPackedTranslation(_root.$packedTemplate(578, const <Object>["Getting ", 0, "’s Home ready"]), <Object>[name]);
 
 	/// en: 'Stay as ${name}'
-	String stayAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(576, const <Object>["Stay as ", 0, ""]), <Object>[name]);
+	String stayAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(579, const <Object>["Stay as ", 0, ""]), <Object>[name]);
 
 	/// en: 'Waiting for you to sign in. Code runs out in ${time}.'
-	String waitingRunsOut({required Object time}) => formatPackedTranslation(_root.$packedTemplate(577, const <Object>["Waiting for you to sign in. Code runs out in ", 0, "."]), <Object>[time]);
+	String waitingRunsOut({required Object time}) => formatPackedTranslation(_root.$packedTemplate(580, const <Object>["Waiting for you to sign in. Code runs out in ", 0, "."]), <Object>[time]);
 
 	/// en: 'Trying again in ${seconds} s'
-	String retryingIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(578, const <Object>["Trying again in ", 0, " s"]), <Object>[seconds]);
+	String retryingIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(581, const <Object>["Trying again in ", 0, " s"]), <Object>[seconds]);
 
 	/// en: 'Network settings'
 	String get networkSettings => _root.$packedText(5524, 'Network settings');
@@ -20194,7 +20203,7 @@ class Translations$ng$s3$srv$en {
 	String get addConnection => _root.$packedText(5539, 'Add a connection');
 
 	/// en: 'For ${name} on this TV. Other profiles don’t see it unless they borrow it.'
-	String addConnectionLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(579, const <Object>["For ", 0, " on this TV. Other profiles don’t see it unless they borrow it."]), <Object>[name]);
+	String addConnectionLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(582, const <Object>["For ", 0, " on this TV. Other profiles don’t see it unless they borrow it."]), <Object>[name]);
 
 	/// en: 'returns to Servers and connections'
 	String get backServers => _root.$packedText(5540, 'returns to Servers and connections');
@@ -20218,7 +20227,7 @@ class Translations$ng$s3$srv$en {
 	String get borrow => _root.$packedText(5546, 'Borrow from another profile');
 
 	/// en: 'Use a server ${names} is signed in to'
-	String borrowCaption({required Object names}) => formatPackedTranslation(_root.$packedTemplate(580, const <Object>["Use a server ", 0, " is signed in to"]), <Object>[names]);
+	String borrowCaption({required Object names}) => formatPackedTranslation(_root.$packedTemplate(583, const <Object>["Use a server ", 0, " is signed in to"]), <Object>[names]);
 
 	/// en: 'Use a server another profile is signed in to'
 	String get borrowCaptionAny => _root.$packedText(5547, 'Use a server another profile is signed in to');
@@ -20272,10 +20281,10 @@ class Translations$ng$s3$srv$en {
 	String get borrowTitle => _root.$packedText(5563, 'Borrow a connection');
 
 	/// en: '${name} can use a server through another profile’s sign-in. Its owner can take it back at any time.'
-	String borrowLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(581, const <Object>["", 0, " can use a server through another profile’s sign-in. Its owner can take it back at any time."]), <Object>[name]);
+	String borrowLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(584, const <Object>["", 0, " can use a server through another profile’s sign-in. Its owner can take it back at any time."]), <Object>[name]);
 
 	/// en: 'Only these libraries from ${name}'
-	String onlyLibraries({required Object name}) => formatPackedTranslation(_root.$packedTemplate(582, const <Object>["Only these libraries from ", 0, ""]), <Object>[name]);
+	String onlyLibraries({required Object name}) => formatPackedTranslation(_root.$packedTemplate(585, const <Object>["Only these libraries from ", 0, ""]), <Object>[name]);
 
 	/// en: 'ticks or clears'
 	String get ticksOrClears => _root.$packedText(5564, 'ticks or clears');
@@ -20323,7 +20332,7 @@ class Translations$ng$s3$srv$en {
 	String get pinOff => _root.$packedText(5578, 'Off');
 
 	/// en: 'From ${name}'
-	String fromProfile({required Object name}) => formatPackedTranslation(_root.$packedTemplate(583, const <Object>["From ", 0, ""]), <Object>[name]);
+	String fromProfile({required Object name}) => formatPackedTranslation(_root.$packedTemplate(586, const <Object>["From ", 0, ""]), <Object>[name]);
 }
 
 // Path: ng.s3.set
@@ -20340,7 +20349,7 @@ class Translations$ng$s3$set$en {
 	late final Translations$ng$s3$set$cat$en cat = Translations$ng$s3$set$cat$en.internal(_root);
 
 	/// en: '${name} + ${count}'
-	String profilesValue({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(584, const <Object>["", 0, " + ", 1, ""]), <Object>[name, count]);
+	String profilesValue({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(587, const <Object>["", 0, " + ", 1, ""]), <Object>[name, count]);
 
 	/// en: 'Switch profile'
 	String get switchProfile => _root.$packedText(5580, 'Switch profile');
@@ -20443,7 +20452,7 @@ class Translations$ng$b6$downloads$auto$en {
 	String get runAll => _root.$packedText(5603, 'Run all now');
 
 	/// en: 'Keeps the next ${n} unwatched'
-	String keep({required Object n}) => formatPackedTranslation(_root.$packedTemplate(585, const <Object>["Keeps the next ", 0, " unwatched"]), <Object>[n]);
+	String keep({required Object n}) => formatPackedTranslation(_root.$packedTemplate(588, const <Object>["Keeps the next ", 0, " unwatched"]), <Object>[n]);
 
 	/// en: 'Every item'
 	String get keepAll => _root.$packedText(5604, 'Every item');
@@ -20455,7 +20464,7 @@ class Translations$ng$b6$downloads$auto$en {
 	String get station => _root.$packedText(5606, 'Station');
 
 	/// en: '${n} episodes'
-	String oneEpisode({required Object n}) => formatPackedTranslation(_root.$packedTemplate(586, const <Object>["", 0, " episodes"]), <Object>[n]);
+	String oneEpisode({required Object n}) => formatPackedTranslation(_root.$packedTemplate(589, const <Object>["", 0, " episodes"]), <Object>[n]);
 
 	/// en: 'Rules'
 	String get rules => _root.$packedText(5607, 'Rules');
@@ -20464,7 +20473,7 @@ class Translations$ng$b6$downloads$auto$en {
 	String get quality => _root.$packedText(5608, 'Quality');
 
 	/// en: '${n} things not sent yet'
-	String unsentTitle({required Object n}) => formatPackedTranslation(_root.$packedTemplate(587, const <Object>["", 0, " things not sent yet"]), <Object>[n]);
+	String unsentTitle({required Object n}) => formatPackedTranslation(_root.$packedTemplate(590, const <Object>["", 0, " things not sent yet"]), <Object>[n]);
 
 	/// en: 'Watched marks made while offline. They are sent when your server answers.'
 	String get unsentBody => _root.$packedText(5609, 'Watched marks made while offline. They are sent when your server answers.');
@@ -20557,16 +20566,16 @@ class Translations$ng$s3c$player$osd$en {
 	String get pm => _root.$packedText(5635, 'PM');
 
 	/// en: 'Version · ${label}'
-	String version({required Object label}) => formatPackedTranslation(_root.$packedTemplate(588, const <Object>["Version · ", 0, ""]), <Object>[label]);
+	String version({required Object label}) => formatPackedTranslation(_root.$packedTemplate(591, const <Object>["Version · ", 0, ""]), <Object>[label]);
 
 	/// en: '−${time}'
-	String remaining({required Object time}) => formatPackedTranslation(_root.$packedTemplate(589, const <Object>["−", 0, ""]), <Object>[time]);
+	String remaining({required Object time}) => formatPackedTranslation(_root.$packedTemplate(592, const <Object>["−", 0, ""]), <Object>[time]);
 
 	/// en: 'Ends ${time}'
-	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(590, const <Object>["Ends ", 0, ""]), <Object>[time]);
+	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(593, const <Object>["Ends ", 0, ""]), <Object>[time]);
 
 	/// en: 'Back returns to ${time}'
-	String backReturnsTo({required Object time}) => formatPackedTranslation(_root.$packedTemplate(591, const <Object>["Back returns to ", 0, ""]), <Object>[time]);
+	String backReturnsTo({required Object time}) => formatPackedTranslation(_root.$packedTemplate(594, const <Object>["Back returns to ", 0, ""]), <Object>[time]);
 }
 
 // Path: ng.s3c.player.panels
@@ -20638,7 +20647,7 @@ class Translations$ng$s3c$player$panels$en {
 	String get backToControls => _root.$packedText(5655, 'back to the controls');
 
 	/// en: 'Play in ${seconds} s'
-	String playIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(592, const <Object>["Play in ", 0, " s"]), <Object>[seconds]);
+	String playIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(595, const <Object>["Play in ", 0, " s"]), <Object>[seconds]);
 }
 
 // Path: ng.s3c.player.extras
@@ -20710,13 +20719,13 @@ class Translations$ng$s3c$player$extras$en {
 	String get next => _root.$packedText(5675, 'Next');
 
 	/// en: '${title}, ${value}'
-	String timingLabel({required Object title, required Object value}) => formatPackedTranslation(_root.$packedTemplate(593, const <Object>["", 0, ", ", 1, ""]), <Object>[title, value]);
+	String timingLabel({required Object title, required Object value}) => formatPackedTranslation(_root.$packedTemplate(596, const <Object>["", 0, ", ", 1, ""]), <Object>[title, value]);
 
 	/// en: '${name} ${count}'
-	String filter({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(594, const <Object>["", 0, " ", 1, ""]), <Object>[name, count]);
+	String filter({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(597, const <Object>["", 0, " ", 1, ""]), <Object>[name, count]);
 
 	/// en: 'Now playing, ${title}'
-	String nowPlaying({required Object title}) => formatPackedTranslation(_root.$packedTemplate(595, const <Object>["Now playing, ", 0, ""]), <Object>[title]);
+	String nowPlaying({required Object title}) => formatPackedTranslation(_root.$packedTemplate(598, const <Object>["Now playing, ", 0, ""]), <Object>[title]);
 }
 
 // Path: ng.s3.set.cat
@@ -21070,7 +21079,7 @@ class Translations$ng$s3$set$home$en {
 	String get rowsOnHome => _root.$packedText(5765, 'Rows on Home');
 
 	/// en: '${count} rows'
-	String rowsCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(596, const <Object>["", 0, " rows"]), <Object>[count]);
+	String rowsCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(599, const <Object>["", 0, " rows"]), <Object>[count]);
 
 	/// en: 'Libraries in the sidebar'
 	String get librariesInSidebar => _root.$packedText(5766, 'Libraries in the sidebar');
