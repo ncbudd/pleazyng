@@ -194,6 +194,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _hubs = null;
+    // A different library opens on its first poster too, whenever focus is asked for around the switch.
+    _wantFirstCard = true;
     _collections = null;
     _playlists = null;
     _genres = null;
@@ -361,7 +363,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       WidgetsBinding.instance.scheduleFrame();
     }
 
-    go(3);
+    go(40);
   }
 
   void _focusCurrentTab() {
@@ -434,7 +436,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _loading.remove(tab);
       if (mounted) setState(() {});
       if (_wantFirstCard && tab == LibraryTabType.recommended && mounted && (_hubs?.isNotEmpty ?? false)) {
-        if (_focusIn(NgLibraryKeys.tabs) || _focus?.focusedKey == null) {
+        if (!_focusIn(NgLibraryKeys.pills) && !_focusIn(NgLibraryKeys.body)) {
           _focusFirstCard();
         } else {
           _wantFirstCard = false;
