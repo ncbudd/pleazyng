@@ -211,9 +211,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (item is MediaPlaylist) {
     var changed = false;
     final result = await FoldBrowserScope.detailNavigator(context).push<bool>(
-      MaterialPageRoute(
-        builder: (context) => PlaylistDetailScreen(playlist: item, onChanged: () => changed = true),
-      ),
+      UiHooks.buildPlaylistRoute(item) ??
+          MaterialPageRoute<bool>(
+            builder: (context) => PlaylistDetailScreen(playlist: item, onChanged: () => changed = true),
+          ),
     );
     return result == true || changed ? MediaNavigationResult.listRefreshNeeded : MediaNavigationResult.navigated;
   }
@@ -315,9 +316,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   switch (mi.kind) {
     case MediaKind.collection:
       final result = await FoldBrowserScope.detailNavigator(context).push<bool>(
-        MaterialPageRoute(
-          builder: (context) => CollectionDetailScreen(collection: mi, isOffline: isOffline),
-        ),
+        (isOffline ? null : UiHooks.buildCollectionRoute(mi)) ??
+            MaterialPageRoute<bool>(
+              builder: (context) => CollectionDetailScreen(collection: mi, isOffline: isOffline),
+            ),
       );
       // If collection was deleted, signal that list refresh is needed
       if (result == true) {
