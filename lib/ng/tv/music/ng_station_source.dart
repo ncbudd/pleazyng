@@ -15,7 +15,6 @@ import '../../../profiles/active_profile_provider.dart';
 import '../../../providers/download_provider.dart';
 import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/libraries_provider.dart';
-import '../../../screens/libraries/filters_bottom_sheet.dart';
 import '../../../services/music/music_account_scope.dart';
 import '../../../services/music/music_experience.dart';
 import '../../../services/music/music_library_store.dart';
@@ -28,6 +27,7 @@ import '../../../utils/content_utils.dart';
 import '../../../utils/media_server_http_client.dart' show AbortController;
 import '../../../utils/provider_extensions.dart';
 import '../../core/music/ng_station_model.dart';
+import '../library/ng_filters_panel.dart';
 
 /// The station builder's data over Keith's logic (his `MusicStationScreen`, move for move): the recipe, the guarded
 /// preview, save with the home pin and the download rule, playing the preview, downloading it and deleting.
@@ -337,25 +337,19 @@ class AppNgStationSource extends ChangeNotifier implements NgStationSource {
     final listing = await client.fetchLibraryFiltersWithValues(library.id, libraryKind: kind);
     if (!context.mounted || !current()) return;
     List<LibraryFilter>? selected;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (ctx) => Scaffold(
-          appBar: AppBar(title: Text(t.musicTools.rules)),
-          body: FiltersBottomSheet(
-            filters: listing.filters,
-            selectedFilters: _filters,
-            onFiltersChanged: (value) => selected = value,
-            serverId: library.serverId!,
-            libraryKey: library.id,
-            cachedValues: listing.cachedValues,
-            loadFilterValues: (filter) async {
-              if (!current() || plex == null) return [];
-              final values = await plex.getFilterValues(filter.key);
-              return current() ? values : [];
-            },
-          ),
-        ),
-      ),
+    await showNgFiltersPanel(
+      context,
+      filters: listing.filters,
+      selected: _filters,
+      onFiltersChanged: (value) => selected = value,
+      serverId: library.serverId!,
+      libraryKey: library.id,
+      cachedValues: listing.cachedValues,
+      loadFilterValues: (filter) async {
+        if (!current() || plex == null) return [];
+        final values = await plex.getFilterValues(filter.key);
+        return current() ? values : [];
+      },
     );
     if (!current() || selected == null) return;
     _filters = selected!;
