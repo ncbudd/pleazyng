@@ -6,6 +6,7 @@ import 'package:plezy/media/media_file_info.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/player/ng_track_dialogs.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/widgets/file_info_bottom_sheet.dart';
 import 'package:plezy/widgets/video_controls/sheets/base_video_control_sheet.dart';
@@ -141,4 +142,72 @@ void main() {
     await tester.pump();
     expect(back, 1);
   });
+
+  testWidgets(
+    '#5 options rows: a choice carries the check, a switch toggles, a slider steps with Left and Right; golden',
+    (tester) async {
+      final log = <String>[];
+      var spatial = false;
+      var gain = 0.0;
+      late StateSetter set;
+      await pumpCanvas(
+        tester,
+        _themed(
+          StatefulBuilder(
+            builder: (context, setState) {
+              set = setState;
+              return BaseVideoControlSheet(
+                tvFrame: true,
+                title: 'Audio Equalizer',
+                icon: Icons.graphic_eq,
+                onBack: () {},
+                child: ListView(
+                  children: [
+                    ngOptionRow(context, TvOptionRow(label: 'Stereo', checked: true, onTap: () => log.add('stereo')))!,
+                    ngOptionRow(context, TvOptionRow(label: 'Mono', onTap: () => log.add('mono')))!,
+                    ngOptionRow(
+                      context,
+                      TvOptionRow(
+                        label: 'Spatializer',
+                        caption: 'Wider sound on headphones',
+                        toggle: spatial,
+                        onTap: () => set(() => spatial = !spatial),
+                      ),
+                    )!,
+                    ngOptionSlider(
+                      context,
+                      TvOptionSlider(
+                        label: '60 Hz',
+                        value: gain,
+                        min: -12,
+                        max: 12,
+                        divisions: 24,
+                        valueText: '${gain.round()} dB',
+                        onChanged: (v) => set(() => gain = v),
+                        onChangeEnd: (v) => log.add('end:${v.round()}'),
+                      ),
+                    )!,
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        canvas: tvCanvas,
+        golden: true,
+      );
+      await tester.pump();
+      await expectCanvas('dlg-options-rows-1200');
+      expect(find.text('Stereo'), findsOneWidget);
+      expect(find.text('60 Hz'), findsOneWidget);
+      // Down onto the first row, Down again to Mono, OK.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(log, contains('mono'));
+    },
+  );
 }

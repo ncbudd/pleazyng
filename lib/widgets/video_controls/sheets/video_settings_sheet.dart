@@ -18,6 +18,7 @@ import 'package:provider/provider.dart';
 import '../../../focus/focusable_slider.dart';
 import '../../../focus/focusable_wrapper.dart';
 import '../../../models/shader_preset.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../models/motion_clarity.dart';
 import '../../../models/motion_processing_mode.dart';
 import '../../../models/player_setting_scope.dart';
@@ -112,9 +113,11 @@ class _SettingsMenuItem extends StatelessWidget {
       overflow: allowValueOverflow ? TextOverflow.ellipsis : null,
     );
 
-    return FocusableListTile(
+    return _Tile(
       leading: AppIcon(icon, fill: 1, color: isHighlighted ? Colors.amber : t.textMuted),
       title: Text(title),
+      value: valueText,
+      chevron: true,
       trailing: Row(
         mainAxisSize: .min,
         children: [
@@ -281,7 +284,7 @@ class _SettingsToggleItemState extends State<_SettingsToggleItem> {
       builder: (context, value, _) {
         final displayedValue = _pendingValue ?? value;
         final isPending = _pendingValue != null;
-        return FocusableListTile(
+        return _Tile(
           leading: AppIcon(widget.icon, fill: 1, color: displayedValue ? Colors.amber : tokens(context).textMuted),
           title: Text(widget.title),
           subtitle: widget.subtitle == null
@@ -345,7 +348,7 @@ class _AudioRenderingModeItemState extends State<_AudioRenderingModeItem> {
       _ => t.videoSettings.audioOutputStereo,
     };
     final highlighted = mode.isDolbyAtmos || mode.isDolbyAudio;
-    return FocusableListTile(
+    return _Tile(
       leading: AppIcon(
         Symbols.spatial_audio_rounded,
         fill: 1,
@@ -1289,7 +1292,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
 
         // Ambient Lighting (MPV only)
         if (_state.onToggleAmbientLighting != null)
-          FocusableListTile(
+          _Tile(
             leading: AppIcon(
               Symbols.blur_on_rounded,
               fill: 1,
@@ -1353,7 +1356,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
 
         // Debug: Trigger MPV Fallback (Android ExoPlayer only)
         if (kDebugMode && Platform.isAndroid && widget.player.playerType == 'exoplayer')
-          FocusableListTile(
+          _Tile(
             leading: AppIcon(Symbols.swap_horiz_rounded, fill: 1, color: tokens(context).textMuted),
             title: const Text('Trigger MPV Fallback'),
             onTap: () {
@@ -1364,7 +1367,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
 
         if (kDebugMode)
           for (final status in const [403, 500, 404, 503])
-            FocusableListTile(
+            _Tile(
               leading: AppIcon(Symbols.bug_report_rounded, fill: 1, color: tokens(context).textMuted),
               title: Text('Simulate HTTP $status from server'),
               onTap: () {
@@ -1396,7 +1399,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
       shrinkWrap: true,
       children: [
         for (final mode in modes)
-          FocusableListTile(
+          _Tile(
             title: Text(mode.title, style: TextStyle(color: _dvConversionMode == mode.value ? primary : null)),
             subtitle: Text(mode.subtitle, style: TextStyle(color: tokens(context).textMuted, fontSize: 12)),
             trailing: _dvConversionMode == mode.value ? AppIcon(Symbols.check_rounded, fill: 1, color: primary) : null,
@@ -1416,7 +1419,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
     return ListView(
       children: [
         for (final mode in modes)
-          FocusableListTile(
+          _Tile(
             title: Text(
               _formatHdrToneMapping(mode.value),
               style: TextStyle(color: _hdrToneMapping == mode.value ? primary : null),
@@ -1436,7 +1439,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
     return ListView(
       children: [
         for (final limit in AudioChannelLimit.available(exoPlayer: _isExoPlayer))
-          FocusableListTile(
+          _Tile(
             title: Text(audioChannelLimitLabel(limit), style: TextStyle(color: selected == limit ? primary : null)),
             subtitle: Text(
               audioChannelLimitDescription(limit),
@@ -1848,7 +1851,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
       return ListView(
         children: [
           for (final preset in MotionClarityPreset.values.where((value) => value != MotionClarityPreset.custom))
-            FocusableListTile(
+            _Tile(
               title: Text(_motionPresetTitle(preset)),
               subtitle: preset.interpolationEnabled ? Text(neuralInterpolationPresetLabel(preset.tvMixerPreset)) : null,
               trailing: _motionPreset == preset ? AppIcon(Symbols.check_rounded, fill: 1) : null,
@@ -1940,7 +1943,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             child: Text(t.videoSettings.motionClarityEngine, style: Theme.of(context).textTheme.titleSmall),
           ),
           for (final engine in MotionClarityEngine.values)
-            FocusableListTile(
+            _Tile(
               title: Text(
                 _motionEngineTitle(engine),
                 style: TextStyle(color: _motionEngine == engine ? primary : null),
@@ -1967,7 +1970,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
               ),
             ),
             for (final quality in MotionClarityMciQuality.values)
-              FocusableListTile(
+              _Tile(
                 title: Text(
                   _motionMciQualityTitle(quality),
                   style: TextStyle(color: _motionMciQuality == quality ? primary : null),
@@ -1987,7 +1990,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
               ),
             ),
             for (final rate in MotionClarityOutputRate.values)
-              FocusableListTile(
+              _Tile(
                 title: Text(
                   _motionOutputRateTitle(rate),
                   style: TextStyle(color: _motionOutputRate == rate ? primary : null),
@@ -1998,7 +2001,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
           ],
         ],
         if (status?.isConfigured == true)
-          FocusableListTile(
+          _Tile(
             title: Text(
               _motionComparisonBypass
                   ? t.videoSettings.motionClarityReturnToProcessing
@@ -2013,7 +2016,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             onTap: _toggleMotionClarityCompare,
           ),
         for (final preset in MotionClarityPreset.values)
-          FocusableListTile(
+          _Tile(
             title: Text(_motionPresetTitle(preset), style: TextStyle(color: _motionPreset == preset ? primary : null)),
             subtitle: Text(
               _motionEngine == MotionClarityEngine.motionCompensated &&
@@ -2032,7 +2035,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             child: Text(t.videoSettings.motionClarityKernel, style: Theme.of(context).textTheme.titleSmall),
           ),
           for (final kernel in MotionTemporalKernel.values)
-            FocusableListTile(
+            _Tile(
               title: Text(
                 _motionKernelTitle(kernel),
                 style: TextStyle(color: _motionKernel == kernel ? primary : null),
@@ -2040,19 +2043,16 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
               trailing: _motionKernel == kernel ? AppIcon(Symbols.check_rounded, fill: 1, color: primary) : null,
               onTap: () => _selectMotionTemporalKernel(kernel),
             ),
-          ListTile(
-            title: Text(t.videoSettings.motionClarityThreshold),
-            subtitle: FocusableSlider(
-              value: _motionThresholdPercent.toDouble(),
-              min: 0,
-              max: 10,
-              divisions: 10,
-              semanticLabel: t.videoSettings.motionClarityThreshold,
-              semanticFormatterCallback: (value) => '${value.round()}%',
-              onChanged: (value) => setState(() => _motionThresholdPercent = value.round()),
-              onChangeEnd: (value) => _setMotionThreshold(value.round()),
-            ),
-            trailing: Text('$_motionThresholdPercent%'),
+          _SliderTile(
+            title: t.videoSettings.motionClarityThreshold,
+            value: _motionThresholdPercent.toDouble(),
+            min: 0,
+            max: 10,
+            divisions: 10,
+            semanticFormatter: (value) => '${value.round()}%',
+            valueText: '$_motionThresholdPercent%',
+            onChanged: (value) => setState(() => _motionThresholdPercent = value.round()),
+            onChangeEnd: (value) => _setMotionThreshold(value.round()),
           ),
         ],
       ],
@@ -2072,22 +2072,18 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
           ),
         ),
         for (var index = 0; index < frequencies.length; index++)
-          ListTile(
-            title: Text('${frequencies[index]} Hz'),
-            subtitle: FocusableSlider(
-              value: _audioEqualizerGains[index].clamp(-12.0, 12.0).toDouble(),
-              min: -12,
-              max: 12,
-              divisions: 24,
-              semanticLabel: '${frequencies[index]} Hz',
-              semanticFormatterCallback: (value) =>
-                  '${formatDecimal(value, minimumDecimals: 0, maximumDecimals: 0)} dB',
-              onChanged: (gain) => _setAudioEqualizerBand(index, gain),
-              onChangeEnd: (gain) => unawaited(_persistAudioEqualizerBand(prefs[index], gain)),
-            ),
-            trailing: Text('${formatDecimal(_audioEqualizerGains[index], minimumDecimals: 0, maximumDecimals: 0)} dB'),
+          _SliderTile(
+            title: '${frequencies[index]} Hz',
+            value: _audioEqualizerGains[index].clamp(-12.0, 12.0).toDouble(),
+            min: -12,
+            max: 12,
+            divisions: 24,
+            semanticFormatter: (value) => '${formatDecimal(value, minimumDecimals: 0, maximumDecimals: 0)} dB',
+            valueText: '${formatDecimal(_audioEqualizerGains[index], minimumDecimals: 0, maximumDecimals: 0)} dB',
+            onChanged: (gain) => _setAudioEqualizerBand(index, gain),
+            onChangeEnd: (gain) => unawaited(_persistAudioEqualizerBand(prefs[index], gain)),
           ),
-        FocusableListTile(
+        _Tile(
           leading: AppIcon(Symbols.restart_alt_rounded, fill: 1, color: tokens(context).textMuted),
           title: Text(t.videoSettings.audioEqualizerFlat),
           onTap: () {
@@ -2106,50 +2102,37 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             style: TextStyle(color: tokens(context).textMuted, fontSize: 12),
           ),
         ),
-        ListTile(
-          title: Text(t.videoSettings.audioStereoWidth),
-          subtitle: FocusableSlider(
-            value: (_audioEffects.stereoWidth * 100).clamp(0.0, 100.0),
-            min: 0,
-            max: 100,
-            divisions: 20,
-            semanticLabel: t.videoSettings.audioStereoWidth,
-            semanticFormatterCallback: (value) => '${formatDecimal(value, minimumDecimals: 0, maximumDecimals: 0)}%',
-            onChanged: (value) => _setAudioEffects(stereoWidth: value / 100),
-            onChangeEnd: (_) => unawaited(_persistAudioEffects()),
-          ),
-          trailing: Text('${formatDecimal(_audioEffects.stereoWidth * 100, minimumDecimals: 0, maximumDecimals: 0)}%'),
+        _SliderTile(
+          title: t.videoSettings.audioStereoWidth,
+          value: (_audioEffects.stereoWidth * 100).clamp(0.0, 100.0),
+          min: 0,
+          max: 100,
+          divisions: 20,
+          semanticFormatter: (value) => '${formatDecimal(value, minimumDecimals: 0, maximumDecimals: 0)}%',
+          valueText: '${formatDecimal(_audioEffects.stereoWidth * 100, minimumDecimals: 0, maximumDecimals: 0)}%',
+          onChanged: (value) => _setAudioEffects(stereoWidth: value / 100),
+          onChangeEnd: (_) => unawaited(_persistAudioEffects()),
         ),
-        SwitchListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          title: Text(t.videoSettings.audioSpatializer),
-          subtitle: Text(t.videoSettings.audioSpatializerDescription),
+        _SwitchTile(
+          title: t.videoSettings.audioSpatializer,
+          subtitle: t.videoSettings.audioSpatializerDescription,
           value: _audioEffects.spatializer,
           onChanged: (enabled) {
             _setAudioEffects(spatializer: enabled);
             unawaited(_persistAudioEffects());
           },
         ),
-        ListTile(
-          title: Text(t.videoSettings.audioPitch),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(t.videoSettings.audioPitchDescription, style: TextStyle(color: tokens(context).textMuted)),
-              FocusableSlider(
-                value: _audioEffects.pitchSemitones.clamp(-12.0, 12.0),
-                min: -12,
-                max: 12,
-                divisions: 24,
-                semanticLabel: t.videoSettings.audioPitch,
-                semanticFormatterCallback: (value) =>
-                    '${formatDecimal(value, minimumDecimals: 0, maximumDecimals: 0)} semitones',
-                onChanged: (value) => _setAudioEffects(pitchSemitones: value),
-                onChangeEnd: (_) => unawaited(_persistAudioEffects()),
-              ),
-            ],
-          ),
-          trailing: Text('${formatDecimal(_audioEffects.pitchSemitones, minimumDecimals: 0, maximumDecimals: 0)} st'),
+        _SliderTile(
+          title: t.videoSettings.audioPitch,
+          caption: t.videoSettings.audioPitchDescription,
+          value: _audioEffects.pitchSemitones.clamp(-12.0, 12.0),
+          min: -12,
+          max: 12,
+          divisions: 24,
+          semanticFormatter: (value) => '${formatDecimal(value, minimumDecimals: 0, maximumDecimals: 0)} semitones',
+          valueText: '${formatDecimal(_audioEffects.pitchSemitones, minimumDecimals: 0, maximumDecimals: 0)} st',
+          onChanged: (value) => _setAudioEffects(pitchSemitones: value),
+          onChangeEnd: (_) => unawaited(_persistAudioEffects()),
         ),
       ],
     );
@@ -2182,7 +2165,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
               child: Text(t.videoSettings.videoTrackDescription, style: Theme.of(context).textTheme.bodySmall),
             ),
             for (final track in tracks)
-              FocusableListTile(
+              _Tile(
                 title: Text(
                   _videoTrackLabel(track).isEmpty
                       ? t.videoSettings.videoTrackNumber(id: track.id)
@@ -2320,7 +2303,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             final label = formatPlaybackRate(speed, normalAtOne: true);
 
             final primary = Theme.of(context).colorScheme.primary;
-            return FocusableListTile(
+            return _Tile(
               title: Text(label, style: TextStyle(color: isSelected ? primary : null)),
               trailing: isSelected ? AppIcon(Symbols.check_rounded, fill: 1, color: primary) : null,
               onTap: () async {
@@ -2345,13 +2328,13 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
     return ListView(
       shrinkWrap: true,
       children: [
-        FocusableListTile(
+        _Tile(
           leading: AppIcon(Symbols.restart_alt_rounded, fill: 1, color: tokens(context).textMuted),
           title: Text(t.common.reset),
           onTap: _resetZoomScale,
         ),
         for (final scale in zoomPresets)
-          FocusableListTile(
+          _Tile(
             title: Text(
               _formatZoomScale(scale),
               style: TextStyle(color: (_zoomScale - scale).abs() < 0.005 ? primary : null),
@@ -2492,7 +2475,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
     final label = device.description.isEmpty ? device.name : device.description;
 
     final primary = Theme.of(context).colorScheme.primary;
-    return FocusableListTile(
+    return _Tile(
       title: Text(label, style: TextStyle(color: isSelected ? primary : null)),
       trailing: isSelected ? AppIcon(Symbols.check_rounded, fill: 1, color: primary) : null,
       onTap: () => _setAudioDevice(device),
@@ -2515,7 +2498,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
           itemCount: presets.length + (canImport ? 1 : 0),
           itemBuilder: (context, index) {
             if (canImport && index == presets.length) {
-              return FocusableListTile(
+              return _Tile(
                 leading: AppIcon(Symbols.add_rounded, fill: 1, color: tokens(context).textMuted),
                 title: Text(t.shaders.importShader),
                 onTap: () => _importCustomShader(shaderProvider),
@@ -2527,7 +2510,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             final isCustom = preset.type == ShaderPresetType.custom;
             final presetName = _shaderPresetTitle(preset);
 
-            return FocusableListTile(
+            return _Tile(
               title: Text(presetName, style: TextStyle(color: isSelected ? Colors.amber : null)),
               subtitle: _getShaderSubtitle(preset) != null
                   ? Text(_getShaderSubtitle(preset)!, style: TextStyle(color: tokens(context).textMuted, fontSize: 12))
@@ -2634,7 +2617,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
     shrinkWrap: true,
     children: [
       for (final mode in capabilities.modes)
-        FocusableListTile(
+        _Tile(
           title: Text(
             capabilities.label(mode),
             style: TextStyle(color: mode == _motionProcessingMode ? Theme.of(context).colorScheme.primary : null),
@@ -3033,6 +3016,148 @@ class _CompactSyncBarState extends State<_CompactSyncBar> {
         ),
         const SizedBox(width: 12),
       ],
+    );
+  }
+}
+
+/// One row of the options pages. With the TV front end's rows installed it is drawn as that row (a choice with its
+/// check, a switch, a value that opens a page); otherwise, or for a row it cannot express, it is his tile.
+class _Tile extends StatelessWidget {
+  const _Tile({this.title, this.subtitle, this.leading, this.trailing, this.onTap, this.value, this.chevron = false});
+
+  final Widget? title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final String? value;
+  final bool chevron;
+
+  static String? _plain(Widget? w) => w is Text ? w.data : null;
+
+  @override
+  Widget build(BuildContext context) {
+    final hook = UiHooks.tvScreens?.optionRow;
+    final label = _plain(title);
+    final trail = trailing;
+    final isCheck = trail is AppIcon && trail.icon == Symbols.check_rounded;
+    final expressible = trail == null || isCheck || trail is Switch || value != null;
+    if (hook != null && label != null && expressible && (subtitle == null || _plain(subtitle) != null)) {
+      final row = hook(
+        context,
+        TvOptionRow(
+          label: label,
+          caption: _plain(subtitle),
+          value: value,
+          checked: isCheck,
+          toggle: trail is Switch ? trail.value : null,
+          chevron: chevron,
+          onTap: onTap,
+        ),
+      );
+      if (row != null) return row;
+    }
+    return FocusableListTile(title: title, subtitle: subtitle, leading: leading, trailing: trailing, onTap: onTap);
+  }
+}
+
+/// A slider row of the options pages: the TV front end's slider row when installed, else his slider.
+class _SliderTile extends StatelessWidget {
+  const _SliderTile({
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.semanticFormatter,
+    required this.valueText,
+    required this.onChanged,
+    required this.onChangeEnd,
+    this.caption,
+  });
+
+  final String title;
+  final String? caption;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final String Function(double value) semanticFormatter;
+  final String valueText;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final hook = UiHooks.tvScreens?.optionSlider;
+    if (hook != null) {
+      final row = hook(
+        context,
+        TvOptionSlider(
+          label: title,
+          caption: caption,
+          value: value,
+          min: min,
+          max: max,
+          divisions: divisions,
+          valueText: valueText,
+          onChanged: onChanged,
+          onChangeEnd: onChangeEnd,
+        ),
+      );
+      if (row != null) return row;
+    }
+    final slider = FocusableSlider(
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      semanticLabel: title,
+      semanticFormatterCallback: semanticFormatter,
+      onChanged: onChanged,
+      onChangeEnd: onChangeEnd,
+    );
+    return ListTile(
+      title: Text(title),
+      subtitle: caption == null
+          ? slider
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(caption!, style: TextStyle(color: tokens(context).textMuted)),
+                slider,
+              ],
+            ),
+      trailing: Text(valueText),
+    );
+  }
+}
+
+/// A switch row of the options pages: the TV front end's switch row when installed, else his switch tile.
+class _SwitchTile extends StatelessWidget {
+  const _SwitchTile({required this.title, required this.subtitle, required this.value, required this.onChanged});
+
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final hook = UiHooks.tvScreens?.optionRow;
+    if (hook != null) {
+      final row = hook(
+        context,
+        TvOptionRow(label: title, caption: subtitle, toggle: value, onTap: () => onChanged(!value)),
+      );
+      if (row != null) return row;
+    }
+    return SwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      value: value,
+      onChanged: onChanged,
     );
   }
 }

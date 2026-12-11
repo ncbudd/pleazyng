@@ -320,3 +320,62 @@ Widget ngInkTheme(BuildContext context, Widget child) {
     child: child,
   );
 }
+
+/// One row of his player options pages in the NG row: choices carry the check, switches the NG switch, a value
+/// opens its page with a chevron.
+Widget? ngOptionRow(BuildContext context, TvOptionRow r) {
+  if (r.toggle != null) {
+    return NgSwitchRow(
+      label: r.label,
+      caption: r.caption,
+      value: r.toggle!,
+      enabled: r.enabled && r.onTap != null,
+      onChanged: r.onTap == null ? null : (_) => r.onTap!(),
+      focusNode: r.focusNode,
+      autofocus: r.autofocus,
+      small: r.caption == null,
+    );
+  }
+  return NgRow(
+    label: r.label,
+    caption: r.caption,
+    small: r.caption == null,
+    current: r.checked,
+    currentFill: false,
+    enabled: r.enabled && r.onTap != null,
+    focusNode: r.focusNode,
+    autofocus: r.autofocus,
+    end: r.checked
+        ? NgRowEnd.check()
+        : r.value != null
+        ? NgRowEnd.value(r.value!, chevron: r.chevron)
+        : r.chevron
+        ? NgRowEnd.chevron()
+        : null,
+    onPressed: r.onTap,
+  );
+}
+
+/// A slider row of his player options pages as the NG slider row; each step is applied and saved at once.
+Widget? ngOptionSlider(BuildContext context, TvOptionSlider s) {
+  final steps = s.divisions < 1 ? 1 : s.divisions;
+  final index = (((s.value - s.min) / (s.max - s.min)) * steps).round().clamp(0, steps);
+  double at(int i) => s.min + (s.max - s.min) * i / steps;
+  return NgSliderRow(
+    label: s.label,
+    caption: s.caption,
+    index: index,
+    count: steps + 1,
+    onChanged: (i) {
+      s.onChanged(at(i));
+      s.onChangeEnd(at(i));
+    },
+    valueLabel: (i) => i == index ? s.valueText : _stepText(at(i), s),
+  );
+}
+
+String _stepText(double v, TvOptionSlider s) {
+  final unit = s.valueText.replaceFirst(RegExp(r'^[-+]?[0-9.,]+\s*'), '');
+  final n = v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+  return unit.isEmpty ? n : '$n $unit';
+}
