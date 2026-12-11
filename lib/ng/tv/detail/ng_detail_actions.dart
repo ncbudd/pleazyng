@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_kind.dart';
+import '../../../mpv/mpv.dart' show AudioTrack, SubtitleTrack;
+import '../../../screens/media_detail/pre_play_tracks.dart';
 import '../../../screens/external_access_screen.dart';
 import '../../../screens/remote_streams/remote_stream_picker_screen.dart';
 import '../../../screens/settings/remote_streaming_settings_screen.dart';
@@ -111,11 +113,60 @@ abstract interface class NgDetailActions {
   Future<NgGoneOffers> goneOffers(BuildContext context, MediaItem item);
 }
 
+/// Asks "Choose tracks before playback" for [item] ([choosePlaybackTracksFor] in the app).
+typedef NgChooseTracks =
+    Future<PrePlaybackTrackChoice> Function(BuildContext context, MediaItem item, {int? mediaIndex});
+
+/// Starts the player for [metadata] ([navigateToVideoPlayer] in the app).
+typedef NgLaunchPlayer =
+    Future<bool?> Function(
+      BuildContext context, {
+      required MediaItem metadata,
+      AudioTrack? preferredAudioTrack,
+      SubtitleTrack? preferredSubtitleTrack,
+      int? selectedMediaIndex,
+      bool resolveWatchState,
+    });
+
+Future<bool?> _launchPlayer(
+  BuildContext context, {
+  required MediaItem metadata,
+  AudioTrack? preferredAudioTrack,
+  SubtitleTrack? preferredSubtitleTrack,
+  int? selectedMediaIndex,
+  bool resolveWatchState = true,
+}) => navigateToVideoPlayer(
+  context,
+  metadata: metadata,
+  preferredAudioTrack: preferredAudioTrack,
+  preferredSubtitleTrack: preferredSubtitleTrack,
+  selectedMediaIndex: selectedMediaIndex,
+  resolveWatchState: resolveWatchState,
+);
+
 class AppDetailActions implements NgDetailActions {
-  const AppDetailActions();
+  const AppDetailActions({this.chooseTracks = choosePlaybackTracksFor, this.launch = _launchPlayer});
+
+  final NgChooseTracks chooseTracks;
+  final NgLaunchPlayer launch;
 
   @override
   void play(BuildContext context, NgVersionOption option) => unawaited(_play(context, option));
+
+  /// Every NG Play path (Play, Resume, Start over, episodes) asks for the tracks first when the viewer turned
+  /// "Choose tracks before playback" on, as the details screen does; Cancel starts nothing.
+  Future<void> _start(BuildContext context, MediaItem item, {int? mediaIndex, bool resolveWatchState = true}) async {
+    final choice = await chooseTracks(context, item, mediaIndex: mediaIndex);
+    if (choice.cancelled || !context.mounted) return;
+    await launch(
+      context,
+      metadata: item,
+      preferredAudioTrack: choice.audio,
+      preferredSubtitleTrack: choice.subtitle,
+      selectedMediaIndex: mediaIndex,
+      resolveWatchState: resolveWatchState,
+    );
+  }
 
   Future<void> _play(BuildContext context, NgVersionOption option) async {
     final versions = option.copy.mediaVersions ?? const [];
@@ -123,7 +174,7 @@ class AppDetailActions implements NgDetailActions {
       await saveMediaVersionPreferenceFor(option.copy, index: option.mediaIndex, versions: versions);
       if (!context.mounted) return;
     }
-    await navigateToVideoPlayer(context, metadata: option.copy, selectedMediaIndex: option.mediaIndex);
+    await _start(context, option.copy, mediaIndex: option.mediaIndex);
   }
 
   @override
@@ -160,18 +211,11 @@ class AppDetailActions implements NgDetailActions {
   }
 
   @override
-  void playEpisode(BuildContext context, MediaItem episode) =>
-      unawaited(navigateToVideoPlayer(context, metadata: episode));
+  void playEpisode(BuildContext context, MediaItem episode) => unawaited(_start(context, episode));
 
   @override
-  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex}) => unawaited(
-    navigateToVideoPlayer(
-      context,
-      metadata: item.copyWith(viewOffsetMs: 0),
-      selectedMediaIndex: mediaIndex,
-      resolveWatchState: false,
-    ),
-  );
+  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex}) =>
+      unawaited(_start(context, item.copyWith(viewOffsetMs: 0), mediaIndex: mediaIndex, resolveWatchState: false));
 
   @override
   void playTrailer(BuildContext context, MediaItem trailer) =>
