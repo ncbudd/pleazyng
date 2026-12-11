@@ -377,9 +377,9 @@ class _NgShowPageState extends State<NgShowPage> {
         Positioned(
           key: const ValueKey('related'),
           left: 0,
-          top: _relatedTitleTop(size, tokens) + 30 - 12,
+          top: _relatedTitleTop(size, tokens) + 38 - 12 /* R12 G8: 8 dp more room for the focus ring under the title */,
           width: size.width,
-          height: tokens.posterSize.height + 46 + 24,
+          height: tokens.posterSize.height + 46 + 24 + 8,
           child: Focus(
             skipTraversal: true,
             canRequestFocus: false,
