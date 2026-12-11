@@ -60,6 +60,8 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   requests: _requests,
   requestDetail: _requestDetail,
   confirm: ngConfirm,
+  formDialog: ngFormDialog,
+  dialogShell: ngDialogShell,
   discoveryList: _discoveryList,
   voteStage: _voteStage,
   profileDetail: _profileDetail,

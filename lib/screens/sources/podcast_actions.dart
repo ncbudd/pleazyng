@@ -58,6 +58,7 @@ Future<Set<Uri>?> _reviewHttpFeeds(BuildContext context, List<PodcastSubscriptio
   final revealed = <Uri>{};
   return showScopedDialog<Set<Uri>>(
     context: context,
+    tvShell: true,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
         title: Text(t.fileSources.allowHttp),

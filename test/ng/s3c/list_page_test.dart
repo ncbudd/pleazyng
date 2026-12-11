@@ -35,15 +35,16 @@ MediaItem _film(int i, {bool watched = false}) => testMediaItem(
   serverId: 's1',
 );
 
-MediaItem _collection({String? art = _backdrop, String? summary = 'Four films the house keeps coming back to.'}) => testMediaItem(
-  id: 'c1',
-  kind: MediaKind.collection,
-  title: 'Family favourites',
-  summary: summary,
-  thumbPath: _posters[0],
-  artPath: art,
-  serverId: 's1',
-);
+MediaItem _collection({String? art = _backdrop, String? summary = 'Four films the house keeps coming back to.'}) =>
+    testMediaItem(
+      id: 'c1',
+      kind: MediaKind.collection,
+      title: 'Family favourites',
+      summary: summary,
+      thumbPath: _posters[0],
+      artPath: art,
+      serverId: 's1',
+    );
 
 MediaPlaylist _playlist() => const MediaPlaylist(
   id: 'p1',

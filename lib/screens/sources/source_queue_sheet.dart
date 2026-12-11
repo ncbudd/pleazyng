@@ -70,6 +70,7 @@ class SourceQueueSheet extends StatelessWidget {
           style: TextStyle(fontSize: 13, color: tk.textMuted),
         );
         return BottomSheetPageScaffold(
+          tvFrame: true,
           title: t.music.queue,
           action: Row(
             mainAxisSize: MainAxisSize.min,

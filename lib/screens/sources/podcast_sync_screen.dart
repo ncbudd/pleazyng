@@ -131,7 +131,7 @@ class _PodcastSyncScreenState extends State<PodcastSyncScreen> {
       if (tvPick == 0 || !mounted) return;
       final bool? useRemote = tvPick != null
           ? tvPick == 2
-          : await showDialog<bool>(
+          : await showScopedDialog<bool>(
               context: context,
               builder: (context) => AlertDialog(
                 title: Text(entry?.displayTitle ?? t.podcasts.title),

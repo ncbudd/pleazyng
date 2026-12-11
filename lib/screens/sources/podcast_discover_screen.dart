@@ -158,6 +158,7 @@ class _PodcastDiscoverScreenState extends State<PodcastDiscoverScreen> {
     try {
       final action = await showScopedDialog<String>(
         context: context,
+        tvShell: true,
         builder: (ctx) => AlertDialog(
           title: Text(t.podcasts.indexSetup),
           content: SingleChildScrollView(

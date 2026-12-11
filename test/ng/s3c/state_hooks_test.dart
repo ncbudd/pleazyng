@@ -24,7 +24,10 @@ import '../kit/kit_board.dart' show loadNgFonts;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadNgFonts);
-  setUp(() => LocaleSettings.setLocaleSync(AppLocale.en));
+  setUp(() {
+    UiHooks.tvScreens = null;
+    LocaleSettings.setLocaleSync(AppLocale.en);
+  });
   tearDown(() => UiHooks.tvScreens = null);
 
   Future<BuildContext> mount(WidgetTester tester, Widget body) async {

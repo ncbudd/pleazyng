@@ -236,7 +236,11 @@ Widget? ngChannelEntryPill(BuildContext context, String digits) {
 /// The Media info and File info sheets: the NG sheet frame around his body. His fields keep their own rows; the
 /// theme under the frame is the NG ink so they read as part of it. Up and Down page a body with nothing to focus.
 Widget ngInfoSheet(BuildContext context, TvInfoSheetRequest r) {
-  Widget body = ngInkTheme(context, _NgInfoBody(pageScroll: r.pageScroll, child: r.child));
+  // A Material under the frame's own decoration: his list tiles paint their ink on it.
+  Widget body = Material(
+    type: MaterialType.transparency,
+    child: ngInkTheme(context, _NgInfoBody(pageScroll: r.pageScroll, child: r.child)),
+  );
   final back = r.onBack;
   if (back != null) body = BackKeyOwner(onBack: back, autofocus: true, child: body);
   return NgSheetFrame(title: ngSentenceCase(r.title), subtitle: r.subtitle, width: 600, child: body);

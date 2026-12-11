@@ -141,7 +141,9 @@ void main() {
     expect(await described, 'title');
   });
 
-  testWidgets('settings pick: a short list goes to the NG dialog, a long or described one to the NG side sheet', (tester) async {
+  testWidgets('settings pick: a short list goes to the NG dialog, a long or described one to the NG side sheet', (
+    tester,
+  ) async {
     UiHooks.tvScreens = ngTvScreens;
     await _open(tester);
     final short = showSelectionDialog<String>(
