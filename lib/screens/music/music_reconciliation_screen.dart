@@ -93,7 +93,7 @@ class _MusicReconciliationScreenState extends State<MusicReconciliationScreen> {
           TvListRow(
             icon: 'check',
             label: item.displayTitle,
-            caption: '$kind · ${t.fileSources.useLocal}',
+            caption: '$kind Â· ${t.fileSources.useLocal}',
             value: _value(conflict['value']),
             onPressed: _busy ? null : () => unawaited(_resolve(conflict, true)),
           ),
@@ -102,7 +102,7 @@ class _MusicReconciliationScreenState extends State<MusicReconciliationScreen> {
           TvListRow(
             icon: 'server',
             label: item.displayTitle,
-            caption: '$kind · ${t.fileSources.useRemote}',
+            caption: '$kind Â· ${t.fileSources.useRemote}',
             value: _value(conflict['remote']),
             onPressed: _busy ? null : () => unawaited(_resolve(conflict, false)),
           ),
