@@ -2,6 +2,7 @@ import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:io' show Platform;
 
 import '../../media/ids.dart';
+import '../../models/livetv_program.dart';
 
 import 'package:flutter/gestures.dart'
     show
@@ -719,6 +720,12 @@ class PlexVideoControls extends StatefulWidget {
   /// Channel name for live TV display
   final String? liveChannelName;
 
+  /// The channel number, the programme airing now (null when the guide has none) and a zap by [delta] channels;
+  /// the TV overlay draws these (the classic controls ignore them).
+  final String? liveChannelNumber;
+  final LiveTvProgram? Function()? liveProgram;
+  final ValueChanged<int>? onLiveChannelStep;
+
   /// Shared live timeline snapshot for the supplied player-local position.
   final LiveTvTimeline Function(Duration position)? liveTimelineForPosition;
 
@@ -825,6 +832,9 @@ class PlexVideoControls extends StatefulWidget {
     this.onToggleLiveRecording,
     this.onOpenLiveChannelPicker,
     this.liveChannelName,
+    this.liveChannelNumber,
+    this.liveProgram,
+    this.onLiveChannelStep,
     this.liveTimelineForPosition,
     this.onLiveSeek,
     this.onLiveSeekBy,

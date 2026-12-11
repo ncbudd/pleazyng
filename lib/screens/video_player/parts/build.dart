@@ -477,6 +477,14 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
                                         ? _showLiveChannelPicker
                                         : null,
                                     liveChannelName: _live.channelName,
+                                    liveChannelNumber: _liveChannelNumber(),
+                                    liveProgram: widget.isLive && _live.session is LiveTvTimeshiftSession
+                                        ? () =>
+                                              _liveTimelineForPosition(player?.currentPosition ?? Duration.zero).program
+                                        : null,
+                                    onLiveChannelStep: (widget.live?.channels?.length ?? 0) > 1
+                                        ? (delta) => unawaited(_switchLiveChannel(delta))
+                                        : null,
                                     liveTimelineForPosition: widget.isLive && _live.session is LiveTvTimeshiftSession
                                         ? _liveTimelineForPosition
                                         : null,
