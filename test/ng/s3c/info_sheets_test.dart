@@ -8,6 +8,7 @@ import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/player/ng_track_dialogs.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
+import 'package:plezy/widgets/bottom_sheet_page_scaffold.dart';
 import 'package:plezy/widgets/file_info_bottom_sheet.dart';
 import 'package:plezy/widgets/video_controls/sheets/base_video_control_sheet.dart';
 import 'package:plezy/widgets/media_details_sheet.dart';
@@ -77,6 +78,30 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(scroll.position.pixels, greaterThan(0));
+  });
+
+  testWidgets('G3 a sheet scaffold with tvFrame: NG frame, its action above the body, Back to its owner', (tester) async {
+    var back = 0;
+    await pumpCanvas(
+      tester,
+      _themed(
+        BottomSheetPageScaffold(
+          tvFrame: true,
+          title: 'Queue',
+          onBack: () => back++,
+          action: const Text('3 tracks'),
+          child: ListView(children: const [ListTile(title: Text('One'))]),
+        ),
+      ),
+      canvas: tvCanvas,
+    );
+    await tester.pump();
+    expect(find.text('Queue'), findsOneWidget);
+    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('One'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(back, 1);
   });
 
   testWidgets('File info as a page of another sheet: Back goes to its owner', (tester) async {

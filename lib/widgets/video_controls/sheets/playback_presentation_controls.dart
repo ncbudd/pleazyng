@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:plezy/widgets/app_icon.dart';
 
 import '../../../i18n/presentation_formats.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../mpv/player/player.dart';
 import '../../../services/playback_presentation.dart';
@@ -43,7 +44,30 @@ class PlaybackPresentationControl extends StatelessWidget {
     try {
       if (wasPlaying) await player.pause();
       if (!context.mounted) return;
-      final apply = await showDialog<bool>(
+      bool? apply;
+      // The stereo channel is a plain pick: the TV front end asks it as a choice (picking applies it).
+      final pick = brightness
+          ? null
+          : UiHooks.tvScreens?.choice?.call(
+              context,
+              TvChoiceRequest(
+                title: t.mediaConveniences.stereoChannel,
+                labels: [for (final c in StereoLane.values) _laneLabel(c)],
+                current: StereoLane.values.indexOf(lane),
+              ),
+            );
+      if (pick != null) {
+        final chosen = await pick;
+        if (chosen == null) {
+          apply = false;
+        } else {
+          lane = StereoLane.values[chosen];
+          await preview();
+          apply = true;
+        }
+      }
+      if (apply == null && !context.mounted) return;
+      apply ??= await showDialog<bool>(
         context: context,
         barrierColor: brightness ? Colors.transparent : null,
         builder: (ctx) => StatefulBuilder(

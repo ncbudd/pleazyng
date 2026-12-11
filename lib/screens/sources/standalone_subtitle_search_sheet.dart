@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../focus/focusable_button.dart';
 import '../../focus/focusable_text_field.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../i18n/strings.g.dart';
 import '../../models/subtitles/subtitle_search_result.dart';
@@ -327,7 +328,8 @@ class _StandaloneSubtitleSearchSheetState extends State<StandaloneSubtitleSearch
         .clamp(0.0, media.size.height)
         .toDouble();
     final sheetHeight = math.min(media.size.height * .78, availableHeight).toDouble();
-    return SafeArea(
+    final tvInfo = UiHooks.tvScreens?.infoSheet;
+    final sheet = SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + bottom),
         child: SizedBox(
@@ -340,11 +342,13 @@ class _StandaloneSubtitleSearchSheetState extends State<StandaloneSubtitleSearch
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Semantics(
-                        header: true,
-                        child: Text(t.sourceSetup.subtitleSearch, style: Theme.of(context).textTheme.titleLarge),
-                      ),
-                      const SizedBox(height: 4),
+                      if (tvInfo == null) ...[
+                        Semantics(
+                          header: true,
+                          child: Text(t.sourceSetup.subtitleSearch, style: Theme.of(context).textTheme.titleLarge),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
                       Text(t.sourceSetup.subtitleSearchPrivacy),
                       const SizedBox(height: 12),
                       Row(
@@ -533,5 +537,7 @@ class _StandaloneSubtitleSearchSheetState extends State<StandaloneSubtitleSearch
         ),
       ),
     );
+    // On TV the NG sheet frame carries the title; the search stays his.
+    return tvInfo?.call(context, TvInfoSheetRequest(title: t.sourceSetup.subtitleSearch, child: sheet)) ?? sheet;
   }
 }

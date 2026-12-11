@@ -436,6 +436,7 @@ class _ChapterSheetState extends State<ChapterSheet> {
         );
 
         return BaseVideoControlSheet(
+          tvFrame: true,
           title: t.videoControls.chaptersAndBookmarks,
           icon: Symbols.bookmarks_rounded,
           child: content,

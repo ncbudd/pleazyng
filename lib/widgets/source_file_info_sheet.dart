@@ -282,6 +282,7 @@ class _SourceFileInfoSheetState extends State<SourceFileInfoSheet> {
       }
       final loading = snapshot.connectionState != ConnectionState.done;
       return BottomSheetPageScaffold(
+        tvFrame: true,
         title: t.fileInfo.title,
         icon: Symbols.info_rounded,
         showHeaderBorder: false,

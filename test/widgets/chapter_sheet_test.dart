@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_source_info.dart';
 import 'package:plezy/mpv/mpv.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
 import 'package:plezy/widgets/overlay_sheet.dart';
 import 'package:plezy/widgets/video_controls/sheets/chapter_sheet.dart';
 
@@ -38,6 +41,17 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('TV front end: the chapter sheet sits in the NG frame and still seeks', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    addTearDown(() => UiHooks.tvScreens = null);
+    final player = _FakePlayer();
+    await _pumpSheet(tester, player: player, canControl: true);
+    expect(find.byType(NgSheetFrame), findsOneWidget);
+    await tester.tap(find.text('Chapter One'));
+    await tester.pumpAndSettle();
+    expect(player.seeks, [const Duration(seconds: 10)]);
   });
 
   testWidgets('denied chapter tile stays open and cannot seek by pointer or select', (tester) async {

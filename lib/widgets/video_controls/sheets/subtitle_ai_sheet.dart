@@ -2543,6 +2543,7 @@ class _SubtitleAiSheetState extends State<SubtitleAiSheet> {
       _provider = SubtitleInferenceProvider.cpu;
     }
     return BaseVideoControlSheet(
+      tvFrame: true,
       title: 'AI subtitles',
       icon: Symbols.auto_awesome_rounded,
       onBack: () => OverlaySheetController.of(context).pop(),
