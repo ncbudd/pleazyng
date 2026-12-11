@@ -2158,6 +2158,7 @@
     "ng.s3c.player.panels.backToControls",
     "ng.s3c.player.panels.playIn",
     "ng.s3c.player.panels.moreSubtitleOptions",
+    "ng.s3c.player.panels.playNext",
     "ng.s3c.player.extras.playbackDetails",
     "ng.s3c.player.extras.keyLeftRight",
     "ng.s3c.player.extras.timingSteps",

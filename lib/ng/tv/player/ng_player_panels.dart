@@ -391,10 +391,41 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
 /// countdown as a thin bar) and "Watch credits". OK on Play plays the next one; Watch credits and Back dismiss.
 /// The caller rebuilds it with a new [NgUpNext] each second and places it with [positioned].
 class NgUpNextCard extends StatelessWidget {
-  const NgUpNextCard({super.key, required this.upNext, required this.commands, this.image});
+  const NgUpNextCard({
+    super.key,
+    required this.upNext,
+    required this.onPlay,
+    required this.onDismiss,
+    this.playFocusNode,
+    this.dismissFocusNode,
+    this.backDismisses = true,
+    this.playLabel,
+    this.image,
+  });
+
+  /// A card driven by the player's commands (the preview and tests).
+  NgUpNextCard.commands({
+    Key? key,
+    required NgUpNext upNext,
+    required NgPlayerCommands commands,
+    Widget Function(BuildContext context, String path)? image,
+  }) : this(key: key, upNext: upNext, onPlay: commands.playNext, onDismiss: commands.dismissUpNext, image: image);
 
   final NgUpNext upNext;
-  final NgPlayerCommands commands;
+
+  /// OK on the Play pill, and OK on "Watch credits".
+  final VoidCallback onPlay;
+  final VoidCallback onDismiss;
+
+  /// Keith's prompt owns these nodes (its countdown and focus rules stay in charge).
+  final FocusNode? playFocusNode;
+  final FocusNode? dismissFocusNode;
+
+  /// Back closes the card. The app's own prompt leaves Back to the player screen (Back leaves, as before).
+  final bool backDismisses;
+
+  /// The Play pill's words when there is no countdown ("Play next"); null shows "Play in N s".
+  final String? playLabel;
 
   /// Builds the still for a server image path.
   final Widget Function(BuildContext context, String path)? image;
@@ -428,8 +459,8 @@ class NgUpNextCard extends StatelessWidget {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) {
-        if (!event.logicalKey.isBackKey) return KeyEventResult.ignored;
-        if (event is KeyDownEvent) commands.dismissUpNext();
+        if (!backDismisses || !event.logicalKey.isBackKey) return KeyEventResult.ignored;
+        if (event is KeyDownEvent) onDismiss();
         return KeyEventResult.handled;
       },
       child: NgBox(
@@ -501,11 +532,12 @@ class NgUpNextCard extends StatelessWidget {
                       blockVertical: true,
                       children: [
                         _CountdownPill(
-                          label: NgPanelStrings.playIn(upNext.secondsLeft < 0 ? 0 : upNext.secondsLeft),
-                          fraction: fraction,
-                          onPressed: commands.playNext,
+                          label: playLabel ?? NgPanelStrings.playIn(upNext.secondsLeft < 0 ? 0 : upNext.secondsLeft),
+                          fraction: playLabel != null ? 0 : fraction,
+                          focusNode: playFocusNode,
+                          onPressed: onPlay,
                         ),
-                        NgPill(label: NgPanelStrings.watchCredits, onPressed: commands.dismissUpNext),
+                        NgPill(label: NgPanelStrings.watchCredits, focusNode: dismissFocusNode, onPressed: onDismiss),
                       ],
                     ),
                   ),
@@ -529,9 +561,10 @@ class NgUpNextCard extends StatelessWidget {
 
 /// The Play pill of the Up Next card: the kit pill with a 2 dp bar inside it that runs out with the countdown.
 class _CountdownPill extends StatelessWidget {
-  const _CountdownPill({required this.label, required this.fraction, required this.onPressed});
+  const _CountdownPill({required this.label, required this.fraction, required this.onPressed, this.focusNode});
 
   final String label;
+  final FocusNode? focusNode;
 
   /// The part of the countdown that is left, 0 to 1.
   final double fraction;
@@ -539,7 +572,8 @@ class _CountdownPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => NgPressable(
-    autofocus: true,
+    autofocus: focusNode == null,
+    focusNode: focusNode,
     onPressed: onPressed,
     semanticLabel: label,
     builder: (context, state) {

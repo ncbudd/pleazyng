@@ -110,6 +110,8 @@ class NgPlayerState {
     this.canNext = false,
     this.canStop = false,
     this.skipStep = const Duration(seconds: 10),
+    this.summary,
+    this.promptOpen = false,
   });
 
   /// The title (for an episode: the show) and its clear logo path, if any.
@@ -149,6 +151,13 @@ class NgPlayerState {
   /// The configured skip step (Settings > Playback > Skip back/forward): what the media skip keys move by in a
   /// title without chapters.
   final Duration skipStep;
+
+  /// The synopsis of what is playing, drawn under the title while paused (null when hidden or unknown; a
+  /// hide-spoilers episode has none).
+  final String? summary;
+
+  /// The app's own Play next or Still watching prompt is on screen: the skip pill and the pause panel step aside.
+  final bool promptOpen;
 
   /// The chapter playing at [at], or null without chapters.
   NgPlayerChapter? chapterAt(Duration at) {
@@ -191,6 +200,8 @@ class NgPlayerState {
     canNext: canNext,
     canStop: canStop,
     skipStep: skipStep,
+    summary: summary,
+    promptOpen: promptOpen,
   );
 }
 

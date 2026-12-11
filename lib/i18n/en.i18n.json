@@ -6405,7 +6405,8 @@
           "keyDown": "Down",
           "backToControls": "back to the controls",
           "playIn": "Play in ${seconds} s",
-          "moreSubtitleOptions": "More subtitle options"
+          "moreSubtitleOptions": "More subtitle options",
+          "playNext": "Play next"
         },
         "extras": {
           "playbackDetails": "Playback details",

@@ -12,6 +12,7 @@ import '../../../focus/transport_keys.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_item_types.dart';
 import '../../../media/media_item_labels.dart';
 import '../../../media/media_kind.dart';
 import '../../../media/media_source_info.dart';
@@ -149,6 +150,14 @@ NgSkipOffer? ngMapSkipOffer({
   modeForMarker: modeForMarker,
   hasCompletionTarget: hasCompletionTarget,
 )?.offer;
+
+/// The synopsis the pause panel shows: the item's own summary, none when it is empty or a hide-spoilers episode.
+String? ngPauseSummary(MediaItem metadata, {required bool hideSpoilers}) {
+  final text = metadata.summary?.trim();
+  if (text == null || text.isEmpty) return null;
+  if (hideSpoilers && metadata.shouldHideSpoiler) return null;
+  return text;
+}
 
 /// Maps server [chapters] into [NgPlayerChapter] entries, falling back to a localized chapter number when untitled.
 List<NgPlayerChapter> ngMapChapters(List<MediaChapter> chapters) => [
@@ -766,6 +775,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       selectedNativeTrack: playerState.track.subtitle,
     );
     final chapters = ngMapChapters(_chapters);
+    final settings = _settingsService ?? SettingsService.instanceOrNull;
     final activeSkip = _resolveCurrentSkip();
     _syncAutoSkip(activeSkip);
 
@@ -801,6 +811,8 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       audio: audio,
       subtitles: subtitles,
       skip: activeSkip?.offer,
+      summary: ngPauseSummary(metadata, hideSpoilers: settings?.read(SettingsService.hideSpoilers) ?? false),
+      promptOpen: controls.playNextFocusNode != null || controls.playbackPromptOpen,
       // Up Next is rendered by VideoPlayerScreen (VideoPlayerPlayNextOverlay), not by PlexVideoControls.
       upNext: null,
       queue: queue,
@@ -932,7 +944,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
               return NgUpNextCard.positioned(
                 context,
                 constraints.biggest,
-                NgUpNextCard(upNext: upNext, commands: _commands, image: _buildStripThumbImage),
+                NgUpNextCard.commands(upNext: upNext, commands: _commands, image: _buildStripThumbImage),
               );
             },
           ),

@@ -8,6 +8,7 @@ import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/detail/ng_detail_route.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
+import 'tv/player/ng_play_next_prompt.dart';
 import 'tv/player/ng_player_adapter.dart';
 import 'tv/onboarding/ng_onb_routes.dart';
 import 'tv/settings/ng_settings.dart';
@@ -26,6 +27,7 @@ class NgHookSet {
     this.detailRoute,
     this.personRoute,
     this.playerControls,
+    this.playNextPrompt,
     this.settingsScreen,
     this.palette,
     this.tvAuthFrame,
@@ -43,6 +45,7 @@ class NgHookSet {
   final DetailRouteBuilder? detailRoute;
   final PersonRouteBuilder? personRoute;
   final PlayerControlsBuilder? playerControls;
+  final PlayNextPromptBuilder? playNextPrompt;
   final SettingsScreenBuilder? settingsScreen;
 
   /// The palette every screen paints with while the new UI runs, so the existing screens it hosts match it.
@@ -67,6 +70,7 @@ class NgHookSet {
       detailRoute == null &&
       personRoute == null &&
       playerControls == null &&
+      playNextPrompt == null &&
       settingsScreen == null &&
       palette == null &&
       tvAuthFrame == null &&
@@ -93,6 +97,7 @@ const NgHookSet ngShippedHooks = NgHookSet(
   pinEntry: buildS3PinEntry,
   tvScreens: ngTvScreens,
   playerControls: ngPlayerControlsBuilder,
+  playNextPrompt: ngPlayNextPromptBuilder,
   settingsScreen: buildNgSettings,
   tvSettings: ngTvSettings,
 );
@@ -144,6 +149,7 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.detailRoute = hooks.detailRoute;
   UiHooks.personRoute = hooks.personRoute;
   UiHooks.playerControls = hooks.playerControls;
+  UiHooks.playNextPrompt = hooks.playNextPrompt;
   UiHooks.settingsScreen = hooks.settingsScreen;
   UiHooks.palette = hooks.palette;
   UiHooks.tvAuthFrame = hooks.tvAuthFrame;

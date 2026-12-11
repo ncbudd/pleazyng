@@ -80,7 +80,7 @@ Future<FakePlayerCommands> _pumpUpNext(WidgetTester tester, {Size canvas = board
           NgUpNextCard.positioned(
             context,
             constraints.biggest,
-            NgUpNextCard(upNext: upNext, commands: commands, image: playerArt),
+            NgUpNextCard.commands(upNext: upNext, commands: commands, image: playerArt),
           ),
         ],
       ),
