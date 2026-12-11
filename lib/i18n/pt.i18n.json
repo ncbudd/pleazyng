@@ -5978,7 +5978,14 @@
         "sizeS": "",
         "sizeM": "",
         "sizeL": "",
-        "sizeXl": ""
+        "sizeXl": "",
+        "retry": ""
+      },
+      "home": {
+        "offlineTitle": "",
+        "offlineBody": "",
+        "downloads": "",
+        "reconnect": ""
       }
     },
     "s3c": {

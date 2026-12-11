@@ -6332,7 +6332,14 @@
         "sizeS": "Small",
         "sizeM": "Medium",
         "sizeL": "Large",
-        "sizeXl": "Extra large"
+        "sizeXl": "Extra large",
+        "retry": "Retry"
+      },
+      "home": {
+        "offlineTitle": "You are offline",
+        "offlineBody": "Home needs a server. Your downloads still play.",
+        "downloads": "Downloads",
+        "reconnect": "Reconnect"
       }
     },
     "s3c": {

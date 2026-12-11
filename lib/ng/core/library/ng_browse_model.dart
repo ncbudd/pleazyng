@@ -161,6 +161,7 @@ class NgBrowseModel extends ChangeNotifier {
   int _total = 0;
   final Map<int, List<MediaItem>> _pages = {};
   final Set<int> _loadingPages = {};
+  final Set<int> _failedPages = {};
 
   // Merged group.
   MergedLibraryIndex? _index;
@@ -333,6 +334,7 @@ class NgBrowseModel extends ChangeNotifier {
     _error = null;
     _pages.clear();
     _loadingPages.clear();
+    _failedPages.clear();
     _total = 0;
     _index = null;
     _plexLetters = null;
@@ -366,6 +368,7 @@ class NgBrowseModel extends ChangeNotifier {
       if (epoch != _epoch) return;
       appLogger.w('NG library: page $page failed', error: error);
       if (page == 0) _error = error;
+      _failedPages.add(page);
     } finally {
       if (epoch == _epoch) _loadingPages.remove(page);
     }
@@ -490,7 +493,7 @@ class NgBrowseModel extends ChangeNotifier {
     final page = index ~/ pageSize;
     final items = _pages[page];
     if (items == null) {
-      unawaited(_loadPage(page, _epoch));
+      if (!_failedPages.contains(page)) unawaited(_loadPage(page, _epoch));
       return null;
     }
     final offset = index - page * pageSize;
@@ -504,8 +507,19 @@ class NgBrowseModel extends ChangeNotifier {
     final from = (first.clamp(0, count - 1)) ~/ pageSize;
     final to = (last.clamp(0, count - 1)) ~/ pageSize;
     for (var page = from; page <= to; page++) {
-      unawaited(_loadPage(page, _epoch));
+      if (!_failedPages.contains(page)) unawaited(_loadPage(page, _epoch));
     }
+  }
+
+  /// Whether the page holding [index] failed to load (the grid shows a Retry tile there).
+  bool pageFailed(int index) => !_merged && _failedPages.contains(index ~/ pageSize);
+
+  /// Loads the failed page holding [index] again.
+  Future<void> retryPage(int index) {
+    final page = index ~/ pageSize;
+    if (!_failedPages.remove(page)) return Future.value();
+    _notify();
+    return _loadPage(page, _epoch);
   }
 
   /// The position of [item] (any copy) in the grid, or -1 when it is not loaded.

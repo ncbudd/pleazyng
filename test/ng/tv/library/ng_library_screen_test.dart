@@ -192,6 +192,22 @@ class _View implements NgLibraryViewOptions {
   void setDensity(int d) => density = d;
 }
 
+class _FlakyData extends _FakeData {
+  _FlakyData(super.items);
+
+  bool failing = false;
+  int calls = 0;
+
+  @override
+  Future<LibraryPage<MediaItem>> page(MediaLibrary library, LibraryQuery query) {
+    if (failing && query.offset > 0) {
+      calls++;
+      return Future.error(StateError('offline'));
+    }
+    return super.page(library, query);
+  }
+}
+
 class _MemoryStore implements NgBrowseStore {
   _MemoryStore({this.filters = const []});
 
@@ -410,6 +426,35 @@ void main() {
     expect(find.byKey(const ValueKey('ng-library-clear-filters')), findsNothing);
     expect(find.text('This library has no titles yet.'), findsOneWidget);
     expect(rig.state.mounted, isTrue);
+  });
+
+  group('a page that fails to load', () {
+    test('is marked failed (no retry storm) and loads again on retry', () async {
+      final data = _FlakyData({_movies.globalKey: _alphabet(_movies, 130)});
+      final model = NgBrowseModel(
+        data: data,
+        subject: NgLibrarySubject.single(_movies),
+        store: _MemoryStore(),
+        pageSize: 60,
+      );
+      await model.start();
+      data.failing = true;
+      model.ensureRange(60, 70);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(model.pageFailed(65), isTrue);
+      expect(model.pageFailed(5), isFalse);
+      final calls = data.calls;
+      model.ensureRange(60, 70);
+      model.titleAt(65);
+      await Future<void>.delayed(Duration.zero);
+      expect(data.calls, calls, reason: 'a failed page is not asked for again until Retry');
+      data.failing = false;
+      await model.retryPage(65);
+      expect(model.pageFailed(65), isFalse);
+      expect(model.titleAt(65), isNotNull);
+      model.dispose();
+    });
   });
 
   group('his library view', () {

@@ -1442,6 +1442,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         key: const ValueKey('ng-library-grid'),
         scale: _scale,
         list: _listMode,
+        failedAt: _model.pageFailed,
+        onRetry: (index) => unawaited(_model.retryPage(index)),
         count: _model.count,
         titleAt: _model.titleAt,
         keyFor: (index) => NgLibraryKeys.cell(LibraryTabType.browse, index),

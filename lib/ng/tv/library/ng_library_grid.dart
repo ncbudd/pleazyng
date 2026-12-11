@@ -5,7 +5,10 @@ import '../../core/home/home_row.dart';
 import '../../core/titles/title_group.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_target.dart';
+import '../../../i18n/strings.g.dart';
 import '../home/ng_home_cards.dart';
+import '../kit/ng_glyph.dart';
+import '../kit/ng_kit_theme.dart';
 import 'ng_library_list.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
@@ -32,6 +35,8 @@ class NgTitleGrid extends StatelessWidget {
     this.fillRightInset,
     this.scale = 1,
     this.list = false,
+    this.failedAt,
+    this.onRetry,
   });
 
   final int count;
@@ -60,6 +65,10 @@ class NgTitleGrid extends StatelessWidget {
 
   /// The card size step (his Library density): the posters and the row pitch are the board's times this.
   final double scale;
+
+  /// Whether the title at an index failed to load; its cell becomes a focusable Retry tile ([onRetry] on OK).
+  final bool Function(int index)? failedAt;
+  final void Function(int index)? onRetry;
 
   /// The list view: one [NgTitleRow] per line instead of poster columns.
   final bool list;
@@ -149,9 +158,41 @@ class NgTitleGrid extends StatelessWidget {
     );
   }
 
+  Widget _retryTile(BuildContext context, NgTokens tokens, int index, Size size) => NgRetryTile(
+    key: ValueKey('ng-retry-$index'),
+    focusKey: keyFor(index),
+    size: size,
+    onKey: (key) {
+      if (key == NgCardKey.select) {
+        onRetry?.call(index);
+        return true;
+      }
+      return onKey(index, key);
+    },
+    onFocused: () => onFocused?.call(index),
+  );
+
   Widget _listCell(BuildContext context, int index) {
     final tokens = NgTokens.of(context);
     final title = titleAt(index);
+    if (title == null && (failedAt?.call(index) ?? false)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: NgRetryTile(
+          key: ValueKey('ng-retry-$index'),
+          focusKey: keyFor(index),
+          size: Size(double.infinity, NgTitleRow.pitch - 8),
+          onKey: (key) {
+            if (key == NgCardKey.select) {
+              onRetry?.call(index);
+              return true;
+            }
+            return onKey(index, key);
+          },
+          onFocused: () => onFocused?.call(index),
+        ),
+      );
+    }
     if (title == null) {
       return Container(
         height: NgTitleRow.pitch - 12,
@@ -183,6 +224,7 @@ class NgTitleGrid extends StatelessWidget {
     }
     if (index >= count) return SizedBox(width: size.width);
     final title = titleAt(index);
+    if (title == null && (failedAt?.call(index) ?? false)) return _retryTile(context, tokens, index, size);
     if (title == null) {
       return Container(
         width: size.width,
@@ -469,4 +511,56 @@ class _NgFocusableBuilderState extends State<NgFocusableBuilder> {
     },
     child: GestureDetector(onTap: () => widget.onKey(NgCardKey.select), child: widget.builder(context, _focused)),
   );
+}
+
+/// A page that did not load: a quiet tile with the alert mark and "Retry"; OK loads the page again.
+class NgRetryTile extends StatefulWidget {
+  const NgRetryTile({super.key, required this.focusKey, required this.size, required this.onKey, this.onFocused});
+
+  final NgFocusKey focusKey;
+  final Size size;
+  final bool Function(NgCardKey key) onKey;
+  final VoidCallback? onFocused;
+
+  @override
+  State<NgRetryTile> createState() => _NgRetryTileState();
+}
+
+class _NgRetryTileState extends State<NgRetryTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return NgFocusTarget(
+      focusKey: widget.focusKey,
+      onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) widget.onFocused?.call();
+      },
+      child: GestureDetector(
+        onTap: () => widget.onKey(NgCardKey.select),
+        child: Container(
+          width: widget.size.width.isFinite ? widget.size.width : null,
+          height: widget.size.height,
+          decoration: BoxDecoration(
+            color: tokens.placeholder,
+            borderRadius: BorderRadius.circular(tokens.posterRadius),
+            border: Border.all(color: _focused ? tokens.accent : const Color(0x00000000), width: 2),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const NgGlyph('alert', size: 18, color: NgKit.error),
+                const SizedBox(height: 6),
+                Text(t.ng.b11.library.retry, style: NgKit.text(12, 16, tokens.textPrimary, weight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
