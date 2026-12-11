@@ -3,7 +3,10 @@ import 'package:flutter/widgets.dart';
 
 import '../media/media_backend.dart';
 import '../media/media_item.dart';
+import '../media/media_server_client.dart';
 import '../media/media_playlist.dart';
+import '../models/livetv_channel.dart';
+import '../models/livetv_program.dart';
 import '../theme/mono_theme.dart';
 import '../utils/platform_detector.dart';
 import 'tv_screen_hooks.dart';
@@ -97,6 +100,43 @@ class MusicScreenHooks {
   /// The full-screen player (Keith's session stays the source of truth).
   final Widget? Function(BuildContext context)? nowPlaying;
 }
+
+/// What Keith's Live TV programme sheet is given when it opens: the airing, its channel, and one callback per
+/// action that applies (Keith decides which; a null callback means the action is not offered). A front end draws
+/// them however it likes; every callback is Keith's own call, so recording, series rules and the confirms stay his.
+@immutable
+class ProgramSheetRequest {
+  const ProgramSheetRequest({
+    required this.program,
+    required this.channel,
+    required this.posterUrl,
+    required this.onTuneChannel,
+    this.onCatchupProgram,
+    this.onDispatcharrRecordProgram,
+    this.onLocalIptvRecordProgram,
+    this.onLocalSeries,
+    this.client,
+    this.onRecordingStateChanged,
+  });
+
+  final LiveTvProgram program;
+  final LiveTvChannel? channel;
+
+  /// The poster, already resolved for an 80 x 120 slot.
+  final String? posterUrl;
+  final VoidCallback? onTuneChannel;
+  final VoidCallback? onCatchupProgram;
+  final Future<bool> Function()? onDispatcharrRecordProgram;
+  final Future<bool> Function()? onLocalIptvRecordProgram;
+  final Future<bool> Function()? onLocalSeries;
+
+  /// The DVR client of the programme's server; recording through it is Keith's `recordProgram`.
+  final MediaServerClient? client;
+  final ValueChanged<bool>? onRecordingStateChanged;
+}
+
+/// Shows the programme sheet itself and returns true, or returns false to keep Keith's sheet.
+typedef ProgramSheetPresenter = bool Function(BuildContext context, ProgramSheetRequest request);
 
 /// Builds the player controls. [defaultControls] is the `PlexVideoControls`
 /// the player screen configured, whose fields are the whole controls
@@ -319,6 +359,9 @@ abstract final class UiHooks {
   static PrePlayTracksBuilder? prePlayTracks;
   static SettingsScreenBuilder? settingsScreen;
 
+  /// The Live TV programme sheet.
+  static ProgramSheetPresenter? programSheet;
+
   /// Replaces the palette the stored theme resolves to, so a front end can keep
   /// one look on every screen it hosts.
   static PaletteOverride? palette;
@@ -383,6 +426,7 @@ abstract final class UiHooks {
     stillWatchingPrompt = null;
     missingEpisodeDialog = null;
     prePlayTracks = null;
+    programSheet = null;
     settingsScreen = null;
     palette = null;
     appWrapper = null;

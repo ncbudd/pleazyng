@@ -9,6 +9,7 @@ import '../../mixins/mounted_set_state_mixin.dart';
 import '../../models/livetv_channel.dart';
 import '../../models/livetv_program.dart';
 import '../../models/media_subscription.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/formatters.dart';
@@ -44,6 +45,26 @@ void showProgramDetailsSheet(
   MediaServerClient? client,
   ValueChanged<bool>? onRecordingStateChanged,
 }) {
+  // A front end may draw the sheet itself from the same callbacks (UiHooks.programSheet).
+  final present = UiHooks.programSheet;
+  if (present != null &&
+      present(
+        context,
+        ProgramSheetRequest(
+          program: program,
+          channel: channel,
+          posterUrl: posterUrl,
+          onTuneChannel: onTuneChannel,
+          onCatchupProgram: onCatchupProgram,
+          onDispatcharrRecordProgram: onDispatcharrRecordProgram,
+          onLocalIptvRecordProgram: onLocalIptvRecordProgram,
+          onLocalSeries: onLocalSeries,
+          client: client,
+          onRecordingStateChanged: onRecordingStateChanged,
+        ),
+      )) {
+    return;
+  }
   OverlaySheetController.showAdaptive(
     context,
     showDragHandle: true,

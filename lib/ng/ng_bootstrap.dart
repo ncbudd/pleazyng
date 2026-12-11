@@ -8,6 +8,7 @@ import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/detail/ng_detail_route.dart';
 import 'tv/detail/ng_list_page.dart';
+import 'tv/livetv/ng_program_sheet.dart';
 import 'tv/music/ng_music_hooks.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
 import 'tv/player/ng_play_next_prompt.dart';
@@ -36,6 +37,7 @@ class NgHookSet {
     this.stillWatchingPrompt,
     this.missingEpisodeDialog,
     this.prePlayTracks,
+    this.programSheet,
     this.settingsScreen,
     this.palette,
     this.tvAuthFrame,
@@ -60,6 +62,9 @@ class NgHookSet {
   final StillWatchingPromptBuilder? stillWatchingPrompt;
   final MissingEpisodeDialogBuilder? missingEpisodeDialog;
   final PrePlayTracksBuilder? prePlayTracks;
+
+  /// The Live TV programme sheet.
+  final ProgramSheetPresenter? programSheet;
   final SettingsScreenBuilder? settingsScreen;
 
   /// The palette every screen paints with while the new UI runs, so the existing screens it hosts match it.
@@ -93,6 +98,7 @@ class NgHookSet {
       stillWatchingPrompt == null &&
       missingEpisodeDialog == null &&
       prePlayTracks == null &&
+      programSheet == null &&
       settingsScreen == null &&
       palette == null &&
       tvAuthFrame == null &&
@@ -126,6 +132,7 @@ const NgHookSet ngShippedHooks = NgHookSet(
   stillWatchingPrompt: ngStillWatchingPromptBuilder,
   missingEpisodeDialog: ngMissingEpisodeDialogBuilder,
   prePlayTracks: ngPrePlayTracksBuilder,
+  programSheet: ngProgramSheetPresenter,
   settingsScreen: buildNgSettings,
   tvSettings: ngTvSettings,
   musicScreens: ngMusicScreens,
@@ -184,6 +191,7 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.stillWatchingPrompt = hooks.stillWatchingPrompt;
   UiHooks.missingEpisodeDialog = hooks.missingEpisodeDialog;
   UiHooks.prePlayTracks = hooks.prePlayTracks;
+  UiHooks.programSheet = hooks.programSheet;
   UiHooks.settingsScreen = hooks.settingsScreen;
   UiHooks.palette = hooks.palette;
   UiHooks.tvAuthFrame = hooks.tvAuthFrame;
