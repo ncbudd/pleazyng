@@ -40,6 +40,8 @@ class NgShellFrame extends StatefulWidget {
     this.selectLibrary,
     this.libraryMenu,
     this.openSettings,
+    this.openDownloads,
+    this.reconnect,
     this.overlay,
   });
 
@@ -79,6 +81,8 @@ class NgShellFrame extends StatefulWidget {
   /// Rows for the menu on a rail entry (the context-menu button), or null for none.
   final List<NgMenuItem>? Function(NgRailEntry entry)? libraryMenu;
   final VoidCallback? openSettings;
+  final VoidCallback? openDownloads;
+  final VoidCallback? reconnect;
 
   /// Painted above everything (the hidden server activity anchor).
   final Widget? overlay;
@@ -398,6 +402,8 @@ class NgShellFrameState extends State<NgShellFrame> {
             viewportWidth: viewport,
             selectLibrary: widget.selectLibrary,
             openSettings: widget.openSettings,
+            openDownloads: widget.openDownloads,
+            reconnect: widget.reconnect,
             child: SideNavigationScope(
               child: Stack(
                 clipBehavior: Clip.hardEdge,

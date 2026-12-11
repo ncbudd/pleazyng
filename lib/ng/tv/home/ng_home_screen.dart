@@ -20,6 +20,7 @@ import '../../../providers/discover_provider.dart';
 import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/libraries_provider.dart';
 import '../../../providers/multi_server_provider.dart';
+import '../../../providers/offline_mode_provider.dart';
 import '../../../services/settings_service.dart';
 import '../../core/home/home_hero_prefs.dart';
 import '../../../widgets/system_clock.dart';
@@ -34,6 +35,8 @@ import '../../core/home/home_title_key.dart';
 import '../../core/home/spotlight_picker.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/prefs/ng_prefs.dart';
+import '../kit/ng_buttons.dart' show NgPill;
+import '../kit/ng_states.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
@@ -78,6 +81,9 @@ class DiscoverShelfSource implements HomeShelfSource {
 /// Focus keys of Home.
 abstract final class NgHomeKeys {
   static final NgFocusKey root = NgFocusKey('home');
+
+  /// A control of the Home state block (offline, empty).
+  static NgFocusKey state(int index) => root.child('state-$index');
 
   static NgFocusKey row(HomeRow row) => root.child('row:${_segment(row.id)}');
 
@@ -477,9 +483,67 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (_spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
     if (rows.isNotEmpty) {
       controller.focusRegion(NgHomeKeys.row(rows.first));
-    } else {
+    } else if (!controller.focus(NgHomeKeys.state(0))) {
       controller.focusRegion(NgSpotlightKeys.region);
     }
+  }
+
+  /// Nothing to show and nothing loading: offline (Downloads and Reconnect) or empty (Refresh).
+  Widget _stateBlock(BuildContext context, double left) {
+    final scope = MainScreenFocusScope.of(context, listen: false);
+    final offline = context.read<OfflineModeProvider?>()?.isOffline ?? false;
+    final words = t.ng.b11.home;
+    final actions = <Widget>[
+      if (offline) ...[
+        if (scope?.openDownloads != null)
+          NgPill(
+            key: const ValueKey('ng-home-downloads'),
+            label: words.downloads,
+            icon: 'download',
+            focusKey: NgHomeKeys.state(0),
+            onPressed: scope!.openDownloads!,
+          ),
+        if (scope?.reconnect != null)
+          NgPill(
+            key: const ValueKey('ng-home-reconnect'),
+            label: words.reconnect,
+            icon: 'refresh',
+            focusKey: NgHomeKeys.state(scope?.openDownloads != null ? 1 : 0),
+            onPressed: scope!.reconnect!,
+          ),
+      ] else
+        NgPill(
+          key: const ValueKey('ng-home-refresh'),
+          label: t.common.refresh,
+          icon: 'refresh',
+          focusKey: NgHomeKeys.state(0),
+          onPressed: manualRefresh,
+        ),
+    ];
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+          MainScreenFocusScope.focusSidebarOf(context);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Padding(
+        padding: EdgeInsets.only(left: left, top: 24),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: NgStateBlock(
+            icon: offline ? 'alert' : 'inbox',
+            kind: offline ? NgStateKind.offline : NgStateKind.empty,
+            title: offline ? words.offlineTitle : t.discover.addMediaToLibraries,
+            body: offline ? words.offlineBody : null,
+            actions: actions,
+          ),
+        ),
+      ),
+    );
   }
 
   // ---- Spotlight ----
@@ -658,10 +722,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                       header: rows.isEmpty
                           ? (_feed.isWaiting || (_extras?.isAnyLoading ?? false) || _extrasPending)
                                 ? _NgPlaceholderRows(left: left)
-                                : Padding(
-                                    padding: EdgeInsets.only(left: left, top: 24),
-                                    child: Text(t.discover.addMediaToLibraries, style: tokens.body),
-                                  )
+                                : _stateBlock(context, left)
                           : null,
                       cardBuilder: (context, row, r, i, card) {
                         final item = row.items[i];
