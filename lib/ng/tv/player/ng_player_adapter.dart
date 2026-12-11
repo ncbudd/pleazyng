@@ -30,9 +30,11 @@ import '../../../services/player_sync_offsets.dart';
 import '../../../services/scoped_player_prefs.dart';
 import '../../../services/scrub_preview_source.dart';
 import '../../../services/settings_service.dart';
+import '../../../services/sleep_timer_service.dart';
 import '../../../services/track_selection_service.dart';
 import '../../../theme/mono_tokens.dart' as mono;
 import '../../../utils/error_message_utils.dart';
+import '../../../utils/formatters.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../utils/resolution_label.dart';
@@ -60,6 +62,7 @@ import '../kit/ng_kit_theme.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_player_osd.dart';
+import 'ng_player_more.dart';
 import 'ng_player_panels.dart';
 
 /// Adapts [PlexVideoControls] for the TV [NgPlayerOsd] hook when eligible, or returns `null` to keep
@@ -1296,13 +1299,67 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
     );
   }
 
+  /// Closes the NG More sheet, then opens an app sheet over the player (those sheets live under the player screen,
+  /// not under the NG overlay route).
+  void _afterClosing(BuildContext sheet, VoidCallback open) {
+    Navigator.of(sheet).pop();
+    open();
+  }
+
   @override
   void openMore(BuildContext context) {
-    final trackControlsState = _buildTrackControlsState(context);
+    final player = _controls.player;
+    final controls = _controls;
+    final settings = _host._settingsService ?? SettingsService.instanceOrNull;
+    final offsets = PlayerSyncOffsets.of(player);
+    final canRate = controls.canControl && !controls.isLive;
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgMoreSheet(
         context,
-        builder: (_) => VideoSettingsSheet(player: _controls.player, trackControlsState: trackControlsState),
+        config: NgMoreConfig(
+          title: controls.metadata.displayTitle,
+          speed: canRate ? player.state.rate : null,
+          onSpeed: canRate
+              ? (rate) async {
+                  await (controls.onRateRequested ?? player.setRate)(rate);
+                  // Saved at the configured persistence scope, as Keith's sheet does.
+                  await ScopedPlayerPrefs.write(ScopedPlayerPrefs.playbackSpeed, controls.metadata, rate);
+                }
+              : null,
+          zoom: controls.onVideoZoomChanged != null ? controls.videoZoomScale : null,
+          onZoom: controls.onVideoZoomChanged == null
+              ? null
+              : (scale) {
+                  if (scale == 1.0 && controls.onResetVideoZoom != null) {
+                    controls.onResetVideoZoom!();
+                  } else {
+                    controls.onVideoZoomChanged!(scale);
+                  }
+                },
+          autoPlayNext: settings == null
+              ? ValueNotifier<bool>(true)
+              : settings.listenable(SettingsService.autoPlayNextEpisode),
+          onAutoPlayNext: (on) {
+            if (settings != null) unawaited(settings.write(SettingsService.autoPlayNextEpisode, on));
+          },
+          sleepTimer: SleepTimerService(),
+          subtitleTiming: formatSyncOffset(offsets.subtitleMs.toDouble()),
+          openSubtitleTiming: (sheet) => _afterClosing(sheet, () => openSubtitleTiming(context)),
+          audioTiming: player.canAdjustAudioDelay ? formatSyncOffset(offsets.audioMs.toDouble()) : null,
+          openAudioTiming: player.canAdjustAudioDelay
+              ? (sheet) => _afterClosing(sheet, () => openAudioTiming(context))
+              : null,
+          // Keith's full options sheet: motion, HDR, shaders, equalizer, channels, overlay, file info, room.
+          openAdvanced: (sheet) => _afterClosing(sheet, () {
+            final trackControlsState = _buildTrackControlsState(context);
+            unawaited(
+              OverlaySheetController.showAdaptive<void>(
+                context,
+                builder: (_) => VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
+              ),
+            );
+          }),
+        ),
       ),
     );
   }
