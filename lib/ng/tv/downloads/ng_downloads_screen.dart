@@ -13,7 +13,7 @@ import '../../../navigation/main_screen_scope.dart';
 import '../../../providers/download_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
-import '../../../screens/downloads/downloads_screen.dart' show DownloadsScreen, reviewOrphanDownloads;
+import '../../../screens/downloads/downloads_screen.dart' show DownloadsScreen;
 import '../../../screens/discovery/find_next_screen.dart';
 import '../../../services/music/music_playback_service.dart';
 import '../../../services/background_work_diagnostics_service.dart';
@@ -38,6 +38,7 @@ import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_auto_downloads.dart';
 import 'ng_downloads_source.dart';
+import 'ng_orphans.dart';
 
 /// What the Downloads page does besides drawing: open things, play, ask, hand over to Keith's screens. The app
 /// version calls the existing navigation and dialogs; tests record the calls.
@@ -162,7 +163,7 @@ class AppNgDownloadsActions extends NgDownloadsActions {
   }
 
   @override
-  Future<void> reviewOrphans(BuildContext context) => reviewOrphanDownloads(context, context.read<DownloadProvider>());
+  Future<void> reviewOrphans(BuildContext context) => ngReviewOrphanDownloads(context, context.read<DownloadProvider>());
 
   @override
   Widget? sleepWarning(BuildContext context, {required bool hasPending}) =>

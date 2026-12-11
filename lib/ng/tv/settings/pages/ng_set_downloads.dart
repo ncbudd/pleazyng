@@ -8,7 +8,6 @@ import '../../../../i18n/strings.g.dart';
 import '../../../../models/transcode_quality_preset.dart';
 import '../../../../providers/download_provider.dart';
 import '../../../../providers/multi_server_provider.dart';
-import '../../../../screens/downloads/downloads_screen.dart' show reviewOrphanDownloads;
 import '../../../../screens/settings/settings_utils.dart' show guardSettingsOperation;
 import '../../../../services/download_storage_service.dart';
 import '../../../../services/file_picker_service.dart';
@@ -19,6 +18,7 @@ import '../../../../utils/quality_preset_labels.dart';
 import '../../../../utils/snackbar_helper.dart';
 import '../../../../widgets/dialog_action_button.dart';
 import '../../../../widgets/settings_builder.dart';
+import '../../downloads/ng_orphans.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
@@ -157,7 +157,7 @@ class NgSetDownloads extends StatelessWidget {
         NgPageRow(
           label: d.lookForLeftoverFiles,
           enabled: downloads != null && downloads.canReviewOrphanDownloads,
-          onPressed: downloads == null ? null : () => unawaited(reviewOrphanDownloads(context, downloads)),
+          onPressed: downloads == null ? null : () => unawaited(ngReviewOrphanDownloads(context, downloads)),
         ),
       ],
     );
