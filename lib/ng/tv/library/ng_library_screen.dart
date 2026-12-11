@@ -36,6 +36,7 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
+import '../widgets/ng_top_shade.dart';
 import '../widgets/ng_frost.dart';
 import '../home/ng_home_cards.dart';
 import '../home/ng_spotlight.dart';
@@ -1086,6 +1087,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             // Recommended: the tab pills lead the page at the top, the pills sit left of the clock (R7 R4).
             // One header for every tab (R9 P5): the tab pills lead at y 30 (text at 30 dp or more, P4), the pills sit
             // left of the clock; grid tabs add their title line under them.
+            // R11 G3: one shared top shade behind the header over the Recommended hero art (always in the list).
+            recommended
+                ? const Positioned(left: 0, right: 0, top: 0, child: NgTopShade())
+                : const Positioned(top: 0, left: 0, child: SizedBox.shrink()),
             Positioned(left: left - 6, top: 30, child: _tabBar(tokens)),
             Positioned(right: tokens.contentRightInset + 100, top: 28, child: _pills(tokens)),
             Positioned(top: 0, right: 0, child: recommended ? const NgClockTone() : const SizedBox.shrink()),
