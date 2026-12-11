@@ -391,6 +391,8 @@ class VideoSettingsSheet extends StatefulWidget {
 }
 
 class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
+  final _MenuMemory _menuMemory = _MenuMemory();
+
   _SettingsView _currentView = _SettingsView.menu;
   late int _audioSyncOffset;
   late int _subtitleSyncOffset;
@@ -2824,7 +2826,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
       child: () {
         switch (_currentView) {
           case _SettingsView.menu:
-            return _buildMenuView();
+            return _MenuMemoryScope(memory: _menuMemory, child: _buildMenuView());
           case _SettingsView.speed:
             return _buildSpeedView();
           case _SettingsView.zoom:
@@ -3020,6 +3022,24 @@ class _CompactSyncBarState extends State<_CompactSyncBar> {
   }
 }
 
+/// Which menu row was opened last, so Back from a page lands on it.
+class _MenuMemory {
+  String? last;
+}
+
+/// Hands the menu's [_MenuMemory] to the tiles under it.
+class _MenuMemoryScope extends InheritedWidget {
+  const _MenuMemoryScope({required this.memory, required super.child});
+
+  final _MenuMemory memory;
+
+  static _MenuMemory? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_MenuMemoryScope>()?.memory;
+
+  @override
+  bool updateShouldNotify(_MenuMemoryScope oldWidget) => false;
+}
+
 /// One row of the options pages. With the TV front end's rows installed it is drawn as that row (a choice with its
 /// check, a switch, a value that opens a page); otherwise, or for a row it cannot express, it is his tile.
 class _Tile extends StatelessWidget {
@@ -3039,6 +3059,7 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final hook = UiHooks.tvScreens?.optionRow;
     final label = _plain(title);
+    final memory = _MenuMemoryScope.maybeOf(context);
     final trail = trailing;
     final isCheck = trail is AppIcon && trail.icon == Symbols.check_rounded;
     final expressible = trail == null || isCheck || trail is Switch || value != null;
@@ -3052,7 +3073,13 @@ class _Tile extends StatelessWidget {
           checked: isCheck,
           toggle: trail is Switch ? trail.value : null,
           chevron: chevron,
-          onTap: onTap,
+          autofocus: memory != null && memory.last == label,
+          onTap: memory == null
+              ? onTap
+              : () {
+                  memory.last = label;
+                  onTap?.call();
+                },
         ),
       );
       if (row != null) return row;

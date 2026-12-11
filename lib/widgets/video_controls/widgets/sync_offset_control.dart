@@ -1118,7 +1118,9 @@ class _SyncOffsetControlState extends State<SyncOffsetControl> {
       final card = cardHook(
         context,
         TvTimingCard(
-          title: _syncTitle,
+          title: widget.propertyName == PlayerSyncOffsets.audioProperty
+              ? t.ng.s3c.player.panels.audioTiming
+              : t.ng.s3c.player.panels.subtitleTiming,
           offsetText: formatSyncOffset(_currentOffset),
           slider: TvOptionSlider(
             label: _syncTitle,

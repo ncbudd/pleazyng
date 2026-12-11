@@ -10,7 +10,7 @@ import '../../../../providers/trackers_provider.dart';
 import '../../../../screens/settings/hardcover_settings_screen.dart';
 import '../../../../screens/settings/remote_streaming_settings_screen.dart';
 import '../../../../screens/settings/seerr_connect_screen.dart';
-import '../../../../screens/settings/seerr_settings_screen.dart';
+import 'ng_set_seerr.dart';
 import '../../../../screens/settings/tracker_connection_availability.dart';
 import '../../../../screens/settings/tracker_service_info.dart';
 import '../../../../screens/sources/sources_screen.dart';
@@ -80,7 +80,7 @@ class NgSetServices extends StatelessWidget {
         NgPageRow(
           label: s.seerr,
           value: seerr == null ? null : (seerrConnected ? s.connected : s.notConnected),
-          page: (_) => seerrConnected ? const SeerrSettingsScreen() : const SeerrConnectScreen(),
+          page: (_) => seerrConnected ? const NgSetSeerr() : const SeerrConnectScreen(),
         ),
         _trackerRow(context, TrackerService.simkl, s.simkl, trackers),
         _trackerRow(context, TrackerService.anilist, s.anilist, trackers),

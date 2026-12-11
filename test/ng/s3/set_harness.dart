@@ -61,7 +61,12 @@ Map<TvSettingsPart, WidgetBuilder> settingsParts() => {
 };
 
 /// The settings page as the TV shell shows it: right of the rail (x 96) on the page colour.
-Widget settingsPage(NgSettingsCategory category, {NgBackLadder? ladder, SupporterService? supporter}) {
+Widget settingsPage(
+  NgSettingsCategory category, {
+  NgBackLadder? ladder,
+  SupporterService? supporter,
+  SeerrAccountProvider? seerr,
+}) {
   final service = supporter ?? SupporterService.forTesting(availability: SupporterAvailability.hidden);
   return MultiProvider(
     providers: [
@@ -70,7 +75,7 @@ Widget settingsPage(NgSettingsCategory category, {NgBackLadder? ladder, Supporte
       ChangeNotifierProvider<TrackersProvider>(
         create: (_) => TrackersProvider(httpClientFactory: () => FakeHttpClient(HttpStatus.ok, const <int>[])),
       ),
-      ChangeNotifierProvider<SeerrAccountProvider>(create: (_) => SeerrAccountProvider()),
+      ChangeNotifierProvider<SeerrAccountProvider>.value(value: seerr ?? SeerrAccountProvider()),
       ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider(supporter: service)),
     ],
     child: Builder(

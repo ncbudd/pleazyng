@@ -68,7 +68,7 @@ void main() {
       golden: true,
     );
     await tester.pump();
-    expect(find.text('File Info'), findsOneWidget);
+    expect(find.text('File info'), findsOneWidget);
     expect(find.text('Avatar'), findsOneWidget);
     expect(find.text('Overview'), findsOneWidget);
     await expectCanvas('dlg-file-info-1200');
@@ -136,7 +136,7 @@ void main() {
       canvas: tvCanvas,
     );
     await tester.pump();
-    expect(find.text('Playback Speed'), findsOneWidget);
+    expect(find.text('Playback speed'), findsOneWidget);
     expect(find.text('1.25x'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();

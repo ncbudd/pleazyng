@@ -11,6 +11,7 @@ import '../kit/ng_dialogs.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
+import '../kit/ng_sentence_case.dart';
 import '../kit/ng_value_dialogs.dart';
 import '../theme/ng_tokens.dart';
 
@@ -238,7 +239,7 @@ Widget ngInfoSheet(BuildContext context, TvInfoSheetRequest r) {
   Widget body = ngInkTheme(context, _NgInfoBody(pageScroll: r.pageScroll, child: r.child));
   final back = r.onBack;
   if (back != null) body = BackKeyOwner(onBack: back, autofocus: true, child: body);
-  return NgSheetFrame(title: r.title, subtitle: r.subtitle, width: 600, child: body);
+  return NgSheetFrame(title: ngSentenceCase(r.title), subtitle: r.subtitle, width: 600, child: body);
 }
 
 class _NgInfoBody extends StatefulWidget {
@@ -326,7 +327,7 @@ Widget ngInkTheme(BuildContext context, Widget child) {
 Widget? ngOptionRow(BuildContext context, TvOptionRow r) {
   if (r.toggle != null) {
     return NgSwitchRow(
-      label: r.label,
+      label: ngSentenceCase(r.label),
       caption: r.caption,
       value: r.toggle!,
       enabled: r.enabled && r.onTap != null,
@@ -337,7 +338,7 @@ Widget? ngOptionRow(BuildContext context, TvOptionRow r) {
     );
   }
   return NgRow(
-    label: r.label,
+    label: ngSentenceCase(r.label),
     caption: r.caption,
     small: r.caption == null,
     current: r.checked,
@@ -362,7 +363,7 @@ Widget? ngOptionSlider(BuildContext context, TvOptionSlider s) {
   final index = (((s.value - s.min) / (s.max - s.min)) * steps).round().clamp(0, steps);
   double at(int i) => s.min + (s.max - s.min) * i / steps;
   return NgSliderRow(
-    label: s.label,
+    label: ngSentenceCase(s.label),
     caption: s.caption,
     index: index,
     count: steps + 1,
@@ -383,13 +384,16 @@ Widget? ngTimingCard(BuildContext context, TvTimingCard c) {
   double at(int i) => s.min + (s.max - s.min) * i / steps;
   return NgSheetFrame(
     title: c.title,
-    width: 380,
+    // The width and place of the Audio and subtitles panel it is opened from, so it covers that panel.
+    width: 500,
     over: NgSurfaceOver.video,
     child: NgSheetList(
       fadeColor: NgKit.playerSurface,
       children: [
         NgSliderRow(
           label: c.offsetText,
+          autofocus: true,
+          directKeys: true,
           index: index,
           count: steps + 1,
           onChanged: (i) {

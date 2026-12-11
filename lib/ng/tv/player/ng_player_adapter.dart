@@ -1347,7 +1347,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
   }
 
   @override
-  void openMore(BuildContext context) {
+  void openMore(BuildContext context, {bool startOnAdvanced = false}) {
     final player = _controls.player;
     final controls = _controls;
     final settings = _host._settingsService ?? SettingsService.instanceOrNull;
@@ -1389,6 +1389,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           openAudioTiming: player.canAdjustAudioDelay
               ? (sheet) => _afterClosing(sheet, () => openAudioTiming(context))
               : null,
+          startOnAdvanced: startOnAdvanced,
           // Keith's full options sheet: motion, HDR, shaders, equalizer, channels, overlay, file info, room.
           openAdvanced: (sheet) => _afterClosing(sheet, () {
             final trackControlsState = _buildTrackControlsState(context);
@@ -1396,9 +1397,11 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
             unawaited(
               OverlaySheetController.showAdaptive<void>(
                 context,
+                // The NG frame draws the one surface; the host's own would show as a darker box behind it.
+                backgroundColor: Colors.transparent,
                 builder: (_) => VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
               ).then((_) {
-                if (context.mounted) openMore(context);
+                if (context.mounted) openMore(context, startOnAdvanced: true);
               }),
             );
           }),
