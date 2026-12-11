@@ -94,8 +94,8 @@ class NgHomeCard extends StatefulWidget {
   static double captionSlot(HomeCardShape shape) => switch (shape) {
     // With the quality on the poster (badges), only the focused title line sits under it: 6 + the 6% lift + 16
     // (12-10: the old 46 left a dead band under every poster row).
-    HomeCardShape.poster => NgTokens.tv.posterQualityMode == NgPosterQualityMode.badgeEach ? 32 : 46,
-    HomeCardShape.landscape => 47,
+    HomeCardShape.poster => NgTokens.tv.posterQualityMode == NgPosterQualityMode.badgeEach ? 48 : 62,
+    HomeCardShape.landscape => 63,
     HomeCardShape.collection => 0,
   };
 
@@ -116,7 +116,7 @@ class NgHomeCard extends StatefulWidget {
   /// for the focus ring (R7 G3); landscape cards keep their two lines.
   static double bandCaptionSlot(HomeCardShape shape) => switch (shape) {
     HomeCardShape.poster => 12,
-    HomeCardShape.landscape => 47,
+    HomeCardShape.landscape => 63,
     HomeCardShape.collection => 0,
   };
 
@@ -321,13 +321,20 @@ class _NgHomeCardState extends State<NgHomeCard> {
             left: 0,
             top: size.height + 8 + shift,
             width: size.width,
-            child: NgStepLine(NgCaptions.landscapeTitle(widget.item), style: tokens.captionTitle(tokens.textPrimary)),
-          ),
-          Positioned(
-            left: 0,
-            top: size.height + 25 + shift,
-            width: size.width,
-            child: NgFitText(NgCaptions.landscapeMeta(widget.item), style: tokens.caption),
+            // Two lines, then the size steps down; the meta line sits right under whatever the title takes.
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                NgStepTitle(
+                  NgCaptions.landscapeTitle(widget.item),
+                  style: tokens.captionTitle(tokens.textPrimary),
+                  maxLines: 2,
+                  minScale: 0.84,
+                ),
+                const SizedBox(height: 1),
+                NgFitText(NgCaptions.landscapeMeta(widget.item), style: tokens.caption),
+              ],
+            ),
           ),
         ],
       ],

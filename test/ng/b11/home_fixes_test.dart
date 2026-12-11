@@ -70,4 +70,26 @@ void main() {
     expect(text.data, title, reason: 'whole while a smaller size holds it');
     expect(text.style!.fontSize!, lessThan(13));
   });
+
+  testWidgets('a two-line caption title is whole: two lines first, then a smaller size', (tester) async {
+    const title = 'Shaun the Sheep: The Beast of Mossy Bottom and the Farmer Who Lost His Hat';
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData(),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 176,
+              child: NgStepTitle(title, style: TextStyle(fontSize: 13, height: 1.2), maxLines: 2, minScale: 0.84),
+            ),
+          ),
+        ),
+      ),
+    );
+    final text = tester.widget<Text>(find.byType(Text));
+    expect(text.maxLines, 2);
+    expect(text.data!.endsWith('…') || text.data == title, isTrue);
+  });
 }

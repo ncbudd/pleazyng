@@ -447,11 +447,11 @@ void main() {
       near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
-      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 504; posters 100 x 150 at y 542.
-      near(screen(find.text('Just added: movies')).top, 504, 'row 2 title');
+      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 520 (the landscape caption slot holds two title lines, 12-11); posters 100 x 150 at y 558.
+      near(screen(find.text('Just added: movies')).top, 520, 'row 2 title');
       final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 542, 'posters top');
+      near(poster.top, 558, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');

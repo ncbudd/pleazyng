@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../parts/ng_fit_lines.dart';
 
 /// Words a clamped line may not end on (S2-SPEC §2 "Type"): the clamp backs up one more word.
 const Set<String> ngClampStopWords = {
@@ -117,24 +118,42 @@ class NgTitleYearText extends StatelessWidget {
 
   static const String separator = ' · ';
 
+  /// Two lines, then the size steps down (never below 84%), so a title is whole wherever a smaller size holds it
+  /// (Nick 12-11); only then is it clamped at a word.
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
     final suffix = year == null || year!.isEmpty ? '' : '$separator$year';
-    final suffixWidth = suffix.isEmpty ? 0.0 : _width(suffix, yearStyle, scaler);
-    final fitted = ngFitWords(title, titleStyle, (maxWidth - suffixWidth).clamp(0.0, maxWidth), scaler: scaler);
+    final base = titleStyle.fontSize ?? 13;
+    var scale = 1.0;
+    var style = titleStyle;
+    var shown = title;
+    while (true) {
+      style = titleStyle.copyWith(fontSize: base * scale);
+      final painter = TextPainter(
+        text: TextSpan(text: '$title$suffix', style: style),
+        textDirection: TextDirection.ltr,
+        maxLines: 2,
+        textScaler: scaler,
+      )..layout(maxWidth: maxWidth);
+      final fits = !painter.didExceedMaxLines;
+      painter.dispose();
+      if (fits || scale <= 0.84) {
+        if (!fits) shown = ngFitLines(title, style, maxWidth, 2, scaler: scaler);
+        break;
+      }
+      scale = (scale - 0.08).clamp(0.84, 1.0);
+    }
     return SizedBox(
       width: maxWidth,
       child: Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: fitted, style: titleStyle),
+            TextSpan(text: shown, style: style),
             if (suffix.isNotEmpty) TextSpan(text: suffix, style: yearStyle),
           ],
         ),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.clip,
+        maxLines: 2,
         textAlign: alignEnd ? TextAlign.end : TextAlign.start,
       ),
     );
