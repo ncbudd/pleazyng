@@ -344,7 +344,7 @@ class NgBandRowsState extends State<NgBandRows> {
     final tokens = NgTokens.of(context);
     final rows = widget.rows;
     return ClipRect(
-      clipper: _RowsViewportClip(top: widget.rowsTop - 20),
+      clipper: _RowsViewportClip(top: widget.rowsTop - 40),
       child: SingleChildScrollView(
         controller: _page,
         physics: const NeverScrollableScrollPhysics(),
@@ -386,7 +386,7 @@ class NgBandRowsState extends State<NgBandRows> {
               child: ClipRect(
                 // Cut at the content's left edge (less the focus ring), so a card scrolled past never shows as a
                 // sliver beside the rail.
-                clipper: _RowClip(left: left - 10),
+                clipper: _RowClip(left: left - NgGlowRoom.side),
                 child: _RowLeftFade(
                   controller: _scrollFor(row),
                   from: left - 10,
@@ -449,21 +449,37 @@ class _RowLeftFade extends StatelessWidget {
         final k = (offset / 24).clamp(0.0, 1.0);
         // Always a ShaderMask (fully opaque at rest): swapping the tree shape at the first scroll would re-parent the
         // row and lose its focus.
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) {
-            final w = bounds.width <= 0 ? 1.0 : bounds.width;
-            double a(double f) => 1 - k * (1 - f * f * (3 - 2 * f));
-            return LinearGradient(
-              colors: [
-                for (final f in const [0.0, .33, .66, 1.0]) Color.fromRGBO(0, 0, 0, a(f)),
-              ],
-              stops: [
-                for (final f in const [0.0, .33, .66, 1.0]) (from + width * f) / w,
-              ],
-            ).createShader(bounds);
-          },
-          child: child,
+        // The mask layer is taller than the row (room above and below) so a focused card's glow is not cut by the
+        // layer's bounds: no visible box around the card, at the first card or in any row.
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: -NgGlowRoom.vertical,
+              bottom: -NgGlowRoom.vertical,
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) {
+                  final w = bounds.width <= 0 ? 1.0 : bounds.width;
+                  double a(double f) => 1 - k * (1 - f * f * (3 - 2 * f));
+                  return LinearGradient(
+                    colors: [
+                      for (final f in const [0.0, .33, .66, 1.0]) Color.fromRGBO(0, 0, 0, a(f)),
+                    ],
+                    stops: [
+                      for (final f in const [0.0, .33, .66, 1.0]) (from + width * f) / w,
+                    ],
+                  ).createShader(bounds);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: NgGlowRoom.vertical),
+                  child: child,
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -484,14 +500,21 @@ class _RowsViewportClip extends CustomClipper<Rect> {
   bool shouldReclip(covariant _RowsViewportClip oldClipper) => oldClipper.top != top;
 }
 
-/// Clips a row's cards horizontally at the page edge while leaving room for the focus scale.
+/// The room a focused card's glow (blur up to 80) needs around the row, so no clip along the path cuts it into a box.
+abstract final class NgGlowRoom {
+  static const double vertical = 100;
+  static const double side = 100;
+}
+
+/// Clips a row's cards horizontally at the page edge while leaving room for the focus scale and glow.
 class _RowClip extends CustomClipper<Rect> {
   const _RowClip({required this.left});
 
   final double left;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(left, -24, size.width + 4, size.height + 24);
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(left, -NgGlowRoom.vertical, size.width + 4, size.height + NgGlowRoom.vertical);
 
   @override
   bool shouldReclip(covariant _RowClip oldClipper) => oldClipper.left != left;

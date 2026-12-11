@@ -18,35 +18,41 @@ enum NgHeroMaskKind {
 
 abstract final class NgHeroMasks {
   /// Where the left dissolve starts and ends (fractions of the art box's width): nothing before, all of it after.
-  static const double leftFrom = 0.28;
-  static const double leftTo = 0.72;
+  static const double leftFrom = 0.05;
+  static const double leftTo = 0.88;
 
   /// Where the bottom fade starts (a fraction of the art box's height); it is gone at the bottom edge.
-  static const double fadeFrom = 0.42;
+  static const double fadeFrom = 0.30;
 
   static double _smooth(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
   }
 
+  /// Quintic smootherstep: zero slope and zero curvature at both ends, so a long fade has no visible start or end.
+  static double _smoother(double e0, double e1, double x) {
+    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+
   /// How much of the art shows at [x] (0 to 1 across the box): none on the flat left, all of it on the right.
   static double artShows(double x) {
     // One smoothstep: the art reaches full brightness by [leftTo] (R8: a long left fade, not a dim picture).
-    return _smooth(leftFrom, leftTo, x);
+    return _smoother(leftFrom, leftTo, x);
   }
 
   /// The bottom fade at [y] (0 to 1 down the box), eased twice so it leaves no visible edge.
   static double bottom(double y) {
     // A long, smooth fade, fully gone at the bottom edge whatever the picture's shape (the box is the hero area).
     final t = ((y - fadeFrom) / (1 - fadeFrom)).clamp(0.0, 1.0);
-    final s = t * t * (3 - 2 * t);
-    return (1 - s) * (1 - s * 0.35);
+    final s = t * t * t * (t * (t * 6 - 15) + 10);
+    return 1 - s;
   }
 
   /// A smooth shade along the top edge (R9 P4+): the art dims by up to 58% at the very top (R7: the clock corner) and is back to full
   /// brightness by 90 dp of the 300 dp box, so the tabs, pills and clock read on bright art. Baked into the dithered
   /// mask, so it cannot band.
-  static double topShade(double y) => 1 - 0.58 * (1 - _smooth(0, 0.30, y));
+  static double topShade(double y) => 1 - 0.58 * (1 - _smooth(0, 0.17, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
   static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * topShade(y);

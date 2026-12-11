@@ -389,7 +389,8 @@ class _SpotlightText extends StatelessWidget {
     // above whatever height the logo takes.
     Widget column(Widget head) => Positioned(
       left: 0,
-      bottom: NgSpotlightLayout.height - NgSpotlightLayout.logoBottom,
+      // The library hero keeps its meta line clear of the logo (14 dp more than Home's 8).
+      bottom: NgSpotlightLayout.height - NgSpotlightLayout.logoBottom + (libraryMeta ? 14 : 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -526,7 +527,7 @@ class NgSpotlightBackdrop extends StatefulWidget {
   final List<MediaItem> neighbors;
 
   /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
-  static const double boxHeight = 300;
+  static const double boxHeight = 520;
 
   /// S2: the picture anchored right, 12% down.
   static const Alignment anchor = Alignment(1, -0.76);

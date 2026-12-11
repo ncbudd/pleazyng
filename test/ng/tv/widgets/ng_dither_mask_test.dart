@@ -18,9 +18,9 @@ void main() {
     expect(NgHeroMasks.bottom(1), 0);
     // No visible step at the bottom: the last 5% of the height changes by under 4% alpha.
     expect(NgHeroMasks.bottom(0.95) - NgHeroMasks.bottom(1), lessThan(0.04));
-    // The text column (left third, any height) shows no art at all.
+    // The text column (left 4%, any height; the dissolve reaches further left than before) shows no art at all.
     for (final y in [0.0, 0.3, 0.6]) {
-      expect(NgHeroMasks.alpha(NgHeroMaskKind.sharp, 0.2, y), 0);
+      expect(NgHeroMasks.alpha(NgHeroMaskKind.sharp, 0.04, y), 0);
     }
   });
 

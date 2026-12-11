@@ -431,7 +431,7 @@ void main() {
       near(art.left, 0, 'art left');
       near(art.right, 1200, 'art right (the canvas edge)');
       near(art.top, 0, 'art top');
-      near(art.bottom, 300, 'art bottom');
+      near(art.bottom, NgSpotlightBackdrop.boxHeight, 'art bottom (it bleeds behind the first row, Nick 12-11)');
 
       // Keep watching: title y 300; cards 176 x 99 at y 338, pitch 188, from x 104.
       near(screen(find.text('Keep watching')).top, 300, 'Keep watching title');
