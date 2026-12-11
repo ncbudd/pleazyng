@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -11,6 +13,7 @@ import '../home/ng_home_cards.dart';
 import '../library/ng_library_grid.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
+import 'ng_voice_search.dart';
 
 /// Focus keys of one search keyboard under [keyboard] (the scoped search passes [NgSearchKeys.keyboard], so its
 /// keys stay `keyboard.child('voice')`, `keyboard.child('k$i')`, `keyboard.child('recent$i')`, ... unchanged).
@@ -190,6 +193,26 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     }
   }
 
+  bool _listening = false;
+
+  /// Asks Android's speech recognizer (only now, on the press) and searches for what it heard; says plainly when
+  /// the device has none.
+  Future<void> _voice() async {
+    if (_listening) return;
+    _listening = true;
+    try {
+      final voice = NgVoiceSearch.instance;
+      if (!await voice.isAvailable()) {
+        if (mounted) showAppSnackBar(context, t.ng.s3c.voice.unavailable);
+        return;
+      }
+      final heard = await voice.listen();
+      if (heard != null && mounted) widget.onPickRecent(heard);
+    } finally {
+      _listening = false;
+    }
+  }
+
   bool _onVoiceKey(NgCardKey key) {
     switch (key) {
       case NgCardKey.down:
@@ -199,8 +222,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         widget.onExitRight();
         return true;
       case NgCardKey.select:
-        // Voice search arrives with the voice work; say so instead of doing nothing.
-        showAppSnackBar(context, t.ng.voiceLater);
+        unawaited(_voice());
         return true;
       case NgCardKey.left:
       case NgCardKey.up:

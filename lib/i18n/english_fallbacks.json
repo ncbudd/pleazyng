@@ -2475,6 +2475,8 @@
     "ng.s3c.detail.chooseSeason",
     "ng.s3c.detail.episodeCount",
     "ng.s3c.detail.oneEpisode",
+    "ng.s3c.detail.audioLine",
+    "ng.s3c.detail.subtitlesLine",
     "ng.s3c.player.osd.play",
     "ng.s3c.player.osd.pause",
     "ng.s3c.player.osd.back10",
@@ -2701,6 +2703,9 @@
     "ng.s3c.sort.title",
     "ng.s3c.sort.ascending",
     "ng.s3c.sort.descending",
-    "ng.s3c.sort.flipHint"
+    "ng.s3c.sort.flipHint",
+    "ng.s3c.liveChannel.notFound",
+    "ng.s3c.liveChannel.pill",
+    "ng.s3c.voice.unavailable"
   ]
 }

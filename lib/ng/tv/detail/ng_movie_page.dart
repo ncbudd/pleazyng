@@ -25,6 +25,7 @@ import 'ng_compare_sheet.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_tracks_line.dart';
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 
@@ -314,6 +315,15 @@ class _NgMoviePageState extends State<NgMoviePage> {
           child: NgFitLines(item.summary!, maxLines: NgMovieLayout.synopsisLines, style: synopsisStyle),
         ),
       if (last != null) Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: lastTop, child: last),
+      // The quiet audio and subtitles line: in the 24 gap under the synopsis, or under the last-played line.
+      if (start != null)
+        Positioned(
+          key: const ValueKey('tracks'),
+          left: NgMovieLayout.left,
+          top: last != null ? lastTop + NgMovieLayout.lastLineHeight + 1 : textBottom + 3,
+          right: NgMovieLayout.right,
+          child: NgTracksLine(item: start.copy, actions: widget.actions, mediaIndex: start.mediaIndex),
+        ),
       Positioned(
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,

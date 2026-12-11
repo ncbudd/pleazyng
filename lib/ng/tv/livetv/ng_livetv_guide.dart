@@ -336,7 +336,15 @@ class NgGuideState extends State<NgGuide> {
         event,
         isOwnerActive: () => mounted && _row == row && _channel != null,
         onShortPress: () {
-          if (program != null) {
+          // OK on a programme that is airing now tunes straight in; the info sheet is Hold OK or Menu.
+          final now = ngLtvClock().millisecondsSinceEpoch ~/ 1000;
+          final airing =
+              program != null &&
+              program.beginsAt != null &&
+              program.endsAt != null &&
+              now >= program.beginsAt! &&
+              now < program.endsAt!;
+          if (program != null && !airing) {
             widget.callbacks.onProgram(channel, program);
           } else {
             widget.callbacks.onTune(channel);

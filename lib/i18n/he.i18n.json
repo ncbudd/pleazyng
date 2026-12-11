@@ -5886,7 +5886,9 @@
         "startOver": "",
         "chooseSeason": "",
         "episodeCount": "",
-        "oneEpisode": ""
+        "oneEpisode": "",
+        "audioLine": "",
+        "subtitlesLine": ""
       },
       "player": {
         "osd": {
@@ -6156,6 +6158,13 @@
         "ascending": "",
         "descending": "",
         "flipHint": ""
+      },
+      "liveChannel": {
+        "notFound": "",
+        "pill": ""
+      },
+      "voice": {
+        "unavailable": ""
       }
     },
     "b11": {

@@ -214,6 +214,12 @@ class FakeDetailActions implements NgDetailActions {
   final List<String> calls = [];
   bool watchlistResult = true;
 
+  /// What the quiet audio and subtitles line says; null leaves it out.
+  String? tracksLine;
+
+  @override
+  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex}) async => tracksLine;
+
   @override
   void play(BuildContext context, NgVersionOption option) => calls.add('play ${option.key}');
 

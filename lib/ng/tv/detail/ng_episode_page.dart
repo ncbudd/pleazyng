@@ -21,6 +21,7 @@ import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_tracks_line.dart';
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
@@ -346,6 +347,14 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           width: NgMovieLayout.synopsisWidth,
           child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(14, 20, tokens.textBody)),
         ),
+      // The quiet audio and subtitles line, in the gap under the synopsis (two lines at most).
+      Positioned(
+        key: const ValueKey('tracks'),
+        left: NgMovieLayout.left,
+        top: NgEpisodeLayout.synopsisTop + ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item) ? 46 : 0),
+        right: NgMovieLayout.right,
+        child: NgTracksLine(item: item, actions: widget.actions, mediaIndex: _start()?.mediaIndex),
+      ),
       Positioned(
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,

@@ -28,6 +28,7 @@ import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
 import 'ng_season_page.dart';
 import 'ng_season_picker.dart';
+import 'ng_tracks_line.dart';
 
 /// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
 abstract final class NgShowLayout {
@@ -273,6 +274,15 @@ class _NgShowPageState extends State<NgShowPage> {
         top: NgShowLayout.tileTop,
         child: _scrim.markAction('actions', _actions(context)),
       ),
+      // The quiet audio and subtitles line for the episode Play starts, just under the Play tile.
+      if (_c.nextEpisode case final next?)
+        Positioned(
+          key: const ValueKey('tracks'),
+          left: NgMovieLayout.left,
+          top: NgShowLayout.tileTop + 58,
+          right: NgMovieLayout.right,
+          child: NgTracksLine(item: next, actions: widget.actions),
+        ),
       if (_c.seasons.isNotEmpty)
         Positioned(
           key: const ValueKey('tabs'),

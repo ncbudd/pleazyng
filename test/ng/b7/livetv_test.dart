@@ -332,18 +332,36 @@ void main() {
     await expectCanvas('liv-01-guide-1200');
   });
 
-  testWidgets('down and right move the cursor and the strip follows; OK opens the programme sheet', (tester) async {
-    final source = FakeLive();
-    final actions = FakeActions();
-    await _pump(tester, source, actions);
-    await _focusGuide(tester);
-    await _key(tester, LogicalKeyboardKey.arrowDown);
-    await _key(tester, LogicalKeyboardKey.arrowDown);
-    expect(find.text('The Daily Show'), findsWidgets);
-    expect(find.textContaining('The host looks at the week'), findsOneWidget);
-    await _key(tester, LogicalKeyboardKey.select);
-    expect(actions.calls, ['program:c:The Daily Show']);
-  });
+  testWidgets(
+    'down and right move the cursor and the strip follows; OK tunes an airing programme, Hold OK and Menu open the sheet',
+    (tester) async {
+      final source = FakeLive();
+      final actions = FakeActions();
+      await _pump(tester, source, actions);
+      await _focusGuide(tester);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(find.text('The Daily Show'), findsWidgets);
+      expect(find.textContaining('The host looks at the week'), findsOneWidget);
+      // On an airing programme OK tunes straight in; Hold OK (or Menu) opens the info sheet.
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(actions.calls, ['tune:c']);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(actions.calls.last, 'program:c:The Daily Show');
+      // Menu opens it too.
+      await _key(tester, LogicalKeyboardKey.contextMenu);
+      expect(actions.calls.last, 'program:c:The Daily Show');
+      // A programme that has not started opens the sheet on OK.
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      final before = actions.calls.length;
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(actions.calls.length, before + 1);
+      expect(actions.calls.last, startsWith('program:c:'));
+    },
+  );
 
   testWidgets('channel cell: OK tunes, Hold OK toggles the favorite, Left leaves to the rail', (tester) async {
     final source = FakeLive();

@@ -6239,7 +6239,9 @@
         "startOver": "Start over",
         "chooseSeason": "Choose a season",
         "episodeCount": "${n} episodes",
-        "oneEpisode": "1 episode"
+        "oneEpisode": "1 episode",
+        "audioLine": "Audio ${label}",
+        "subtitlesLine": "Subtitles ${label}"
       },
       "player": {
         "osd": {
@@ -6509,6 +6511,13 @@
         "ascending": "Ascending",
         "descending": "Descending",
         "flipHint": "picks, again flips the direction"
+      },
+      "liveChannel": {
+        "notFound": "No channel ${digits}",
+        "pill": "Channel ${digits}"
+      },
+      "voice": {
+        "unavailable": "Voice search isn't available on this device"
       }
     },
     "b11": {

@@ -146,6 +146,7 @@ class PlezyActivity : FlutterActivity() {
   private var flutterSurfaceReconnectPending = false
   private var activityStarted = false
   private val externalPlayerChannel = ExternalPlayerChannel(this)
+  private val voiceSearchChannel = VoiceSearchChannel(this)
   private val gamesChannel = GamesChannel(this)
   private val userCertificateChannel = UserCertificateChannel()
   private val appIconChannel = AppIconChannel(this)
@@ -685,7 +686,9 @@ class PlezyActivity : FlutterActivity() {
   }
 
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    if (!externalPlayerChannel.onActivityResult(requestCode, resultCode, data)) {
+    if (!externalPlayerChannel.onActivityResult(requestCode, resultCode, data) &&
+      !voiceSearchChannel.onActivityResult(requestCode, resultCode, data)
+    ) {
       super.onActivityResult(requestCode, resultCode, data)
     }
   }
@@ -706,6 +709,7 @@ class PlezyActivity : FlutterActivity() {
     gameStreamFactory?.closeAll()
     gameStreamFactory = null
     externalPlayerChannel.dispose()
+    voiceSearchChannel.dispose()
     gamesChannel.dispose()
     systemBarsInsetsHost?.setOnApplyWindowInsetsListener(null)
     systemBarsInsetsHost = null
@@ -1175,6 +1179,7 @@ class PlezyActivity : FlutterActivity() {
     }
 
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
+    voiceSearchChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     gamesChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     userCertificateChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     appIconChannel.attach(flutterEngine.dartExecutor.binaryMessenger)

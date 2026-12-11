@@ -117,6 +117,28 @@ void main() {
     });
   });
 
+  group('audio and subtitles line', () {
+    testWidgets('a movie page shows the line from his track ladder; no line when he has none', (tester) async {
+      final item = boardMovie(
+        id: 'm1',
+        title: 'Avatar',
+        year: 2009,
+        library: 'Movies',
+        version: boardVersion(id: 'v1', height: 2160, videoCodec: 'hevc', audioCodec: 'eac3', channels: 6),
+      );
+      NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
+      addTearDown(() => NgClock.debugNow = null);
+      final actions = FakeDetailActions()..tracksLine = 'Audio English · Atmos 5.1 · Subtitles Off';
+      await pumpCanvas(
+        tester,
+        NgDetailPage(item: item, source: FakeDetailSource(), actions: actions),
+        canvas: tvCanvas,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Audio English · Atmos 5.1 · Subtitles Off'), findsOneWidget);
+    });
+  });
+
   group('extras row and More entry', () {
     testWidgets('the movie page shows an Extras row when the title has extras, and OK plays one', (tester) async {
       final item = boardMovie(

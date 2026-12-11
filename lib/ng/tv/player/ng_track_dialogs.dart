@@ -10,6 +10,7 @@ import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_value_dialogs.dart';
+import '../theme/ng_tokens.dart';
 
 /// The dialogs under the Audio and subtitles sheet (his `TrackSheet` footer) in the NG look. Each takes the
 /// question from his code and gives the answer back; his code does the work.
@@ -206,5 +207,25 @@ class NgAudioAttachCard extends StatelessWidget {
         ],
       );
     },
+  );
+}
+
+/// The digits typed in the Live TV player as a small pill at the top right: "Channel 12_".
+Widget? ngChannelEntryPill(BuildContext context, String digits) {
+  final tokens = NgTokens.of(context);
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xE61C1A18),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: const Color(0x24FFFFFF)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      child: Text(
+        '${t.ng.s3c.liveChannel.pill(digits: digits)}_',
+        key: const ValueKey('ng-channel-entry'),
+        style: NgKit.text(18, 24, tokens.textPrimary, weight: FontWeight.w700, tabular: true),
+      ),
+    ),
   );
 }

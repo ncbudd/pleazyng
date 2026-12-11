@@ -998,6 +998,10 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// retry ladder) — inert for VOD screens. See [LiveTvSessionState].
   late final LiveTvSessionState _live = LiveTvSessionState(widget.live);
   final _liveGuide = LiveTvProgramGuide();
+
+  /// Digits typed on the remote in the Live TV player, until they tune after a pause.
+  final ValueNotifier<String> _liveChannelEntry = ValueNotifier<String>('');
+  Timer? _liveChannelEntryTimer;
   LiveTvPlaybackSession? _liveGuideSession;
   final _liveGuideAge = Stopwatch();
   final _liveBufferAge = Stopwatch();
@@ -3352,6 +3356,8 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   @override
   void dispose() {
+    _liveChannelEntryTimer?.cancel();
+    _liveChannelEntry.dispose();
     _recoveryWorkspace?.unwatchRecovery(this);
     _recoveryWorkspace = null;
     final retiringExternalSource = _activeExternalPlaybackSource;
@@ -4045,6 +4051,10 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       onKeyEvent: (node, event) {
         if (!isCurrentRoute) {
           return KeyEventResult.ignored;
+        }
+        if (widget.isLive) {
+          final channelKey = _handleLiveChannelKey(event);
+          if (channelKey != null) return channelKey;
         }
         final navigationKey = classifyPlayerNavigationKey(event, isAppleTV: PlatformDetector.isAppleTV());
         if (navigationKey != PlayerNavigationKey.none) {
