@@ -2710,6 +2710,7 @@
     "ng.s3c.timing.exact",
     "ng.s3c.timing.exactLabel",
     "ng.s3c.timing.invalid",
+    "ng.s3c.timing.secondSubtitleTiming",
     "ng.s3c.subtitleMore.colourBlack",
     "ng.s3c.subtitleMore.custom",
     "ng.s3c.mpv.preset",

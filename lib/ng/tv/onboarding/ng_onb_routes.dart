@@ -25,6 +25,8 @@ import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
 import '../player/ng_track_dialogs.dart';
 import '../extras/ng_extras_pages.dart';
+import '../library/ng_sources_page.dart';
+import '../settings/pages/ng_checklist_sheet.dart';
 import '../settings/pages/ng_set_library_filter.dart';
 import '../settings/pages/ng_set_mpv.dart';
 import '../settings/pages/ng_set_seerr_connect.dart';
@@ -71,6 +73,9 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   extrasTranscript: ngExtrasTranscript,
   trackerLibraryFilter: ngTrackerLibraryFilter,
   seerrConnect: ngSeerrConnect,
+  sourcesPage: ngSourcesPage,
+  sourcePoster: ngSourcePoster,
+  checklist: ngChecklist,
 );
 
 Widget? ngTrackerLibraryFilter(BuildContext context, TvLibraryFilter filter) => NgSetLibraryFilter(filter: filter);

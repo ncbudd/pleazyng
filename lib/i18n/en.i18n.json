@@ -6522,7 +6522,8 @@
       "timing": {
         "exact": "Type an exact value",
         "exactLabel": "Offset in milliseconds",
-        "invalid": "Enter a whole number of milliseconds"
+        "invalid": "Enter a whole number of milliseconds",
+        "secondSubtitleTiming": "Second subtitle timing"
       },
       "subtitleMore": {
         "colourBlack": "Black",

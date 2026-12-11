@@ -628,9 +628,12 @@ Future<T?> showOptionPickerDialog<T>(
   Future<T?> Function(T value)? onBeforeClose,
   List<OptionPickerToggle> toggles = const [],
 }) {
-  final tvPick = description == null && onBeforeClose == null && toggles.isEmpty ? UiHooks.tvScreens?.choice : null;
+  final tvPick = onBeforeClose == null && toggles.isEmpty ? UiHooks.tvScreens?.choice : null;
   if (tvPick != null) {
-    final asked = tvPick(context, TvChoiceRequest(title: title, labels: [for (final o in options) o.label]));
+    final asked = tvPick(
+      context,
+      TvChoiceRequest(title: title, labels: [for (final o in options) o.label], description: description),
+    );
     if (asked != null) {
       return asked.then((i) => i == null || i < 0 || i >= options.length ? null : options[i].value);
     }

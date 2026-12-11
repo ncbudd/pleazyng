@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../navigation/ui_hooks.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
 import '../../i18n/presentation_formats.dart';
@@ -352,7 +353,23 @@ class _SourcePosterCardState extends State<SourcePosterCard> {
   }
 
   @override
-  Widget build(BuildContext context) => FocusableWrapper(
+  Widget build(BuildContext context) {
+    final hook = UiHooks.tvScreens?.sourcePoster;
+    final tv = hook?.call(
+      context,
+      TvSourcePoster(
+        title: isolateDisplayText(_entry.displayTitle),
+        subtitle: _entry.author.isEmpty ? null : isolateDisplayText(_entry.author),
+        cover: SourceCover(entry: _entry),
+        progress: widget.progress,
+        onTap: widget.onTap,
+        semanticLabel: '${isolateDisplayText(_entry.displayTitle)}, ${t.streaming.cloudFiles}',
+      ),
+    );
+    return tv ?? _keithCard(context);
+  }
+
+  Widget _keithCard(BuildContext context) => FocusableWrapper(
     focusNode: widget.focusNode,
     onSelect: widget.onTap,
     onNavigateUp: widget.onNavigateUp,

@@ -6132,7 +6132,8 @@
       "timing": {
         "exact": "",
         "exactLabel": "",
-        "invalid": ""
+        "invalid": "",
+        "secondSubtitleTiming": ""
       },
       "subtitleMore": {
         "colourBlack": "",
