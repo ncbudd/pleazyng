@@ -6,6 +6,7 @@ import '../../models/plex/plex_source_invitation.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../services/music/plex_sharing_invitations.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../widgets/app_icon.dart';
 
 class MusicSharingInvitationsScreen extends StatefulWidget {
@@ -54,7 +55,19 @@ class _MusicSharingInvitationsScreenState extends State<MusicSharingInvitationsS
     setState(() => _deciding = true);
     var attempted = false, failed = false;
     try {
-      final confirmed = await showDialog<bool>(
+      final tvConfirm = UiHooks.tvScreens?.confirm;
+      final confirmed = tvConfirm != null
+          ? await tvConfirm(
+              context,
+              TvConfirmRequest(
+                title: accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject,
+                body:
+                    '${accept ? t.musicTools.sharingAcceptConfirm(owner: invitation.ownerName) : t.musicTools.sharingDeclineConfirm(owner: invitation.ownerName)}\n\n${t.musicTools.sharingInvitationHint}',
+                confirmLabel: accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject,
+                cancelLabel: t.common.cancel,
+              ),
+            )
+          : await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject),
