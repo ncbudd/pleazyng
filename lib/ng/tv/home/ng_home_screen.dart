@@ -622,6 +622,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   /// The hero follows the focused card, after a short pause so quick scrolling does not flicker it.
   void _heroFollows(MediaItem item) {
+    // Collections and playlists have no hero of their own: the hero keeps the last title.
+    if (item.kind == MediaKind.collection || item.kind == MediaKind.playlist) return;
     if (_pendingFocusItem == item) return;
     _pendingFocusItem = item;
     _focusDebounce?.cancel();

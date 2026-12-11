@@ -117,7 +117,7 @@ class NgExploreScreen extends StatefulWidget {
 class NgExploreScreenState extends State<NgExploreScreen>
     with Refreshable, ManualRefreshable, FullRefreshable, TabVisibilityAware, FocusableTab {
   /// First poster row aligns to y 110 (`hb-06`); the pitch is 16 above the board's 198 so the focused caption clears the next title.
-  static const double _rowsTop = 110;
+  static const double _rowsTop = 76;
   static final double _rowPitch = NgRowPitch.poster(NgTokens.tv);
 
   late ExploreProvider _explore;
