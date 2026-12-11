@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/core/player/ng_player_model.dart';
@@ -114,6 +115,41 @@ void main() {
     await press(LogicalKeyboardKey.escape);
     await press(LogicalKeyboardKey.escape);
     expect(commands.calls, ['exit']);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('system Back while seeking cancels the seek (nothing is committed), then hides, then leaves', (
+    tester,
+  ) async {
+    final commands = FakePlayerCommands();
+    final state = ValueNotifier<NgPlayerState>(
+      NgPlayerState(
+        title: 'Movie',
+        playing: true,
+        duration: const Duration(minutes: 90),
+        position: const Duration(minutes: 10),
+      ),
+    );
+    commands.state = state;
+    await pumpCanvas(
+      tester,
+      InputModeTracker(
+        child: NgPlayerOsd(state: state, commands: commands),
+      ),
+      canvas: tvCanvas,
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 2));
+    expect(commands.calls, isNot(contains('seekTo')), reason: 'cancelled, not committed');
+    expect(commands.calls.where((c) => c.startsWith('seek')), isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(commands.calls, ['exit'], reason: 'the next Back leaves');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });

@@ -671,7 +671,7 @@ class _KaraokeEditorState extends State<KaraokeEditor> {
     }
     _edit(_track.withLyrics(result.lyrics, chart: result.notes.isEmpty ? null : result.notes, reviewed: false));
     if (result.warnings.isNotEmpty && mounted) {
-      showSnackBar(context, result.warnings.join('\n'));
+      showSnackBar(context, result.warnings.join(' · '));
     }
   });
   @override

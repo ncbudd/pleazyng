@@ -90,7 +90,9 @@ void showSnackBar(
   if (_tvToast(message, type, duration)) return;
 
   final (backgroundColor, defaultDuration) = _snackBarStyle(type);
-  final messenger = ScaffoldMessenger.of(context);
+  // Quiet when there is no messenger above (the callers that used maybeOf never threw).
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
   messenger.showSnackBar(
     _buildSnackBar(
       context,
