@@ -375,6 +375,56 @@ void main() {
     expect(find.text('base-page'), findsOneWidget);
     await tester.pump(const Duration(seconds: 12));
   });
+
+  testWidgets('system Back with More open closes only the sheet; the controls and the player stay', (tester) async {
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MultiProvider(
+          providers: [
+            Provider<AppDatabase>.value(value: database),
+            ChangeNotifierProvider<PlaybackStateProvider>.value(value: playbackState),
+            ChangeNotifierProvider<WatchTogetherProvider>.value(value: watchTogether),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(extensions: const [testMonoTokens]),
+            home: const Scaffold(body: Text('base-page')),
+          ),
+        ),
+      ),
+    );
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: SizedBox(
+              width: 1280,
+              height: 720,
+              child: Focus(
+                focusNode: screenFocusNode,
+                autofocus: true,
+                onKeyEvent: (node, event) => KeyEventResult.ignored,
+                child: liveControls(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.tap(find.text(t.ng.s3c.player.osd.more));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgMoreSheet), findsNothing, reason: 'Back closed the sheet');
+    expect(find.text('The Late Show'), findsOneWidget, reason: 'the controls stayed');
+    expect(find.byType(NgLiveOsd), findsOneWidget, reason: 'the player stayed');
+    expect(navigator.canPop(), isTrue);
+    await tester.pump(const Duration(seconds: 12));
+  });
 }
 
 class _LivePlayer implements Player {

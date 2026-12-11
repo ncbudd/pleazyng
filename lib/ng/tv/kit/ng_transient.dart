@@ -39,11 +39,14 @@ class NgToastView extends StatelessWidget {
       NgToastKind.progress => tokens.accent,
       NgToastKind.neutral => tokens.textSecondary,
     };
+    final wraps = text.length > 70;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 960),
       child: NgBox(
-        height: 40,
-        padding: EdgeInsets.only(left: 14, right: action != null ? 6 : 16),
+        // One line is the board's 40 dp chip; a long message (an error with detail) wraps to up to 3 lines.
+        height: wraps ? null : 40,
+        constraints: wraps ? const BoxConstraints(minHeight: 40) : null,
+        padding: EdgeInsets.only(left: 14, right: action != null ? 6 : 16, top: wraps ? 11 : 0, bottom: wraps ? 11 : 0),
         decoration: ShapeDecoration(
           color: NgKit.opaqueChip,
           shape: const StadiumBorder(side: BorderSide(color: NgKit.opaqueChipLine)),
@@ -56,8 +59,8 @@ class NgToastView extends StatelessWidget {
             Flexible(
               child: Text(
                 text,
-                maxLines: 1,
-                softWrap: false,
+                maxLines: wraps ? 3 : 1,
+                softWrap: wraps,
                 overflow: TextOverflow.ellipsis,
                 style: NgKit.text(14, 18, tokens.textPrimary, weight: FontWeight.w600),
               ),

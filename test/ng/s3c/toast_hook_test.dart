@@ -79,4 +79,31 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget, reason: 'no host, no toast: the fallback shows it');
     await tester.pump(const Duration(seconds: 6));
   });
+
+  testWidgets('the Material fallback is quiet when there is no messenger above', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    showSnackBar(context, 'Nobody home');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a toast without an action takes no focus', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    final context = await mount(tester, host: true);
+    final before = FocusManager.instance.primaryFocus;
+    showSnackBar(context, 'Saved');
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, before);
+    await tester.pump(const Duration(seconds: 7));
+  });
 }
