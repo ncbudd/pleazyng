@@ -35,11 +35,11 @@ MediaItem _film(int i, {bool watched = false}) => testMediaItem(
   serverId: 's1',
 );
 
-MediaItem _collection({String? art = _backdrop}) => testMediaItem(
+MediaItem _collection({String? art = _backdrop, String? summary = 'Four films the house keeps coming back to.'}) => testMediaItem(
   id: 'c1',
   kind: MediaKind.collection,
   title: 'Family favourites',
-  summary: 'Four films the house keeps coming back to.',
+  summary: summary,
   thumbPath: _posters[0],
   artPath: art,
   serverId: 's1',
@@ -206,6 +206,14 @@ void main() {
       expect(find.byType(ImageFiltered), findsWidgets);
       await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions());
       expect(find.byType(ImageFiltered), findsNothing);
+    });
+
+    testWidgets('a collection with no summary pulls the action row up under the facts line (N2)', (tester) async {
+      await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions());
+      final withSummary = tester.getTopLeft(find.byKey(const ValueKey('ng-list-play'))).dy;
+      await _pump(tester, NgListSubject.collection(_collection(summary: null)), actions: _Actions());
+      final without = tester.getTopLeft(find.byKey(const ValueKey('ng-list-play'))).dy;
+      expect(withSummary - without, closeTo(84, 1)); // 42 dp at the 2x board scale
     });
 
     testWidgets('OK on Play in order plays the list; Right then OK shuffles it', (tester) async {

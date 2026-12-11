@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
@@ -283,16 +282,7 @@ class _NgListPageState extends State<NgListPage> {
 
   /// A collection without art of its own: the first title's art, blurred and darkened so it reads as a mood, not a
   /// picture (K1).
-  Widget _fallbackBackdrop(MediaItem item, Size size, NgTokens tokens) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.clamp),
-        child: NgDetailBackdrop(item: item, size: size),
-      ),
-      ColoredBox(color: tokens.base.withValues(alpha: 0.3)),
-    ],
-  );
+  Widget _fallbackBackdrop(MediaItem item, Size size) => NgDetailBackdrop(item: item, size: size, blurArt: true);
 
   Widget _collection(BuildContext context) {
     final tokens = NgTokens.of(context);
@@ -307,6 +297,9 @@ class _NgListPageState extends State<NgListPage> {
           weight: FontWeight.w700,
         ).copyWith(letterSpacing: -0.46);
         final first = _c.firstUnwatchedIndex;
+        final hasSummary = s.summary != null && s.summary!.trim().isNotEmpty;
+        // N2: with no summary the action row sits 20 dp under the facts line and the body follows it up.
+        final lift = hasSummary ? 0.0 : 42.0;
         final ready = !_c.isLoading && _c.items.isNotEmpty;
         final width = size.width - NgMovieLayout.left - NgMovieLayout.right;
         return ColoredBox(
@@ -316,7 +309,7 @@ class _NgListPageState extends State<NgListPage> {
             children: [
               if (_backdropItem() case final art?)
                 Positioned.fill(
-                  child: _usesOwnArt ? NgDetailBackdrop(item: art, size: size) : _fallbackBackdrop(art, size, tokens),
+                  child: _usesOwnArt ? NgDetailBackdrop(item: art, size: size) : _fallbackBackdrop(art, size),
                 ),
               Positioned(
                 left: NgMovieLayout.left,
@@ -339,7 +332,7 @@ class _NgListPageState extends State<NgListPage> {
                 width: width,
                 child: NgFactsLine(_collectionFacts().split(' · ')),
               ),
-              if (s.summary != null && s.summary!.trim().isNotEmpty)
+              if (hasSummary)
                 Positioned(
                   left: NgMovieLayout.left,
                   top: NgMovieLayout.synopsisTop,
@@ -353,7 +346,7 @@ class _NgListPageState extends State<NgListPage> {
                 ),
               Positioned(
                 left: NgMovieLayout.controlLeft,
-                top: 196,
+                top: 196 - lift,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -394,9 +387,9 @@ class _NgListPageState extends State<NgListPage> {
               ),
               Positioned(
                 left: 0,
-                top: 272,
+                top: 272 - lift,
                 width: size.width,
-                height: size.height - 272,
+                height: size.height - 272 + lift,
                 child: _collectionBody(context),
               ),
               const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
