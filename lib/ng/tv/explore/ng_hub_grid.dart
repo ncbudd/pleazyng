@@ -14,6 +14,7 @@ import '../../../media/media_item.dart';
 import '../../../screens/hub_detail_screen.dart' show HubFilterSource;
 import '../../../focus/dpad_navigator.dart' show SelectKeyUpSuppressor;
 import '../../../utils/app_logger.dart';
+import '../../../widgets/media_context_menu.dart';
 import '../../../widgets/overlay_sheet.dart';
 import '../../core/memory/ng_memory_store.dart';
 import '../../core/titles/title_group.dart';
@@ -86,6 +87,7 @@ class NgHubGrid extends StatefulWidget {
     this.pager,
     this.decorate,
     this.refetch,
+    this.openMenuOnHold = false,
   });
 
   final MediaHub hub;
@@ -101,6 +103,9 @@ class NgHubGrid extends StatefulWidget {
 
   /// Wraps a card (Continue Watching: Keith's context menu with remove and mark watched on Hold OK).
   final Widget Function(BuildContext context, MediaItem item, Widget card, NgHubGridControls controls)? decorate;
+
+  /// Hold OK opens the menu of the [decorate] wrapper under the focused card instead of calling [onMenu].
+  final bool openMenuOnHold;
 
   /// Fetches a title again (Keith's `fetchItem`) for the card menu's refresh.
   final Future<MediaItem?> Function(MediaItem source)? refetch;
@@ -496,6 +501,11 @@ class _NgHubGridState extends State<NgHubGrid> {
         if (index < _view.length) unawaited(widget.onOpen(context, _view[index]));
         return true;
       case NgCardKey.menu:
+        if (widget.openMenuOnHold) {
+          final focusContext = FocusManager.instance.primaryFocus?.context;
+          focusContext?.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focusContext);
+          return true;
+        }
         final onMenu = widget.onMenu;
         if (onMenu == null || index >= _view.length) return false;
         unawaited(onMenu(context, _view[index]));

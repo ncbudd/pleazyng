@@ -32,7 +32,6 @@ import '../../../services/scrub_preview_source.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/sleep_timer_service.dart';
 import '../../../services/track_selection_service.dart';
-import '../../../theme/mono_tokens.dart' as mono;
 import '../../../utils/error_message_utils.dart';
 import '../../../utils/formatters.dart';
 import '../../../utils/media_image_helper.dart';
@@ -61,6 +60,7 @@ import '../home/ng_captions.dart';
 import '../kit/ng_kit_theme.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_track_dialogs.dart' show ngInkTheme;
 import 'ng_player_osd.dart';
 import 'ng_player_more.dart';
 import 'ng_version_quality.dart';
@@ -1572,47 +1572,54 @@ class _AdapterSyncBarState extends State<_AdapterSyncBar> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = mono.tokens(context).textMuted;
-    return Row(
-      children: [
-        const SizedBox(width: 16),
-        AppIcon(widget.icon, fill: 1, color: muted, size: 20),
-        const SizedBox(width: 8),
-        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-        Expanded(
-          child: SyncOffsetControl(
-            player: widget.player,
-            propertyName: widget.propertyName,
-            contentIdentity: widget.contentIdentity,
-            initialOffset: widget.initialOffset,
-            initialSubtitleRate: widget.initialSubtitleRate,
-            onSubtitleRateChanged: widget.onSubtitleRateChanged,
-            onOffsetChanged: widget.onOffsetChanged,
-            sliderFocusNode: widget.sliderFocusNode,
-            resetFocusNode: _resetFocusNode,
-            closeFocusNode: _closeFocusNode,
-          ),
-        ),
-        const SizedBox(width: 8),
-        FocusableWrapper(
-          focusNode: _closeFocusNode,
-          onSelect: () => _closeSheet(context),
-          onNavigateLeft: () => _resetFocusNode.requestFocus(),
-          borderRadius: 18,
-          autoScroll: false,
-          useBackgroundFocus: true,
-          child: GestureDetector(
-            onTap: () => _closeSheet(context),
-            child: Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              child: AppIcon(Symbols.close_rounded, fill: 1, color: muted, size: 22),
+    final ng = NgTokens.of(context);
+    final muted = ng.textSecondary;
+    return ngInkTheme(
+      context,
+      ColoredBox(
+        color: NgKit.dialogSurface,
+        child: Row(
+          children: [
+            const SizedBox(width: 16),
+            AppIcon(widget.icon, fill: 1, color: muted, size: 20),
+            const SizedBox(width: 8),
+            Text(widget.title, style: NgKit.text(16, 22, ng.textPrimary, weight: FontWeight.w700)),
+            Expanded(
+              child: SyncOffsetControl(
+                player: widget.player,
+                propertyName: widget.propertyName,
+                contentIdentity: widget.contentIdentity,
+                initialOffset: widget.initialOffset,
+                initialSubtitleRate: widget.initialSubtitleRate,
+                onSubtitleRateChanged: widget.onSubtitleRateChanged,
+                onOffsetChanged: widget.onOffsetChanged,
+                sliderFocusNode: widget.sliderFocusNode,
+                resetFocusNode: _resetFocusNode,
+                closeFocusNode: _closeFocusNode,
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            FocusableWrapper(
+              focusNode: _closeFocusNode,
+              onSelect: () => _closeSheet(context),
+              onNavigateLeft: () => _resetFocusNode.requestFocus(),
+              borderRadius: 18,
+              autoScroll: false,
+              useBackgroundFocus: true,
+              child: GestureDetector(
+                onTap: () => _closeSheet(context),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  child: AppIcon(Symbols.close_rounded, fill: 1, color: muted, size: 22),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
         ),
-        const SizedBox(width: 12),
-      ],
+      ),
     );
   }
 }

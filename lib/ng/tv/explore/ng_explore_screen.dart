@@ -18,7 +18,7 @@ import '../../../models/catalog/catalog_metadata.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/explore_provider.dart';
-import '../../../screens/catalog_search_screen.dart';
+import 'ng_catalog_search.dart';
 import '../../../screens/hub_detail_screen.dart';
 import '../../../screens/settings/mdblist_explore_shelves_screen.dart';
 import '../../../services/catalog/catalog_source.dart';
@@ -440,7 +440,15 @@ class NgExploreScreenState extends State<NgExploreScreen>
     if (!mounted || pick == null) return;
     if (pick) {
       unawaited(
-        Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => CatalogSearchScreen(source: active))),
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => NgCatalogSearchScreen(
+              sourceName: active.displayName,
+              search: (query) async => [for (final item in await active.search(query)) item.toMediaItem()],
+              onOpen: (context, item) => unawaited(widget.actions.open(context, item)),
+            ),
+          ),
+        ),
       );
     } else {
       widget.onSearch?.call();

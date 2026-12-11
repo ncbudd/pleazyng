@@ -111,8 +111,6 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
   // Nodes live as long as the sheet (track lists are short and rarely change while it is open).
   final Map<String, FocusNode> _audioNodes = {};
   final Map<String?, FocusNode> _subNodes = {};
-  FocusNode? _lastAudio;
-  FocusNode? _lastSub;
 
   late final bool _startInSubs;
   late final String? _startAudioId;
@@ -138,8 +136,10 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
     if (!mounted || _ensuring) return;
     final panel = Focus.maybeOf(context);
     final primary = FocusManager.instance.primaryFocus;
-    if (panel == null || primary == null) return;
-    if (primary != panel && primary.ancestors.contains(panel)) return;
+    if (panel == null) return;
+    // No focus at all counts as outside too: a row that was rebuilt under the remote (a pick changes the checked
+    // row) leaves nothing focused, and Back would then reach Keith's screen and leave the player.
+    if (primary != null && primary != panel && primary.ancestors.contains(panel)) return;
     _ensuring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ensuring = false;
@@ -186,14 +186,14 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
   void _goToSubtitles() {
     final s = widget.state.value;
     final selected = s.subtitles.where((t) => t.selected).firstOrNull;
-    _focusFirst([_lastSub, _sub(selected?.id), _sub(null), for (final t in s.subtitles) _sub(t.id)]);
+    _focusFirst([_sub(selected?.id), _sub(null), for (final t in s.subtitles) _sub(t.id)]);
   }
 
   void _goToAudio() {
     final s = widget.state.value;
     if (s.audio.isEmpty) return;
     final selected = s.audio.where((t) => t.selected).firstOrNull;
-    _focusFirst([_lastAudio, if (selected != null) _audio(selected.id), for (final t in s.audio) _audio(t.id)]);
+    _focusFirst([if (selected != null) _audio(selected.id), for (final t in s.audio) _audio(t.id)]);
   }
 
   /// Left/Right inside a list: across to the other list, or nothing at the outer edge (no wrap).
@@ -283,14 +283,6 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
               constraints: BoxConstraints(maxWidth: detailMax),
               child: NgRowEnd.value(detail, chevron: false),
             ),
-      onFocusChange: (focused) {
-        if (!focused) return;
-        if (audioColumn) {
-          _lastAudio = node;
-        } else {
-          _lastSub = node;
-        }
-      },
       onPressed: onPressed,
     );
   }
