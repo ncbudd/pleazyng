@@ -181,6 +181,35 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the tracks panel takes focus although the screen node holds it; Back closes only the panel', (
+    tester,
+  ) async {
+    await mount(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    for (var i = 0; i < 6 && focusLabel() != 'ng-player-tracks'; i++) {
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+    }
+    await press(tester, LogicalKeyboardKey.select);
+    // The device: his screen takes the remote back to its own node while the panel opens.
+    await screenTakesFocus(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsOneWidget);
+    expect(focusLabel(), startsWith('ng-tracks-audio'), reason: 'a row of the panel holds the remote');
+    final first = focusLabel();
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusLabel(), startsWith('ng-tracks-audio'));
+    expect(focusLabel(), isNot(first), reason: 'Down moves along the audio list');
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusLabel(), startsWith('ng-tracks-sub'), reason: 'Right goes to the subtitles');
+    await screenTakesFocus(tester);
+    expect(focusLabel(), startsWith('ng-tracks-'), reason: 'the panel takes it back from the screen node');
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsNothing, reason: 'Back closes the panel, not the player');
+    expect(focusLabel(), 'ng-player-tracks');
+    await unmount(tester);
+  });
+
   testWidgets('each button opens its own sheet, by key and by tap', (tester) async {
     // Audio and subtitles: Up to the seek bar is not needed; it is the first control of the row.
     await mount(tester);
@@ -253,8 +282,19 @@ class _TogglePlayer implements Player {
   String get playerType => 'mpv';
 
   @override
-  PlayerState get state =>
-      PlayerState(playing: true, position: _position, duration: const Duration(minutes: 45), seekable: true);
+  PlayerState get state => PlayerState(
+    playing: true,
+    position: _position,
+    duration: const Duration(minutes: 45),
+    seekable: true,
+    tracks: const Tracks(
+      audio: [
+        AudioTrack(id: '1', language: 'eng', codec: 'eac3', channels: 6),
+        AudioTrack(id: '2', language: 'spa', codec: 'ac3', channels: 6),
+      ],
+      subtitle: [SubtitleTrack(id: '1', language: 'spa', codec: 'pgs')],
+    ),
+  );
 
   /// A real player announces the new playhead right after a seek; marker
   /// detection (and its focus handling) rides on that event.

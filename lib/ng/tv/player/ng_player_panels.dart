@@ -125,10 +125,39 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
     _startInSubs = s.audio.isEmpty;
     _startAudioId = s.audio.isEmpty ? null : (s.audio.where((t) => t.selected).firstOrNull ?? s.audio.first).id;
     _startSubId = s.subtitles.where((t) => t.selected).firstOrNull?.id;
+    FocusManager.instance.addListener(_ensureFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureFocus());
+  }
+
+  bool _ensuring = false;
+
+  /// A row's autofocus only works when nothing in the scope holds focus; on the device Keith's screen node still
+  /// does while this panel opens. So the sheet takes focus onto the checked row itself, now and whenever focus is
+  /// anywhere but on one of its rows (Back is then still handled by the panel's own node).
+  void _ensureFocus() {
+    if (!mounted || _ensuring) return;
+    final panel = Focus.maybeOf(context);
+    final primary = FocusManager.instance.primaryFocus;
+    if (panel == null || primary == null) return;
+    if (primary != panel && primary.ancestors.contains(panel)) return;
+    _ensuring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensuring = false;
+      if (!mounted) return;
+      final now = FocusManager.instance.primaryFocus;
+      if (now != null && now != panel && now.ancestors.contains(panel)) return;
+      final s = widget.state.value;
+      _focusFirst(
+        _startInSubs
+            ? [_sub(_startSubId), _sub(null), for (final t in s.subtitles) _sub(t.id)]
+            : [_audio(_startAudioId!), for (final t in s.audio) _audio(t.id)],
+      );
+    });
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_ensureFocus);
     for (final n in _audioNodes.values) {
       n.dispose();
     }
@@ -193,6 +222,48 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
     required VoidCallback onPressed,
   }) {
     final tokens = NgTokens.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The label (the language) is never cut: the detail gets what is left of the row and is the one to shorten.
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: NgKit.text(14, 20, tokens.textPrimary, weight: FontWeight.w600),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        final labelWidth = painter.width;
+        painter.dispose();
+        final detailMax = (constraints.maxWidth - labelWidth - 64).clamp(0.0, 120.0);
+        return _trackRowBody(
+          key: key,
+          label: label,
+          detail: detailMax < 28 ? null : detail,
+          detailMax: detailMax,
+          selected: selected,
+          node: node,
+          autofocus: autofocus,
+          audioColumn: audioColumn,
+          onPressed: onPressed,
+          tokens: tokens,
+        );
+      },
+    );
+  }
+
+  Widget _trackRowBody({
+    required Key key,
+    required String label,
+    required String? detail,
+    required double detailMax,
+    required bool selected,
+    required FocusNode node,
+    required bool autofocus,
+    required bool audioColumn,
+    required VoidCallback onPressed,
+    required NgTokens tokens,
+  }) {
     return NgRow(
       key: key,
       label: label,
@@ -209,7 +280,7 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
       end: detail == null || detail.isEmpty
           ? null
           : ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 120),
+              constraints: BoxConstraints(maxWidth: detailMax),
               child: NgRowEnd.value(detail, chevron: false),
             ),
       onFocusChange: (focused) {

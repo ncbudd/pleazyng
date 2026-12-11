@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../focus/back_press.dart';
 import '../../../navigation/tv_screen_hooks.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
@@ -228,4 +230,89 @@ Widget? ngChannelEntryPill(BuildContext context, String digits) {
       ),
     ),
   );
+}
+
+/// The Media info and File info sheets: the NG sheet frame around his body. His fields keep their own rows; the
+/// theme under the frame is the NG ink so they read as part of it. Up and Down page a body with nothing to focus.
+Widget ngInfoSheet(BuildContext context, TvInfoSheetRequest r) {
+  final tokens = NgTokens.of(context);
+  final base = Theme.of(context);
+  final scheme = base.colorScheme.copyWith(
+    onSurface: tokens.textPrimary,
+    onSurfaceVariant: tokens.textSecondary,
+    primary: tokens.textPrimary,
+  );
+  Widget body = Theme(
+    data: base.copyWith(
+      colorScheme: scheme,
+      textTheme: base.textTheme.apply(
+        bodyColor: tokens.textPrimary,
+        displayColor: tokens.textPrimary,
+        fontFamily: NgKit.text(14, 20, tokens.textPrimary).fontFamily,
+      ),
+    ),
+    child: _NgInfoBody(pageScroll: r.pageScroll, child: r.child),
+  );
+  final back = r.onBack;
+  if (back != null) body = BackKeyOwner(onBack: back, autofocus: true, child: body);
+  return NgSheetFrame(title: r.title, subtitle: r.subtitle, width: 600, child: body);
+}
+
+class _NgInfoBody extends StatefulWidget {
+  const _NgInfoBody({required this.pageScroll, required this.child});
+
+  final bool pageScroll;
+  final Widget child;
+
+  @override
+  State<_NgInfoBody> createState() => _NgInfoBodyState();
+}
+
+class _NgInfoBodyState extends State<_NgInfoBody> {
+  final ScrollController _scroll = ScrollController();
+  final FocusNode _node = FocusNode(debugLabel: 'ng-info-sheet');
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pageScroll) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && FocusManager.instance.primaryFocus?.context == null) _node.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final dir = event.logicalKey == LogicalKeyboardKey.arrowDown
+        ? 1
+        : event.logicalKey == LogicalKeyboardKey.arrowUp
+        ? -1
+        : 0;
+    if (dir == 0 || !_scroll.hasClients) return KeyEventResult.ignored;
+    final p = _scroll.position;
+    final target = (p.pixels + dir * p.viewportDimension * 0.5).clamp(0.0, p.maxScrollExtent);
+    if (target != p.pixels) {
+      unawaited(_scroll.animateTo(target, duration: const Duration(milliseconds: 150), curve: Curves.easeOut));
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.pageScroll) return widget.child;
+    return Focus(
+      focusNode: _node,
+      autofocus: true,
+      onKeyEvent: _key,
+      child: PrimaryScrollController(controller: _scroll, child: widget.child),
+    );
+  }
 }
