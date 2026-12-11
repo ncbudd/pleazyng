@@ -144,20 +144,28 @@ void main() {
 
   testWidgets('set-34 about', (tester) async {
     NgSettingsAbout.debugVersion = '1.0.0';
-    addTearDown(() => NgSettingsAbout.debugVersion = null);
+    NgSettingsAbout.debugLicenseCount = 214;
+    addTearDown(() {
+      NgSettingsAbout.debugVersion = null;
+      NgSettingsAbout.debugLicenseCount = null;
+    });
     await _board(tester, 'set-34-about', NgSettingsCategory.about, enter: true);
   });
 
   testWidgets('set-35 a reading page opened from About: Parent > Page, the ring on the text block', (tester) async {
     NgSettingsAbout.debugVersion = '1.0.0';
-    addTearDown(() => NgSettingsAbout.debugVersion = null);
+    NgSettingsAbout.debugLicenseCount = 214;
+    addTearDown(() {
+      NgSettingsAbout.debugVersion = null;
+      NgSettingsAbout.debugLicenseCount = null;
+    });
     await _board(
       tester,
       'set-35-reading',
       NgSettingsCategory.about,
       enter: true,
       then: (tester) async {
-        await tester.tap(find.text(t.about.privacyPolicy));
+        await tester.tap(find.text(t.ng.s3.set.about.privacy));
         await tester.pumpAndSettle();
       },
     );

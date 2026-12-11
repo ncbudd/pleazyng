@@ -6397,9 +6397,24 @@
           "activityLog": "",
           "reportProblem": "",
           "sendLog": "",
-          "resetPleazyng": ""
+          "resetPleazyng": "",
+          "testConnectionCaption": "",
+          "sendLogCaption": "",
+          "resetCaption": ""
         },
-        "advanced": ""
+        "advanced": "",
+        "about": {
+          "checkForUpdate": "",
+          "checking": "",
+          "upToDate": "",
+          "updateAvailable": "",
+          "supporter": "",
+          "thankYou": "",
+          "licences": "",
+          "privacy": "",
+          "credits": ""
+        },
+        "downloadsValue": ""
       }
     },
     "keepWatching": "",

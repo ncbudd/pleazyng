@@ -4,6 +4,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/media_backend.dart';
 import '../../../navigation/ui_hooks.dart';
 import '../../../widgets/backend_badge.dart';
+import '../kit/ng_buttons.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
@@ -228,20 +229,6 @@ class _NgWelcomeState extends State<NgWelcome> {
                             },
                           ),
                   ),
-                if (widget.privacy != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: NgRow(
-                      label: s.privacy,
-                      small: true,
-                      icon: 'shield',
-                      width: 456,
-                      onPressed: widget.privacy,
-                      onFocusChange: (f) {
-                        if (f) setState(() => _focused = rows.length - 1);
-                      },
-                    ),
-                  ),
                 if (widget.error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12, left: 12),
@@ -256,48 +243,74 @@ class _NgWelcomeState extends State<NgWelcome> {
             ),
           ),
         ),
+        if (widget.privacy != null)
+          Positioned(
+            right: widget.version == null ? 48 : 150,
+            bottom: 26,
+            child: widget.debugFocused != null
+                ? NgPillView(label: s.privacy, icon: 'shield', small: true)
+                : NgPill(
+                    label: s.privacy,
+                    icon: 'shield',
+                    small: true,
+                    growFromRight: true,
+                    onPressed: widget.privacy!,
+                  ),
+          ),
         if (steps != null)
           Positioned(
-            left: 560,
-            top: 190,
-            width: 352,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 150),
-              child: Column(
-                key: ValueKey(focused!.kind),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(steps.$1, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w600)),
-                  const SizedBox(height: 10),
-                  for (var i = 0; i < steps.$2.length; i++)
-                    SizedBox(
-                      height: 34,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 14,
-                            child: Text(
-                              '${i + 1}',
-                              style: NgKit.text(14, 20, tokens.textTertiary, weight: FontWeight.w700, tabular: true),
-                            ),
+            left: 544,
+            top: listTop,
+            width: 368,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: tokens.innerLine, borderRadius: BorderRadius.circular(14)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 150),
+                  child: Column(
+                    key: ValueKey(focused!.kind),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(steps.$1, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w600)),
+                      const SizedBox(height: 10),
+                      for (var i = 0; i < steps.$2.length; i++)
+                        SizedBox(
+                          height: 34,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 14,
+                                child: Text(
+                                  '${i + 1}',
+                                  style: NgKit.text(
+                                    14,
+                                    20,
+                                    tokens.textTertiary,
+                                    weight: FontWeight.w700,
+                                    tabular: true,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  steps.$2[i],
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: NgKit.text(14, 20, tokens.textBody),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              steps.$2[i],
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: NgKit.text(14, 20, tokens.textBody),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  SizedBox(height: 110 - steps.$2.length * 34.0),
-                  Text(s.privacyLine, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
-                ],
+                        ),
+                      SizedBox(height: 110 - steps.$2.length * 34.0),
+                      Text(s.privacyLine, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

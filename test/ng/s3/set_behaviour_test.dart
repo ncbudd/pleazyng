@@ -93,12 +93,12 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
 
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    expect(_focusedLabel(), t.about.privacyPolicy);
+    expect(_focusedLabel(), t.ng.s3.set.about.privacy);
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(find.text(t.ng.s3.set.cat.about), findsWidgets, reason: 'the parent in the pane title');
     expect(find.text(ngSentenceCase(t.about.privacyPolicy)), findsOneWidget, reason: 'the page in the pane title');
     await pressKey(tester, LogicalKeyboardKey.escape);
-    expect(_focusedLabel(), t.about.privacyPolicy);
+    expect(_focusedLabel(), t.ng.s3.set.about.privacy);
     expect(ladder.lastRung, NgBackRung.popRoute);
     await pressKey(tester, LogicalKeyboardKey.escape);
     expect(ladder.lastRung, NgBackRung.returnToFirstRegion);

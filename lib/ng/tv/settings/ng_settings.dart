@@ -17,7 +17,9 @@ import '../../../screens/profile/profile_detail_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
 import '../../../screens/settings/settings_screen.dart';
 import '../../../i18n/app_locale_utils.dart';
+import '../../../i18n/presentation_formats.dart';
 import '../../../models/transcode_quality_preset.dart';
+import '../../../providers/download_provider.dart';
 import '../../../providers/trackers_provider.dart';
 import '../../../screens/settings/tracker_service_info.dart';
 import '../../core/prefs/ng_prefs.dart';
@@ -84,7 +86,7 @@ enum NgSettingsCategory {
   servers('server'),
   playback('play'),
   audio('sub'),
-  home('home'),
+  home('grid'),
   appearance('pic'),
   remote('remote'),
   liveTv('live'),
@@ -198,6 +200,11 @@ String? _categoryValue(BuildContext context, NgSettingsCategory category) {
       return NgPrefs.titleLogos ? t.ng.s3.set.appearance.logosOn : t.ng.s3.set.appearance.logosOff;
     case NgSettingsCategory.audio:
       return SettingsService.instance.read(SettingsService.subtitleLanguageOrder).firstOrNull;
+    case NgSettingsCategory.downloads:
+      final downloads = context.watch<DownloadProvider?>();
+      if (downloads == null) return null;
+      final count = downloads.downloadedMovies.length + downloads.downloadedEpisodes.length;
+      return count == 0 ? null : t.ng.s3.set.downloadsValue(n: formatDecimal(count, maximumDecimals: 0));
     case NgSettingsCategory.services:
       if (context.watch<TrackersProvider?>() == null) return null;
       final names = [
@@ -1170,7 +1177,7 @@ class NgSettingsPage extends StatelessWidget {
       sliver: SliverList.list(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0 && children[i] is! NgSettingsLabel) const SizedBox(height: ngRowGap),
+            if (i > 0 && children[i] is! NgSettingsLabel) _RowHairline(hidden: children[i - 1] is NgSettingsLabel),
             children[i],
           ],
         ],
@@ -1179,6 +1186,30 @@ class NgSettingsPage extends StatelessWidget {
     return _page(context, TvSettingsPageRequest(title: Text(title), slivers: [list]), help: false) ??
         CustomScrollView(slivers: [list]);
   }
+}
+
+/// The hairline between two rows of a page (so a switch at the far edge still reads with its label); it keeps the
+/// row gap's height. [hidden] under a group label.
+class _RowHairline extends StatelessWidget {
+  const _RowHairline({this.hidden = false});
+
+  final bool hidden;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: ngRowGap,
+    child: hidden
+        ? null
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              child: ColoredBox(
+                color: NgTokens.of(context).innerLine,
+                child: const SizedBox(height: 1, width: double.infinity),
+              ),
+            ),
+          ),
+  );
 }
 
 /// A group label inside a settings page: 12/600 t3 in 30 of space (S3-SPEC §6).

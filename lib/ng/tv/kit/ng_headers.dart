@@ -107,14 +107,17 @@ List<NgHint> ngBackCloses() => [(t.ng.s3.kit.keyBack, t.ng.s3.kit.closes)];
 
 /// A key-hint line (S3-KIT §2.18): up to three [hints], each a key cap followed by its verb phrase.
 class NgKeyHints extends StatelessWidget {
-  const NgKeyHints(this.hints, {super.key});
+  const NgKeyHints(this.hints, {super.key, this.bright = false});
 
   final List<NgHint> hints;
+
+  /// Hint words in t2 instead of t3.
+  final bool bright;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final style = NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500);
+    final style = NgKit.text(12, 16, bright ? tokens.textSecondary : tokens.textTertiary, weight: FontWeight.w500);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

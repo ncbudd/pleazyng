@@ -109,12 +109,31 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
   int _cols = 6;
   int _visible = 2;
 
+  // The grid top: the board's 110, or lower when everything fits so the avatar row (and the Manage pill under it)
+  // sits in the vertical middle of the page.
+  double _gridTop = NgProfilePicker.gridTop;
+  static const double _tileHeight = 140, _manageGap = 28, _manageHeight = 28;
+  bool _manageBelow = false;
+
   int get _count => widget.profiles.length + (widget.onAdd != null ? 1 : 0);
   int get _rows => (_count + _cols - 1) ~/ _cols;
 
   void _fit(Size canvas) {
     _cols = math.max(1, ((canvas.width - 96 - 112) / NgProfilePicker.pitchX).floor() + 1);
     _visible = math.max(1, ((canvas.height - 26 - NgProfilePicker.gridTop) / NgProfilePicker.pitchY).floor());
+    _gridTop = NgProfilePicker.gridTop;
+    if (_rows <= _visible) {
+      final group =
+          (_rows - 1) * NgProfilePicker.pitchY +
+          _tileHeight +
+          (widget.onManage != null ? _manageGap + _manageHeight : 0);
+      final avail = canvas.height - NgProfilePicker.clipTop - 56;
+      _gridTop = math.max(NgProfilePicker.gridTop, NgProfilePicker.clipTop + (avail - group) / 2);
+      // Below the row only when it clears the hint line; otherwise it stays top right (Up from the first row).
+      _manageBelow = widget.onManage != null && _gridTop + group <= canvas.height - 56;
+    } else {
+      _manageBelow = false;
+    }
   }
 
   @override
@@ -202,6 +221,7 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
       brand: false,
       background: NgFrostedBackdrop(image: widget.backdrop),
       hints: [(t.ng.s3.kit.keyOk, s.chooses), (s.holdOk, s.editsOrRemoves)],
+      brightHints: true,
       trailing: more ? [s.rowOf(row: row, rows: _rows), if (widget.onAdd != null) s.addIsLast].join(' · ') : null,
       children: [
         Positioned(
@@ -216,15 +236,16 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
         ),
         if (widget.onManage != null)
           Positioned(
-            right: 126,
-            top: 27,
+            left: _manageBelow ? 48 : null,
+            right: _manageBelow ? null : 126,
+            top: _manageBelow ? _gridTop + (_rows - 1) * NgProfilePicker.pitchY + _tileHeight + _manageGap : 27,
             child: widget.debugFocused != null
                 ? NgPillView(label: s.manageProfiles, icon: 'edit', small: true)
                 : NgPill(
                     label: s.manageProfiles,
                     icon: 'edit',
                     small: true,
-                    growFromRight: true,
+                    growFromRight: !_manageBelow,
                     onPressed: widget.onManage!,
                   ),
           ),
@@ -239,14 +260,14 @@ class _NgProfilePickerState extends State<NgProfilePicker> {
               physics: const NeverScrollableScrollPhysics(),
               clipBehavior: Clip.none,
               child: SizedBox(
-                height: NgProfilePicker.gridTop - NgProfilePicker.clipTop + _rows * NgProfilePicker.pitchY + 60,
+                height: _gridTop - NgProfilePicker.clipTop + _rows * NgProfilePicker.pitchY + 60,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
                     for (var i = 0; i < _count; i++)
                       Positioned(
                         left: 48 + (i % _cols) * NgProfilePicker.pitchX,
-                        top: NgProfilePicker.gridTop - NgProfilePicker.clipTop + (i ~/ _cols) * NgProfilePicker.pitchY,
+                        top: _gridTop - NgProfilePicker.clipTop + (i ~/ _cols) * NgProfilePicker.pitchY,
                         child: _tile(i),
                       ),
                   ],

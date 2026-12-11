@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: b2ff1df6ecb70ef694392cdc999818d2f2276626ce4a05faaf0b7081b7111a28
+// Packed translations v2; inputs-sha256: dd348ce7f01831d9995083a081bfea7d6b8fd704b52af412395907f11c5a9feb
 ///
 /// Generated file. Do not edit.
 ///
@@ -20361,6 +20361,11 @@ class Translations$ng$s3$set$en {
 
 	/// en: 'Advanced'
 	String get advanced => _root.$packedText(5570, 'Advanced');
+
+	late final Translations$ng$s3$set$about$en about = Translations$ng$s3$set$about$en.internal(_root);
+
+	/// en: '${n} items'
+	String downloadsValue({required Object n}) => formatPackedTranslation(_root.$packedTemplate(595, const <Object>["", 0, " items"]), <Object>[n]);
 }
 
 // Path: ng.s3c.player.osd
@@ -20423,16 +20428,16 @@ class Translations$ng$s3c$player$osd$en {
 	String get pm => _root.$packedText(5587, 'PM');
 
 	/// en: 'Version · ${label}'
-	String version({required Object label}) => formatPackedTranslation(_root.$packedTemplate(595, const <Object>["Version · ", 0, ""]), <Object>[label]);
+	String version({required Object label}) => formatPackedTranslation(_root.$packedTemplate(596, const <Object>["Version · ", 0, ""]), <Object>[label]);
 
 	/// en: '−${time}'
-	String remaining({required Object time}) => formatPackedTranslation(_root.$packedTemplate(596, const <Object>["−", 0, ""]), <Object>[time]);
+	String remaining({required Object time}) => formatPackedTranslation(_root.$packedTemplate(597, const <Object>["−", 0, ""]), <Object>[time]);
 
 	/// en: 'Ends ${time}'
-	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(597, const <Object>["Ends ", 0, ""]), <Object>[time]);
+	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(598, const <Object>["Ends ", 0, ""]), <Object>[time]);
 
 	/// en: 'Back returns to ${time}'
-	String backReturnsTo({required Object time}) => formatPackedTranslation(_root.$packedTemplate(598, const <Object>["Back returns to ", 0, ""]), <Object>[time]);
+	String backReturnsTo({required Object time}) => formatPackedTranslation(_root.$packedTemplate(599, const <Object>["Back returns to ", 0, ""]), <Object>[time]);
 
 	/// en: 'Previous episode'
 	String get previous => _root.$packedText(5588, 'Previous episode');
@@ -20513,7 +20518,7 @@ class Translations$ng$s3c$player$panels$en {
 	String get backToControls => _root.$packedText(5610, 'back to the controls');
 
 	/// en: 'Play in ${seconds} s'
-	String playIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(599, const <Object>["Play in ", 0, " s"]), <Object>[seconds]);
+	String playIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(600, const <Object>["Play in ", 0, " s"]), <Object>[seconds]);
 
 	/// en: 'More subtitle options'
 	String get moreSubtitleOptions => _root.$packedText(5611, 'More subtitle options');
@@ -20588,13 +20593,13 @@ class Translations$ng$s3c$player$extras$en {
 	String get next => _root.$packedText(5631, 'Next');
 
 	/// en: '${title}, ${value}'
-	String timingLabel({required Object title, required Object value}) => formatPackedTranslation(_root.$packedTemplate(600, const <Object>["", 0, ", ", 1, ""]), <Object>[title, value]);
+	String timingLabel({required Object title, required Object value}) => formatPackedTranslation(_root.$packedTemplate(601, const <Object>["", 0, ", ", 1, ""]), <Object>[title, value]);
 
 	/// en: '${name} ${count}'
-	String filter({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(601, const <Object>["", 0, " ", 1, ""]), <Object>[name, count]);
+	String filter({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(602, const <Object>["", 0, " ", 1, ""]), <Object>[name, count]);
 
 	/// en: 'Now playing, ${title}'
-	String nowPlaying({required Object title}) => formatPackedTranslation(_root.$packedTemplate(602, const <Object>["Now playing, ", 0, ""]), <Object>[title]);
+	String nowPlaying({required Object title}) => formatPackedTranslation(_root.$packedTemplate(603, const <Object>["Now playing, ", 0, ""]), <Object>[title]);
 }
 
 // Path: ng.s3.set.cat
@@ -20948,7 +20953,7 @@ class Translations$ng$s3$set$home$en {
 	String get rowsOnHome => _root.$packedText(5721, 'Rows on Home');
 
 	/// en: '${count} rows'
-	String rowsCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(603, const <Object>["", 0, " rows"]), <Object>[count]);
+	String rowsCount({required Object count}) => formatPackedTranslation(_root.$packedTemplate(604, const <Object>["", 0, " rows"]), <Object>[count]);
 
 	/// en: 'Libraries in the sidebar'
 	String get librariesInSidebar => _root.$packedText(5722, 'Libraries in the sidebar');
@@ -21180,4 +21185,49 @@ class Translations$ng$s3$set$help$en {
 
 	/// en: 'Reset PleazyNG'
 	String get resetPleazyng => _root.$packedText(5774, 'Reset PleazyNG');
+
+	/// en: 'Checks how this TV reaches your server'
+	String get testConnectionCaption => _root.$packedText(5775, 'Checks how this TV reaches your server');
+
+	/// en: 'Gives you a code to quote'
+	String get sendLogCaption => _root.$packedText(5776, 'Gives you a code to quote');
+
+	/// en: 'Puts every setting back to its default'
+	String get resetCaption => _root.$packedText(5777, 'Puts every setting back to its default');
+}
+
+// Path: ng.s3.set.about
+class Translations$ng$s3$set$about$en {
+	Translations$ng$s3$set$about$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Check for an update'
+	String get checkForUpdate => _root.$packedText(5778, 'Check for an update');
+
+	/// en: 'Checking'
+	String get checking => _root.$packedText(5779, 'Checking');
+
+	/// en: 'Up to date'
+	String get upToDate => _root.$packedText(5780, 'Up to date');
+
+	/// en: 'Update available'
+	String get updateAvailable => _root.$packedText(5781, 'Update available');
+
+	/// en: 'Supporter'
+	String get supporter => _root.$packedText(5782, 'Supporter');
+
+	/// en: 'Thank you'
+	String get thankYou => _root.$packedText(5783, 'Thank you');
+
+	/// en: 'Open-source licences'
+	String get licences => _root.$packedText(5784, 'Open-source licences');
+
+	/// en: 'Privacy'
+	String get privacy => _root.$packedText(5785, 'Privacy');
+
+	/// en: 'Credits'
+	String get credits => _root.$packedText(5786, 'Credits');
 }

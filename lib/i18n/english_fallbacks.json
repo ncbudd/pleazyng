@@ -2234,6 +2234,19 @@
     "ng.s3c.states.goneBody",
     "ng.s3c.states.goBack",
     "ng.s3c.states.lookFor",
-    "ng.s3c.states.request"
+    "ng.s3c.states.request",
+    "ng.s3.set.about.checkForUpdate",
+    "ng.s3.set.about.checking",
+    "ng.s3.set.about.upToDate",
+    "ng.s3.set.about.updateAvailable",
+    "ng.s3.set.about.supporter",
+    "ng.s3.set.about.thankYou",
+    "ng.s3.set.about.licences",
+    "ng.s3.set.about.privacy",
+    "ng.s3.set.about.credits",
+    "ng.s3.set.help.testConnectionCaption",
+    "ng.s3.set.help.sendLogCaption",
+    "ng.s3.set.help.resetCaption",
+    "ng.s3.set.downloadsValue"
   ]
 }

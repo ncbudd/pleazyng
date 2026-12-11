@@ -6760,9 +6760,24 @@
           "activityLog": "Activity log",
           "reportProblem": "Report a problem",
           "sendLog": "Send the log to the developers",
-          "resetPleazyng": "Reset PleazyNG"
+          "resetPleazyng": "Reset PleazyNG",
+          "testConnectionCaption": "Checks how this TV reaches your server",
+          "sendLogCaption": "Gives you a code to quote",
+          "resetCaption": "Puts every setting back to its default"
         },
-        "advanced": "Advanced"
+        "advanced": "Advanced",
+        "about": {
+          "checkForUpdate": "Check for an update",
+          "checking": "Checking",
+          "upToDate": "Up to date",
+          "updateAvailable": "Update available",
+          "supporter": "Supporter",
+          "thankYou": "Thank you",
+          "licences": "Open-source licences",
+          "privacy": "Privacy",
+          "credits": "Credits"
+        },
+        "downloadsValue": "${n} items"
       }
     },
     "keepWatching": "Keep watching",

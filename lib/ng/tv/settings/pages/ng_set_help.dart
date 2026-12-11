@@ -72,11 +72,16 @@ class NgSetHelp extends StatelessWidget {
     return NgSettingsPage(
       title: h.title,
       children: [
-        NgPageRow(label: h.testConnection, page: (_) => const HouseholdSetupScreen()),
+        NgPageRow(label: h.testConnection, caption: h.testConnectionCaption, page: (_) => const HouseholdSetupScreen()),
         NgPageRow(label: h.activityLog, page: (_) => const LogsScreen()),
         NgPageRow(label: h.reportProblem, page: (_) => const IssueReportScreen()),
-        NgPageRow(label: h.sendLog, onPressed: () => unawaited(_sendLogs(context))),
-        NgPageRow(label: h.resetPleazyng, destructive: true, onPressed: () => unawaited(_resetSettings(context))),
+        NgPageRow(label: h.sendLog, caption: h.sendLogCaption, onPressed: () => unawaited(_sendLogs(context))),
+        NgPageRow(
+          label: h.resetPleazyng,
+          caption: h.resetCaption,
+          destructive: true,
+          onPressed: () => unawaited(_resetSettings(context)),
+        ),
       ],
     );
   }

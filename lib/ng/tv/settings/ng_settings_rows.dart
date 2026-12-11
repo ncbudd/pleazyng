@@ -170,6 +170,7 @@ class NgPageRow extends StatelessWidget {
     super.key,
     required this.label,
     this.value,
+    this.caption,
     this.page,
     this.onPressed,
     this.destructive = false,
@@ -180,6 +181,9 @@ class NgPageRow extends StatelessWidget {
 
   final String label;
   final String? value;
+
+  /// The row's second line (the board's grey line under the label).
+  final String? caption;
   final WidgetBuilder? page;
   final VoidCallback? onPressed;
 
@@ -198,6 +202,7 @@ class NgPageRow extends StatelessWidget {
     final page = this.page;
     return NgRow(
       label: label,
+      caption: caption,
       destructive: destructive,
       enabled: enabled,
       end: destructive

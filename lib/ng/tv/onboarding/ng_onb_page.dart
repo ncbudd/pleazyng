@@ -157,6 +157,7 @@ class NgOnbPage extends StatelessWidget {
     this.brand = true,
     this.clock = true,
     this.hints = const [],
+    this.brightHints = false,
     this.trailing,
     this.children = const [],
     this.background,
@@ -172,6 +173,9 @@ class NgOnbPage extends StatelessWidget {
   /// The clock at the top right (off on the starting page).
   final bool clock;
   final List<NgHint> hints;
+
+  /// Footer hints one step brighter (profile picker).
+  final bool brightHints;
   final String? trailing;
   final List<Widget> children;
 
@@ -229,7 +233,12 @@ class NgOnbPage extends StatelessWidget {
                           ),
                         ),
                       ...children,
-                      if (hints.isNotEmpty) Positioned(left: 48, top: canvas.height - 46, child: NgKeyHints(hints)),
+                      if (hints.isNotEmpty)
+                        Positioned(
+                          left: 48,
+                          top: canvas.height - 46,
+                          child: NgKeyHints(hints, bright: brightHints),
+                        ),
                       if (trailing != null)
                         Positioned(
                           right: 48,
