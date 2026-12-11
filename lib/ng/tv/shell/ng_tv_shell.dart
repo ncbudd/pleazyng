@@ -74,6 +74,7 @@ import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
 import '../search/ng_global_search.dart';
 import '../search/ng_search_source.dart';
+import '../search/ng_search_request.dart';
 import '../widgets/ng_surfaces.dart';
 import '../kit/ng_identity.dart';
 import 'ng_menu_panel.dart';
@@ -175,6 +176,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     super.initState();
     _isOffline = widget.isOfflineMode;
     _offlineUntilConnected = widget.isOfflineMode;
+    NgSearchRequest.pending.addListener(_onSearchRequest);
     _copyWatchSync = NgCopyWatchSync(
       enabled: () => _libraryPrefs.shareWatched,
       mark: (item, watched) async {
@@ -334,6 +336,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
 
   @override
   void dispose() {
+    NgSearchRequest.pending.removeListener(_onSearchRequest);
     _libraryPrefs
       ..removeListener(_onLibraryPrefs)
       ..dispose();
@@ -713,6 +716,17 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   }
 
   /// "Search everything" from a library's search: the search page with the typed text.
+  /// A page over the shell asked for a search (NgSearchRequest): run it once the shell is back on top.
+  void _onSearchRequest() {
+    final query = NgSearchRequest.pending.value;
+    if (query == null) return;
+    NgSearchRequest.pending.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchEverywhere(query);
+    });
+  }
+
+  /// "Search everything" from a library's search: the search page with the typed text.
   void _searchEverywhere(String query) {
     _selectTab(NavigationTabId.search, focusSearchInput: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -880,7 +894,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       NgMenuItem(
         id: 'manage-profiles',
         group: t.ng.switchTo,
-        label: '${t.ng.s3.onb.manageProfiles} ›',
+        label: '${t.ng.s3.onb.manageProfiles} â€º',
         icon: Symbols.group_rounded,
         onSelect: () => unawaited(
           Navigator.of(
@@ -1242,7 +1256,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final entry = currentScreensaverMedia;
     if (entry == null) return const SizedBox.shrink();
     final itemTitle = entry.item.kind == MediaKind.episode && entry.item.grandparentTitle != null
-        ? '${entry.item.grandparentTitle} · ${entry.item.title ?? ''}'
+        ? '${entry.item.grandparentTitle} Â· ${entry.item.title ?? ''}'
         : entry.item.title ?? entry.item.displayTitle;
     final theme = Theme.of(context);
     return Positioned.fill(
@@ -1307,7 +1321,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '${entry.libraryTitle} · ${entry.item.serverName ?? entry.client.serverName ?? t.common.unknown}',
+                        '${entry.libraryTitle} Â· ${entry.item.serverName ?? entry.client.serverName ?? t.common.unknown}',
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: Colors.white70,
                           shadows: const [Shadow(color: Colors.black87, blurRadius: 12)],

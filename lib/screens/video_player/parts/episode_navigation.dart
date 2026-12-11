@@ -140,6 +140,19 @@ extension _VideoPlayerEpisodeNavigationMethods on VideoPlayerScreenState {
           future: candidate,
           builder: (context, snapshot) {
             final copy = snapshot.data;
+            // A front end may draw the dialog; what each choice returns stays ours.
+            final custom = UiHooks.missingEpisodeDialog?.call(
+              context,
+              MissingEpisodeDialogRequest(
+                missing: missing,
+                next: next,
+                copy: candidate,
+                onCancel: () => Navigator.pop(dialog),
+                onPlayCopy: (episode) => Navigator.pop(dialog, episode),
+                onPlayLater: () => Navigator.pop(dialog, next),
+              ),
+            );
+            if (custom != null) return custom;
             return AlertDialog(
               title: Text(t.livingRoom.missing(episode: missing)),
               content: snapshot.connectionState != ConnectionState.done ? const LinearProgressIndicator() : null,

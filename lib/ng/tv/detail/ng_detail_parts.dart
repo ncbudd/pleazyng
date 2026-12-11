@@ -6,8 +6,11 @@ import 'package:flutter/material.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_item_types.dart';
+import '../../../media/media_rating.dart';
 import '../../../services/settings_service.dart';
+import '../../../utils/rating_utils.dart' show ratingSourceLabel;
 import '../../../utils/media_image_helper.dart';
+import '../../../widgets/media_rating_badge.dart' show mediaRatingLabel;
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_versions.dart';
 import '../../core/media/ng_duration.dart';
@@ -493,3 +496,18 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
 /// The focused scale of a play tile [width] wide in a row with [gap] between tiles: the theme's [scale], capped so
 /// the tile grows at most gap - 8 on each side (it scales about its centre) and a neighbour always keeps 8.
 double ngTileFocusScale(double width, double scale, {double gap = 12}) => math.min(scale, 1 + 2 * (gap - 8) / width);
+
+/// The tracker scores for the facts line: "IMDb 7.9", "Trakt 86%". The server's own audience and critic scores
+/// are left out (the line has its own audience percent); at most [max] are shown.
+List<String> ngScoreFacts(List<MediaRatingSource> ratings, {int max = 2}) {
+  const own = {'audience', 'critic', 'rottenTomatoesAudience', ''};
+  final out = <String>[];
+  for (final r in ratings) {
+    if (own.contains(r.source)) continue;
+    final label = ratingSourceLabel(r.source);
+    if (label == null) continue;
+    out.add('$label ${mediaRatingLabel(r)}');
+    if (out.length >= max) break;
+  }
+  return out;
+}

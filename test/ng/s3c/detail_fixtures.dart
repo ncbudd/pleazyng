@@ -198,6 +198,13 @@ class FakeDetailSource implements NgDetailSource {
   @override
   Future<MediaItem?> onDeck(MediaItem show) async => onDeckItem;
 
+  /// Tracker scores the source answers with (tests set them).
+  List<MediaRatingSource> community = const [];
+
+  @override
+  Stream<List<MediaRatingSource>> communityRatings(MediaItem item) =>
+      community.isEmpty ? const Stream.empty() : Stream.value(community);
+
   @override
   Future<bool?> inWatchlist(MediaItem item) async => watchlist;
 }
@@ -240,6 +247,16 @@ class FakeDetailActions implements NgDetailActions {
 
   @override
   NgExtras? extras(BuildContext context, MediaItem item) => extrasHandle;
+
+  /// What the gone page offers (tests set it).
+  bool goneLookFor = false;
+  bool goneRequest = false;
+
+  @override
+  Future<NgGoneOffers> goneOffers(BuildContext context, MediaItem item) async => NgGoneOffers(
+    lookFor: goneLookFor ? (_) => calls.add('lookFor ${item.id}') : null,
+    request: goneRequest ? (_) => calls.add('request ${item.id}') : null,
+  );
 
   @override
   Future<void> openSeason(BuildContext context, NgDetailController show) async =>

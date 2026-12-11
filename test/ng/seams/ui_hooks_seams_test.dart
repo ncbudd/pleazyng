@@ -7,6 +7,7 @@ import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_hooks.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
 import 'package:plezy/ng/tv/player/ng_play_next_prompt.dart';
+import 'package:plezy/ng/tv/player/ng_player_dialogs.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/ng/tv/shell/ng_tv_shell.dart';
 import 'package:plezy/providers/theme_provider.dart';
@@ -208,6 +209,9 @@ void main() {
       expect(ngShippedHooks.detailRoute, equals(buildNgDetailRoute));
       expect(ngShippedHooks.playerControls, isNotNull);
       expect(ngShippedHooks.playNextPrompt, equals(ngPlayNextPromptBuilder));
+      expect(ngShippedHooks.stillWatchingPrompt, equals(ngStillWatchingPromptBuilder));
+      expect(ngShippedHooks.missingEpisodeDialog, equals(ngMissingEpisodeDialogBuilder));
+      expect(ngShippedHooks.prePlayTracks, equals(ngPrePlayTracksBuilder));
       expect(ngShippedHooks.settingsScreen, equals(buildNgSettings));
       expect(ngShippedHooks.tvAuthFrame, equals(buildS3TvAuthFrame));
       expect(ngShippedHooks.tvAuthChoices, equals(buildS3TvAuthChoices));

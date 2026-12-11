@@ -87,6 +87,32 @@ void main() {
       expect(find.text('Go back'), findsOneWidget);
     });
 
+    testWidgets('Look for it and Request it show only when the actions offer them, and run', (tester) async {
+      final item = _movie();
+      final source = FakeDetailSource(goneIds: {item.id});
+      final actions = FakeDetailActions()
+        ..goneLookFor = true
+        ..goneRequest = true;
+      await _pump(tester, NgDetailPage(item: item, source: source, actions: actions));
+      await tester.pump();
+      expect(find.text('Look for it'), findsOneWidget);
+      expect(find.text('Request it'), findsOneWidget);
+      await tester.tap(find.text('Request it'));
+      await tester.pump();
+      await tester.tap(find.text('Look for it'));
+      await tester.pump();
+      expect(actions.calls, ['request m1', 'lookFor m1']);
+    });
+
+    testWidgets('without Seerr or a library search the gone page offers only Go back', (tester) async {
+      final item = _movie();
+      final source = FakeDetailSource(goneIds: {item.id});
+      await _pump(tester, NgDetailPage(item: item, source: source, actions: FakeDetailActions()));
+      await tester.pump();
+      expect(find.text('Look for it'), findsNothing);
+      expect(find.text('Request it'), findsNothing);
+    });
+
     testWidgets('a card with no streams shows the loading state until the full item arrives', (tester) async {
       final item = testMediaItem(id: 'x', kind: MediaKind.movie, title: 'Avatar', year: 2009, serverId: 's1');
       final source = _SlowSource(_movie());

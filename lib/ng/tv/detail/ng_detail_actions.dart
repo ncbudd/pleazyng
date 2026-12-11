@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_kind.dart';
+import '../../../mpv/mpv.dart' show AudioTrack, SubtitleTrack;
+import '../../../screens/media_detail/pre_play_tracks.dart';
 import '../../../screens/external_access_screen.dart';
 import '../../../screens/remote_streams/remote_stream_picker_screen.dart';
 import '../../../screens/settings/remote_streaming_settings_screen.dart';
@@ -16,6 +18,8 @@ import '../../../services/remote_streams/remote_streaming_provider.dart';
 import '../../../utils/apple_store_profile.dart';
 import '../../../utils/external_ids.dart';
 import '../../../utils/snackbar_helper.dart';
+import '../../../widgets/seerr_title_action.dart';
+import '../search/ng_search_request.dart';
 
 import '../../../media/media_item.dart';
 import '../../../providers/catalog_sources_provider.dart';
@@ -35,6 +39,17 @@ import 'ng_more_panel.dart';
 
 /// What a detail page does. The app version goes through the app's own navigation, player and menu helpers
 /// (so parental controls, downloads and Watch Together behave as everywhere else); tests record the calls.
+/// The two things the "gone" page may offer, each null when it is not available. They run with the page's
+/// own context.
+class NgGoneOffers {
+  const NgGoneOffers({this.lookFor, this.request});
+
+  static const none = NgGoneOffers();
+
+  final void Function(BuildContext context)? lookFor;
+  final void Function(BuildContext context)? request;
+}
+
 abstract interface class NgDetailActions {
   /// Plays [option] (its copy and version); a copy in progress resumes. Picking one of a copy's versions is
   /// remembered as the title's last choice, as the app's own version picker does.
@@ -92,13 +107,66 @@ abstract interface class NgDetailActions {
 
   /// The title's bonus extras, or null when it cannot have any. The page loads them and disposes the handle.
   NgExtras? extras(BuildContext context, MediaItem item);
+
+  /// What the "gone" page can offer for [item], which the server no longer has: look it up in the libraries
+  /// again, and request it from the connected Seerr. An offer is null when it is not available.
+  Future<NgGoneOffers> goneOffers(BuildContext context, MediaItem item);
 }
 
+/// Asks "Choose tracks before playback" for [item] ([choosePlaybackTracksFor] in the app).
+typedef NgChooseTracks =
+    Future<PrePlaybackTrackChoice> Function(BuildContext context, MediaItem item, {int? mediaIndex});
+
+/// Starts the player for [metadata] ([navigateToVideoPlayer] in the app).
+typedef NgLaunchPlayer =
+    Future<bool?> Function(
+      BuildContext context, {
+      required MediaItem metadata,
+      AudioTrack? preferredAudioTrack,
+      SubtitleTrack? preferredSubtitleTrack,
+      int? selectedMediaIndex,
+      bool resolveWatchState,
+    });
+
+Future<bool?> _launchPlayer(
+  BuildContext context, {
+  required MediaItem metadata,
+  AudioTrack? preferredAudioTrack,
+  SubtitleTrack? preferredSubtitleTrack,
+  int? selectedMediaIndex,
+  bool resolveWatchState = true,
+}) => navigateToVideoPlayer(
+  context,
+  metadata: metadata,
+  preferredAudioTrack: preferredAudioTrack,
+  preferredSubtitleTrack: preferredSubtitleTrack,
+  selectedMediaIndex: selectedMediaIndex,
+  resolveWatchState: resolveWatchState,
+);
+
 class AppDetailActions implements NgDetailActions {
-  const AppDetailActions();
+  const AppDetailActions({this.chooseTracks = choosePlaybackTracksFor, this.launch = _launchPlayer});
+
+  final NgChooseTracks chooseTracks;
+  final NgLaunchPlayer launch;
 
   @override
   void play(BuildContext context, NgVersionOption option) => unawaited(_play(context, option));
+
+  /// Every NG Play path (Play, Resume, Start over, episodes) asks for the tracks first when the viewer turned
+  /// "Choose tracks before playback" on, as the details screen does; Cancel starts nothing.
+  Future<void> _start(BuildContext context, MediaItem item, {int? mediaIndex, bool resolveWatchState = true}) async {
+    final choice = await chooseTracks(context, item, mediaIndex: mediaIndex);
+    if (choice.cancelled || !context.mounted) return;
+    await launch(
+      context,
+      metadata: item,
+      preferredAudioTrack: choice.audio,
+      preferredSubtitleTrack: choice.subtitle,
+      selectedMediaIndex: mediaIndex,
+      resolveWatchState: resolveWatchState,
+    );
+  }
 
   Future<void> _play(BuildContext context, NgVersionOption option) async {
     final versions = option.copy.mediaVersions ?? const [];
@@ -106,7 +174,7 @@ class AppDetailActions implements NgDetailActions {
       await saveMediaVersionPreferenceFor(option.copy, index: option.mediaIndex, versions: versions);
       if (!context.mounted) return;
     }
-    await navigateToVideoPlayer(context, metadata: option.copy, selectedMediaIndex: option.mediaIndex);
+    await _start(context, option.copy, mediaIndex: option.mediaIndex);
   }
 
   @override
@@ -143,18 +211,11 @@ class AppDetailActions implements NgDetailActions {
   }
 
   @override
-  void playEpisode(BuildContext context, MediaItem episode) =>
-      unawaited(navigateToVideoPlayer(context, metadata: episode));
+  void playEpisode(BuildContext context, MediaItem episode) => unawaited(_start(context, episode));
 
   @override
-  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex}) => unawaited(
-    navigateToVideoPlayer(
-      context,
-      metadata: item.copyWith(viewOffsetMs: 0),
-      selectedMediaIndex: mediaIndex,
-      resolveWatchState: false,
-    ),
-  );
+  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex}) =>
+      unawaited(_start(context, item.copyWith(viewOffsetMs: 0), mediaIndex: mediaIndex, resolveWatchState: false));
 
   @override
   void playTrailer(BuildContext context, MediaItem trailer) =>
@@ -183,6 +244,46 @@ class AppDetailActions implements NgDetailActions {
 
   @override
   NgExtras? extras(BuildContext context, MediaItem item) => AppExtras.create(context, item);
+
+  @override
+  Future<NgGoneOffers> goneOffers(BuildContext context, MediaItem item) async {
+    final title = (item.kind == MediaKind.episode ? (item.grandparentTitle ?? item.displayTitle) : item.displayTitle)
+        .trim();
+    final lookFor = title.isEmpty
+        ? null
+        : (BuildContext page) {
+            // Leave the page (its row refreshes), then the shell opens the search with the title typed in.
+            Navigator.of(page).pop(true);
+            NgSearchRequest.ask(title);
+          };
+    return NgGoneOffers(lookFor: lookFor, request: await _requestOffer(context, item, title));
+  }
+
+  /// "Request it": the connected Seerr, when the viewer may request this kind and the card still carries a TMDB id.
+  /// Keith's own request flow (quick request or season / quality sheet) does the asking.
+  Future<void Function(BuildContext)?> _requestOffer(BuildContext context, MediaItem item, String title) async {
+    final kind = switch (item.kind) {
+      MediaKind.movie => MediaKind.movie,
+      MediaKind.show || MediaKind.season || MediaKind.episode => MediaKind.show,
+      _ => null,
+    };
+    if (kind == null) return null;
+    try {
+      final source = context.read<CatalogSourcesProvider>().seerrSource;
+      final tmdb = ExternalIds.fromMediaMetadata(item.raw, item.guid).tmdb;
+      if (source == null || tmdb == null || !source.supportsTitleActions(kind)) return null;
+      await source.client.intents.load(kind, tmdb);
+      final state = source.client.intents.peek(kind, tmdb);
+      final action = seerrTitleActions(source, kind, state).firstOrNull;
+      if (action == null) return null;
+      return (page) => unawaited(
+        performSeerrTitleAction(page, source: source, kind: kind, tmdbId: tmdb, title: title, action: action),
+      );
+    } catch (_) {
+      // best-effort: without Seerr (or its answer) the page simply does not offer a request.
+      return null;
+    }
+  }
 
   /// "Watch with services" (remote streams) and "Links" (where to watch), the same two entries the existing
   /// detail screen adds to its menu; they live in the More panel's Details section.

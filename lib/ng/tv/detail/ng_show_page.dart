@@ -461,6 +461,7 @@ class _NgShowPageState extends State<NgShowPage> {
       if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
       ?(item.genres ?? const []).firstOrNull,
       if (pct != null) s.audience(pct: pct),
+      ...ngScoreFacts(_c.scores),
     ];
   }
 

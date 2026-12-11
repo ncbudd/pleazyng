@@ -197,7 +197,7 @@ class _NgDetailPageState extends State<NgDetailPage> {
     );
   }
 
-  Widget _gone(BuildContext context, MediaItem item) => ngGoneSurface(context, item);
+  Widget _gone(BuildContext context, MediaItem item) => ngGoneSurface(context, item, widget.actions);
 
   Widget _loading(MediaItem item) => ngLoadingSurface(item);
 }
@@ -215,17 +215,59 @@ Widget ngLoadingSurface(MediaItem item) => NgSurface(
 );
 
 /// The "not on the server any more" state (st-12); Go back leaves the page (the row it came from refreshes).
-Widget ngGoneSurface(BuildContext context, MediaItem item) => NgSurface(
-  name: 'detail-gone',
-  child: NgDetailGone(
-    title: item.kind == MediaKind.episode ? (item.grandparentTitle ?? item.displayTitle) : item.displayTitle,
-    year: item.year,
-    posterPath: item.thumbPath,
-    serverId: item.serverId,
-    serverName: item.serverName,
-    onBack: () => Navigator.of(context).pop(true),
-  ),
-);
+/// "Look for it" and "Request it" show once [actions] says they are available (a library search, Seerr).
+Widget ngGoneSurface(BuildContext context, MediaItem item, NgDetailActions actions) =>
+    NgGoneSurface(item: item, actions: actions);
+
+class NgGoneSurface extends StatefulWidget {
+  const NgGoneSurface({super.key, required this.item, required this.actions});
+
+  final MediaItem item;
+  final NgDetailActions actions;
+
+  @override
+  State<NgGoneSurface> createState() => _NgGoneSurfaceState();
+}
+
+class _NgGoneSurfaceState extends State<NgGoneSurface> {
+  NgGoneOffers _offers = NgGoneOffers.none;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadOffers());
+  }
+
+  Future<void> _loadOffers() async {
+    NgGoneOffers offers;
+    try {
+      offers = await widget.actions.goneOffers(context, widget.item);
+    } catch (_) {
+      offers = NgGoneOffers.none;
+    }
+    if (mounted) setState(() => _offers = offers);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final lookFor = _offers.lookFor;
+    final request = _offers.request;
+    return NgSurface(
+      name: 'detail-gone',
+      child: NgDetailGone(
+        title: item.kind == MediaKind.episode ? (item.grandparentTitle ?? item.displayTitle) : item.displayTitle,
+        year: item.year,
+        posterPath: item.thumbPath,
+        serverId: item.serverId,
+        serverName: item.serverName,
+        onBack: () => Navigator.of(context).pop(true),
+        onLookFor: lookFor == null ? null : () => lookFor(context),
+        onRequest: request == null ? null : () => request(context),
+      ),
+    );
+  }
+}
 
 /// The NG episode page with its loading and gone states.
 class NgEpisodeRoutePage extends StatefulWidget {
@@ -271,7 +313,7 @@ class _NgEpisodeRoutePageState extends State<NgEpisodeRoutePage> {
         listenable: _controller,
         builder: (context, _) {
           final c = _controller;
-          if (c.isGone) return ngGoneSurface(context, c.item);
+          if (c.isGone) return ngGoneSurface(context, c.item, widget.actions);
           if (c.isLoading) return ngLoadingSurface(c.item);
           return NgThemeSong(
             item: c.item,
@@ -335,7 +377,7 @@ class _NgSeasonRoutePageState extends State<NgSeasonRoutePage> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
-    if (_gone) return ngGoneSurface(context, widget.season);
+    if (_gone) return ngGoneSurface(context, widget.season, widget.actions);
     if (c == null) return ngLoadingSurface(widget.season);
     return NgThemeSong(
       item: c.item,

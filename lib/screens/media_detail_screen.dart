@@ -54,7 +54,6 @@ import '../media/episode_collection.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../media/media_source_info.dart';
-import '../media/media_server_user_profile.dart';
 import '../media/media_rating.dart';
 import '../media/media_role.dart';
 import '../media/paged_media_list_state.dart';
@@ -127,8 +126,7 @@ import '../widgets/tv_browse_rail.dart';
 import '../widgets/tv_spotlight_background.dart';
 import '../providers/account_preferences_controller.dart';
 import '../services/playback_track_preview.dart';
-import '../services/playback_subtitle_resolver.dart';
-import '../mpv/mpv.dart';
+import 'media_detail/pre_play_tracks.dart';
 import '../utils/error_message_utils.dart';
 
 part 'media_detail/action_buttons.dart';

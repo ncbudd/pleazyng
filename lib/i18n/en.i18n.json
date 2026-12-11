@@ -6432,6 +6432,27 @@
           "timingLabel": "${title}, ${value}",
           "filter": "${name} ${count}",
           "nowPlaying": "Now playing, ${title}"
+        },
+        "more": {
+          "title": "More",
+          "groupPlayback": "Playback",
+          "groupPictureSync": "Picture and sync",
+          "groupAdvanced": "Advanced",
+          "speed": "Playback speed",
+          "sleepTimer": "Sleep timer",
+          "endOfVideo": "End of video",
+          "autoPlayNext": "Play next episode automatically",
+          "zoom": "Zoom",
+          "ambient": "Ambient lighting",
+          "advanced": "All player options",
+          "advancedCaption": "Motion, HDR, shaders, equalizer and more",
+          "backToMore": "returns to More"
+        },
+        "prompts": {
+          "keepWatching": "Keep watching",
+          "stop": "Stop",
+          "lookingForCopy": "Looking for a copy on your other servers",
+          "chooseTracksSubtitle": "Pick the tracks for this one"
         }
       },
       "season": {
@@ -6499,6 +6520,30 @@
         "goBack": "Go back",
         "lookFor": "Look for it",
         "request": "Request it"
+      },
+      "list": {
+        "collection": "Collection",
+        "playlist": "Playlist",
+        "titles": "${n} titles",
+        "songs": "${n} songs",
+        "unwatched": "${n} unwatched",
+        "years": "${from} to ${to}",
+        "playInOrder": "Play in order",
+        "firstUnwatched": "First unwatched: no. ${n}",
+        "play": "Play",
+        "shuffle": "Shuffle",
+        "more": "More",
+        "watched": "Watched",
+        "empty": "Nothing in here yet",
+        "loadFailed": "Could not load this list",
+        "loading": "Loading",
+        "keyOk": "OK",
+        "hintPlaysFromHere": "plays from here",
+        "keyRight": "Right",
+        "hintMenu": "item menu",
+        "moreTitle": "More",
+        "openClassic": "Manage and download",
+        "openClassicCaption": "Downloads, sync rules, edit details, delete and more"
       }
     },
     "s3": {

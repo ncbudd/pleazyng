@@ -7,8 +7,10 @@ import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
 import 'tv/detail/ng_detail_route.dart';
+import 'tv/detail/ng_list_page.dart';
 import 'tv/onboarding/ng_onb_hooks.dart';
 import 'tv/player/ng_play_next_prompt.dart';
+import 'tv/player/ng_player_dialogs.dart';
 import 'tv/player/ng_player_adapter.dart';
 import 'tv/onboarding/ng_onb_routes.dart';
 import 'tv/settings/ng_settings.dart';
@@ -26,8 +28,13 @@ class NgHookSet {
     this.tvShell,
     this.detailRoute,
     this.personRoute,
+    this.collectionRoute,
+    this.playlistRoute,
     this.playerControls,
     this.playNextPrompt,
+    this.stillWatchingPrompt,
+    this.missingEpisodeDialog,
+    this.prePlayTracks,
     this.settingsScreen,
     this.palette,
     this.tvAuthFrame,
@@ -44,8 +51,13 @@ class NgHookSet {
   final TvShellBuilder? tvShell;
   final DetailRouteBuilder? detailRoute;
   final PersonRouteBuilder? personRoute;
+  final CollectionRouteBuilder? collectionRoute;
+  final PlaylistRouteBuilder? playlistRoute;
   final PlayerControlsBuilder? playerControls;
   final PlayNextPromptBuilder? playNextPrompt;
+  final StillWatchingPromptBuilder? stillWatchingPrompt;
+  final MissingEpisodeDialogBuilder? missingEpisodeDialog;
+  final PrePlayTracksBuilder? prePlayTracks;
   final SettingsScreenBuilder? settingsScreen;
 
   /// The palette every screen paints with while the new UI runs, so the existing screens it hosts match it.
@@ -69,8 +81,13 @@ class NgHookSet {
       tvShell == null &&
       detailRoute == null &&
       personRoute == null &&
+      collectionRoute == null &&
+      playlistRoute == null &&
       playerControls == null &&
       playNextPrompt == null &&
+      stillWatchingPrompt == null &&
+      missingEpisodeDialog == null &&
+      prePlayTracks == null &&
       settingsScreen == null &&
       palette == null &&
       tvAuthFrame == null &&
@@ -90,6 +107,8 @@ const NgHookSet ngShippedHooks = NgHookSet(
   tvShell: buildNgTvShell,
   detailRoute: buildNgDetailRoute,
   personRoute: buildNgPersonRoute,
+  collectionRoute: buildNgCollectionRoute,
+  playlistRoute: buildNgPlaylistRoute,
   palette: ngWarmPalette,
   tvAuthFrame: buildS3TvAuthFrame,
   tvAuthChoices: buildS3TvAuthChoices,
@@ -98,6 +117,9 @@ const NgHookSet ngShippedHooks = NgHookSet(
   tvScreens: ngTvScreens,
   playerControls: ngPlayerControlsBuilder,
   playNextPrompt: ngPlayNextPromptBuilder,
+  stillWatchingPrompt: ngStillWatchingPromptBuilder,
+  missingEpisodeDialog: ngMissingEpisodeDialogBuilder,
+  prePlayTracks: ngPrePlayTracksBuilder,
   settingsScreen: buildNgSettings,
   tvSettings: ngTvSettings,
 );
@@ -148,8 +170,13 @@ void installNgHooks(NgHookSet hooks) {
   UiHooks.tvShell = hooks.tvShell;
   UiHooks.detailRoute = hooks.detailRoute;
   UiHooks.personRoute = hooks.personRoute;
+  UiHooks.collectionRoute = hooks.collectionRoute;
+  UiHooks.playlistRoute = hooks.playlistRoute;
   UiHooks.playerControls = hooks.playerControls;
   UiHooks.playNextPrompt = hooks.playNextPrompt;
+  UiHooks.stillWatchingPrompt = hooks.stillWatchingPrompt;
+  UiHooks.missingEpisodeDialog = hooks.missingEpisodeDialog;
+  UiHooks.prePlayTracks = hooks.prePlayTracks;
   UiHooks.settingsScreen = hooks.settingsScreen;
   UiHooks.palette = hooks.palette;
   UiHooks.tvAuthFrame = hooks.tvAuthFrame;

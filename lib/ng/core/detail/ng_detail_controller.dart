@@ -4,9 +4,12 @@ import 'package:flutter/foundation.dart';
 
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
+import '../../../media/media_rating.dart';
 import '../../../media/media_role.dart';
 import '../../../media/primary_trailer.dart';
+import '../../../services/catalog/community_ratings.dart';
 import '../../../utils/app_logger.dart';
+import '../../../widgets/media_rating_badge.dart' show mediaRatingsFor;
 import '../titles/library_roles.dart';
 import '../titles/title_group.dart';
 import '../titles/title_grouper.dart';
@@ -47,6 +50,10 @@ abstract interface class NgDetailSource {
 
   /// Whether the title is on a watchlist; null when no connected source can hold it.
   Future<bool?> inWatchlist(MediaItem item);
+
+  /// The connected trackers' scores for the title (IMDb, TMDB, Trakt and the rest), each answer merged in as it
+  /// arrives; empty when none is connected.
+  Stream<List<MediaRatingSource>> communityRatings(MediaItem item);
 }
 
 /// The data of one movie or show page. Every part loads on its own; the page draws what is there.
@@ -71,6 +78,8 @@ class NgDetailController extends ChangeNotifier {
   List<MediaItem> _extras = const [];
   bool _extrasLoaded = false;
   bool? _watchlist;
+  List<MediaRatingSource> _community = const [];
+  StreamSubscription<List<MediaRatingSource>>? _communitySub;
   bool _loadedFull = false;
   bool _gone = false;
   bool _disposed = false;
@@ -149,6 +158,7 @@ class NgDetailController extends ChangeNotifier {
       _loadRelated(),
       _loadExtras(),
       _loadWatchlist(),
+      Future.sync(_loadCommunity),
       if (isShow) _loadShow(),
     ]);
   }
@@ -244,6 +254,23 @@ class NgDetailController extends ChangeNotifier {
     _notify();
   }
 
+  /// The tracker scores of a movie or show, merged into the server's own as each tracker answers.
+  void _loadCommunity() {
+    if (_item.kind != MediaKind.movie && _item.kind != MediaKind.show) return;
+    try {
+      _communitySub = source.communityRatings(_item).listen((ratings) {
+        if (_disposed) return;
+        _community = ratings;
+        _notify();
+      }, onError: (Object _) {});
+    } catch (_) {
+      // best-effort: no scores without a tracker.
+    }
+  }
+
+  /// The server's scores with the connected trackers' merged in (the app's own merge).
+  List<MediaRatingSource> get scores => withCommunityRatings(mediaRatingsFor(_item), _community);
+
   Future<void> _loadShow() async {
     final results = await Future.wait([
       _guard('seasons', () => source.children(_item)),
@@ -322,6 +349,7 @@ class NgDetailController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_communitySub?.cancel());
     super.dispose();
   }
 }

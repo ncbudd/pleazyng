@@ -490,6 +490,9 @@ class _PlayNextEpisodeHeader extends StatelessWidget {
   }
 }
 
+/// How long the Still watching prompt counts down before playback pauses.
+const int kStillWatchingSeconds = 30;
+
 class VideoPlayerStillWatchingOverlay extends StatelessWidget {
   final bool visible;
   final ValueListenable<int> countdown;
@@ -512,6 +515,34 @@ class VideoPlayerStillWatchingOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A front end may draw the card; the countdown, the focus nodes and what Pause / Continue do stay ours.
+    if (visible) {
+      final custom = UiHooks.stillWatchingPrompt?.call(
+        context,
+        StillWatchingPromptRequest(
+          countdown: countdown,
+          totalSeconds: kStillWatchingSeconds,
+          pauseFocusNode: pauseFocusNode,
+          continueFocusNode: continueFocusNode,
+          onPause: onPause,
+          onContinue: onContinue,
+        ),
+      );
+      if (custom != null) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: PipService().isPipActive,
+          builder: (context, isInPip, _) => isInPip
+              ? const SizedBox.shrink()
+              : Positioned.fill(
+                  child: _VideoPlayerPromptInteractionHold(
+                    chromeController: chromeController,
+                    focusNodes: [pauseFocusNode, continueFocusNode],
+                    child: custom,
+                  ),
+                ),
+        );
+      }
+    }
     return _VideoPlayerPromptShell(
       visible: visible,
       chromeController: chromeController,
