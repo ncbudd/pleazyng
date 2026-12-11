@@ -372,6 +372,7 @@ class TvSettingsHooks {
     this.slider,
     this.organizer,
     this.editConnection,
+    this.logs,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -403,6 +404,49 @@ class TvSettingsHooks {
 
   /// The edit-connection page (EditJellyfinConnectionScreen): Keith keeps the text, the save and the errors.
   final Widget? Function(BuildContext context, TvSettingsEditConnectionRequest request)? editConnection;
+
+  /// The activity log (LogsScreen): Keith keeps the log buffer and the upload, copy, save and clear actions.
+  final Widget? Function(BuildContext context, TvSettingsLogsRequest request)? logs;
+}
+
+/// One entry of the activity log, newest first. [level] is 0 for notes, 1 for warnings and 2 for errors.
+@immutable
+class TvSettingsLogEntry {
+  const TvSettingsLogEntry({required this.time, required this.level, required this.message, this.detail});
+
+  final DateTime time;
+  final int level;
+  final String message;
+
+  /// The error and the stack trace, when the entry has them.
+  final String? detail;
+}
+
+/// What the activity log draws. The actions are Keith's own; the ones that need entries are null when there is
+/// nothing to act on.
+@immutable
+class TvSettingsLogsRequest {
+  const TvSettingsLogsRequest({
+    required this.entries,
+    required this.deviceInfo,
+    required this.startupFailure,
+    required this.onRefresh,
+    this.onUpload,
+    this.onCopy,
+    this.onSave,
+    this.onClear,
+  });
+
+  final List<TvSettingsLogEntry> entries;
+  final String deviceInfo;
+
+  /// The record of a launch that failed the startup gate, when there is one.
+  final String? startupFailure;
+  final VoidCallback onRefresh;
+  final VoidCallback? onUpload;
+  final VoidCallback? onCopy;
+  final VoidCallback? onSave;
+  final VoidCallback? onClear;
 }
 
 /// What the edit-connection page draws: the address text lives in Keith's controller; [onSave] tests the address

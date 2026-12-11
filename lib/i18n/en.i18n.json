@@ -6945,6 +6945,23 @@
           "testAndSave": "Test and save",
           "remove": "Remove this connection",
           "note": "Your sign-in stays as it is."
+        },
+        "logs": {
+          "title": "Activity log",
+          "everything": "Everything",
+          "warnings": "Warnings",
+          "errors": "Errors",
+          "send": "Send",
+          "clear": "Clear",
+          "copy": "Copy",
+          "save": "Save to a file",
+          "refresh": "Refresh",
+          "deviceInfo": "This device",
+          "previousStart": "The last start that failed",
+          "empty": "Nothing logged yet.",
+          "close": "Close",
+          "newestOnly": "Showing the newest ${n}. Copy, Save and Send carry the whole log.",
+          "hint": "OK shows the whole entry"
         }
       }
     },

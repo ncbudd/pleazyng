@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/connection/connection.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/settings/pages/ng_set_logs.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/ng/tv/settings/ng_settings_rows.dart';
@@ -129,6 +130,95 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(find.text(s.testAndSave), findsNothing);
+    });
+  });
+
+  group('set-32 activity log', () {
+    final s = t.ng.s3.set.logs;
+    var sent = 0;
+    var cleared = 0;
+    var copied = 0;
+    var saved = 0;
+    var refreshed = 0;
+
+    TvSettingsLogsRequest request() => TvSettingsLogsRequest(
+      entries: [
+        TvSettingsLogEntry(
+          time: DateTime(2026, 12, 10, 21, 1, 14),
+          level: 1,
+          message: 'Tower took 4.2 s to answer /hubs',
+        ),
+        TvSettingsLogEntry(time: DateTime(2026, 12, 10, 21, 1, 10), level: 0, message: 'Artwork cache is 92% full'),
+        TvSettingsLogEntry(
+          time: DateTime(2026, 12, 10, 20, 58, 47),
+          level: 2,
+          message: 'Cabin: sign-in rejected (401)',
+          detail: 'Error: Unauthorized\nStack trace:\n#0 example',
+        ),
+        TvSettingsLogEntry(time: DateTime(2026, 12, 10, 20, 58, 46), level: 1, message: 'Cabin: retry 2 of 3'),
+        TvSettingsLogEntry(time: DateTime(2026, 12, 10, 20, 53, 2), level: 0, message: 'Subtitle font fallback used'),
+        TvSettingsLogEntry(time: DateTime(2026, 12, 10, 20, 47, 30), level: 0, message: 'Search took 2.8 s'),
+        TvSettingsLogEntry(
+          time: DateTime(2026, 12, 10, 20, 42, 5),
+          level: 2,
+          message: 'Trakt: sync failed, will retry',
+        ),
+        TvSettingsLogEntry(time: DateTime(2026, 12, 10, 20, 42, 1), level: 1, message: 'Slow start: 6.1 s'),
+      ],
+      deviceInfo: 'PleazyNG v1.0 (1)\nAndroid 14 (API 34)',
+      startupFailure: null,
+      onRefresh: () => refreshed++,
+      onUpload: () => sent++,
+      onCopy: () => copied++,
+      onSave: () => saved++,
+      onClear: () => cleared++,
+    );
+
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      sent = cleared = copied = saved = refreshed = 0;
+      final context = await _openPane(tester, NgSettingsCategory.servers, board: board);
+      unawaited(ngOpenSettingsPage(context, (ctx) => ngLogs(ctx, request())!));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await open(tester, board: true);
+      await expectBoard('set-32-logs-1200');
+    });
+
+    testWidgets('filters narrow the list; the actions are reachable', (tester) async {
+      await open(tester, board: false);
+      expect(find.text('Artwork cache is 92% full'), findsOneWidget);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(find.text('Artwork cache is 92% full'), findsNothing);
+      expect(find.text('Cabin: retry 2 of 3'), findsOneWidget);
+      // The test canvas is narrow, so the last filter wraps: tap it.
+      await tester.tap(find.text(s.errors));
+      await tester.pumpAndSettle();
+      expect(find.text('Cabin: retry 2 of 3'), findsNothing);
+      expect(find.text('Cabin: sign-in rejected (401)'), findsOneWidget);
+      // Send and Clear, then the small row: Copy, Save, Refresh.
+      await tester.tap(find.text(s.send));
+      await tester.tap(find.text(s.clear));
+      await tester.tap(find.text(s.copy));
+      await tester.tap(find.text(s.save));
+      await tester.tap(find.text(s.refresh));
+      expect((sent, cleared, copied, saved, refreshed), (1, 1, 1, 1, 1));
+    });
+
+    testWidgets('OK on an entry shows the whole entry; Back closes it', (tester) async {
+      await open(tester, board: false);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text(s.close), findsOneWidget);
+      await pressKey(tester, LogicalKeyboardKey.escape);
+      expect(find.text(s.close), findsNothing);
     });
   });
 }

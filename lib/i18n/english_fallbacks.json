@@ -2397,6 +2397,21 @@
     "ng.s3.set.editConnection.addressHelp",
     "ng.s3.set.editConnection.testAndSave",
     "ng.s3.set.editConnection.remove",
-    "ng.s3.set.editConnection.note"
+    "ng.s3.set.editConnection.note",
+    "ng.s3.set.logs.title",
+    "ng.s3.set.logs.everything",
+    "ng.s3.set.logs.warnings",
+    "ng.s3.set.logs.errors",
+    "ng.s3.set.logs.send",
+    "ng.s3.set.logs.clear",
+    "ng.s3.set.logs.copy",
+    "ng.s3.set.logs.save",
+    "ng.s3.set.logs.refresh",
+    "ng.s3.set.logs.deviceInfo",
+    "ng.s3.set.logs.previousStart",
+    "ng.s3.set.logs.empty",
+    "ng.s3.set.logs.close",
+    "ng.s3.set.logs.newestOnly",
+    "ng.s3.set.logs.hint"
   ]
 }

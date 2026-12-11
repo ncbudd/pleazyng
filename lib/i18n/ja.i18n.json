@@ -6577,6 +6577,23 @@
           "testAndSave": "",
           "remove": "",
           "note": ""
+        },
+        "logs": {
+          "title": "",
+          "everything": "",
+          "warnings": "",
+          "errors": "",
+          "send": "",
+          "clear": "",
+          "copy": "",
+          "save": "",
+          "refresh": "",
+          "deviceInfo": "",
+          "previousStart": "",
+          "empty": "",
+          "close": "",
+          "newestOnly": "",
+          "hint": ""
         }
       }
     },

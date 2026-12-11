@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 1c08f8a3e18b96364095abfb274bcde68b8bed2208601f949a3599bc62e5b191
+// Packed translations v2; inputs-sha256: f4d69ad1f4ce666e22e876bc2efe15bdbb919230f39a52d57408eb7c5a82b2b4
 ///
 /// Generated file. Do not edit.
 ///
@@ -20665,6 +20665,7 @@ class Translations$ng$s3$set$en {
 	late final Translations$ng$s3$set$theme$en theme = Translations$ng$s3$set$theme$en.internal(_root);
 	late final Translations$ng$s3$set$screenFit$en screenFit = Translations$ng$s3$set$screenFit$en.internal(_root);
 	late final Translations$ng$s3$set$editConnection$en editConnection = Translations$ng$s3$set$editConnection$en.internal(_root);
+	late final Translations$ng$s3$set$logs$en logs = Translations$ng$s3$set$logs$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21772,4 +21773,58 @@ class Translations$ng$s3$set$editConnection$en {
 
 	/// en: 'Your sign-in stays as it is.'
 	String get note => _root.$packedText(5919, 'Your sign-in stays as it is.');
+}
+
+// Path: ng.s3.set.logs
+class Translations$ng$s3$set$logs$en {
+	Translations$ng$s3$set$logs$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Activity log'
+	String get title => _root.$packedText(5920, 'Activity log');
+
+	/// en: 'Everything'
+	String get everything => _root.$packedText(5921, 'Everything');
+
+	/// en: 'Warnings'
+	String get warnings => _root.$packedText(5922, 'Warnings');
+
+	/// en: 'Errors'
+	String get errors => _root.$packedText(5923, 'Errors');
+
+	/// en: 'Send'
+	String get send => _root.$packedText(5924, 'Send');
+
+	/// en: 'Clear'
+	String get clear => _root.$packedText(5925, 'Clear');
+
+	/// en: 'Copy'
+	String get copy => _root.$packedText(5926, 'Copy');
+
+	/// en: 'Save to a file'
+	String get save => _root.$packedText(5927, 'Save to a file');
+
+	/// en: 'Refresh'
+	String get refresh => _root.$packedText(5928, 'Refresh');
+
+	/// en: 'This device'
+	String get deviceInfo => _root.$packedText(5929, 'This device');
+
+	/// en: 'The last start that failed'
+	String get previousStart => _root.$packedText(5930, 'The last start that failed');
+
+	/// en: 'Nothing logged yet.'
+	String get empty => _root.$packedText(5931, 'Nothing logged yet.');
+
+	/// en: 'Close'
+	String get close => _root.$packedText(5932, 'Close');
+
+	/// en: 'Showing the newest ${n}. Copy, Save and Send carry the whole log.'
+	String newestOnly({required Object n}) => formatPackedTranslation(_root.$packedTemplate(622, const <Object>["Showing the newest ", 0, ". Copy, Save and Send carry the whole log."]), <Object>[n]);
+
+	/// en: 'OK shows the whole entry'
+	String get hint => _root.$packedText(5933, 'OK shows the whole entry');
 }

@@ -17,6 +17,7 @@ import '../../focus/focusable_action_bar.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/app_icon.dart';
 import '../../navigation/page_refresh_shortcut.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
 import '../../utils/dialogs.dart';
@@ -37,6 +38,10 @@ import '../../widgets/desktop_app_bar.dart';
 import '../../widgets/system_bottom_inset.dart';
 
 const previousStartupFailureKey = Key('logs-previous-startup-failure');
+
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
+}
 
 /// `SelectionArea` claims plain arrow keys as no-op caret moves, which starves
 /// `DirectionalFocusIntent` and pins D-pad focus on the app-bar back button.
@@ -482,9 +487,37 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
     );
   }
 
+  TvSettingsLogsRequest _tvRequest() => TvSettingsLogsRequest(
+    entries: [
+      for (final log in _logs.reversed)
+        TvSettingsLogEntry(
+          time: log.timestamp,
+          level: switch (log.level) {
+            Level.error || Level.fatal => 2,
+            Level.warning => 1,
+            _ => 0,
+          },
+          message: log.message,
+          detail: [
+            if (log.error != null) 'Error: ${log.error}',
+            if (log.stackTrace != null) 'Stack trace:\n${log.stackTrace}',
+          ].join('\n').nullIfEmpty,
+        ),
+    ],
+    deviceInfo: _deviceInfo,
+    startupFailure: StartupDiagnosticsStore.pending?.describe(),
+    onRefresh: _loadLogs,
+    onUpload: _hasDiagnostics ? () => unawaited(_uploadLogs()) : null,
+    onCopy: _hasDiagnostics ? _copyAllLogs : null,
+    onSave: _hasDiagnostics ? () => unawaited(_saveLogs()) : null,
+    onClear: _hasDiagnostics ? () => unawaited(_clearLogs()) : null,
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final hooked = UiHooks.tvSettings?.logs?.call(context, _tvRequest());
+    if (hooked != null) return hooked;
 
     return Focus(
       canRequestFocus: false,
