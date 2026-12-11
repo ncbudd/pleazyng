@@ -301,6 +301,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.sheetLayer == null) _rootNode.requestFocus();
     });
+    FocusManager.instance.addListener(_onPrimaryFocus);
     if (_offerVisible(_state)) {
       _startSkipTimer();
       _focusSkipSoon();
@@ -332,8 +333,43 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     }
   }
 
+  /// The last control that held focus while the controls were up, for taking focus back.
+  FocusNode? _lastControl;
+  bool _reclaiming = false;
+
+  /// Keith's screen keeps its own focus node above the controls and takes the remote back to it after a sheet or
+  /// a dialog closes and while the player starts. Arrows left there seek (Left, Right), hide the controls (Up) or
+  /// do nothing (Down), and never reach this overlay. Whenever focus rests on a node above the overlay, and no
+  /// panel of ours is open, the overlay takes it back: the last control while the controls are up, else the bare
+  /// overlay (where Left and Right seek and OK or Down raise the controls).
+  void _onPrimaryFocus() {
+    if (!mounted) return;
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary == null) return;
+    if (_rootNode.hasFocus) {
+      if (_mode == _Mode.controls && primary != _rootNode) _lastControl = primary;
+      return;
+    }
+    if (widget.sheetLayer != null || _reclaiming) return;
+    if (!_rootNode.ancestors.contains(primary)) return;
+    _reclaiming = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _reclaiming = false;
+      if (!mounted || widget.sheetLayer != null || _rootNode.hasFocus) return;
+      final now = FocusManager.instance.primaryFocus;
+      if (now != null && !_rootNode.ancestors.contains(now)) return;
+      final back = _lastControl;
+      if (_mode == _Mode.controls) {
+        ((back != null && back.context != null && back.canRequestFocus) ? back : _playNode).requestFocus();
+      } else {
+        _rootNode.requestFocus();
+      }
+    });
+  }
+
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_onPrimaryFocus);
     widget.state.removeListener(_onState);
     _hideTimer?.cancel();
     _skipTimer?.cancel();

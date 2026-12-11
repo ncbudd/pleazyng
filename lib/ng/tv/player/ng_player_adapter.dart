@@ -476,6 +476,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   _NgPlayerPanel _panel = _NgPlayerPanel.none;
   FocusNode? _tracksReturnFocus;
+  final FocusNode _tracksPanelNode = FocusNode(debugLabel: 'ng-tracks-panel');
 
   @override
   void initState() {
@@ -542,6 +543,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   @override
   void dispose() {
+    _tracksPanelNode.dispose();
     _cancelPlayerSubscriptions();
     _positionThrottleTimer?.cancel();
     _positionThrottleTimer = null;
@@ -840,6 +842,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
     if (_panel == _NgPlayerPanel.tracks) return;
     _tracksReturnFocus = FocusManager.instance.primaryFocus;
     setState(() => _panel = _NgPlayerPanel.tracks);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _panel == _NgPlayerPanel.tracks && !_tracksPanelNode.hasFocus) _tracksPanelNode.requestFocus();
+    });
   }
 
   void _openChapters() {
@@ -925,7 +930,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
           if (_panel == _NgPlayerPanel.tracks)
             Positioned.fill(
               child: Focus(
-                canRequestFocus: false,
+                // Holds the remote while the sheet has no row to take it (no tracks yet), so Back still closes it and
+                // the arrows never fall through to Keith's screen node.
+                focusNode: _tracksPanelNode,
                 skipTraversal: true,
                 onKeyEvent: (_, event) {
                   if (event is KeyDownEvent && event.logicalKey.isBackKey) {
