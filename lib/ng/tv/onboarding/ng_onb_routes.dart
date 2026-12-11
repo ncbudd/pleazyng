@@ -21,6 +21,7 @@ import 'ng_profiles.dart';
 import 'ng_srv.dart';
 import '../discovery/ng_discovery_pages.dart';
 import '../profile/ng_profile_detail.dart';
+import '../detail/ng_container_picker.dart';
 import '../requests/ng_requests.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
@@ -44,6 +45,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   profileDetail: _profileDetail,
   textInput: ngTextInput,
   choice: ngChoice,
+  containerPicker: ngContainerPicker,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty

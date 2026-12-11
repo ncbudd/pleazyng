@@ -1692,10 +1692,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     try {
       final item = _mediaItem!;
 
-      final result = await showScopedDialog<String>(
-        context: context,
-        builder: (context) => PlaylistSelectionDialog(client: client),
-      );
+      final result = await pickPlaylist(context, client);
 
       if (result == null || !context.mounted) return;
 
@@ -1786,13 +1783,11 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       final resolvedLibraryId = libraryId;
       if (!context.mounted || !current()) return;
 
-      final result = await showScopedDialog<String>(
-        context: context,
-        builder: (context) => CollectionSelectionDialog(
-          client: client,
-          libraryId: resolvedLibraryId,
-          memberKind: itemKind.isMusic ? itemKind : null,
-        ),
+      final result = await pickCollection(
+        context,
+        client,
+        libraryId: resolvedLibraryId,
+        memberKind: itemKind.isMusic ? itemKind : null,
       );
 
       if (result == null || !context.mounted || !current()) return;

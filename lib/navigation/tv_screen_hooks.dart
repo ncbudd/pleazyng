@@ -34,6 +34,7 @@ class TvScreenHooks {
     this.profileDetail,
     this.textInput,
     this.choice,
+    this.containerPicker,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -77,6 +78,11 @@ class TvScreenHooks {
   /// One pick from a short list (his `showOptionPickerDialog`). Returns null when the hook does not take the
   /// question; otherwise a future with the chosen index, or null when cancelled.
   final Future<int?>? Function(BuildContext context, TvChoiceRequest request)? choice;
+
+  /// "Add to playlist" / "Add to collection" (his PlaylistSelectionDialog and CollectionSelectionDialog). Returns null
+  /// when the hook does not take the question; otherwise a future with the chosen container id, [kCreateNewContainer]
+  /// for "New...", or null when cancelled.
+  final Future<String?>? Function(BuildContext context, TvContainerPickerRequest request)? containerPicker;
 }
 
 /// One line of text to ask for. Never logged; [obscure] fields stay hidden.
@@ -1493,4 +1499,57 @@ class TvSettingsOrganizerRequest {
 
   /// Wraps what is drawn in Keith's key handler (the cursor lives in his screen, so the page draws its own focus).
   final Widget Function(Widget child) keys;
+}
+
+/// The answer of a container picker that asks for a new container.
+const String kCreateNewContainer = '_create_new';
+
+/// One playlist or collection in a picker.
+@immutable
+class TvContainerEntry {
+  const TvContainerEntry({
+    required this.id,
+    required this.title,
+    this.itemCount,
+    this.smart = false,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String title;
+  final int? itemCount;
+
+  /// A smart playlist (shown, never chosen).
+  final bool smart;
+  final bool enabled;
+}
+
+/// A page of containers: his loader's page, mapped to entries. [totalCount] is the server's count.
+@immutable
+class TvContainerPage {
+  const TvContainerPage({required this.entries, required this.totalCount});
+
+  final List<TvContainerEntry> entries;
+  final int totalCount;
+}
+
+/// Pick a playlist or collection to add a title to, or ask for a new one. [loadPage] is his paged loader (start and
+/// size in, a page out); the picker loads it as far as the viewer scrolls or searches.
+@immutable
+class TvContainerPickerRequest {
+  const TvContainerPickerRequest({
+    required this.title,
+    required this.searchHint,
+    required this.emptyMessage,
+    required this.collection,
+    required this.loadPage,
+  });
+
+  final String title;
+  final String searchHint;
+  final String emptyMessage;
+
+  /// A collection picker (otherwise a playlist picker).
+  final bool collection;
+  final Future<TvContainerPage> Function(int start, int size) loadPage;
 }
