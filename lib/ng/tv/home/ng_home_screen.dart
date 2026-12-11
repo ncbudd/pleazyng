@@ -25,6 +25,7 @@ import '../../core/home/home_deduper.dart';
 import '../../core/home/home_extras.dart';
 import '../../core/home/home_feed.dart';
 import '../../core/home/home_row.dart';
+import '../../core/home/home_engine.dart' show HomeContext;
 import '../../core/home/home_title_key.dart';
 import '../../core/home/spotlight_picker.dart';
 import '../../core/library/ng_library_prefs.dart';
@@ -119,6 +120,7 @@ class NgHomeScreen extends StatefulWidget {
 
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;
+    base = _topUpKeepWatching(base, extras);
     final ordered = <(int, int, HomeRow)>[];
     var hub = 0;
     for (var i = 0; i < base.length; i++) {
@@ -136,6 +138,24 @@ class NgHomeScreen extends StatefulWidget {
       heroKeys: {for (final item in spotlight) homeTitleKey(item)},
       maxRows: 24,
     );
+  }
+
+  /// A Keep watching row shorter than [HomeContext.keepWatchingMin] (a profile with little history and thin hubs)
+  /// borrows titles from the first extra rows, so it fills the row instead of leaving most of it empty.
+  static List<HomeRow> _topUpKeepWatching(List<HomeRow> base, List<HomeExtraRow> extras) {
+    final index = base.indexWhere((row) => row.kind == HomeRowKind.keepWatching);
+    if (index < 0 || base[index].items.length >= HomeContext.keepWatchingMin) return base;
+    final row = base[index];
+    final items = [...row.items];
+    final seen = {for (final item in items) homeTitleKey(item)};
+    for (final extra in extras) {
+      for (final item in extra.row.items) {
+        if (items.length >= HomeContext.keepWatchingMin) break;
+        if (item.kind != MediaKind.movie && item.kind != MediaKind.show && item.kind != MediaKind.episode) continue;
+        if (seen.add(homeTitleKey(item))) items.add(item);
+      }
+    }
+    return [...base]..[index] = row.copyWith(items: items);
   }
 
   @override

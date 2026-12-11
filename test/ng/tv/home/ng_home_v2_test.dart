@@ -5,6 +5,7 @@ import 'package:plezy/media/media_hub.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/core/home/home_cache.dart';
+import 'package:plezy/ng/core/home/home_engine.dart' show HomeContext;
 import 'package:plezy/ng/core/home/home_extras.dart';
 import 'package:plezy/ng/core/home/home_feed.dart';
 import 'package:plezy/ng/core/home/home_row.dart';
@@ -216,6 +217,17 @@ void main() {
       expect(byId['because']!.items.map((item) => item.id), ['kwm', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
       expect(byId.containsKey('genre'), isFalse);
       expect(byId['hub']!.items.map((item) => item.id), isNot(contains('m1')), reason: 'm1 is in Just added');
+    });
+
+    test('a short Keep watching borrows titles from the extra rows so the row is never mostly empty', () {
+      final because = _row('because', HomeRowKind.becauseYouWatched, [for (var i = 1; i <= 8; i++) _movie('b$i')]);
+      final rows = NgHomeScreen.compose(
+        [kw],
+        [HomeExtraRow(kind: HomeExtraKind.becauseYouWatched, order: 30, row: because)],
+      );
+      expect(rows.first.kind, HomeRowKind.keepWatching);
+      expect(rows.first.items, hasLength(HomeContext.keepWatchingMin));
+      expect(rows.first.items.take(2).map((item) => item.id), ['kwm', 'e1']);
     });
 
     test('the spotlight titles are not repeated in the rows below it', () {
