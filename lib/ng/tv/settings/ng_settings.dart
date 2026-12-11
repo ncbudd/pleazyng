@@ -62,6 +62,7 @@ import 'ng_settings_organizer.dart';
 import 'pages/ng_set_edit_connection.dart';
 import 'pages/ng_set_iptv_channels.dart';
 import 'pages/ng_set_logs.dart';
+import 'pages/ng_set_report.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
 Widget? buildNgSettings(BuildContext context, {Key? key}) => PlatformDetector.isTV() ? SettingsScreen(key: key) : null;
@@ -80,6 +81,7 @@ const TvSettingsHooks ngTvSettings = TvSettingsHooks(
   editConnection: ngEditConnection,
   logs: ngLogs,
   iptvChannels: ngIptvChannels,
+  issueReport: ngIssueReport,
 );
 
 Widget? _root(BuildContext context, TvSettingsRootRequest request) =>

@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: e925b51476208030e08a30f205eef7273af10487929c1e0f4ee73c461bca30c6
+// Packed translations v2; inputs-sha256: 7a60e8af5c1f7e0860c0123d6377e2936a5a383f8f586c47b5ac40453328203b
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'th',
-  entryCount: 5944,
-  length: 302874,
-  sha256Digest: '63f6b400a6d486ed315909808e8e224326d7f7b9449b3c5fefd5e410ae668f4f',
+  entryCount: 5946,
+  length: 302884,
+  sha256Digest: 'dc90b12ed5615b90efdbeb65dff11a00cc24fdd48a582be9ac30b4863173a83e',
   packedLength: 42900,
-  packedSha256Digest: 'b598b332973919dc9ed5d3a5508e721fc6a8ab59abbdf38ecfc615a6d2e3b533',
+  packedSha256Digest: 'f5fc2bec36686ad8aee0dcc6e39fb3af2272d6fb9b3079bc0f9cd2e845896bc7',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5J8Zp1NdAC2ImAuFlvqR8t4tAlnClnqMkAzMx8aMCiT4oWzzJ1cDfiALUacfr1VPUogU'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5J8jp1NdAC2ImAuFlvqR8t4tAlnClnqMkAzMx8aMCiT4oWzzJ1cDfiALUacfr1VPUogU'
     '7KSZSODd1wrPfw9yy/Hyz12/fW4H0b/51gcubkMEWRmD91jp92Rhi9QxKsTeYm6wEzjhdhG9MBpwnDO96NnelIxKJhOOli9GBVKL'
     'B/WeRt87n6NBvq5mNgqmqWd0q9BEOtEJ4/JjgEXF3Hxnea3xHLUDCD9EU98RPPRLAwfd0KZzX10h++otlkoct5/2/9YaoeW0m45/'
     'PcF3WF+hGC60N/fu2I2QoV8aLDtiGONztmtDW5eBEdKB8/6zpl6nI5UGW1B0UzOKTCLjeN2jH7Epn3omS27HrW7atYyQwqWR3r9I'
@@ -592,7 +592,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'l7c0nde38nSShhz2LH2Aa4sYtGcDcbdkg023NADrl/FAmLRbaPC+/ed5lwo1ZfEp32g9dU8gc7FfG4zSip+w2HGEhFpFeoXRz9Ne'
     'GjjKdnp4jWiKzXLEFdSgW9bmH8UqQKwNt4PFR+b+aHlGqgEwHU3G1j8hoCV5gt2Nij6Jzp355DrYRxcxXTmYUEPNPjEwsuXKcCYE'
     'T5x/rMDc/CdfVOdTPLCHWgusehvL8O2yLUj8p9T3UZs4OdZmXsp+cmqgupzeFhuqCkigIXEcP5H9RN7xWBEwxEcwz+ODx+UxBAFI'
-    '19qZtguTIQm/PIqJMJ4Y4p+0kWEUpoPiLTivPZKgkEzffz1dXgM5NwAAAPygQlyfzKEQAAHvzgKavhLjLBChscRn+wIAAAAABFla',
+    '19qZtguTIQm/PIqJMJ4Y4p+0kWEUpoPiLTivPZKgkEzff0BT+8otqAAAAMiA15L2VaKVAAHvzgKkvhJ55OWPscRn+wIAAAAABFla',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

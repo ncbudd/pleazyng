@@ -12,6 +12,8 @@ import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/ng/tv/settings/ng_settings_rows.dart';
 import 'package:plezy/screens/settings/edit_jellyfin_connection_screen.dart';
+import 'package:plezy/screens/settings/issue_report_screen.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/utils/platform_detector.dart';
 import 'package:plezy/widgets/setting_tile.dart';
@@ -322,6 +324,35 @@ void main() {
       expect(edited, ['a']);
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(toggled, ['a']);
+    });
+  });
+
+  group('set-33 report a problem', () {
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      PackageInfo.setMockInitialValues(
+        appName: 'PleazyNG',
+        packageName: 'example.test.app',
+        version: '1.0',
+        buildNumber: '1',
+        buildSignature: '',
+      );
+      final context = await _openPane(tester, NgSettingsCategory.servers, board: board);
+      unawaited(ngOpenSettingsPage(context, (_) => const IssueReportScreen()));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden', (tester) async {
+      await open(tester, board: true);
+      await expectBoard('set-33-report-1200');
+    });
+
+    testWidgets('focus walks the three rows', (tester) async {
+      await open(tester, board: false);
+      expect(_focusedLabel(), t.issueReport.openDraft);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), t.ng.s3.set.report.copyLink);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), ngSentenceCase(t.logs.uploadLogs));
     });
   });
 }

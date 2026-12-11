@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: e925b51476208030e08a30f205eef7273af10487929c1e0f4ee73c461bca30c6
+// Packed translations v2; inputs-sha256: 7a60e8af5c1f7e0860c0123d6377e2936a5a383f8f586c47b5ac40453328203b
 ///
 /// Generated file. Do not edit.
 ///
@@ -20667,6 +20667,7 @@ class Translations$ng$s3$set$en {
 	late final Translations$ng$s3$set$editConnection$en editConnection = Translations$ng$s3$set$editConnection$en.internal(_root);
 	late final Translations$ng$s3$set$logs$en logs = Translations$ng$s3$set$logs$en.internal(_root);
 	late final Translations$ng$s3$set$channels$en channels = Translations$ng$s3$set$channels$en.internal(_root);
+	late final Translations$ng$s3$set$report$en report = Translations$ng$s3$set$report$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21876,4 +21877,19 @@ class Translations$ng$s3$set$channels$en {
 
 	/// en: 'OK shows or hides. Right edits the name, group, TV guide match and locks.'
 	String get hint => _root.$packedText(5943, 'OK shows or hides. Right edits the name, group, TV guide match and locks.');
+}
+
+// Path: ng.s3.set.report
+class Translations$ng$s3$set$report$en {
+	Translations$ng$s3$set$report$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Or write it on your phone'
+	String get phone => _root.$packedText(5944, 'Or write it on your phone');
+
+	/// en: 'Copy the link'
+	String get copyLink => _root.$packedText(5945, 'Copy the link');
 }

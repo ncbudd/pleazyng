@@ -6977,6 +6977,10 @@
           "noMatch": "No channels match.",
           "firstOnly": "Showing the first ${n}. Search or pick a group to narrow the list.",
           "hint": "OK shows or hides. Right edits the name, group, TV guide match and locks."
+        },
+        "report": {
+          "phone": "Or write it on your phone",
+          "copyLink": "Copy the link"
         }
       }
     },

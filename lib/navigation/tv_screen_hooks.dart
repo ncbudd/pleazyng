@@ -374,6 +374,7 @@ class TvSettingsHooks {
     this.editConnection,
     this.logs,
     this.iptvChannels,
+    this.issueReport,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -412,6 +413,30 @@ class TvSettingsHooks {
   /// The IPTV channel list (IptvChannelsSettingsScreen): Keith keeps the lineup, the filters, the edit dialog and
   /// the lineup actions.
   final Widget? Function(BuildContext context, TvSettingsIptvChannelsRequest request)? iptvChannels;
+
+  /// The report-a-problem page (IssueReportScreen): Keith builds the report link and runs open, copy and attach.
+  final Widget? Function(BuildContext context, TvSettingsIssueReportRequest request)? issueReport;
+}
+
+/// What the report-a-problem page draws. [link] is null while the app details are still loading.
+@immutable
+class TvSettingsIssueReportRequest {
+  const TvSettingsIssueReportRequest({
+    required this.link,
+    required this.logId,
+    required this.onOpen,
+    required this.onCopy,
+    required this.onAttachLogs,
+  });
+
+  /// The prefilled report address (also the QR code's content).
+  final String? link;
+
+  /// The id of the activity log attached so far.
+  final String? logId;
+  final VoidCallback? onOpen;
+  final VoidCallback? onCopy;
+  final VoidCallback onAttachLogs;
 }
 
 /// One channel of an IPTV source as the list shows it.
