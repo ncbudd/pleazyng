@@ -35,6 +35,10 @@ List<MediaItem> pickSpotlight(
 
   if (eligible.isEmpty) return const [];
 
+  // A title with a clear logo makes the better hero; when enough have one, only those are picked (R8).
+  bool hasLogo(MediaItem item) => (item.clearLogoPath ?? '').isNotEmpty;
+  if (eligible.where((e) => hasLogo(e.$2)).length >= count) eligible.removeWhere((e) => !hasLogo(e.$2));
+
   eligible.sort((a, b) {
     final ratingA = a.$2.rating ?? 0.0;
     final ratingB = b.$2.rating ?? 0.0;

@@ -198,24 +198,29 @@ class _NgSpotlightState extends State<NgSpotlight> {
                 ),
               ),
             ),
+          // The pager marks sit on the buttons' line, right after them (not floating in the hero's far corner), and
+          // go with the buttons while the hero follows focus.
           if (picks.length > 1 && widget.showActions)
             Positioned(
-              right: tokens.contentRightInset,
-              top: NgSpotlightLayout.marksTop,
-              child: Row(
-                children: [
-                  for (var i = 0; i < picks.length; i++)
-                    AnimatedContainer(
-                      duration: tokens.heroCrossfade,
-                      margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
-                      width: 14,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.38),
-                        borderRadius: BorderRadius.circular(2),
+              left: 232,
+              top: NgSpotlightLayout.pillsTop + 16,
+              child: Opacity(
+                opacity: widget.actionsVisible ? 1 : 0,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < picks.length; i++)
+                      AnimatedContainer(
+                        duration: tokens.heroCrossfade,
+                        margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
+                        width: 14,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.38),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
         ],

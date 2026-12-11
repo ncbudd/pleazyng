@@ -18,11 +18,11 @@ enum NgHeroMaskKind {
 
 abstract final class NgHeroMasks {
   /// Where the left dissolve starts and ends (fractions of the art box's width): nothing before, all of it after.
-  static const double leftFrom = 0.36;
-  static const double leftTo = 0.80;
+  static const double leftFrom = 0.28;
+  static const double leftTo = 0.72;
 
   /// Where the bottom fade starts (a fraction of the art box's height); it is gone at the bottom edge.
-  static const double fadeFrom = 0.26;
+  static const double fadeFrom = 0.42;
 
   static double _smooth(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
@@ -31,19 +31,21 @@ abstract final class NgHeroMasks {
 
   /// How much of the art shows at [x] (0 to 1 across the box): none on the flat left, all of it on the right.
   static double artShows(double x) {
-    final t = _smooth(leftFrom, leftTo, x);
-    return t * t * (3 - 2 * t);
+    // One smoothstep: the art reaches full brightness by [leftTo] (R8: a long left fade, not a dim picture).
+    return _smooth(leftFrom, leftTo, x);
   }
 
   /// The bottom fade at [y] (0 to 1 down the box), eased twice so it leaves no visible edge.
   static double bottom(double y) {
-    final t = _smooth(fadeFrom, 1, y);
-    return 1 - t * (2 - t);
+    // A long, smooth fade, fully gone at the bottom edge whatever the picture's shape (the box is the hero area).
+    final t = ((y - fadeFrom) / (1 - fadeFrom)).clamp(0.0, 1.0);
+    final s = t * t * (3 - 2 * t);
+    return (1 - s) * (1 - s * 0.35);
   }
 
   /// A soft shade under the clock (top right): the art dims by up to 40% there, so the time reads on bright art.
   /// Baked into the dithered mask, so it cannot band as the old radial scrim did.
-  static double clockShade(double x, double y) => 1 - 0.4 * _smooth(0.7, 0.98, x) * (1 - _smooth(0.06, 0.4, y));
+  static double clockShade(double x, double y) => 1 - 0.22 * _smooth(0.7, 0.98, x) * (1 - _smooth(0.06, 0.4, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
   static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * clockShade(x, y);

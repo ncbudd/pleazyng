@@ -31,7 +31,7 @@ void main() {
     // Along the bottom fade at x = 90% (y 38% to 100%): a plain gradient over ~120 rows would hold each of its
     // levels for a few rows; the dither breaks every level into runs of one or two.
     final column = [
-      for (var y = (h * 0.4).round(); y < (h * 0.9).round(); y++) pixels[(y * w + (w * 0.9).round()) * 4 + 3],
+      for (var y = (h * 0.5).round(); y < (h * 0.9).round(); y++) pixels[(y * w + (w * 0.9).round()) * 4 + 3],
     ];
     var longest = 1, run = 1;
     for (var i = 1; i < column.length; i++) {
