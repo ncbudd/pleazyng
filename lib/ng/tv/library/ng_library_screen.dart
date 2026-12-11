@@ -743,6 +743,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     }
   }
 
+  bool _isContinueHubId(String id) {
+    final hub = (_hubs ?? const <MediaHub>[]).where((h) => h.id == id).firstOrNull;
+    return hub != null && _isContinue(hub);
+  }
+
   /// A Recommended card's title with every copy, when the merged index knows it.
   TitleGroup _enriched(MediaItem item) {
     if (!subject.isMerged) return TitleGroup.single(item, role: subject.roleOf(subject.primary));
@@ -1349,6 +1354,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               return widget.actions.decorate(
                 context,
                 item,
+                continueWatching: _isContinueHubId(row.id),
+                onChanged: () => unawaited(_loadTab(LibraryTabType.recommended, force: true)),
                 NgHomeCard(
                   item: item,
                   shape: HomeCardShape.poster,

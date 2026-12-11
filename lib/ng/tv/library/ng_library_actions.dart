@@ -36,7 +36,16 @@ abstract interface class NgLibraryActions {
   void showMenu(BuildContext focusContext);
 
   /// Wraps a card so its menu can open.
-  Widget decorate(BuildContext context, MediaItem item, Widget child);
+  ///
+  /// [continueWatching] adds "Remove from Continue Watching" to the menu; [onChanged] runs after the menu changed the
+  /// title (watched marks, removal) so the page can reload its rows (parity with Keith's Recommended tab).
+  Widget decorate(
+    BuildContext context,
+    MediaItem item,
+    Widget child, {
+    bool continueWatching = false,
+    VoidCallback? onChanged,
+  });
 
   /// Replaces network art (tests).
   Widget? artworkFor(MediaItem item);
@@ -70,7 +79,19 @@ class AppLibraryActions implements NgLibraryActions {
       focusContext.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focusContext);
 
   @override
-  Widget decorate(BuildContext context, MediaItem item, Widget child) => MediaContextMenu(item: item, child: child);
+  Widget decorate(
+    BuildContext context,
+    MediaItem item,
+    Widget child, {
+    bool continueWatching = false,
+    VoidCallback? onChanged,
+  }) => MediaContextMenu(
+    item: item,
+    isInContinueWatching: continueWatching,
+    onRemoveFromContinueWatching: continueWatching ? onChanged : null,
+    onRefresh: onChanged == null ? null : (_) => onChanged(),
+    child: child,
+  );
 
   @override
   Widget? artworkFor(MediaItem item) => null;

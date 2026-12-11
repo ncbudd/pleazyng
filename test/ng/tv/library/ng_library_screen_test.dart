@@ -183,7 +183,13 @@ class _Actions implements NgLibraryActions {
   void showMenu(BuildContext focusContext) {}
 
   @override
-  Widget decorate(BuildContext context, MediaItem item, Widget child) => child;
+  Widget decorate(
+    BuildContext context,
+    MediaItem item,
+    Widget child, {
+    bool continueWatching = false,
+    VoidCallback? onChanged,
+  }) => child;
 
   @override
   Widget? artworkFor(MediaItem item) => const ColoredBox(color: Color(0xFF333333));
