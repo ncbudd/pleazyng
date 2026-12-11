@@ -2601,6 +2601,7 @@
     "ng.s3c.reorder.empty",
     "ng.s3c.search.hintOk",
     "ng.s3c.search.keyBack",
-    "ng.s3c.search.hintBack"
+    "ng.s3c.search.hintBack",
+    "ng.s3c.exploreSearch.all"
   ]
 }

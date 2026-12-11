@@ -16,6 +16,7 @@ import '../../../models/catalog/catalog_metadata.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/explore_provider.dart';
+import '../../../screens/catalog_search_screen.dart';
 import '../../../screens/settings/mdblist_explore_shelves_screen.dart';
 import '../../../services/catalog/catalog_source.dart';
 import '../../../utils/media_navigation_helper.dart';
@@ -31,6 +32,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_dialogs.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_progress.dart';
@@ -379,11 +381,38 @@ class NgExploreScreenState extends State<NgExploreScreen>
       case NgCardKey.right:
         return true;
       case NgCardKey.select:
-        widget.onSearch?.call();
+        unawaited(_onSearchPressed());
         return true;
       case NgCardKey.play:
       case NgCardKey.menu:
         return false;
+    }
+  }
+
+  /// The Search pill. Keith's Explore searched the active catalog source (Plex catalog, Trakt, MAL...) on its own
+  /// screen; NG's global search does not look there. With a source active the pill asks which; without one it is
+  /// the global search as before.
+  Future<void> _onSearchPressed() async {
+    final active = _explore.activeSource ?? _sources.activeSource;
+    if (active == null) {
+      widget.onSearch?.call();
+      return;
+    }
+    final pick = await showNgChoiceDialog<bool>(
+      context,
+      title: t.common.search,
+      options: [
+        (true, t.explore.searchHint(source: active.displayName)),
+        if (widget.onSearch != null) (false, t.ng.s3c.exploreSearch.all),
+      ],
+    );
+    if (!mounted || pick == null) return;
+    if (pick) {
+      unawaited(
+        Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => CatalogSearchScreen(source: active))),
+      );
+    } else {
+      widget.onSearch?.call();
     }
   }
 
