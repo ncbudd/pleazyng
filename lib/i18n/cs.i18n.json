@@ -6466,7 +6466,17 @@
       "exploreSearch": {
         "all": ""
       },
-      "viewAll": ""
+      "viewAll": "",
+      "requests": {
+        "count": "",
+        "hintOk": ""
+      },
+      "discovery": {
+        "hintOk": "",
+        "hintPick": "",
+        "keyBack": "",
+        "hintBack": ""
+      }
     },
     "s3": {
       "kit": {

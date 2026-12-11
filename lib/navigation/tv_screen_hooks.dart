@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../discovery/discovery_choice.dart';
 import '../media/media_backend.dart';
+import '../media/media_item.dart';
+import '../media/media_kind.dart';
 import '../profiles/profile.dart';
 
 /// Whole-screen replacements for the TV front end, one builder per Keith screen.
@@ -22,6 +26,12 @@ class TvScreenHooks {
     this.listPage,
     this.accessGate,
     this.starting,
+    this.requests,
+    this.requestDetail,
+    this.confirm,
+    this.discoveryList,
+    this.voteStage,
+    this.profileDetail,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -41,6 +51,356 @@ class TvScreenHooks {
 
   /// The first screen while saved connections come up (Keith's SetupScreen).
   final Widget? Function(BuildContext context, TvStartingRequest request)? starting;
+
+  /// The Requests tab (Keith's RequestsScreen) and the dialog of one request.
+  final Widget? Function(BuildContext context, TvRequestsRequest request)? requests;
+  final Widget? Function(BuildContext context, TvRequestDetailRequest request)? requestDetail;
+
+  /// A yes/no question (his withdraw confirmation); null keeps his dialog.
+  final Future<bool?> Function(BuildContext context, TvConfirmRequest request)? confirm;
+
+  /// Find your next: the saved shortlist and the history list (his `_SavedPicksScreen` and DiscoveryHistoryScreen).
+  final Widget? Function(BuildContext context, TvDiscoveryListRequest request)? discoveryList;
+
+  /// One stage of his shortlist vote.
+  final Widget? Function(BuildContext context, TvVoteStageRequest request)? voteStage;
+
+  /// Manage one profile (his ProfileDetailScreen): name, PIN state, links, connections, delete.
+  final Widget? Function(BuildContext context, TvProfileDetailRequest request)? profileDetail;
+}
+
+/// One connection of the profile (a server account or Plex Home account) and its own actions.
+@immutable
+class TvConnectionRow {
+  const TvConnectionRow({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    this.badge,
+    this.menu = const [],
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+
+  /// His backend badge, drawn as he draws it.
+  final Widget? badge;
+
+  /// Make default, Edit, Remove, Sign out: only the ones he offers for this row.
+  final List<TvListAction> menu;
+}
+
+/// Manage one profile: his state and methods. The PIN is only ever a yes or no here: no value, hash or digits pass
+/// through this request, and his own PIN dialogs do the capturing.
+@immutable
+class TvProfileDetailRequest {
+  const TvProfileDetailRequest({
+    required this.name,
+    required this.avatar,
+    required this.canRename,
+    required this.onRename,
+    required this.pinEditable,
+    required this.hasPin,
+    required this.pinNote,
+    required this.onSetPin,
+    required this.onRemovePin,
+    required this.exploreValue,
+    required this.onExplore,
+    required this.connections,
+    required this.onAddConnection,
+    this.onCopyLink,
+    this.onDelete,
+  });
+
+  final String name;
+  final Widget avatar;
+
+  /// Local profiles only (Plex owns the name of a Plex Home profile).
+  final bool canRename;
+
+  /// Saves a new name through his rename (empty or unchanged text does nothing).
+  final ValueChanged<String> onRename;
+
+  /// Local profiles can set, change or remove a PIN; a Plex Home profile's PIN lives on Plex ([pinNote] says so).
+  final bool pinEditable;
+  final bool hasPin;
+  final String pinNote;
+
+  /// Set or change the PIN: his capture-and-confirm flow runs.
+  final VoidCallback onSetPin;
+  final VoidCallback onRemovePin;
+  final ValueListenable<bool> exploreValue;
+  final ValueChanged<bool> onExplore;
+
+  /// Draws the connection rows: he builds his streams and hands the rows to [draw].
+  final Widget Function(Widget Function(BuildContext context, List<TvConnectionRow> rows) draw) connections;
+  final VoidCallback onAddConnection;
+
+  /// Null where he offers none (Apple TV).
+  final VoidCallback? onCopyLink;
+
+  /// Local profiles only.
+  final VoidCallback? onDelete;
+}
+
+/// The picture of a Find your next choice as a [MediaItem] (its own item, or one built from its artwork path); null
+/// when it has none.
+MediaItem? tvChoiceArt(DiscoveryChoice choice) {
+  final item = choice.mediaItem;
+  if (item != null && (item.posterThumb() ?? '').isNotEmpty) return item;
+  final path = choice.artworkPath;
+  if (path == null || path.isEmpty) return item;
+  return MediaItem(
+    id: choice.mediaId ?? choice.id,
+    backend: MediaBackend.plex,
+    kind: choice.mediaKind ?? MediaKind.movie,
+    title: choice.title,
+    summary: choice.summary,
+    year: choice.year,
+    artPath: path,
+    thumbPath: path,
+    durationMs: choice.durationMs,
+    serverId: choice.serverId,
+  );
+}
+
+/// A button or menu entry of a Find your next page. A null [onPressed] is disabled.
+@immutable
+class TvListAction {
+  const TvListAction({required this.label, required this.onPressed, this.icon, this.chosen = false});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// An NG glyph name.
+  final String? icon;
+  final bool chosen;
+}
+
+/// One pick or history entry.
+@immutable
+class TvDiscoveryRow {
+  const TvDiscoveryRow({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.glyph,
+    required this.onOpen,
+    this.selected,
+    this.menu = const [],
+    this.art,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+
+  /// An NG glyph name for the kind of pick.
+  final String glyph;
+
+  /// Null while the page is not selecting; true or false while it is (compare or vote).
+  final bool? selected;
+
+  /// OK; null when the screen would ignore the tap.
+  final VoidCallback? onOpen;
+
+  /// The row's own actions (Remove, Details, Restore): Hold OK or Right opens them.
+  final List<TvListAction> menu;
+
+  /// The pick's picture, when it has one (a thumbnail replaces the glyph).
+  final MediaItem? art;
+}
+
+/// Find your next, saved picks or history: Keith's rows and header actions, drawn by the page.
+@immutable
+class TvDiscoveryListRequest {
+  const TvDiscoveryListRequest({
+    required this.title,
+    required this.rows,
+    required this.loading,
+    required this.actions,
+    this.subtitle,
+    this.emptyText,
+    this.query = '',
+    this.onQuery,
+    this.selecting = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<TvDiscoveryRow> rows;
+  final bool loading;
+
+  /// What to say when [rows] is empty (and not loading); null for a blank page (the profile changed).
+  final String? emptyText;
+  final List<TvListAction> actions;
+
+  /// The search text, and the method that sets it (null when searching is off); an empty text clears it.
+  final String query;
+  final ValueChanged<String>? onQuery;
+
+  /// Compare or vote picking is on: rows show a check, and [title] says how many are chosen.
+  final bool selecting;
+}
+
+enum TvVoteStage { setup, voting, handoff, result }
+
+/// One stage of the shortlist vote: setup (guest count), a candidate to vote on, the hand-off and the result.
+@immutable
+class TvVoteStageRequest {
+  const TvVoteStageRequest({
+    required this.stage,
+    required this.title,
+    required this.glyph,
+    required this.headline,
+    required this.buttons,
+    required this.onClose,
+    this.body,
+    this.counts = const [],
+    this.selectedCount,
+    this.onCount,
+    this.progressLabel,
+    this.progress,
+    this.subject,
+    this.subjectDetail,
+    this.art,
+  });
+
+  final TvVoteStage stage;
+  final String title;
+  final String glyph;
+  final String headline;
+  final String? body;
+
+  /// Setup only: the guest counts to choose from.
+  final List<(int, String)> counts;
+  final int? selectedCount;
+  final ValueChanged<int>? onCount;
+
+  /// Voting only: "Guest 1 of 3", how far through the shortlist, and the candidate.
+  final String? progressLabel;
+  final double? progress;
+  final String? subject;
+  final String? subjectDetail;
+
+  /// Voting only: the candidate's picture (poster above the title, blurred art behind the page).
+  final MediaItem? art;
+  final List<TvListAction> buttons;
+  final VoidCallback onClose;
+}
+
+/// One yes/no question.
+@immutable
+class TvConfirmRequest {
+  const TvConfirmRequest({
+    required this.title,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    this.body,
+    this.destructive = false,
+  });
+
+  final String title;
+  final String? body;
+  final String confirmLabel;
+  final String cancelLabel;
+  final bool destructive;
+}
+
+/// One row of the Requests list.
+@immutable
+class TvRequestRow {
+  const TvRequestRow({required this.id, required this.title, required this.status, required this.is4k});
+
+  final String id;
+  final String title;
+
+  /// His status words ("Pending approval", "Available in 4K" ...).
+  final String status;
+  final bool is4k;
+}
+
+/// The Requests tab: his filters (Discover and a category), his search text, the loaded rows and his methods.
+@immutable
+class TvRequestsRequest {
+  const TvRequestsRequest({
+    required this.title,
+    required this.discover,
+    required this.discoverLabel,
+    required this.categories,
+    required this.selectedCategory,
+    required this.query,
+    required this.rows,
+    required this.loading,
+    required this.failed,
+    required this.hasMore,
+    required this.revoked,
+    required this.entryFocus,
+    required this.onDiscover,
+    required this.onCategory,
+    required this.onSearch,
+    required this.onRefresh,
+    required this.onLoadMore,
+    required this.onOpen,
+  });
+
+  final String title;
+  final bool discover;
+  final String discoverLabel;
+
+  /// The categories as (id, label); [selectedCategory] is one of the ids.
+  final List<(String, String)> categories;
+  final String selectedCategory;
+  final String query;
+  final List<TvRequestRow> rows;
+  final bool loading;
+  final bool failed;
+  final bool hasMore;
+
+  /// The account lost its right to see requests.
+  final bool revoked;
+
+  /// The node his screen focuses when the tab opens; the page puts it on its first control.
+  final FocusNode entryFocus;
+  final ValueChanged<bool> onDiscover;
+  final ValueChanged<String> onCategory;
+  final ValueChanged<String> onSearch;
+  final VoidCallback onRefresh;
+  final VoidCallback onLoadMore;
+  final ValueChanged<String> onOpen;
+}
+
+/// One button of a request's dialog.
+@immutable
+class TvRequestAction {
+  const TvRequestAction({required this.label, required this.onPressed, this.primary = false});
+
+  final String label;
+
+  /// Null while busy.
+  final VoidCallback? onPressed;
+  final bool primary;
+}
+
+/// The dialog of one request: its status words, overview, an error line and his actions (Close first).
+@immutable
+class TvRequestDetailRequest {
+  const TvRequestDetailRequest({
+    required this.title,
+    required this.status,
+    required this.overview,
+    required this.actions,
+    this.error,
+    this.busy = false,
+  });
+
+  final String title;
+  final String status;
+  final String overview;
+  final String? error;
+  final bool busy;
+  final List<TvRequestAction> actions;
 }
 
 /// Who's watching: every profile, the active one, and the screen's actions.
@@ -457,7 +817,12 @@ class TvSettingsThemeSlot {
 /// A ready-made colour for the selected slot, taken from another theme.
 @immutable
 class TvSettingsThemeSwatch {
-  const TvSettingsThemeSwatch({required this.color, required this.label, required this.selected, required this.onPressed});
+  const TvSettingsThemeSwatch({
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
 
   final Color color;
   final String label;
@@ -521,7 +886,13 @@ class TvSettingsThemeEditorRequest {
 /// One folder or video in the cloud files browser.
 @immutable
 class TvSettingsCloudFile {
-  const TvSettingsCloudFile({required this.id, required this.name, required this.isFolder, this.sizeLabel, this.busy = false});
+  const TvSettingsCloudFile({
+    required this.id,
+    required this.name,
+    required this.isFolder,
+    this.sizeLabel,
+    this.busy = false,
+  });
 
   final String id;
   final String name;

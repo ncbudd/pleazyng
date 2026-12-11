@@ -467,6 +467,11 @@ class _SavedPicksScreenState extends State<_SavedPicksScreen> {
               .toList(growable: false);
     final canUndo =
         _state.history.isNotEmpty && (widget.includeCatalog || _state.history.last.choice.catalogSourceId == null);
+    final hooked = UiHooks.tvScreens?.discoveryList?.call(
+      context,
+      _listRequest(profileChanged, savedChoices, visibleChoices, canUndo),
+    );
+    if (hooked != null) return hooked;
     return Scaffold(
       appBar: AppBar(
         title: _searching
@@ -617,6 +622,138 @@ class _SavedPicksScreenState extends State<_SavedPicksScreen> {
                 );
               },
             ),
+    );
+  }
+
+  void _setQuery(String text) {
+    _searchController.text = text;
+    setState(() {
+      _query = text;
+      _searching = text.isNotEmpty;
+    });
+  }
+
+  String _savedGlyph(DiscoveryChoice choice) => switch (choice.type) {
+    DiscoveryChoiceType.video || DiscoveryChoiceType.sourceVideo => 'film',
+    DiscoveryChoiceType.music => 'music',
+    DiscoveryChoiceType.audiobook => 'audio',
+    DiscoveryChoiceType.ebook => 'book',
+    DiscoveryChoiceType.comic => 'cards',
+    DiscoveryChoiceType.liveProgram => 'live',
+  };
+
+  /// What the TV page draws: the rows and header actions of the widgets above, with the same enabling rules.
+  TvDiscoveryListRequest _listRequest(
+    bool profileChanged,
+    List<DiscoveryChoice> savedChoices,
+    List<DiscoveryChoice> visibleChoices,
+    bool canUndo,
+  ) {
+    final selecting = _compareMode || _voteMode;
+    final picking = _busy || profileChanged || _voting;
+    return TvDiscoveryListRequest(
+      title: selecting
+          ? t.libraries.selection.selectedCount(count: localizeDecimalDigits('${_comparisonIds.length}'))
+          : t.discover.findNext.saved,
+      loading: _loading,
+      selecting: selecting,
+      emptyText: profileChanged
+          ? null
+          : savedChoices.isEmpty
+          ? t.discover.findNext.noPicks
+          : visibleChoices.isEmpty
+          ? t.messages.noResultsFound
+          : null,
+      query: _query,
+      onQuery: profileChanged || !(_searching || savedChoices.isNotEmpty) ? null : _setQuery,
+      actions: [
+        if (selecting)
+          TvListAction(
+            label: t.common.close,
+            icon: 'x',
+            onPressed: profileChanged || _busy || _comparing || _voting
+                ? null
+                : _voteMode
+                ? _toggleVoteMode
+                : _toggleCompareMode,
+          )
+        else ...[
+          TvListAction(
+            label: t.discover.findNext.selectToCompare,
+            icon: 'swap',
+            onPressed: profileChanged || _busy || _searching || savedChoices.length < 2 ? null : _toggleCompareMode,
+          ),
+          TvListAction(
+            label: t.discover.findNext.selectToVote,
+            icon: 'users',
+            onPressed: profileChanged || _busy || _searching || savedChoices.length < 2 ? null : _toggleVoteMode,
+          ),
+        ],
+        if (_compareMode)
+          TvListAction(
+            label: t.common.compare,
+            icon: 'swap',
+            onPressed: profileChanged || _busy || _comparing || _comparisonIds.length < 2
+                ? null
+                : () => _compareSelected(savedChoices),
+          ),
+        if (_voteMode)
+          TvListAction(
+            label: t.discover.findNext.startVote,
+            icon: 'users',
+            onPressed: profileChanged || _busy || _voting || _comparisonIds.length < 2
+                ? null
+                : () => _startVoting(savedChoices),
+          ),
+        if (!selecting) ...[
+          TvListAction(
+            label: t.common.shuffle,
+            icon: 'shuffle',
+            onPressed: _busy || visibleChoices.isEmpty || profileChanged
+                ? null
+                : () => widget.onChooseForMe(visibleChoices),
+          ),
+          TvListAction(
+            label: t.discover.findNext.undo,
+            icon: 'restart',
+            onPressed: _busy || !canUndo || profileChanged ? null : _undo,
+          ),
+        ],
+      ],
+      rows: profileChanged || _loading
+          ? const []
+          : [
+              for (final choice in visibleChoices)
+                TvDiscoveryRow(
+                  id: choice.id,
+                  title: isolateDisplayText(choice.title),
+                  subtitle: [
+                    _localizedChoiceType(choice),
+                    isolateDisplayText(choice.subtitle),
+                    if (choice.publicCatalogWorkId != null) t.discover.findNext.catalogOnly,
+                    if (choice.lendingLibraryId != null) isolateDisplayText(choice.reason),
+                    if (widget.syncSavedPicks && choice.portableKey == null) t.discover.findNext.localOnly,
+                    choice.durationMs == null ? null : formatDurationTextual(choice.durationMs!),
+                  ].whereType<String>().where((value) => value.isNotEmpty).join(' · '),
+                  glyph: _savedGlyph(choice),
+                  art: tvChoiceArt(choice),
+                  selected: selecting ? _comparisonIds.contains(choice.id) : null,
+                  onOpen: picking
+                      ? null
+                      : selecting
+                      ? () => _toggleComparison(choice)
+                      : () => widget.onOpen(choice),
+                  menu: selecting
+                      ? const []
+                      : [
+                          TvListAction(
+                            label: t.common.delete,
+                            icon: 'trash',
+                            onPressed: picking ? null : () => _remove(choice),
+                          ),
+                        ],
+                ),
+            ],
     );
   }
 

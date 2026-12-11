@@ -6,6 +6,7 @@ import 'package:plezy/ng/core/music/ng_sound_model.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/utils/platform_detector.dart';
 import '../../test_helpers/prefs.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_music_sound.dart';
 
@@ -36,6 +37,8 @@ void main() {
     final source = FakeSound(
       const NgSoundSnapshot(bands: [1, 2, 1, -1, -2, -1, 0, 3, 1, 0], preamp: -3, leveling: 'automatic'),
     );
+    NgClock.debugNow = () => DateTime(2026, 12, 10, 21, 2);
+    addTearDown(() => NgClock.debugNow = null);
     NgSetMusicSound.debugSource = (_) => source;
     addTearDown(() => NgSetMusicSound.debugSource = null);
     await tester.pumpWidget(const SizedBox.shrink());

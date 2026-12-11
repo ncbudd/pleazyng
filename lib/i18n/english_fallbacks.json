@@ -2691,6 +2691,12 @@
     "ng.s3c.viewAll",
     "ng.b11.music.promptExample1",
     "ng.b11.music.promptExample2",
-    "ng.b11.music.promptExample3"
+    "ng.b11.music.promptExample3",
+    "ng.s3c.requests.count",
+    "ng.s3c.requests.hintOk",
+    "ng.s3c.discovery.hintOk",
+    "ng.s3c.discovery.hintPick",
+    "ng.s3c.discovery.keyBack",
+    "ng.s3c.discovery.hintBack"
   ]
 }

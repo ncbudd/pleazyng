@@ -6,6 +6,7 @@ import '../../discovery/discovery_choice.dart';
 import '../../discovery/discovery_vote.dart';
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../widgets/app_icon.dart';
@@ -99,6 +100,8 @@ class _DiscoveryShortlistVoteScreenState extends State<DiscoveryShortlistVoteScr
   Widget build(BuildContext context) {
     _retireIfProfileChanged();
     if (_retired) return const SizedBox.shrink();
+    final hooked = UiHooks.tvScreens?.voteStage?.call(context, _stageRequest());
+    if (hooked != null) return hooked;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -128,6 +131,84 @@ class _DiscoveryShortlistVoteScreenState extends State<DiscoveryShortlistVoteScr
         ),
       ),
     );
+  }
+
+  /// What the TV page draws for the current stage: the same words, choices and actions as the widgets below.
+  TvVoteStageRequest _stageRequest() {
+    void close() => Navigator.of(context).pop();
+    final title = t.discover.findNext.chooseTogether;
+    switch (_stage) {
+      case _VoteStage.setup:
+        return TvVoteStageRequest(
+          stage: TvVoteStage.setup,
+          title: title,
+          glyph: 'users',
+          headline: t.discover.findNext.voteSetup,
+          body: t.discover.findNext.votePrivacy,
+          counts: [for (var count = 2; count <= 8; count++) (count, formatCount(count))],
+          selectedCount: _guestCount,
+          onCount: (count) => setState(() => _guestCount = count),
+          buttons: [TvListAction(label: t.discover.findNext.beginVoting, icon: 'play', onPressed: _begin)],
+          onClose: close,
+        );
+      case _VoteStage.voting:
+        final candidate = widget.choices[_choice];
+        return TvVoteStageRequest(
+          stage: TvVoteStage.voting,
+          title: title,
+          glyph: 'users',
+          headline: isolateDisplayText(candidate.title),
+          progressLabel: t.discover.findNext.guestProgress(
+            guest: formatCount(_guest + 1),
+            count: formatCount(_guestCount),
+          ),
+          progress: (_choice + 1) / widget.choices.length,
+          art: tvChoiceArt(candidate),
+          subject: isolateDisplayText(candidate.title),
+          subjectDetail: [
+            candidate.typeLabel,
+            isolateDisplayText(candidate.subtitle),
+          ].where((value) => value.isNotEmpty).join(' · '),
+          buttons: [
+            TvListAction(label: t.common.yes, icon: 'heart', onPressed: () => _vote(2)),
+            TvListAction(label: t.discover.findNext.maybe, icon: 'help', onPressed: () => _vote(1)),
+            TvListAction(label: t.discover.findNext.notTonight, icon: 'x', onPressed: () => _vote(0)),
+          ],
+          onClose: close,
+        );
+      case _VoteStage.handoff:
+        return TvVoteStageRequest(
+          stage: TvVoteStage.handoff,
+          title: title,
+          glyph: 'lock',
+          headline: t.discover.findNext.passDevice,
+          body: t.discover.findNext.passDeviceHint,
+          buttons: [TvListAction(label: t.discover.findNext.readyNextGuest, onPressed: _nextGuest)],
+          onClose: close,
+        );
+      case _VoteStage.result:
+        final winner = _winner;
+        return TvVoteStageRequest(
+          stage: TvVoteStage.result,
+          title: title,
+          glyph: winner == null ? 'users' : 'star',
+          headline: winner == null ? t.discover.findNext.noSharedPick : t.discover.findNext.sharedPick,
+          body: winner == null
+              ? t.discover.findNext.noSharedPickHint
+              : t.discover.findNext.sharedPickHint(title: isolateDisplayText(winner.title)),
+          buttons: [
+            if (winner != null)
+              TvListAction(
+                label: t.discover.findNext.useSharedPick,
+                icon: 'plus',
+                onPressed: () => Navigator.of(context).pop(winner),
+              )
+            else
+              TvListAction(label: t.discover.findNext.widenShortlist, onPressed: () => Navigator.of(context).pop()),
+          ],
+          onClose: close,
+        );
+    }
   }
 
   Widget _setup(ThemeData theme) => Column(
