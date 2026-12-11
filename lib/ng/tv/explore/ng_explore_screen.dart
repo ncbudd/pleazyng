@@ -42,6 +42,7 @@ import '../kit/ng_progress.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
 import '../library/ng_library_grid.dart';
+import 'ng_hub_grid.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -71,18 +72,30 @@ abstract class NgExploreActions {
 
   Widget? artworkFor(MediaItem item);
 
-  /// "View all" on a row: Keith's full-hub page with his paging and filters (5.12).
+  /// "View all" on a row (5.12): the NG hub grid over Keith's data, or his own screen for a hub the grid cannot
+  /// serve (one that pages from its media server).
   Future<void> openHub(
     BuildContext context, {
     required MediaHub hub,
     Future<List<MediaItem>> Function()? loadItems,
     HubFilterSource? filterSource,
+    int? totalResults,
   }) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => HubDetailScreen(hub: hub, loadItems: loadItems, filterSource: filterSource),
-      ),
-    );
+    final Widget page = NgHubGrid.canServe(hub, loadItems: loadItems, filterSource: filterSource)
+        ? NgHubGrid(
+            hub: hub,
+            loadItems: loadItems,
+            filterSource: filterSource,
+            totalResults: totalResults,
+            onOpen: open,
+            onMenu: (context, item) async {
+              final catalogItem = item.catalogItem;
+              if (catalogItem != null) await showMenu(context, catalogItem);
+            },
+            artworkFor: artworkFor,
+          )
+        : HubDetailScreen(hub: hub, loadItems: loadItems, filterSource: filterSource);
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
   }
 }
 
@@ -839,12 +852,18 @@ class NgExploreScreenState extends State<NgExploreScreen>
     if (row < 0 || row >= hubs.length) return;
     final rowHub = hubs[row];
     unawaited(
-      widget.actions.openHub(
-        context,
-        hub: rowHub.hub,
-        loadItems: rowHub.hub.more ? () => _explore.loadAllForHub(rowHub) : null,
-        filterSource: _filterSourceFor(rowHub),
-      ),
+      widget.actions
+          .openHub(
+            context,
+            hub: rowHub.hub,
+            loadItems: rowHub.hub.more ? () => _explore.loadAllForHub(rowHub) : null,
+            filterSource: _filterSourceFor(rowHub),
+            totalResults: rowHub.totalResults,
+          )
+          .whenComplete(() {
+            // Back returns to the tile.
+            if (mounted) _focus?.focus(NgExploreKeys.viewAll(row));
+          }),
     );
   }
 
@@ -928,7 +947,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
           children: [
             const Icon(Symbols.arrow_forward_rounded, size: 28),
             const SizedBox(height: 8),
-            Text(t.common.viewAll, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(t.ng.s3c.viewAll, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],
         ),
       ),

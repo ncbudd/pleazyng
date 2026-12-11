@@ -78,6 +78,7 @@ class _Actions extends NgExploreActions {
     required MediaHub hub,
     Future<List<MediaItem>> Function()? loadItems,
     HubFilterSource? filterSource,
+    int? totalResults,
   }) async {
     openedHub = hub;
     openedWithLoad = loadItems != null;
@@ -159,7 +160,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('ng-explore-view-all-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('ng-explore-view-all-1')), findsNothing);
-    expect(find.text(t.common.viewAll), findsOneWidget);
+    expect(find.text(t.ng.s3c.viewAll), findsOneWidget);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/s3c-explore-view-all-1200.png'));
 
     // Right past the last card reaches the tile; Left goes back to the last card.
