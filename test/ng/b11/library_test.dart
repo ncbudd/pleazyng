@@ -118,11 +118,23 @@ class LibHomeActions extends NgMusicHomeActions {
   Future<void> selectDj(BuildContext context, String id) async {}
 }
 
-Future<void> pump(WidgetTester tester, FakeLibrary lib, NgMusicTab tab, {LibHomeActions? actions, bool golden = false}) async {
+Future<void> pump(
+  WidgetTester tester,
+  FakeLibrary lib,
+  NgMusicTab tab, {
+  LibHomeActions? actions,
+  bool golden = false,
+}) async {
   await BoardArt.prepare(tester, [for (final c in _covers) 'art:$c']);
   await pumpCanvas(
     tester,
-    NgMusicHomeScreen(source: _EmptyHome(), actions: actions ?? LibHomeActions(), showClock: false, initialTab: tab, library: lib),
+    NgMusicHomeScreen(
+      source: _EmptyHome(),
+      actions: actions ?? LibHomeActions(),
+      showClock: false,
+      initialTab: tab,
+      library: lib,
+    ),
     canvas: tvCanvas,
     golden: golden,
   );

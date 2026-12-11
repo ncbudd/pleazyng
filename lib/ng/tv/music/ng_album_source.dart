@@ -155,7 +155,8 @@ class AppNgAlbumSource extends ChangeNotifier implements NgAlbumSource {
 class AppNgAlbumActions extends NgAlbumActions {
   const AppNgAlbumActions();
 
-  MusicPlayContext _ctx(MediaItem album) => MusicPlayContext(title: album.displayTitle, kind: MusicPlayContextKind.album);
+  MusicPlayContext _ctx(MediaItem album) =>
+      MusicPlayContext(title: album.displayTitle, kind: MusicPlayContextKind.album);
 
   @override
   Future<void> play(BuildContext context, NgAlbumData data, {bool shuffle = false}) async {
@@ -239,7 +240,9 @@ class AppNgAlbumActions extends NgAlbumActions {
   @override
   void openClassic(BuildContext context, MediaItem album, {required bool offline}) => unawaited(
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => AlbumDetailScreen(album: album, isOffline: offline)),
+      MaterialPageRoute<void>(
+        builder: (_) => AlbumDetailScreen(album: album, isOffline: offline),
+      ),
     ),
   );
 

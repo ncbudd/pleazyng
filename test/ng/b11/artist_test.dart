@@ -92,7 +92,12 @@ NgArtistData data() => NgArtistData(
   ],
 );
 
-Future<void> pump(WidgetTester tester, FakeArtistSource source, FakeArtistActions actions, {bool golden = false}) async {
+Future<void> pump(
+  WidgetTester tester,
+  FakeArtistSource source,
+  FakeArtistActions actions, {
+  bool golden = false,
+}) async {
   await BoardArt.prepare(tester, ['art:kit-arrival-2016-poster.jpg', ..._covers.map((c) => 'art:$c')]);
   await pumpCanvas(
     tester,
@@ -154,7 +159,13 @@ void main() {
     await pump(tester, FakeArtistSource(data()), actions);
     await tester.tap(find.text('More'));
     await tester.pump(const Duration(milliseconds: 400));
-    for (final l in ['Instant Mix', 'Music discovery', 'Pin to Music Home', 'All artist actions', 'Classic artist view']) {
+    for (final l in [
+      'Instant Mix',
+      'Music discovery',
+      'Pin to Music Home',
+      'All artist actions',
+      'Classic artist view',
+    ]) {
       expect(find.text(l), findsOneWidget, reason: l);
     }
     await tester.tap(find.text('Classic artist view'));

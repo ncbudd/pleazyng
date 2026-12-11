@@ -66,18 +66,13 @@ class NgMusicCover extends StatelessWidget {
         dimension: size,
         child: ColoredBox(
           color: tokens.placeholder,
-          child: Center(child: NgGlyph(glyph, size: size / 4, color: tokens.textTertiary)),
+          child: Center(
+            child: NgGlyph(glyph, size: size / 4, color: tokens.textTertiary),
+          ),
         ),
       );
     } else {
-      art = NgArt(
-        path: path,
-        serverId: serverId,
-        width: size,
-        height: size,
-        type: ImageType.square,
-        circle: round,
-      );
+      art = NgArt(path: path, serverId: serverId, width: size, height: size, type: ImageType.square, circle: round);
     }
     return round ? ClipOval(child: art) : art;
   }

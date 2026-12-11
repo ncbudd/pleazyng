@@ -101,9 +101,11 @@ class FakePlayerActions extends NgPlayerActions {
   @override
   Future<void> openSpeakers(BuildContext context) async => calls.add('speakers');
   @override
-  Future<void> Function()? openArtist(BuildContext context, MediaItem track) => () async => calls.add('artist');
+  Future<void> Function()? openArtist(BuildContext context, MediaItem track) =>
+      () async => calls.add('artist');
   @override
-  Future<void> Function()? openAlbum(BuildContext context, MediaItem track) => () async => calls.add('album');
+  Future<void> Function()? openAlbum(BuildContext context, MediaItem track) =>
+      () async => calls.add('album');
   @override
   Future<void> discovery(BuildContext context, MediaItem track) async => calls.add('discovery');
   @override

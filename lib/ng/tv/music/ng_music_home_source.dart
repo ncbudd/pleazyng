@@ -188,8 +188,7 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
           rows: [
             for (final key in _order)
               if (!_hidden.contains(key))
-                for (final row in byShelf[key] ?? const <NgMusicRow>[])
-                  row,
+                for (final row in byShelf[key] ?? const <NgMusicRow>[]) row,
           ],
           stations: stationRows,
           shelves: [for (final key in _order) NgMusicShelf(id: key, title: _label(key), hidden: _hidden.contains(key))],
@@ -200,7 +199,8 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
       );
     } catch (error, stack) {
       appLogger.w('Music home failed to load', error: error, stackTrace: stack);
-      if (!_disposed && revision == _revision) _publish(NgMusicHomeSnapshot(failed: true, chartDays: _days, chartBy: _by));
+      if (!_disposed && revision == _revision)
+        _publish(NgMusicHomeSnapshot(failed: true, chartDays: _days, chartBy: _by));
     }
   }
 
@@ -369,7 +369,9 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
 
   Future<List<NgMusicRow>> _rediscover() async {
     final tracks = await _experience.store.recent(rediscover: true);
-    return [_row('rediscover', _label('rediscover'), [for (final t in tracks) _trackCard(t, tracks, _label('rediscover'))])];
+    return [
+      _row('rediscover', _label('rediscover'), [for (final t in tracks) _trackCard(t, tracks, _label('rediscover'))]),
+    ];
   }
 
   Future<List<NgMusicRow>> _downloads() async {
@@ -385,7 +387,9 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
     if (!_context.mounted) return const [];
     final selection = await loadProfileMusicFavorites(_context);
     final tracks = selection.tracks;
-    return [_row('favorites', _label('favorites'), [for (final t in tracks) _trackCard(t, tracks, _label('favorites'))])];
+    return [
+      _row('favorites', _label('favorites'), [for (final t in tracks) _trackCard(t, tracks, _label('favorites'))]),
+    ];
   }
 
   Future<List<NgMusicRow>> _anniversaries() async {
@@ -421,7 +425,9 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
         ),
       );
     }
-    return [_row('anniversaries', _label('anniversaries'), [for (final a in albums) _albumCard(a)])];
+    return [
+      _row('anniversaries', _label('anniversaries'), [for (final a in albums) _albumCard(a)]),
+    ];
   }
 
   Future<List<NgMusicRow>> _charts() async {
@@ -483,7 +489,9 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
             artPath: _cover(recipe.seeds.first),
             serverId: recipe.seeds.first.serverId,
             onOpen: (context) => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => MusicDiscoveryScreen(seed: recipe.seeds.first, recipe: recipe)),
+              MaterialPageRoute<void>(
+                builder: (_) => MusicDiscoveryScreen(seed: recipe.seeds.first, recipe: recipe),
+              ),
             ),
           ),
       ]),
@@ -511,9 +519,9 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
             title: station.title,
             kind: NgMusicCardKind.station,
             onOpen: (context) async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => MusicStationScreen(station: station)),
-              );
+              await Navigator.of(
+                context,
+              ).push<void>(MaterialPageRoute<void>(builder: (_) => MusicStationScreen(station: station)));
               unawaited(reload(quiet: true));
             },
           ),
@@ -581,42 +589,37 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
         shelf.source.libraryName,
       ].whereType<String>().where((v) => v.isNotEmpty).join(' · ');
       rows.add(
-        _row(
-          'server:${n++}',
-          shelf.hub.title,
-          [
-            for (final item in shelf.hub.items)
-              if (item.kind == MediaKind.track)
-                NgMusicCard(
-                  key: item.globalKey,
-                  title: item.displayTitle,
-                  subtitle: item.trackArtistTitle,
-                  kind: NgMusicCardKind.track,
-                  item: item,
-                  artPath: _cover(item),
-                  serverId: item.serverId,
-                  onOpen: (context) async {
-                    if (!shelf.isCurrent) return;
-                    await playTrackWithAlbumContext(context, item);
-                  },
-                )
-              else
-                NgMusicCard(
-                  key: item.globalKey,
-                  title: item.displayTitle,
-                  subtitle: item.trackArtistTitle ?? item.parentTitle,
-                  kind: item.kind == MediaKind.artist ? NgMusicCardKind.artist : NgMusicCardKind.album,
-                  item: item,
-                  artPath: _cover(item),
-                  serverId: item.serverId,
-                  onOpen: (context) async {
-                    if (!shelf.isCurrent) return;
-                    await navigateToMediaItem(context, item);
-                  },
-                ),
-          ],
-          caption: from,
-        ),
+        _row('server:${n++}', shelf.hub.title, [
+          for (final item in shelf.hub.items)
+            if (item.kind == MediaKind.track)
+              NgMusicCard(
+                key: item.globalKey,
+                title: item.displayTitle,
+                subtitle: item.trackArtistTitle,
+                kind: NgMusicCardKind.track,
+                item: item,
+                artPath: _cover(item),
+                serverId: item.serverId,
+                onOpen: (context) async {
+                  if (!shelf.isCurrent) return;
+                  await playTrackWithAlbumContext(context, item);
+                },
+              )
+            else
+              NgMusicCard(
+                key: item.globalKey,
+                title: item.displayTitle,
+                subtitle: item.trackArtistTitle ?? item.parentTitle,
+                kind: item.kind == MediaKind.artist ? NgMusicCardKind.artist : NgMusicCardKind.album,
+                item: item,
+                artPath: _cover(item),
+                serverId: item.serverId,
+                onOpen: (context) async {
+                  if (!shelf.isCurrent) return;
+                  await navigateToMediaItem(context, item);
+                },
+              ),
+        ], caption: from),
       );
     }
     final families = <(String, String, String?, String?), List<MusicServerRadioRecommendation>>{};

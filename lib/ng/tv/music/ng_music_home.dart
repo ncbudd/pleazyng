@@ -382,7 +382,12 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
     ];
     final first = rows.isEmpty
         ? NgMusicRow(id: 'stations', title: t.musicTools.stations, cards: [newCard])
-        : NgMusicRow(id: rows.first.id, title: rows.first.title, caption: rows.first.caption, cards: [newCard, ...rows.first.cards]);
+        : NgMusicRow(
+            id: rows.first.id,
+            title: rows.first.title,
+            caption: rows.first.caption,
+            cards: [newCard, ...rows.first.cards],
+          );
     return _rows([first, ...rows.skip(1)]);
   }
 
@@ -474,9 +479,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> {
               Positioned(
                 left: left,
                 bottom: 14,
-                child: IgnorePointer(
-                  child: NgKeyHints([('OK', m.hintOk), (m.holdOk, m.hintHold)]),
-                ),
+                child: IgnorePointer(child: NgKeyHints([('OK', m.hintOk), (m.holdOk, m.hintHold)])),
               ),
             ],
           ),

@@ -269,7 +269,10 @@ class _NgMusicLibraryTabState extends State<NgMusicLibraryTab> {
         ),
       );
     } else if (s.loading && s.count == 0) {
-      body = Padding(padding: const EdgeInsets.only(top: 36), child: NgStateBlock(icon: 'music', title: m.loading));
+      body = Padding(
+        padding: const EdgeInsets.only(top: 36),
+        child: NgStateBlock(icon: 'music', title: m.loading),
+      );
     } else if (s.count == 0) {
       body = Padding(
         padding: const EdgeInsets.only(top: 36),

@@ -292,7 +292,9 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
     final h = s ~/ 3600;
     final m = (s % 3600) ~/ 60;
     final sec = s % 60;
-    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}' : '$m:${sec.toString().padLeft(2, '0')}';
+    return h > 0
+        ? '$h:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}'
+        : '$m:${sec.toString().padLeft(2, '0')}';
   }
 
   Widget _seekBar(NgTokens tokens) {
@@ -343,7 +345,10 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(_clock(pos), style: NgKit.text(12, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true)),
+                      Text(
+                        _clock(pos),
+                        style: NgKit.text(12, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true),
+                      ),
                       Text(
                         total > Duration.zero ? '-${_clock(left)}' : '',
                         style: NgKit.text(12, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true),
@@ -365,10 +370,23 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!lyrics) ...[
-          NgIconButton(key: const ValueKey('np-shuffle'), icon: 'shuffle', name: t.common.shuffle, on: _s.shuffled, size: 40, onPressed: widget.actions.toggleShuffle),
+          NgIconButton(
+            key: const ValueKey('np-shuffle'),
+            icon: 'shuffle',
+            name: t.common.shuffle,
+            on: _s.shuffled,
+            size: 40,
+            onPressed: widget.actions.toggleShuffle,
+          ),
           const SizedBox(width: 12),
         ],
-        NgIconButton(key: const ValueKey('np-prev'), icon: 'prev', name: t.music.previousTrack, size: 40, onPressed: () => unawaited(widget.actions.previous())),
+        NgIconButton(
+          key: const ValueKey('np-prev'),
+          icon: 'prev',
+          name: t.music.previousTrack,
+          size: 40,
+          onPressed: () => unawaited(widget.actions.previous()),
+        ),
         const SizedBox(width: 12),
         NgIconButton(
           key: const ValueKey('np-play-button'),
@@ -380,7 +398,13 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
           onPressed: () => unawaited(widget.actions.togglePlay()),
         ),
         const SizedBox(width: 12),
-        NgIconButton(key: const ValueKey('np-next'), icon: 'next', name: t.music.nextTrack, size: 40, onPressed: () => unawaited(widget.actions.next())),
+        NgIconButton(
+          key: const ValueKey('np-next'),
+          icon: 'next',
+          name: t.music.nextTrack,
+          size: 40,
+          onPressed: () => unawaited(widget.actions.next()),
+        ),
         if (!lyrics) ...[
           const SizedBox(width: 12),
           NgIconButton(
@@ -617,7 +641,8 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                     height: _cover,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: viz ??
+                      child:
+                          viz ??
                           NgMusicCover(
                             path: cover,
                             serverId: track.serverId,
@@ -652,7 +677,13 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                   Positioned(left: _left, top: 412, child: _seekBar(tokens)),
                   Positioned(left: _left, top: 456, child: _transport()),
                   if (lyrics)
-                    Positioned(left: _rightLeft + 12, right: tokens.contentRightInset + 24, top: 36, bottom: 70, child: _lyricsPane(tokens, track))
+                    Positioned(
+                      left: _rightLeft + 12,
+                      right: tokens.contentRightInset + 24,
+                      top: 36,
+                      bottom: 70,
+                      child: _lyricsPane(tokens, track),
+                    )
                   else
                     Positioned(
                       left: _rightLeft,
@@ -691,9 +722,11 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                       right: tokens.contentRightInset,
                       top: 27,
                       child: SystemClock(
-                        style: tokens.text(13, 18, tokens.textPrimary, weight: FontWeight.w600).copyWith(
-                          shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
-                        ),
+                        style: tokens
+                            .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                            .copyWith(
+                              shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                            ),
                       ),
                     ),
                   if (lyrics)
@@ -701,7 +734,11 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                       left: _rightLeft + 12,
                       bottom: 14,
                       child: IgnorePointer(
-                        child: NgKeyHints([(m.hintLineKeys, m.hintLine), ('OK', m.hintPlayLine), (t.common.back, m.hintBackNow)]),
+                        child: NgKeyHints([
+                          (m.hintLineKeys, m.hintLine),
+                          ('OK', m.hintPlayLine),
+                          (t.common.back, m.hintBackNow),
+                        ]),
                       ),
                     )
                   else

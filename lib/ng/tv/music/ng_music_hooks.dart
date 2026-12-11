@@ -14,7 +14,12 @@ import 'ng_player_page.dart';
 import 'ng_player_source.dart';
 
 /// The Music pages the new TV UI draws: home, album and artist.
-const MusicScreenHooks ngMusicScreens = MusicScreenHooks(home: _home, album: _album, artist: _artist, nowPlaying: _nowPlaying);
+const MusicScreenHooks ngMusicScreens = MusicScreenHooks(
+  home: _home,
+  album: _album,
+  artist: _artist,
+  nowPlaying: _nowPlaying,
+);
 
 Widget? _home(BuildContext context) => const NgMusicHomeScreen();
 
@@ -72,6 +77,7 @@ class _NgAlbumRouteState extends State<NgAlbumRoute> {
   Widget build(BuildContext context) =>
       NgAlbumPage(source: _source, actions: const AppNgAlbumActions(), isOffline: widget.isOffline);
 }
+
 /// Owns the player source for as long as the route lives.
 class NgPlayerRoute extends StatefulWidget {
   const NgPlayerRoute({super.key});

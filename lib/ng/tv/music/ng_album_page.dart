@@ -143,7 +143,9 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
     return switch (_source.download) {
       NgAlbumDownloadState.queueing || NgAlbumDownloadState.queued => m.dlQueued,
       NgAlbumDownloadState.downloading =>
-        _source.downloadFraction == null ? m.dlDownloading : m.dlPercent(percent: (_source.downloadFraction! * 100).round()),
+        _source.downloadFraction == null
+            ? m.dlDownloading
+            : m.dlPercent(percent: (_source.downloadFraction! * 100).round()),
       NgAlbumDownloadState.done => m.dlDone,
       NgAlbumDownloadState.partial => m.dlPartial,
       _ => m.dlDownload,

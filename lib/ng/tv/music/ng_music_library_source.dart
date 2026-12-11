@@ -76,7 +76,10 @@ class AppNgMusicLibrarySource extends ChangeNotifier implements NgMusicLibrarySo
     await hidden?.ensureInitialized();
     _libraries = [
       for (final l in libraries.libraries)
-        if (l.kind == MediaKind.artist && l.serverId != null && !(hidden?.hiddenLibraryKeys.contains(l.globalKey) ?? false)) l,
+        if (l.kind == MediaKind.artist &&
+            l.serverId != null &&
+            !(hidden?.hiddenLibraryKeys.contains(l.globalKey) ?? false))
+          l,
     ];
   }
 
@@ -195,7 +198,9 @@ class AppNgMusicLibrarySource extends ChangeNotifier implements NgMusicLibrarySo
       serverId: p.serverId,
       onOpen: (context) async {
         await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(builder: (_) => PlaylistDetailScreen(playlist: p, onChanged: () => unawaited(reload()))),
+          MaterialPageRoute<void>(
+            builder: (_) => PlaylistDetailScreen(playlist: p, onChanged: () => unawaited(reload())),
+          ),
         );
       },
     ),

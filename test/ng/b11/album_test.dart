@@ -68,7 +68,8 @@ class FakeAlbumActions extends NgAlbumActions {
   Future<void> pin(BuildContext context, MediaItem album) async => calls.add('pin');
 
   @override
-  Future<void> Function()? openArtist(BuildContext context, MediaItem album) => () async => calls.add('artist');
+  Future<void> Function()? openArtist(BuildContext context, MediaItem album) =>
+      () async => calls.add('artist');
 
   @override
   void openClassic(BuildContext context, MediaItem album, {required bool offline}) => calls.add('classic');

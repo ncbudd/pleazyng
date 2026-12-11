@@ -62,16 +62,21 @@ const _covers = [
   'kit-finding-nemo-2003-poster.jpg',
 ];
 
-NgMusicCard card(String title, String sub, int art, List<String> opened, {NgMusicCardKind kind = NgMusicCardKind.album}) =>
-    NgMusicCard(
-      key: title,
-      title: title,
-      subtitle: sub,
-      kind: kind,
-      artPath: 'art:${_covers[art % _covers.length]}',
-      serverId: 's1',
-      onOpen: (context) async => opened.add(title),
-    );
+NgMusicCard card(
+  String title,
+  String sub,
+  int art,
+  List<String> opened, {
+  NgMusicCardKind kind = NgMusicCardKind.album,
+}) => NgMusicCard(
+  key: title,
+  title: title,
+  subtitle: sub,
+  kind: kind,
+  artPath: 'art:${_covers[art % _covers.length]}',
+  serverId: 's1',
+  onOpen: (context) async => opened.add(title),
+);
 
 NgMusicHomeSnapshot snapshot(List<String> opened, {List<String>? menus}) => NgMusicHomeSnapshot(
   headline: '4,120 albums on Tower',
@@ -134,7 +139,13 @@ Future<void> pump(
   await BoardArt.prepare(tester, ['art:${_covers[0]}', ..._covers.map((c) => 'art:$c')]);
   await pumpCanvas(
     tester,
-    NgMusicHomeScreen(source: source, actions: actions, showClock: false, initialTab: tab, library: FakeLibrary(hasLibrary: false)),
+    NgMusicHomeScreen(
+      source: source,
+      actions: actions,
+      showClock: false,
+      initialTab: tab,
+      library: FakeLibrary(hasLibrary: false),
+    ),
     canvas: tvCanvas,
     golden: golden,
   );
