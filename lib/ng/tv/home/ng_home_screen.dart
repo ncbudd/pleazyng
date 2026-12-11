@@ -514,7 +514,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   void _scrollPageToRow(int index) {
     if (!_page.hasClients) return;
-    final target = index == 0 ? 0.0 : (_rowTop(index) - 18).clamp(0.0, _page.position.maxScrollExtent + 400);
+    final target = index == 0 ? 0.0 : (_rowTop(index) - 12).clamp(0.0, _page.position.maxScrollExtent + 400);
     unawaited(_page.animateTo(target, duration: NgTokens.tv.pageScroll, curve: Curves.easeOutCubic));
   }
 

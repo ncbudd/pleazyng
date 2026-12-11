@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../../../screens/auth_screen.dart';
+import '../onboarding/ng_profiles.dart';
 
 /// Debug-only build flag for emulator checks: `--dart-define=NG_PREVIEW=signin` opens the sign-in page on top of
 /// the shell once it starts, without signing out (Back closes it; nothing is cleared). Empty in normal builds.
@@ -19,7 +21,36 @@ void openNgPreview(BuildContext context, {Duration delay = const Duration(second
 
 void _open(NavigatorState navigator) {
   if (!navigator.mounted) return;
-  switch (ngPreview) {
+  var which = ngPreview;
+  // NG_PREVIEW=file reads the choice from /data/local/tmp/ng_preview, so one build serves every preview.
+  if (which == 'file') {
+    try {
+      which = File('/data/local/tmp/ng_preview').readAsStringSync().trim();
+    } catch (_) {
+      return;
+    }
+  }
+  switch (which) {
+    case 'picker':
+      // Made-up profiles (no real names), focus on a PIN-less one; OK does nothing.
+      const names = ['Andrew', 'Guest', 'Movie night', 'Kids', 'Weekend', 'Study'];
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => NgProfilePicker(
+              serverName: 'Home server',
+              initialId: 'p0',
+              profiles: [
+                for (var i = 0; i < names.length; i++)
+                  NgProfileEntry(id: 'p$i', name: names[i], locked: i == 2, subtitle: i == 3 ? 'Kids profile' : null),
+              ],
+              onPick: (_) {},
+              onManage: () {},
+              onAdd: () {},
+            ),
+          ),
+        ),
+      );
     case 'signin':
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const AuthScreen())));
   }

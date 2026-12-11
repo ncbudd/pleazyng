@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../widgets/app_icon.dart';
+import '../theme/ng_tokens.dart';
 import '../../../services/watch_actions.dart';
 import '../../core/library/ng_copy_watch_sync.dart';
 import '../../core/library/ng_library_prefs.dart';
@@ -861,13 +862,25 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
           label: p.displayName,
           current: p.id == active?.id,
           leading: NgAvatar(name: p.displayName, size: 22),
-          trailing: p.isPinProtected ? const AppIcon(Symbols.lock_rounded, size: 14, fill: 1) : null,
+          // The lock says PIN beside it (R3); the current profile carries the apricot check.
+          trailing: p.isPinProtected
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(t.ng.s3.srv.pin, style: NgTokens.of(context).text(12, 16, NgTokens.of(context).textTertiary)),
+                    const SizedBox(width: 6),
+                    const AppIcon(Symbols.lock_rounded, size: 14, fill: 1),
+                  ],
+                )
+              : p.id == active?.id
+              ? AppIcon(Symbols.check_rounded, size: 16, color: NgTokens.of(context).accent)
+              : null,
           onSelect: p.id == active?.id ? () {} : () => unawaited(switchProfileFromUi(context, p)),
         ),
       NgMenuItem(
         id: 'manage-profiles',
         group: t.ng.switchTo,
-        label: t.profiles.sectionTitle,
+        label: '${t.ng.s3.onb.manageProfiles} ›',
         icon: Symbols.group_rounded,
         onSelect: () => unawaited(
           Navigator.of(
@@ -1200,7 +1213,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                         onRailOpenChanged: _onRailOpenChanged,
                         onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
                         profileMenu: _profileMenu,
-                        profileMenuTitle: context.watch<ActiveProfileProvider>().active?.displayName,
+                        profileMenuTitle: t.ng.profile,
                         profileLeading: active == null ? null : NgProfileDisc(name: active.displayName),
                         selectLibrary: _selectLibrary,
                         openSettings: _openSettings,

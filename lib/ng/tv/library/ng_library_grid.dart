@@ -181,7 +181,7 @@ class NgAlphaStrip extends StatelessWidget {
     required this.current,
     required this.keyFor,
     required this.onKey,
-    this.pitch = 15.2,
+    this.pitch = 20,
   });
 
   final List<String> letters;
@@ -193,7 +193,7 @@ class NgAlphaStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final available = MediaQuery.sizeOf(context).height - 112 - 16;
+    final available = MediaQuery.sizeOf(context).height - 112 - 27;
     final step = letters.length * pitch > available && letters.isNotEmpty ? available / letters.length : pitch;
     return SizedBox(
       key: const ValueKey('ng-alpha-strip'),

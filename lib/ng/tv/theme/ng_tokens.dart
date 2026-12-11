@@ -596,5 +596,5 @@ class NgTokens {
   TextStyle tag(Color color) => text(12, 14, color, weight: FontWeight.w700);
 
   /// A-Z letters 11/600.
-  TextStyle alphaLetter(Color color) => text(12, 15, color, weight: FontWeight.w600);
+  TextStyle alphaLetter(Color color) => text(13, 16, color, weight: FontWeight.w600);
 }

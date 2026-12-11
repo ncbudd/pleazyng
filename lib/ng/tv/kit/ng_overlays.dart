@@ -345,15 +345,22 @@ class _NgSheetListState extends State<NgSheetList> {
           final overflow = max > 0;
           return Stack(
             children: [
-              ListView(
-                controller: _scroll,
-                padding: EdgeInsets.zero,
-                children: [
-                  for (var i = 0; i < widget.children.length; i++) ...[
-                    if (i > 0) SizedBox(height: widget.gap),
-                    _KeepVisible(child: widget.children[i]),
+              // The first layout's extent arrives after this build: re-read it, so the fade and the thumb show at once.
+              NotificationListener<ScrollMetricsNotification>(
+                onNotification: (_) {
+                  if (mounted) setState(() {});
+                  return false;
+                },
+                child: ListView(
+                  controller: _scroll,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (var i = 0; i < widget.children.length; i++) ...[
+                      if (i > 0) SizedBox(height: widget.gap),
+                      _KeepVisible(child: widget.children[i]),
+                    ],
                   ],
-                ],
+                ),
               ),
               if (overflow && offset < max - 1)
                 Positioned(left: -12, right: -12, bottom: 0, height: 40, child: NgEdgeFade(color: widget.fadeColor)),
