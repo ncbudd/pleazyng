@@ -2706,6 +2706,9 @@
     "ng.s3c.sort.flipHint",
     "ng.s3c.liveChannel.notFound",
     "ng.s3c.liveChannel.pill",
-    "ng.s3c.voice.unavailable"
+    "ng.s3c.voice.unavailable",
+    "ng.s3c.timing.exact",
+    "ng.s3c.timing.exactLabel",
+    "ng.s3c.timing.invalid"
   ]
 }

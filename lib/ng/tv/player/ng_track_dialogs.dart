@@ -374,6 +374,46 @@ Widget? ngOptionSlider(BuildContext context, TvOptionSlider s) {
   );
 }
 
+/// The player Subtitle / Audio timing card: the offset slider (a step per press, held keys repeat), then every
+/// timing action as a row. Opaque over the film like the More sheet; Back closes.
+Widget? ngTimingCard(BuildContext context, TvTimingCard c) {
+  final s = c.slider;
+  final steps = s.divisions < 1 ? 1 : s.divisions;
+  final index = (((s.value - s.min) / (s.max - s.min)) * steps).round().clamp(0, steps);
+  double at(int i) => s.min + (s.max - s.min) * i / steps;
+  return NgSheetFrame(
+    title: c.title,
+    width: 380,
+    over: NgSurfaceOver.video,
+    child: NgSheetList(
+      fadeColor: NgKit.playerSurface,
+      children: [
+        NgSliderRow(
+          label: c.offsetText,
+          index: index,
+          count: steps + 1,
+          onChanged: (i) {
+            s.onChanged(at(i));
+            s.onChangeEnd(at(i));
+          },
+          valueLabel: (i) {
+            final v = at(i).round();
+            return v > 0 ? '+$v' : '$v';
+          },
+        ),
+        for (final a in c.actions)
+          NgRow(
+            label: a.label,
+            small: true,
+            enabled: a.enabled && a.onTap != null,
+            end: a.value != null ? NgRowEnd.value(a.value!) : null,
+            onPressed: a.onTap,
+          ),
+      ],
+    ),
+  );
+}
+
 String _stepText(double v, TvOptionSlider s) {
   final unit = s.valueText.replaceFirst(RegExp(r'^[-+]?[0-9.,]+\s*'), '');
   final n = v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
