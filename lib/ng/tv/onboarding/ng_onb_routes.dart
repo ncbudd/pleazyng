@@ -22,6 +22,7 @@ import 'ng_srv.dart';
 import '../discovery/ng_discovery_pages.dart';
 import '../profile/ng_profile_detail.dart';
 import '../detail/ng_container_picker.dart';
+import '../detail/ng_rating_sheet.dart';
 import '../detail/ng_where_to_watch.dart';
 import '../player/ng_stream_page.dart';
 import '../player/ng_subtitle_search.dart';
@@ -52,6 +53,8 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   choice: ngChoice,
   containerPicker: ngContainerPicker,
   externalAccess: ngExternalAccess,
+  ratingSheet: ngRatingSheet,
+  presentSheet: ngPresentSheet,
   streamPicker: ngStreamPicker,
   subtitleSearch: ngSubtitleSearch,
   subtitleStyle: ngSubtitleStyleSheet,

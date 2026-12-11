@@ -36,6 +36,8 @@ class TvScreenHooks {
     this.choice,
     this.containerPicker,
     this.externalAccess,
+    this.ratingSheet,
+    this.presentSheet,
     this.streamPicker,
     this.subtitleSearch,
     this.subtitleStyle,
@@ -98,6 +100,13 @@ class TvScreenHooks {
 
   /// Where to watch / the official-site links of a title (his ExternalAccessScreen).
   final Widget? Function(BuildContext context, TvExternalAccessRequest request)? externalAccess;
+
+  /// The rating sheet body (his RatingBottomSheet: server stars or favourite, tracker stars) over his state and methods.
+  final Widget? Function(BuildContext context, TvRatingRequest request)? ratingSheet;
+
+  /// Shows [builder] as the TV front end's right-hand sheet instead of his bottom sheet. Returns null when the hook
+  /// does not take it; otherwise a future that completes when the sheet closes.
+  final Future<void>? Function(BuildContext context, WidgetBuilder builder)? presentSheet;
 
   /// The remote stream picker (his `RemoteStreamPickerScreen`): the streams the add-ons offered and his methods.
   final Widget? Function(BuildContext context, TvStreamPickerRequest request)? streamPicker;
@@ -2042,4 +2051,59 @@ class TvExternalAccessRequest {
 
   /// Streaming sources first (when found), then the site lists, already filtered and sorted.
   final List<TvAccessGroup> groups;
+}
+
+/// One row of the rating sheet: the server (stars, or a favourite where it has no stars) or a connected tracker.
+@immutable
+class TvRatingRow {
+  const TvRatingRow({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    this.leading,
+    this.units,
+    this.favorite,
+    this.loading = false,
+    this.status,
+    this.statusError = false,
+    this.enabled = true,
+    required this.onDecrease,
+    required this.onIncrease,
+    required this.onSubmit,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final Widget? leading;
+
+  /// Half-star units 0..10 for a star row; null for a favourite row.
+  final int? units;
+
+  /// The favourite state of a favourite row; null for a star row.
+  final bool? favorite;
+  final bool loading;
+
+  /// The last save result ("Saved", "Not available", ...), shown on the row.
+  final String? status;
+  final bool statusError;
+  final bool enabled;
+
+  /// Left and Right on the row (one half star down or up; favourite off or on).
+  final VoidCallback onDecrease;
+  final VoidCallback onIncrease;
+
+  /// OK on the row: save now.
+  final VoidCallback onSubmit;
+}
+
+@immutable
+class TvRatingRequest {
+  const TvRatingRequest({required this.title, required this.rows, required this.emptyNote});
+
+  final String title;
+  final List<TvRatingRow> rows;
+
+  /// Shown under the rows when no tracker is connected.
+  final String emptyNote;
 }

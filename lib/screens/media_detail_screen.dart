@@ -1762,23 +1762,22 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   void _showRatingDialog(BuildContext sheetContext, MediaItem metadata) {
-    OverlaySheetController.of(sheetContext).show(
-      showDragHandle: true,
-      builder: (context) => RatingBottomSheet(
-        item: metadata,
-        serverClient: _getMediaClientForMetadata(this.context),
-        onServerRatingChanged: (rating) {
-          setStateIfMounted(() {
-            _fullMetadata = _metadata.copyWith(userRating: rating);
-          });
-        },
-        onServerFavoriteChanged: (favorite) {
-          setStateIfMounted(() {
-            _fullMetadata = _metadata.copyWith(isFavorite: favorite);
-          });
-        },
-      ),
+    Widget build(BuildContext context) => RatingBottomSheet(
+      item: metadata,
+      serverClient: _getMediaClientForMetadata(this.context),
+      onServerRatingChanged: (rating) {
+        setStateIfMounted(() {
+          _fullMetadata = _metadata.copyWith(userRating: rating);
+        });
+      },
+      onServerFavoriteChanged: (favorite) {
+        setStateIfMounted(() {
+          _fullMetadata = _metadata.copyWith(isFavorite: favorite);
+        });
+      },
     );
+    if (UiHooks.tvScreens?.presentSheet?.call(sheetContext, build) != null) return;
+    OverlaySheetController.of(sheetContext).show(showDragHandle: true, builder: build);
   }
 
   /// Returns a

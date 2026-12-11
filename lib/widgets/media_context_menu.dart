@@ -53,6 +53,7 @@ import '../utils/music_navigation.dart';
 import '../utils/music_read_scope.dart';
 import '../utils/platform_detector.dart';
 import '../utils/snackbar_helper.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/dialogs.dart';
 import '../utils/downloads_folder_actions.dart';
 import '../services/external_player_service.dart';
@@ -258,7 +259,8 @@ class MediaMenuChoice {
 /// Shows the item menu in place of the default list and completes with the
 /// picked [MediaMenuChoice.value] (null when closed). The entries, their
 /// gates and what a pick does stay with [MediaContextMenu].
-typedef MediaMenuPresenter = Future<String?> Function(BuildContext context, String? title, List<MediaMenuChoice> choices);
+typedef MediaMenuPresenter =
+    Future<String?> Function(BuildContext context, String? title, List<MediaMenuChoice> choices);
 
 class MediaContextMenu extends StatefulWidget {
   /// Either a [MediaItem] or a [MediaPlaylist]. Typed as [Object] because
@@ -1905,17 +1907,23 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     if (!mounted) return;
     // Presented from the menu's own context so a screen-level
     // OverlaySheetHost is found (see _showContextMenu).
+    Widget build(BuildContext context) => RatingBottomSheet(
+      item: item,
+      serverClient: client,
+      offlineCapabilities: offlineCapabilities,
+      onServerRatingChanged: (_) => _notifyRefresh(item),
+      onServerFavoriteChanged: (_) => _notifyRefresh(item),
+    );
+    final tv = UiHooks.tvScreens?.presentSheet?.call(this.context, build);
+    if (tv != null) {
+      await tv;
+      return;
+    }
     await OverlaySheetController.showAdaptive(
       this.context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => RatingBottomSheet(
-        item: item,
-        serverClient: client,
-        offlineCapabilities: offlineCapabilities,
-        onServerRatingChanged: (_) => _notifyRefresh(item),
-        onServerFavoriteChanged: (_) => _notifyRefresh(item),
-      ),
+      builder: build,
     );
   }
 
