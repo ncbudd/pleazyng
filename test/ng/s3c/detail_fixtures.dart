@@ -214,6 +214,10 @@ class FakeDetailActions implements NgDetailActions {
   void playEpisode(BuildContext context, MediaItem episode) => calls.add('episode ${episode.id}');
 
   @override
+  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex}) =>
+      calls.add('start ${item.id} ${mediaIndex ?? ''}'.trimRight());
+
+  @override
   void playTrailer(BuildContext context, MediaItem trailer) => calls.add('trailer ${trailer.id}');
 
   @override

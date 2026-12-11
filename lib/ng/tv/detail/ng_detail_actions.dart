@@ -54,6 +54,10 @@ abstract interface class NgDetailActions {
 
   void playEpisode(BuildContext context, MediaItem episode);
 
+  /// Plays [item] from the beginning although it is in progress (the item menu's "Play from beginning"), on
+  /// version [mediaIndex] when given.
+  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex});
+
   void playTrailer(BuildContext context, MediaItem trailer);
 
   /// Marks every copy in [copies] watched or not on its server.
@@ -141,6 +145,16 @@ class AppDetailActions implements NgDetailActions {
   @override
   void playEpisode(BuildContext context, MediaItem episode) =>
       unawaited(navigateToVideoPlayer(context, metadata: episode));
+
+  @override
+  void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex}) => unawaited(
+    navigateToVideoPlayer(
+      context,
+      metadata: item.copyWith(viewOffsetMs: 0),
+      selectedMediaIndex: mediaIndex,
+      resolveWatchState: false,
+    ),
+  );
 
   @override
   void playTrailer(BuildContext context, MediaItem trailer) =>

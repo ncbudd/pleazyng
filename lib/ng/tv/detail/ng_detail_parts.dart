@@ -116,7 +116,7 @@ int? ngAudiencePercent(MediaItem item) {
   return (title: title, subtitle: parts.join(NgCaptions.separator), tag: tag);
 }
 
-/// A round cast photo with the name and role under it (S2 cast row): photo 52, text column 92 wide, name 12/15
+/// A round cast photo with the name and role under it (S2 cast row): photo 52, text column 96 wide, name 12/15
 /// 600 t2 on one line, role 12/15 500 t3 on one line (each ellipsized). Focused: the card ring around the photo, 1.06, the
 /// name t1.
 class NgPersonTile extends StatefulWidget {
@@ -138,8 +138,8 @@ class NgPersonTile extends StatefulWidget {
   final FocusNode? focusNode;
 
   static const double photo = 52;
-  static const double pitch = 108;
-  static const double textWidth = 92;
+  static const double pitch = 112;
+  static const double textWidth = 96;
 
   @override
   State<NgPersonTile> createState() => _NgPersonTileState();
@@ -158,23 +158,12 @@ class _NgPersonTileState extends State<NgPersonTile> {
       radius: NgPersonTile.photo / 2,
       focused: _focused,
       dimmed: widget.peek,
-      child: hasPhoto
-          ? NgArt(
-              path: p.thumbPath,
-              serverId: widget.serverId,
-              width: NgPersonTile.photo,
-              height: NgPersonTile.photo,
-              type: ImageType.avatar,
-            )
-          : ColoredBox(
-              color: const Color(0x1FF6EFE7),
-              child: Center(
-                child: Text(
-                  ngInitials(p.name),
-                  style: NgKit.text(16, 20, tokens.textSecondary, weight: FontWeight.w600),
-                ),
-              ),
-            ),
+      child: NgPersonAvatar(
+        name: p.name,
+        path: hasPhoto ? p.thumbPath : null,
+        serverId: widget.serverId,
+        size: NgPersonTile.photo,
+      ),
     );
     final role = p.isDirector ? t.ng.s3c.detail.director : p.role;
     final textStyle = NgKit.text(12, 15, _focused ? tokens.textPrimary : tokens.textSecondary, weight: FontWeight.w600);
@@ -208,6 +197,49 @@ class _NgPersonTileState extends State<NgPersonTile> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The round person photo used on every detail page (cast rows, the person header): the initials on a tint sit
+/// underneath, and the photo draws over them, so a person with no photo, or whose photo does not load, shows
+/// initials rather than an empty circle.
+class NgPersonAvatar extends StatelessWidget {
+  const NgPersonAvatar({super.key, required this.name, required this.path, required this.serverId, required this.size});
+
+  final String name;
+  final String? path;
+  final String? serverId;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(
+            color: const Color(0x1FF6EFE7),
+            child: Center(
+              child: Text(
+                ngInitials(name),
+                style: NgKit.text(size * .31, size * .38, tokens.textSecondary, weight: FontWeight.w600),
+              ),
+            ),
+          ),
+          if ((path ?? '').isNotEmpty)
+            NgArt(
+              path: path,
+              serverId: serverId,
+              width: size,
+              height: size,
+              type: ImageType.avatar,
+              placeholder: false,
+            ),
+        ],
       ),
     );
   }

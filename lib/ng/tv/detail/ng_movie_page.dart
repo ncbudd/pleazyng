@@ -24,6 +24,7 @@ import 'ng_compare_sheet.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 
 /// Board positions of the movie page (S2 movie-*, 960 x 540 dp), measured from the left and top. Right and bottom
@@ -89,6 +90,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
   final Map<String, FocusNode> _tileNodes = {};
   final ScrollController _castScroll = ScrollController();
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-movie');
+  final FocusNode _playNode = FocusNode(debugLabel: 'ng-movie-play');
+  late final NgDetailScrimController _scrim = NgDetailScrimController(
+    primary: () {
+      final start = _start();
+      return start == null ? _playNode : _tileNodes[start.key];
+    },
+  );
   String? _startKey;
   int? _savedVersion;
   NgPlayRule? _titleRule;
@@ -98,7 +106,15 @@ class _NgMoviePageState extends State<NgMoviePage> {
   double _below = 0;
   double _tilesTop = NgMovieLayout.tilesTop;
   bool _userMoved = false;
-  bool _relatedFocused = false;
+
+  /// The rows under the actions that hold focus; the page moves up while any does. A set, because moving from one
+  /// row to the next reports the new row's focus and the old one's loss in either order.
+  final Set<String> _lowerRows = {};
+
+  bool get _relatedFocused => _lowerRows.isNotEmpty;
+
+  void _lowerFocus(String row, bool focused) =>
+      mounted ? setState(() => focused ? _lowerRows.add(row) : _lowerRows.remove(row)) : null;
 
   NgDetailController get _c => widget.controller;
 
@@ -161,6 +177,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
     }
     _castScroll.dispose();
     _pageNode.dispose();
+    _playNode.dispose();
+    _scrim.dispose();
     super.dispose();
   }
 
@@ -219,25 +237,28 @@ class _NgMoviePageState extends State<NgMoviePage> {
   Widget _page(BuildContext context, Size size) {
     final tokens = NgTokens.of(context);
     final shift = _relatedFocused ? _relatedShift(size, tokens) : 0.0;
-    return ColoredBox(
-      color: tokens.base,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          Positioned.fill(
-            child: NgDetailBackdrop(item: _c.item, size: size),
-          ),
-          AnimatedPositioned(
-            duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
-            curve: NgKit.ease,
-            left: 0,
-            top: -shift,
-            width: size.width,
-            height: size.height + _relatedShift(size, tokens) + 40,
-            child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
-          ),
-          const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
-        ],
+    return _scrim.wrap(
+      ColoredBox(
+        color: tokens.base,
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned.fill(
+              child: NgDetailBackdrop(item: _c.item, size: size),
+            ),
+            Positioned.fill(child: NgDetailScrimLayer(controller: _scrim)),
+            AnimatedPositioned(
+              duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+              curve: NgKit.ease,
+              left: 0,
+              top: -shift,
+              width: size.width,
+              height: size.height + _relatedShift(size, tokens) + 40,
+              child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
+            ),
+            const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
+          ],
+        ),
       ),
     );
   }
@@ -295,13 +316,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,
         top: _tilesTop,
-        child: _tiles(context, size, options, start),
+        child: _scrim.markAction('tiles', _tiles(context, size, options, start)),
       ),
       Positioned(
         key: const ValueKey('pills'),
         left: NgMovieLayout.controlLeft,
         top: NgMovieLayout.pillsTop + _below,
-        child: _pills(context),
+        child: _scrim.markAction('pills', _pills(context)),
       ),
       ..._castAndRelated(context, size, tokens),
     ];
@@ -426,6 +447,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
         subtitle: '',
+        focusNode: _playNode,
         autofocus: true,
         underlay: ngDetailUnderlay,
         roomy: true,
@@ -534,7 +556,16 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final watched = _c.watched;
     final inList = _c.inWatchlist;
     final tokens = NgTokens.of(context);
+    final resuming = _start();
     final pills = <Widget>[
+      // In progress: Start over comes right after Resume (Down from the tiles lands on it).
+      if (resuming != null && resuming.progress != null)
+        NgPill(
+          label: s.startOver,
+          icon: 'restart',
+          underlay: ngDetailUnderlay,
+          onPressed: () => widget.actions.playFromStart(context, resuming.copy, mediaIndex: resuming.mediaIndex),
+        ),
       if (_c.trailer != null)
         NgPill(
           label: s.trailer,
@@ -727,7 +758,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
           child: Focus(
             skipTraversal: true,
             canRequestFocus: false,
-            onFocusChange: (f) => setState(() => _relatedFocused = f),
+            onFocusChange: (f) => _lowerFocus('related', f),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
@@ -759,7 +790,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
           child: Focus(
             skipTraversal: true,
             canRequestFocus: false,
-            onFocusChange: (f) => setState(() => _relatedFocused = f),
+            onFocusChange: (f) => _lowerFocus('extras', f),
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
