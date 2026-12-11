@@ -6310,7 +6310,10 @@
         "soundKeyBands": "Left / Right",
         "soundHintPick": "pick a band",
         "soundKeyAdjust": "Up / Down",
-        "visualizerPreset": "Preset: ${name} ${n} of ${count}"
+        "visualizerPreset": "Preset: ${name} ${n} of ${count}",
+        "promptExample1": "Dinner with friends",
+        "promptExample2": "Songs I haven't played this year",
+        "promptExample3": "Loud, for cleaning"
       }
     },
     "b7": {

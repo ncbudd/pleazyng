@@ -13,6 +13,7 @@ import '../kit/ng_overlays.dart';
 import '../kit/ng_pressable.dart';
 import '../kit/ng_rows.dart';
 import '../theme/ng_tokens.dart';
+import '../settings/ng_settings.dart' show ngSentenceCase;
 import 'ng_music_form.dart';
 import 'ng_sound_source.dart';
 
@@ -60,6 +61,114 @@ class _NgSoundPageState extends State<NgSoundPage> {
     if (mounted) setState(() {});
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final m = t.ng.b11.music;
+    final s = widget.source;
+    final snap = s.snapshot;
+    return NgFormPage(
+      name: 'music-sound',
+      title: m.soundTitle,
+      subtitle: snap.error ?? (snap.hasAudio ? null : m.soundNoAudio),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              NgTab(
+                key: const ValueKey('ng-sound-tab-eq'),
+                label: m.soundTabEq,
+                chosen: _tab == _SoundTab.equaliser,
+                onSelected: () => setState(() => _tab = _SoundTab.equaliser),
+              ),
+              const SizedBox(width: 18),
+              NgTab(
+                key: const ValueKey('ng-sound-tab-out'),
+                label: m.soundTabOutput,
+                chosen: _tab == _SoundTab.output,
+                onSelected: () => setState(() => _tab = _SoundTab.output),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: NgSoundBody(source: s, tab: _tab == _SoundTab.equaliser ? NgSoundTab.equaliser : NgSoundTab.output),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              NgPill(
+                key: const ValueKey('ng-sound-save'),
+                label: snap.saved ? m.promptSaved : t.common.save,
+                icon: snap.saved ? 'check' : null,
+                busy: snap.busy,
+                enabled: snap.hasAudio && !snap.busy,
+                onPressed: () => unawaited(s.save()),
+              ),
+              const SizedBox(width: 10),
+              NgPill(
+                key: const ValueKey('ng-sound-preset'),
+                label: ngSentenceCase(t.mpvConfig.saveAsPreset),
+                enabled: snap.hasAudio && !snap.busy,
+                onPressed: () => unawaited(_savePreset(context, s)),
+              ),
+              const SizedBox(width: 10),
+              NgPill(
+                key: const ValueKey('ng-sound-reset'),
+                label: t.common.reset,
+                enabled: !snap.busy,
+                onPressed: s.reset,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _savePreset(BuildContext context, NgSoundSource source) async {
+  final text = await showNgInputDialog(
+    context,
+    title: ngSentenceCase(t.mpvConfig.saveAsPreset),
+    placeholder: t.mpvConfig.presetName,
+  );
+  if (text == null || text.trim().isEmpty) return;
+  await source.save(presetName: text);
+}
+
+enum NgSoundTab { equaliser, output }
+
+/// The sound settings' content (the equaliser or the output and cache rows), shared by the full page and by the
+/// Settings detail panels. With [settings] it lists in place (no scroll of its own) and ends with the save rows.
+class NgSoundBody extends StatefulWidget {
+  const NgSoundBody({super.key, required this.source, required this.tab, this.settings = false});
+
+  final NgSoundSource source;
+  final NgSoundTab tab;
+  final bool settings;
+
+  @override
+  State<NgSoundBody> createState() => _NgSoundBodyState();
+}
+
+class _NgSoundBodyState extends State<NgSoundBody> {
+  @override
+  void initState() {
+    super.initState();
+    widget.source.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.source.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
   bool _same(List<double> a, List<double> b) {
     for (var i = 0; i < a.length; i++) {
       if ((a[i] - b[i]).abs() > .01) return false;
@@ -80,12 +189,6 @@ class _NgSoundPageState extends State<NgSoundPage> {
     final text = await showNgInputDialog(context, title: title, initial: '$current', placeholder: '0');
     final n = text == null ? null : int.tryParse(text.trim());
     if (n != null) set(n);
-  }
-
-  Future<void> _savePreset() async {
-    final text = await showNgInputDialog(context, title: t.mpvConfig.saveAsPreset, placeholder: t.mpvConfig.presetName);
-    if (text == null || text.trim().isEmpty || !mounted) return;
-    await widget.source.save(presetName: text);
   }
 
   Future<void> _pickLevel(NgSoundSnapshot snap) async {
@@ -144,244 +247,206 @@ class _NgSoundPageState extends State<NgSoundPage> {
     widget.source.applyGraphicEq();
   }
 
+  List<Widget> _actionRows(NgSoundSnapshot snap) {
+    final s = widget.source;
+    final m = t.ng.b11.music;
+    return [
+      NgRow(
+        key: const ValueKey('ng-sound-save'),
+        label: snap.saved ? m.promptSaved : t.common.save,
+        enabled: snap.hasAudio && !snap.busy,
+        onPressed: () => unawaited(s.save()),
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-preset'),
+        label: ngSentenceCase(t.mpvConfig.saveAsPreset),
+        enabled: snap.hasAudio && !snap.busy,
+        onPressed: () => unawaited(_savePreset(context, s)),
+      ),
+      NgRow(key: const ValueKey('ng-sound-reset'), label: t.common.reset, enabled: !snap.busy, onPressed: s.reset),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final m = t.ng.b11.music;
-    final s = widget.source;
-    final snap = s.snapshot;
-    return NgFormPage(
-      name: 'music-sound',
-      title: m.soundTitle,
-      subtitle: snap.error ?? (snap.hasAudio ? null : m.soundNoAudio),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              NgTab(
-                key: const ValueKey('ng-sound-tab-eq'),
-                label: m.soundTabEq,
-                chosen: _tab == _SoundTab.equaliser,
-                onSelected: () => setState(() => _tab = _SoundTab.equaliser),
-              ),
-              const SizedBox(width: 18),
-              NgTab(
-                key: const ValueKey('ng-sound-tab-out'),
-                label: m.soundTabOutput,
-                chosen: _tab == _SoundTab.output,
-                onSelected: () => setState(() => _tab = _SoundTab.output),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Expanded(child: _tab == _SoundTab.equaliser ? _equaliser(snap) : _output(snap)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              NgPill(
-                key: const ValueKey('ng-sound-save'),
-                label: snap.saved ? m.promptSaved : t.common.save,
-                icon: snap.saved ? 'check' : null,
-                busy: snap.busy,
-                enabled: snap.hasAudio && !snap.busy,
-                onPressed: () => unawaited(s.save()),
-              ),
-              const SizedBox(width: 10),
-              NgPill(
-                key: const ValueKey('ng-sound-preset'),
-                label: t.mpvConfig.saveAsPreset,
-                enabled: snap.hasAudio && !snap.busy,
-                onPressed: () => unawaited(_savePreset()),
-              ),
-              const SizedBox(width: 10),
-              NgPill(
-                key: const ValueKey('ng-sound-reset'),
-                label: t.common.reset,
-                enabled: !snap.busy,
-                onPressed: s.reset,
-              ),
-            ],
-          ),
-        ],
-      ),
+    final snap = widget.source.snapshot;
+    final children = widget.tab == NgSoundTab.equaliser ? _equaliser(snap) : _output(snap);
+    if (widget.settings) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...children, ..._actionRows(snap)]);
+    }
+    return NgSheetList(
+      fadeColor: NgTokens.of(context).base,
+      gap: widget.tab == NgSoundTab.equaliser ? 6 : 2,
+      children: children,
     );
   }
 
-  Widget _equaliser(NgSoundSnapshot snap) {
+  List<Widget> _equaliser(NgSoundSnapshot snap) {
     final m = t.ng.b11.music;
     final s = widget.source;
-    final tokens = NgTokens.of(context);
     final builtIns = {'flat': m.soundFlat, 'warm': m.soundWarm, 'speech': m.soundSpeech, 'bass': m.soundBass};
     String? chosenBuiltIn;
     for (final e in ngEqBuiltIns.entries) {
       if (_same(snap.bands, e.value)) chosenBuiltIn = e.key;
     }
-    return NgSheetList(
-      fadeColor: tokens.base,
-      gap: 6,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 6, top: 4),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              for (final e in builtIns.entries)
-                NgChip(
-                  key: ValueKey('ng-sound-preset-${e.key}'),
-                  label: e.value,
-                  chosen: chosenBuiltIn == e.key,
-                  autofocus: e.key == 'flat',
-                  onPressed: () => s.setBuiltIn(e.key),
-                ),
-              for (var i = 0; i < snap.presets.length; i++)
-                NgChip(key: ValueKey('ng-sound-saved-$i'), label: snap.presets[i], onPressed: () => s.setSaved(i)),
+    return [
+      Padding(
+        padding: const EdgeInsets.only(left: 6, top: 4),
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final e in builtIns.entries)
               NgChip(
-                key: const ValueKey('ng-sound-mine'),
-                label: m.soundMine,
-                chosen: chosenBuiltIn == null,
-                onPressed: () {},
+                key: ValueKey('ng-sound-preset-${e.key}'),
+                label: e.value,
+                chosen: chosenBuiltIn == e.key,
+                autofocus: e.key == 'flat',
+                onPressed: () => s.setBuiltIn(e.key),
               ),
-            ],
-          ),
+            for (var i = 0; i < snap.presets.length; i++)
+              NgChip(key: ValueKey('ng-sound-saved-$i'), label: snap.presets[i], onPressed: () => s.setSaved(i)),
+            NgChip(
+              key: const ValueKey('ng-sound-mine'),
+              label: m.soundMine,
+              chosen: chosenBuiltIn == null,
+              onPressed: () {},
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: _EqBands(bands: snap.bands, onChanged: s.setBand, enabled: !snap.busy),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: _EqBands(bands: snap.bands, onChanged: s.setBand, enabled: !snap.busy),
+      ),
+      NgSliderRow(
+        key: const ValueKey('ng-sound-preamp'),
+        label: m.soundPreamp,
+        index: ((snap.preamp + 24) * 2).round().clamp(0, 48),
+        count: 49,
+        onChanged: (i) => s.setPreamp(i / 2 - 24),
+        valueLabel: (i) {
+          final v = i / 2 - 24;
+          return '${v == v.roundToDouble() ? v.round() : v.toStringAsFixed(1)} dB';
+        },
+      ),
+      NgSwitchRow(
+        key: const ValueKey('ng-sound-loudness'),
+        label: m.soundLoudness,
+        value: snap.leveling != 'off',
+        onChanged: (on) => s.setLeveling(on ? 'automatic' : 'off'),
+      ),
+      if (snap.leveling != 'off')
+        NgRow(
+          key: const ValueKey('ng-sound-level-mode'),
+          label: t.musicExperience.normalization,
+          end: NgRowEnd.value(_levelLabel(snap.leveling)),
+          onPressed: () => unawaited(_pickLevel(snap)),
         ),
-        NgSliderRow(
-          key: const ValueKey('ng-sound-preamp'),
-          label: m.soundPreamp,
-          index: ((snap.preamp + 24) * 2).round().clamp(0, 48),
-          count: 49,
-          onChanged: (i) => s.setPreamp(i / 2 - 24),
-          valueLabel: (i) {
-            final v = i / 2 - 24;
-            return '${v == v.roundToDouble() ? v.round() : v.toStringAsFixed(1)} dB';
-          },
-        ),
-        NgSwitchRow(
-          key: const ValueKey('ng-sound-loudness'),
-          label: m.soundLoudness,
-          value: snap.leveling != 'off',
-          onChanged: (on) => s.setLeveling(on ? 'automatic' : 'off'),
-        ),
-        if (snap.leveling != 'off')
-          NgRow(
-            key: const ValueKey('ng-sound-level-mode'),
-            label: t.musicExperience.normalization,
-            end: NgRowEnd.value(_levelLabel(snap.leveling)),
-            onPressed: () => unawaited(_pickLevel(snap)),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
-          child: NgKeyHints([(m.soundKeyBands, m.soundHintPick), (m.soundKeyAdjust, '1 dB')]),
-        ),
-      ],
-    );
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
+        child: NgKeyHints([(m.soundKeyBands, m.soundHintPick), (m.soundKeyAdjust, '1 dB')]),
+      ),
+    ];
   }
 
-  Widget _output(NgSoundSnapshot snap) {
+  List<Widget> _output(NgSoundSnapshot snap) {
     final m = t.ng.b11.music;
     final s = widget.source;
-    final tokens = NgTokens.of(context);
-    return NgSheetList(
-      fadeColor: tokens.base,
-      children: [
+    return [
+      NgRow(
+        key: const ValueKey('ng-sound-output'),
+        label: t.videoSettings.audioOutput,
+        end: NgRowEnd.value(snap.output),
+        onPressed: () => unawaited(_pickOutput(snap)),
+      ),
+      if (snap.hasAudio)
         NgRow(
-          key: const ValueKey('ng-sound-output'),
-          label: t.videoSettings.audioOutput,
-          end: NgRowEnd.value(snap.output),
-          onPressed: () => unawaited(_pickOutput(snap)),
-        ),
-        if (snap.hasAudio)
-          NgRow(
-            key: const ValueKey('ng-sound-devices'),
-            label: m.soundOutputDevices,
-            end: NgRowEnd.chevron(),
-            onPressed: () => unawaited(s.openOutputPanel(context)),
-          ),
-        NgRow(
-          key: const ValueKey('ng-sound-rate'),
-          label: m.soundRate,
-          end: NgRowEnd.value(_rateLabel(snap.sampleRate)),
-          onPressed: () => unawaited(_pickRate(snap)),
-        ),
-        NgSwitchRow(
-          key: const ValueKey('ng-sound-exclusive'),
-          label: t.musicTools.exclusiveOutput,
-          value: snap.exclusive,
-          onChanged: s.setExclusive,
-        ),
-        NgRow(
-          key: const ValueKey('ng-sound-cache'),
-          label: t.settings.streamBufferSizeMiB(size: snap.cacheMiB),
+          key: const ValueKey('ng-sound-devices'),
+          label: m.soundOutputDevices,
           end: NgRowEnd.chevron(),
-          onPressed: () =>
-              unawaited(_number(t.settings.streamBufferSizeMiB(size: snap.cacheMiB), snap.cacheMiB, s.setCache)),
+          onPressed: () => unawaited(s.openOutputPanel(context)),
         ),
+      NgRow(
+        key: const ValueKey('ng-sound-rate'),
+        label: m.soundRate,
+        end: NgRowEnd.value(_rateLabel(snap.sampleRate)),
+        onPressed: () => unawaited(_pickRate(snap)),
+      ),
+      NgSwitchRow(
+        key: const ValueKey('ng-sound-exclusive'),
+        label: t.musicTools.exclusiveOutput,
+        value: snap.exclusive,
+        onChanged: s.setExclusive,
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-cache'),
+        label: t.settings.streamBufferSizeMiB(size: snap.cacheMiB),
+        end: NgRowEnd.chevron(),
+        onPressed: () =>
+            unawaited(_number(t.settings.streamBufferSizeMiB(size: snap.cacheMiB), snap.cacheMiB, s.setCache)),
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-prefetch'),
+        label: t.performanceOverlay.cacheLimitMiB(size: snap.prefetchMiB),
+        end: NgRowEnd.chevron(),
+        onPressed: () => unawaited(
+          _number(t.performanceOverlay.cacheLimitMiB(size: snap.prefetchMiB), snap.prefetchMiB, s.setPrefetch),
+        ),
+      ),
+      NgSwitchRow(
+        key: const ValueKey('ng-sound-wifi'),
+        label: t.settings.downloadOnWifiOnly,
+        value: snap.prefetchWifiOnly,
+        onChanged: s.setPrefetchWifiOnly,
+      ),
+      if (snap.canClearCache)
         NgRow(
-          key: const ValueKey('ng-sound-prefetch'),
-          label: t.performanceOverlay.cacheLimitMiB(size: snap.prefetchMiB),
-          end: NgRowEnd.chevron(),
-          onPressed: () => unawaited(
-            _number(t.performanceOverlay.cacheLimitMiB(size: snap.prefetchMiB), snap.prefetchMiB, s.setPrefetch),
-          ),
+          key: const ValueKey('ng-sound-clear'),
+          label: '${t.common.clear} · ${t.performanceOverlay.cacheLimit}',
+          enabled: !snap.busy,
+          onPressed: () => unawaited(s.clearCache()),
         ),
-        NgSwitchRow(
-          key: const ValueKey('ng-sound-wifi'),
-          label: t.settings.downloadOnWifiOnly,
-          value: snap.prefetchWifiOnly,
-          onChanged: s.setPrefetchWifiOnly,
+      NgRow(
+        key: const ValueKey('ng-sound-buffer'),
+        label: '${t.settings.playbackBuffer}: ${snap.bufferSeconds} s',
+        end: NgRowEnd.chevron(),
+        onPressed: () => unawaited(
+          _number('${t.settings.playbackBuffer}: ${snap.bufferSeconds} s', snap.bufferSeconds, s.setBuffer),
         ),
-        if (snap.canClearCache)
-          NgRow(
-            key: const ValueKey('ng-sound-clear'),
-            label: '${t.common.clear} · ${t.performanceOverlay.cacheLimit}',
-            enabled: !snap.busy,
-            onPressed: () => unawaited(s.clearCache()),
-          ),
-        NgRow(
-          key: const ValueKey('ng-sound-buffer'),
-          label: '${t.settings.playbackBuffer}: ${snap.bufferSeconds} s',
-          end: NgRowEnd.chevron(),
-          onPressed: () => unawaited(
-            _number('${t.settings.playbackBuffer}: ${snap.bufferSeconds} s', snap.bufferSeconds, s.setBuffer),
-          ),
-        ),
-        NgRow(
-          key: const ValueKey('ng-sound-autoeq'),
-          label: t.musicTools.autoEq,
-          end: NgRowEnd.chevron(),
-          onPressed: () => unawaited(s.pickHeadphone(context)),
-        ),
-        NgRow(
-          key: const ValueKey('ng-sound-graphic'),
-          label: t.musicTools.autoEqGraphicEq,
-          end: NgRowEnd.chevron(),
-          onPressed: () => unawaited(_editGraphic(snap)),
-        ),
-        NgRow(
-          key: const ValueKey('ng-sound-out-save'),
-          label: '${t.musicTools.outputPreset} · ${t.common.save}',
-          caption: t.musicTools.outputPresetHint,
-          enabled: snap.hasAudio && !snap.busy,
-          onPressed: () => unawaited(s.assignOutput()),
-        ),
-        NgRow(
-          key: const ValueKey('ng-sound-out-reset'),
-          label: '${t.musicTools.outputPreset} · ${t.common.reset}',
-          enabled: snap.hasAudio && !snap.busy,
-          onPressed: () => unawaited(s.assignOutput(remove: true)),
-        ),
-        NgRow(
-          key: const ValueKey('ng-sound-out-preview'),
-          label: '${t.musicTools.outputPreset} · ${t.common.preview}',
-          enabled: snap.hasAudio && !snap.busy,
-          onPressed: () => unawaited(s.previewOutput()),
-        ),
-      ],
-    );
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-autoeq'),
+        label: t.musicTools.autoEq,
+        end: NgRowEnd.chevron(),
+        onPressed: () => unawaited(s.pickHeadphone(context)),
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-graphic'),
+        label: t.musicTools.autoEqGraphicEq,
+        end: NgRowEnd.chevron(),
+        onPressed: () => unawaited(_editGraphic(snap)),
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-out-save'),
+        label: '${t.musicTools.outputPreset} · ${t.common.save}',
+        caption: t.musicTools.outputPresetHint,
+        enabled: snap.hasAudio && !snap.busy,
+        onPressed: () => unawaited(s.assignOutput()),
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-out-reset'),
+        label: '${t.musicTools.outputPreset} · ${t.common.reset}',
+        enabled: snap.hasAudio && !snap.busy,
+        onPressed: () => unawaited(s.assignOutput(remove: true)),
+      ),
+      NgRow(
+        key: const ValueKey('ng-sound-out-preview'),
+        label: '${t.musicTools.outputPreset} · ${t.common.preview}',
+        enabled: snap.hasAudio && !snap.busy,
+        onPressed: () => unawaited(s.previewOutput()),
+      ),
+    ];
   }
 }
 
@@ -494,7 +559,13 @@ class _BandPainter extends CustomPainter {
       RRect.fromRectAndRadius(Rect.fromLTRB(cx - 2.5, top, cx + 2.5, bottom), const Radius.circular(3)),
       Paint()..color = const Color(0x24F6EFE7),
     );
-    canvas.drawLine(Offset(cx - 18, mid), Offset(cx + 18, mid), Paint()..color = const Color(0x1AF6EFE7));
+    canvas.drawLine(
+      Offset(cx - 20, mid),
+      Offset(cx + 20, mid),
+      Paint()
+        ..color = const Color(0x80F6EFE7)
+        ..strokeWidth = 1.5,
+    );
     if ((y - mid).abs() > .5) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(

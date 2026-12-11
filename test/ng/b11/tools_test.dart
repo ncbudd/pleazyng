@@ -406,4 +406,15 @@ void main() {
     await key(tester, LogicalKeyboardKey.arrowLeft);
     await expectCanvas('mus-10-visualiser-1200');
   });
+
+  testWidgets('Make a mix: an example chip fills the prompt and makes the mix', (tester) async {
+    final source = FakePrompt(const NgPromptSnapshot(consent: true));
+    await _pumpPage(tester, NgPromptPage(source: source));
+    expect(find.text('Dinner with friends'), findsOneWidget);
+    expect(find.text("Songs I haven't played this year"), findsOneWidget);
+    await tester.tap(find.text('Loud, for cleaning'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(source.prompt.text, 'Loud, for cleaning');
+    expect(source.calls, contains('generate'));
+  });
 }

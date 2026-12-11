@@ -2688,6 +2688,9 @@
     "ng.b11.music.soundKeyAdjust",
     "ng.b11.music.visualizerPreset",
     "ng.s3c.exploreSearch.all",
-    "ng.s3c.viewAll"
+    "ng.s3c.viewAll",
+    "ng.b11.music.promptExample1",
+    "ng.b11.music.promptExample2",
+    "ng.b11.music.promptExample3"
   ]
 }

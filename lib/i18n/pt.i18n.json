@@ -5956,7 +5956,10 @@
         "soundKeyBands": "",
         "soundHintPick": "",
         "soundKeyAdjust": "",
-        "visualizerPreset": ""
+        "visualizerPreset": "",
+        "promptExample1": "",
+        "promptExample2": "",
+        "promptExample3": ""
       }
     },
     "b7": {

@@ -170,16 +170,26 @@ class _NgPromptPageState extends State<NgPromptPage> {
                       busy: snap.busy,
                       onPressed: () => unawaited(_make()),
                     ),
-                    const SizedBox(width: 10),
-                    NgPill(
-                      key: const ValueKey('ng-prompt-helper'),
-                      label: m.promptHelper,
-                      icon: 'gear',
-                      onPressed: () => unawaited(_helper()),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    for (final (i, example) in [m.promptExample1, m.promptExample2, m.promptExample3].indexed)
+                      NgChip(
+                        key: ValueKey('ng-prompt-example-$i'),
+                        label: example,
+                        enabled: !snap.busy,
+                        onPressed: () {
+                          s.prompt.text = example;
+                          unawaited(_make());
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 Expanded(child: _results(snap, tokens)),
                 const SizedBox(height: 10),
                 Row(
@@ -216,8 +226,20 @@ class _NgPromptPageState extends State<NgPromptPage> {
           Expanded(
             flex: 2,
             child: Padding(
-              padding: const EdgeInsets.only(top: 150, right: 8),
-              child: Text(m.promptNote, style: NgKit.text(14, 22, tokens.textTertiary, weight: FontWeight.w500)),
+              padding: const EdgeInsets.only(top: 230, right: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(m.promptNote, style: NgKit.text(14, 22, tokens.textTertiary, weight: FontWeight.w500)),
+                  const SizedBox(height: 14),
+                  NgPill(
+                    key: const ValueKey('ng-prompt-helper'),
+                    label: m.promptHelper,
+                    icon: 'gear',
+                    onPressed: () => unawaited(_helper()),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
