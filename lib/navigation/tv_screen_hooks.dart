@@ -370,6 +370,7 @@ class TvSettingsHooks {
     this.segmented,
     this.helpHint,
     this.slider,
+    this.organizer,
   });
 
   /// The whole Settings screen on TV, built from the screen's own parts.
@@ -395,6 +396,9 @@ class TvSettingsHooks {
 
   /// A slider (FocusableSlider).
   final Widget? Function(BuildContext context, TvSettingsSliderRequest request)? slider;
+
+  /// The row organizer (TvRowOrganizerScreen): Keith keeps the d-pad logic and hands over what to draw.
+  final Widget? Function(BuildContext context, TvSettingsOrganizerRequest request)? organizer;
 }
 
 @immutable
@@ -547,4 +551,85 @@ class TvSettingsLockedRequest {
   /// The PIN question is open.
   final bool checking;
   final VoidCallback onUnlock;
+}
+
+/// One row of the row organizer.
+@immutable
+class TvSettingsOrganizerEntry {
+  const TvSettingsOrganizerEntry({
+    required this.key,
+    required this.title,
+    this.subtitle,
+    this.movable = true,
+    this.actions = const [],
+  });
+
+  final String key;
+  final String title;
+  final String? subtitle;
+  final bool movable;
+  final List<TvSettingsOrganizerAction> actions;
+}
+
+/// One inline button of an organizer row: a toggle when [value] is set, a plain action otherwise.
+@immutable
+class TvSettingsOrganizerAction {
+  const TvSettingsOrganizerAction({
+    required this.label,
+    required this.enabled,
+    required this.destructive,
+    this.value,
+    this.armedLabel,
+  });
+
+  final String label;
+  final bool? value;
+  final bool enabled;
+  final bool destructive;
+
+  /// Set while the first press of a confirm action has armed it.
+  final String? armedLabel;
+}
+
+/// What the TV row organizer draws: Keith's screen owns the cursor and the keys (up/down, left/right, OK to pick
+/// up or run, Back to put back); the builder only paints this state and forwards taps.
+@immutable
+class TvSettingsOrganizerRequest {
+  const TvSettingsOrganizerRequest({
+    required this.title,
+    required this.hint,
+    required this.entries,
+    required this.row,
+    required this.column,
+    required this.moving,
+    required this.canReorder,
+    required this.emptyText,
+    required this.rowKey,
+    required this.onTapRow,
+    required this.onTapAction,
+    required this.keys,
+  });
+
+  final String title;
+
+  /// The line that says what the keys do (it changes while a row is picked up).
+  final String hint;
+  final List<TvSettingsOrganizerEntry> entries;
+
+  /// The row under the cursor and its column (0 is the row, 1 and up are its buttons).
+  final int row;
+  final int column;
+
+  /// The index of the row picked up, if any.
+  final int? moving;
+  final bool canReorder;
+  final String emptyText;
+
+  /// A key for the row of an entry (the screen scrolls it into view).
+  final GlobalKey Function(String entryKey) rowKey;
+  final void Function(int row) onTapRow;
+  final void Function(int row, int column) onTapAction;
+
+  /// Wraps what is drawn in Keith's key handler (the cursor lives in his screen, so the page draws its own focus).
+  final Widget Function(Widget child) keys;
 }

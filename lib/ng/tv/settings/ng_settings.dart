@@ -58,6 +58,7 @@ import 'pages/ng_set_playback.dart';
 import 'pages/ng_set_remote.dart';
 import 'pages/ng_set_services.dart';
 import 'pages/ng_set_system.dart';
+import 'ng_settings_organizer.dart';
 
 /// Settings on TV is Keith's SettingsScreen, drawn by [ngTvSettings]; elsewhere the screen stays as it is.
 Widget? buildNgSettings(BuildContext context, {Key? key}) => PlatformDetector.isTV() ? SettingsScreen(key: key) : null;
@@ -72,6 +73,7 @@ const TvSettingsHooks ngTvSettings = TvSettingsHooks(
   segmented: _segmented,
   helpHint: _helpHint,
   slider: _slider,
+  organizer: ngOrganizer,
 );
 
 Widget? _root(BuildContext context, TvSettingsRootRequest request) =>
@@ -866,7 +868,9 @@ class _FadedScrollState extends State<_FadedScroll> {
     if (_read.hasPrimaryFocus) return true;
     if (!_read.hasFocus) return false;
     final context = FocusManager.instance.primaryFocus?.context;
-    return context != null && context.findAncestorWidgetOfExactType<NgPressable>() == null;
+    return context != null &&
+        context.findAncestorWidgetOfExactType<NgPressable>() == null &&
+        context.findAncestorWidgetOfExactType<NgDrawsOwnFocus>() == null;
   }
 
   KeyEventResult _readKey(FocusNode node, KeyEvent event) {
@@ -1657,4 +1661,15 @@ class _AdvancedScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_AdvancedScope oldWidget) => false;
+}
+
+/// Marks a subtree whose page paints its own focus (a virtual cursor), so the pane does not ring it as a reading
+/// page.
+class NgDrawsOwnFocus extends StatelessWidget {
+  const NgDrawsOwnFocus({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }

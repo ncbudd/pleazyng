@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../i18n/strings.g.dart';
 
+import '../../navigation/ui_hooks.dart';
 import '../../focus/back_press.dart';
 import '../../focus/dpad_navigator.dart';
 import '../../focus/dpad_select_long_press_controller.dart';
@@ -301,6 +302,13 @@ class _TvRowOrganizerScreenState extends State<TvRowOrganizerScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hint = _moving != null ? t.homeLayout.moveRowHint : t.homeLayout.organizeRowsHint;
+    final hooked = UiHooks.tvSettings?.organizer?.call(context, _organizerRequest(hint));
+    if (hooked != null) {
+      return PopScope(
+        canPop: _moving == null,
+        child: hooked,
+      );
+    }
     return PopScope(
       canPop: _moving == null,
       child: Scaffold(
@@ -338,6 +346,45 @@ class _TvRowOrganizerScreenState extends State<TvRowOrganizerScreen> {
       ),
     );
   }
+
+  TvSettingsOrganizerRequest _organizerRequest(String hint) => TvSettingsOrganizerRequest(
+    title: widget.title,
+    hint: hint,
+    entries: [
+      for (final e in _entries)
+        TvSettingsOrganizerEntry(
+          key: e.key,
+          title: e.title,
+          subtitle: e.subtitle,
+          movable: e.movable,
+          actions: [
+            for (final (i, a) in e.actions.indexed)
+              TvSettingsOrganizerAction(
+                label: a.label,
+                enabled: a.enabled,
+                destructive: a.destructive,
+                value: a.value,
+                armedLabel: _armedKey == '${e.key}#${i + 1}' ? a.confirmLabel : null,
+              ),
+          ],
+        ),
+    ],
+    row: _row,
+    column: _column,
+    moving: _moving,
+    canReorder: widget.onReorder != null,
+    emptyText: t.homeLayout.noRowsHere,
+    rowKey: (key) => _rowKeys.putIfAbsent(key, GlobalKey.new),
+    onTapRow: (row) {
+      _setFocus(row, 0);
+      _startMove();
+    },
+    onTapAction: (row, column) {
+      _setFocus(row, column);
+      unawaited(_activate(row, column));
+    },
+    keys: (child) => Focus(focusNode: _focusNode, autofocus: true, onKeyEvent: _onKey, child: child),
+  );
 
   Widget _buildRow(BuildContext context, int index) {
     final theme = Theme.of(context);

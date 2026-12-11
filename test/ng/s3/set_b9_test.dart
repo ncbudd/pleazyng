@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart' hide ThemeMode;
 import 'package:flutter/services.dart';
+
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/screens/settings/tv_row_organizer_screen.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/tv/settings/ng_settings_rows.dart';
+import 'package:plezy/ng/tv/settings/pages/ng_set_home.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/services/settings_service.dart';
@@ -42,6 +48,7 @@ Future<void> _openPage(
   String row, {
   bool board = true,
   SupporterService? supporter,
+  bool openRow = true,
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());
   if (board) {
@@ -56,8 +63,10 @@ Future<void> _openPage(
   await tester.pumpAndSettle();
   state.enterPane(category);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(row));
-  await tester.pumpAndSettle();
+  if (openRow) {
+    await tester.tap(find.text(row));
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -123,6 +132,91 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       expect(_focusedLabel(), isNotNull);
+    });
+  });
+
+  group('set-08 rows on Home (organizer)', () {
+    var order = ['keep', 'added', 'episodes', 'because', 'collections', 'rated', 'december', 'discovery'];
+    final titles = {
+      'keep': 'Keep watching',
+      'added': 'Just added: movies',
+      'episodes': 'New episodes',
+      'because': 'Because you watched',
+      'collections': 'Collections',
+      'rated': 'Highly rated, not seen yet',
+      'december': 'For December',
+      'discovery': 'Discovery',
+    };
+    final hero = <String, bool>{'keep': true};
+    var removed = <String>[];
+
+    List<TvOrganizerEntry> entries() => [
+      for (final key in order)
+        TvOrganizerEntry(
+          key: key,
+          title: titles[key]!,
+          actions: [
+            TvOrganizerAction(
+              label: 'Hero',
+              icon: Icons.view_carousel,
+              value: hero[key] ?? false,
+              onPressed: () async => hero[key] = !(hero[key] ?? false),
+            ),
+            TvOrganizerAction(
+              label: 'Remove',
+              icon: Icons.close,
+              destructive: true,
+              onPressed: () async {
+                removed.add(key);
+                order = [
+                  for (final k in order)
+                    if (k != key) k,
+                ];
+              },
+            ),
+          ],
+        ),
+    ];
+
+    Future<void> openOrganizer(WidgetTester tester, {required bool board}) async {
+      order = ['keep', 'added', 'episodes', 'because', 'collections', 'rated', 'december', 'discovery'];
+      removed = [];
+      await _openPage(tester, NgSettingsCategory.home, t.ng.s3.set.home.rowsOnHome, board: board, openRow: false);
+      final context = tester.element(find.byType(NgSetHome));
+      unawaited(
+        ngOpenSettingsPage(
+          context,
+          (_) => TvRowOrganizerScreen(
+            title: t.ng.s3.set.home.rowsOnHome,
+            entries: entries,
+            onReorder: (keys) async => order = keys,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('golden with a row picked up', (tester) async {
+      await openOrganizer(tester, board: true);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      await expectBoard('set-08-reorder-rows-1200');
+    });
+
+    testWidgets('focus: OK picks up, Down moves, OK drops and saves the order; Right reaches Remove', (tester) async {
+      await openOrganizer(tester, board: false);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(order.take(2), ['added', 'keep']);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(removed, ['keep']);
     });
   });
 }
