@@ -42,4 +42,32 @@ void main() {
     expect(text.data, title);
     expect(text.style!.fontSize!, lessThan(44));
   });
+
+  testWidgets('a landscape card title steps down on one line before it is cut', (tester) async {
+    const title = 'Shaun the Sheep: The Beast of Mossy';
+    const style = TextStyle(fontSize: 13, height: 1.2);
+    final painter = TextPainter(
+      text: const TextSpan(text: title, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final width = painter.width * 0.9;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: const NgStepLine(title, style: style),
+            ),
+          ),
+        ),
+      ),
+    );
+    final text = tester.widget<Text>(find.byType(Text));
+    expect(text.data, title, reason: 'whole while a smaller size holds it');
+    expect(text.style!.fontSize!, lessThan(13));
+  });
 }

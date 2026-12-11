@@ -321,7 +321,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             left: 0,
             top: size.height + 8 + shift,
             width: size.width,
-            child: NgFitText(NgCaptions.landscapeTitle(widget.item), style: tokens.captionTitle(tokens.textPrimary)),
+            child: NgStepLine(NgCaptions.landscapeTitle(widget.item), style: tokens.captionTitle(tokens.textPrimary)),
           ),
           Positioned(
             left: 0,
