@@ -11,6 +11,7 @@ import 'package:plezy/ng/tv/music/ng_music_home_actions.dart';
 import '../../test_helpers/media_items.dart';
 import '../kit/kit_board.dart' show loadNgFonts;
 import '../s3c/s3c_board.dart';
+import 'music_home_test.dart' show menuRow;
 
 class FakeLibrary extends ChangeNotifier implements NgMusicLibrarySource {
   FakeLibrary({this.hasLibrary = true, this.total = 0, this.libs = const ['Music']});
@@ -239,7 +240,7 @@ void main() {
     expect(find.text('Nothing here yet'), findsOneWidget);
     await tester.tap(find.text('More'));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Open the music library'));
+    await tester.tap(await menuRow(tester, 'Open the music library'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(actions.calls, ['tool:library']);
   });

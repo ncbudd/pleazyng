@@ -724,7 +724,9 @@ List<Widget> _grouped(List<Widget> widgets) {
 
 /// A page opened from the pane: the same frame, the list drawn but not focusable, "Parent › Page" over the pane.
 class _SubPage extends StatefulWidget {
-  const _SubPage({required this.request, this.help = true});
+  const _SubPage({required this.request, this.help = true, this.footer});
+
+  final Widget? footer;
 
   final TvSettingsPageRequest request;
 
@@ -780,7 +782,7 @@ class _SubPageState extends State<_SubPage> {
           title: title,
           child: widget.help
               ? _HelpHost(child: _PaneScroll(slivers: widget.request.slivers))
-              : _PaneScroll(slivers: widget.request.slivers),
+              : _withFooter(_PaneScroll(slivers: widget.request.slivers), widget.footer),
         ),
       ),
     );
@@ -1181,7 +1183,10 @@ class _NgSettingsLockedState extends State<NgSettingsLocked> {
 /// A settings page drawn from its set-* board: [children] are S3 rows ([ngRowGap] apart) and [NgSettingsLabel]s.
 /// In the pane it is the category's page; pushed from a row it is a sub-page shown as "Parent › [title]".
 class NgSettingsPage extends StatelessWidget {
-  const NgSettingsPage({super.key, required this.title, required this.children});
+  const NgSettingsPage({super.key, required this.title, required this.children, this.footer});
+
+  /// A line at the foot of the pane (key hints), under the scrolling rows.
+  final Widget? footer;
 
   final String title;
   final List<Widget> children;
@@ -1201,7 +1206,12 @@ class NgSettingsPage extends StatelessWidget {
         ],
       ),
     );
-    return _page(context, TvSettingsPageRequest(title: Text(title), slivers: [list]), help: false) ??
+    return _page(
+          context,
+          TvSettingsPageRequest(title: Text(title), slivers: [list]),
+          help: false,
+          footer: footer,
+        ) ??
         CustomScrollView(slivers: [list]);
   }
 }
@@ -1241,13 +1251,24 @@ class NgSettingsLabel extends StatelessWidget {
       Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 2), child: NgGroupLabel(text));
 }
 
-Widget? _page(BuildContext context, TvSettingsPageRequest request, {bool help = true}) {
+/// [footer] sits at the foot of the pane under the scrolling rows.
+Widget _withFooter(Widget scroll, Widget? footer) => footer == null
+    ? scroll
+    : Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: scroll),
+          footer,
+        ],
+      );
+
+Widget? _page(BuildContext context, TvSettingsPageRequest request, {bool help = true, Widget? footer}) {
   if (NgSettingsScope.maybeOf(context) == null) return null;
   if (_PaneRoot.maybeOf(context) != null) {
     final scroll = _PaneScroll(slivers: request.slivers);
-    return help ? _HelpHost(child: scroll) : scroll;
+    return help ? _HelpHost(child: scroll) : _withFooter(scroll, footer);
   }
-  return _SubPage(request: request, help: help);
+  return _SubPage(request: request, help: help, footer: footer);
 }
 
 /// Keith's pages explain their rows in a line under each; on TV the focused row's explanation sits in the hint

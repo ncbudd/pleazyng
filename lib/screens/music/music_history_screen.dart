@@ -366,3 +366,9 @@ class _HistoryTrackTile extends StatelessWidget {
     );
   }
 }
+
+/// The server history sources of the active profile (Plex music libraries that keep a history), for the NG page.
+Iterable<({MediaLibrary library, PlexClient client, Object authentication})> musicServerHistorySources(
+  BuildContext context, {
+  required bool listen,
+}) => _serverHistorySources(context, listen: listen);

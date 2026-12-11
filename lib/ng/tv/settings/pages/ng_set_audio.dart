@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../i18n/strings.g.dart';
 import '../../../../models/audio_channel_limit.dart';
 import '../../../../screens/settings/subtitle_language_order_screen.dart';
+import 'ng_set_music_sound.dart';
 import 'ng_set_subtitle_style.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../utils/audio_channel_limit_labels.dart';
@@ -61,6 +62,7 @@ class NgSetAudioSubs extends StatelessWidget {
               enabled: !normalizing,
             ),
           _CaptionSwitch(pref: SettingsService.audioNormalization, label: p.nightMode, caption: p.nightModeHint),
+          NgPageRow(label: t.ng.b11.music.soundTitle, page: (_) => const NgSetMusicSound()),
           if (accountRow != null) accountRow(context),
         ],
       );

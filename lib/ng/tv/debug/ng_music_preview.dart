@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../core/music/ng_history_model.dart';
 import '../../core/music/ng_music_library.dart';
+import '../../core/music/ng_speakers_model.dart';
+import '../music/ng_history_actions.dart';
+import '../music/ng_speakers_panel.dart';
 import '../../core/music/ng_music_model.dart';
 import '../focus/ng_focus_scope.dart';
 import '../music/ng_music_home.dart';
@@ -27,6 +33,7 @@ class _NgMusicPreviewState extends State<NgMusicPreview> {
   final _memory = NgRouteMemory();
   final _source = _PreviewHome();
   final _library = _PreviewLibrary();
+  final _history = _PreviewHistory();
 
   static const _entries = [
     NgRailEntry(id: 'tab:discover', action: NgRailAction.tab, label: 'Home', icon: Icons.home_rounded),
@@ -38,6 +45,7 @@ class _NgMusicPreviewState extends State<NgMusicPreview> {
   void dispose() {
     _source.dispose();
     _library.dispose();
+    _history.dispose();
     super.dispose();
   }
 
@@ -57,6 +65,8 @@ class _NgMusicPreviewState extends State<NgMusicPreview> {
           source: _source,
           actions: const _PreviewActions(),
           library: _library,
+          history: _history,
+          historyActions: _PreviewHistoryActions(),
         ),
         onChoose: (_) {},
         onGoHome: () => Navigator.of(context).maybePop(),
@@ -75,7 +85,9 @@ class _PreviewActions extends NgMusicHomeActions {
   const _PreviewActions();
 
   @override
-  Future<void> openTool(BuildContext context, NgMusicTool tool) async {}
+  Future<void> openTool(BuildContext context, NgMusicTool tool) async {
+    if (tool == NgMusicTool.speakers) await showNgSpeakers(context, source: _PreviewSpeakers());
+  }
 }
 
 NgMusicCard _card(String key, String title, String? sub, NgMusicCardKind kind) =>
@@ -164,4 +176,66 @@ class _PreviewLibrary extends ChangeNotifier implements NgMusicLibrarySource {
 
   @override
   Future<void> reload() async {}
+}
+
+class _PreviewSpeakers extends ChangeNotifier implements NgSpeakersSource {
+  @override
+  NgSpeakersSnapshot get snapshot => const NgSpeakersSnapshot(
+    loading: false,
+    canCast: true,
+    speakers: [
+      NgSpeaker(id: 'this', name: 'This TV', kind: NgSpeakerKind.thisDevice, chosen: true),
+      NgSpeaker(id: 'a:1', name: 'Example kitchen display', kind: NgSpeakerKind.nearby, detail: 'Android'),
+      NgSpeaker(id: 'a:2', name: 'Example desktop', kind: NgSpeakerKind.remembered, detail: 'Linux'),
+    ],
+  );
+
+  @override
+  Future<void> reload() async {}
+  @override
+  Future<void> choose(BuildContext context, NgSpeaker speaker) async {}
+  @override
+  Future<void> forget(NgSpeaker speaker) async {}
+  @override
+  Future<void> cast(BuildContext context) async {}
+  @override
+  Future<void> advanced(BuildContext context) async {}
+}
+
+class _PreviewHistory extends ChangeNotifier implements NgHistorySource {
+  static NgHistoryEntry _e(int i, int plays, Duration ago) => NgHistoryEntry(
+    key: 'h$i',
+    item: MediaItem.plex(id: 'h$i', kind: MediaKind.track, title: 'Example song $i', originalTitle: 'Example Artist'),
+    when: DateTime.now().subtract(ago),
+    plays: plays,
+  );
+
+  late final List<NgHistoryEntry> _entries = [for (var i = 1; i <= 12; i++) _e(i, 14 - i, Duration(hours: i * 7))];
+
+  @override
+  NgHistorySnapshot get snapshot => NgHistorySnapshot(
+    thisTv: NgHistoryList(entries: _entries),
+    everywhere: NgHistoryList(entries: _entries.take(6).toList()),
+    mostPlayed: _entries,
+    serverNames: const ['Music · Made-up server'],
+    syncDevice: 'Example phone',
+  );
+
+  @override
+  Future<void> reload() async {}
+  @override
+  Future<void> more(NgHistoryTab tab) async {}
+  @override
+  Future<void> selectServer(int index) async {}
+  @override
+  Future<void> sync(BuildContext context) async {}
+  @override
+  Future<void> clear() async {}
+}
+
+class _PreviewHistoryActions extends NgHistoryActions {
+  @override
+  Future<void> play(BuildContext context, NgHistoryTab tab, NgHistoryEntry entry) async {}
+  @override
+  Future<void> playAll(BuildContext context, NgHistoryTab tab, List<NgHistoryEntry> entries) async {}
 }

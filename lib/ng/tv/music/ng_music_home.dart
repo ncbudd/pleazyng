@@ -14,9 +14,15 @@ import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
+import '../focus/ng_back_ladder.dart';
 import '../kit/ng_states.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_history_actions.dart';
+import 'ng_history_page.dart';
+import 'ng_history_source.dart';
+import '../../core/music/ng_history_model.dart';
 import 'ng_music_home_actions.dart';
+import 'ng_music_menu.dart';
 import 'ng_music_home_source.dart';
 import 'ng_music_library_source.dart';
 import 'ng_music_library_tab.dart';
@@ -38,6 +44,8 @@ class NgMusicHomeScreen extends StatefulWidget {
     this.initialTab = NgMusicTab.forYou,
     this.library,
     this.libraryActions = const AppNgMusicLibraryActions(),
+    this.history,
+    this.historyActions,
   });
 
   final NgMusicHomeSource? source;
@@ -53,13 +61,17 @@ class NgMusicHomeScreen extends StatefulWidget {
   final NgMusicLibrarySource? library;
   final NgMusicLibraryActions libraryActions;
 
+  /// The History page's data and actions (tests and the preview pass fakes; the app builds Keith's).
+  final NgHistorySource? history;
+  final NgHistoryActions? historyActions;
+
   @override
   State<NgMusicHomeScreen> createState() => NgMusicHomeScreenState();
 }
 
 class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab {
   static const double _tabsTop = 70;
-  static const double _contentTop = 108;
+  static const double _contentTop = 124;
 
   late NgMusicHomeSource _source;
   bool _ownsSource = false;
@@ -76,6 +88,63 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
   final Map<String, GlobalKey> _rowKeys = {};
   final ScrollController _page = ScrollController();
   final GlobalKey _viewport = GlobalKey();
+  final GlobalKey<NgHistoryPageState> _historyKey = GlobalKey();
+  NgHistorySource? _hist;
+  NgHistoryActions? _histActions;
+  bool _ownsHist = false;
+  final List<VoidCallback> _removeSteps = [];
+  bool _stepsAdded = false;
+
+  bool get historyOpen => _hist != null;
+
+  void _openHistory() {
+    if (_hist != null) return;
+    final given = widget.history;
+    if (given != null) {
+      _hist = given;
+      _histActions = widget.historyActions ?? const AppNgHistoryActions();
+    } else {
+      final app = AppNgHistorySource(context);
+      _ownsHist = true;
+      _hist = app;
+      _histActions = app.actions;
+      unawaited(app.reload());
+    }
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _historyKey.currentState?.focusFirst());
+  }
+
+  void closeHistory() {
+    final hist = _hist;
+    if (hist == null) return;
+    _hist = null;
+    final owned = _ownsHist && hist is ChangeNotifier;
+    _ownsHist = false;
+    if (mounted) setState(() {});
+    if (owned) WidgetsBinding.instance.addPostFrameCallback((_) => (hist as ChangeNotifier).dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _moreNode.requestFocus();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_stepsAdded) return;
+    _stepsAdded = true;
+    final ladder = NgBackLadderScope.maybeOf(context);
+    if (ladder == null) return;
+    _removeSteps.add(
+      ladder.add(
+        NgBackStep(
+          rung: NgBackRung.leaveMode,
+          isActive: () => _hist != null,
+          run: closeHistory,
+          debugLabel: 'music history back to home',
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -92,6 +161,10 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
 
   @override
   void dispose() {
+    for (final remove in _removeSteps) {
+      remove();
+    }
+    if (_ownsHist && _hist is ChangeNotifier) (_hist! as ChangeNotifier).dispose();
     _source.removeListener(_changed);
     if (_ownsLib && _lib is ChangeNotifier) (_lib! as ChangeNotifier).dispose();
     if (_ownsSource && _source is ChangeNotifier) (_source as ChangeNotifier).dispose();
@@ -119,6 +192,10 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
   }
 
   Future<void> _tool(NgMusicTool tool) async {
+    if (tool == NgMusicTool.history) {
+      _openHistory();
+      return;
+    }
     await widget.actions.openTool(context, tool);
     if (!mounted) return;
     // Stations and shelves may have changed while the other screen was open.
@@ -128,25 +205,42 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
   Future<void> _more() async {
     final m = t.ng.b11.music;
     final snap = _snap;
-    final options = <(String, String)>[
-      ('arrange', m.arrange),
-      ('period', m.chartPeriod),
-      ('by', m.chartBy),
-      ('shared', t.musicTools.sharedPlaylists),
-      ('smart', t.playlists.smartPlaylist),
-      ('station', t.musicTools.stations),
-      ('prompt', t.musicTools.prompt),
-      ('driving', t.musicExperience.driving),
-      ('audio', t.settings.audio),
-      ('history', t.musicTools.recent),
-      ('sync', m.sync),
-      if (snap.canGuestDj) ('dj', t.musicTools.guestDj),
-      if (snap.canReadNfc) ('nfc', t.musicTools.nfcRead),
-      ('library', m.openLibrary),
-      ('refresh', t.common.refresh),
-      ('classic', m.classic),
-    ];
-    final pick = await showNgChoiceDialog<String>(context, title: m.moreTitle, options: options);
+    final pick = await showNgGroupedMenu<String>(
+      context,
+      title: m.moreTitle,
+      groups: [
+        (
+          m.menuMake,
+          [
+            ('smart', m.menuSmart),
+            ('prompt', t.musicTools.prompt),
+            if (snap.canGuestDj) ('dj', t.musicTools.guestDj),
+            ('station', t.musicTools.stations),
+          ],
+        ),
+        (
+          m.menuBrowse,
+          [
+            ('history', t.musicTools.recent),
+            ('shared', t.musicTools.sharedPlaylists),
+            ('period', m.chartPeriod),
+            ('by', m.chartBy),
+            ('arrange', m.arrange),
+          ],
+        ),
+        (m.menuListening, [('driving', t.musicExperience.driving), ('audio', t.settings.audio)]),
+        (
+          m.menuLibrary,
+          [
+            ('sync', m.sync),
+            ('refresh', t.common.refresh),
+            ('library', m.openLibrary),
+            if (snap.canReadNfc) ('nfc', t.musicTools.nfcRead),
+            ('classic', m.classic),
+          ],
+        ),
+      ],
+    );
     if (!mounted || pick == null) {
       if (mounted) _moreNode.requestFocus();
       return;
@@ -434,61 +528,98 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
     final left = widget.embedded ? tokens.contentLeft - tokens.railRestWidth : tokens.contentLeft;
     return NgSurface(
       name: 'music-home',
-      child: Material(
-        type: widget.embedded ? MaterialType.transparency : MaterialType.canvas,
-        color: widget.embedded ? null : tokens.base,
-        child: Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onKeyEvent: widget.embedded ? _onKey : null,
-          child: FocusTraversalGroup(
-            policy: ReadingOrderTraversalPolicy(),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: left,
-                  top: 20,
-                  right: tokens.contentRightInset + (widget.showClock ? 78.0 : 0.0),
-                  child: NgPageTitle(t.musicTools.home, count: _snap.headline),
-                ),
-                if (widget.showClock) Positioned(top: 27, right: tokens.contentRightInset, child: const NgClock()),
-                Positioned(
-                  left: left,
-                  top: _tabsTop,
-                  right: tokens.contentRightInset,
-                  child: Row(
-                    children: [
-                      for (final tab in NgMusicTab.values) ...[
-                        NgTab(
-                          label: _tabLabel(tab),
-                          chosen: tab == _tab,
-                          focusNode: _tabNodes[tab],
-                          onSelected: () => setState(() => _tab = tab),
-                        ),
-                        const SizedBox(width: 18),
-                      ],
-                      const Spacer(),
-                      NgPill(
-                        label: m.search,
-                        icon: 'search',
-                        focusNode: _searchNode,
-                        onPressed: () => unawaited(_tool(NgMusicTool.search)),
+      child: PopScope(
+        canPop: _hist == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) closeHistory();
+        },
+        child: Material(
+          type: widget.embedded ? MaterialType.transparency : MaterialType.canvas,
+          color: widget.embedded ? null : tokens.base,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: widget.embedded ? _onKey : null,
+            child: FocusTraversalGroup(
+              policy: ReadingOrderTraversalPolicy(),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: ExcludeFocus(
+                      excluding: _hist != null,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            left: left,
+                            top: 20,
+                            right: tokens.contentRightInset + (widget.showClock ? 78.0 : 0.0),
+                            child: NgPageTitle(t.musicTools.home, count: _snap.headline),
+                          ),
+                          if (widget.showClock)
+                            Positioned(top: 27, right: tokens.contentRightInset, child: const NgClock()),
+                          Positioned(
+                            left: left,
+                            top: _tabsTop,
+                            right: tokens.contentRightInset,
+                            child: Row(
+                              children: [
+                                for (final tab in NgMusicTab.values) ...[
+                                  NgTab(
+                                    label: _tabLabel(tab),
+                                    chosen: tab == _tab,
+                                    focusNode: _tabNodes[tab],
+                                    onSelected: () => setState(() => _tab = tab),
+                                  ),
+                                  const SizedBox(width: 18),
+                                ],
+                                const Spacer(),
+                                NgPill(
+                                  label: m.search,
+                                  icon: 'search',
+                                  focusNode: _searchNode,
+                                  onPressed: () => unawaited(_tool(NgMusicTool.search)),
+                                ),
+                                const SizedBox(width: 10),
+                                NgPill(
+                                  label: m.speakers,
+                                  icon: 'cast',
+                                  focusNode: _speakersNode,
+                                  onPressed: () => unawaited(_tool(NgMusicTool.speakers)),
+                                ),
+                                const SizedBox(width: 10),
+                                NgPill(
+                                  label: m.more,
+                                  icon: 'more',
+                                  focusNode: _moreNode,
+                                  onPressed: () => unawaited(_more()),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Positioned(left: left, right: 0, top: _contentTop, bottom: 40, child: _content()),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      NgPill(
-                        label: m.speakers,
-                        icon: 'cast',
-                        focusNode: _speakersNode,
-                        onPressed: () => unawaited(_tool(NgMusicTool.speakers)),
-                      ),
-                      const SizedBox(width: 10),
-                      NgPill(label: m.more, icon: 'more', focusNode: _moreNode, onPressed: () => unawaited(_more())),
-                    ],
+                    ),
                   ),
-                ),
-                Positioned(left: left, right: 0, top: _contentTop, bottom: 40, child: _content()),
-              ],
+                  if (_hist != null)
+                    Positioned.fill(
+                      child: Material(
+                        type: MaterialType.canvas,
+                        color: tokens.base,
+                        child: NgHistoryPage(
+                          key: _historyKey,
+                          source: _hist!,
+                          actions: _histActions!,
+                          embedded: widget.embedded,
+                          showClock: widget.showClock,
+                          onClose: closeHistory,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

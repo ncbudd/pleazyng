@@ -13,10 +13,11 @@ import '../../../utils/provider_extensions.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../karaoke/karaoke_screen.dart';
 import '../../../widgets/media_context_menu.dart';
-import '../../../widgets/music/music_device_picker.dart';
 import '../../../widgets/music/music_visualizer.dart';
 import '../detail/ng_more_panel.dart';
+import 'ng_speakers_panel.dart';
 import 'ng_player_page.dart';
+import 'ng_visualizer_page.dart';
 
 /// The app's player actions: Keith's `MusicPlaybackService`, queue sheet, device picker, sleep timer, karaoke and
 /// his own player screen as the last resort.
@@ -49,7 +50,7 @@ class AppNgPlayerActions extends NgPlayerActions {
   @override
   Future<void> openQueue(BuildContext context) => showQueueSheet(context);
   @override
-  Future<void> openSpeakers(BuildContext context) => showMusicDevicePicker(context);
+  Future<void> openSpeakers(BuildContext context) => showNgSpeakers(context);
 
   @override
   Future<void> Function()? openArtist(BuildContext context, MediaItem track) {
@@ -101,6 +102,31 @@ class AppNgPlayerActions extends NgPlayerActions {
 
   @override
   Widget? visualizer(BuildContext context, MediaItem track) => _Visualizer(service: service, track: track);
+
+  @override
+  Future<bool> openVisualizer(BuildContext context, MediaItem track) async {
+    var preset = MusicVisualizerPreset.bloom;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => StatefulBuilder(
+          builder: (context, setState) => NgVisualizerPage(
+            title: track.displayTitle,
+            artist: track.trackArtistTitle,
+            scene: (controller) => MusicVisualizer(
+              service: service,
+              trackKey: track.globalKey,
+              duration: service.duration ?? Duration.zero,
+              preset: preset,
+              controller: controller,
+              showChrome: false,
+              onPresetChanged: (p) => setState(() => preset = p),
+            ),
+          ),
+        ),
+      ),
+    );
+    return true;
+  }
 
   @override
   void openClassic(BuildContext context) => unawaited(

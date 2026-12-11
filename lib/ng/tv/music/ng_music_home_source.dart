@@ -13,7 +13,7 @@ import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/libraries_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../screens/music/music_discovery_screen.dart';
-import '../../../screens/music/music_station_screen.dart';
+import 'ng_station_page.dart';
 import '../../../services/music/music_account_scope.dart';
 import '../../../services/music/music_anniversaries.dart';
 import '../../../services/music/music_discovery.dart';
@@ -520,9 +520,7 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
             title: station.title,
             kind: NgMusicCardKind.station,
             onOpen: (context) async {
-              await Navigator.of(
-                context,
-              ).push<void>(MaterialPageRoute<void>(builder: (_) => MusicStationScreen(station: station)));
+              await showNgStation(context, station: station);
               unawaited(reload(quiet: true));
             },
           ),

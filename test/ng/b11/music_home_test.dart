@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/core/music/ng_music_model.dart';
 import 'package:plezy/ng/tv/music/ng_music_home.dart';
@@ -152,6 +153,17 @@ Future<void> pump(
   await settleArt(tester);
 }
 
+/// Brings a row of the grouped More panel into view (the list builds rows lazily) and returns its finder.
+Future<Finder> menuRow(WidgetTester tester, String label) async {
+  final f = find.text(label);
+  await tester.scrollUntilVisible(
+    f,
+    80,
+    scrollable: find.descendant(of: find.byType(NgSheetFrame), matching: find.byType(Scrollable)).first,
+  );
+  return f;
+}
+
 Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
   await tester.sendKeyEvent(k);
   await tester.pump(const Duration(milliseconds: 300));
@@ -216,15 +228,20 @@ void main() {
   testWidgets('More lists every tool of Keith\'s Music home and runs them', (tester) async {
     final actions = FakeHomeActions();
     final source = FakeHomeSource(snapshot([]));
-    await pump(tester, source, actions);
+    await pump(tester, source, actions, golden: true);
     await tester.tap(find.text('More'));
     await tester.pump(const Duration(milliseconds: 400));
+    for (final header in ['Make', 'Browse', 'Listening', 'Library']) {
+      expect(find.text(header), findsOneWidget, reason: header);
+    }
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectCanvas('mus-more-menu-1200');
     for (final label in [
       'Arrange shelves',
       'Most played: period',
       'Most played: counted by',
       'Shared playlists',
-      'Smart Playlist',
+      'Smart playlist',
       'Music stations',
       'Prompt playlist',
       'Driving view',
@@ -237,7 +254,7 @@ void main() {
       'Refresh',
       'Classic Music home',
     ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
+      expect(await menuRow(tester, label), findsOneWidget, reason: label);
     }
     await tester.tap(find.text('Classic Music home'));
     await tester.pump(const Duration(milliseconds: 400));
