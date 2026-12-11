@@ -295,10 +295,15 @@ class _NgRailItemState extends State<_NgRailItem> {
                               textDirection: TextDirection.ltr,
                               maxLines: 1,
                             )..layout();
-                            final fits = painter.width <= constraints.maxWidth;
+                            // R10: shrinks up to 20% to fit beside the name rather than disappearing.
+                            final fits = painter.width * 0.8 <= constraints.maxWidth;
                             painter.dispose();
                             return fits
-                                ? Text(t.ng.switchProfile, maxLines: 1, softWrap: false, style: style)
+                                ? FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Text(t.ng.switchProfile, maxLines: 1, softWrap: false, style: style),
+                                  )
                                 : const SizedBox.shrink();
                           },
                         )

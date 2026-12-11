@@ -353,7 +353,7 @@ class NgListRow extends StatelessWidget {
               ),
             ],
             if (showLabel && trailing != null) ...[
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
               Expanded(
                 child: Align(alignment: Alignment.centerRight, child: trailing),
               ),
