@@ -46,6 +46,7 @@ import '../../../widgets/video_controls/playback_extras_loader.dart';
 import '../../../widgets/video_controls/sheets/base_video_control_sheet.dart';
 import '../../../widgets/video_controls/sheets/subtitle_search_sheet.dart';
 import '../../../widgets/video_controls/sheets/subtitle_style_sheet.dart';
+import '../../../widgets/video_controls/sheets/track_sheet.dart';
 import '../../../widgets/video_controls/sheets/version_quality_sheet.dart';
 import '../../../widgets/video_controls/sheets/video_settings_sheet.dart';
 import '../../../widgets/video_controls/video_controls.dart';
@@ -803,6 +804,14 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       // Up Next is rendered by VideoPlayerScreen (VideoPlayerPlayNextOverlay), not by PlexVideoControls.
       upNext: null,
       queue: queue,
+      canPrevious: controls.onPrevious != null && controls.canNavigateMediaItems && !controls.isLive,
+      canNext: controls.onNext != null && controls.canNavigateMediaItems && !controls.isLive,
+      skipStep: Duration(
+        seconds: (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.seekTimeSmall) ?? 10,
+      ),
+      canStop:
+          controls.onStop != null &&
+          (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.showStopButton) != false,
     );
   }
 
@@ -990,6 +999,12 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
 
   @override
   void playNext() => _controls.onNext?.call();
+
+  @override
+  void playPrevious() => _controls.onPrevious?.call();
+
+  @override
+  void stop() => _controls.onStop?.call();
 
   @override
   void dismissUpNext() {
@@ -1328,6 +1343,18 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
       OverlaySheetController.showAdaptive<void>(
         context,
         builder: (_) => InPlayerSubtitleStyleSheet(player: _controls.player),
+      ),
+    );
+  }
+
+  @override
+  void openSubtitleOptions(BuildContext context) {
+    // Keith's own track sheet: its footer holds every subtitle and audio tool the NG sheet does not draw.
+    final trackControlsState = _buildTrackControlsState(context);
+    unawaited(
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        builder: (_) => TrackSheet(player: _controls.player, trackControlsState: trackControlsState),
       ),
     );
   }

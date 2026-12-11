@@ -68,8 +68,11 @@ class NgDetailController extends ChangeNotifier {
   late List<NgVersionOption> _options;
   List<MediaItem> _related = const [];
   MediaItem? _trailer;
+  List<MediaItem> _extras = const [];
+  bool _extrasLoaded = false;
   bool? _watchlist;
   bool _loadedFull = false;
+  bool _gone = false;
   bool _disposed = false;
 
   // Shows.
@@ -83,8 +86,19 @@ class NgDetailController extends ChangeNotifier {
   List<NgVersionOption> get options => _options;
   List<MediaItem> get related => _related;
   MediaItem? get trailer => _trailer;
+
+  /// The extras the server lists for the title (the trailer is one of them).
+  List<MediaItem> get extras => _extras;
+  bool get extrasLoaded => _extrasLoaded;
   bool? get inWatchlist => _watchlist;
   bool get loadedFull => _loadedFull;
+
+  /// The server answered that the title is not there (any more): the page shows the "gone" state.
+  bool get isGone => _gone;
+
+  /// Only the card is known: nothing the page needs beyond its title has come in yet.
+  bool get isLoading => !_loadedFull && (isShow ? _seasons.isEmpty : (_item.mediaVersions ?? const []).isEmpty);
+
   bool get isShow => _item.kind == MediaKind.show;
   bool get watched => _group.watched;
   List<MediaItem> get seasons => _seasons;
@@ -140,12 +154,23 @@ class NgDetailController extends ChangeNotifier {
   }
 
   Future<void> _loadFull() async {
-    final full = await _guard('metadata', () => source.full(_item));
+    var answered = true;
+    final full = await _guard('metadata', () async {
+      try {
+        return await source.full(_item);
+      } catch (_) {
+        answered = false;
+        rethrow;
+      }
+    });
     if (_disposed) return;
     _loadedFull = true;
     if (full != null) {
       _item = full;
       _replaceCopy(full);
+    } else if (answered) {
+      // fetchItem returns null only for a 404; a failed request throws and keeps the card.
+      _gone = true;
     }
     _notify();
   }
@@ -204,7 +229,10 @@ class NgDetailController extends ChangeNotifier {
 
   Future<void> _loadExtras() async {
     final extras = await _guard('extras', () => source.extras(_item));
-    if (_disposed || extras == null) return;
+    if (_disposed) return;
+    _extrasLoaded = true;
+    if (extras == null) return _notify();
+    _extras = extras;
     _trailer = primaryTrailer(_item, extras);
     _notify();
   }
@@ -250,6 +278,14 @@ class NgDetailController extends ChangeNotifier {
       if (_nextEpisode == s) _nextEpisode = null;
       _notify();
     }
+  }
+
+  /// Loads the chosen season's episodes again (after something changed on another page).
+  Future<void> refreshSeason() async {
+    final s = season;
+    if (s == null) return;
+    _episodes.remove(s.globalKey);
+    await _loadEpisodes(s);
   }
 
   Future<void> _loadEpisodes(MediaItem season) async {

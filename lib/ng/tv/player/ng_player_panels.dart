@@ -33,6 +33,7 @@ class NgPanelStrings {
   static String get sizeAndStyle => t.ng.s3c.player.panels.sizeAndStyle;
   static String get audioTiming => t.ng.s3c.player.panels.audioTiming;
   static String get findSubtitlesOnline => t.ng.s3c.player.panels.findSubtitlesOnline;
+  static String get moreSubtitleOptions => t.ng.s3c.player.panels.moreSubtitleOptions;
   static String get keyBack => t.ng.s3c.player.panels.keyBack;
   static String get closes => t.ng.s3c.player.panels.closes;
 
@@ -352,6 +353,8 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
               if (s.fineTune.secondSubtitle != null)
                 _tuneRow(NgPanelStrings.secondSubtitle, 'sub', s.fineTune.secondSubtitle, commands.openSecondSubtitle),
               _tuneRow(NgPanelStrings.findSubtitlesOnline, 'search', null, commands.findSubtitles),
+              // The rare tools (files, shared subtitles, external audio, replay, AI, attach to server).
+              _tuneRow(NgPanelStrings.moreSubtitleOptions, 'more', null, commands.openSubtitleOptions),
             ],
           ),
         ),

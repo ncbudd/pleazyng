@@ -9,6 +9,7 @@ import 'package:plezy/media/media_role.dart';
 import 'package:plezy/media/media_stream.dart';
 import 'package:plezy/media/media_version.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
+import 'package:plezy/ng/core/detail/ng_extras.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/core/detail/ng_versions.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_actions.dart';
@@ -152,6 +153,7 @@ class FakeDetailSource implements NgDetailSource {
     this.extrasList = const [],
     this.watchlist,
     this.fulls = const {},
+    this.goneIds = const {},
     this.seasonsList = const [],
     this.episodesBySeason = const {},
     this.onDeckItem,
@@ -171,8 +173,11 @@ class FakeDetailSource implements NgDetailSource {
   final bool? watchlist;
   final Map<String, MediaItem> fulls;
 
+  /// Items the server says are not there (a 404).
+  final Set<String> goneIds;
+
   @override
-  Future<MediaItem?> full(MediaItem item) async => fulls[item.id];
+  Future<MediaItem?> full(MediaItem item) async => goneIds.contains(item.id) ? null : (fulls[item.id] ?? item);
 
   @override
   Future<List<MediaItem>> copies(MediaItem item) async => copyList;
@@ -227,6 +232,21 @@ class FakeDetailActions implements NgDetailActions {
   @override
   void openItem(BuildContext context, MediaItem item) => calls.add('open ${item.id}');
 
+  NgExtras? extrasHandle;
+
+  @override
+  NgExtras? extras(BuildContext context, MediaItem item) => extrasHandle;
+
+  @override
+  Future<void> openSeason(BuildContext context, NgDetailController show) async =>
+      calls.add('season ${show.season?.id}');
+
+  @override
+  Future<bool> openEpisode(BuildContext context, MediaItem episode) async {
+    calls.add('openEpisode ${episode.id}');
+    return false;
+  }
+
   @override
   void showMenu(BuildContext focusContext) {
     calls.add('menu');
@@ -262,7 +282,15 @@ class FakeDetailActions implements NgDetailActions {
   ];
 
   @override
-  Widget decorate(BuildContext context, MediaItem item, Widget child, {VoidCallback? onPlayTrailer, NgMoreInfo? more}) {
+  Widget decorate(
+    BuildContext context,
+    MediaItem item,
+    Widget child, {
+    VoidCallback? onPlayTrailer,
+    NgMoreInfo? more,
+    NgExtras? extras,
+    MediaItem? streamItem,
+  }) {
     lastMore = more;
     lastTitle = item.displayTitle;
     return child;

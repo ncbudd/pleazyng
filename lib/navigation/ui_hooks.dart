@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../media/media_backend.dart';
 import '../media/media_item.dart';
 import '../theme/mono_theme.dart';
 import '../utils/platform_detector.dart';
@@ -40,11 +41,36 @@ class DetailRouteRequest {
   final String? initialEpisodeId;
 }
 
+/// The arguments of `navigateToPersonMedia`: the person whose titles the page lists, on the server that knows them.
+@immutable
+class PersonRouteRequest {
+  const PersonRouteRequest({
+    required this.personId,
+    required this.name,
+    this.thumbPath,
+    this.characterName,
+    required this.serverId,
+    this.serverName,
+    required this.backend,
+  });
+
+  final String personId;
+  final String name;
+  final String? thumbPath;
+  final String? characterName;
+  final String serverId;
+  final String? serverName;
+  final MediaBackend backend;
+}
+
 /// Builds the profile shell; null keeps the default one.
 typedef TvShellBuilder = Widget? Function(BuildContext context, TvShellRequest request);
 
 /// Builds the detail route for an item; null keeps the default one.
 typedef DetailRouteBuilder = PageRoute<bool>? Function(DetailRouteRequest request);
+
+/// Builds the person (cast member) route; null keeps the default one.
+typedef PersonRouteBuilder = PageRoute<void>? Function(PersonRouteRequest request);
 
 /// Builds the player controls. [defaultControls] is the `PlexVideoControls`
 /// the player screen configured, whose fields are the whole controls
@@ -139,6 +165,7 @@ abstract final class UiHooks {
   /// Used only where the TV home layout applies ([PlatformDetector.usesTvHomeLayout]).
   static TvShellBuilder? tvShell;
   static DetailRouteBuilder? detailRoute;
+  static PersonRouteBuilder? personRoute;
   static PlayerControlsBuilder? playerControls;
   static SettingsScreenBuilder? settingsScreen;
 
@@ -174,6 +201,8 @@ abstract final class UiHooks {
 
   static PageRoute<bool>? buildDetailRoute(DetailRouteRequest request) => detailRoute?.call(request);
 
+  static PageRoute<void>? buildPersonRoute(PersonRouteRequest request) => personRoute?.call(request);
+
   static Widget? buildSettingsScreen(BuildContext context, {Key? key}) => settingsScreen?.call(context, key: key);
 
   static MonoPalette? resolvePalette(MonoPalette? chosen) {
@@ -185,6 +214,7 @@ abstract final class UiHooks {
   static void reset() {
     tvShell = null;
     detailRoute = null;
+    personRoute = null;
     playerControls = null;
     settingsScreen = null;
     palette = null;

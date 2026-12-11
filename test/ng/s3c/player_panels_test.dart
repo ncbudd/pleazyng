@@ -197,6 +197,23 @@ void main() {
       expect(commands.calls, contains('selectSubtitle s-es'));
       expect(find.text('Audio & subtitles'), findsOneWidget);
     });
+
+    testWidgets('the quiet last row, More subtitle options, opens the app track sheet', (tester) async {
+      final commands = await _pumpTracks(tester);
+      final row = find.text(NgPanelStrings.moreSubtitleOptions);
+      expect(row, findsOneWidget);
+      // Down from the audio list walks through the fine-tune rows to the last one.
+      for (var i = 0; i < 12 && !commands.calls.contains('openSubtitleOptions'); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(milliseconds: 120));
+        if (tester.widget<Text>(row).data == NgPanelStrings.moreSubtitleOptions &&
+            Focus.of(tester.element(row)).hasFocus) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.select);
+          await tester.pump(const Duration(milliseconds: 120));
+        }
+      }
+      expect(commands.calls, contains('openSubtitleOptions'));
+    });
   });
 
   group('Up next', () {

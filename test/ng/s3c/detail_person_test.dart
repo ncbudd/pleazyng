@@ -63,6 +63,7 @@ Future<NgPersonController> _pumpPerson(WidgetTester tester, {Size canvas = board
     thumbPath: 'art:person-sigourney-weaver.jpg',
     role: 'Dr. Grace Augustine',
     thumbServerId: 's1',
+    serverName: 'Tower',
     source: _Source(items),
   );
   addTearDown(controller.dispose);

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../../utils/media_image_helper.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_glyph.dart';
@@ -16,19 +17,19 @@ import '../widgets/ng_frost.dart';
 import 'ng_detail_parts.dart';
 import 'ng_movie_page.dart';
 
-/// English strings of the detail loading and "title gone" states (to be moved to i18n).
+/// Strings of this page: ng.s3c.states in the i18n files (English fallbacks).
 abstract final class NgDetailStateStrings {
-  static String loading(String? serverName) =>
-      serverName == null || serverName.isEmpty ? 'Getting the details' : 'Getting the details from $serverName';
-  static String get cast => 'Cast & crew';
+  static String get cast => t.ng.s3c.states.cast;
+  static String get goneBody => t.ng.s3c.states.goneBody;
+  static String get goBack => t.ng.s3c.states.goBack;
+  static String get lookFor => t.ng.s3c.states.lookFor;
+  static String get request => t.ng.s3c.states.request;
+  static String loading(String? serverName) => serverName == null || serverName.isEmpty
+      ? t.ng.s3c.states.loading
+      : t.ng.s3c.states.loadingFrom(server: serverName);
   static String goneTitle(String? serverName) => serverName == null || serverName.isEmpty
-      ? 'This isn’t on your server any more'
-      : 'This isn’t on $serverName any more';
-  static String get goneBody =>
-      'It may have been removed or moved since this row was loaded. Going back refreshes the row.';
-  static String get goBack => 'Go back';
-  static String get lookFor => 'Look for it';
-  static String get request => 'Request it';
+      ? t.ng.s3c.states.goneTitle
+      : t.ng.s3c.states.goneTitleOn(server: serverName);
 }
 
 /// Board positions of st-11 and st-12 (960 x 540 dp) from the left and top. The title, year, tiles, pills and

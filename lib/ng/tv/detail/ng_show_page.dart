@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_extras.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
@@ -22,6 +24,7 @@ import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
+import 'ng_season_page.dart';
 
 /// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
 abstract final class NgShowLayout {
@@ -46,10 +49,13 @@ abstract final class NgShowLayout {
 /// tabs with their episode counts; the season's episodes as 176 x 99 cards (the next one first at the content
 /// edge, the one before it peeking at .55); the focused (or next) episode's description under the row.
 class NgShowPage extends StatefulWidget {
-  const NgShowPage({super.key, required this.controller, required this.actions});
+  const NgShowPage({super.key, required this.controller, required this.actions, this.extras});
 
   final NgDetailController controller;
   final NgDetailActions actions;
+
+  /// The title's bonus extras (a row under Cast, and See all extras in the More panel), when it has any.
+  final NgExtras? extras;
 
   @override
   State<NgShowPage> createState() => _NgShowPageState();
@@ -63,17 +69,32 @@ class _NgShowPageState extends State<NgShowPage> {
   String? _episodesFor;
   MediaItem? _focusedEpisode;
 
+  /// Cast or Extras holds focus: the page moves up so the Extras row shows above the safe line.
+  bool _lowerFocused = false;
+
   NgDetailController get _c => widget.controller;
+
+  bool get _hasExtras => widget.extras?.previews.isNotEmpty ?? false;
 
   @override
   void initState() {
     super.initState();
     _c.addListener(_changed);
+    widget.extras?.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(NgShowPage old) {
+    super.didUpdateWidget(old);
+    if (old.extras == widget.extras) return;
+    old.extras?.removeListener(_changed);
+    widget.extras?.addListener(_changed);
   }
 
   @override
   void dispose() {
     _c.removeListener(_changed);
+    widget.extras?.removeListener(_changed);
     _playNode.dispose();
     for (final n in _tabNodes.values) {
       n.dispose();
@@ -124,16 +145,43 @@ class _NgShowPageState extends State<NgShowPage> {
                 Positioned.fill(
                   child: NgDetailBackdrop(item: _c.item, size: size, tone: NgDetailTone.show),
                 ),
-                ..._content(context, size, tokens),
+                AnimatedPositioned(
+                  duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+                  curve: NgKit.ease,
+                  left: 0,
+                  top: _lowerFocused ? -_lowerShift(size) : 0,
+                  width: size.width,
+                  height: size.height + _lowerShift(size) + 40,
+                  child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
+                ),
                 const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
               ],
             ),
           ),
           onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
           more: _moreInfo(),
+          extras: widget.extras,
+          streamItem: _c.nextEpisode,
         );
       },
     );
+  }
+
+  bool _castShown(Size size) => _c.people.isNotEmpty && size.height >= NgShowLayout.castMinHeight;
+
+  /// Extras only where the canvas has the room the cast row has (the 675 dp TV canvas).
+  bool _extrasShown(Size size) => _hasExtras && size.height >= NgShowLayout.castMinHeight;
+
+  /// The Extras title: 12 under the cast row (the page moves up to show it), or in the cast row's place.
+  double _extrasTitleTop(Size size) => _castShown(size)
+      ? size.height - NgShowLayout.castFromBottom + NgPersonTile.photo + 5 + 30 + 8 + 12
+      : size.height - NgShowLayout.castTitleFromBottom;
+
+  /// How far the page moves up while Cast or Extras has focus.
+  double _lowerShift(Size size) {
+    if (!_extrasShown(size)) return 0;
+    final bottom = _extrasTitleTop(size) + 22 + NgEpisodeCard.size.height + 40;
+    return math.max(0, bottom - (size.height - 27));
   }
 
   List<Widget> _content(BuildContext context, Size size, NgTokens tokens) {
@@ -199,7 +247,7 @@ class _NgShowPageState extends State<NgShowPage> {
             child: _description(e, tokens),
           ),
       ],
-      if (_c.people.isNotEmpty && size.height >= NgShowLayout.castMinHeight) ...[
+      if (_castShown(size)) ...[
         Positioned(
           key: const ValueKey('cast-title'),
           left: NgMovieLayout.left,
@@ -212,12 +260,56 @@ class _NgShowPageState extends State<NgShowPage> {
           top: size.height - NgShowLayout.castFromBottom,
           width: size.width,
           height: NgPersonTile.photo + 5 + 30 + 8,
-          child: NgCastRow(
-            people: _c.people,
-            serverId: _c.item.serverId,
-            controller: _castScroll,
-            canvasWidth: size.width,
-            onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+          child: Focus(
+            skipTraversal: true,
+            canRequestFocus: false,
+            onFocusChange: (f) => setState(() => _lowerFocused = f),
+            child: NgCastRow(
+              people: _c.people,
+              serverId: _c.item.serverId,
+              controller: _castScroll,
+              canvasWidth: size.width,
+              onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+            ),
+          ),
+        ),
+      ],
+      if (_extrasShown(size)) ...[
+        Positioned(
+          key: const ValueKey('extras-title'),
+          left: NgMovieLayout.left,
+          top: _extrasTitleTop(size),
+          child: NgRowTitle(t.bonusExtras.title),
+        ),
+        Positioned(
+          key: const ValueKey('extras'),
+          left: 0,
+          top: _extrasTitleTop(size) + 22 - 12,
+          width: size.width,
+          height: NgEpisodeCard.size.height + 60,
+          child: Focus(
+            skipTraversal: true,
+            canRequestFocus: false,
+            onFocusChange: (f) => setState(() => _lowerFocused = f),
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+              itemExtent: NgEpisodeCard.pitch,
+              itemCount: widget.extras!.previews.length,
+              itemBuilder: (context, i) {
+                final e = widget.extras!.previews[i];
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: NgEpisodeCard(
+                    key: ValueKey('ng-extra-${e.id}'),
+                    episode: e,
+                    peek: false,
+                    onPressed: () => widget.extras!.play(context, e),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -441,6 +533,7 @@ class _NgShowPageState extends State<NgShowPage> {
               chosen: i == _c.seasonIndex,
               focusNode: _tabNode(season.globalKey),
               onSelected: () => _c.selectSeason(i),
+              onOpen: () => unawaited(widget.actions.openSeason(context, _c)),
             ),
           ],
           if (facts != null && facts.isNotEmpty) ...[
@@ -495,13 +588,27 @@ class _NgShowPageState extends State<NgShowPage> {
                 alignment: Alignment.topLeft,
                 child: Opacity(
                   opacity: x < NgMovieLayout.left - 1 ? .55 : 1,
-                  child: NgEpisodeCard(
-                    key: ValueKey('ng-episode-${e.globalKey}'),
-                    episode: e,
-                    peek: x < NgMovieLayout.left - 1,
-                    onFocused: () => setState(() => _focusedEpisode = e),
-                    onPressed: () => widget.actions.playEpisode(context, e),
-                    onMenu: () => widget.actions.showMenu(context),
+                  child: widget.actions.decorate(
+                    context,
+                    e,
+                    Builder(
+                      builder: (cardContext) => NgEpisodeCard(
+                        key: ValueKey('ng-episode-${e.globalKey}'),
+                        episode: e,
+                        peek: x < NgMovieLayout.left - 1,
+                        onFocused: () => setState(() => _focusedEpisode = e),
+                        onPressed: () => unawaited(_openEpisode(e)),
+                        onMenu: () => widget.actions.showMenu(cardContext),
+                      ),
+                    ),
+                    more: NgMoreInfo(
+                      subtitle: [
+                        _c.item.displayTitle,
+                        NgSeasonStrings.shortEpisode(e.parentIndex ?? season.index ?? 1, e.index ?? i + 1),
+                      ].join(NgCaptions.separator),
+                      userRating: e.userRating,
+                      onPage: const <String>{'details'},
+                    ),
                   ),
                 ),
               );
@@ -510,6 +617,12 @@ class _NgShowPageState extends State<NgShowPage> {
         },
       ),
     );
+  }
+
+  /// OK on an episode card opens its page; its watched state may have changed there.
+  Future<void> _openEpisode(MediaItem e) async {
+    final changed = await widget.actions.openEpisode(context, e);
+    if (changed && mounted) await _c.refreshSeason();
   }
 
   /// The episode the description is about: the focused card, else the one Play starts.
@@ -537,7 +650,7 @@ class _NgShowPageState extends State<NgShowPage> {
           overflow: TextOverflow.ellipsis,
           style: body.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w600),
         ),
-        if ((e.summary ?? '').isNotEmpty) NgFitLines(e.summary!, maxLines: 2, style: body),
+        if ((e.summary ?? '').isNotEmpty && !ngHideSpoiler(e)) NgFitLines(e.summary!, maxLines: 2, style: body),
       ],
     );
   }

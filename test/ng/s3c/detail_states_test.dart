@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_states.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
+import '../../test_helpers/media_items.dart';
+import 'detail_fixtures.dart';
 import 's3c_board.dart';
 
 const _poster = 'art:kit-avatar-2009-backdrop.jpg';
@@ -70,4 +77,44 @@ void main() {
       expect(find.textContaining('Getting the details'), findsOneWidget);
     });
   });
+
+  group('the detail page states in the route', () {
+    testWidgets('a title the server says is gone shows the gone state; Go back pops', (tester) async {
+      final item = _movie();
+      final source = FakeDetailSource(goneIds: {item.id});
+      await _pump(tester, NgDetailPage(item: item, source: source, actions: FakeDetailActions()));
+      expect(find.textContaining('any more'), findsOneWidget);
+      expect(find.text('Go back'), findsOneWidget);
+    });
+
+    testWidgets('a card with no streams shows the loading state until the full item arrives', (tester) async {
+      final item = testMediaItem(id: 'x', kind: MediaKind.movie, title: 'Avatar', year: 2009, serverId: 's1');
+      final source = _SlowSource(_movie());
+      await _pump(tester, NgDetailPage(item: item, source: source, actions: FakeDetailActions()));
+      expect(find.textContaining('Getting the details'), findsOneWidget);
+      source.answer.complete(source.movie);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Getting the details'), findsNothing);
+    });
+  });
 }
+
+/// A source whose full item arrives when the test says so.
+class _SlowSource extends FakeDetailSource {
+  _SlowSource(this.movie);
+
+  final MediaItem movie;
+  final Completer<MediaItem?> answer = Completer<MediaItem?>();
+
+  @override
+  Future<MediaItem?> full(MediaItem item) => answer.future;
+}
+
+MediaItem _movie() => boardMovie(
+  id: 'm1',
+  title: 'Avatar',
+  year: 2009,
+  library: 'Movies',
+  version: boardVersion(id: 'v1', height: 2160, videoCodec: 'hevc', audioCodec: 'eac3', channels: 6),
+);

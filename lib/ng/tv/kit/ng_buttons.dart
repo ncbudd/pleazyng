@@ -748,12 +748,16 @@ class NgTab extends StatefulWidget {
     this.count,
     this.focusKey,
     this.focusNode,
+    this.onOpen,
     this.settle = const Duration(milliseconds: 200),
   });
 
   final String label;
   final bool chosen;
   final VoidCallback onSelected;
+
+  /// OK: the tab is chosen and then opened (a season tab opens the season page). Null: OK only chooses.
+  final VoidCallback? onOpen;
   final String? count;
   final NgFocusKey? focusKey;
   final FocusNode? focusNode;
@@ -778,7 +782,10 @@ class _NgTabState extends State<NgTab> {
   Widget build(BuildContext context) => NgPressable(
     focusKey: widget.focusKey,
     focusNode: widget.focusNode,
-    onPressed: widget.onSelected,
+    onPressed: () {
+      widget.onSelected();
+      widget.onOpen?.call();
+    },
     onFocusChange: _focusChanged,
     chosen: widget.chosen,
     semanticLabel: widget.label,

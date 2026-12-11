@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/ng/core/detail/ng_extras.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
@@ -12,9 +14,31 @@ import '../kit/kit_board.dart' show loadNgFonts;
 import 'detail_fixtures.dart';
 import 's3c_board.dart';
 
-Future<FakeDetailActions> _pumpShow(WidgetTester tester, {Size canvas = boardCanvas, bool golden = false}) async {
+class _Extras extends ChangeNotifier implements NgExtras {
+  _Extras(this.previews);
+
+  @override
+  final List<MediaItem> previews;
+  final List<String> played = [];
+
+  @override
+  void play(BuildContext context, MediaItem preview) => played.add(preview.id);
+
+  @override
+  void browse(BuildContext context) => played.add('browse');
+
+  @override
+  void setLibrary(MediaItem item, List<MediaItem> library) {}
+}
+
+Future<FakeDetailActions> _pumpShow(
+  WidgetTester tester, {
+  Size canvas = boardCanvas,
+  bool golden = false,
+  NgExtras? extras,
+}) async {
   final fixture = showBoard();
-  final actions = FakeDetailActions();
+  final actions = FakeDetailActions()..extrasHandle = extras;
   NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
   addTearDown(() => NgClock.debugNow = null);
   await BoardArt.prepare(
@@ -81,6 +105,35 @@ void main() {
       expect(bottom / 2, lessThanOrEqualTo(675)); // the TV canvas draws at 2x
     });
 
+    testWidgets('an Extras row sits under Cast on the TV canvas, and the page moves up to reach it', (tester) async {
+      final extras = _Extras([testMediaItem(id: 'extra:1', kind: MediaKind.clip, title: 'Behind the scenes')]);
+      await _pumpShow(tester, canvas: tvCanvas, extras: extras);
+      expect(find.byKey(const ValueKey('extras')), findsOneWidget);
+      expect(find.text('Extras'), findsOneWidget);
+      // Rest: the row is below the canvas (the 675 dp canvas draws at 2x).
+      expect(tester.getTopLeft(find.byKey(const ValueKey('extras-title'))).dy / 2, greaterThan(675 - 30));
+      // Down from the actions walks to the tabs, the episodes, then the cast row; one more Down is the extras.
+      for (var i = 0; i < 12 && !(extras.played.contains('extra:1')); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(milliseconds: 300));
+        final top = tester.getTopLeft(find.byKey(const ValueKey('extras-title'))).dy / 2;
+        if (top < 675 - 30) break;
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getTopLeft(find.byKey(const ValueKey('extras-title'))).dy / 2, lessThan(675 - 30));
+    });
+
+    testWidgets('no Extras row on the 540 board canvas', (tester) async {
+      final extras = _Extras([testMediaItem(id: 'extra:1', kind: MediaKind.clip, title: 'Behind the scenes')]);
+      await _pumpShow(tester, extras: extras);
+      expect(find.byKey(const ValueKey('extras')), findsNothing);
+    });
+
+    testWidgets('no Extras row for a title without extras', (tester) async {
+      await _pumpShow(tester, canvas: tvCanvas);
+      expect(find.byKey(const ValueKey('extras')), findsNothing);
+    });
+
     testWidgets('the next episode is first at the content edge, the one before it peeks', (tester) async {
       await _pumpShow(tester);
       expect(tester.getTopLeft(find.text('4 · Carol of the Bells')).dx / 2, closeTo(48, 0.5));
@@ -111,10 +164,33 @@ void main() {
       expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, initialSeasonIndex: 1)), isNotNull);
     });
 
-    test('season and episode items keep the existing screen', () {
+    test('season and episode items and a show asked for with an episode open the NG pages', () {
       for (final kind in [MediaKind.season, MediaKind.episode]) {
-        expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: kind))), isNull);
+        expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: kind))), isNotNull);
       }
+      final show = showBoard().item;
+      expect(
+        buildNgDetailRoute(DetailRouteRequest(metadata: show, initialSeasonId: 'ted-s2', initialEpisodeId: 'ted-s2e4')),
+        isNotNull,
+      );
+      expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: MediaKind.album))), isNull);
+      expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, isOffline: true)), isNull);
+    });
+
+    testWidgets('OK on a season tab opens the season page; OK on an episode card opens the episode page', (
+      tester,
+    ) async {
+      final actions = await _pumpShow(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(actions.calls.last, startsWith('season '));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(actions.calls.last, startsWith('openEpisode '));
     });
   });
 }

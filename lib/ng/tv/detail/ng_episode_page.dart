@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_episode_controller.dart';
@@ -24,20 +25,22 @@ import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
 
 /// English strings of the episode page (to be moved to i18n). The Play tiles' own words come from the shared
-/// [ngTileLabels].
+/// Strings of this page: ng.s3c.episode in the i18n files (English fallbacks).
 abstract final class NgEpisodeStrings {
-  static String get play => 'Play';
-  static String get goToShow => 'Go to show';
-  static String get watched => 'Watched';
-  static String get markWatched => 'Mark watched';
-  static String get more => 'More';
-  static String seasonEpisode(int season, int episode) => 'Season $season · Episode $episode';
-  static String episodeOnly(int episode) => 'Episode $episode';
-  static String shortEpisode(int season, int episode) => 'S$season E$episode';
-  static String minutes(int n) => '$n min';
-  static String moreFrom(int season) => 'More from Season $season';
-  static String get moreFromSpecials => 'More from Specials';
-  static String get moreFromSeason => 'More from this season';
+  static String get play => t.ng.s3c.episode.play;
+  static String get goToShow => t.ng.s3c.episode.goToShow;
+  static String get watched => t.ng.s3c.episode.watched;
+  static String get markWatched => t.ng.s3c.episode.markWatched;
+  static String get more => t.ng.s3c.episode.more;
+  static String get moreFromSpecials => t.ng.s3c.episode.moreFromSpecials;
+  static String get moreFromSeason => t.ng.s3c.episode.moreFromSeason;
+  static String seasonEpisode(int season, int episode) =>
+      t.ng.s3c.episode.seasonEpisode(season: season, episode: episode);
+  static String episodeOnly(int episode) => t.ng.s3c.episode.episodeOnly(episode: episode);
+  static String shortEpisode(int season, int episode) =>
+      t.ng.s3c.episode.shortEpisode(season: season, episode: episode);
+  static String minutes(int n) => t.ng.s3c.episode.minutes(n: n);
+  static String moreFrom(int season) => t.ng.s3c.episode.moreFrom(season: season);
 }
 
 /// Board positions of the episode page (det-02, 960 x 540 dp) from the left and top.
@@ -162,7 +165,15 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
                 clipBehavior: Clip.hardEdge,
                 children: [
                   Positioned.fill(
-                    child: NgDetailBackdrop(item: _c.item, size: size),
+                    child: NgDetailBackdrop(
+                      item: _c.item,
+                      size: size,
+                      // Hide spoilers: an unwatched episode's own still, standing in as the backdrop, is blurred.
+                      blurArt:
+                          ngHideSpoiler(_c.item) &&
+                          ngDetailBackdropPath(_c.item, size) == _c.item.thumbPath &&
+                          (_c.item.thumbPath ?? '').isNotEmpty,
+                    ),
                   ),
                   ..._content(context, size, tokens),
                   const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
@@ -186,7 +197,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         if (s != null && e != null) NgEpisodeStrings.shortEpisode(s, e),
       ].join(NgCaptions.separator),
       userRating: item.userRating,
-      onPage: const {'watch', 'unwatch'},
+      onPage: const {'watch', 'unwatch', 'details', 'series'},
     );
   }
 
@@ -305,7 +316,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           child: NgFactsLine(_facts(), trailing: [for (final b in _badges()) NgTag(b)]),
         ),
       ),
-      if ((item.summary ?? '').isNotEmpty)
+      if ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item))
         Positioned(
           key: const ValueKey('synopsis'),
           left: NgMovieLayout.left,
@@ -461,7 +472,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
                   key: ValueKey('ng-episode-${e.globalKey}'),
                   episode: e,
                   peek: peek,
-                  onPressed: () => widget.actions.openItem(context, e),
+                  onPressed: () => unawaited(widget.actions.openEpisode(context, e)),
                 ),
               ),
             );

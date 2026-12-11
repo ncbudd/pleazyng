@@ -6,6 +6,8 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_stream.dart';
 import '../../../media/media_version.dart';
+import '../../../media/runtime_playback_capabilities.dart';
+import '../../../services/video_decode_capabilities.dart';
 import '../../core/detail/ng_versions.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
@@ -36,7 +38,7 @@ Future<void> showNgCompareSheet(
 }) => showNgOverlay<void>(
   context,
   name: 'ng-compare-versions',
-  dim: NgKit.sheetDim,
+  dim: NgCompareSheet.dim,
   motion: NgOverlayMotion.fromRight,
   builder: (overlayContext) => NgCompareSheet(
     item: item,
@@ -78,6 +80,21 @@ class NgCompareSheet extends StatelessWidget {
   static const double fullPitch = 196;
   static const double minWidth = 726;
 
+  /// Two copies need less room than the three-tile layout: the sheet hugs them.
+  static const double minWidthTwo = 560;
+
+  /// The page behind the sheet dims to .58 (REVIEW-FRESH-R3).
+  static const Color dim = Color(0x940C0B0A);
+
+  /// What the sheet's "On this TV" row says for [o]: whether this TV decodes its video as it is, or the server has
+  /// to convert it. Null while the TV's decoders are not known (nothing is claimed then).
+  static String? onThisTv(NgVersionOption o, Translations$ng$s3c$detail$en s) {
+    final codec = o.version?.videoCodec;
+    if (codec == null || codec.isEmpty) return null;
+    if (VideoDecodeCapabilities.videoEngine == 'mpv' && RuntimePlaybackCapabilities.videoDecoders == null) return null;
+    return VideoDecodeCapabilities.sourceDecoderUnavailable(codec) ? s.onThisTvConverted : s.onThisTvDirect;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
@@ -86,12 +103,14 @@ class NgCompareSheet extends StatelessWidget {
     final maxWidth = canvas.width - 2 * NgKit.surfaceInsetX;
     final n = math.max(1, options.length);
     final wanted = columnsLeft + n * fullPitch + 14;
-    final width = math.min(maxWidth, math.max(minWidth, wanted));
+    final width = math.min(maxWidth, math.max(n <= 2 ? minWidthTwo : minWidth, wanted));
     final pitch = math.min(fullPitch, (width - columnsLeft - 14) / n);
     final rows = _rows(s);
     final start = options.indexWhere((o) => o.key == focusKey);
     final single = options.length == 1;
     final valueStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w500, tabular: true);
+    // Values that are the same on every copy step back; the ones that tell the copies apart stand out.
+    final sameStyle = NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true);
     final labelStyle = NgKit.text(13, 18, tokens.textTertiary, weight: FontWeight.w500);
     final hairline = const Color(0x12F6EFE7);
     return Stack(
@@ -182,7 +201,13 @@ class NgCompareSheet extends StatelessWidget {
                       left: columnsLeft + 2 + i * pitch,
                       top: rulesTop + r * rowPitch + 5,
                       width: pitch - 8,
-                      child: Text(v, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: valueStyle),
+                      child: Text(
+                        v,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: row.values.toSet().length == 1 && row.values.length > 1 ? sameStyle : valueStyle,
+                      ),
                     ),
                 ],
                 Positioned(
@@ -202,6 +227,7 @@ class NgCompareSheet extends StatelessWidget {
                 if (options.any((o) => o.stereo3d))
                   Positioned(
                     left: labelLeft,
+                    right: 22,
                     bottom: 44,
                     child: Text(s.compareHint, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
                   ),
@@ -228,10 +254,12 @@ class NgCompareSheet extends StatelessWidget {
       (label: s.rowSource, values: [for (final o in options) v(_source(o.source))]),
       (label: s.rowSize, values: [for (final o in options) v(_size(o.version))]),
       (label: s.rowLibrary, values: [for (final o in options) v(_library(o.copy))]),
+      (label: s.rowOnThisTv, values: [for (final o in options) v(onThisTv(o, s))]),
     ];
     return [
       for (final r in rows)
-        if (r.values.any((x) => x != '–')) r,
+        // A Library row only earns its place when it tells the copies apart.
+        if (r.values.any((x) => x != '–') && (r.label != s.rowLibrary || r.values.toSet().length > 1)) r,
     ];
   }
 

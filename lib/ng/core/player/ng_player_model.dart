@@ -106,6 +106,10 @@ class NgPlayerState {
     this.queue = const [],
     this.notice,
     this.fineTune = const NgFineTune(),
+    this.canPrevious = false,
+    this.canNext = false,
+    this.canStop = false,
+    this.skipStep = const Duration(seconds: 10),
   });
 
   /// The title (for an episode: the show) and its clear logo path, if any.
@@ -135,6 +139,16 @@ class NgPlayerState {
   /// A warning that stays until it clears (ply-01 top right), e.g. "Weak connection".
   final String? notice;
   final NgFineTune fineTune;
+
+  /// The previous / next item of a queue or series exists (the round Previous and Next buttons), and the
+  /// Stop button is on (Settings > Playback > Show stop button).
+  final bool canPrevious;
+  final bool canNext;
+  final bool canStop;
+
+  /// The configured skip step (Settings > Playback > Skip back/forward): what the media skip keys move by in a
+  /// title without chapters.
+  final Duration skipStep;
 
   /// The chapter playing at [at], or null without chapters.
   NgPlayerChapter? chapterAt(Duration at) {
@@ -173,6 +187,10 @@ class NgPlayerState {
     queue: queue,
     notice: notice,
     fineTune: fineTune,
+    canPrevious: canPrevious,
+    canNext: canNext,
+    canStop: canStop,
+    skipStep: skipStep,
   );
 }
 
@@ -184,6 +202,12 @@ abstract interface class NgPlayerCommands {
   /// Skips the current [NgSkipOffer].
   void skip();
   void playNext();
+
+  /// The previous item of the queue or series.
+  void playPrevious();
+
+  /// Stops playback and leaves the player (the Stop button).
+  void stop();
   void dismissUpNext();
   void playQueueEntry(String id);
   void selectAudio(String id);
@@ -200,6 +224,10 @@ abstract interface class NgPlayerCommands {
   void openSubtitleStyle(BuildContext context);
   void openAudioTiming(BuildContext context);
   void findSubtitles(BuildContext context);
+
+  /// "More subtitle options": the app's own track sheet with its footer tools (episode groups, external audio,
+  /// subtitle files, shared subtitles, replay cue, subtitle AI and captions, attach to server).
+  void openSubtitleOptions(BuildContext context);
   void openSecondSubtitle(BuildContext context);
 
   /// The scrub thumbnail at [at] (192 x 108), or null when the server has none.

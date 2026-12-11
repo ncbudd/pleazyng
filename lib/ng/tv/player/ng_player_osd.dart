@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../focus/dpad_navigator.dart';
+import '../../../focus/transport_keys.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
@@ -25,6 +26,9 @@ abstract final class NgPlayerStrings {
   static String get chapters => t.ng.s3c.player.osd.chapters;
   static String get episodes => t.ng.s3c.player.osd.episodes;
   static String get more => t.ng.s3c.player.osd.more;
+  static String get previous => t.ng.s3c.player.osd.previous;
+  static String get next => t.ng.s3c.player.osd.next;
+  static String get stop => t.ng.s3c.player.osd.stop;
   static String get timeline => t.ng.s3c.player.osd.timeline;
   static String get skipIntro => t.ng.s3c.player.osd.skipIntro;
   static String get skipRecap => t.ng.s3c.player.osd.skipRecap;
@@ -84,6 +88,30 @@ String ngPlayerClock(DateTime time) {
 /// "Ends 10:27 PM": [now] plus what is left.
 String ngPlayerEnds(DateTime now, Duration remaining) =>
     NgPlayerStrings.ends(ngPlayerClock(now.add(remaining.isNegative ? Duration.zero : remaining)));
+
+/// Where a Previous / Next chapter key lands: the start of the next chapter, or (going back) the start of the
+/// chapter playing, or the previous one when less than 3 s into it; the very start of the title when no chapter
+/// lies behind. Null when there is nothing to jump to (the last chapter going forward, already at the start).
+/// [index] is the chapter's place in [chapters], for its name.
+({Duration target, int? index})? ngPlayerChapterStep(
+  List<NgPlayerChapter> chapters,
+  Duration position, {
+  required bool forward,
+}) {
+  if (chapters.isEmpty) return null;
+  if (forward) {
+    for (var i = 0; i < chapters.length; i++) {
+      if (chapters[i].start > position) return (target: chapters[i].start, index: i);
+    }
+    return null;
+  }
+  const restart = Duration(seconds: 3);
+  for (var i = chapters.length - 1; i >= 0; i--) {
+    if (position > chapters[i].start + restart) return (target: chapters[i].start, index: i);
+  }
+  if (position > const Duration(milliseconds: 500)) return (target: Duration.zero, index: null);
+  return null;
+}
 
 /// The seek step for a key held this long: 10 s, 30 s after 1 s, 60 s after 3 s.
 Duration ngPlayerSeekStep(Duration held) {
@@ -209,6 +237,9 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   final FocusNode _playNode = FocusNode(debugLabel: 'ng-player-play');
   final FocusNode _back10Node = FocusNode(debugLabel: 'ng-player-back10');
   final FocusNode _forward30Node = FocusNode(debugLabel: 'ng-player-forward30');
+  final FocusNode _previousNode = FocusNode(debugLabel: 'ng-player-previous');
+  final FocusNode _nextNode = FocusNode(debugLabel: 'ng-player-next');
+  final FocusNode _stopNode = FocusNode(debugLabel: 'ng-player-stop');
   final FocusNode _tracksNode = FocusNode(debugLabel: 'ng-player-tracks');
   final FocusNode _versionNode = FocusNode(debugLabel: 'ng-player-version');
   final FocusNode _chaptersNode = FocusNode(debugLabel: 'ng-player-chapters');
@@ -292,6 +323,9 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       _playNode,
       _back10Node,
       _forward30Node,
+      _previousNode,
+      _nextNode,
+      _stopNode,
       _tracksNode,
       _versionNode,
       _chaptersNode,
@@ -327,6 +361,11 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           .requestFocus();
     }
     if (next.versionLabel == null && _versionNode.hasFocus) _playNode.requestFocus();
+    if ((!next.canPrevious && _previousNode.hasFocus) ||
+        (!next.canNext && _nextNode.hasFocus) ||
+        (!next.canStop && _stopNode.hasFocus)) {
+      _playNode.requestFocus();
+    }
     setState(() {});
   }
 
@@ -474,9 +513,12 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   List<FocusNode> _rowNodes() => [
     _tracksNode,
     if (_state.versionLabel != null) _versionNode,
+    if (_state.canPrevious) _previousNode,
     _back10Node,
     _playNode,
     _forward30Node,
+    if (_state.canNext) _nextNode,
+    if (_state.canStop) _stopNode,
     _chaptersNode,
     _moreNode,
   ];
@@ -494,7 +536,14 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
         key == LogicalKeyboardKey.mediaPause;
     final select = key.isSelectKey;
     final back = key.isBackKey;
-    if (!(left || right || up || down || media || select || back)) return KeyEventResult.ignored;
+    // The remote's Fast forward / Rewind / Next / Previous keys step chapters, as Keith's controls did; they are
+    // consumed here so Android's own media session never turns them into a fixed 15 s jump.
+    final skipKey = classifyPlayerSkipKey(key);
+    if (!(left || right || up || down || media || select || back) && skipKey == null) return KeyEventResult.ignored;
+    if (skipKey != null) {
+      if (event is KeyDownEvent) _onSkipKey(key, forward: skipKey == MediaSeekDirection.forward);
+      return KeyEventResult.handled;
+    }
     if (event is KeyUpEvent) {
       if (left || right) _holdStamp = null;
       return KeyEventResult.handled;
@@ -553,6 +602,28 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
         _controlsKey(event, horizontal: horizontal, up: up, down: down);
     }
     return KeyEventResult.handled;
+  }
+
+  /// A media skip key (Fast forward, Rewind, Next / Previous Track: all four, as in Keith's player): the next or
+  /// previous chapter, or without chapters the configured skip step. Changing episode is the on-screen buttons' job.
+  void _onSkipKey(LogicalKeyboardKey key, {required bool forward}) {
+    _poke();
+    final state = _state;
+    if (state.duration <= Duration.zero) return;
+    final step = ngPlayerChapterStep(state.chapters, state.position, forward: forward);
+    if (state.chapters.isEmpty) {
+      _jump(forward ? state.skipStep : -state.skipStep);
+      return;
+    }
+    if (step == null) return;
+    widget.commands.seekTo(step.target);
+    final index = step.index;
+    _flash(
+      index == null
+          ? NgPlayerStrings.chapter(1, state.chapters.first.title)
+          : NgPlayerStrings.chapter(index + 1, state.chapters[index].title),
+      icon: forward ? 'next' : 'prev',
+    );
   }
 
   void _controlsKey(KeyEvent event, {required int horizontal, required bool up, required bool down}) {
@@ -885,6 +956,54 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   onPressed: () => _jump(const Duration(seconds: 30)),
                 ),
               ),
+              if (state.canPrevious)
+                Positioned(
+                  key: const ValueKey('previous'),
+                  left: w / 2 - 2 * NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                  top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
+                  child: NgIconButton(
+                    icon: 'prev',
+                    name: NgPlayerStrings.previous,
+                    size: NgPlayerLayout.transport,
+                    focusNode: _previousNode,
+                    overArt: true,
+                    onPressed: () {
+                      _poke();
+                      widget.commands.playPrevious();
+                    },
+                  ),
+                ),
+              if (state.canNext)
+                Positioned(
+                  key: const ValueKey('next'),
+                  left: w / 2 + 2 * NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                  top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
+                  child: NgIconButton(
+                    icon: 'next',
+                    name: NgPlayerStrings.next,
+                    size: NgPlayerLayout.transport,
+                    focusNode: _nextNode,
+                    overArt: true,
+                    onPressed: () {
+                      _poke();
+                      widget.commands.playNext();
+                    },
+                  ),
+                ),
+              if (state.canStop)
+                Positioned(
+                  key: const ValueKey('stop'),
+                  left: w / 2 + (state.canNext ? 3 : 2) * NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                  top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
+                  child: NgIconButton(
+                    icon: 'stop',
+                    name: NgPlayerStrings.stop,
+                    size: NgPlayerLayout.transport,
+                    focusNode: _stopNode,
+                    overArt: true,
+                    onPressed: widget.commands.stop,
+                  ),
+                ),
               Positioned(
                 key: const ValueKey('play'),
                 left: w / 2 - NgPlayerLayout.playSize / 2,

@@ -40,7 +40,14 @@ enum NgPersonFilter { all, movies, shows, outside }
 
 /// The data of one person page. The details and the titles load on their own; a part that fails stays empty.
 class NgPersonController extends ChangeNotifier {
-  NgPersonController({required this.name, this.thumbPath, this.role, this.thumbServerId, required this.source});
+  NgPersonController({
+    required this.name,
+    this.thumbPath,
+    this.role,
+    this.thumbServerId,
+    this.serverName,
+    required this.source,
+  });
 
   final String name;
   final String? thumbPath;
@@ -50,6 +57,9 @@ class NgPersonController extends ChangeNotifier {
 
   /// The server [thumbPath] belongs to, when the opener knows it.
   final String? thumbServerId;
+
+  /// The server the page was opened on: the row says "On (server name)" when the titles carry no server name.
+  final String? serverName;
   final NgPersonSource source;
 
   String? _bio;

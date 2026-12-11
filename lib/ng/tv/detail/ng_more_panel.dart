@@ -76,6 +76,7 @@ const _order = [
     'quick_tag' => (section: NgMoreSection.library, label: s.quickTag, glyph: 'tag'),
     'remove_from_continue_watching' ||
     'remove_from_collection' => (section: NgMoreSection.library, label: null, glyph: 'x'),
+    final v when v.startsWith('extra_') => (section: NgMoreSection.details, label: null, glyph: 'ext'),
     'fileinfo' => (section: NgMoreSection.details, label: s.fileInfo, glyph: 'file'),
     'details' => (section: NgMoreSection.details, label: null, glyph: 'info'),
     'series' => (section: NgMoreSection.details, label: null, glyph: 'tv'),

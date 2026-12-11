@@ -24,6 +24,7 @@ class NgHookSet {
   const NgHookSet({
     this.tvShell,
     this.detailRoute,
+    this.personRoute,
     this.playerControls,
     this.settingsScreen,
     this.palette,
@@ -40,6 +41,7 @@ class NgHookSet {
 
   final TvShellBuilder? tvShell;
   final DetailRouteBuilder? detailRoute;
+  final PersonRouteBuilder? personRoute;
   final PlayerControlsBuilder? playerControls;
   final SettingsScreenBuilder? settingsScreen;
 
@@ -63,6 +65,7 @@ class NgHookSet {
   bool get isEmpty =>
       tvShell == null &&
       detailRoute == null &&
+      personRoute == null &&
       playerControls == null &&
       settingsScreen == null &&
       palette == null &&
@@ -82,6 +85,7 @@ MonoPalette? ngWarmPalette(MonoPalette? chosen) => MonoPalette.warm;
 const NgHookSet ngShippedHooks = NgHookSet(
   tvShell: buildNgTvShell,
   detailRoute: buildNgDetailRoute,
+  personRoute: buildNgPersonRoute,
   palette: ngWarmPalette,
   tvAuthFrame: buildS3TvAuthFrame,
   tvAuthChoices: buildS3TvAuthChoices,
@@ -138,6 +142,7 @@ void installNgLegacyDetector() {
 void installNgHooks(NgHookSet hooks) {
   UiHooks.tvShell = hooks.tvShell;
   UiHooks.detailRoute = hooks.detailRoute;
+  UiHooks.personRoute = hooks.personRoute;
   UiHooks.playerControls = hooks.playerControls;
   UiHooks.settingsScreen = hooks.settingsScreen;
   UiHooks.palette = hooks.palette;

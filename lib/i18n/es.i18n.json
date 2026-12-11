@@ -5951,7 +5951,10 @@
         "sectionManage": "",
         "quickTag": "",
         "refreshMetadata": "",
-        "fixMatch": ""
+        "fixMatch": "",
+        "rowOnThisTv": "",
+        "onThisTvDirect": "",
+        "onThisTvConverted": ""
       },
       "player": {
         "osd": {
@@ -5975,7 +5978,10 @@
           "version": "",
           "remaining": "",
           "ends": "",
-          "backReturnsTo": ""
+          "backReturnsTo": "",
+          "previous": "",
+          "next": "",
+          "stop": ""
         },
         "panels": {
           "tracksTitle": "",
@@ -5998,7 +6004,8 @@
           "playsIt": "",
           "keyDown": "",
           "backToControls": "",
-          "playIn": ""
+          "playIn": "",
+          "moreSubtitleOptions": ""
         },
         "extras": {
           "playbackDetails": "",
@@ -6025,6 +6032,72 @@
           "filter": "",
           "nowPlaying": ""
         }
+      },
+      "season": {
+        "specials": "",
+        "season": "",
+        "playFrom": "",
+        "play": "",
+        "shuffle": "",
+        "markWatched": "",
+        "markUnwatched": "",
+        "watched": "",
+        "minutes": "",
+        "shortEpisode": "",
+        "keyOk": "",
+        "hintPlays": "",
+        "keyRight": "",
+        "hintMenu": ""
+      },
+      "episode": {
+        "play": "",
+        "goToShow": "",
+        "watched": "",
+        "markWatched": "",
+        "more": "",
+        "seasonEpisode": "",
+        "episodeOnly": "",
+        "shortEpisode": "",
+        "minutes": "",
+        "moreFrom": "",
+        "moreFromSpecials": "",
+        "moreFromSeason": ""
+      },
+      "person": {
+        "actor": "",
+        "director": "",
+        "onServersOne": "",
+        "onServersMany": "",
+        "chipAll": "",
+        "chipMovies": "",
+        "chipShows": "",
+        "chipOutside": "",
+        "onServer": "",
+        "onYourServers": "",
+        "notOnYourServers": "",
+        "asRole": "",
+        "badge3d": "",
+        "keyOk": "",
+        "keyUp": "",
+        "keyDown": "",
+        "opensTitle": "",
+        "filters": "",
+        "showsThese": "",
+        "goesToTitles": "",
+        "noTitles": "",
+        "titlesFailed": "",
+        "tryAgain": ""
+      },
+      "states": {
+        "loading": "",
+        "loadingFrom": "",
+        "cast": "",
+        "goneTitle": "",
+        "goneTitleOn": "",
+        "goneBody": "",
+        "goBack": "",
+        "lookFor": "",
+        "request": ""
       }
     },
     "s3": {

@@ -6216,7 +6216,7 @@
         "kindMovie": "Movie",
         "kindShow": "Show",
         "playFromStart": "Play from the start",
-        "pickVersionFirst": "Pick version and quality first",
+        "pickVersionFirst": "Pick audio and subtitles first",
         "playOtherApp": "Play in another app",
         "addToList": "Add to playlist or collection",
         "downloadHere": "Download to this device",
@@ -6232,7 +6232,10 @@
         "sectionManage": "Manage (admins)",
         "quickTag": "Quick tag",
         "refreshMetadata": "Refresh metadata",
-        "fixMatch": "Fix match"
+        "fixMatch": "Fix match",
+        "rowOnThisTv": "On this TV",
+        "onThisTvDirect": "Plays as it is",
+        "onThisTvConverted": "Server converts it"
       },
       "player": {
         "osd": {
@@ -6256,7 +6259,10 @@
           "version": "Version · ${label}",
           "remaining": "−${time}",
           "ends": "Ends ${time}",
-          "backReturnsTo": "Back returns to ${time}"
+          "backReturnsTo": "Back returns to ${time}",
+          "previous": "Previous episode",
+          "next": "Next episode",
+          "stop": "Stop"
         },
         "panels": {
           "tracksTitle": "Audio & subtitles",
@@ -6279,7 +6285,8 @@
           "playsIt": "plays it",
           "keyDown": "Down",
           "backToControls": "back to the controls",
-          "playIn": "Play in ${seconds} s"
+          "playIn": "Play in ${seconds} s",
+          "moreSubtitleOptions": "More subtitle options"
         },
         "extras": {
           "playbackDetails": "Playback details",
@@ -6306,6 +6313,72 @@
           "filter": "${name} ${count}",
           "nowPlaying": "Now playing, ${title}"
         }
+      },
+      "season": {
+        "specials": "Specials",
+        "season": "Season ${n}",
+        "playFrom": "Play from E${episode}",
+        "play": "Play",
+        "shuffle": "Shuffle",
+        "markWatched": "Mark season watched",
+        "markUnwatched": "Mark season unwatched",
+        "watched": "Watched",
+        "minutes": "${n} min",
+        "shortEpisode": "S${season} E${episode}",
+        "keyOk": "OK",
+        "hintPlays": "plays",
+        "keyRight": "Right",
+        "hintMenu": "versions, mark watched, download, details"
+      },
+      "episode": {
+        "play": "Play",
+        "goToShow": "Go to show",
+        "watched": "Watched",
+        "markWatched": "Mark watched",
+        "more": "More",
+        "seasonEpisode": "Season ${season} · Episode ${episode}",
+        "episodeOnly": "Episode ${episode}",
+        "shortEpisode": "S${season} E${episode}",
+        "minutes": "${n} min",
+        "moreFrom": "More from Season ${season}",
+        "moreFromSpecials": "More from Specials",
+        "moreFromSeason": "More from this season"
+      },
+      "person": {
+        "actor": "Actor",
+        "director": "Director",
+        "onServersOne": "1 title on your servers",
+        "onServersMany": "${n} titles on your servers",
+        "chipAll": "All ${n}",
+        "chipMovies": "Movies ${n}",
+        "chipShows": "TV shows ${n}",
+        "chipOutside": "Not on your servers ${n}",
+        "onServer": "On ${server}",
+        "onYourServers": "On your servers",
+        "notOnYourServers": "Not on your servers",
+        "asRole": "as ${role}",
+        "badge3d": "3D",
+        "keyOk": "OK",
+        "keyUp": "Up",
+        "keyDown": "Down",
+        "opensTitle": "opens the title",
+        "filters": "filters",
+        "showsThese": "shows these titles",
+        "goesToTitles": "goes to the titles",
+        "noTitles": "No titles with ${name} were found.",
+        "titlesFailed": "The titles couldn’t be loaded.",
+        "tryAgain": "Try again"
+      },
+      "states": {
+        "loading": "Getting the details",
+        "loadingFrom": "Getting the details from ${server}",
+        "cast": "Cast & crew",
+        "goneTitle": "This isn’t on your server any more",
+        "goneTitleOn": "This isn’t on ${server} any more",
+        "goneBody": "It may have been removed or moved since this row was loaded. Going back refreshes the row.",
+        "goBack": "Go back",
+        "lookFor": "Look for it",
+        "request": "Request it"
       }
     },
     "s3": {
