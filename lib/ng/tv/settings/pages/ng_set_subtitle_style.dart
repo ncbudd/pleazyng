@@ -1,0 +1,137 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../../i18n/presentation_formats.dart';
+import '../../../../i18n/strings.g.dart';
+import '../../../../screens/settings/settings_utils.dart';
+import '../../../../screens/settings/subtitle_style_preview.dart';
+import '../../../../screens/settings/subtitle_styling_screen.dart';
+import '../../../../services/settings_service.dart';
+import '../../../../widgets/settings_builder.dart';
+import '../../kit/ng_dialogs.dart';
+import '../../kit/ng_glyph.dart';
+import '../../kit/ng_rows.dart';
+import '../ng_settings.dart';
+import '../ng_settings_rows.dart';
+
+/// Size steps as a share of Keith's default font size (38).
+const _defaultFont = 38;
+const _sizePercents = <int>[60, 80, 90, 100, 110, 125, 150, 175, 200];
+final _sizes = <int>[for (final p in _sizePercents) p * _defaultFont ~/ 100];
+
+/// Outline thickness: none, thin (Keith's default), medium, thick.
+const _outlines = <int>[0, 3, 5, 8];
+
+/// Box opacity steps: 0 is "Off".
+const _boxes = <int>[0, 20, 40, 60, 80, 100];
+
+/// Height steps: Keith stores 100 for the bottom edge and 0 for the top; the slider grows toward the top.
+const _heights = <int>[100, 95, 90, 85, 80, 70, 60, 50];
+
+const _colours = <String>['#FFFFFF', '#FFE08A', '#8AE4FF', '#9BF0A6', '#FFB0B0'];
+
+/// Subtitle style (set-07): size, colour, outline, box and height with a live preview.
+class NgSetSubtitleStyle extends StatelessWidget {
+  const NgSetSubtitleStyle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = t.ng.s3.set.subtitleStyle;
+    return NgSettingsPage(
+      title: s.title,
+      children: [
+        NgPrefSlider(
+          pref: SettingsService.subtitleFontSize,
+          label: s.size,
+          values: _sizes,
+          format: (v) => formatPercent((v * 100 / _defaultFont).round() / 100),
+        ),
+        _ColourRow(pref: SettingsService.subtitleTextColor, label: s.colour),
+        NgPrefChoice<int>(
+          pref: SettingsService.subtitleBorderSize,
+          label: s.outline,
+          options: [
+            (_outlines[0], s.outlineNone),
+            (_outlines[1], s.outlineThin),
+            (_outlines[2], s.outlineMedium),
+            (_outlines[3], s.outlineThick),
+          ],
+        ),
+        NgPrefSlider(
+          pref: SettingsService.subtitleBackgroundOpacity,
+          label: s.box,
+          values: _boxes,
+          format: (v) => v == 0 ? s.boxOff : formatPercent(v / 100),
+        ),
+        NgPrefSlider(
+          pref: SettingsService.subtitlePosition,
+          label: s.height,
+          values: _heights,
+          descending: true,
+          format: (v) => v >= 100
+              ? s.heightLow
+              : v <= 50
+              ? s.heightHigh
+              : formatPercent((100 - v) / 100),
+        ),
+        NgSettingsLabel(s.preview),
+        const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 8), child: _Preview()),
+        NgPageRow(label: s.moreOptions, page: (_) => const SubtitleStylingScreen()),
+      ],
+    );
+  }
+}
+
+class _Preview extends StatelessWidget {
+  const _Preview();
+
+  @override
+  Widget build(BuildContext context) => const Align(
+    alignment: Alignment.centerLeft,
+    child: ExcludeSemantics(child: SubtitleStylePreview(height: 150, padding: EdgeInsets.zero)),
+  );
+}
+
+/// A colour row: the swatch and a chevron; OK picks one of the preset colours (any other hex stays under More options).
+class _ColourRow extends StatelessWidget {
+  const _ColourRow({required this.pref, required this.label});
+
+  final Pref<String> pref;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => SettingsBuilder(
+    prefs: [pref],
+    builder: (context) {
+      final s = t.ng.s3.set.subtitleStyle;
+      final hex = SettingsService.instance.read(pref).toUpperCase();
+      return NgRow(
+        label: label,
+        end: NgRowEnd.custom(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: hexToColor(hex), borderRadius: BorderRadius.circular(6)),
+                child: const SizedBox(width: 40, height: 20),
+              ),
+              const SizedBox(width: 10),
+              const NgGlyph('chev', size: 14),
+            ],
+          ),
+        ),
+        onPressed: () async {
+          final names = [s.colourWhite, s.colourSoftYellow, s.colourSky, s.colourMint, s.colourRose];
+          final picked = await showNgChoiceDialog<String>(
+            context,
+            title: label,
+            options: [for (var i = 0; i < _colours.length; i++) (_colours[i], names[i])],
+            current: hex,
+          );
+          if (picked != null && context.mounted) unawaited(ngWritePref(context, pref, picked));
+        },
+      );
+    },
+  );
+}

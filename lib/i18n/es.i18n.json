@@ -6616,7 +6616,29 @@
           "privacy": "",
           "credits": ""
         },
-        "downloadsValue": ""
+        "downloadsValue": "",
+        "subtitleStyle": {
+          "title": "",
+          "size": "",
+          "colour": "",
+          "outline": "",
+          "outlineNone": "",
+          "outlineThin": "",
+          "outlineMedium": "",
+          "outlineThick": "",
+          "box": "",
+          "boxOff": "",
+          "height": "",
+          "heightLow": "",
+          "heightHigh": "",
+          "preview": "",
+          "moreOptions": "",
+          "colourWhite": "",
+          "colourSoftYellow": "",
+          "colourSky": "",
+          "colourMint": "",
+          "colourRose": ""
+        }
       }
     },
     "keepWatching": "",

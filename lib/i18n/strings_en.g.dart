@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 11c0aba670a69d8f653b4b88ade1f610c7d27dbc34922dfc5d915515895c0372
+// Packed translations v2; inputs-sha256: 94a3c2bc7429d49376204e8d19a6f681994bc5af9882766a5f91686093b7755d
 ///
 /// Generated file. Do not edit.
 ///
@@ -20660,6 +20660,8 @@ class Translations$ng$s3$set$en {
 
 	/// en: '${n} items'
 	String downloadsValue({required Object n}) => formatPackedTranslation(_root.$packedTemplate(608, const <Object>["", 0, " items"]), <Object>[n]);
+
+	late final Translations$ng$s3$set$subtitleStyle$en subtitleStyle = Translations$ng$s3$set$subtitleStyle$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21611,4 +21613,73 @@ class Translations$ng$s3$set$about$en {
 
 	/// en: 'Credits'
 	String get credits => _root.$packedText(5880, 'Credits');
+}
+
+// Path: ng.s3.set.subtitleStyle
+class Translations$ng$s3$set$subtitleStyle$en {
+	Translations$ng$s3$set$subtitleStyle$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Subtitle style'
+	String get title => _root.$packedText(5881, 'Subtitle style');
+
+	/// en: 'Size'
+	String get size => _root.$packedText(5882, 'Size');
+
+	/// en: 'Colour'
+	String get colour => _root.$packedText(5883, 'Colour');
+
+	/// en: 'Outline'
+	String get outline => _root.$packedText(5884, 'Outline');
+
+	/// en: 'None'
+	String get outlineNone => _root.$packedText(5885, 'None');
+
+	/// en: 'Thin'
+	String get outlineThin => _root.$packedText(5886, 'Thin');
+
+	/// en: 'Medium'
+	String get outlineMedium => _root.$packedText(5887, 'Medium');
+
+	/// en: 'Thick'
+	String get outlineThick => _root.$packedText(5888, 'Thick');
+
+	/// en: 'Box behind the text'
+	String get box => _root.$packedText(5889, 'Box behind the text');
+
+	/// en: 'Off'
+	String get boxOff => _root.$packedText(5890, 'Off');
+
+	/// en: 'Height on screen'
+	String get height => _root.$packedText(5891, 'Height on screen');
+
+	/// en: 'Low'
+	String get heightLow => _root.$packedText(5892, 'Low');
+
+	/// en: 'High'
+	String get heightHigh => _root.$packedText(5893, 'High');
+
+	/// en: 'Preview'
+	String get preview => _root.$packedText(5894, 'Preview');
+
+	/// en: 'More options'
+	String get moreOptions => _root.$packedText(5895, 'More options');
+
+	/// en: 'White'
+	String get colourWhite => _root.$packedText(5896, 'White');
+
+	/// en: 'Soft yellow'
+	String get colourSoftYellow => _root.$packedText(5897, 'Soft yellow');
+
+	/// en: 'Sky'
+	String get colourSky => _root.$packedText(5898, 'Sky');
+
+	/// en: 'Mint'
+	String get colourMint => _root.$packedText(5899, 'Mint');
+
+	/// en: 'Rose'
+	String get colourRose => _root.$packedText(5900, 'Rose');
 }

@@ -6897,7 +6897,29 @@
           "privacy": "Privacy",
           "credits": "Credits"
         },
-        "downloadsValue": "${n} items"
+        "downloadsValue": "${n} items",
+        "subtitleStyle": {
+          "title": "Subtitle style",
+          "size": "Size",
+          "colour": "Colour",
+          "outline": "Outline",
+          "outlineNone": "None",
+          "outlineThin": "Thin",
+          "outlineMedium": "Medium",
+          "outlineThick": "Thick",
+          "box": "Box behind the text",
+          "boxOff": "Off",
+          "height": "Height on screen",
+          "heightLow": "Low",
+          "heightHigh": "High",
+          "preview": "Preview",
+          "moreOptions": "More options",
+          "colourWhite": "White",
+          "colourSoftYellow": "Soft yellow",
+          "colourSky": "Sky",
+          "colourMint": "Mint",
+          "colourRose": "Rose"
+        }
       }
     },
     "keepWatching": "Keep watching",

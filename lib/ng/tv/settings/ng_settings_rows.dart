@@ -136,6 +136,50 @@ class NgPrefStepper<T> extends StatelessWidget {
   );
 }
 
+/// A slider row over [values] (sorted): OK enters adjust mode, Left/Right step, the value saves at once. A stored
+/// value between the steps is kept as an extra step so it is never lost.
+class NgPrefSlider extends StatelessWidget {
+  const NgPrefSlider({
+    super.key,
+    required this.pref,
+    required this.label,
+    required this.values,
+    required this.format,
+    this.caption,
+    this.enabled = true,
+    this.descending = false,
+  });
+
+  final Pref<int> pref;
+  final String label;
+  final List<int> values;
+  final String Function(int value) format;
+  final String? caption;
+  final bool enabled;
+
+  /// [values] run from the largest stored number to the smallest (the slider still grows to the right).
+  final bool descending;
+
+  @override
+  Widget build(BuildContext context) => _PrefBuilder<int>(
+    pref: pref,
+    builder: (context, value) {
+      final list = values.contains(value)
+          ? values
+          : ([...values, value]..sort((a, b) => descending ? b.compareTo(a) : a.compareTo(b)));
+      return NgSliderRow(
+        label: label,
+        caption: caption,
+        index: list.indexOf(value),
+        count: list.length,
+        enabled: enabled,
+        valueLabel: (i) => format(list[i]),
+        onChanged: (i) => unawaited(ngWritePref(context, pref, list[i])),
+      );
+    },
+  );
+}
+
 /// A segmented row over [options]: OK enters adjust mode, Left/Right choose.
 class NgPrefSegmented<T> extends StatelessWidget {
   const NgPrefSegmented({

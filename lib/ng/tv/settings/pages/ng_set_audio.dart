@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../i18n/strings.g.dart';
 import '../../../../models/audio_channel_limit.dart';
 import '../../../../screens/settings/subtitle_language_order_screen.dart';
-import '../../../../screens/settings/subtitle_styling_screen.dart';
+import 'ng_set_subtitle_style.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../utils/audio_channel_limit_labels.dart';
 import '../../../../utils/platform_detector.dart';
@@ -43,7 +43,7 @@ class NgSetAudioSubs extends StatelessWidget {
             value: languages.isEmpty ? null : languages.join(', '),
             page: (_) => const SubtitleLanguageOrderScreen(),
           ),
-          NgPageRow(label: p.subtitleStyle, page: (_) => const SubtitleStylingScreen()),
+          NgPageRow(label: p.subtitleStyle, page: (_) => const NgSetSubtitleStyle()),
           if (!PlatformDetector.usesNativeTvMedia())
             NgPrefChoice<AudioChannelLimit>(
               pref: SettingsService.audioChannelLimit,
