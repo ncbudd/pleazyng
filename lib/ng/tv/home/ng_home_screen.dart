@@ -402,12 +402,22 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   void _onFeed() {
     if (!mounted) return;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final hadFocus = focused != null && focused.findAncestorStateOfType<NgHomeScreenState>() == this;
     setState(() {
       final picks = _spotlight.length;
       if (_heroIndex >= picks) _heroIndex = 0;
       _compose();
     });
     final rows = _rows;
+    if (hadFocus && !_wantsFirstFocus) {
+      // The focused card may be gone (removed from Keep watching): focus must land on a neighbour, never get lost.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_tabVisible) return;
+        final primary = FocusManager.instance.primaryFocus;
+        if (primary == null || primary is FocusScopeNode) focusActiveTabIfReady();
+      });
+    }
     if (_wantsFirstFocus && (_spotlight.isNotEmpty || (rows.isNotEmpty && rows.first.items.isNotEmpty))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_wantsFirstFocus || !_tabVisible) return;
