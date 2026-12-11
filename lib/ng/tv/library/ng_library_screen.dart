@@ -507,6 +507,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         if (_model.count == 0) return;
         _focusCell(_gridIndex.clamp(0, _model.count - 1));
       case LibraryTabType.recommended:
+        // First visit (the hero has not followed focus yet): the first card of the first row, not a row remembered
+        // from another library. Coming back from the rows (the hero is frozen on the last card): the same card.
+        if (_follow.item == null && (_hubs?.isNotEmpty ?? false)) {
+          _band.currentState?.scrollToRow(0);
+          if (focus.focus(NgLibraryKeys.rowItem(0, 0))) return;
+        }
         focus.focusRegion(NgLibraryKeys.region(LibraryTabType.recommended));
       case LibraryTabType.collections:
       case LibraryTabType.playlists:
