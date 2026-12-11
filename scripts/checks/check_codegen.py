@@ -20,10 +20,10 @@ EXPLICIT_GENERATED = {
     "server/relay_protocol_gen.go",
     "assets/go-noto-current-regular.ttf.xz",
     "assets/go-noto-kurrent-hangul.ttf.xz",
-    "assets/fira-sans-regular.ttf.xz",
-    "assets/fira-sans-medium.ttf.xz",
-    "assets/fira-sans-semibold.ttf.xz",
-    "assets/fira-sans-bold.ttf.xz",
+    "assets/inter-regular.ttf.xz",
+    "assets/inter-medium.ttf.xz",
+    "assets/inter-semibold.ttf.xz",
+    "assets/inter-bold.ttf.xz",
     "assets/music/autoeq.json.xz",
 }
 GENERATED_ASSET_DIRECTORIES = ("assets/shaders/packed",)

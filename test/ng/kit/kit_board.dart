@@ -6,11 +6,11 @@ import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 import 'package:plezy/services/bundled_fonts.dart';
 
 /// Helpers for kit and screen goldens: 960 x 540 dp at a device pixel ratio of 2 (1920 x 1080 PNGs, directly
-/// comparable with the S3 boards), Fira Sans loaded, motion frozen.
+/// comparable with the S3 boards), Inter loaded, motion frozen.
 
 bool _fontsLoaded = false;
 
-/// Loads the four Fira Sans weights under the UI family name, once per test file.
+/// Loads the four Inter weights under the UI family name, once per test file.
 Future<void> loadNgFonts() async {
   if (_fontsLoaded) return;
   final loader = FontLoader(BundledFonts.uiFontFamily);

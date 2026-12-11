@@ -23,7 +23,7 @@ class BundledFonts {
 
   /// The TV UI's family (lib/ng): one font per weight (400, 500, 600, 700).
   static const uiFontAssets = bundledUiFontAssets;
-  static const uiFontFamily = 'Fira Sans';
+  static const uiFontFamily = 'Inter';
   static final _inFlight = <PackedAsset, Future<_PreparedFont>>{};
   static Future<void>? _uiRegistration;
   static Future<void>? _uiFontRegistration;

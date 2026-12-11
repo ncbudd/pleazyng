@@ -15,9 +15,9 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 FONTS = ("go-noto-current-regular.ttf", "go-noto-kurrent-hangul.ttf")
-# The TV UI's family (SIL OFL 1.1, assets/licenses/FiraSans_OFL.txt),
+# The TV UI's family (SIL OFL 1.1, assets/licenses/Inter_OFL.txt),
 # registered only by the TV UI (lib/ng).
-UI_FONTS = ("fira-sans-regular.ttf", "fira-sans-medium.ttf", "fira-sans-semibold.ttf", "fira-sans-bold.ttf")
+UI_FONTS = ("inter-regular.ttf", "inter-medium.ttf", "inter-semibold.ttf", "inter-bold.ttf")
 OUTPUT = ROOT / "lib/utils/bundled_font_manifest.g.dart"
 # Normal preset 9 measured smaller than 9e for both approved fonts, with the
 # same 4 MiB runtime dictionary limit and identical restored bytes.

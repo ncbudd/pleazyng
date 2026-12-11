@@ -1491,8 +1491,8 @@ void _registerAppLicenses() {
       'ANVIL interpolation models (NihilDigit)',
     ], await rootBundle.loadString('assets/licenses/ANVIL_MIT_LICENSE.txt'));
     yield LicenseEntryWithLineBreaks(const [
-      'Fira Sans (TV UI font)',
-    ], await rootBundle.loadString('assets/licenses/FiraSans_OFL.txt'));
+      'Inter (TV UI font)',
+    ], await rootBundle.loadString('assets/licenses/Inter_OFL.txt'));
     yield LicenseEntryWithLineBreaks(const [
       'MilkRust native integration (AGPL-3.0)',
     ], await rootBundle.loadString('assets/licenses/MilkRust_Native.txt'));

@@ -220,12 +220,12 @@ void main() {
   test('the TV UI family registers once and renders the same pixels as the source fonts', () async {
     await BundledFonts.registerUiFont();
     final regular = BundledFonts.uiFontAssets.first;
-    await (FontLoader('SourceFira')..addFont(Future.value(ByteData.sublistView(source(regular))))).load();
+    await (FontLoader('SourceInter')..addFont(Future.value(ByteData.sublistView(source(regular))))).load();
 
     Future<Uint8List> render(String family) async {
       final painter = TextPainter(
         text: TextSpan(
-          text: 'TV Fira Sans 0123',
+          text: 'TV Inter 0123',
           style: TextStyle(fontFamily: family, fontSize: 24, color: const ui.Color(0xFF000000)),
         ),
         textDirection: ui.TextDirection.ltr,
@@ -243,7 +243,7 @@ void main() {
 
     final packed = await render(BundledFonts.uiFontFamily);
     expect(packed.any((value) => value != 0), isTrue);
-    expect(packed, orderedEquals(await render('SourceFira')));
+    expect(packed, orderedEquals(await render('SourceInter')));
     final calls = Map.of(bundle.calls);
     for (final font in BundledFonts.uiFontAssets) {
       expect(calls[font.asset], 1);

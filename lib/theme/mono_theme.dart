@@ -444,7 +444,7 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
 
 /// The bundled UI font family (`BundledFonts.uiFontFamily`); only the TV UI
 /// registers it, so only its palette names it.
-const String uiFontFamily = 'Fira Sans';
+const String uiFontFamily = 'Inter';
 
 ThemeData _withUiFont(ThemeData theme, String family) => theme.copyWith(
   textTheme: theme.textTheme.apply(fontFamily: family),
