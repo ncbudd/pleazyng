@@ -176,7 +176,10 @@ void showLoadingDialog(BuildContext context) {
   showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    builder: (context) => PopScope(
+      canPop: false,
+      child: Center(child: UiHooks.tvScreens?.loading?.call(context, 40) ?? const CircularProgressIndicator()),
+    ),
   );
 }
 
@@ -247,10 +250,33 @@ class ScopedLoadingDialogController {
   }
 }
 
+/// A notice with Close (and one optional second choice) in the TV front end's dialog: the chosen index (0 Close,
+/// 1 [extra]), or null when there is no TV front end (the caller shows his dialog).
+Future<int?> _tvNotice(BuildContext context, String title, String body, {String? extra}) =>
+    showTvNotice(context, title, body, [t.common.close, ?extra]);
+
+/// A notice with the given buttons in the TV front end's dialog: the chosen index, [dismissAs] when it is closed
+/// with Back, or null when there is no TV front end (the caller shows his dialog).
+Future<int?> showTvNotice(
+  BuildContext context,
+  String title,
+  String body,
+  List<String> labels, {
+  int dismissAs = 0,
+}) async {
+  final pick = UiHooks.tvScreens?.choice;
+  if (pick == null) return null;
+  final asked = pick(context, TvChoiceRequest(title: title, labels: labels, description: body, current: 0));
+  if (asked == null) return null;
+  return await asked ?? dismissAs;
+}
+
 /// Shows the server-side 403 modal: the server refused this account or
 /// connection. Never relay the refusal's response body: Plex's names a paid
 /// plan, which the app must not advertise (#2510).
 Future<void> showPlaybackNotAllowedDialog(BuildContext context) async {
+  if (await _tvNotice(context, t.messages.playbackNotAllowedTitle, t.messages.playbackNotAllowedBody) != null) return;
+  if (!context.mounted) return;
   await showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -276,6 +302,14 @@ Future<void> showPlaybackNotAllowedDialog(BuildContext context) async {
 /// instead; returns true only when the viewer picks that. Close keeps the
 /// focus, so nothing changes unless the viewer chooses.
 Future<bool> showServerLimitDialog(BuildContext context, {bool offerTranscode = false}) async {
+  final tvAnswer = await _tvNotice(
+    context,
+    t.messages.serverLimitTitle,
+    t.messages.serverLimitBody,
+    extra: offerTranscode ? t.messages.serverLimitTranscode : null,
+  );
+  if (tvAnswer != null) return tvAnswer == 1;
+  if (!context.mounted) return false;
   final transcode = await showScopedDialog<bool>(
     context: context,
     barrierDismissible: false,
@@ -308,6 +342,8 @@ Future<bool> showServerLimitDialog(BuildContext context, {bool offerTranscode = 
 /// Shows the server-side 404 modal: the item exists but the server cannot read
 /// the file behind it, so nothing client-side can recover the playback.
 Future<void> showMediaUnreadableDialog(BuildContext context) async {
+  if (await _tvNotice(context, t.messages.mediaUnreadableTitle, t.messages.mediaUnreadableBody) != null) return;
+  if (!context.mounted) return;
   await showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -331,6 +367,8 @@ Future<void> showMediaUnreadableDialog(BuildContext context) async {
 /// stream for the whole open-phase watchdog window, so the reconnect loop is
 /// not going to start this playback (#1830).
 Future<void> showServerBusyDialog(BuildContext context) async {
+  if (await _tvNotice(context, t.messages.serverBusyTitle, t.messages.serverBusyBody) != null) return;
+  if (!context.mounted) return;
   await showScopedDialog<void>(
     context: context,
     barrierDismissible: false,

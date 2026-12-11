@@ -133,6 +133,32 @@ Future<bool> showBackgroundDownloadWarningDialog(
   final status = diagnostics.status;
   if (status.isHealthy) return true;
 
+  final tv = await showTvNotice(
+    context,
+    preFlight
+        ? t.downloads.backgroundWarning.dialogTitle
+        : status.isBlocked
+        ? t.downloads.backgroundWarning.sheetTitle
+        : t.downloads.backgroundWarning.sheetTitleDegraded,
+    [
+      status.isBlocked ? t.downloads.backgroundWarning.sheetIntro : t.downloads.backgroundWarning.sheetIntroDegraded,
+      for (final reason in status.reasons) '- ${_describeReason(reason)}',
+    ].join('\n'),
+    [
+      preFlight ? t.downloads.backgroundWarning.dialogDownloadAnyway : t.common.close,
+      preFlight ? t.downloads.backgroundWarning.dialogFixFirst : t.downloads.backgroundWarning.openSettings,
+    ],
+    dismissAs: preFlight ? -1 : 0,
+  );
+  if (tv != null) {
+    if (tv == 0) return true;
+    if (tv < 0) return false;
+    if (status.reasons.contains(BackgroundWorkReason.oemUnknown)) await diagnostics.clearStallEvidence();
+    final opened = await diagnostics.openSettings(status.remedyTarget);
+    if (!opened && context.mounted) showErrorSnackBar(context, t.downloads.backgroundWarning.settingsUnavailable);
+    return !preFlight;
+  }
+  if (!context.mounted) return !preFlight;
   final proceed = await showScopedDialog<bool>(
     context: context,
     builder: (dialogContext) {

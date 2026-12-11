@@ -777,12 +777,11 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
         final offer = state.skip;
         final notice = state.notice;
         return SystemBackHandler(
+          // A sheet, panel or the chapter strip above the player owns this Back: the handler steps aside.
+          enabled:
+              widget.sheetLayer == null && !widget.suspendFocusReclaim && ModalRoute.of(context)?.isCurrent != false,
           // The remote's Back arrives as the system's own: end a seek, hide the controls, then leave.
           onBack: () {
-            // A sheet, panel or the chapter strip above the player owns this Back.
-            if (widget.sheetLayer != null || widget.suspendFocusReclaim || ModalRoute.of(context)?.isCurrent == false) {
-              return;
-            }
             switch (_mode) {
               case _Mode.seeking:
                 _endSeek();

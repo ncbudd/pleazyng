@@ -2,6 +2,7 @@ import '../discovery/ng_filter_sheet.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
@@ -9,6 +10,8 @@ import '../../../navigation/ui_hooks.dart';
 import '../../../profiles/active_profile_provider.dart';
 import '../../../profiles/profile.dart';
 import '../../../utils/media_image_helper.dart';
+import '../../../focus/back_press.dart';
+import '../../../focus/dpad_navigator.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_progress.dart';
 import '../kit/ng_states.dart';
@@ -78,6 +81,8 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   audioAttach: ngAudioAttach,
   channelEntry: ngChannelEntryPill,
   toast: _ngToastHook,
+  stateMessage: _ngStateMessage,
+  loading: _ngLoading,
   infoSheet: ngInfoSheet,
   optionRow: ngOptionRow,
   optionSlider: ngOptionSlider,
@@ -449,3 +454,50 @@ bool _ngToastHook(String message, TvToastKind kind, Duration duration) => ngToas
   },
   holdFor: duration,
 );
+
+Widget? _ngStateMessage(BuildContext context, TvStateMessage m) => Center(
+  child: NgStateBlock(
+    icon: m.isError ? 'alert' : 'inbox',
+    kind: m.isError ? NgStateKind.error : NgStateKind.empty,
+    title: m.message,
+    body: m.subtitle,
+    width: 520,
+    actions: [
+      if (m.onAction != null && m.actionLabel != null)
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (node, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            final key = event.logicalKey;
+            if (key == LogicalKeyboardKey.arrowUp && m.onActionNavigateUp != null) {
+              m.onActionNavigateUp!();
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.arrowLeft && m.onActionNavigateLeft != null) {
+              m.onActionNavigateLeft!();
+              return KeyEventResult.handled;
+            }
+            if (key.isBackKey && m.onActionBack != null) {
+              m.onActionBack!();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: SystemBackHandler(
+            enabled: m.onActionBack != null,
+            onBack: () => m.onActionBack?.call(),
+            child: NgPill(
+              label: m.actionLabel!,
+              icon: m.isError ? 'refresh' : 'plus',
+              focusNode: m.actionFocusNode,
+              autofocus: m.actionAutofocus,
+              onPressed: m.onAction,
+            ),
+          ),
+        ),
+    ],
+  ),
+);
+
+Widget? _ngLoading(BuildContext context, double size) => NgSpinner(size: size);

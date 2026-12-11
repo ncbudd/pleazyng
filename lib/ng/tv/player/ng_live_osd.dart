@@ -298,10 +298,10 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
       builder: (context, constraints) {
         final size = constraints.biggest;
         return SystemBackHandler(
+          // A sheet or panel above the player owns this Back: the handler steps aside so the pop reaches it.
+          enabled: !widget.suspendFocusReclaim && ModalRoute.of(context)?.isCurrent != false,
           // The remote's Back arrives as the system's own: hide the controls first, then leave.
           onBack: () {
-            // A sheet or panel above the player owns this Back; it never reaches the player's own handler.
-            if (widget.suspendFocusReclaim || ModalRoute.of(context)?.isCurrent == false) return;
             if (_shown) {
               _hide();
             } else {

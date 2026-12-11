@@ -12,6 +12,7 @@ import '../../i18n/strings.g.dart';
 import '../../sources/source_controller.dart';
 import '../../sources/source_models.dart';
 import '../../utils/dialogs.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/dialog_action_button.dart';
@@ -19,6 +20,21 @@ import '../../widgets/focused_scroll_scaffold.dart';
 import 'source_widgets.dart';
 
 Future<String?> editSourceNote(BuildContext context, {String initial = '', String? quote}) async {
+  final tvAsk = UiHooks.tvScreens?.textInput;
+  if (tvAsk != null && quote?.isNotEmpty != true) {
+    final asked = tvAsk(
+      context,
+      TvTextInputRequest(
+        title: t.fileSources.note,
+        label: t.fileSources.note,
+        initial: initial,
+        confirmLabel: t.fileSources.save,
+        allowEmpty: true,
+      ),
+    );
+    if (asked != null) return asked;
+  }
+  if (!context.mounted) return null;
   final controller = TextEditingController(text: initial);
   final value = await showScopedDialog<String>(
     context: context,

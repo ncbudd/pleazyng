@@ -143,21 +143,27 @@ bool isCurrentRouteChain(BuildContext context) {
 }
 
 class SystemBackHandler extends StatelessWidget {
-  const SystemBackHandler({super.key, required this.onBack, required this.child});
+  const SystemBackHandler({super.key, required this.onBack, required this.child, this.enabled = true});
 
   final VoidCallback onBack;
   final Widget child;
 
+  /// When false the handler does not answer: the system Back passes to whatever sits above (a sheet, the
+  /// Navigator). The Actions widget stays in the tree either way, so flipping this never rebuilds [child]'s state.
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) => Actions(
-    actions: {
-      SystemBackIntent: CallbackAction<SystemBackIntent>(
-        onInvoke: (_) {
-          onBack();
-          return true;
-        },
-      ),
-    },
+    actions: !enabled
+        ? const <Type, Action<Intent>>{}
+        : {
+            SystemBackIntent: CallbackAction<SystemBackIntent>(
+              onInvoke: (_) {
+                onBack();
+                return true;
+              },
+            ),
+          },
     child: child,
   );
 }

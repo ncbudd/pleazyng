@@ -414,12 +414,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await press(tester, LogicalKeyboardKey.select);
+    final osdState = tester.state(find.byType(NgLiveOsd));
     await tester.tap(find.text(t.ng.s3c.player.osd.more));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(NgMoreSheet), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(NgMoreSheet), findsNothing, reason: 'Back closed the sheet');
+    expect(identical(tester.state(find.byType(NgLiveOsd)), osdState), isTrue, reason: 'the OSD keeps its State');
     expect(find.text('The Late Show'), findsOneWidget, reason: 'the controls stayed');
     expect(find.byType(NgLiveOsd), findsOneWidget, reason: 'the player stayed');
     expect(navigator.canPop(), isTrue);
