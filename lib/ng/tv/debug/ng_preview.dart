@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../../screens/auth_screen.dart';
+import '../onboarding/ng_plex_link.dart';
 import '../onboarding/ng_profiles.dart';
 
 /// Debug-only build flag for emulator checks: `--dart-define=NG_PREVIEW=signin` opens the sign-in page on top of
@@ -31,9 +32,26 @@ void _open(NavigatorState navigator) {
     }
   }
   switch (which) {
-    case 'picker':
-      // Made-up profiles (no real names), focus on a PIN-less one; OK does nothing.
-      const names = ['Andrew', 'Guest', 'Movie night', 'Kids', 'Weekend', 'Study'];
+    case 'picker' || 'picker-many':
+      // Made-up profiles (no real names), focus on a PIN-less one; OK does nothing. picker-many has two rows more.
+      final names = [
+        'Andrew',
+        'Guest',
+        'Movie night',
+        'Kids',
+        'Weekend',
+        'Study',
+        if (which == 'picker-many') ...[
+          'Garage',
+          'Cabin',
+          'Visitors',
+          'Teens',
+          'Late show',
+          'Holiday',
+          'Archive',
+          'Demo',
+        ],
+      ];
       unawaited(
         navigator.push(
           MaterialPageRoute<void>(
@@ -48,6 +66,14 @@ void _open(NavigatorState navigator) {
               onManage: () {},
               onAdd: () {},
             ),
+          ),
+        ),
+      );
+    case 'plexlink':
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => NgPlexLink(code: 'AB12', authUrl: 'plex.tv/link', onNewCode: () {}, onOtherWays: () {}),
           ),
         ),
       );

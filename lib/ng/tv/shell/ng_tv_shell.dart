@@ -834,7 +834,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         music: t.musicTools.home,
         musicIcon: Symbols.library_music_rounded,
         findNext: t.discover.findNext.open,
-        findNextIcon: Symbols.auto_awesome_rounded,
+        findNextIcon: Symbols.style_rounded,
         nowPlaying: t.music.nowPlaying,
         nowPlayingIcon: Symbols.graphic_eq_rounded,
         reconnect: t.common.reconnect,

@@ -254,9 +254,18 @@ class NgBrowseModel extends ChangeNotifier {
       offset: offset,
       limit: limit,
     );
-    return base.kind == null && library.defaultBrowseKinds.isNotEmpty
+    final kinds = base.kind == null && library.defaultBrowseKinds.isNotEmpty
         ? base.copyWith(includeKinds: library.defaultBrowseKinds)
         : base;
+    // The library has its own Collections tab, so Browse lists titles only (R3); Plex mixes collection tiles in
+    // unless told not to.
+    if (library.isShared || library.backend.usesMediaBrowserApi) return kinds;
+    return kinds.copyWith(
+      filters: [
+        ...kinds.filters,
+        const LibraryFilter(field: 'includeCollections', values: ['0']),
+      ],
+    );
   }
 
   /// How many titles the library holds with no filter or letter (null until known; loaded once a filter is on).
