@@ -121,6 +121,47 @@ class _MusicSharingInvitationsScreenState extends State<MusicSharingInvitationsS
     context.watch<MultiServerProvider?>();
     final current = widget.catalog.current;
     final busy = _loading || _deciding || !current;
+    final ng = UiHooks.tvScreens?.listPage?.call(
+      context,
+      TvListPageRequest(
+        name: 'music-sharing-invitations',
+        title: t.musicTools.sharingInvitationsTitle,
+        sub: t.musicTools.sharingInvitationHint,
+        sections: [
+          TvListSection(
+            rows: [
+              TvListRow(
+                icon: 'refresh',
+                label: t.common.refresh,
+                caption: _failed || !current ? t.musicExperience.error : null,
+                onPressed: busy ? null : _load,
+              ),
+              if (_loading) TvListRow(icon: 'clock', label: t.common.loading),
+              if (current && !_loading && !_failed && _entries.isEmpty)
+                TvListRow(icon: 'users', label: t.musicTools.noSharingInvitations),
+            ],
+          ),
+          if (current)
+            for (final invitation in _entries)
+              TvListSection(
+                label: invitation.ownerName,
+                rows: [
+                  TvListRow(
+                    icon: 'check',
+                    label: t.musicTools.sharingInvitationAccept,
+                    onPressed: busy ? null : () => _respond(invitation, accept: true),
+                  ),
+                  TvListRow(
+                    icon: 'x',
+                    label: t.musicTools.sharingInvitationReject,
+                    onPressed: busy ? null : () => _respond(invitation, accept: false),
+                  ),
+                ],
+              ),
+        ],
+      ),
+    );
+    if (ng != null) return ng;
     return Scaffold(
       appBar: AppBar(
         title: Text(t.musicTools.sharingInvitationsTitle),

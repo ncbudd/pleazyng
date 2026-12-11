@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
 import '../../media/media_item.dart';
+import '../../navigation/tv_screen_hooks.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../services/music/music_account_scope.dart';
 import '../../services/music/music_experience.dart';
 
@@ -76,8 +80,78 @@ class _MusicReconciliationScreenState extends State<MusicReconciliationScreen> {
     _ => value.toString(),
   };
 
+  /// The conflicts as rows of the TV front end's list page: one row per side to keep.
+  TvListPageRequest _tvPage() {
+    final rows = <TvListRow>[];
+    for (final conflict in _conflicts) {
+      try {
+        final item = MediaItem.fromJson(Map<String, dynamic>.from(conflict['item'] as Map));
+        final client = _experience.clientFor(item);
+        if (client == null || musicAccountScope(client) != conflict['scope']) continue;
+        final kind = conflict['kind'] == 'rating' ? t.libraries.sortLabels.userRating : t.rateSheet.favorite;
+        rows.add(
+          TvListRow(
+            icon: 'check',
+            label: item.displayTitle,
+            caption: '$kind · ${t.fileSources.useLocal}',
+            value: _value(conflict['value']),
+            onPressed: _busy ? null : () => unawaited(_resolve(conflict, true)),
+          ),
+        );
+        rows.add(
+          TvListRow(
+            icon: 'server',
+            label: item.displayTitle,
+            caption: '$kind · ${t.fileSources.useRemote}',
+            value: _value(conflict['remote']),
+            onPressed: _busy ? null : () => unawaited(_resolve(conflict, false)),
+          ),
+        );
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      }
+    }
+    return TvListPageRequest(
+      name: 'music-reconciliation',
+      title: t.homeLayout.sync,
+      sections: [
+        TvListSection(
+          rows: [
+            TvListRow(
+              icon: 'refresh',
+              label: t.common.refresh,
+              onPressed: _busy ? null : () => unawaited(_load()),
+              caption: _failed ? t.musicExperience.error : null,
+            ),
+            if (_busy) TvListRow(icon: 'clock', label: t.common.loading),
+            if (!_busy && rows.isEmpty) TvListRow(icon: 'check', label: t.fileSources.empty),
+          ],
+        ),
+        if (rows.isNotEmpty) TvListSection(rows: rows),
+        if (_cursor != null)
+          TvListSection(
+            rows: [
+              TvListRow(
+                icon: 'down',
+                label: t.fileSources.loadMore,
+                onPressed: _busy ? null : () => unawaited(_load(more: true)),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final ng = UiHooks.tvScreens?.listPage?.call(context, _tvPage());
+    if (ng != null) return ng;
+    return _classic(context);
+  }
+
+  Widget _classic(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(t.homeLayout.sync),
       actions: [TextButton(onPressed: _busy ? null : _load, child: Text(t.common.refresh))],
