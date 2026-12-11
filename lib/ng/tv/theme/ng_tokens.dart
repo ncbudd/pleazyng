@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../services/bundled_fonts.dart';
 import '../../core/prefs/ng_prefs.dart';
+import 'ng_obsidian.dart';
 
 /// How focus is drawn, as one swappable set (S2-SPEC §2 "Focus"). The default is "Ember edge": an apricot ring
 /// around the shape on a warm tinted fill, light text, a small scale-up and a black lift. Cards carry the S2
@@ -30,7 +31,38 @@ class NgFocusStyle {
     required this.cardLiftColor,
     required this.cardLiftBlur,
     required this.cardLiftOffset,
+    this.cardGap = 0,
+    this.restBrightness = 1,
+    this.sheen = false,
   });
+
+  /// Obsidian (S4, the default): a 2 dp white 92% ring on every focused card with a 3 dp canvas-coloured gap
+  /// between it and the art, a diagonal glass sheen, scale 1.06, and unfocused cards at 86% brightness. Controls
+  /// take a white tint and a white ring; the accent glow comes from the art ([NgAccent]), not from this set.
+  static const NgFocusStyle obsidian = NgFocusStyle(
+    fill: Color(0x24F5F7FA),
+    onFill: NgObsidian.platinumBright,
+    iconOnFill: NgObsidian.platinumBright,
+    ring: Color(0xEBFFFFFF),
+    ringWidth: 2,
+    cardRingWidth: NgObsidian.focusRingWidth,
+    cardKeyline: NgObsidian.canvas,
+    cardKeylineWidth: 0,
+    rowMateBrightness: NgObsidian.restBrightness,
+    buttonScale: 1.05,
+    rowScale: 1,
+    cardScale: NgObsidian.focusScale,
+    landscapeCardScale: 1.05,
+    liftColor: Color(0x80000000),
+    liftBlur: 24,
+    liftOffset: 10,
+    cardLiftColor: Color(0xE0000000),
+    cardLiftBlur: 44,
+    cardLiftOffset: 20,
+    cardGap: NgObsidian.focusRingGap,
+    restBrightness: NgObsidian.restBrightness,
+    sheen: true,
+  );
 
   /// Ember edge (S2): ring #F2B48E, tint rgba(242,180,142,.26), text #F6EFE7, icons apricot; cards ring 4 with a
   /// 1.5 dp #121110 keyline, row-mates at 68%.
@@ -135,15 +167,35 @@ class NgFocusStyle {
   final double cardLiftBlur;
   final double cardLiftOffset;
 
+  /// The canvas-coloured gap between a focused card's art and its ring (0 = the ring touches the art).
+  final double cardGap;
+
+  /// Brightness of every unfocused card (1 = untouched); [rowMateBrightness] is the older "row-mates only" form.
+  final double restBrightness;
+
+  /// Whether a focused card gets the diagonal glass sheen.
+  final bool sheen;
+
   /// No shadow under a focused control: the Ember ring and tint are the whole focus (Nick 12-10: the dark halo
   /// read as a brown smudge on a TV).
   List<BoxShadow> get lift => const [];
 
-  /// No shadow under a focused card (see [lift]).
-  List<BoxShadow> get cardLift => const [];
+  /// The dark drop under a focused card (Obsidian only: the Ember sets drew none).
+  List<BoxShadow> get cardLift => cardGap > 0
+      ? [BoxShadow(color: cardLiftColor, blurRadius: cardLiftBlur, offset: Offset(0, cardLiftOffset), spreadRadius: -8)]
+      : const [];
 
-  /// The soft warm glow around a focused card (Nick 12-11): ember, three wide gaussians at low alpha so the falloff
-  /// has no visible steps.
+  /// The soft glow around a focused card, in the art's [accent] (S4 underglow: 0 0 30 -4 at .46, plus a faint white
+  /// core), a few wide gaussians at low alpha so the falloff has no visible steps. The Ember sets keep [cardGlow].
+  List<BoxShadow> cardGlowFor(Color accent) => cardGap > 0
+      ? [
+          BoxShadow(color: accent.withValues(alpha: 0.30), blurRadius: 30, spreadRadius: -4),
+          BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 60, spreadRadius: -2),
+          const BoxShadow(color: Color(0x38FFFFFF), blurRadius: 10, spreadRadius: -2),
+        ]
+      : cardGlow;
+
+  /// The old warm glow of the Ember sets (Nick 12-11).
   List<BoxShadow> get cardGlow => const [
     BoxShadow(color: Color(0x1FF2B48E), blurRadius: 24),
     BoxShadow(color: Color(0x17F2B48E), blurRadius: 48),
@@ -179,6 +231,9 @@ class NgFocusStyle {
     cardLiftColor: cardLiftColor,
     cardLiftBlur: cardLiftBlur,
     cardLiftOffset: cardLiftOffset,
+    cardGap: cardGap,
+    restBrightness: restBrightness,
+    sheen: sheen,
   );
 }
 
@@ -292,31 +347,31 @@ class NgTokens {
 
   /// The values in use now (S2).
   static const NgTokens tv = NgTokens(
-    base: Color(0xFF121110),
-    placeholder: Color(0xFF1A1917),
-    panelSurface: Color(0xF21C1A18),
-    keyboardSurface: Color(0xF21C1A18),
-    textPrimary: Color(0xFFF6EFE7),
-    textBody: Color(0xFFDED8CF),
-    textSecondary: Color(0xFFCFC9C0),
-    textTertiary: Color(0xFFA9A39A),
-    textQuaternary: Color(0xFFA9A39A),
-    accent: Color(0xFFF2B48E),
-    accentInk: Color(0xFF1A1411),
+    base: NgObsidian.canvas,
+    placeholder: Color(0xFF0F1115),
+    panelSurface: Color(0xF20E1014),
+    keyboardSurface: Color(0xF20E1014),
+    textPrimary: NgObsidian.platinum,
+    textBody: NgObsidian.textBody,
+    textSecondary: NgObsidian.textSecondary,
+    textTertiary: NgObsidian.textTertiary,
+    textQuaternary: NgObsidian.textQuiet,
+    accent: NgObsidian.platinum,
+    accentInk: NgObsidian.canvas,
     watched: Color(0xFFA9BFA3),
-    hairline: Color(0x1AF6EFE7),
-    innerLine: Color(0x14F6EFE7),
-    restFill: Color(0x1AF6EFE7),
-    restFillOverArt: Color(0x21F6EFE7),
-    currentFill: Color(0x1FF6EFE7),
-    chosenFill: Color(0x29F6EFE7),
-    underlay: Color(0x8C171513),
-    railDim: Color(0x940C0B0A),
-    sheetDim: Color(0x610C0B0A),
-    vignetteCentre: Color(0xFF1E1A16),
-    vignetteMid: Color(0xFF121110),
-    vignetteEdge: Color(0xFF0D0C0B),
-    focus: NgFocusStyle.emberEdge,
+    hairline: Color(0x1AF5F7FA),
+    innerLine: Color(0x1FF5F7FA),
+    restFill: Color(0x14F5F7FA),
+    restFillOverArt: Color(0x1FF5F7FA),
+    currentFill: Color(0x1FF5F7FA),
+    chosenFill: Color(0x29F5F7FA),
+    underlay: Color(0x8C0B0D11),
+    railDim: Color(0x94050608),
+    sheetDim: Color(0x61050608),
+    vignetteCentre: Color(0xFF0B0D11),
+    vignetteMid: NgObsidian.canvas,
+    vignetteEdge: NgObsidian.canvas,
+    focus: NgFocusStyle.obsidian,
     fontFamily: BundledFonts.uiFontFamily,
     // S3 safe area: rail icons x 48 to 80, content from x 104, right edge x 912, floating surfaces end on x 924.
     railRestWidth: 96,
@@ -367,7 +422,7 @@ class NgTokens {
     railLabelFade: Duration(milliseconds: 150),
     dim: Duration(milliseconds: 150),
     panel: Duration(milliseconds: 250),
-    heroCrossfade: Duration(milliseconds: 240),
+    heroCrossfade: Duration(milliseconds: 350),
     heroInterval: Duration(seconds: 8),
     heroIdle: Duration(seconds: 3),
     heroCycles: 2,
@@ -549,7 +604,7 @@ class NgTokens {
     height: height / size,
     color: color,
     fontWeight: weight,
-    letterSpacing: 0,
+    letterSpacing: size * -0.02, // Inter runs wider than the old Fira: a touch tighter keeps the S2 widths
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
