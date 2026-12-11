@@ -136,8 +136,8 @@ class NgHomeCard extends StatefulWidget {
 /// next row title.
 abstract final class NgRowPitch {
   static const double titleHeight = 26;
-  static const double titleGap = 12;
-  static const double gapAfter = 20;
+  static const double titleGap = 15;
+  static const double gapAfter = 17;
 
   /// The height of a whole row of [shape] cards (art [size], default the shape's own size).
   static double of(HomeCardShape shape, NgTokens tokens, {Size? size}) =>

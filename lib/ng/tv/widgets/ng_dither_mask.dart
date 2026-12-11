@@ -22,7 +22,7 @@ abstract final class NgHeroMasks {
   static const double leftTo = 0.88;
 
   /// Where the bottom fade starts (a fraction of the art box's height); it is gone at the bottom edge.
-  static const double fadeFrom = 0.30;
+  static const double fadeFrom = 0.28;
 
   static double _smooth(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
@@ -52,7 +52,7 @@ abstract final class NgHeroMasks {
   /// A smooth shade along the top edge (R9 P4+): the art dims by up to 58% at the very top (R7: the clock corner) and is back to full
   /// brightness by 90 dp of the 300 dp box, so the tabs, pills and clock read on bright art. Baked into the dithered
   /// mask, so it cannot band.
-  static double topShade(double y) => 1 - 0.58 * (1 - _smooth(0, 0.17, y));
+  static double topShade(double y) => 1 - 0.58 * (1 - _smooth(0, 0.155, y));
 
   /// The mask's alpha at ([x], [y]) before dithering.
   static double alpha(NgHeroMaskKind kind, double x, double y) => artShows(x) * bottom(y) * topShade(y);

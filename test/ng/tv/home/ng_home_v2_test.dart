@@ -433,7 +433,7 @@ void main() {
       near(art.top, 0, 'art top');
       near(art.bottom, NgSpotlightBackdrop.boxHeight, 'art bottom (it bleeds behind the first row, Nick 12-11)');
 
-      // Keep watching: title y 300; cards 176 x 99 at y 338, pitch 188, from x 104.
+      // Keep watching: title y 300; cards 176 x 99 at y 341 (title gap 15, so the focus ring clears the title by 10+), pitch 188, from x 104.
       near(screen(find.text('Keep watching')).top, 300, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
@@ -441,17 +441,17 @@ void main() {
       final second = screen(kwFrames.at(1));
       near(first.left, 104, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
-      near(first.top, 338, 'cards top');
+      near(first.top, 341, 'cards top');
       near(first.width, 176, 'card width');
       near(first.height, 99, 'card height');
       near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
-      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 520 (the landscape caption slot holds two title lines, 12-11); posters 100 x 150 at y 558.
+      // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 520 (the landscape caption slot holds two title lines, 12-11); posters 100 x 150 at y 561.
       near(screen(find.text('Just added: movies')).top, 520, 'row 2 title');
       final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 558, 'posters top');
+      near(poster.top, 561, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');

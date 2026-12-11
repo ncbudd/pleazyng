@@ -319,8 +319,8 @@ abstract final class NgSpotlightLayout {
   static const int synopsisLines = 2;
   static const double pillsTop = 240;
 
-  /// How far the text block drops in band mode: the synopsis then ends about 20 above the focused row's title (y 300).
-  static const double bandShift = 54;
+  /// How far the text block drops in band mode: the synopsis then ends 16 above the focused row's title (y 300).
+  static const double bandShift = 62;
   static const double marksTop = 272;
 
   /// Rows start here: the Keep watching title 24 under the pills (S2), its cards 26 lower.
@@ -495,7 +495,7 @@ class _SpotlightText extends StatelessWidget {
 
 /// The spotlight art, as the S2 home board draws it: the backdrop full-bleed across the top of the screen, behind
 /// the rail too, anchored right and 12% down. The left is the flat page (no blurred copy of the art behind the text);
-/// the art dissolves into it between 36% and 80% of the width and into the page at the bottom from 38% of the height.
+/// the art dissolves into it across the width and into the page at the bottom.
 /// All through one dithered mask ([NgHeroMasked]), so no fade can band and no edge of the picture shows. No clock
 /// scrim (the mask carries a soft shade under the clock). With no backdrop, the poster on a blurred fill.
 class NgSpotlightBackdrop extends StatefulWidget {
@@ -527,7 +527,7 @@ class NgSpotlightBackdrop extends StatefulWidget {
   final List<MediaItem> neighbors;
 
   /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
-  static const double boxHeight = 520;
+  static const double boxHeight = 575;
 
   /// S2: the picture anchored right, 12% down.
   static const Alignment anchor = Alignment(1, -0.76);
@@ -760,16 +760,110 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                           }
                         }
                       }
-                      return AnimatedSwitcher(
-                        duration: tokens.heroCrossfade,
-                        layoutBuilder: (current, previous) =>
-                            Stack(fit: StackFit.expand, children: [...previous, ?current]),
-                        child: child ?? const SizedBox.expand(key: ValueKey('none')),
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: tokens.heroCrossfade,
+                            layoutBuilder: (current, previous) =>
+                                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                            child: child ?? const SizedBox.expand(key: ValueKey('none')),
+                          ),
+                          // Text scrims over bright art: behind the text column, and under the tabs and clock.
+                          NgHeroScrims(base: tokens.base, textRight: tokens.contentLeft),
+                        ],
                       );
                     },
                   ),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// The scrims that keep text readable over bright art (Nick 12-11): the page colour at 82% behind the text column,
+/// feathered out over 550 dp (the description's right edge sits inside it), and a soft shade 70 dp tall, 55% at the
+/// top, behind the tabs and the clock. Eased in several stops, so neither shows an edge or bands.
+class NgHeroScrims extends StatelessWidget {
+  const NgHeroScrims({super.key, required this.base, required this.textRight});
+
+  final Color base;
+
+  /// The text column's left edge in the box (the scrim is solid up to it).
+  final double textRight;
+
+  static const double leftOpacity = 0.82;
+  static const double leftFeather = 550;
+  static const double topHeight = 70;
+  static const double topOpacity = 0.55;
+
+  /// Quintic smootherstep fall-off: 1 at [t] 0, 0 at 1, flat at both ends.
+  static double fall(double t) {
+    final x = t.clamp(0.0, 1.0);
+    return 1 - x * x * x * (x * (x * 6 - 15) + 10);
+  }
+
+  static List<double> _ramp(int n) => [for (var i = 0; i <= n; i++) i / n];
+
+  @override
+  Widget build(BuildContext context) {
+    final ramp = _ramp(10);
+    final width = textRight + leftFeather;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: width,
+            // Its own bottom dissolves too (the last 40% of the box), so it never ends in a line.
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 0.6, for (final f in ramp.skip(1)) 0.6 + 0.4 * f],
+                colors: [
+                  const Color(0xFFFFFFFF),
+                  const Color(0xFFFFFFFF),
+                  for (final f in ramp.skip(1)) Color.fromRGBO(255, 255, 255, fall(f)),
+                ],
+              ).createShader(rect),
+              child: DecoratedBox(
+                key: const ValueKey('ng-hero-scrim-left'),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    stops: [0, for (final f in ramp) (textRight + leftFeather * f) / width],
+                    colors: [
+                      base.withValues(alpha: leftOpacity),
+                      for (final f in ramp) base.withValues(alpha: leftOpacity * fall(f)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: topHeight,
+            child: DecoratedBox(
+              key: const ValueKey('ng-hero-scrim-top'),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: ramp,
+                  colors: [for (final f in ramp) base.withValues(alpha: topOpacity * fall(f))],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

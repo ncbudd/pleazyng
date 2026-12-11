@@ -365,7 +365,10 @@ class NgBandRowsState extends State<NgBandRows> {
   Widget _buildRow(NgBandRow row, int rowIndex, NgTokens tokens) {
     final size = _sizeOf(row);
     final left = widget.left;
-    return SizedBox(
+    return _RowAboveFade(
+      page: _page,
+      top: _offsetOf(rowIndex),
+      child: SizedBox(
       key: ValueKey('ng-row-${row.id}'),
       height: _rowHeight(row),
       child: NgFocusRegion(
@@ -424,6 +427,37 @@ class NgBandRowsState extends State<NgBandRows> {
           ],
         ),
       ),
+    ),
+    );
+  }
+}
+
+/// A row that has scrolled up past the focused row fades out over [span] dp of travel, so its title or caption can
+/// never show through the hero's text above the band (the viewport clip leaves room above the focused row for its
+/// glow, which a passed row's caption would otherwise fill). The focused row and those below stay fully opaque.
+class _RowAboveFade extends StatelessWidget {
+  const _RowAboveFade({required this.page, required this.top, required this.child});
+
+  final ScrollController page;
+
+  /// The row's offset in the scroller.
+  final double top;
+  final Widget child;
+
+  static const double span = 60;
+
+  /// The row's opacity when its title sits [titleY] dp from the focused row's title (negative: above it).
+  static double opacityAt(double titleY) => (1 + titleY / span).clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: page,
+      child: child,
+      builder: (context, child) {
+        final offset = page.hasClients ? page.offset : 0.0;
+        return Opacity(opacity: opacityAt(top - offset), child: child);
+      },
     );
   }
 }
