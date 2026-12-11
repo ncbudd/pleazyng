@@ -36,9 +36,11 @@ import '../focus/ng_focus_scope.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
+import 'ng_cloud_rail.dart';
 import 'ng_home_actions.dart';
 import 'ng_hero_band.dart';
 import 'ng_home_cards.dart';
+import 'ng_home_view_all.dart';
 import 'ng_spotlight.dart';
 
 /// Adapts `DiscoverProvider` (Keith's Home data: Continue Watching / Next Up and the server hubs) to the feed.
@@ -188,7 +190,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
   /// Automatic spotlight steps since the picks last changed; rotation stops at picks x [NgTokens.heroCycles].
   int _autoSteps = 0;
   String _spotlightSignature = '';
-  late final NgHomeActions _actions = widget.actions ?? const AppHomeActions();
+  late final NgHomeActions _actions = NgCloudHomeActions.wrap(widget.actions ?? const AppHomeActions(), _cloud);
+  NgCloudFeed? _cloud;
   DiscoverProvider? _discover;
   final NgHeroFollow _follow = NgHeroFollow();
   final NgHeroSync _heroSync = NgHeroSync();
@@ -218,6 +221,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     HardwareKeyboard.instance.addHandler(_onAnyKey);
     final injected = widget.feed;
     _ownsFeed = injected == null;
+    if (injected == null) _cloud = NgCloudFeed.of(context)..addListener(_onExtras);
     if (injected != null) {
       _feed = injected;
     } else {
@@ -320,6 +324,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     }
     _spotlight = picks;
     _rows = NgHomeScreen.compose(model.rows, extraRows, spotlight: _spotlight);
+    _rows = _cloud?.insertInto(_rows) ?? _rows;
     final signature = _spotlight.map((item) => item.globalKey).join('|');
     if (signature != _spotlightSignature) {
       _spotlightSignature = signature;
@@ -371,6 +376,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (_ownsFeed) _feed.dispose();
     _extras?.removeListener(_onExtras);
     if (_ownsExtras) _extras?.dispose();
+    _cloud?.dispose();
     _profiles?.removeListener(_onProfiles);
     _binding.dispose();
     super.dispose();
@@ -621,7 +627,16 @@ class NgHomeScreenState extends State<NgHomeScreen>
                   Positioned.fill(
                     child: NgBandRows(
                       key: _band,
-                      rows: [for (final r in rows) NgBandRow(id: r.id, title: r.title, shape: r.shape, items: r.items)],
+                      rows: [
+                        for (final r in rows)
+                          NgBandRow(
+                            id: r.id,
+                            title: r.title,
+                            shape: r.shape,
+                            items: r.items,
+                            onViewAll: NgHomeViewAll.actionFor(context, r, _discover),
+                          ),
+                      ],
                       left: left,
                       rowsTop: rowsTop,
                       rowKey: (i) => NgHomeKeys.row(rows[i]),

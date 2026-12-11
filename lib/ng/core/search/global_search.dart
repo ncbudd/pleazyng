@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
+import '../../../media/media_person.dart';
 import '../../../utils/app_logger.dart';
 import '../titles/title_group.dart';
 import '../titles/title_grouper.dart';
@@ -13,16 +14,28 @@ abstract interface class NgSearchSource {
   Future<List<MediaItem>> search(String query);
 }
 
-/// The kinds the global search shows (S2 search-global.png: Movies, TV shows, Collections, in this order).
-/// Episodes and people are not shown yet.
+/// What a source can add to the titles of its servers: the people of the servers (Keith's people search) and the
+/// titles a connected Seerr knows that no server holds. Both are best effort: a failure is "none", never an error.
+abstract interface class NgSearchExtras {
+  Future<List<MediaPerson>> people(String query);
+
+  /// Titles that can be requested; null when no request service is connected.
+  Future<List<MediaItem>?> requestable(String query);
+}
+
+/// The kinds the global search shows (S2 search-global.png: Movies, TV shows, Collections, in this order), then
+/// People and the titles that are not in the library yet (Seerr) when the source has them.
 enum NgSearchKind {
   movies(MediaKind.movie),
   shows(MediaKind.show),
-  collections(MediaKind.collection);
+  collections(MediaKind.collection),
+  people(null),
+  requestable(null);
 
   const NgSearchKind(this.mediaKind);
 
-  final MediaKind mediaKind;
+  /// Null for the kinds that are not a kind of title in the library.
+  final MediaKind? mediaKind;
 }
 
 /// Search across every server (S2 search-global.png). Typing waits [debounce] before searching; queries under
@@ -39,6 +52,7 @@ class NgGlobalSearch extends ChangeNotifier {
 
   String _query = '';
   Map<NgSearchKind, List<TitleGroup>> _byKind = const {};
+  List<MediaPerson> _people = const [];
   bool _searching = false;
   bool _failed = false;
   Timer? _timer;
@@ -52,8 +66,14 @@ class NgGlobalSearch extends ChangeNotifier {
   /// Whether the query is long enough to have been searched.
   bool get hasQuery => _query.trim().length >= minChars;
 
-  /// The results of one kind.
+  /// The results of one kind (titles; the people have [people]).
   List<TitleGroup> of(NgSearchKind kind) => _byKind[kind] ?? const [];
+
+  /// The people found on the servers, best match first.
+  List<MediaPerson> get people => _people;
+
+  /// How many results [kind] has, people included.
+  int count(NgSearchKind kind) => kind == NgSearchKind.people ? _people.length : of(kind).length;
 
   List<TitleGroup> get movies => of(NgSearchKind.movies);
   List<TitleGroup> get shows => of(NgSearchKind.shows);
@@ -64,11 +84,11 @@ class NgGlobalSearch extends ChangeNotifier {
 
   /// The count on the "All" tab.
   int get total {
-    var count = 0;
+    var sum = 0;
     for (final kind in NgSearchKind.values) {
-      count += of(kind).length;
+      sum += count(kind);
     }
-    return count;
+    return sum;
   }
 
   @override
@@ -89,6 +109,7 @@ class NgGlobalSearch extends ChangeNotifier {
     final epoch = ++_epoch;
     if (!hasQuery) {
       _byKind = const {};
+      _people = const [];
       _searching = false;
       _failed = false;
       _notify();
@@ -106,26 +127,64 @@ class NgGlobalSearch extends ChangeNotifier {
 
   Future<void> _run(int epoch) async {
     final term = _query.trim();
+    // One source for the whole run: the screen may hand over a newer one meanwhile, and the people come from the
+    // answer of the source that was asked for the titles.
+    final asked = source;
     try {
-      final items = await source.search(term);
+      final items = await asked.search(term);
       if (epoch != _epoch || _disposed) return;
       // Split by kind first, then join copies, so a group never mixes kinds.
       _byKind = {
         for (final kind in NgSearchKind.values)
-          kind: _group([
-            for (final item in items)
-              if (item.kind == kind.mediaKind) item,
-          ]),
+          if (kind.mediaKind != null)
+            kind: _group([
+              for (final item in items)
+                if (item.kind == kind.mediaKind) item,
+            ]),
       };
+      _people = const [];
       _failed = false;
     } catch (error) {
       if (epoch != _epoch || _disposed) return;
       appLogger.w('NG global search failed', error: error);
       _byKind = const {};
+      _people = const [];
       _failed = true;
+      _searching = false;
+      _notify();
+      return;
+    }
+    if (asked is! NgSearchExtras) {
+      _searching = false;
+      _notify();
+      return;
+    }
+    final NgSearchExtras extras = asked as NgSearchExtras;
+    // The titles show at once; people and requestable titles join them when they arrive.
+    _notify();
+    final people = _best(() => extras.people(term), const <MediaPerson>[]);
+    final requestable = _best<List<MediaItem>?>(() => extras.requestable(term), null);
+    final found = await people;
+    if (epoch != _epoch || _disposed) return;
+    _people = found;
+    _notify();
+    final more = await requestable;
+    if (epoch != _epoch || _disposed) return;
+    if (more != null && more.isNotEmpty) {
+      _byKind = {..._byKind, NgSearchKind.requestable: _group(more)};
     }
     _searching = false;
     _notify();
+  }
+
+  /// [run]'s answer, or [fallback] when it fails: an extra never fails the search.
+  static Future<T> _best<T>(Future<T> Function() run, T fallback) async {
+    try {
+      return await run();
+    } catch (error) {
+      appLogger.w('NG global search extra failed', error: error);
+      return fallback;
+    }
   }
 
   static List<TitleGroup> _group(List<MediaItem> items) => items.isEmpty ? const [] : groupTitles(items);

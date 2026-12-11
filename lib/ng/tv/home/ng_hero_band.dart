@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../core/home/home_row.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
+import '../library/ng_library_grid.dart' show NgLabelTile;
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_home_cards.dart';
@@ -68,12 +71,15 @@ class NgHeroFollow extends ChangeNotifier {
 
 /// One row of the band.
 class NgBandRow {
-  const NgBandRow({required this.id, required this.title, required this.shape, required this.items});
+  const NgBandRow({required this.id, required this.title, required this.shape, required this.items, this.onViewAll});
 
   final String id;
   final String title;
   final HomeCardShape shape;
   final List<MediaItem> items;
+
+  /// Opens the whole hub as a grid; when set, the row ends with a "View all" tile.
+  final VoidCallback? onViewAll;
 }
 
 /// What a card of the band is given by [NgBandRows].
@@ -162,6 +168,12 @@ class NgBandRowsState extends State<NgBandRows> {
     }
   }
 
+  /// The cards of a row: its items and, with [NgBandRow.onViewAll], the "View all" tile.
+  int _cardCount(NgBandRow row) => row.items.length + (row.onViewAll == null ? 0 : 1);
+
+  /// The focus key of a row's "View all" tile.
+  static NgFocusKey viewAllKey(NgFocusKey rowKey) => rowKey.child('view-all');
+
   Size _sizeOf(NgBandRow row) => NgHomeCard.bandSizeOf(row.shape, NgTokens.tv);
 
   double _blockHeight(NgBandRow row) => _sizeOf(row).height + NgHomeCard.bandCaptionSlot(row.shape);
@@ -198,7 +210,7 @@ class NgBandRowsState extends State<NgBandRows> {
     final pitch = _sizeOf(row).width + NgHomeCard.bandGap;
     // The row stops when the rest fits: its last card ends at the right safe edge (R6 H3), never a void after it.
     final left = widget.left;
-    final contentEnd = left + row.items.length * pitch - NgHomeCard.bandGap;
+    final contentEnd = left + _cardCount(row) * pitch - NgHomeCard.bandGap;
     final lastStop = contentEnd - (controller.position.viewportDimension - tokens.contentRightInset);
     final target = (itemIndex * pitch).clamp(0.0, lastStop.clamp(0.0, controller.position.maxScrollExtent));
     unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
@@ -217,7 +229,11 @@ class NgBandRowsState extends State<NgBandRows> {
         }
       case NgCardKey.right:
         widget.onNavigate?.call();
-        if (itemIndex + 1 < row.items.length) controller.focus(widget.itemKey(rowIndex, itemIndex + 1));
+        if (itemIndex + 1 < row.items.length) {
+          controller.focus(widget.itemKey(rowIndex, itemIndex + 1));
+        } else if (row.onViewAll != null) {
+          controller.focus(viewAllKey(widget.rowKey(rowIndex)));
+        }
         return true;
       case NgCardKey.up:
         widget.onNavigate?.call();
@@ -235,6 +251,59 @@ class NgBandRowsState extends State<NgBandRows> {
         break;
     }
     return widget.onKey(rowIndex, itemIndex, key);
+  }
+
+  /// Keys of the "View all" tile: left to the last card, up and down to the neighbouring rows, OK opens the hub.
+  bool _onViewAllKey(int rowIndex, NgCardKey key) {
+    final rows = widget.rows;
+    final row = rows[rowIndex];
+    final controller = NgFocusScope.of(context);
+    switch (key) {
+      case NgCardKey.left:
+        widget.onNavigate?.call();
+        if (row.items.isNotEmpty) controller.focus(widget.itemKey(rowIndex, row.items.length - 1));
+        return true;
+      case NgCardKey.right:
+        widget.onNavigate?.call();
+        return true;
+      case NgCardKey.up:
+        widget.onNavigate?.call();
+        if (rowIndex > 0) focusRow(rowIndex - 1);
+        // Up from the first row is the page's (the spotlight); it only reads the row, never the tile's index.
+        return rowIndex > 0 ? true : widget.onKey(rowIndex, row.items.length - 1, key);
+      case NgCardKey.down:
+        widget.onNavigate?.call();
+        if (rowIndex + 1 < rows.length) focusRow(rowIndex + 1);
+        return true;
+      case NgCardKey.select:
+        row.onViewAll?.call();
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return true;
+    }
+  }
+
+  /// The row's last tile: the arrow and "View all", the size of the row's cards.
+  Widget _viewAllTile(NgBandRow row, int rowIndex, Size size) {
+    return Align(
+      alignment: Alignment.topLeft,
+      child: NgLabelTile(
+        key: ValueKey('ng-row-view-all-${row.id}'),
+        focusKey: viewAllKey(widget.rowKey(rowIndex)),
+        size: size,
+        onKey: (key) => _onViewAllKey(rowIndex, key),
+        onFocused: () => _scrollRowTo(row, row.items.length),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Symbols.arrow_forward_rounded, size: 28),
+            const SizedBox(height: 8),
+            Text(t.common.viewAll, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -292,23 +361,25 @@ class NgBandRowsState extends State<NgBandRows> {
                     physics: const NeverScrollableScrollPhysics(),
                     clipBehavior: Clip.none,
                     padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
-                    itemCount: row.items.length,
+                    itemCount: _cardCount(row),
                     separatorBuilder: (context, index) => const SizedBox(width: NgHomeCard.bandGap),
-                    itemBuilder: (context, i) => widget.cardBuilder(
-                      context,
-                      row,
-                      rowIndex,
-                      i,
-                      NgBandCard(
-                        size: size,
-                        focusKey: widget.itemKey(rowIndex, i),
-                        onKey: (key) => _onCardKey(rowIndex, i, key),
-                        onFocused: () {
-                          widget.onItemFocused?.call(rowIndex, i);
-                          _scrollRowTo(row, i);
-                        },
-                      ),
-                    ),
+                    itemBuilder: (context, i) => i >= row.items.length
+                        ? _viewAllTile(row, rowIndex, size)
+                        : widget.cardBuilder(
+                            context,
+                            row,
+                            rowIndex,
+                            i,
+                            NgBandCard(
+                              size: size,
+                              focusKey: widget.itemKey(rowIndex, i),
+                              onKey: (key) => _onCardKey(rowIndex, i, key),
+                              onFocused: () {
+                                widget.onItemFocused?.call(rowIndex, i);
+                                _scrollRowTo(row, i);
+                              },
+                            ),
+                          ),
                   ),
                 ),
               ),
