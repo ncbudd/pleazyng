@@ -9,6 +9,7 @@ import 'package:plezy/media/media_role.dart';
 import 'package:plezy/media/media_stream.dart';
 import 'package:plezy/media/media_version.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
+import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/core/detail/ng_versions.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_actions.dart';
 import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
@@ -154,7 +155,11 @@ class FakeDetailSource implements NgDetailSource {
     this.seasonsList = const [],
     this.episodesBySeason = const {},
     this.onDeckItem,
+    this.parents = const {},
   });
+
+  /// Parent of a child, by the child's id.
+  final Map<String, MediaItem> parents;
 
   final List<MediaItem> seasonsList;
   final Map<String, List<MediaItem>> episodesBySeason;
@@ -181,6 +186,9 @@ class FakeDetailSource implements NgDetailSource {
   @override
   Future<List<MediaItem>> children(MediaItem parent) async =>
       parent.kind == MediaKind.show ? seasonsList : (episodesBySeason[parent.id] ?? const []);
+
+  @override
+  Future<MediaItem?> parent(MediaItem item) async => parents[item.id];
 
   @override
   Future<MediaItem?> onDeck(MediaItem show) async => onDeckItem;
@@ -271,6 +279,17 @@ class FakeDetailActions implements NgDetailActions {
   Future<void> rememberVersion(MediaItem copy, int? index) async {
     calls.add('remember:${copy.title}:$index');
     saved = index;
+  }
+
+  NgPlayRule? rule;
+
+  @override
+  Future<NgPlayRule?> playRule(MediaItem item) async => rule;
+
+  @override
+  Future<void> setPlayRule(MediaItem item, NgPlayRule? next) async {
+    calls.add('rule:${next?.encoded}');
+    rule = next;
   }
 }
 
@@ -614,6 +633,11 @@ extension on MediaItem {
     libraryId: 'tv',
     libraryTitle: 'TV Shows',
     serverId: 's1',
+    roles: [
+      MediaRole(id: 'x-sudeikis', tag: 'Jason Sudeikis', role: 'Ted Lasso'),
+      MediaRole(id: 'x-waddingham', tag: 'Hannah Waddingham', role: 'Rebecca Welton'),
+      MediaRole(id: 'x-goldstein', tag: 'Brett Goldstein', role: 'Roy Kent'),
+    ],
   ).withRatings(94);
   MediaItem season(int index, int count, int year) => testMediaItem(
     id: 'ted-s$index',

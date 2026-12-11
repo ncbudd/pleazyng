@@ -39,6 +39,9 @@ abstract interface class NgDetailSource {
   /// A show's seasons, or a season's episodes.
   Future<List<MediaItem>> children(MediaItem parent);
 
+  /// The item [item] sits under (an episode's season, a season's show), or null when it has none or it can't be had.
+  Future<MediaItem?> parent(MediaItem item);
+
   /// The episode a show continues with, when the server knows it.
   Future<MediaItem?> onDeck(MediaItem show);
 

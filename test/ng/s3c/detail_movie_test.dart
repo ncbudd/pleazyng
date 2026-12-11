@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/kit/ng_buttons.dart';
@@ -153,33 +154,49 @@ void main() {
       await tester.tap(find.text(s.compare));
       await tester.pumpAndSettle();
       expect(find.text(s.whenPlay), findsOneWidget);
-      expect(find.text(s.rememberLast), findsOneWidget);
+      expect(find.text(s.bestAvailable), findsOneWidget);
       await tester.tap(find.text(s.whenPlay));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Always 1080p'));
       await tester.pumpAndSettle();
-      expect(actions.calls, contains('remember:Arrival:1'));
-      expect(find.textContaining('Last choice: 1080p'), findsOneWidget);
+      expect(actions.calls, contains('rule:always:1080p'));
+      expect(find.textContaining('Always 1080p'), findsOneWidget);
     });
 
-    testWidgets('Play starts on the remembered version', (tester) async {
-      final actions = FakeDetailActions()..saved = 1;
+    testWidgets('Play starts on the last choice when the title\'s rule says so', (tester) async {
+      final actions = FakeDetailActions()
+        ..saved = 1
+        ..rule = NgPlayRule.last;
       await _pumpMovie(tester, movieTwoVersions(), actions: actions);
       await tester.pump();
       expect(FocusManager.instance.primaryFocus?.debugLabel, contains('two-versions'));
       expect(FocusManager.instance.primaryFocus?.debugLabel, endsWith('#1'));
     });
 
-    testWidgets('no When I press Play row when every copy has one version', (tester) async {
+    testWidgets('Play ignores the remembered version while the rule is best available', (tester) async {
+      final actions = FakeDetailActions()..saved = 1;
+      await _pumpMovie(tester, movieTwoVersions(), actions: actions);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, endsWith('#0'));
+    });
+
+    testWidgets('Play starts on the resolution the title always plays', (tester) async {
+      final actions = FakeDetailActions()..rule = const NgPlayRule.always('1080p');
+      await _pumpMovie(tester, movieTwoVersions(), actions: actions);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, endsWith('#1'));
+    });
+
+    testWidgets('When I press Play shows across copies of different resolutions', (tester) async {
       await _pumpMovie(tester, movieVersions());
       await tester.tap(find.text(t.ng.s3c.detail.compare));
       await tester.pumpAndSettle();
-      expect(find.text(t.ng.s3c.detail.whenPlay), findsNothing);
+      expect(find.text(t.ng.s3c.detail.whenPlay), findsOneWidget);
     });
 
     testWidgets('one tile per copy, best first, 3D last; focus starts on the copy in progress', (tester) async {
       await _pumpMovie(tester, movieVersions());
-      final tiles = ['Resume 4K', 'Play 1080p', 'Play 3D'];
+      final tiles = ['Resume 4K', 'Play', 'Play 3D'];
       final xs = [for (final t in tiles) tester.getTopLeft(find.text(t)).dx];
       expect(xs, orderedEquals([...xs]..sort()));
       final focused = FocusManager.instance.primaryFocus;
@@ -226,7 +243,8 @@ void main() {
       expect(find.text('Compare versions'), findsNothing);
       expect(find.textContaining('Last played'), findsNothing);
       expect(find.text('Play'), findsOneWidget);
-      expect(find.text('1080p · Dolby Digital 5.1'), findsOneWidget);
+      expect(find.textContaining('Dolby Digital 5.1'), findsOneWidget);
+      expect(find.textContaining('1080p'), findsNothing);
     });
 
     testWidgets('Compare versions lists every version and plays the chosen one', (tester) async {

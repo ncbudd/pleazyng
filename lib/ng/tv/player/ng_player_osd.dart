@@ -1,0 +1,1384 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../focus/dpad_navigator.dart';
+import '../kit/ng_buttons.dart';
+import '../kit/ng_glyph.dart';
+import '../kit/ng_kit_theme.dart';
+import '../kit/ng_pressable.dart';
+import '../theme/ng_tokens.dart';
+import 'ng_player_scrim.dart';
+import '../../core/player/ng_player_model.dart';
+import '../../../i18n/strings.g.dart';
+
+/// Every user-facing string of the player overlay, in English. To be moved to i18n.
+abstract final class NgPlayerStrings {
+  static String get play => t.ng.s3c.player.osd.play;
+  static String get pause => t.ng.s3c.player.osd.pause;
+  static String get back10 => t.ng.s3c.player.osd.back10;
+  static String get forward30 => t.ng.s3c.player.osd.forward30;
+  static String get audioAndSubtitles => t.ng.s3c.player.osd.audioAndSubtitles;
+  static String get chapters => t.ng.s3c.player.osd.chapters;
+  static String get episodes => t.ng.s3c.player.osd.episodes;
+  static String get more => t.ng.s3c.player.osd.more;
+  static String get timeline => t.ng.s3c.player.osd.timeline;
+  static String get skipIntro => t.ng.s3c.player.osd.skipIntro;
+  static String get skipRecap => t.ng.s3c.player.osd.skipRecap;
+  static String get skipCredits => t.ng.s3c.player.osd.skipCredits;
+  static String get skipAd => t.ng.s3c.player.osd.skipAd;
+  static String get paused => t.ng.s3c.player.osd.paused;
+  static String get playing => t.ng.s3c.player.osd.playing;
+  static String get am => t.ng.s3c.player.osd.am;
+  static String get pm => t.ng.s3c.player.osd.pm;
+
+  /// "Version · 4K".
+  static String version(String label) => t.ng.s3c.player.osd.version(label: label);
+
+  /// "7 · The Tree of Souls".
+  static String chapter(int number, String title) => title.isEmpty ? 'Chapter $number' : '$number · $title';
+
+  static String skip(NgSkipKind kind) => switch (kind) {
+    NgSkipKind.intro => skipIntro,
+    NgSkipKind.recap => skipRecap,
+    NgSkipKind.credits => skipCredits,
+    NgSkipKind.commercial => skipAd,
+  };
+
+  /// "+30 s" / "−10 s".
+  static String seekStep(int seconds) => seconds < 0 ? '−${-seconds} s' : '+$seconds s';
+
+  /// The time left, with a minus sign: "−1:29:20".
+  static String remaining(String time) => t.ng.s3c.player.osd.remaining(time: time);
+
+  /// "8:58 PM".
+  static String clock(int hour12, String minutes, {required bool afternoon}) =>
+      '$hour12:$minutes ${afternoon ? pm : am}';
+
+  /// "Ends 10:27 PM".
+  static String ends(String time) => t.ng.s3c.player.osd.ends(time: time);
+
+  /// The seek hint: "Back returns to 1:12:40".
+  static String backReturnsTo(String time) => t.ng.s3c.player.osd.backReturnsTo(time: time);
+}
+
+/// "1:12:40", or "4:05" under an hour ([hours] forces the hour field so both ends of a long film match).
+String ngPlayerTime(Duration d, {bool hours = false}) {
+  final total = d.isNegative ? 0 : d.inSeconds;
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final ss = (total % 60).toString().padLeft(2, '0');
+  if (h > 0 || hours) return '$h:${m.toString().padLeft(2, '0')}:$ss';
+  return '$m:$ss';
+}
+
+/// "8:58 PM".
+String ngPlayerClock(DateTime time) {
+  final hour12 = time.hour % 12 == 0 ? 12 : time.hour % 12;
+  return NgPlayerStrings.clock(hour12, time.minute.toString().padLeft(2, '0'), afternoon: time.hour >= 12);
+}
+
+/// "Ends 10:27 PM": [now] plus what is left.
+String ngPlayerEnds(DateTime now, Duration remaining) =>
+    NgPlayerStrings.ends(ngPlayerClock(now.add(remaining.isNegative ? Duration.zero : remaining)));
+
+/// The seek step for a key held this long: 10 s, 30 s after 1 s, 60 s after 3 s.
+Duration ngPlayerSeekStep(Duration held) {
+  if (held >= const Duration(seconds: 3)) return const Duration(seconds: 60);
+  if (held >= const Duration(seconds: 1)) return const Duration(seconds: 30);
+  return const Duration(seconds: 10);
+}
+
+/// Board positions of the player overlay (player-osd, player-seek, player-skip, ply-01; 960 x 540 dp, px / 2).
+/// Left and top values are board numbers. Everything named "...Up" is a distance from the canvas bottom to the
+/// part's top (or centre), everything named "...Right" a distance from the canvas right edge, so the overlay
+/// lays out on any canvas (1200 x 675 on TV).
+abstract final class NgPlayerLayout {
+  /// Logo and facts line (board x 96 px).
+  static const double left = 48;
+
+  /// The logo sits bottom-left in a 220 x 40 box whose bottom is y 68 (board logo y 65 to 135 px).
+  static const double logoTop = 28;
+  static const Size logoBox = Size(220, 40);
+  static const double factsTop = 76;
+
+  /// Clock right edge x 920, lines centred on y 29 and y 46.
+  static const double clockRight = 40;
+  static const double clockTop = 20;
+
+  /// The timeline runs x 56 to (width - 56); pills start and end on the same edges.
+  static const double lineInset = 56;
+  static const double lineHeight = 4;
+  static const double knob = 14;
+  static const double focusedKnob = 16;
+  static const double chapterGap = 2;
+
+  /// Chapter name top y 404, line centre y 432.5, times top y 442, button row centre y 482.
+  static const double chapterNameUp = 136;
+  static const double lineCentreUp = 107.5;
+  static const double timesUp = 98;
+  static const double rowCentreUp = 58;
+  static const double pillHeight = 36;
+  static const double transport = 40;
+  static const double playSize = 50;
+  static const double transportPitch = 60;
+
+  /// Seeking: line centre y 435, times top y 448, thumbnail y 260 to 368, its time pill y 380 to 410.
+  static const double seekLineHeight = 6;
+  static const double seekLineCentreUp = 105;
+  static const double seekTimesUp = 92;
+  static const Size thumb = Size(192, 108);
+  static const double thumbRadius = 12;
+  static const double thumbRing = 2;
+  static const double thumbUp = 280;
+  static const double seekPillUp = 160;
+  static const double seekPillHeight = 30;
+  static const double safeSide = 48;
+
+  /// Skip pill: right edge on the safe line, y 384 to 420.
+  static const double skipRight = 48;
+  static const double skipUp = 156;
+
+  /// ply-01: top-centre pill 36 tall at y 27; the notice pill 32 tall ending 48 from the right.
+  static const double feedbackTop = 27;
+  static const double feedbackHeight = 36;
+  static const double noticeRight = 48;
+  static const double noticeHeight = 32;
+
+  /// With the controls shown the notice drops under the clock block (not on a board).
+  static const double noticeTopUnderClock = 62;
+
+  static const double bottomScrim = 230;
+  static const double topScrim = 130;
+
+  static const Duration hideAfter = Duration(seconds: 5);
+  static const Duration seekCommitAfter = Duration(milliseconds: 1200);
+  static const Duration feedbackTime = Duration(milliseconds: 1200);
+  static const Duration fade = Duration(milliseconds: 150);
+  static const Duration pillFade = Duration(milliseconds: 160);
+}
+
+enum _Mode { hidden, controls, seeking }
+
+/// The TV player overlay (TV-SPEC §12, S3-SPEC §8.1 ply-01): laid over the video, transparent where nothing
+/// shows. Hidden until OK, Play/Pause or Down shows the controls; Left/Right while hidden seek on a bare line
+/// with a thumbnail; the skip pill and the feedback pills show in any mode. It reads [state] and calls
+/// [commands]; panels are opened through [onOpenChapters], [onOpenTracks] and the commands.
+class NgPlayerOsd extends StatefulWidget {
+  const NgPlayerOsd({
+    super.key,
+    required this.state,
+    required this.commands,
+    this.sheetLayer,
+    this.sheetReplacesControls = false,
+    this.image,
+    this.now = _wallClock,
+    this.onOpenChapters,
+    this.onOpenTracks,
+  });
+
+  final ValueListenable<NgPlayerState> state;
+  final NgPlayerCommands commands;
+
+  /// A panel drawn over the overlay (chapters strip, Audio & subtitles). While it is non-null the overlay takes
+  /// no focus; when it goes away focus returns to the pill that opened it.
+  final Widget? sheetLayer;
+
+  /// The sheet draws its own timeline and hints (the chapter strip): the controls under it step aside.
+  final bool sheetReplacesControls;
+
+  /// Resolves the clear logo at a server path (max 220 x 40, bottom-left). Null, or no logo: the title in text.
+  final Widget Function(BuildContext context, String path)? image;
+
+  /// The wall clock (tests fix it).
+  final DateTime Function() now;
+  final VoidCallback? onOpenChapters;
+  final VoidCallback? onOpenTracks;
+
+  static DateTime _wallClock() => DateTime.now();
+
+  @override
+  State<NgPlayerOsd> createState() => _NgPlayerOsdState();
+}
+
+class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStateMixin {
+  final FocusNode _rootNode = FocusNode(debugLabel: 'ng-player-osd');
+  final FocusNode _playNode = FocusNode(debugLabel: 'ng-player-play');
+  final FocusNode _back10Node = FocusNode(debugLabel: 'ng-player-back10');
+  final FocusNode _forward30Node = FocusNode(debugLabel: 'ng-player-forward30');
+  final FocusNode _tracksNode = FocusNode(debugLabel: 'ng-player-tracks');
+  final FocusNode _versionNode = FocusNode(debugLabel: 'ng-player-version');
+  final FocusNode _chaptersNode = FocusNode(debugLabel: 'ng-player-chapters');
+  final FocusNode _moreNode = FocusNode(debugLabel: 'ng-player-more');
+  final FocusNode _timelineNode = FocusNode(debugLabel: 'ng-player-timeline');
+  final FocusNode _skipNode = FocusNode(debugLabel: 'ng-player-skip');
+
+  late final AnimationController _fade = AnimationController(vsync: this, duration: NgPlayerLayout.fade);
+
+  _Mode _mode = _Mode.hidden;
+  Timer? _hideTimer;
+  Timer? _commitTimer;
+  Timer? _feedbackTimer;
+  String? _feedback;
+  String? _feedbackIcon;
+
+  /// Seeking: where it started, where it points, and whether it started on the focused timeline.
+  Duration _seekFrom = Duration.zero;
+  Duration _seekTarget = Duration.zero;
+  bool _seekFromControls = false;
+
+  /// The time stamp of the key-down that started the current hold.
+  Duration? _holdStamp;
+
+  late NgPlayerState _last;
+  FocusNode? _returnNode;
+
+  NgPlayerState get _state => widget.state.value;
+
+  Duration get _fadeTime => NgKit.debugFreezeMotion ? Duration.zero : NgPlayerLayout.fade;
+
+  @override
+  void initState() {
+    super.initState();
+    _last = _state;
+    widget.state.addListener(_onState);
+    _fade.addStatusListener((status) {
+      // The controls leave the tree once they have faded out.
+      if (status == AnimationStatus.dismissed && mounted) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.sheetLayer == null) _rootNode.requestFocus();
+    });
+    if (_offerVisible(_state)) _focusSkipSoon();
+  }
+
+  @override
+  void didUpdateWidget(NgPlayerOsd old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) {
+      old.state.removeListener(_onState);
+      widget.state.addListener(_onState);
+      _last = _state;
+    }
+    if (old.sheetLayer != null && widget.sheetLayer == null) {
+      // The panel closed: focus comes back to its opener (or Play), or to the bare overlay.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_mode == _Mode.controls) {
+          final back = _returnNode;
+          _returnNode = null;
+          (back != null && back.context != null && back.canRequestFocus ? back : _playNode).requestFocus();
+          _restartHide();
+        } else {
+          _rootNode.requestFocus();
+          if (_offerVisible(_state)) _focusSkipSoon();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    _hideTimer?.cancel();
+    _commitTimer?.cancel();
+    _feedbackTimer?.cancel();
+    _fade.dispose();
+    for (final n in [
+      _rootNode,
+      _playNode,
+      _back10Node,
+      _forward30Node,
+      _tracksNode,
+      _versionNode,
+      _chaptersNode,
+      _moreNode,
+      _timelineNode,
+      _skipNode,
+    ]) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  // State changes ---------------------------------------------------------------------------------------------
+
+  static bool _offerVisible(NgPlayerState s) {
+    final offer = s.skip;
+    return offer != null && s.position >= offer.shownFrom && s.position <= offer.shownUntil;
+  }
+
+  void _onState() {
+    if (!mounted) return;
+    final next = _state;
+    final prev = _last;
+    _last = next;
+    if (prev.playing != next.playing) {
+      _flash(next.playing ? NgPlayerStrings.playing : NgPlayerStrings.paused, icon: next.playing ? 'play' : 'pause');
+    }
+    final was = _offerVisible(prev);
+    final now = _offerVisible(next);
+    if (now && !was && _mode == _Mode.hidden && _rootNode.hasFocus) _focusSkipSoon();
+    if (!now && was && _skipNode.hasFocus) {
+      (_mode == _Mode.controls ? (_timelineNode.canRequestFocus ? _timelineNode : _playNode) : _rootNode)
+          .requestFocus();
+    }
+    if (next.versionLabel == null && _versionNode.hasFocus) _playNode.requestFocus();
+    setState(() {});
+  }
+
+  /// Focuses the skip pill once it is built, if the overlay is still hidden.
+  void _focusSkipSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _mode != _Mode.hidden || widget.sheetLayer != null) return;
+      if (_skipNode.context != null) _skipNode.requestFocus();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _flash(String text, {String? icon}) {
+    _feedbackTimer?.cancel();
+    _feedback = text;
+    _feedbackIcon = icon;
+    _feedbackTimer = Timer(NgPlayerLayout.feedbackTime, () {
+      if (mounted) setState(() => _feedback = null);
+    });
+    if (mounted) setState(() {});
+  }
+
+  // Modes -----------------------------------------------------------------------------------------------------
+
+  void _restartHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(NgPlayerLayout.hideAfter, () {
+      if (mounted && _mode == _Mode.controls) _hideControls();
+    });
+  }
+
+  /// Any key (or press) while the controls show restarts the 5 s.
+  void _poke() {
+    if (_mode == _Mode.controls) _restartHide();
+  }
+
+  void _showControls({FocusNode? focus}) {
+    _commitTimer?.cancel();
+    setState(() => _mode = _Mode.controls);
+    _fade.duration = _fadeTime;
+    _fade.forward();
+    _restartHide();
+    final target = focus ?? _playNode;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _mode == _Mode.controls && widget.sheetLayer == null) target.requestFocus();
+    });
+  }
+
+  void _hideControls() {
+    _hideTimer?.cancel();
+    if (_mode != _Mode.controls) return;
+    _rootNode.requestFocus();
+    setState(() => _mode = _Mode.hidden);
+    _fade.duration = _fadeTime;
+    _fade.reverse();
+    if (_offerVisible(_state)) _focusSkipSoon();
+  }
+
+  void _seekStep(int direction, KeyEvent event) {
+    final state = _state;
+    if (state.duration <= Duration.zero) return;
+    if (_mode != _Mode.seeking) {
+      _seekFromControls = _mode == _Mode.controls;
+      _seekFrom = state.position;
+      _seekTarget = state.position;
+      _hideTimer?.cancel();
+      // The bare overlay holds focus while seeking so OK and Back mean commit and return.
+      _rootNode.requestFocus();
+      if (_seekFromControls) {
+        _fade.duration = _fadeTime;
+        _fade.reverse();
+      }
+      _mode = _Mode.seeking;
+    }
+    if (event is KeyDownEvent || _holdStamp == null) _holdStamp = event.timeStamp;
+    final step = ngPlayerSeekStep(event.timeStamp - _holdStamp!);
+    var target = _seekTarget + step * direction;
+    if (target < Duration.zero) target = Duration.zero;
+    if (target > state.duration) target = state.duration;
+    _seekTarget = target;
+    _commitTimer?.cancel();
+    _commitTimer = Timer(NgPlayerLayout.seekCommitAfter, _commitSeek);
+    _flash(NgPlayerStrings.seekStep(direction * step.inSeconds));
+  }
+
+  void _commitSeek() {
+    if (!mounted || _mode != _Mode.seeking) return;
+    final target = _seekTarget;
+    final from = _seekFrom;
+    _endSeek();
+    if (target != from) widget.commands.seekTo(target);
+  }
+
+  /// Leaves seeking for where it started: the controls with the timeline focused, or the bare overlay.
+  void _endSeek() {
+    _commitTimer?.cancel();
+    _holdStamp = null;
+    if (_seekFromControls) {
+      _showControls(focus: _timelineNode);
+    } else {
+      setState(() => _mode = _Mode.hidden);
+      if (_offerVisible(_state)) _focusSkipSoon();
+    }
+  }
+
+  /// The round back 10 / forward 30 buttons seek at once.
+  void _jump(Duration by) {
+    _poke();
+    final state = _state;
+    var target = state.position + by;
+    if (target < Duration.zero) target = Duration.zero;
+    if (state.duration > Duration.zero && target > state.duration) target = state.duration;
+    widget.commands.seekTo(target);
+    _flash(NgPlayerStrings.seekStep(by.inSeconds));
+  }
+
+  void _open(VoidCallback? callback) {
+    _poke();
+    if (callback == null) return;
+    _returnNode = FocusManager.instance.primaryFocus;
+    callback();
+  }
+
+  /// Focus left the overlay (a panel opened) or came back.
+  void _onOsdFocus(bool has) {
+    if (!mounted) return;
+    if (has) {
+      if (_mode == _Mode.controls) _restartHide();
+      return;
+    }
+    _hideTimer?.cancel();
+    if (_mode == _Mode.seeking) {
+      _commitTimer?.cancel();
+      _holdStamp = null;
+      if (_seekFromControls) {
+        _fade.duration = _fadeTime;
+        _fade.forward();
+      }
+      if (mounted) setState(() => _mode = _seekFromControls ? _Mode.controls : _Mode.hidden);
+    }
+  }
+
+  // Keys ------------------------------------------------------------------------------------------------------
+
+  List<FocusNode> _rowNodes() => [
+    _tracksNode,
+    if (_state.versionLabel != null) _versionNode,
+    _back10Node,
+    _playNode,
+    _forward30Node,
+    _chaptersNode,
+    _moreNode,
+  ];
+
+  /// Keys the focused part did not take (NgPressable takes OK) arrive here.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    final left = key == LogicalKeyboardKey.arrowLeft;
+    final right = key == LogicalKeyboardKey.arrowRight;
+    final up = key == LogicalKeyboardKey.arrowUp;
+    final down = key == LogicalKeyboardKey.arrowDown;
+    final media =
+        key == LogicalKeyboardKey.mediaPlayPause ||
+        key == LogicalKeyboardKey.mediaPlay ||
+        key == LogicalKeyboardKey.mediaPause;
+    final select = key.isSelectKey;
+    final back = key.isBackKey;
+    if (!(left || right || up || down || media || select || back)) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) {
+      if (left || right) _holdStamp = null;
+      return KeyEventResult.handled;
+    }
+    final first = event is KeyDownEvent;
+    _poke();
+
+    if (back) {
+      if (first) {
+        switch (_mode) {
+          case _Mode.seeking:
+            _endSeek();
+          case _Mode.controls:
+            _hideControls();
+          case _Mode.hidden:
+            widget.commands.exit();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (media) {
+      if (first) {
+        final playing = _state.playing;
+        final toggle =
+            key == LogicalKeyboardKey.mediaPlayPause ||
+            (key == LogicalKeyboardKey.mediaPlay && !playing) ||
+            (key == LogicalKeyboardKey.mediaPause && playing);
+        if (toggle) widget.commands.playPause();
+        if (_mode == _Mode.hidden) _showControls();
+      }
+      return KeyEventResult.handled;
+    }
+
+    final horizontal = left
+        ? -1
+        : right
+        ? 1
+        : 0;
+    switch (_mode) {
+      case _Mode.seeking:
+        if (horizontal != 0) {
+          _seekStep(horizontal, event);
+        } else if (select && first) {
+          _commitSeek();
+        }
+      case _Mode.hidden:
+        if (horizontal != 0) {
+          _seekStep(horizontal, event);
+        } else if (first && (select || down)) {
+          _showControls();
+        } else if (first && up && _offerVisible(_state)) {
+          _focusSkipSoon();
+        }
+      case _Mode.controls:
+        _controlsKey(event, horizontal: horizontal, up: up, down: down);
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _controlsKey(KeyEvent event, {required int horizontal, required bool up, required bool down}) {
+    final focus = FocusManager.instance.primaryFocus;
+    final first = event is KeyDownEvent;
+    if (focus == _timelineNode) {
+      if (horizontal != 0) {
+        _seekStep(horizontal, event);
+      } else if (first && down) {
+        _playNode.requestFocus();
+      } else if (first && up && _offerVisible(_state)) {
+        _skipNode.requestFocus();
+      }
+      return;
+    }
+    if (!first) return;
+    if (focus == _skipNode) {
+      if (down) _timelineNode.requestFocus();
+      return;
+    }
+    final row = _rowNodes();
+    final i = focus == null ? -1 : row.indexOf(focus);
+    if (i < 0) {
+      _playNode.requestFocus();
+      return;
+    }
+    if (horizontal != 0) {
+      // No wrap at the ends of the row.
+      final j = i + horizontal;
+      if (j >= 0 && j < row.length) row[j].requestFocus();
+    } else if (up) {
+      _timelineNode.requestFocus();
+    }
+  }
+
+  // Build -----------------------------------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final state = _state;
+        final tokens = NgTokens.of(context);
+        final controlsMounted = _mode == _Mode.controls || _fade.value > 0;
+        final offer = state.skip;
+        final notice = state.notice;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ExcludeFocus(
+              excluding: widget.sheetLayer != null,
+              child: Focus(
+                focusNode: _rootNode,
+                skipTraversal: true,
+                onKeyEvent: _onKey,
+                onFocusChange: _onOsdFocus,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (_mode == _Mode.seeking)
+                      Positioned.fill(key: const ValueKey('seek'), child: _seek(size, state, tokens)),
+                    if (controlsMounted)
+                      Positioned.fill(key: const ValueKey('controls'), child: _controls(size, state, tokens)),
+                    // The skip pill: bottom right, right edge on the safe line; not while seeking.
+                    if (offer != null && _offerVisible(state) && _mode != _Mode.seeking)
+                      Positioned(
+                        key: const ValueKey('skip'),
+                        right: NgPlayerLayout.skipRight,
+                        top: size.height - NgPlayerLayout.skipUp,
+                        child: _skipPill(state, offer),
+                      ),
+                    // ply-01 top right: a warning that stays until it clears.
+                    if (notice != null && notice.isNotEmpty)
+                      Positioned(
+                        key: const ValueKey('notice'),
+                        right: NgPlayerLayout.noticeRight,
+                        top: _mode == _Mode.controls ? NgPlayerLayout.noticeTopUnderClock : NgPlayerLayout.feedbackTop,
+                        child: IgnorePointer(
+                          child: _PlayerPill(
+                            text: notice,
+                            icon: 'alert',
+                            iconColor: NgKit.warning,
+                            height: NgPlayerLayout.noticeHeight,
+                            maxWidth: math.max(160, size.width * .5),
+                          ),
+                        ),
+                      ),
+                    // ply-01 top centre: the last seek step or Paused / Playing, 1.2 s.
+                    if (_feedback != null)
+                      Positioned(
+                        key: const ValueKey('feedback'),
+                        left: 0,
+                        right: 0,
+                        top: NgPlayerLayout.feedbackTop,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: _PlayerPill(
+                              text: _feedback!,
+                              icon: _feedbackIcon,
+                              height: NgPlayerLayout.feedbackHeight,
+                              large: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (widget.sheetLayer != null) Positioned.fill(child: widget.sheetLayer!),
+          ],
+        );
+      },
+    );
+  }
+
+  static double _fraction(Duration at, Duration total) =>
+      total <= Duration.zero ? 0 : (at.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+
+  List<double> _marks(NgPlayerState state) => [for (final c in state.chapters) _fraction(c.start, state.duration)];
+
+  /// The controls: scrims, logo and facts, clock, chapter name, timeline and times, the button row.
+  Widget _controls(Size size, NgPlayerState state, NgTokens tokens) {
+    final h = size.height;
+    final w = size.width;
+    final hours = state.duration.inHours > 0;
+    final remaining = state.duration - state.position;
+    final chapter = state.chapterAt(state.position);
+    final now = widget.now();
+    final rowTop = h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.pillHeight / 2;
+    final timeStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    return FadeTransition(
+      opacity: _fade,
+      child: ExcludeFocus(
+        excluding: _mode != _Mode.controls,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: NgPlayerLayout.topScrim,
+              child: NgFadeScrim(strength: .70, fromTop: true),
+            ),
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: NgPlayerLayout.bottomScrim,
+              child: NgFadeScrim(strength: .88, fromTop: false),
+            ),
+            // Logo bottom-left in 220 x 40, else the title 30/36.
+            Positioned(
+              key: const ValueKey('logo'),
+              left: NgPlayerLayout.left,
+              top: NgPlayerLayout.logoTop,
+              height: NgPlayerLayout.logoBox.height,
+              width: math.max(NgPlayerLayout.logoBox.width, w / 2 - NgPlayerLayout.left),
+              child: Align(alignment: Alignment.bottomLeft, child: _logo(state, tokens)),
+            ),
+            if (state.facts.isNotEmpty)
+              Positioned(
+                key: const ValueKey('facts'),
+                left: NgPlayerLayout.left,
+                top: NgPlayerLayout.factsTop,
+                right: 200,
+                child: Text(
+                  state.facts,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                ),
+              ),
+            Positioned(
+              key: const ValueKey('clock'),
+              right: NgPlayerLayout.clockRight,
+              top: NgPlayerLayout.clockTop,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(ngPlayerClock(now), style: timeStyle),
+                  if (state.duration > Duration.zero)
+                    Text(
+                      ngPlayerEnds(now, remaining),
+                      style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
+                    ),
+                ],
+              ),
+            ),
+            // The chapter strip draws its own timeline and hints; the controls under it step aside.
+            if (!(widget.sheetLayer != null && widget.sheetReplacesControls)) ...[
+              if (chapter != null)
+                Positioned(
+                  key: const ValueKey('chapter'),
+                  left: NgPlayerLayout.lineInset,
+                  right: NgPlayerLayout.lineInset,
+                  top: h - NgPlayerLayout.chapterNameUp,
+                  child: Text(
+                    NgPlayerStrings.chapter(state.chapters.indexOf(chapter) + 1, chapter.title),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600),
+                  ),
+                ),
+              // The timeline: a stop above the row; Left/Right on it seek.
+              Positioned(
+                key: const ValueKey('timeline'),
+                left: NgPlayerLayout.lineInset,
+                right: NgPlayerLayout.lineInset,
+                top: h - NgPlayerLayout.lineCentreUp - 10,
+                height: 20,
+                child: NgPressable(
+                  focusNode: _timelineNode,
+                  enabled: state.duration > Duration.zero,
+                  onPressed: _poke,
+                  semanticLabel: NgPlayerStrings.timeline,
+                  builder: (context, part) => CustomPaint(
+                    size: Size.infinite,
+                    painter: _TimelinePainter(
+                      played: _fraction(state.position, state.duration),
+                      marks: _marks(state),
+                      lineHeight: NgPlayerLayout.lineHeight,
+                      knob: part.ringed ? NgPlayerLayout.focusedKnob : NgPlayerLayout.knob,
+                      ring: part.ringed,
+                      accent: tokens.accent,
+                      knobColor: tokens.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                key: const ValueKey('elapsed'),
+                left: NgPlayerLayout.lineInset,
+                top: h - NgPlayerLayout.timesUp,
+                child: Text(ngPlayerTime(state.position, hours: hours), style: timeStyle),
+              ),
+              Positioned(
+                key: const ValueKey('remaining'),
+                right: NgPlayerLayout.lineInset,
+                top: h - NgPlayerLayout.timesUp,
+                child: Text(NgPlayerStrings.remaining(ngPlayerTime(remaining, hours: hours)), style: timeStyle),
+              ),
+              // Left pills: they are actions and keep their words.
+              Positioned(
+                key: const ValueKey('left-pills'),
+                left: NgPlayerLayout.lineInset,
+                top: rowTop,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    NgPill(
+                      label: NgPlayerStrings.audioAndSubtitles,
+                      icon: 'sub',
+                      focusNode: _tracksNode,
+                      overArt: true,
+                      onPressed: () => _open(widget.onOpenTracks),
+                    ),
+                    if (state.versionLabel != null) ...[
+                      const SizedBox(width: 12),
+                      Builder(
+                        builder: (pillContext) => NgPill(
+                          label: NgPlayerStrings.version(state.versionLabel!),
+                          icon: 'layers',
+                          focusNode: _versionNode,
+                          overArt: true,
+                          onPressed: () => _open(() => widget.commands.openVersions(pillContext)),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              // Right pills end on the line's right end and grow from their right edge.
+              Positioned(
+                key: const ValueKey('right-pills'),
+                right: NgPlayerLayout.lineInset,
+                top: rowTop,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    NgPill(
+                      label: state.isEpisode ? NgPlayerStrings.episodes : NgPlayerStrings.chapters,
+                      icon: 'chapters',
+                      focusNode: _chaptersNode,
+                      overArt: true,
+                      growFromRight: true,
+                      onPressed: () => _open(widget.onOpenChapters),
+                    ),
+                    const SizedBox(width: 12),
+                    Builder(
+                      builder: (pillContext) => NgPill(
+                        label: NgPlayerStrings.more,
+                        icon: 'more',
+                        focusNode: _moreNode,
+                        overArt: true,
+                        growFromRight: true,
+                        onPressed: () => _open(() => widget.commands.openMore(pillContext)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Round transport, centred on the canvas at a 60 pitch.
+              Positioned(
+                key: const ValueKey('back10'),
+                left: w / 2 - NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
+                child: _StepButton(
+                  seconds: 10,
+                  forward: false,
+                  name: NgPlayerStrings.back10,
+                  focusNode: _back10Node,
+                  onPressed: () => _jump(const Duration(seconds: -10)),
+                ),
+              ),
+              Positioned(
+                key: const ValueKey('forward30'),
+                left: w / 2 + NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
+                child: _StepButton(
+                  seconds: 30,
+                  forward: true,
+                  name: NgPlayerStrings.forward30,
+                  focusNode: _forward30Node,
+                  onPressed: () => _jump(const Duration(seconds: 30)),
+                ),
+              ),
+              Positioned(
+                key: const ValueKey('play'),
+                left: w / 2 - NgPlayerLayout.playSize / 2,
+                top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.playSize / 2,
+                child: NgIconButton(
+                  icon: state.playing ? 'pause' : 'play',
+                  name: state.playing ? NgPlayerStrings.pause : NgPlayerStrings.play,
+                  size: NgPlayerLayout.playSize,
+                  focusNode: _playNode,
+                  overArt: true,
+                  onPressed: () {
+                    _poke();
+                    widget.commands.playPause();
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _logo(NgPlayerState state, NgTokens tokens) {
+    final path = state.logoPath;
+    final resolve = widget.image;
+    if (path != null && path.isNotEmpty && resolve != null) {
+      return ConstrainedBox(constraints: BoxConstraints.loose(NgPlayerLayout.logoBox), child: resolve(context, path));
+    }
+    return Text(
+      state.title,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: NgKit.text(30, 36, tokens.textPrimary, weight: FontWeight.w700),
+    );
+  }
+
+  /// Seeking: only the 6 dp line, the thumbnail above the knob with its time, and the way back.
+  Widget _seek(Size size, NgPlayerState state, NgTokens tokens) {
+    final h = size.height;
+    final w = size.width;
+    final hours = state.duration.inHours > 0;
+    final target = _seekTarget > state.duration ? state.duration : _seekTarget;
+    final played = _fraction(target, state.duration);
+    final lineWidth = w - 2 * NgPlayerLayout.lineInset;
+    final knobX = NgPlayerLayout.lineInset + lineWidth * played;
+    final maxLeft = math.max(NgPlayerLayout.safeSide, w - NgPlayerLayout.safeSide - NgPlayerLayout.thumb.width);
+    final thumbLeft = (knobX - NgPlayerLayout.thumb.width / 2).clamp(NgPlayerLayout.safeSide, maxLeft).toDouble();
+    final provider = widget.commands.thumbnailAt(target);
+    final chapter = state.chapterAt(target);
+    final timeStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: NgPlayerLayout.bottomScrim,
+          child: NgFadeScrim(strength: .88, fromTop: false),
+        ),
+        // 192 x 108, radius 12, a 2 dp warm-white ring; a dark box when the server has no thumbnail.
+        Positioned(
+          key: const ValueKey('thumb'),
+          left: thumbLeft,
+          top: h - NgPlayerLayout.thumbUp,
+          width: NgPlayerLayout.thumb.width,
+          height: NgPlayerLayout.thumb.height,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: NgKit.playerSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(NgPlayerLayout.thumbRadius),
+                side: BorderSide(
+                  color: tokens.textPrimary,
+                  width: NgPlayerLayout.thumbRing,
+                  strokeAlign: BorderSide.strokeAlignOutside,
+                ),
+              ),
+              shadows: NgKit.cardLift,
+            ),
+            child: provider == null
+                ? const SizedBox.expand()
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(NgPlayerLayout.thumbRadius),
+                    child: Image(
+                      image: provider,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.expand(),
+                    ),
+                  ),
+          ),
+        ),
+        // Its time (and the chapter there) under it.
+        Positioned(
+          key: const ValueKey('thumb-time'),
+          left: thumbLeft,
+          width: NgPlayerLayout.thumb.width,
+          top: h - NgPlayerLayout.seekPillUp,
+          height: NgPlayerLayout.seekPillHeight,
+          child: Center(
+            child: NgBox(
+              height: NgPlayerLayout.seekPillHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: const ShapeDecoration(
+                color: NgKit.playerSurface,
+                shape: StadiumBorder(side: BorderSide(color: NgKit.surfaceLine)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ngPlayerTime(target, hours: hours),
+                    style: NgKit.text(14, 18, tokens.textPrimary, weight: FontWeight.w700, tabular: true),
+                  ),
+                  if (chapter != null) ...[
+                    const SizedBox(width: 9),
+                    Flexible(
+                      child: Text(
+                        chapter.title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: NgKit.text(14, 18, tokens.textBody, weight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          key: const ValueKey('seek-line'),
+          left: NgPlayerLayout.lineInset,
+          right: NgPlayerLayout.lineInset,
+          top: h - NgPlayerLayout.seekLineCentreUp - 12,
+          height: 24,
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _TimelinePainter(
+              played: played,
+              origin: _fraction(_seekFrom, state.duration),
+              marks: _marks(state),
+              lineHeight: NgPlayerLayout.seekLineHeight,
+              knob: NgPlayerLayout.focusedKnob,
+              ring: true,
+              accent: tokens.accent,
+              knobColor: tokens.textPrimary,
+            ),
+          ),
+        ),
+        Positioned(
+          left: NgPlayerLayout.lineInset,
+          top: h - NgPlayerLayout.seekTimesUp,
+          child: Text(ngPlayerTime(target, hours: hours), style: timeStyle),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: h - NgPlayerLayout.seekTimesUp,
+          child: Center(
+            child: Text(
+              NgPlayerStrings.backReturnsTo(ngPlayerTime(_seekFrom, hours: hours)),
+              style: NgKit.text(13, 18, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+            ),
+          ),
+        ),
+        Positioned(
+          right: NgPlayerLayout.lineInset,
+          top: h - NgPlayerLayout.seekTimesUp,
+          child: Text(NgPlayerStrings.remaining(ngPlayerTime(state.duration - target, hours: hours)), style: timeStyle),
+        ),
+      ],
+    );
+  }
+
+  /// The skip pill with a thin bar inside that runs out when the offer ends.
+  Widget _skipPill(NgPlayerState state, NgSkipOffer offer) {
+    final total = (offer.shownUntil - offer.shownFrom).inMilliseconds;
+    final left = total <= 0 ? 0.0 : ((offer.shownUntil - state.position).inMilliseconds / total).clamp(0.0, 1.0);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: NgKit.debugFreezeMotion ? Duration.zero : NgPlayerLayout.pillFade,
+      builder: (context, value, child) => Opacity(opacity: value, child: child),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          NgPill(
+            label: NgPlayerStrings.skip(offer.kind),
+            icon: 'skip',
+            focusNode: _skipNode,
+            overArt: true,
+            growFromRight: true,
+            onPressed: () {
+              _poke();
+              widget.commands.skip();
+            },
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 4,
+            child: IgnorePointer(child: NgBar(fraction: left.toDouble(), height: 2)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A player pill (S3-KIT §2.22): opaque #171513, never focusable. [large] is the top-centre pill's 16/700.
+class _PlayerPill extends StatelessWidget {
+  const _PlayerPill({
+    required this.text,
+    required this.height,
+    this.icon,
+    this.iconColor,
+    this.large = false,
+    this.maxWidth = double.infinity,
+  });
+
+  final String text;
+  final double height;
+  final String? icon;
+  final Color? iconColor;
+  final bool large;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return NgBox(
+      height: height,
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      padding: EdgeInsets.symmetric(horizontal: large ? 16 : 14),
+      decoration: const ShapeDecoration(
+        color: NgKit.playerSurface,
+        shape: StadiumBorder(side: BorderSide(color: NgKit.surfaceLine)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            NgGlyph(icon!, size: 16, color: iconColor ?? tokens.textPrimary),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: large
+                  ? NgKit.text(16, 20, tokens.textPrimary, weight: FontWeight.w700, tabular: true)
+                  : NgKit.text(14, 18, tokens.textPrimary, weight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Back 10 / forward 30: the kit icon button (40 circle, ring and name on focus) with a drawn turn-arrow and
+/// the seconds inside it, because the glyph set has no such mark.
+class _StepButton extends StatelessWidget {
+  const _StepButton({
+    required this.seconds,
+    required this.forward,
+    required this.name,
+    required this.focusNode,
+    required this.onPressed,
+  });
+
+  final int seconds;
+  final bool forward;
+  final String name;
+  final FocusNode focusNode;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => NgPressable(
+    focusNode: focusNode,
+    onPressed: onPressed,
+    semanticLabel: name,
+    builder: (context, state) {
+      final tokens = NgTokens.of(context);
+      const size = NgPlayerLayout.transport;
+      final fill = ngControlFill(state, rest: tokens.restFillOverArt);
+      final lifted = state.focused && !state.pressed;
+      final color = state.ringed ? tokens.accent : tokens.textPrimary;
+      return AnimatedScale(
+        scale: lifted ? 1.08 : 1,
+        duration: tokens.focusMove,
+        curve: NgKit.ease,
+        child: SizedBox.square(
+          dimension: size,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: fill,
+                    shape: CircleBorder(
+                      side: state.ringed
+                          ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
+                          : BorderSide(color: tokens.innerLine),
+                    ),
+                    shadows: lifted ? NgKit.lift : const [],
+                  ),
+                ),
+              ),
+              Center(
+                child: CustomPaint(
+                  size: const Size.square(20),
+                  painter: _StepGlyphPainter(seconds: seconds, forward: forward, color: color),
+                ),
+              ),
+              if (state.focused)
+                Positioned(
+                  top: size + 6,
+                  left: -70,
+                  right: -70,
+                  child: Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: NgKit.text(12, 14, tokens.textPrimary, weight: FontWeight.w600),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// A turn-arrow (clockwise for forward, mirrored for back) with the seconds in its middle.
+class _StepGlyphPainter extends CustomPainter {
+  _StepGlyphPainter({required this.seconds, required this.forward, required this.color});
+
+  final int seconds;
+  final bool forward;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2 + 0.5);
+    final r = size.width * 0.4;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+    canvas.save();
+    if (!forward) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    // From 30 degrees above the right side, round the bottom and left, to the top; the head points on.
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 6, math.pi * 5 / 3, false, stroke);
+    final tip = Offset(c.dx + 2.6, c.dy - r);
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx - 3, tip.dy - 3)
+        ..lineTo(tip.dx, tip.dy)
+        ..lineTo(tip.dx - 3, tip.dy + 3),
+      stroke,
+    );
+    canvas.restore();
+    final text = TextPainter(
+      text: TextSpan(
+        text: '$seconds',
+        style: NgKit.text(7.5, 9, color, weight: FontWeight.w700, tabular: true),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    text.paint(canvas, Offset(c.dx - text.width / 2, c.dy - text.height / 2));
+    text.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_StepGlyphPainter old) => old.seconds != seconds || old.forward != forward || old.color != color;
+}
+
+/// The timeline: a rounded line cut by [gap] at every chapter start, apricot up to [played], a warm-white knob
+/// (with an apricot ring when [ring]). While seeking, [origin] is where playback still is: a warm-white tick,
+/// and the stretch between it and the knob in a lighter tone.
+class _TimelinePainter extends CustomPainter {
+  _TimelinePainter({
+    required this.played,
+    required this.marks,
+    required this.lineHeight,
+    required this.knob,
+    required this.accent,
+    required this.knobColor,
+    this.ring = false,
+    this.origin,
+  });
+
+  final double played;
+  final double? origin;
+  final List<double> marks;
+  final double lineHeight;
+  final double knob;
+  final bool ring;
+  final Color accent;
+  final Color knobColor;
+
+  static const double gap = NgPlayerLayout.chapterGap;
+  static const Color _track = Color(0x4DF6EFE7);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final top = cy - lineHeight / 2;
+    final px = size.width * played;
+    final ox = origin == null ? px : size.width * origin!;
+    final lo = math.min(px, ox);
+    final hi = math.max(px, ox);
+    final trackPaint = Paint()..color = _track;
+    final playedPaint = Paint()..color = accent;
+    // Ahead of the original position: light apricot; behind it: a brighter stretch of track.
+    final betweenPaint = Paint()..color = px >= ox ? accent.withValues(alpha: .55) : const Color(0x80F6EFE7);
+
+    canvas.save();
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(0, top, size.width, lineHeight), Radius.circular(lineHeight / 2)),
+    );
+    final cuts = [
+      for (final m in marks)
+        if (m > 0 && m < 1) m * size.width,
+    ]..sort();
+    var a = 0.0;
+    for (final cut in [...cuts, size.width + gap / 2]) {
+      final b = cut - gap / 2;
+      if (b > a) {
+        canvas.drawRect(Rect.fromLTRB(a, top, b, top + lineHeight), trackPaint);
+        final fullEnd = math.min(b, lo);
+        if (fullEnd > a) canvas.drawRect(Rect.fromLTRB(a, top, fullEnd, top + lineHeight), playedPaint);
+        final from = math.max(a, lo);
+        final to = math.min(b, hi);
+        if (to > from) canvas.drawRect(Rect.fromLTRB(from, top, to, top + lineHeight), betweenPaint);
+      }
+      a = cut + gap / 2;
+    }
+    canvas.restore();
+
+    if (origin != null) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(ox, cy), width: 2, height: 18),
+          const Radius.circular(1),
+        ),
+        Paint()..color = knobColor,
+      );
+    }
+    final centre = Offset(px, cy);
+    canvas.drawCircle(
+      centre.translate(0, 1),
+      knob / 2 + 1,
+      Paint()
+        ..color = const Color(0x66000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawCircle(centre, knob / 2, Paint()..color = knobColor);
+    if (ring) {
+      canvas.drawCircle(
+        centre,
+        knob / 2 + 1.5,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = accent,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TimelinePainter old) =>
+      old.played != played ||
+      old.origin != origin ||
+      old.lineHeight != lineHeight ||
+      old.knob != knob ||
+      old.ring != ring ||
+      old.accent != accent ||
+      old.knobColor != knobColor ||
+      !listEquals(old.marks, marks);
+}

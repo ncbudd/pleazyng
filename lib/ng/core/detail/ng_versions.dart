@@ -57,7 +57,8 @@ String? ngAudioWords(MediaVersion version) {
   final channels = ngChannelsWord(main.channels);
   final String name;
   if (text.contains('atmos')) {
-    name = codec == 'truehd' ? 'Atmos' : 'Dolby Atmos';
+    // Always "Atmos" (R3: the Dolby Vision picture word already says Dolby; "Dolby · Dolby Atmos" repeats it).
+    name = 'Atmos';
   } else if (text.contains('dts:x') || text.contains('dts-x')) {
     name = 'DTS:X';
   } else {
@@ -110,6 +111,9 @@ class NgVersionOption {
   String get key => '${copy.globalKey}#$mediaIndex';
 
   /// The resolution word, or null when unknown.
+  /// [resolutionWord] without plain 1080p, which is never shown on the detail pages.
+  String? get quietResolutionWord => format.resolution == null ? null : ngQuietResolutionWord(format.resolution!);
+
   String? get resolutionWord => format.resolution == null ? null : ngResolutionWord(format.resolution!);
 
   /// The edition name, when the copy has one.

@@ -66,6 +66,12 @@ class AppDetailSource implements NgDetailSource {
       await _client(parent)?.fetchChildren(parent.id) ?? const [];
 
   @override
+  Future<MediaItem?> parent(MediaItem item) async {
+    final id = item.parentId;
+    return id == null ? null : _client(item)?.fetchItem(id);
+  }
+
+  @override
   Future<MediaItem?> onDeck(MediaItem show) async => (await _client(show)?.fetchItemWithOnDeck(show.id))?.onDeckEpisode;
 
   @override

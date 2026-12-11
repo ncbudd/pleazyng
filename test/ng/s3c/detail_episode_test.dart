@@ -1,0 +1,108 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/ng/core/detail/ng_episode_controller.dart';
+import 'package:plezy/ng/tv/detail/ng_episode_page.dart';
+import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
+
+import '../kit/kit_board.dart' show loadNgFonts;
+import 'detail_fixtures.dart';
+import 's3c_board.dart';
+
+/// Episode 4 of the show board with a 4K and a 1080p copy (det-02).
+MediaItem _episodeWithTwoCopies(MediaItem plain) => plain.copyWith(
+  mediaVersions: [
+    boardVersion(
+      id: 'ep-4k',
+      height: 2160,
+      videoCodec: 'hevc',
+      audioCodec: 'eac3',
+      channels: 6,
+      audioTitle: 'Atmos',
+      dolbyVision: true,
+      hdr: true,
+    ),
+    boardVersion(id: 'ep-hd', height: 1080, videoCodec: 'h264', audioCodec: 'ac3', channels: 6),
+  ],
+);
+
+Future<({FakeDetailActions actions, NgEpisodeController controller})> _pumpEpisode(
+  WidgetTester tester, {
+  Size canvas = boardCanvas,
+  bool golden = false,
+  bool twoCopies = true,
+}) async {
+  final fixture = showBoard();
+  final season = fixture.source.seasonsList[1];
+  final all = fixture.source.episodesBySeason['ted-s2']!;
+  final episode = twoCopies ? _episodeWithTwoCopies(all[3]) : all[3];
+  final source = FakeDetailSource(
+    seasonsList: fixture.source.seasonsList,
+    episodesBySeason: {'ted-s2': all},
+    fulls: {episode.id: episode},
+    parents: {episode.id: season, season.id: fixture.item},
+  );
+  final actions = FakeDetailActions();
+  NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 57);
+  addTearDown(() => NgClock.debugNow = null);
+  await BoardArt.prepare(
+    tester,
+    [episode.thumbPath, fixture.item.artPath, for (final e in all) e.thumbPath],
+    frosts: [episode.thumbPath!],
+  );
+  final controller = NgEpisodeController(item: episode, source: source);
+  addTearDown(controller.dispose);
+  await tester.runAsync(controller.load);
+  await pumpCanvas(
+    tester,
+    NgEpisodePage(controller: controller, actions: actions),
+    canvas: canvas,
+    golden: golden,
+  );
+  await tester.pump();
+  await settleArt(tester);
+  return (actions: actions, controller: controller);
+}
+
+void main() {
+  setUpAll(() async {
+    LocaleSettings.setLocaleSync(AppLocale.en);
+    await loadNgFonts();
+  });
+
+  group('episode page goldens (S3 det-02)', () {
+    testWidgets('episode', (tester) async {
+      await _pumpEpisode(tester, golden: true);
+      await expectCanvas('s3c-episode');
+    });
+
+    testWidgets('episode-1200', (tester) async {
+      await _pumpEpisode(tester, canvas: tvCanvas, golden: true);
+      await expectCanvas('s3c-episode-1200');
+    });
+  });
+
+  group('episode page behaviour', () {
+    testWidgets('one Play tile per copy, 4K first; 1080p is silent', (tester) async {
+      final r = await _pumpEpisode(tester);
+      expect(r.controller.options.length, 2);
+      expect(find.text('Play 4K'), findsOneWidget);
+      expect(find.text('Play'), findsOneWidget);
+      expect(find.textContaining('1080p'), findsNothing);
+    });
+
+    testWidgets('OK plays the focused copy', (tester) async {
+      final r = await _pumpEpisode(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(r.actions.calls, isNotEmpty);
+    });
+
+    testWidgets('shows the season and the other episodes of it', (tester) async {
+      await _pumpEpisode(tester);
+      expect(find.textContaining('Season 2'), findsWidgets);
+      expect(find.textContaining('Rainbow'), findsWidgets);
+    });
+  });
+}
