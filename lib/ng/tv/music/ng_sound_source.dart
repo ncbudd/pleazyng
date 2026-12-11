@@ -9,7 +9,7 @@ import '../../../services/music/music_experience.dart';
 import '../../../services/music/music_playback_service.dart';
 import '../../../utils/app_logger.dart';
 import '../../../widgets/music/audio_output_panel.dart';
-import '../../../widgets/music/music_headphone_picker.dart';
+import 'ng_music_panels.dart';
 import '../../core/music/ng_sound_model.dart';
 import '../debug/ng_legacy_detector.dart';
 
@@ -217,7 +217,7 @@ class AppNgSoundSource extends ChangeNotifier implements NgSoundSource {
 
   @override
   Future<void> pickHeadphone(BuildContext context) async {
-    final preset = await pickMusicHeadphone(context);
+    final preset = await showNgHeadphonePicker(context);
     if (_disposed || preset == null) return;
     _edit(() {
       _bands = List.of(preset.bands);

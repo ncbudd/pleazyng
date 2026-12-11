@@ -6,7 +6,7 @@ import '../../../media/media_item.dart';
 import '../../../screens/music/music_discovery_screen.dart';
 import '../../../screens/music/music_driving_screen.dart';
 import '../../../screens/music/now_playing_screen.dart';
-import '../../../screens/music/queue_sheet.dart';
+import 'package:provider/provider.dart';
 import '../../../services/music/music_playback_service.dart';
 import '../../../utils/music_navigation.dart';
 import '../../../utils/provider_extensions.dart';
@@ -15,6 +15,7 @@ import '../../../karaoke/karaoke_screen.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../../../widgets/music/music_visualizer.dart';
 import '../detail/ng_more_panel.dart';
+import 'ng_music_panels.dart';
 import 'ng_speakers_panel.dart';
 import 'ng_player_page.dart';
 import 'ng_visualizer_page.dart';
@@ -48,7 +49,7 @@ class AppNgPlayerActions extends NgPlayerActions {
   Future<void> jumpTo(int queueIndex) => service.jumpTo(queueIndex);
 
   @override
-  Future<void> openQueue(BuildContext context) => showQueueSheet(context);
+  Future<void> openQueue(BuildContext context) => showNgQueue(context, context.read<MusicPlaybackService>());
   @override
   Future<void> openSpeakers(BuildContext context) => showNgSpeakers(context);
 
@@ -74,7 +75,7 @@ class AppNgPlayerActions extends NgPlayerActions {
   @override
   Future<void> discovery(BuildContext context, MediaItem track) => openMusicDiscovery(context, track);
   @override
-  Future<void> signalPath(BuildContext context) => showMusicSignalPath(context);
+  Future<void> signalPath(BuildContext context) => showNgSignalPath(context, context.read<MusicPlaybackService>());
   @override
   Future<void> driving(BuildContext context) => openMusicDriving(context);
   @override
