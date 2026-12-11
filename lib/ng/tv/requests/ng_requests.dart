@@ -231,3 +231,22 @@ Future<bool?> ngConfirm(BuildContext context, TvConfirmRequest r) => showNgConfi
   keepLabel: r.cancelLabel,
   destructive: r.destructive,
 );
+
+/// His `showTextInputDialog` drawn as the NG input dialog (own on-screen keyboard).
+Future<String?>? ngTextInput(BuildContext context, TvTextInputRequest r) => showNgInputDialog(
+  context,
+  title: r.title,
+  initial: r.initial,
+  placeholder: r.hint ?? r.label,
+  saveLabel: r.confirmLabel,
+  obscure: r.obscure,
+  required: !r.allowEmpty,
+);
+
+/// His `showOptionPickerDialog` drawn as the NG choice dialog; the answer is the index.
+Future<int?>? ngChoice(BuildContext context, TvChoiceRequest r) => showNgChoiceDialog<int>(
+  context,
+  title: r.title,
+  options: [for (var i = 0; i < r.labels.length; i++) (i, r.labels[i])],
+  current: r.current,
+);

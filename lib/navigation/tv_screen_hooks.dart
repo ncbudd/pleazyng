@@ -32,6 +32,8 @@ class TvScreenHooks {
     this.discoveryList,
     this.voteStage,
     this.profileDetail,
+    this.textInput,
+    this.choice,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -67,6 +69,48 @@ class TvScreenHooks {
 
   /// Manage one profile (his ProfileDetailScreen): name, PIN state, links, connections, delete.
   final Widget? Function(BuildContext context, TvProfileDetailRequest request)? profileDetail;
+
+  /// One line of text asked for (his `showTextInputDialog`). Returns null when the hook does not take the question
+  /// (his dialog is drawn); otherwise a future that completes with the text, or null when cancelled.
+  final Future<String?>? Function(BuildContext context, TvTextInputRequest request)? textInput;
+
+  /// One pick from a short list (his `showOptionPickerDialog`). Returns null when the hook does not take the
+  /// question; otherwise a future with the chosen index, or null when cancelled.
+  final Future<int?>? Function(BuildContext context, TvChoiceRequest request)? choice;
+}
+
+/// One line of text to ask for. Never logged; [obscure] fields stay hidden.
+@immutable
+class TvTextInputRequest {
+  const TvTextInputRequest({
+    required this.title,
+    required this.label,
+    this.hint,
+    this.initial = '',
+    this.confirmLabel,
+    this.allowEmpty = false,
+    this.obscure = false,
+  });
+
+  final String title;
+  final String label;
+  final String? hint;
+  final String initial;
+  final String? confirmLabel;
+  final bool allowEmpty;
+  final bool obscure;
+}
+
+/// One pick from a short list: the labels in order; the answer is the index.
+@immutable
+class TvChoiceRequest {
+  const TvChoiceRequest({required this.title, required this.labels, this.current});
+
+  final String title;
+  final List<String> labels;
+
+  /// The index that is set now, when the question has one.
+  final int? current;
 }
 
 /// One connection of the profile (a server account or Plex Home account) and its own actions.

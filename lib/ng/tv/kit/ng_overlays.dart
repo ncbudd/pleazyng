@@ -104,7 +104,7 @@ class NgDialogCard extends StatelessWidget {
             titleText,
           if (body != null) ...[
             const SizedBox(height: 8),
-            Text(body!, maxLines: 3, overflow: TextOverflow.ellipsis, style: NgKit.text(14, 20, tokens.textBody)),
+            Text(body!, maxLines: 6, overflow: TextOverflow.ellipsis, style: NgKit.text(14, 20, tokens.textBody)),
           ],
           ?content,
           if (actions.isNotEmpty) ...[const SizedBox(height: 20), NgPillRow(blockVertical: true, children: actions)],

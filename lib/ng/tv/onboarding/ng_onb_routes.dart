@@ -42,6 +42,8 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   discoveryList: _discoveryList,
   voteStage: _voteStage,
   profileDetail: _profileDetail,
+  textInput: ngTextInput,
+  choice: ngChoice,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty

@@ -6,6 +6,7 @@ import '../focus/focusable_text_field.dart';
 import '../focus/input_mode_tracker.dart';
 import '../i18n/strings.g.dart';
 import '../mixins/controller_disposer_mixin.dart';
+import '../navigation/ui_hooks.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/dialog_action_button.dart';
 import '../widgets/focusable_list_tile.dart';
@@ -94,6 +95,21 @@ Future<bool> showConfirmDialog(
   bool isDestructive = false,
   String? warning,
 }) async {
+  // The TV front end asks the same question in its own dialog.
+  final tvConfirm = UiHooks.tvScreens?.confirm;
+  if (tvConfirm != null) {
+    final answer = await tvConfirm(
+      context,
+      TvConfirmRequest(
+        title: title,
+        body: warning == null ? message : '$message\n\n$warning',
+        confirmLabel: confirmText,
+        cancelLabel: cancelText ?? t.common.cancel,
+        destructive: isDestructive,
+      ),
+    );
+    return answer ?? false;
+  }
   final confirmed = await showScopedDialog<bool>(
     context: context,
     builder: (dialogContext) {
@@ -439,6 +455,28 @@ Future<String?> showTextInputDialog(
   bool multiline = false,
   bool obscureText = false,
 }) {
+  // Plain one-line questions go to the TV front end's input dialog; anything with rules of its own stays here.
+  final plain =
+      validator == null &&
+      inputFormatters == null &&
+      !multiline &&
+      (keyboardType == null || keyboardType == TextInputType.text);
+  final tvAsk = plain ? UiHooks.tvScreens?.textInput : null;
+  if (tvAsk != null) {
+    final asked = tvAsk(
+      context,
+      TvTextInputRequest(
+        title: title,
+        label: labelText,
+        hint: hintText,
+        initial: initialValue ?? '',
+        confirmLabel: confirmText,
+        allowEmpty: allowEmpty,
+        obscure: obscureText,
+      ),
+    );
+    if (asked != null) return asked;
+  }
   return showScopedDialog<String>(
     context: context,
     builder: (context) => _TextInputDialog(
@@ -590,6 +628,13 @@ Future<T?> showOptionPickerDialog<T>(
   Future<T?> Function(T value)? onBeforeClose,
   List<OptionPickerToggle> toggles = const [],
 }) {
+  final tvPick = description == null && onBeforeClose == null && toggles.isEmpty ? UiHooks.tvScreens?.choice : null;
+  if (tvPick != null) {
+    final asked = tvPick(context, TvChoiceRequest(title: title, labels: [for (final o in options) o.label]));
+    if (asked != null) {
+      return asked.then((i) => i == null || i < 0 || i >= options.length ? null : options[i].value);
+    }
+  }
   final focusFirstItem = InputModeTracker.isKeyboardMode(context, listen: false);
   return showScopedDialog<T>(
     context: context,
