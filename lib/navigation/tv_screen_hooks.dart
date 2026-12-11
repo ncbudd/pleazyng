@@ -43,6 +43,7 @@ class TvScreenHooks {
     this.subtitleAttach,
     this.audioAttach,
     this.channelEntry,
+    this.infoSheet,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -116,6 +117,31 @@ class TvScreenHooks {
 
   /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
   final Widget? Function(BuildContext context, String digits)? channelEntry;
+
+  /// The frame of the Media info and File info sheets (his body, all his fields, inside the TV front end's sheet).
+  final Widget? Function(BuildContext context, TvInfoSheetRequest request)? infoSheet;
+}
+
+/// The Media info and File info sheets: [child] is his scrolling body.
+@immutable
+class TvInfoSheetRequest {
+  const TvInfoSheetRequest({
+    required this.title,
+    required this.child,
+    this.subtitle,
+    this.onBack,
+    this.pageScroll = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  /// Set when this sheet is a page inside another sheet: Back goes here instead of closing.
+  final VoidCallback? onBack;
+
+  /// Up and Down page the body (it has nothing focusable to move through).
+  final bool pageScroll;
 }
 
 /// His subtitle search sheet drawn by the TV front end (body only; the app sheet around it is his).

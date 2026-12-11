@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../focus/focusable_wrapper.dart';
 import '../i18n/strings.g.dart';
 import '../media/media_file_info.dart';
+import '../navigation/ui_hooks.dart';
 import '../theme/mono_tokens.dart';
 import '../utils/formatters.dart';
 import '../utils/scroll_utils.dart';
@@ -52,6 +53,26 @@ class _FileInfoBottomSheetState extends State<FileInfoBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final versions = widget.fileInfo.versions;
+    final body = ListView(
+      shrinkWrap: true,
+      primary: true,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        if (widget.title.isNotEmpty) _ItemHeadline(title: widget.title, versions: versions),
+        for (var index = 0; index < versions.length; index++)
+          _VersionBlock(
+            version: versions[index],
+            index: index,
+            versionCount: versions.length,
+            isLast: index == versions.length - 1,
+          ),
+      ],
+    );
+    final tvSheet = UiHooks.tvScreens?.infoSheet?.call(
+      context,
+      TvInfoSheetRequest(title: t.fileInfo.title, onBack: widget.onBack, pageScroll: true, child: body),
+    );
+    if (tvSheet != null) return tvSheet;
     return BottomSheetPageScaffold(
       title: t.fileInfo.title,
       icon: Symbols.info_rounded,

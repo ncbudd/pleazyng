@@ -59,6 +59,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   subtitleAttach: ngSubtitleAttach,
   audioAttach: ngAudioAttach,
   channelEntry: ngChannelEntryPill,
+  infoSheet: ngInfoSheet,
 );
 
 ImageProvider? _avatar(String? url) => url == null || url.isEmpty

@@ -215,6 +215,7 @@ class NgPlayerOsd extends StatefulWidget {
     required this.state,
     required this.commands,
     this.sheetLayer,
+    this.suspendFocusReclaim = false,
     this.sheetReplacesControls = false,
     this.image,
     this.now = _wallClock,
@@ -228,6 +229,9 @@ class NgPlayerOsd extends StatefulWidget {
   /// A panel drawn over the overlay (chapters strip, Audio & subtitles). While it is non-null the overlay takes
   /// no focus; when it goes away focus returns to the pill that opened it.
   final Widget? sheetLayer;
+
+  /// A panel of the host (the tracks panel) is open above the overlay and owns the remote: do not take focus back.
+  final bool suspendFocusReclaim;
 
   /// The sheet draws its own timeline and hints (the chapter strip): the controls under it step aside.
   final bool sheetReplacesControls;
@@ -350,12 +354,12 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       if (_mode == _Mode.controls && primary != _rootNode) _lastControl = primary;
       return;
     }
-    if (widget.sheetLayer != null || _reclaiming) return;
+    if (widget.sheetLayer != null || widget.suspendFocusReclaim || _reclaiming) return;
     if (!_rootNode.ancestors.contains(primary)) return;
     _reclaiming = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _reclaiming = false;
-      if (!mounted || widget.sheetLayer != null || _rootNode.hasFocus) return;
+      if (!mounted || widget.sheetLayer != null || widget.suspendFocusReclaim || _rootNode.hasFocus) return;
       final now = FocusManager.instance.primaryFocus;
       if (now != null && !_rootNode.ancestors.contains(now)) return;
       final back = _lastControl;

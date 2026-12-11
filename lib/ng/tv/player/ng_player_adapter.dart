@@ -914,6 +914,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
             child: NgPlayerOsd(
               state: _state,
               commands: _commands,
+              suspendFocusReclaim: _panel == _NgPlayerPanel.tracks,
               sheetLayer: _panel == _NgPlayerPanel.chapters
                   ? NgChapterStrip(
                       state: _state,
