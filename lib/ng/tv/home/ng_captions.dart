@@ -82,9 +82,13 @@ abstract final class NgCaptions {
 
   /// The hero meta line before the tags: "2010 · PG · 1h 38m · Animation".
   static String heroMeta(MediaItem item) => [
+    if (item.kind == MediaKind.episode && item.parentIndex != null && item.index != null)
+      t.ng.seasonEpisode(season: item.parentIndex!, episode: item.index!),
+    if (item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty) item.title!,
     if (item.year != null) '${item.year}',
     if (item.contentRating != null && item.contentRating!.isNotEmpty) item.contentRating!,
     if (item.durationMs != null && item.durationMs! > 0 && item.kind == MediaKind.movie) ngRuntime(item.durationMs!),
-    if (item.genres != null && item.genres!.isNotEmpty) item.genres!.first,
+    if (item.durationMs != null && item.durationMs! > 0 && item.kind == MediaKind.episode) ngRuntime(item.durationMs!),
+    if (item.kind != MediaKind.episode && item.genres != null && item.genres!.isNotEmpty) item.genres!.first,
   ].join(separator);
 }

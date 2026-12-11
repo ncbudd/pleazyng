@@ -12,6 +12,7 @@ MediaHub _hub(String id, List<String> ids) =>
 
 void main() {
   hubTitleTests();
+  hubOrderTests();
   test('a hub row drops the posters the row above already shows, while it keeps 4', () {
     final out = ngDedupeConsecutiveHubs([
       _hub('trending', ['a', 'b', 'c', 'd', 'e']),
@@ -32,5 +33,20 @@ void hubTitleTests() {
     expect(ngHubTitle('Recently Added Movies'), 'Recently added');
     expect(ngHubTitle('Top Rated in Movies'), 'Top rated');
     expect(ngHubTitle('More from Alien'), 'More from Alien');
+  });
+}
+
+void hubOrderTests() {
+  test('Recommended order: continue, recently added, the rest, trending, collections', () {
+    MediaHub h(String id, String title) => MediaHub(id: id, identifier: id, title: title, type: 'movie', items: []);
+    final out = ngOrderHubs([
+      h('a', 'Trending Movies This Week'),
+      h('b', 'Action for you'),
+      h('c', 'Collections'),
+      h('d', 'Recently Added Movies'),
+      h('e', 'Continue Watching'),
+      h('f', 'Drama for you'),
+    ]);
+    expect(out.map((x) => x.id), ['e', 'd', 'b', 'f', 'a', 'c']);
   });
 }

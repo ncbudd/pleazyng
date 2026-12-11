@@ -15,7 +15,6 @@ import '../../core/prefs/ng_prefs.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
-import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
 import '../widgets/ng_edge_gate.dart';
 import '../parts/ng_fit_lines.dart';
@@ -106,6 +105,25 @@ class NgHomeCard extends StatefulWidget {
   /// Height a card takes under its row title, caption included.
   static double blockHeight(HomeCardShape shape, NgTokens tokens, {Size? size}) =>
       (size ?? sizeOf(shape, tokens)).height + captionSlot(shape);
+
+  /// The band's card sizes (R7 R3, Nick's Plex reference): posters 135 x 202 (2:3), the landscape cards 300 x 169 (202 tall made two cards fill the row)
+  /// 18 apart. Home and Recommended rows use these; grids keep the S2 sizes.
+  static const double bandGap = 18;
+  static const double bandHeight = 202;
+
+  static Size bandSizeOf(HomeCardShape shape, NgTokens tokens) => switch (shape) {
+    HomeCardShape.poster => const Size(135, bandHeight),
+    HomeCardShape.landscape => const Size(300, 169),
+    HomeCardShape.collection => Size(tokens.collectionTileSize.width * 1.5, tokens.collectionTileSize.height * 1.5),
+  };
+
+  /// The caption slot in the band: a band poster shows no caption (the hero is the caption), so it keeps only room
+  /// for the focus ring (R7 G3); landscape cards keep their two lines.
+  static double bandCaptionSlot(HomeCardShape shape) => switch (shape) {
+    HomeCardShape.poster => 12,
+    HomeCardShape.landscape => 47,
+    HomeCardShape.collection => 0,
+  };
 
   static Size sizeOf(HomeCardShape shape, NgTokens tokens) => switch (shape) {
     HomeCardShape.poster => tokens.posterSize,
@@ -279,7 +297,8 @@ class _NgHomeCardState extends State<NgHomeCard> {
 
   Widget _landscape(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
     final progress = widget.progress ?? NgCaptions.progress(widget.item);
-    final shift = _focused ? 6.0 : 0.0;
+    // Caption baselines are locked (R7 G4): the focus ring never pushes the text, focused or not.
+    const shift = 6.0;
     final edge = NgEdgeCrossing.of(context) && !_focused;
     return Stack(
       clipBehavior: Clip.none,
@@ -400,15 +419,15 @@ class NgCollectionTileBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final item = this.item;
-    final posterHeight = (size.height - 20).clamp(40.0, 160.0);
+    final posterHeight = (size.height - 16).clamp(40.0, 200.0);
     final posterSize = Size(posterHeight * 2 / 3, posterHeight);
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (artwork == null && item != null) NgTileFrost(item: item),
-        if (artwork != null) Opacity(opacity: 0.3, child: artwork),
+        // Flat (R7 G5): the surface tone, a hairline, no blurred art behind.
         DecoratedBox(
           decoration: BoxDecoration(
+            color: tokens.restFill,
             border: Border.all(color: tokens.innerLine),
             borderRadius: BorderRadius.circular(tokens.collectionRadius),
           ),

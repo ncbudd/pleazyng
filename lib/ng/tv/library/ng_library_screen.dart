@@ -35,7 +35,10 @@ import '../focus/ng_focus_controller.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
+import '../home/ng_hero_band.dart';
+import '../widgets/ng_frost.dart';
 import '../home/ng_home_cards.dart';
+import '../home/ng_spotlight.dart';
 import '../shell/ng_menu_panel.dart';
 import '../shell/ng_shell_frame.dart';
 import '../theme/ng_tokens.dart';
@@ -120,9 +123,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   late List<LibraryTabType> _tabs;
   late LibraryTabType _tab;
   final ScrollController _grid = ScrollController();
-  final ScrollController _rows = ScrollController();
+  final NgHeroFollow _follow = NgHeroFollow();
+  final GlobalKey<NgBandRowsState> _band = GlobalKey();
   final Map<LibraryTabType, ScrollController> _tileScroll = {};
-  final Map<int, ScrollController> _rowScroll = {};
   final List<VoidCallback> _removeSteps = [];
   final FocusNode _pageFocus = FocusNode(debugLabel: 'NG library', canRequestFocus: false, skipTraversal: true);
 
@@ -155,7 +158,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _model = _newModel();
+    _follow.addListener(_onFollow);
     unawaited(_loadTab(_tab));
+  }
+
+  void _onFollow() {
+    if (mounted) setState(() {});
   }
 
   NgBrowseModel _newModel() {
@@ -197,7 +205,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _selected.clear();
     _searchOpen = false;
     if (_grid.hasClients) _grid.jumpTo(0);
-    if (_rows.hasClients) _rows.jumpTo(0);
+    _follow.release();
+    _band.currentState?.jumpTop();
   }
 
   /// The rail opened this library again: back to the first tab, top of the page (the tab rule).
@@ -209,7 +218,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _searchOpen = false;
     });
     unawaited(_loadTab(_tab));
-    if (_rows.hasClients) _rows.jumpTo(0);
+    _follow.release();
+    _band.currentState?.jumpTop();
   }
 
   @override
@@ -220,8 +230,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _model.removeListener(_onModel);
     _model.dispose();
     _grid.dispose();
-    _rows.dispose();
-    for (final c in [..._tileScroll.values, ..._rowScroll.values]) {
+    _follow.dispose();
+    for (final c in _tileScroll.values) {
       c.dispose();
     }
     _pageFocus.dispose();
@@ -354,7 +364,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       switch (tab) {
         case LibraryTabType.recommended:
           final hubs = await widget.data.hubs(subject.primary);
-          _hubs = ngDedupeConsecutiveHubs(hubs);
+          _hubs = ngDedupeConsecutiveHubs(ngOrderHubs(hubs));
         case LibraryTabType.collections:
           final lists = await Future.wait([
             for (final library in subject.members)
@@ -648,35 +658,18 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   // ---- Recommended ----
 
-  ScrollController _rowScrollFor(int row) => _rowScroll.putIfAbsent(row, ScrollController.new);
-
-  bool _onRowKey(int row, int item, NgCardKey key) {
+  /// The keys the band leaves to the page: select, play, menu, Left on a row's first card, Up on the first row.
+  bool _onBandKey(int row, int item, NgCardKey key) {
     final hubs = _hubs ?? const [];
     final items = hubs[row].items;
     switch (key) {
       case NgCardKey.left:
-        if (item == 0) {
-          MainScreenFocusScope.focusSidebarOf(context);
-        } else {
-          _focusRowItem(row, item - 1);
-        }
-        return true;
-      case NgCardKey.right:
-        if (item + 1 < items.length) _focusRowItem(row, item + 1);
+        MainScreenFocusScope.focusSidebarOf(context);
         return true;
       case NgCardKey.up:
-        if (row == 0) {
-          _focusCurrentTab();
-        } else {
-          _scrollRowsTo(row - 1);
-          _focus?.focusRegion(NgLibraryKeys.row(row - 1));
-        }
-        return true;
-      case NgCardKey.down:
-        if (row + 1 < hubs.length) {
-          _scrollRowsTo(row + 1);
-          _focus?.focusRegion(NgLibraryKeys.row(row + 1));
-        }
+        _follow.release();
+        _band.currentState?.animateTop();
+        _focusCurrentTab();
         return true;
       case NgCardKey.select:
         widget.actions.open(context, _enriched(items[item]).watchItem(shared: widget.shareWatched));
@@ -688,27 +681,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         final focusContext = FocusManager.instance.primaryFocus?.context;
         if (focusContext != null) widget.actions.showMenu(focusContext);
         return true;
+      case NgCardKey.right:
+      case NgCardKey.down:
+        return true;
     }
-  }
-
-  void _focusRowItem(int row, int item) {
-    final tokens = NgTokens.of(context);
-    final controller = _rowScroll[row];
-    if (controller != null && controller.hasClients) {
-      final pitch = tokens.posterSize.width + tokens.cardGap;
-      final target = (item * pitch).clamp(0.0, controller.position.maxScrollExtent);
-      unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
-    }
-    _focus?.focus(NgLibraryKeys.rowItem(row, item));
-  }
-
-  /// Title 26, posters 150, then 30 for the focused title line (12-10: the old 42 left a dead band under each row).
-  static final double _recRowPitch = NgRowPitch.poster(NgTokens.tv);
-
-  void _scrollRowsTo(int row) {
-    if (!_rows.hasClients) return;
-    final target = (row * _recRowPitch).clamp(0.0, _rows.position.maxScrollExtent + _recRowPitch);
-    unawaited(_rows.animateTo(target, duration: NgTokens.of(context).pageScroll, curve: Curves.easeOutCubic));
   }
 
   /// A Recommended card's title with every copy, when the merged index knows it.
@@ -1024,6 +1000,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final left = tokens.contentLeft - tokens.railRestWidth;
+    final recommended = _tab == LibraryTabType.recommended;
     return Focus(
       focusNode: _pageFocus,
       child: NgFocusRegion(
@@ -1032,12 +1009,23 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(top: _tab == LibraryTabType.recommended ? 104 : 100, child: _body(tokens, left)),
+            Positioned.fill(top: _tab == LibraryTabType.recommended ? 0 : 100, child: _body(tokens, left)),
             // The head leaves room for the clock at the right (S2 library boards).
-            Positioned(left: left, top: 24, right: tokens.contentRightInset + 96, child: _head(tokens)),
-            Positioned(left: left - 6, top: 68, child: _tabBar(tokens)),
-            // The pill group ends on the clock's right edge (12-10 review), not 16 short of it.
-            Positioned(right: tokens.contentRightInset, top: 66, child: _pills(tokens)),
+            // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
+            Positioned(
+              left: left,
+              top: 24,
+              right: tokens.contentRightInset + 96,
+              child: recommended ? const SizedBox.shrink() : _head(tokens),
+            ),
+            // Recommended: the tab pills lead the page at the top, the pills sit left of the clock (R7 R4).
+            Positioned(left: left - 6, top: recommended ? 22 : 68, child: _tabBar(tokens)),
+            Positioned(
+              right: tokens.contentRightInset + (recommended ? 100 : 0),
+              top: recommended ? 20 : 66,
+              child: _pills(tokens),
+            ),
+            Positioned(top: 0, right: 0, child: recommended ? const NgClockTone() : const SizedBox.shrink()),
             Positioned(
               top: 27,
               right: tokens.contentRightInset,
@@ -1170,7 +1158,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     }
     final pageWidth = MediaQuery.sizeOf(context).width - tokens.railRestWidth;
     final tabsRight = tokens.contentLeft - tokens.railRestWidth - 6 + tabs;
-    final pillsLeft = pageWidth - tokens.contentRightInset - pills;
+    final pillsLeft = pageWidth - tokens.contentRightInset - pills - (_tab == LibraryTabType.recommended ? 100 : 0);
     return tabsRight + 46 > pillsLeft;
   }
 
@@ -1220,10 +1208,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       LibraryTabType.playlists => _playlistsBody(tokens, left),
       LibraryTabType.genres => _genresBody(tokens, left),
     };
-    return ClipRect(
-      clipper: const _BodyClip(),
-      child: NgFocusRegion(key: ValueKey('ng-library-body-${_tab.name}'), regionKey: region, child: child),
-    );
+    final focusRegion = NgFocusRegion(key: ValueKey('ng-library-body-${_tab.name}'), regionKey: region, child: child);
+    // Recommended is the hero band: it fills the page, art under the rail (no clip).
+    return _tab == LibraryTabType.recommended ? focusRegion : ClipRect(clipper: const _BodyClip(), child: focusRegion);
   }
 
   Widget _message(NgTokens tokens, double left, String text) => Padding(
@@ -1266,68 +1253,77 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           : _NgGridPlaceholder(left: left);
     }
     if (hubs.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
-    final size = tokens.posterSize;
-    return ListView.builder(
-      controller: _rows,
-      physics: const NeverScrollableScrollPhysics(),
+    final rows = [
+      for (final hub in hubs)
+        NgBandRow(id: hub.id, title: ngHubTitle(hub.title), shape: HomeCardShape.poster, items: hub.items),
+    ];
+    // The hero shows the first card (Continue watching, when the library has it) until the viewer moves, then follows
+    // focus (the same band as Home).
+    final start = rows.expand((row) => row.items).firstOrNull;
+    final heroItem = _follow.item ?? start;
+    return Stack(
       clipBehavior: Clip.none,
-      padding: const EdgeInsets.only(top: 8, bottom: 200),
-      itemExtent: _recRowPitch,
-      itemCount: hubs.length,
-      itemBuilder: (context, r) {
-        final hub = hubs[r];
-        return NgFocusRegion(
-          regionKey: NgLibraryKeys.row(r),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(left: left),
-                child: SizedBox(
-                  height: 26,
-                  child: Text(
-                    ngHubTitle(hub.title),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.rowTitle,
-                  ),
+      children: [
+        NgSpotlightBackdrop(
+          item: heroItem,
+          left: -tokens.railRestWidth,
+          height: NgSpotlightBackdrop.boxHeight,
+          neighbors: _follow.neighbors,
+          art: heroItem == null ? null : widget.actions.artworkFor(heroItem),
+        ),
+        Positioned.fill(
+          child: NgBandRows(
+            key: _band,
+            rows: rows,
+            left: left,
+            rowsTop: NgSpotlightLayout.height,
+            rowKey: NgLibraryKeys.row,
+            itemKey: NgLibraryKeys.rowItem,
+            onNavigate: _follow.markNavigated,
+            onKey: _onBandKey,
+            onItemFocused: (r, i) => _follow.follow(rows[r].items[i], rows[r].items, i),
+            cardBuilder: (context, row, r, i, card) {
+              final title = _enriched(row.items[i]);
+              final item = title.watchItem(shared: widget.shareWatched);
+              return widget.actions.decorate(
+                context,
+                item,
+                NgHomeCard(
+                  item: item,
+                  shape: HomeCardShape.poster,
+                  size: card.size,
+                  format: title.format,
+                  focusKey: card.focusKey,
+                  artwork: widget.actions.artworkFor(item),
+                  captionOnFocus: false,
+                  onFocused: card.onFocused,
+                  onKey: card.onKey,
                 ),
-              ),
-              // The shared NgRowPitch: the title, the ring gap, then the posters and the caption band in what is left.
-              const SizedBox(height: NgRowPitch.titleGap),
-              Expanded(
-                child: NgDimRow(
-                  child: ListView.separated(
-                    controller: _rowScrollFor(r),
-                    scrollDirection: Axis.horizontal,
-                    physics: const NeverScrollableScrollPhysics(),
-                    clipBehavior: Clip.none,
-                    padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
-                    itemCount: hub.items.length,
-                    separatorBuilder: (context, index) => SizedBox(width: tokens.cardGap),
-                    itemBuilder: (context, i) {
-                      final title = _enriched(hub.items[i]);
-                      final item = title.watchItem(shared: widget.shareWatched);
-                      return widget.actions.decorate(
-                        context,
-                        item,
-                        NgHomeCard(
-                          item: item,
-                          shape: HomeCardShape.poster,
-                          format: title.format,
-                          focusKey: NgLibraryKeys.rowItem(r, i),
-                          artwork: widget.actions.artworkFor(item),
-                          onKey: (key) => _onRowKey(r, i, key),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
+              );
+            },
           ),
-        );
-      },
+        ),
+        if (heroItem != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: NgSpotlightLayout.height,
+            child: Padding(
+              padding: EdgeInsets.only(left: left),
+              child: NgSpotlight(
+                picks: [heroItem],
+                index: 0,
+                kicker: (_) => '',
+                onKey: (_) => false,
+                onStep: (_) {},
+                showActions: false,
+                logoMaxHeight: 72,
+              ),
+            ),
+          ),
+        NgBandBottomFade(left: -tokens.railRestWidth),
+      ],
     );
   }
 
@@ -1579,4 +1575,27 @@ List<MediaHub> ngDedupeConsecutiveHubs(List<MediaHub> hubs, {int minItems = 4}) 
     above.addAll([for (final item in kept.items) item.globalKey]);
   }
   return result;
+}
+
+/// The Recommended order (R7 R4, LIB-REC-HERO-SPEC): Continue watching, then recently added, then the rest (the
+/// "for you" and genre rows), then trending and popular, then collections. Stable inside each group.
+@visibleForTesting
+List<MediaHub> ngOrderHubs(List<MediaHub> hubs) {
+  int rank(MediaHub hub) {
+    final id = '${hub.identifier ?? ''} ${hub.title}'.toLowerCase();
+    if (id.contains('continue') || id.contains('ondeck') || id.contains('on deck')) return 0;
+    if (id.contains('recentlyadded') || id.contains('recently added') || id.contains('just added')) return 1;
+    if (id.contains('collection')) return 4;
+    if (id.contains('trending') || id.contains('popular') || id.contains('toprated') || id.contains('top rated')) {
+      return 3;
+    }
+    return 2;
+  }
+
+  final indexed = [for (var i = 0; i < hubs.length; i++) (i, hubs[i])];
+  indexed.sort((a, b) {
+    final r = rank(a.$2).compareTo(rank(b.$2));
+    return r != 0 ? r : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
 }

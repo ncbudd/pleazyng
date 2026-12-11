@@ -1,0 +1,377 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../core/home/home_row.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_region.dart';
+import '../focus/ng_focus_scope.dart';
+import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart';
+import 'ng_home_cards.dart';
+
+/// The hero that follows focus (Nick 12-10): the item of the focused card, after a short pause so quick scrolling
+/// does not flicker it. It starts following only once the viewer moves ([markNavigated]); until then the page keeps
+/// its own pick. Shared by Home and the library Recommended pages.
+class NgHeroFollow extends ChangeNotifier {
+  MediaItem? _item;
+  MediaItem? _pending;
+  Timer? _timer;
+  List<MediaItem> _neighbors = const [];
+  bool _navigated = false;
+
+  /// The followed item; null while the page shows its own pick.
+  MediaItem? get item => _item;
+
+  /// The cards either side of focus, whose art is fetched ahead.
+  List<MediaItem> get neighbors => _neighbors;
+
+  void markNavigated() => _navigated = true;
+
+  void follow(MediaItem item, List<MediaItem> rowItems, int index) {
+    if (!_navigated) return;
+    _neighbors = [
+      for (final i in [index + 1, index - 1, index + 2])
+        if (i >= 0 && i < rowItems.length) rowItems[i],
+    ];
+    // Collections and playlists have no hero of their own: the hero keeps the last title.
+    if (item.kind == MediaKind.collection || item.kind == MediaKind.playlist) return;
+    if (_pending == item) return;
+    _pending = item;
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 350), () {
+      if (_pending == null) return;
+      _item = _pending;
+      notifyListeners();
+    });
+  }
+
+  /// Back to the page's own pick.
+  void release() {
+    _navigated = false;
+    _timer?.cancel();
+    _pending = null;
+    if (_item != null) {
+      _item = null;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// One row of the band.
+class NgBandRow {
+  const NgBandRow({required this.id, required this.title, required this.shape, required this.items});
+
+  final String id;
+  final String title;
+  final HomeCardShape shape;
+  final List<MediaItem> items;
+}
+
+/// What a card of the band is given by [NgBandRows].
+class NgBandCard {
+  const NgBandCard({required this.size, required this.focusKey, required this.onKey, required this.onFocused});
+
+  final Size size;
+  final NgFocusKey focusKey;
+  final bool Function(NgCardKey key) onKey;
+  final VoidCallback onFocused;
+}
+
+typedef NgBandCardBuilder =
+    Widget Function(BuildContext context, NgBandRow row, int rowIndex, int itemIndex, NgBandCard card);
+
+/// The band scroller (Nick 12-10): rows scroll up through a fixed band under the hero; the focused row rests at
+/// [rowsTop] (its title there), what passes above it is cut under the hero, the next row peeks at the bottom, and a
+/// row stops scrolling when the rest fits (H3). Cards are the band sizes ([NgHomeCard.bandSizeOf]). The page
+/// supplies the cards and what select, play, menu and the page's edges do.
+class NgBandRows extends StatefulWidget {
+  const NgBandRows({
+    super.key,
+    required this.rows,
+    required this.left,
+    required this.rowsTop,
+    required this.rowKey,
+    required this.itemKey,
+    required this.cardBuilder,
+    required this.onKey,
+    this.onItemFocused,
+    this.onNavigate,
+    this.header,
+    this.footerHeight = 520,
+  });
+
+  final List<NgBandRow> rows;
+
+  /// The content's left edge within the page.
+  final double left;
+
+  /// The focused row's title y (the hero's bottom).
+  final double rowsTop;
+  final NgFocusKey Function(int row) rowKey;
+  final NgFocusKey Function(int row, int item) itemKey;
+  final NgBandCardBuilder cardBuilder;
+
+  /// Keys the band does not move itself: select, play, menu, Left on a row's first card, Up on the first row.
+  final bool Function(int row, int item, NgCardKey key) onKey;
+  final void Function(int row, int item)? onItemFocused;
+
+  /// Any directional key pressed on a card.
+  final VoidCallback? onNavigate;
+
+  /// Shown at the top of the scroller, in place of the first row (placeholders, an empty message).
+  final Widget? header;
+  final double footerHeight;
+
+  @override
+  State<NgBandRows> createState() => NgBandRowsState();
+}
+
+class NgBandRowsState extends State<NgBandRows> {
+  final ScrollController _page = ScrollController();
+  final Map<String, ScrollController> _rowScroll = {};
+
+  @override
+  void dispose() {
+    _page.dispose();
+    for (final c in _rowScroll.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  ScrollController _scrollFor(NgBandRow row) => _rowScroll.putIfAbsent(row.id, ScrollController.new);
+
+  /// Back to the top: the page and, optionally, a row's cards.
+  void jumpTop({String? rowId}) {
+    if (_page.hasClients) _page.jumpTo(0);
+    if (rowId != null) _rowScroll[rowId]?.jumpTo(0);
+  }
+
+  void animateTop() {
+    if (_page.hasClients) {
+      unawaited(_page.animateTo(0, duration: NgTokens.tv.pageScroll, curve: Curves.easeOutCubic));
+    }
+  }
+
+  Size _sizeOf(NgBandRow row) => NgHomeCard.bandSizeOf(row.shape, NgTokens.tv);
+
+  double _blockHeight(NgBandRow row) => _sizeOf(row).height + NgHomeCard.bandCaptionSlot(row.shape);
+
+  double _rowHeight(NgBandRow row) =>
+      NgRowPitch.titleHeight + NgRowPitch.titleGap + _blockHeight(row) + NgRowPitch.gapAfter;
+
+  double _offsetOf(int index) {
+    var top = 0.0;
+    for (var i = 0; i < index && i < widget.rows.length; i++) {
+      top += _rowHeight(widget.rows[i]);
+    }
+    return top;
+  }
+
+  void scrollToRow(int index) {
+    if (!_page.hasClients) return;
+    final target = index == 0 ? 0.0 : _offsetOf(index).clamp(0.0, _page.position.maxScrollExtent);
+    unawaited(_page.animateTo(target, duration: NgTokens.tv.pageScroll, curve: Curves.easeOutCubic));
+  }
+
+  /// Scrolls to [index] and focuses its row (lands now when built, else when its cards register).
+  bool focusRow(int index) {
+    if (index < 0 || index >= widget.rows.length) return false;
+    scrollToRow(index);
+    NgFocusScope.maybeOf(context)?.focusRegion(widget.rowKey(index));
+    return true;
+  }
+
+  void _scrollRowTo(NgBandRow row, int itemIndex) {
+    final controller = _rowScroll[row.id];
+    if (controller == null || !controller.hasClients) return;
+    final tokens = NgTokens.tv;
+    final pitch = _sizeOf(row).width + NgHomeCard.bandGap;
+    // The row stops when the rest fits: its last card ends at the right safe edge (R6 H3), never a void after it.
+    final left = widget.left;
+    final contentEnd = left + row.items.length * pitch - NgHomeCard.bandGap;
+    final lastStop = contentEnd - (controller.position.viewportDimension - tokens.contentRightInset);
+    final target = (itemIndex * pitch).clamp(0.0, lastStop.clamp(0.0, controller.position.maxScrollExtent));
+    unawaited(controller.animateTo(target, duration: tokens.rowScroll, curve: Curves.easeOutCubic));
+  }
+
+  bool _onCardKey(int rowIndex, int itemIndex, NgCardKey key) {
+    final rows = widget.rows;
+    final row = rows[rowIndex];
+    final controller = NgFocusScope.of(context);
+    switch (key) {
+      case NgCardKey.left:
+        widget.onNavigate?.call();
+        if (itemIndex > 0) {
+          controller.focus(widget.itemKey(rowIndex, itemIndex - 1));
+          return true;
+        }
+      case NgCardKey.right:
+        widget.onNavigate?.call();
+        if (itemIndex + 1 < row.items.length) controller.focus(widget.itemKey(rowIndex, itemIndex + 1));
+        return true;
+      case NgCardKey.up:
+        widget.onNavigate?.call();
+        if (rowIndex > 0) {
+          focusRow(rowIndex - 1);
+          return true;
+        }
+      case NgCardKey.down:
+        widget.onNavigate?.call();
+        if (rowIndex + 1 < rows.length) focusRow(rowIndex + 1);
+        return true;
+      case NgCardKey.select:
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        break;
+    }
+    return widget.onKey(rowIndex, itemIndex, key);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final rows = widget.rows;
+    return ClipRect(
+      clipper: _RowsViewportClip(top: widget.rowsTop - 20),
+      child: SingleChildScrollView(
+        controller: _page,
+        physics: const NeverScrollableScrollPhysics(),
+        clipBehavior: Clip.none,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(height: widget.rowsTop),
+            ?widget.header,
+            for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens),
+            SizedBox(height: widget.footerHeight),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRow(NgBandRow row, int rowIndex, NgTokens tokens) {
+    final size = _sizeOf(row);
+    final left = widget.left;
+    return SizedBox(
+      key: ValueKey('ng-row-${row.id}'),
+      height: _rowHeight(row),
+      child: NgFocusRegion(
+        regionKey: widget.rowKey(rowIndex),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(left: left),
+              child: SizedBox(
+                height: NgRowPitch.titleHeight,
+                child: Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
+              ),
+            ),
+            const SizedBox(height: NgRowPitch.titleGap),
+            SizedBox(
+              height: _blockHeight(row),
+              child: ClipRect(
+                // Cut at the content's left edge (less the focus ring), so a card scrolled past never shows as a
+                // sliver beside the rail.
+                clipper: _RowClip(left: left - 10),
+                child: NgDimRow(
+                  child: ListView.separated(
+                    controller: _scrollFor(row),
+                    scrollDirection: Axis.horizontal,
+                    physics: const NeverScrollableScrollPhysics(),
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
+                    itemCount: row.items.length,
+                    separatorBuilder: (context, index) => const SizedBox(width: NgHomeCard.bandGap),
+                    itemBuilder: (context, i) => widget.cardBuilder(
+                      context,
+                      row,
+                      rowIndex,
+                      i,
+                      NgBandCard(
+                        size: size,
+                        focusKey: widget.itemKey(rowIndex, i),
+                        onKey: (key) => _onCardKey(rowIndex, i, key),
+                        onFocused: () {
+                          widget.onItemFocused?.call(rowIndex, i);
+                          _scrollRowTo(row, i);
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The rows' viewport: everything above [top] is cut (it has scrolled up behind the hero); sides stay open for the
+/// focus ring and the art under the rail.
+class _RowsViewportClip extends CustomClipper<Rect> {
+  const _RowsViewportClip({required this.top});
+
+  final double top;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-400, top, size.width + 400, size.height + 100);
+
+  @override
+  bool shouldReclip(covariant _RowsViewportClip oldClipper) => oldClipper.top != top;
+}
+
+/// Clips a row's cards horizontally at the page edge while leaving room for the focus scale.
+class _RowClip extends CustomClipper<Rect> {
+  const _RowClip({required this.left});
+
+  final double left;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, -24, size.width + 4, size.height + 24);
+
+  @override
+  bool shouldReclip(covariant _RowClip oldClipper) => oldClipper.left != left;
+}
+
+/// The row peeking at the bottom fades out over its last 24 dp, so the cut reads as meant.
+class NgBandBottomFade extends StatelessWidget {
+  const NgBandBottomFade({super.key, required this.left});
+
+  final double left;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Positioned(
+      left: left,
+      right: 0,
+      bottom: 0,
+      height: 24,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [tokens.base.withValues(alpha: 0), tokens.base],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

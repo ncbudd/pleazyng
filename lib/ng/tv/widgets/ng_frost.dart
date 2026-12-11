@@ -338,7 +338,7 @@ class NgClockTone extends StatelessWidget {
         builder: (context, value, _) => AnimatedOpacity(
           duration: const Duration(milliseconds: 240),
           opacity: value > threshold ? 1 : 0,
-          child: const SizedBox(width: 340, height: 150, child: CustomPaint(painter: _ClockTonepainter())),
+          child: const SizedBox(width: 220, height: 90, child: CustomPaint(painter: _ClockTonepainter())),
         ),
       ),
     );

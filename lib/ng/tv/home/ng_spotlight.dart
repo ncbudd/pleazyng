@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:provider/provider.dart';
 
 import '../../../focus/dpad_navigator.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
+import '../../../providers/multi_server_provider.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
@@ -44,6 +46,9 @@ class NgSpotlight extends StatefulWidget {
     required this.kicker,
     required this.onKey,
     required this.onStep,
+    this.showActions = true,
+    this.actionsVisible = true,
+    this.logoMaxHeight = NgSpotlightLayout.logoMaxHeight,
   });
 
   final List<MediaItem> picks;
@@ -55,6 +60,16 @@ class NgSpotlight extends StatefulWidget {
 
   /// Moves to the next (1) or previous (-1) pick.
   final void Function(int delta) onStep;
+
+  /// Play and Details pills (Home). The library Recommended pages show the text column alone.
+  final bool showActions;
+
+  /// Whether the pills show: Home hides them while focus browses the rows (R7 G1); they stay built so Up returns
+  /// to them.
+  final bool actionsVisible;
+
+  /// The logo box's height; the library pages keep it under their tab row.
+  final double logoMaxHeight;
 
   @override
   State<NgSpotlight> createState() => _NgSpotlightState();
@@ -133,42 +148,51 @@ class _NgSpotlightState extends State<NgSpotlight> {
                 child: child,
               ),
               layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
-              child: _SpotlightText(key: ValueKey(item.globalKey), item: item, kicker: widget.kicker(item)),
+              child: _SpotlightText(
+                key: ValueKey(item.globalKey),
+                item: item,
+                kicker: widget.kicker(item),
+                logoMaxHeight: widget.logoMaxHeight,
+              ),
             ),
           ),
-          Positioned(
-            left: 0,
-            top: NgSpotlightLayout.pillsTop,
-            child: Row(
-              children: [
-                NgFocusTarget(
-                  focusKey: NgSpotlightKeys.play,
-                  onKeyEvent: (node, event) => _key(event, isPlay: true),
-                  onFocusChange: (focused) => setState(() => _playFocused = focused),
-                  child: GestureDetector(
-                    onTap: () => widget.onKey(NgSpotlightKey.play),
-                    child: NgPillButton(label: playLabel, icon: Symbols.play_arrow_rounded, focused: _playFocused),
-                  ),
-                ),
-                const SizedBox(width: 18),
-                NgFocusTarget(
-                  focusKey: NgSpotlightKeys.details,
-                  onKeyEvent: (node, event) => _key(event, isPlay: false),
-                  onFocusChange: (focused) => setState(() => _detailsFocused = focused),
-                  child: GestureDetector(
-                    onTap: () => widget.onKey(NgSpotlightKey.details),
-                    child: NgPillButton(
-                      label: t.discover.findNext.details,
-                      icon: Symbols.info_rounded,
-                      iconFill: 0,
-                      focused: _detailsFocused,
+          if (widget.showActions)
+            Positioned(
+              left: 0,
+              top: NgSpotlightLayout.pillsTop,
+              child: Opacity(
+                opacity: widget.actionsVisible ? 1 : 0,
+                child: Row(
+                  children: [
+                    NgFocusTarget(
+                      focusKey: NgSpotlightKeys.play,
+                      onKeyEvent: (node, event) => _key(event, isPlay: true),
+                      onFocusChange: (focused) => setState(() => _playFocused = focused),
+                      child: GestureDetector(
+                        onTap: () => widget.onKey(NgSpotlightKey.play),
+                        child: NgPillButton(label: playLabel, icon: Symbols.play_arrow_rounded, focused: _playFocused),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 18),
+                    NgFocusTarget(
+                      focusKey: NgSpotlightKeys.details,
+                      onKeyEvent: (node, event) => _key(event, isPlay: false),
+                      onFocusChange: (focused) => setState(() => _detailsFocused = focused),
+                      child: GestureDetector(
+                        onTap: () => widget.onKey(NgSpotlightKey.details),
+                        child: NgPillButton(
+                          label: t.discover.findNext.details,
+                          icon: Symbols.info_rounded,
+                          iconFill: 0,
+                          focused: _detailsFocused,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-          if (picks.length > 1)
+          if (picks.length > 1 && widget.showActions)
             Positioned(
               right: tokens.contentRightInset,
               top: NgSpotlightLayout.marksTop,
@@ -217,15 +241,17 @@ abstract final class NgSpotlightLayout {
   static const double height = 300;
 
   /// The size a logo of [aspect] (width / height) takes in the box.
-  static Size logoSize(double aspect) {
-    if (aspect <= 0) return const Size(logoMaxWidth, logoMaxHeight);
-    final height = aspect * logoMaxHeight > logoMaxWidth ? logoMaxWidth / aspect : logoMaxHeight;
+  static Size logoSize(double aspect, {double maxHeight = logoMaxHeight}) {
+    if (aspect <= 0) return Size(logoMaxWidth, maxHeight);
+    final height = aspect * maxHeight > logoMaxWidth ? logoMaxWidth / aspect : maxHeight;
     return Size(height * aspect, height);
   }
 }
 
 class _SpotlightText extends StatelessWidget {
-  const _SpotlightText({super.key, required this.item, required this.kicker});
+  const _SpotlightText({super.key, required this.item, required this.kicker, required this.logoMaxHeight});
+
+  final double logoMaxHeight;
 
   final MediaItem item;
   final String kicker;
@@ -254,10 +280,7 @@ class _SpotlightText extends StatelessWidget {
     final kickerText = Text(kicker, style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w600));
     // A failed logo or a text title: up to two lines in the logo box's width, shrunk to fit its height.
     final textTitle = ConstrainedBox(
-      constraints: const BoxConstraints(
-        maxWidth: NgSpotlightLayout.logoMaxWidth,
-        maxHeight: NgSpotlightLayout.logoMaxHeight,
-      ),
+      constraints: BoxConstraints(maxWidth: NgSpotlightLayout.logoMaxWidth, maxHeight: logoMaxHeight),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.bottomLeft,
@@ -273,8 +296,7 @@ class _SpotlightText extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          kickerText,
-          const SizedBox(height: NgSpotlightLayout.kickerGap),
+          if (kicker.isNotEmpty) ...[kickerText, const SizedBox(height: NgSpotlightLayout.kickerGap)],
           head,
         ],
       ),
@@ -289,7 +311,7 @@ class _SpotlightText extends StatelessWidget {
               path: logo,
               serverId: item.serverId,
               builder: (context, shape, aspect) {
-                final size = NgSpotlightLayout.logoSize(aspect ?? 0);
+                final size = NgSpotlightLayout.logoSize(aspect ?? 0, maxHeight: logoMaxHeight);
                 return AnimatedOpacity(
                   opacity: shape == null ? 0 : 1,
                   duration: const Duration(milliseconds: 200),
@@ -360,7 +382,7 @@ class _SpotlightText extends StatelessWidget {
 /// the art dissolves into it between 36% and 80% of the width and into the page at the bottom from 38% of the height.
 /// All through one dithered mask ([NgHeroMasked]), so no fade can band and no edge of the picture shows. No clock
 /// scrim (the mask carries a soft shade under the clock). With no backdrop, the poster on a blurred fill.
-class NgSpotlightBackdrop extends StatelessWidget {
+class NgSpotlightBackdrop extends StatefulWidget {
   const NgSpotlightBackdrop({
     super.key,
     required this.item,
@@ -368,6 +390,7 @@ class NgSpotlightBackdrop extends StatelessWidget {
     required this.height,
     this.art,
     this.opacity = 1,
+    this.neighbors = const [],
   });
 
   /// 1 at the top of the page, falling to 0 as the page scrolls past the spotlight.
@@ -380,6 +403,9 @@ class NgSpotlightBackdrop extends StatelessWidget {
   /// Replaces the network backdrop (tests).
   final Widget? art;
 
+  /// Items whose art is fetched ahead (the cards either side of focus), so the next hero is ready when focus lands.
+  final List<MediaItem> neighbors;
+
   /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
   static const double boxHeight = 300;
 
@@ -387,84 +413,187 @@ class NgSpotlightBackdrop extends StatelessWidget {
   static const Alignment anchor = Alignment(1, -0.76);
 
   @override
+  State<NgSpotlightBackdrop> createState() => _NgSpotlightBackdropState();
+}
+
+/// What the backdrop has on screen: the item and its decoded art.
+class _ShownArt {
+  const _ShownArt(this.key, this.provider);
+
+  final String key;
+  final ImageProvider? provider;
+}
+
+class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
+  /// The art on screen. A new item's art replaces it only once decoded, so the hero never shows an empty box or a
+  /// broken-image glyph while art loads (R7 R1): the previous art stays, then crossfades.
+  _ShownArt? _shown;
+  String? _wantKey;
+  final Set<String> _ahead = {};
+
+  ImageProvider? _providerFor(MediaItem item, String path, double w, double h) {
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(item.serverId));
+    final pixelRatio = MediaImageHelper.artworkPixelRatio(context, imageType: ImageType.art);
+    final url = MediaImageHelper.getOptimizedImageUrl(
+      client: client,
+      thumbPath: path,
+      maxWidth: w,
+      maxHeight: h,
+      pixelRatio: pixelRatio,
+      imageType: ImageType.art,
+    );
+    if (url.isEmpty) return null;
+    final (memWidth, memHeight) = MediaImageHelper.getMemCacheDimensions(
+      displayWidth: (w * pixelRatio).round(),
+      displayHeight: (h * pixelRatio).round(),
+      imageType: ImageType.art,
+    );
+    return MediaImageHelper.serverArtworkProvider(imageUrl: url, memWidth: memWidth, memHeight: memHeight);
+  }
+
+  List<String> _candidates(MediaItem item, double w, double h) {
+    final c = item.heroArtCandidates(containerAspectRatio: w / h);
+    return c.isEmpty && item.artPath != null && item.artPath!.isNotEmpty ? [item.artPath!] : c;
+  }
+
+  /// Decodes [item]'s art (the first candidate that loads); [onReady] gets its provider, or null when none loads.
+  Future<void> _load(MediaItem item, double w, double h, void Function(ImageProvider? provider) onReady) async {
+    for (final path in _candidates(item, w, h)) {
+      final provider = _providerFor(item, path, w, h);
+      if (provider == null) continue;
+      var ok = true;
+      try {
+        await precacheImage(provider, context, onError: (_, _) => ok = false);
+      } catch (_) {
+        ok = false;
+      }
+      if (!mounted) return;
+      if (ok) return onReady(provider);
+    }
+    if (mounted) onReady(null);
+  }
+
+  void _want(MediaItem item, double w, double h) {
+    final key = item.globalKey;
+    if (_shown?.key == key || _wantKey == key) return;
+    _wantKey = key;
+    unawaited(
+      _load(item, w, h, (provider) {
+        if (_wantKey != key) return; // focus moved on; a newer item is already being fetched
+        _wantKey = null;
+        if (provider == null && _shown != null) return; // nothing loads: keep the art on screen
+        if (provider != null) _probeTone(item, h);
+        setState(() => _shown = _ShownArt(key, provider));
+      }),
+    );
+  }
+
+  void _probeTone(MediaItem item, double h) {
+    final paths = _candidates(item, 1200, h);
+    if (paths.isEmpty) return;
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(item.serverId));
+    final frostUrl = MediaImageHelper.getOptimizedImageUrl(
+      client: client,
+      thumbPath: paths.first,
+      maxWidth: 480,
+      maxHeight: 270,
+      pixelRatio: 1,
+      imageType: ImageType.art,
+    );
+    if (frostUrl.isNotEmpty) {
+      NgClockTone.probe(
+        frostUrl,
+        MediaImageHelper.serverArtworkProvider(imageUrl: frostUrl, memWidth: 480, memHeight: 270),
+        artHeight: h,
+      );
+    }
+  }
+
+  void _warm(double w, double h) {
+    for (final item in widget.neighbors) {
+      final key = item.globalKey;
+      if (_shown?.key == key || !_ahead.add(key)) continue;
+      final paths = _candidates(item, w, h);
+      if (paths.isEmpty) continue;
+      final provider = _providerFor(item, paths.first, w, h);
+      if (provider != null) unawaited(precacheImage(provider, context, onError: (_, _) {}));
+    }
+    if (_ahead.length > 60) _ahead.clear();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final item = this.item;
+    final item = widget.item;
+    context.watch<MultiServerProvider?>(); // a reconnect or profile change refetches
     return Positioned(
-      left: left,
+      left: widget.left,
       top: 0,
       right: 0,
-      height: height,
+      height: widget.height,
       child: IgnorePointer(
-        child: opacity <= 0
+        child: widget.opacity <= 0
             ? const SizedBox.shrink()
             : Opacity(
-                opacity: opacity,
+                opacity: widget.opacity,
                 child: ClipRect(
-                  child: AnimatedSwitcher(
-                    duration: tokens.heroCrossfade,
-                    layoutBuilder: (current, previous) =>
-                        Stack(fit: StackFit.expand, children: [...previous, ?current]),
-                    child: item == null
-                        ? const SizedBox.expand()
-                        : KeyedSubtree(key: ValueKey(item.globalKey), child: _art(context, item)),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final w = constraints.maxWidth;
+                      final h = constraints.maxHeight;
+                      Widget? child;
+                      if (widget.art != null) {
+                        if (item != null) {
+                          child = KeyedSubtree(
+                            key: ValueKey(item.globalKey),
+                            child: NgHeroMasked(kind: NgHeroMaskKind.sharp, child: widget.art!),
+                          );
+                        }
+                      } else if (item != null) {
+                        if (_candidates(item, w, h).isEmpty) {
+                          // No art of its own or inherited: the poster on a blurred fill (never a glyph).
+                          child = KeyedSubtree(
+                            key: ValueKey('${item.globalKey}/poster'),
+                            child: NgHeroMasked(
+                              kind: NgHeroMaskKind.sharp,
+                              child: _PosterFallback(item: item, height: h),
+                            ),
+                          );
+                        } else {
+                          _want(item, w, h);
+                          _warm(w, h);
+                          final shown = _shown;
+                          if (shown?.provider != null) {
+                            child = KeyedSubtree(
+                              key: ValueKey(shown!.key),
+                              child: NgHeroMasked(
+                                kind: NgHeroMaskKind.sharp,
+                                child: Image(
+                                  image: shown.provider!,
+                                  width: w,
+                                  height: h,
+                                  fit: BoxFit.cover,
+                                  alignment: NgSpotlightBackdrop.anchor,
+                                  filterQuality: MediaImageHelper.artworkFilterQuality(context, ImageType.art),
+                                  excludeFromSemantics: true,
+                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      }
+                      return AnimatedSwitcher(
+                        duration: tokens.heroCrossfade,
+                        layoutBuilder: (current, previous) =>
+                            Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                        child: child ?? const SizedBox.expand(key: ValueKey('none')),
+                      );
+                    },
                   ),
                 ),
               ),
       ),
-    );
-  }
-
-  Widget _art(BuildContext context, MediaItem item) {
-    final tokens = NgTokens.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = constraints.maxWidth;
-        final h = constraints.maxHeight;
-        if (art != null) return NgHeroMasked(kind: NgHeroMaskKind.sharp, child: art!);
-        final candidates = item.heroArtCandidates(containerAspectRatio: w / h);
-        final path = candidates.isEmpty ? item.artPath : candidates.first;
-        if (path == null || path.isEmpty) {
-          return NgHeroMasked(
-            kind: NgHeroMaskKind.sharp,
-            child: _PosterFallback(item: item, height: h),
-          );
-        }
-        final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
-        final frostUrl = MediaImageHelper.getOptimizedImageUrl(
-          client: client,
-          thumbPath: path,
-          maxWidth: 480,
-          maxHeight: 270,
-          pixelRatio: 1,
-          imageType: ImageType.art,
-        );
-        if (frostUrl.isNotEmpty) {
-          NgClockTone.probe(
-            frostUrl,
-            MediaImageHelper.serverArtworkProvider(imageUrl: frostUrl, memWidth: 480, memHeight: 270),
-            artHeight: h,
-          );
-        }
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            NgHeroMasked(
-              kind: NgHeroMaskKind.sharp,
-              child: OptimizedMediaImage(
-                client: client,
-                imagePath: path,
-                width: w,
-                height: h,
-                fit: BoxFit.cover,
-                alignment: anchor,
-                imageType: ImageType.art,
-                fadeInDuration: tokens.heroCrossfade,
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }
@@ -514,6 +643,7 @@ class _PosterFallback extends StatelessWidget {
               height: posterHeight,
               fit: BoxFit.cover,
               imageType: ImageType.poster,
+              errorWidget: (context, url, error) => const SizedBox.shrink(),
             ),
           ),
         ),
