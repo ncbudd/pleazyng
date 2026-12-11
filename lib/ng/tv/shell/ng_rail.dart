@@ -171,6 +171,7 @@ class NgRail extends StatelessWidget {
                         for (var i = 0; i < top.length; i++) ...[
                           // The open sheet groups its rows (12-10 review): 8 more after Home, and after the library
                           // block, as on S2 rail-open.
+                          if (open && i > 0 && top[i - 1].action == NgRailAction.profile) const SizedBox(height: 6),
                           if (open && i > 0 && _groupBreak(top[i - 1], top[i])) const SizedBox(height: 8),
                           _entry(context, top[i], tokens),
                         ],
@@ -291,7 +292,7 @@ class _NgRailItemState extends State<_NgRailItem> {
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.fade,
-                            style: tokens.text(12, 16, const Color(0xCCFFFFFF), weight: FontWeight.w500),
+                            style: tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
                           ),
                         )
                       : null,

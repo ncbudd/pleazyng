@@ -19,6 +19,11 @@ const Set<String> ngClampStopWords = {
   'his',
   'her',
   'is',
+  'but',
+  'or',
+  'so',
+  'nor',
+  'yet',
 };
 
 const String _ellipsis = '…';

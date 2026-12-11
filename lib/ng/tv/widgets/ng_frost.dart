@@ -154,6 +154,41 @@ class NgPreBlurCache {
     return recorder.endRecording().toImage(width, height);
   }
 
+  /// Mean lightness (0..1) of the top-right 70 x 21 dp patch of the art (S2 "Clock corner"), the patch measured on
+  /// the art as drawn across the 1200-wide canvas: x 1090..1160 of 1200, y 20..41 of a [artHeight]-tall box.
+  static Future<double> cornerLightness(ImageProvider provider, {double artHeight = 540}) async {
+    final source = await _decode(provider, 240);
+    try {
+      final w = source.width, h = source.height;
+      // The art is cover-fitted: the visible band is centred when the box is wider than the picture.
+      final boxRatio = 1200 / artHeight;
+      final srcRatio = w / h;
+      final visibleH = srcRatio >= boxRatio ? h.toDouble() : w / boxRatio;
+      final top = (h - visibleH) / 2;
+      final x0 = (w * 1090 / 1200).floor(), x1 = (w * 1160 / 1200).ceil().clamp(x0 + 1, w);
+      final y0 = (top + visibleH * 20 / artHeight).floor(),
+          y1 = (top + visibleH * 41 / artHeight).ceil().clamp(y0 + 1, h);
+      final data = await source.toByteData();
+      if (data == null) return 0;
+      var sum = 0.0;
+      var count = 0;
+      for (var y = y0; y < y1; y++) {
+        for (var x = x0; x < x1; x++) {
+          final i = (y * w + x) * 4;
+          if (i + 2 >= data.lengthInBytes) continue;
+          final r = data.getUint8(i), g = data.getUint8(i + 1), b = data.getUint8(i + 2);
+          final hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          final lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+          sum += (hi + lo) / 510;
+          count++;
+        }
+      }
+      return count == 0 ? 0 : sum / count;
+    } finally {
+      source.dispose();
+    }
+  }
+
   static Future<double> _meanLightness(ui.Image image) async {
     final data = await image.toByteData();
     if (data == null) return 0;
@@ -262,4 +297,74 @@ class NgTileFrost extends StatelessWidget {
       recipe: NgBlurRecipe.tile,
     );
   }
+}
+
+/// The S2 clock-corner tone: a radial 340 x 150 patch of the page colour (.90 at the centre, .66 at 45%, 0 at the
+/// edge) in the top-right corner, shown only while the art behind the clock is bright (patch lightness over .33).
+/// [probe] measures the art once per key; the latest probe decides.
+class NgClockTone extends StatelessWidget {
+  const NgClockTone({super.key});
+
+  static const double threshold = 0.33;
+  static final ValueNotifier<double> lightness = ValueNotifier<double>(0);
+  static final Map<String, double> _cache = {};
+  static String? _latest;
+
+  /// Measures the art behind the clock for [key] (a cached answer is used at once) and publishes it.
+  static void probe(String key, ImageProvider provider, {double artHeight = 540}) {
+    _latest = key;
+    final known = _cache[key];
+    if (known != null) {
+      if (lightness.value != known) Future.microtask(() => lightness.value = known);
+      return;
+    }
+    if (_cache.containsKey('pending:$key')) return;
+    _cache['pending:$key'] = 0;
+    NgPreBlurCache.cornerLightness(provider, artHeight: artHeight)
+        .then((value) {
+          _cache[key] = value;
+          if (_latest == key) lightness.value = value;
+        })
+        .catchError((Object _) {
+          _cache.remove('pending:$key');
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ValueListenableBuilder<double>(
+        valueListenable: lightness,
+        builder: (context, value, _) => AnimatedOpacity(
+          duration: const Duration(milliseconds: 240),
+          opacity: value > threshold ? 1 : 0,
+          child: const SizedBox(width: 340, height: 150, child: CustomPaint(painter: _ClockTonepainter())),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClockTonepainter extends CustomPainter {
+  const _ClockTonepainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // A circle of radius 340 squashed to the 340 x 150 box, centred on the top-right corner.
+    canvas.save();
+    canvas.translate(size.width, 0);
+    canvas.scale(1, size.height / size.width);
+    final paint = Paint()
+      ..shader = ui.Gradient.radial(
+        Offset.zero,
+        size.width,
+        const [Color(0xE6121110), Color(0xA8121110), Color(0x00121110)],
+        const [0, 0.45, 1],
+      );
+    canvas.drawCircle(Offset.zero, size.width, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClockTonepainter oldDelegate) => false;
 }

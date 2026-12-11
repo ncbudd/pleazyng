@@ -1281,7 +1281,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 padding: EdgeInsets.only(left: left),
                 child: SizedBox(
                   height: 26,
-                  child: Text(hub.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.rowTitle),
+                  child: Text(
+                    ngHubTitle(hub.title),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.rowTitle,
+                  ),
                 ),
               ),
               // Row pitch 206: the title, then the posters and the focused title line in what is left.
@@ -1532,12 +1537,32 @@ class _NgGridPlaceholder extends StatelessWidget {
   }
 }
 
-/// Drops the posters a hub row repeats from the row just above it (12-10 review: "Trending" and "Recently released"
-/// shared most of their posters), keeping a row only while it still has [minItems]; empty hubs go.
+/// A server hub title in the app's sentence case with the redundant kind dropped (R3: "Trending Movies This Week"
+/// reads "Trending this week" inside the Movies library; "Recently Added Movies" reads "Recently added").
+@visibleForTesting
+String ngHubTitle(String title) {
+  var out = title
+      .replaceAll(RegExp(r'\s+in\s+(Movies|TV Shows|Shows)\b', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s+(Movies|TV Shows|Shows)\b'), '')
+      .trim();
+  if (out.isEmpty) return title;
+  if (RegExp(r'^(Trending|Recently|Recent|Just|Top|Popular|New)\b').hasMatch(out)) {
+    final words = out.split(RegExp(r'\s+'));
+    out = [
+      words.first,
+      for (final w in words.skip(1)) RegExp(r'^[A-Z][a-z]+$').hasMatch(w) ? w.toLowerCase() : w,
+    ].join(' ');
+  }
+  return out;
+}
+
+/// Drops the posters a hub row repeats from any row above it (R3: the earlier row wins; 12-10: "Trending" and
+/// "Recently released" shared most of their posters), keeping a row whole while fewer than [minItems] would be
+/// left; empty hubs go.
 @visibleForTesting
 List<MediaHub> ngDedupeConsecutiveHubs(List<MediaHub> hubs, {int minItems = 4}) {
   final result = <MediaHub>[];
-  Set<String> above = const {};
+  final above = <String>{};
   for (final hub in hubs) {
     if (hub.items.isEmpty) continue;
     final rest = [
@@ -1546,7 +1571,7 @@ List<MediaHub> ngDedupeConsecutiveHubs(List<MediaHub> hubs, {int minItems = 4}) 
     ];
     final kept = rest.length >= minItems ? hub.copyWith(items: rest) : hub;
     result.add(kept);
-    above = {for (final item in kept.items) item.globalKey};
+    above.addAll([for (final item in kept.items) item.globalKey]);
   }
   return result;
 }

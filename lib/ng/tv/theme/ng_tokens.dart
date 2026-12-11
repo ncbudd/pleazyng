@@ -313,7 +313,7 @@ class NgTokens {
     fontFamily: BundledFonts.uiFontFamily,
     // S3 safe area: rail icons x 48 to 80, content from x 104, right edge x 912, floating surfaces end on x 924.
     railRestWidth: 96,
-    railOpenWidth: 236,
+    railOpenWidth: 208,
     railSheetInset: 14,
     railSheetLeft: 36,
     floatingRightInset: 36,

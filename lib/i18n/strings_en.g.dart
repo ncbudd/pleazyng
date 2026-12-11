@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 96b6f5e5f057260f523a5b0fd39b5a3b51424de0d64128065d62892bf6ec2b49
+// Packed translations v2; inputs-sha256: 5e8906570a437d95b8625652a16624a107fa96962db6b7e7669c3473749bcba5
 ///
 /// Generated file. Do not edit.
 ///
@@ -16368,8 +16368,8 @@ class Translations$ng$en {
 	/// en: 'S${season} E${episode}'
 	String seasonEpisode({required Object season, required Object episode}) => formatPackedTranslation(_root.$packedTemplate(433, const <Object>["S", 0, " E", 1, ""]), <Object>[season, episode]);
 
-	/// en: 'Tonight's pick'
-	String get heroPick => _root.$packedText(4616, 'Tonight\'s pick');
+	/// en: 'Tonight’s pick'
+	String get heroPick => _root.$packedText(4616, 'Tonight’s pick');
 
 	/// en: 'Just added'
 	String get heroJustAdded => _root.$packedText(4617, 'Just added');
@@ -16494,8 +16494,8 @@ class Translations$ng$en {
 	/// en: 'For Thanksgiving'
 	String get forThanksgiving => _root.$packedText(4649, 'For Thanksgiving');
 
-	/// en: 'For Valentine's Day'
-	String get forValentines => _root.$packedText(4650, 'For Valentine\'s Day');
+	/// en: 'For Valentine’s Day'
+	String get forValentines => _root.$packedText(4650, 'For Valentine’s Day');
 
 	/// en: 'For summer'
 	String get forSummer => _root.$packedText(4651, 'For summer');
@@ -19337,11 +19337,11 @@ class Translations$ng$s3c$detail$en {
 	/// en: 'Edition'
 	String get rowEdition => _root.$packedText(5314, 'Edition');
 
-	/// en: 'Couldn't load this title'
-	String get notLoaded => _root.$packedText(5315, 'Couldn\'t load this title');
+	/// en: 'Couldn’t load this title'
+	String get notLoaded => _root.$packedText(5315, 'Couldn’t load this title');
 
-	/// en: '${server} didn't answer. Try again in a moment.'
-	String notLoadedBody({required Object server}) => formatPackedTranslation(_root.$packedTemplate(546, const <Object>["", 0, " didn't answer. Try again in a moment."]), <Object>[server]);
+	/// en: '${server} didn’t answer. Try again in a moment.'
+	String notLoadedBody({required Object server}) => formatPackedTranslation(_root.$packedTemplate(546, const <Object>["", 0, " didn’t answer. Try again in a moment."]), <Object>[server]);
 
 	/// en: 'Try again'
 	String get tryAgain => _root.$packedText(5316, 'Try again');
@@ -19382,8 +19382,8 @@ class Translations$ng$s3c$detail$en {
 	/// en: 'No trailer for this title'
 	String get noTrailer => _root.$packedText(5325, 'No trailer for this title');
 
-	/// en: 'Couldn't change the watchlist'
-	String get watchlistFailed => _root.$packedText(5326, 'Couldn\'t change the watchlist');
+	/// en: 'Couldn’t change the watchlist'
+	String get watchlistFailed => _root.$packedText(5326, 'Couldn’t change the watchlist');
 
 	/// en: 'Needs a 3D TV and glasses'
 	String get needs3dGlasses => _root.$packedText(5327, 'Needs a 3D TV and glasses');
@@ -20465,8 +20465,8 @@ class Translations$ng$s3$set$home$en {
 	/// en: 'Home and sidebar'
 	String get title => _root.$packedText(5614, 'Home and sidebar');
 
-	/// en: 'Tonight's pick at the top of Home'
-	String get tonightsPick => _root.$packedText(5615, 'Tonight\'s pick at the top of Home');
+	/// en: 'Tonight’s pick at the top of Home'
+	String get tonightsPick => _root.$packedText(5615, 'Tonight’s pick at the top of Home');
 
 	/// en: 'Rows on Home'
 	String get rowsOnHome => _root.$packedText(5616, 'Rows on Home');

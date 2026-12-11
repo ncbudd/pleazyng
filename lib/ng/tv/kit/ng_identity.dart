@@ -3,6 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_text_fit.dart';
 import 'ng_glyph.dart';
 import 'ng_kit_theme.dart';
 import 'ng_progress.dart';
@@ -224,11 +225,8 @@ class NgProfileTileView extends StatelessWidget {
             ),
           ),
           SizedBox(height: focused ? 14 : 10),
-          Text(
+          NgFitText(
             name,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
             style: NgKit.text(
               14,
               18,

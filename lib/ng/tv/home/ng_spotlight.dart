@@ -18,6 +18,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
+import '../parts/ng_fit_lines.dart';
 import '../widgets/ng_dither_mask.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
@@ -229,7 +230,7 @@ class _SpotlightText extends StatelessWidget {
     final format = NgTitleFormat.of(item);
     final best = format.best;
     final tags = <String>[
-      if (best?.resolution != null) ngResolutionWord(best!.resolution!),
+      if (best?.resolution != null && best!.resolution != NgResolution.fullHd) ngResolutionWord(best.resolution!),
       if (best?.dynamicRange == NgDynamicRange.dolbyVision) t.fileInfo.dolbyVision,
       if (best?.dynamicRange == NgDynamicRange.hdr) t.videoSettings.hdr,
       if (best?.atmos ?? false) 'Atmos',
@@ -237,10 +238,9 @@ class _SpotlightText extends StatelessWidget {
     ].take(3).toList();
     final meta = NgCaptions.heroMeta(item);
     final logo = NgPrefs.titleLogos ? item.clearLogoPath : null;
-    final title = Text(
+    final title = NgFitLines(
       item.displayTitle,
       maxLines: 2,
-      overflow: TextOverflow.ellipsis,
       style: tokens.display.copyWith(
         shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
       ),
@@ -342,12 +342,7 @@ class _SpotlightText extends StatelessWidget {
           left: 0,
           top: NgSpotlightLayout.synopsisTop,
           width: NgSpotlightLayout.synopsisWidth,
-          child: Text(
-            item.summary?.trim() ?? '',
-            maxLines: NgSpotlightLayout.synopsisLines,
-            overflow: TextOverflow.ellipsis,
-            style: tokens.body,
-          ),
+          child: NgFitLines(item.summary?.trim() ?? '', maxLines: NgSpotlightLayout.synopsisLines, style: tokens.body),
         ),
       ],
     );
@@ -442,6 +437,13 @@ class NgSpotlightBackdrop extends StatelessWidget {
           pixelRatio: 1,
           imageType: ImageType.art,
         );
+        if (frostUrl.isNotEmpty) {
+          NgClockTone.probe(
+            frostUrl,
+            MediaImageHelper.serverArtworkProvider(imageUrl: frostUrl, memWidth: 480, memHeight: 270),
+            artHeight: h,
+          );
+        }
         return Stack(
           fit: StackFit.expand,
           children: [

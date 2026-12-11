@@ -33,6 +33,7 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_home_actions.dart';
 import 'ng_home_cards.dart';
@@ -663,6 +664,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                 ),
               ),
             ),
+            if (widget.showClock) const Positioned(top: 0, right: 0, child: NgClockTone()),
             if (widget.showClock)
               Positioned(
                 top: 27,

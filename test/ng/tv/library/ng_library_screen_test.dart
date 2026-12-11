@@ -289,7 +289,7 @@ void main() {
     final tabs = visibleLibraryTabs(_movies);
     expect(rig.state.currentTab, LibraryTabType.recommended);
     expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
-    expect(find.text('Recently Added Movies'), findsOneWidget);
+    expect(find.text('Recently added'), findsOneWidget);
 
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(focusedNgKey(tester), NgLibraryKeys.rowItem(0, 0));

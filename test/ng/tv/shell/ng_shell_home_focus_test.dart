@@ -362,7 +362,7 @@ void main() {
 
     // S3: sheet from x 36 (236 wide on the 1200 canvas), top and bottom 14; brand mark 22 at (52, 27); rows 30 tall, the owner first at y 62.
     final rail = tester.getRect(find.byType(NgRail));
-    near(rail.right, 272, 'sheet right (236 wide: the owner row fits "Switch profile")');
+    near(rail.right, 244, 'sheet right (208 wide, x 36 to 244, S2 rail-open)');
     final mark = tester.getRect(
       find.byWidgetPredicate(
         (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pleazyng.webp',

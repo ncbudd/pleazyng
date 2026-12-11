@@ -17,6 +17,8 @@ import '../focus/ng_focus_target.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
+import '../widgets/ng_edge_gate.dart';
+import '../parts/ng_fit_lines.dart';
 import '../widgets/ng_text_fit.dart';
 import 'ng_captions.dart';
 
@@ -162,11 +164,15 @@ class _NgHomeCardState extends State<NgHomeCard> {
         child: SizedBox(
           width: size.width,
           height: size.height + NgHomeCard.captionSlot(widget.shape),
-          child: switch (widget.shape) {
-            HomeCardShape.poster => _poster(context, tokens, size, dimmed),
-            HomeCardShape.landscape => _landscape(context, tokens, size, dimmed),
-            HomeCardShape.collection => _collection(context, tokens, size, dimmed),
-          },
+          child: NgEdgeGate(
+            child: Builder(
+              builder: (context) => switch (widget.shape) {
+                HomeCardShape.poster => _poster(context, tokens, size, dimmed),
+                HomeCardShape.landscape => _landscape(context, tokens, size, dimmed),
+                HomeCardShape.collection => _collection(context, tokens, size, dimmed),
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -187,6 +193,8 @@ class _NgHomeCardState extends State<NgHomeCard> {
     };
     // (b): the chips already say everything, so a focused poster carries the title line only.
     final focusedQualityLine = mode != NgPosterQualityMode.badgeEach;
+    // A poster whose box crosses the right safe line or the bottom edge shows no chip and no caption.
+    final edge = NgEdgeCrossing.of(context) && !_focused;
     final progress = widget.progress ?? NgCaptions.progress(widget.item);
     final growth = size.height * (tokens.focus.cardScale - 1);
     final year = NgCaptions.year(widget.item);
@@ -208,7 +216,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
                   alignment: Alignment.bottomCenter,
                   child: NgProgressBar(fraction: progress),
                 ),
-              if (badges.isNotEmpty)
+              if (badges.isNotEmpty && !edge)
                 // Bottom-right, 5 in (Nick 12-10): inside the poster, so clear of the ring and the A-Z strip.
                 Positioned(
                   right: 5,
@@ -218,7 +226,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             ],
           ),
         ),
-        if (!_focused && mode == NgPosterQualityMode.line && resting.isNotEmpty)
+        if (!_focused && !edge && mode == NgPosterQualityMode.line && resting.isNotEmpty)
           Positioned(
             left: 0,
             top: size.height + tokens.captionGap,
@@ -231,10 +239,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
               left: 0,
               top: focusedTop,
               width: size.width,
-              child: NgFitText(
-                NgCaptions.quality(format, name1080p: true),
-                style: tokens.qualityLine(tokens.textSecondary),
-              ),
+              child: NgFitText(NgCaptions.quality(format), style: tokens.qualityLine(tokens.textSecondary)),
             ),
           Positioned(
             left: widget.alignCaptionEnd ? null : 0,
@@ -258,6 +263,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
   Widget _landscape(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
     final progress = widget.progress ?? NgCaptions.progress(widget.item);
     final shift = _focused ? 6.0 : 0.0;
+    final edge = NgEdgeCrossing.of(context) && !_focused;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -279,25 +285,20 @@ class _NgHomeCardState extends State<NgHomeCard> {
             ],
           ),
         ),
-        Positioned(
-          left: 0,
-          top: size.height + 8 + shift,
-          width: size.width,
-          // The full card width, cut by character (12-10 review: the word-boundary cut left room unused).
-          child: Text(
-            NgCaptions.landscapeTitle(widget.item),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: tokens.captionTitle(tokens.textPrimary),
+        if (!edge) ...[
+          Positioned(
+            left: 0,
+            top: size.height + 8 + shift,
+            width: size.width,
+            child: NgFitText(NgCaptions.landscapeTitle(widget.item), style: tokens.captionTitle(tokens.textPrimary)),
           ),
-        ),
-        Positioned(
-          left: 0,
-          top: size.height + 25 + shift,
-          width: size.width,
-          child: NgFitText(NgCaptions.landscapeMeta(widget.item), style: tokens.caption),
-        ),
+          Positioned(
+            left: 0,
+            top: size.height + 25 + shift,
+            width: size.width,
+            child: NgFitText(NgCaptions.landscapeMeta(widget.item), style: tokens.caption),
+          ),
+        ],
       ],
     );
   }
@@ -339,7 +340,7 @@ class NgQualityBadges extends StatelessWidget {
         for (var i = 0; i < labels.length; i++) ...[
           if (i > 0) const SizedBox(height: 2),
           Container(
-            height: 15,
+            height: 16,
             padding: const EdgeInsets.symmetric(horizontal: 5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
@@ -415,10 +416,9 @@ class NgCollectionTileBody extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    NgFitLines(
                       title ?? item?.displayTitle ?? '',
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: tokens.text(15, 19, tokens.textPrimary, weight: FontWeight.w600),
                     ),
                     if (subtitle != null) ...[

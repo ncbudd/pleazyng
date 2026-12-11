@@ -31,8 +31,8 @@ abstract final class NgCaptions {
   /// The resting quality line under a poster (S2 card captions, behind [NgTokens.posterQualityLine]).
   static String posterQuality(MediaItem item) => quality(NgTitleFormat.of(item));
 
-  /// Line one of a focused poster: the quality, now naming 1080p.
-  static String focusedQuality(MediaItem item) => quality(NgTitleFormat.of(item), name1080p: true);
+  /// Line one of a focused poster: the quality; 1080p stays silent here too (R3 ruling).
+  static String focusedQuality(MediaItem item) => quality(NgTitleFormat.of(item));
 
   /// The year shown after a focused poster's title, or null.
   static String? year(MediaItem item) => item.year == null ? null : '${item.year}';
@@ -53,7 +53,8 @@ abstract final class NgCaptions {
       parts.add(t.ng.nextEpisode);
     }
     final format = NgTitleFormat.of(item);
-    if (format.resolution != null) parts.add(ngResolutionWord(format.resolution!));
+    final resolution = format.resolution;
+    if (resolution != null && resolution != NgResolution.fullHd) parts.add(ngResolutionWord(resolution));
     return parts.join(separator);
   }
 

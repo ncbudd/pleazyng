@@ -459,6 +459,35 @@ class NgWarmVignette extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(color: NgTokens.of(context).base);
 }
 
+/// The 40 dp fade into the page colour along the bottom edge (S3 st-05): whatever scrolls past the bottom dissolves
+/// instead of being cut. Eased over many stops and only 40 dp tall, so it cannot show bands.
+class NgBottomFade extends StatelessWidget {
+  const NgBottomFade({super.key, this.height = 40});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = NgTokens.of(context).base;
+    const steps = 16;
+    return IgnorePointer(
+      child: SizedBox(
+        height: height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [for (var i = 0; i <= steps; i++) base.withValues(alpha: Curves.easeIn.transform(i / steps))],
+              stops: [for (var i = 0; i <= steps; i++) i / steps],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A thick-glass sheet without live blur (the Shield fallback): #1C1A18 at .95, a 1 dp inner line, radius 20 and a
 /// black shadow.
 class NgSheet extends StatelessWidget {
