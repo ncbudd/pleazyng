@@ -523,11 +523,6 @@ class NgUpNextCard extends StatelessWidget {
     final card = Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onKeyEvent: (node, event) {
-        if (!backDismisses || !event.logicalKey.isBackKey) return KeyEventResult.ignored;
-        if (event is KeyDownEvent) onDismiss();
-        return KeyEventResult.handled;
-      },
       child: NgBox(
         width: width,
         height: height,
@@ -619,7 +614,8 @@ class NgUpNextCard extends StatelessWidget {
       tween: Tween(begin: 0, end: 1),
       duration: NgKit.debugFreezeMotion || reduce ? Duration.zero : const Duration(milliseconds: 160),
       builder: (context, value, child) => Opacity(opacity: value, child: child),
-      child: card,
+      // Back dismisses the card by key (acting on the release) and as the system's own Back; never the player.
+      child: backDismisses ? BackKeyOwner(onBack: onDismiss, child: card) : card,
     );
   }
 }

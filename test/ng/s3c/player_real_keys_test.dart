@@ -11,6 +11,7 @@ import 'package:plezy/database/app_database.dart';
 import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/mpv/mpv.dart';
+import 'package:plezy/ng/core/player/ng_player_model.dart' show NgUpNext;
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/kit/ng_overlays.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
@@ -463,6 +464,44 @@ void main() {
       expect(find.byType(NgPlayerOsd), findsOneWidget, reason: 'the player stays');
       expect(navigator.canPop(), isTrue);
     }
+    await unmount(tester);
+  });
+
+  testWidgets('system Back dismisses the up-next card and never leaves the player', (tester) async {
+    final navigator = await mountRouted(tester);
+    var dismissed = 0;
+    final playNode = FocusNode(debugLabel: 'upnext-play');
+    addTearDown(playNode.dispose);
+    // The card as the adapter stacks it over the player, here over a second route so the stack is observable.
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (context) => Scaffold(
+            body: Stack(
+              children: [
+                NgUpNextCard.positioned(
+                  context,
+                  const Size(1280, 720),
+                  NgUpNextCard(
+                    upNext: const NgUpNext(heading: 'Up next', title: 'Episode 2', secondsLeft: 8, totalSeconds: 10),
+                    onPlay: () {},
+                    onDismiss: () => dismissed++,
+                    playFocusNode: playNode,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    playNode.requestFocus();
+    await tester.pump();
+    expect(find.byType(NgUpNextCard), findsOneWidget);
+    await systemBack(tester);
+    expect(dismissed, 1, reason: 'the card took the system Back');
+    expect(find.byType(NgUpNextCard), findsOneWidget, reason: 'the route under the card was not popped');
     await unmount(tester);
   });
 }
