@@ -6834,6 +6834,16 @@
     "findNextHintLeftRight": "",
     "findNextHintTurnDeck": "",
     "findNextHintUndo": "",
-    "noRecentSearches": ""
+    "noRecentSearches": "",
+    "collectionCount(param=n)": {
+      "one": "",
+      "other": ""
+    },
+    "playlistCount(param=n)": {
+      "one": "",
+      "other": ""
+    },
+    "noPlaylistsTitle": "",
+    "noPlaylistsBody": ""
   }
 }

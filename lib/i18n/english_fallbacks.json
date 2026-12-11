@@ -2549,6 +2549,10 @@
     "ng.b11.music.hintPlayPause",
     "ng.b11.music.trackOptions",
     "ng.b11.music.singAlong",
-    "ng.b11.music.allPlayerOptions"
+    "ng.b11.music.allPlayerOptions",
+    "ng.collectionCount",
+    "ng.playlistCount",
+    "ng.noPlaylistsTitle",
+    "ng.noPlaylistsBody"
   ]
 }

@@ -36,6 +36,7 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
+import '../kit/ng_states.dart';
 import '../widgets/ng_top_shade.dart';
 import '../widgets/ng_frost.dart';
 import '../home/ng_home_cards.dart';
@@ -1080,7 +1081,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
             Positioned(
               left: left,
-              top: 68,
+              top: 75, // R12 G10: 14 dp clear of the tab pills
               right: tokens.contentRightInset + 96,
               child: recommended ? const SizedBox.shrink() : _head(tokens),
             ),
@@ -1150,16 +1151,28 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         : t.ng.titlesCount(count: number.format(count));
     // The sort, as the board words it ("Title A to Z"), wherever the page has one (not Recommended).
     final sort = _tab == LibraryTabType.browse ? _sortPhrase : null;
+    // K2: the Collections and Playlists tabs count what they show, not the library's titles.
+    final tabCount = switch (_tab) {
+      LibraryTabType.collections => _collections?.length,
+      LibraryTabType.playlists => _playlists?.length,
+      _ => null,
+    };
+    final shownCount = tabCount ?? count;
+    final shownText = switch (_tab) {
+      LibraryTabType.collections when tabCount != null => t.ng.collectionCount(n: tabCount),
+      LibraryTabType.playlists when tabCount != null => t.ng.playlistCount(n: tabCount),
+      _ => countText,
+    };
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(text: subject.title, style: tokens.pageTitle),
-          if (count > 0)
+          if (shownCount > 0)
             // 12 dp between the title and the count (R3): two spaces plus letter spacing.
             TextSpan(
               children: [
                 TextSpan(text: '  ', style: const TextStyle(letterSpacing: 2)),
-                TextSpan(text: countText),
+                TextSpan(text: shownText),
               ],
               style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
             ),
@@ -1390,7 +1403,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             left: 0,
             right: 0,
             top: 0,
-            height: NgSpotlightLayout.height,
+            // K6/G5: lifted 12 dp so the synopsis keeps about 18 dp clear of the first row title.
+            height: NgSpotlightLayout.height - 12,
             child: Padding(
               padding: EdgeInsets.only(left: left),
               child: NgSpotlight(
@@ -1448,7 +1462,16 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           ? _message(tokens, left, t.ng.loadFailed)
           : _NgGridPlaceholder(left: left);
     }
-    if (playlists.isEmpty) return _message(tokens, left, t.playlists.noPlaylists);
+    if (playlists.isEmpty) {
+      // K3: the NG empty state (st board), left-aligned at the content edge.
+      return Padding(
+        padding: EdgeInsets.only(left: left, top: 24),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: NgStateBlock(icon: 'list', title: t.ng.noPlaylistsTitle, body: t.ng.noPlaylistsBody),
+        ),
+      );
+    }
     return _tileList(
       tokens,
       left,

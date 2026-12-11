@@ -6720,5 +6720,9 @@
   "ng.findNextHintLeftRight": "58ae63ba21331ea0",
   "ng.findNextHintTurnDeck": "3bc20e7ef861da01",
   "ng.findNextHintUndo": "d25e65622f4a741e",
-  "ng.noRecentSearches": "f89f081c97ce344e"
+  "ng.noRecentSearches": "f89f081c97ce344e",
+  "ng.collectionCount": "76403f1cfcbdc759",
+  "ng.playlistCount": "8752859f8f3cb203",
+  "ng.noPlaylistsTitle": "ef21957f57a11721",
+  "ng.noPlaylistsBody": "faa992a42f239726"
 }

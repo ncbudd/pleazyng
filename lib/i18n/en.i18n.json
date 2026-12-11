@@ -7202,6 +7202,16 @@
     "findNextHintLeftRight": "Left / Right",
     "findNextHintTurnDeck": "previous or next pick",
     "findNextHintUndo": "undoes the last skip, then leaves",
-    "noRecentSearches": "Your searches show up here"
+    "noRecentSearches": "Your searches show up here",
+    "collectionCount(param=n)": {
+      "one": "${n} collection",
+      "other": "${n} collections"
+    },
+    "playlistCount(param=n)": {
+      "one": "${n} playlist",
+      "other": "${n} playlists"
+    },
+    "noPlaylistsTitle": "No playlists yet",
+    "noPlaylistsBody": "Playlists you make on the server will show up here."
   }
 }
