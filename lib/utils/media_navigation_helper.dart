@@ -18,6 +18,7 @@ import '../media/media_item_merge.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../media/media_playlist.dart';
+import '../navigation/ui_hooks.dart';
 import '../providers/discover_provider.dart';
 import '../screens/actor_media_screen.dart';
 import '../screens/collection_detail_screen.dart';
@@ -423,6 +424,21 @@ Future<void> navigateToPersonMedia(
   String? serverName,
   required MediaBackend backend,
 }) async {
+  final hooked = UiHooks.buildPersonRoute(
+    PersonRouteRequest(
+      personId: personId,
+      name: name,
+      thumbPath: thumbPath,
+      characterName: characterName,
+      serverId: serverId,
+      serverName: serverName,
+      backend: backend,
+    ),
+  );
+  if (hooked != null) {
+    await FoldBrowserScope.detailNavigator(context).push<void>(hooked);
+    return;
+  }
   await FoldBrowserScope.detailNavigator(context).push<void>(
     MaterialPageRoute(
       builder: (_) => ActorMediaScreen(

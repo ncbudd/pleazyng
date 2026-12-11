@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_extras.dart';
 import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_play_rule.dart';
 import '../../core/detail/ng_versions.dart';
@@ -72,10 +73,13 @@ const double ngDetailPillGap = 10;
 /// (best first, 3D last and never chosen by itself); Trailer, Watchlist, Mark watched, Compare versions, More;
 /// round cast photos; More like this.
 class NgMoviePage extends StatefulWidget {
-  const NgMoviePage({super.key, required this.controller, required this.actions});
+  const NgMoviePage({super.key, required this.controller, required this.actions, this.extras});
 
   final NgDetailController controller;
   final NgDetailActions actions;
+
+  /// The title's bonus extras (a row under More like this, and See all extras in the More panel).
+  final NgExtras? extras;
 
   @override
   State<NgMoviePage> createState() => _NgMoviePageState();
@@ -98,9 +102,29 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   NgDetailController get _c => widget.controller;
 
+  bool get _hasExtras => widget.extras?.previews.isNotEmpty ?? false;
+
+  void _extrasChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(NgMoviePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.extras == widget.extras) return;
+    oldWidget.extras?.removeListener(_extrasChanged);
+    widget.extras?.addListener(_extrasChanged);
+  }
+
+  /// Where the extras title sits: under More like this when there is one, else in its place.
+  double _extrasTitleTop(NgTokens tokens) => _c.related.isEmpty
+      ? NgMovieLayout.relatedTitleTop + _below
+      : NgMovieLayout.relatedTop + _below + tokens.posterSize.height + 46 + 22;
+
   @override
   void initState() {
     super.initState();
+    widget.extras?.addListener(_extrasChanged);
     _c.addListener(_onController);
     _startKey = _start()?.key;
     unawaited(
@@ -130,6 +154,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   @override
   void dispose() {
+    widget.extras?.removeListener(_extrasChanged);
     _c.removeListener(_onController);
     for (final n in _tileNodes.values) {
       n.dispose();
@@ -175,6 +200,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             _page(context, size),
             onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
             more: _moreInfo(),
+            extras: widget.extras,
           );
         },
       ),
@@ -184,7 +210,9 @@ class _NgMoviePageState extends State<NgMoviePage> {
   /// How far the page moves up while More like this has focus: enough to show the posters and their captions
   /// above the safe line.
   double _relatedShift(Size size, NgTokens tokens) {
-    final bottom = NgMovieLayout.relatedTop + _below + tokens.posterSize.height + 46 + 8;
+    final relatedBottom = NgMovieLayout.relatedTop + _below + tokens.posterSize.height + 46 + 8;
+    final extrasBottom = _extrasTitleTop(tokens) + 22 + NgEpisodeCard.size.height + 40;
+    final bottom = _hasExtras ? math.max(relatedBottom, extrasBottom) : relatedBottom;
     return math.max(0, bottom - (size.height - 27));
   }
 
@@ -711,6 +739,45 @@ class _NgMoviePageState extends State<NgMoviePage> {
                 index: i,
                 onOpen: () => widget.actions.openItem(context, related[i]),
               ),
+            ),
+          ),
+        ),
+      ],
+      if (_hasExtras) ...[
+        Positioned(
+          key: const ValueKey('extras-title'),
+          left: NgMovieLayout.left,
+          top: _extrasTitleTop(tokens),
+          child: NgRowTitle(t.bonusExtras.title),
+        ),
+        Positioned(
+          key: const ValueKey('extras'),
+          left: 0,
+          top: _extrasTitleTop(tokens) + 22 - 12,
+          width: size.width,
+          height: NgEpisodeCard.size.height + 60,
+          child: Focus(
+            skipTraversal: true,
+            canRequestFocus: false,
+            onFocusChange: (f) => setState(() => _relatedFocused = f),
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+              itemExtent: NgEpisodeCard.pitch,
+              itemCount: widget.extras!.previews.length,
+              itemBuilder: (context, i) {
+                final e = widget.extras!.previews[i];
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: NgEpisodeCard(
+                    key: ValueKey('ng-extra-${e.id}'),
+                    episode: e,
+                    peek: false,
+                    onPressed: () => widget.extras!.play(context, e),
+                  ),
+                );
+              },
             ),
           ),
         ),

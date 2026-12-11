@@ -1,7 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/media_kind.dart';
+import '../../../screens/external_access_screen.dart';
+import '../../../screens/remote_streams/remote_stream_picker_screen.dart';
+import '../../../screens/settings/remote_streaming_settings_screen.dart';
+import '../../../services/external_access_directory.dart';
+import '../../../services/remote_streams/remote_stream_models.dart';
+import '../../../services/remote_streams/remote_streaming_provider.dart';
+import '../../../utils/apple_store_profile.dart';
+import '../../../utils/external_ids.dart';
+import '../../../utils/snackbar_helper.dart';
 
 import '../../../media/media_item.dart';
 import '../../../providers/catalog_sources_provider.dart';
@@ -13,8 +27,10 @@ import '../../../utils/provider_extensions.dart';
 import '../../../utils/video_player_navigation.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_extras.dart';
 import '../../core/detail/ng_play_rule.dart';
 import '../../core/detail/ng_versions.dart';
+import 'ng_detail_route.dart';
 import 'ng_more_panel.dart';
 
 /// What a detail page does. The app version goes through the app's own navigation, player and menu helpers
@@ -50,11 +66,28 @@ abstract interface class NgDetailActions {
 
   void openItem(BuildContext context, MediaItem item);
 
+  /// Opens the season page of the show [show] holds (its chosen season). Completes when the page is left.
+  Future<void> openSeason(BuildContext context, NgDetailController show);
+
+  /// Opens the episode's own page; completes with whether its watched state changed there.
+  Future<bool> openEpisode(BuildContext context, MediaItem episode);
+
   /// Opens the item menu of the [decorate]d subtree that [focusContext] is in.
   void showMenu(BuildContext focusContext);
 
   /// Wraps [child] with what the item menu needs; the menu opens as the More panel with [more].
-  Widget decorate(BuildContext context, MediaItem item, Widget child, {VoidCallback? onPlayTrailer, NgMoreInfo? more});
+  Widget decorate(
+    BuildContext context,
+    MediaItem item,
+    Widget child, {
+    VoidCallback? onPlayTrailer,
+    NgMoreInfo? more,
+    NgExtras? extras,
+    MediaItem? streamItem,
+  });
+
+  /// The title's bonus extras, or null when it cannot have any. The page loads them and disposes the handle.
+  NgExtras? extras(BuildContext context, MediaItem item);
 }
 
 class AppDetailActions implements NgDetailActions {
@@ -135,6 +168,109 @@ class AppDetailActions implements NgDetailActions {
   }
 
   @override
+  NgExtras? extras(BuildContext context, MediaItem item) => AppExtras.create(context, item);
+
+  /// "Watch with services" (remote streams) and "Links" (where to watch), the same two entries the existing
+  /// detail screen adds to its menu; they live in the More panel's Details section.
+  List<MediaMenuExtraEntry> _serviceEntries(BuildContext context, MediaItem item, MediaItem? streamItem) {
+    final video = item.kind == MediaKind.movie || item.kind == MediaKind.show || item.kind == MediaKind.episode;
+    if (!video && item.kind != MediaKind.season) return const [];
+    return [
+      if (!appleStoreRestricted)
+        MediaMenuExtraEntry(
+          icon: Symbols.cloud_rounded,
+          label: t.streaming.watchWithServices,
+          onSelected: () => unawaited(_watchWithServices(context, item, streamItem)),
+        ),
+      if (ExternalAccessDirectory.forMediaKind(item.kind) == ExternalAccessCategory.video)
+        MediaMenuExtraEntry(
+          icon: Symbols.open_in_new_rounded,
+          label: t.explore.detail.links,
+          onSelected: () => unawaited(
+            Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => ExternalAccessScreen(
+                  title: item.displayTitle,
+                  tmdbType: switch (item.kind) {
+                    MediaKind.movie => 'movie',
+                    MediaKind.show => 'tv',
+                    _ => null,
+                  },
+                  tmdbId: ExternalIds.fromMediaMetadata(item.raw, item.guid).tmdb,
+                  categories: const [ExternalAccessCategory.video, ExternalAccessCategory.rentals],
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  /// Opens the remote stream picker for [streamItem] (the episode or movie to play), as the existing detail
+  /// screen does: set-up first when no add-on or account is connected.
+  Future<void> _watchWithServices(BuildContext context, MediaItem item, MediaItem? streamItem) async {
+    final streaming = context.read<RemoteStreamingProvider>();
+    bool connected() => streaming.addons.any((addon) => addon.enabled) || streaming.accounts.isNotEmpty;
+    final navigator = Navigator.of(context);
+    if (!connected()) {
+      await navigator.push<void>(MaterialPageRoute<void>(builder: (_) => const RemoteStreamingSettingsScreen()));
+      if (!context.mounted || !connected()) return;
+    }
+    final playback = item.kind == MediaKind.show || item.kind == MediaKind.season ? streamItem : item;
+    if (playback == null) {
+      showErrorSnackBar(context, t.streaming.remoteNeedsEpisode);
+      return;
+    }
+    final client = context.getMediaClientForItemOrNull(playback);
+    if (client == null) {
+      showErrorSnackBar(context, t.cast.serverNotAvailable);
+      return;
+    }
+    try {
+      final isEpisode = playback.kind == MediaKind.episode;
+      final lookupId = isEpisode ? (playback.grandparentId ?? playback.id) : playback.id;
+      final ids = await client.fetchExternalIds(lookupId);
+      if (!context.mounted) return;
+      final titleId = ids.imdb ?? (ids.tmdb == null ? null : 'tmdb:${ids.tmdb}');
+      if (titleId == null || titleId.isEmpty) {
+        showErrorSnackBar(context, t.streaming.remoteNeedsExternalId);
+        return;
+      }
+      if (isEpisode && (playback.parentIndex == null || playback.index == null)) {
+        showErrorSnackBar(context, t.streaming.remoteNeedsEpisodeNumber);
+        return;
+      }
+      final request = RemoteStreamRequest(
+        type: isEpisode ? 'series' : 'movie',
+        id: isEpisode ? '$titleId:${playback.parentIndex}:${playback.index}' : titleId,
+        title: isEpisode
+            ? playback.grandparentTitle ?? playback.parentTitle ?? item.title ?? ''
+            : playback.title ?? item.title ?? '',
+        year: playback.year,
+        season: isEpisode ? playback.parentIndex : null,
+        episode: isEpisode ? playback.index : null,
+      );
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'remote-stream-picker'),
+          builder: (_) => RemoteStreamPickerScreen(
+            request: request,
+            identifiers: {
+              if (ids.imdb != null) 'imdb': ids.imdb!,
+              if (ids.tmdb != null) 'tmdb': '${ids.tmdb}',
+              if (ids.tvdb != null) 'tvdb': '${ids.tvdb}',
+            },
+            durationMs: playback.durationMs,
+            playbackItem: playback,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (context.mounted) showErrorSnackBar(context, t.streaming.streamLookupFailed);
+    }
+  }
+
+  @override
   void openPerson(BuildContext context, MediaItem title, NgPerson person) {
     final id = person.id;
     final serverId = title.serverId;
@@ -157,6 +293,15 @@ class AppDetailActions implements NgDetailActions {
   void openItem(BuildContext context, MediaItem item) => unawaited(navigateToMediaItem(context, item));
 
   @override
+  Future<void> openSeason(BuildContext context, NgDetailController show) async {
+    await Navigator.of(context).push<bool>(ngSeasonRouteFor(show, this));
+  }
+
+  @override
+  Future<bool> openEpisode(BuildContext context, MediaItem episode) async =>
+      await Navigator.of(context).push<bool>(ngEpisodeRoute(episode, actions: this)) ?? false;
+
+  @override
   void showMenu(BuildContext focusContext) =>
       focusContext.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focusContext);
 
@@ -167,9 +312,20 @@ class AppDetailActions implements NgDetailActions {
     Widget child, {
     VoidCallback? onPlayTrailer,
     NgMoreInfo? more,
+    NgExtras? extras,
+    MediaItem? streamItem,
   }) => MediaContextMenu(
     item: item,
     onPlayTrailer: onPlayTrailer,
+    extraEntries: [
+      if (extras != null && extras.previews.isNotEmpty)
+        MediaMenuExtraEntry(
+          icon: Symbols.theaters_rounded,
+          label: t.bonusExtras.seeAll,
+          onSelected: () => extras.browse(context),
+        ),
+      ..._serviceEntries(context, item, streamItem),
+    ],
     presenter: more == null
         ? null
         : (context, _, choices) => showNgMorePanel(context, title: item.displayTitle, info: more, choices: choices),

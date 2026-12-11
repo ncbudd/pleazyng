@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_detail_controller.dart';
+import '../../core/detail/ng_extras.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
@@ -22,6 +24,7 @@ import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
+import 'ng_season_page.dart';
 
 /// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
 abstract final class NgShowLayout {
@@ -46,10 +49,13 @@ abstract final class NgShowLayout {
 /// tabs with their episode counts; the season's episodes as 176 x 99 cards (the next one first at the content
 /// edge, the one before it peeking at .55); the focused (or next) episode's description under the row.
 class NgShowPage extends StatefulWidget {
-  const NgShowPage({super.key, required this.controller, required this.actions});
+  const NgShowPage({super.key, required this.controller, required this.actions, this.extras});
 
   final NgDetailController controller;
   final NgDetailActions actions;
+
+  /// The title's bonus extras (More panel: See all extras), when it has any.
+  final NgExtras? extras;
 
   @override
   State<NgShowPage> createState() => _NgShowPageState();
@@ -131,6 +137,8 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
           onPlayTrailer: _c.trailer == null ? null : () => widget.actions.playTrailer(context, _c.trailer!),
           more: _moreInfo(),
+          extras: widget.extras,
+          streamItem: _c.nextEpisode,
         );
       },
     );
@@ -441,6 +449,7 @@ class _NgShowPageState extends State<NgShowPage> {
               chosen: i == _c.seasonIndex,
               focusNode: _tabNode(season.globalKey),
               onSelected: () => _c.selectSeason(i),
+              onOpen: () => unawaited(widget.actions.openSeason(context, _c)),
             ),
           ],
           if (facts != null && facts.isNotEmpty) ...[
@@ -495,13 +504,27 @@ class _NgShowPageState extends State<NgShowPage> {
                 alignment: Alignment.topLeft,
                 child: Opacity(
                   opacity: x < NgMovieLayout.left - 1 ? .55 : 1,
-                  child: NgEpisodeCard(
-                    key: ValueKey('ng-episode-${e.globalKey}'),
-                    episode: e,
-                    peek: x < NgMovieLayout.left - 1,
-                    onFocused: () => setState(() => _focusedEpisode = e),
-                    onPressed: () => widget.actions.playEpisode(context, e),
-                    onMenu: () => widget.actions.showMenu(context),
+                  child: widget.actions.decorate(
+                    context,
+                    e,
+                    Builder(
+                      builder: (cardContext) => NgEpisodeCard(
+                        key: ValueKey('ng-episode-${e.globalKey}'),
+                        episode: e,
+                        peek: x < NgMovieLayout.left - 1,
+                        onFocused: () => setState(() => _focusedEpisode = e),
+                        onPressed: () => unawaited(_openEpisode(e)),
+                        onMenu: () => widget.actions.showMenu(cardContext),
+                      ),
+                    ),
+                    more: NgMoreInfo(
+                      subtitle: [
+                        _c.item.displayTitle,
+                        NgSeasonStrings.shortEpisode(e.parentIndex ?? season.index ?? 1, e.index ?? i + 1),
+                      ].join(NgCaptions.separator),
+                      userRating: e.userRating,
+                      onPage: const <String>{'details'},
+                    ),
                   ),
                 ),
               );
@@ -510,6 +533,12 @@ class _NgShowPageState extends State<NgShowPage> {
         },
       ),
     );
+  }
+
+  /// OK on an episode card opens its page; its watched state may have changed there.
+  Future<void> _openEpisode(MediaItem e) async {
+    final changed = await widget.actions.openEpisode(context, e);
+    if (changed && mounted) await _c.refreshSeason();
   }
 
   /// The episode the description is about: the focused card, else the one Play starts.
@@ -537,7 +566,7 @@ class _NgShowPageState extends State<NgShowPage> {
           overflow: TextOverflow.ellipsis,
           style: body.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w600),
         ),
-        if ((e.summary ?? '').isNotEmpty) NgFitLines(e.summary!, maxLines: 2, style: body),
+        if ((e.summary ?? '').isNotEmpty && !ngHideSpoiler(e)) NgFitLines(e.summary!, maxLines: 2, style: body),
       ],
     );
   }

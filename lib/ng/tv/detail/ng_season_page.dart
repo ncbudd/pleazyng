@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
@@ -22,27 +23,28 @@ import '../parts/ng_art.dart';
 import '../parts/ng_fit_lines.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
+import 'ng_detail_parts.dart';
 import 'ng_detail_states.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
 
-/// English strings of the season page (to be moved to i18n).
+/// Strings of this page: ng.s3c.season in the i18n files (English fallbacks).
 abstract final class NgSeasonStrings {
-  static String get specials => 'Specials';
-  static String season(int n) => 'Season $n';
-  static String playFrom(int episode) => 'Play from E$episode';
-  static String get play => 'Play';
-  static String get shuffle => 'Shuffle';
-  static String get markWatched => 'Mark season watched';
-  static String get markUnwatched => 'Mark season unwatched';
-  static String get watched => 'Watched';
-  static String minutes(int n) => '$n min';
+  static String get specials => t.ng.s3c.season.specials;
+  static String get play => t.ng.s3c.season.play;
+  static String get shuffle => t.ng.s3c.season.shuffle;
+  static String get markWatched => t.ng.s3c.season.markWatched;
+  static String get markUnwatched => t.ng.s3c.season.markUnwatched;
+  static String get watched => t.ng.s3c.season.watched;
+  static String get keyOk => t.ng.s3c.season.keyOk;
+  static String get hintPlays => t.ng.s3c.season.hintPlays;
+  static String get keyRight => t.ng.s3c.season.keyRight;
+  static String get hintMenu => t.ng.s3c.season.hintMenu;
+  static String season(int n) => t.ng.s3c.season.season(n: n);
+  static String playFrom(int episode) => t.ng.s3c.season.playFrom(episode: episode);
+  static String minutes(int n) => t.ng.s3c.season.minutes(n: n);
   static String episodeName(int? number, String title) => number == null ? title : '$number · $title';
-  static String shortEpisode(int season, int episode) => 'S$season E$episode';
-  static String get keyOk => 'OK';
-  static String get hintPlays => 'plays';
-  static String get keyRight => 'Right';
-  static String get hintMenu => 'versions, mark watched, download, details';
+  static String shortEpisode(int season, int episode) => t.ng.s3c.season.shortEpisode(season: season, episode: episode);
 }
 
 /// Board positions of the season page (det-01, 960 x 540 dp) from the left and top; the fade and the hints hang
@@ -503,12 +505,15 @@ class _SeasonEpisodeRow extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      NgArt(
-                        path: e.thumbPath ?? e.artPath,
-                        serverId: e.serverId,
-                        width: NgSeasonLayout.still.width,
-                        height: NgSeasonLayout.still.height,
-                        type: ImageType.thumb,
+                      ngSpoilerBlur(
+                        e,
+                        NgArt(
+                          path: e.thumbPath ?? e.artPath,
+                          serverId: e.serverId,
+                          width: NgSeasonLayout.still.width,
+                          height: NgSeasonLayout.still.height,
+                          type: ImageType.thumb,
+                        ),
                       ),
                       if (progress != null)
                         Positioned(left: 6, right: 6, bottom: 5, child: NgBar(fraction: progress, height: 3)),
@@ -555,7 +560,7 @@ class _SeasonEpisodeRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if ((e.summary ?? '').isNotEmpty)
+              if ((e.summary ?? '').isNotEmpty && !ngHideSpoiler(e))
                 Positioned(
                   left: NgSeasonLayout.textLeft,
                   top: 31,

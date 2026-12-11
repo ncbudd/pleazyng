@@ -1,9 +1,12 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_item_types.dart';
+import '../../../services/settings_service.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_versions.dart';
@@ -297,12 +300,15 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    NgArt(
-                      path: e.thumbPath ?? e.artPath,
-                      serverId: e.serverId,
-                      width: NgEpisodeCard.size.width,
-                      height: NgEpisodeCard.size.height,
-                      type: ImageType.thumb,
+                    ngSpoilerBlur(
+                      e,
+                      NgArt(
+                        path: e.thumbPath ?? e.artPath,
+                        serverId: e.serverId,
+                        width: NgEpisodeCard.size.width,
+                        height: NgEpisodeCard.size.height,
+                        type: ImageType.thumb,
+                      ),
                     ),
                     if (progress != null)
                       Align(
@@ -357,6 +363,18 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
     );
   }
 }
+
+/// Whether [e]'s still and plot stay hidden: the Hide spoilers setting is on and the episode is not watched.
+bool ngHideSpoiler(MediaItem e) =>
+    e.shouldHideSpoiler && (SettingsService.instanceOrNull?.read(SettingsService.hideSpoilers) ?? false);
+
+/// [art] blurred past recognition while [ngHideSpoiler] says so.
+Widget ngSpoilerBlur(MediaItem e, Widget art) => ngHideSpoiler(e)
+    ? ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.clamp),
+        child: art,
+      )
+    : art;
 
 /// A related-title poster (S2 "More like this"): the Home poster card on the same pitch.
 class NgRelatedPoster extends StatelessWidget {

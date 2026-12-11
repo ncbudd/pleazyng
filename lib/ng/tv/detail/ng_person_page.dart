@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_person_controller.dart';
@@ -22,30 +23,30 @@ import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
 import 'ng_movie_page.dart';
 
-/// Every text of the person page (English; to be moved to i18n).
+/// Strings of this page: ng.s3c.person in the i18n files (English fallbacks).
 abstract final class NgPersonStrings {
-  static String get actor => 'Actor';
-  static String get director => 'Director';
-  static String onServers(int n) => n == 1 ? '1 title on your servers' : '$n titles on your servers';
-  static String chipAll(int n) => 'All $n';
-  static String chipMovies(int n) => 'Movies $n';
-  static String chipShows(int n) => 'TV shows $n';
-  static String chipOutside(int n) => 'Not on your servers $n';
-  static String onServer(String server) => 'On $server';
-  static String get onYourServers => 'On your servers';
-  static String get notOnYourServers => 'Not on your servers';
-  static String asRole(String role) => 'as $role';
-  static String get badge3d => '3D';
-  static String get keyOk => 'OK';
-  static String get keyUp => 'Up';
-  static String get keyDown => 'Down';
-  static String get opensTitle => 'opens the title';
-  static String get filters => 'filters';
-  static String get showsThese => 'shows these titles';
-  static String get goesToTitles => 'goes to the titles';
-  static String noTitles(String name) => 'No titles with $name were found.';
-  static String get titlesFailed => 'The titles couldn’t be loaded.';
-  static String get tryAgain => 'Try again';
+  static String get actor => t.ng.s3c.person.actor;
+  static String get director => t.ng.s3c.person.director;
+  static String get onYourServers => t.ng.s3c.person.onYourServers;
+  static String get notOnYourServers => t.ng.s3c.person.notOnYourServers;
+  static String get badge3d => t.ng.s3c.person.badge3d;
+  static String get keyOk => t.ng.s3c.person.keyOk;
+  static String get keyUp => t.ng.s3c.person.keyUp;
+  static String get keyDown => t.ng.s3c.person.keyDown;
+  static String get opensTitle => t.ng.s3c.person.opensTitle;
+  static String get filters => t.ng.s3c.person.filters;
+  static String get showsThese => t.ng.s3c.person.showsThese;
+  static String get goesToTitles => t.ng.s3c.person.goesToTitles;
+  static String get titlesFailed => t.ng.s3c.person.titlesFailed;
+  static String get tryAgain => t.ng.s3c.person.tryAgain;
+  static String onServers(int n) => n == 1 ? t.ng.s3c.person.onServersOne : t.ng.s3c.person.onServersMany(n: n);
+  static String chipAll(int n) => t.ng.s3c.person.chipAll(n: n);
+  static String chipMovies(int n) => t.ng.s3c.person.chipMovies(n: n);
+  static String chipShows(int n) => t.ng.s3c.person.chipShows(n: n);
+  static String chipOutside(int n) => t.ng.s3c.person.chipOutside(n: n);
+  static String onServer(String server) => t.ng.s3c.person.onServer(server: server);
+  static String asRole(String role) => t.ng.s3c.person.asRole(role: role);
+  static String noTitles(String name) => t.ng.s3c.person.noTitles(name: name);
 }
 
 /// Board positions of the person page (S3 det-03, 960 x 540 dp) from the left and top.
@@ -428,7 +429,9 @@ class _NgPersonPageState extends State<NgPersonPage> {
   /// "On Tower" when every title shown is on one server, else "On your servers".
   String _rowTitle(NgPersonFilter filter, List<NgPersonTitle> shown) {
     if (filter == NgPersonFilter.outside) return NgPersonStrings.notOnYourServers;
-    final servers = {for (final x in shown) x.item.serverName ?? ''};
+    final servers = {
+      for (final x in shown) (x.item.serverName ?? '').isEmpty ? (_c.serverName ?? '') : x.item.serverName!,
+    };
     final only = servers.length == 1 ? servers.first : '';
     return only.isEmpty ? NgPersonStrings.onYourServers : NgPersonStrings.onServer(only);
   }

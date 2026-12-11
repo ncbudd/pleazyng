@@ -111,10 +111,33 @@ void main() {
       expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, initialSeasonIndex: 1)), isNotNull);
     });
 
-    test('season and episode items keep the existing screen', () {
+    test('season and episode items and a show asked for with an episode open the NG pages', () {
       for (final kind in [MediaKind.season, MediaKind.episode]) {
-        expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: kind))), isNull);
+        expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: kind))), isNotNull);
       }
+      final show = showBoard().item;
+      expect(
+        buildNgDetailRoute(DetailRouteRequest(metadata: show, initialSeasonId: 'ted-s2', initialEpisodeId: 'ted-s2e4')),
+        isNotNull,
+      );
+      expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: MediaKind.album))), isNull);
+      expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, isOffline: true)), isNull);
+    });
+
+    testWidgets('OK on a season tab opens the season page; OK on an episode card opens the episode page', (
+      tester,
+    ) async {
+      final actions = await _pumpShow(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(actions.calls.last, startsWith('season '));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(actions.calls.last, startsWith('openEpisode '));
     });
   });
 }

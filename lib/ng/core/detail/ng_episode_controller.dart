@@ -23,6 +23,7 @@ class NgEpisodeController extends ChangeNotifier {
   MediaItem? _show;
   List<MediaItem> _episodes = const [];
   bool _loadedFull = false;
+  bool _gone = false;
   bool _disposed = false;
 
   MediaItem get item => _item;
@@ -31,6 +32,12 @@ class NgEpisodeController extends ChangeNotifier {
   List<NgVersionOption> get options => _options;
   bool get watched => _group.watched;
   bool get loadedFull => _loadedFull;
+
+  /// The server answered that the episode is not there (any more).
+  bool get isGone => _gone;
+
+  /// Only the card is known.
+  bool get isLoading => !_loadedFull && (_item.mediaVersions ?? const []).isEmpty;
   MediaItem? get season => _season;
   MediaItem? get show => _show;
 
@@ -77,12 +84,22 @@ class NgEpisodeController extends ChangeNotifier {
   }
 
   Future<void> _loadFull() async {
-    final full = await _guard('metadata', () => source.full(_item));
+    var answered = true;
+    final full = await _guard('metadata', () async {
+      try {
+        return await source.full(_item);
+      } catch (_) {
+        answered = false;
+        rethrow;
+      }
+    });
     if (_disposed) return;
     _loadedFull = true;
     if (full != null) {
       _item = full;
       _setGroup(TitleGroup.single(full, role: _roleOf(full)));
+    } else if (answered) {
+      _gone = true;
     }
     _notify();
   }

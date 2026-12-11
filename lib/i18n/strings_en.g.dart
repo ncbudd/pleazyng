@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 591cc887e2259f92b5c76dc97ad0fe24f73fef0e324e9b6483fcc16518f057d3
+// Packed translations v2; inputs-sha256: 1487f011c0f939d2888969f9c69e2aa7d4e690d7dca940aef75616243e31044e
 ///
 /// Generated file. Do not edit.
 ///
@@ -19150,6 +19150,10 @@ class Translations$ng$s3c$en {
 	// Translations
 	late final Translations$ng$s3c$detail$en detail = Translations$ng$s3c$detail$en.internal(_root);
 	late final Translations$ng$s3c$player$en player = Translations$ng$s3c$player$en.internal(_root);
+	late final Translations$ng$s3c$season$en season = Translations$ng$s3c$season$en.internal(_root);
+	late final Translations$ng$s3c$episode$en episode = Translations$ng$s3c$episode$en.internal(_root);
+	late final Translations$ng$s3c$person$en person = Translations$ng$s3c$person$en.internal(_root);
+	late final Translations$ng$s3c$states$en states = Translations$ng$s3c$states$en.internal(_root);
 }
 
 // Path: ng.s3
@@ -19386,8 +19390,8 @@ class Translations$ng$s3c$detail$en {
 	/// en: 'Play from the start'
 	String get playFromStart => _root.$packedText(5322, 'Play from the start');
 
-	/// en: 'Pick version and quality first'
-	String get pickVersionFirst => _root.$packedText(5323, 'Pick version and quality first');
+	/// en: 'Pick audio and subtitles first'
+	String get pickVersionFirst => _root.$packedText(5323, 'Pick audio and subtitles first');
 
 	/// en: 'Play in another app'
 	String get playOtherApp => _root.$packedText(5324, 'Play in another app');
@@ -19450,6 +19454,216 @@ class Translations$ng$s3c$player$en {
 	late final Translations$ng$s3c$player$extras$en extras = Translations$ng$s3c$player$extras$en.internal(_root);
 }
 
+// Path: ng.s3c.season
+class Translations$ng$s3c$season$en {
+	Translations$ng$s3c$season$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Specials'
+	String get specials => _root.$packedText(5339, 'Specials');
+
+	/// en: 'Season ${n}'
+	String season({required Object n}) => formatPackedTranslation(_root.$packedTemplate(555, const <Object>["Season ", 0, ""]), <Object>[n]);
+
+	/// en: 'Play from E${episode}'
+	String playFrom({required Object episode}) => formatPackedTranslation(_root.$packedTemplate(556, const <Object>["Play from E", 0, ""]), <Object>[episode]);
+
+	/// en: 'Play'
+	String get play => _root.$packedText(5340, 'Play');
+
+	/// en: 'Shuffle'
+	String get shuffle => _root.$packedText(5341, 'Shuffle');
+
+	/// en: 'Mark season watched'
+	String get markWatched => _root.$packedText(5342, 'Mark season watched');
+
+	/// en: 'Mark season unwatched'
+	String get markUnwatched => _root.$packedText(5343, 'Mark season unwatched');
+
+	/// en: 'Watched'
+	String get watched => _root.$packedText(5344, 'Watched');
+
+	/// en: '${n} min'
+	String minutes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(557, const <Object>["", 0, " min"]), <Object>[n]);
+
+	/// en: 'S${season} E${episode}'
+	String shortEpisode({required Object season, required Object episode}) => formatPackedTranslation(_root.$packedTemplate(558, const <Object>["S", 0, " E", 1, ""]), <Object>[season, episode]);
+
+	/// en: 'OK'
+	String get keyOk => _root.$packedText(5345, 'OK');
+
+	/// en: 'plays'
+	String get hintPlays => _root.$packedText(5346, 'plays');
+
+	/// en: 'Right'
+	String get keyRight => _root.$packedText(5347, 'Right');
+
+	/// en: 'versions, mark watched, download, details'
+	String get hintMenu => _root.$packedText(5348, 'versions, mark watched, download, details');
+}
+
+// Path: ng.s3c.episode
+class Translations$ng$s3c$episode$en {
+	Translations$ng$s3c$episode$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Play'
+	String get play => _root.$packedText(5349, 'Play');
+
+	/// en: 'Go to show'
+	String get goToShow => _root.$packedText(5350, 'Go to show');
+
+	/// en: 'Watched'
+	String get watched => _root.$packedText(5351, 'Watched');
+
+	/// en: 'Mark watched'
+	String get markWatched => _root.$packedText(5352, 'Mark watched');
+
+	/// en: 'More'
+	String get more => _root.$packedText(5353, 'More');
+
+	/// en: 'Season ${season} · Episode ${episode}'
+	String seasonEpisode({required Object season, required Object episode}) => formatPackedTranslation(_root.$packedTemplate(559, const <Object>["Season ", 0, " · Episode ", 1, ""]), <Object>[season, episode]);
+
+	/// en: 'Episode ${episode}'
+	String episodeOnly({required Object episode}) => formatPackedTranslation(_root.$packedTemplate(560, const <Object>["Episode ", 0, ""]), <Object>[episode]);
+
+	/// en: 'S${season} E${episode}'
+	String shortEpisode({required Object season, required Object episode}) => formatPackedTranslation(_root.$packedTemplate(561, const <Object>["S", 0, " E", 1, ""]), <Object>[season, episode]);
+
+	/// en: '${n} min'
+	String minutes({required Object n}) => formatPackedTranslation(_root.$packedTemplate(562, const <Object>["", 0, " min"]), <Object>[n]);
+
+	/// en: 'More from Season ${season}'
+	String moreFrom({required Object season}) => formatPackedTranslation(_root.$packedTemplate(563, const <Object>["More from Season ", 0, ""]), <Object>[season]);
+
+	/// en: 'More from Specials'
+	String get moreFromSpecials => _root.$packedText(5354, 'More from Specials');
+
+	/// en: 'More from this season'
+	String get moreFromSeason => _root.$packedText(5355, 'More from this season');
+}
+
+// Path: ng.s3c.person
+class Translations$ng$s3c$person$en {
+	Translations$ng$s3c$person$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Actor'
+	String get actor => _root.$packedText(5356, 'Actor');
+
+	/// en: 'Director'
+	String get director => _root.$packedText(5357, 'Director');
+
+	/// en: '1 title on your servers'
+	String get onServersOne => _root.$packedText(5358, '1 title on your servers');
+
+	/// en: '${n} titles on your servers'
+	String onServersMany({required Object n}) => formatPackedTranslation(_root.$packedTemplate(564, const <Object>["", 0, " titles on your servers"]), <Object>[n]);
+
+	/// en: 'All ${n}'
+	String chipAll({required Object n}) => formatPackedTranslation(_root.$packedTemplate(565, const <Object>["All ", 0, ""]), <Object>[n]);
+
+	/// en: 'Movies ${n}'
+	String chipMovies({required Object n}) => formatPackedTranslation(_root.$packedTemplate(566, const <Object>["Movies ", 0, ""]), <Object>[n]);
+
+	/// en: 'TV shows ${n}'
+	String chipShows({required Object n}) => formatPackedTranslation(_root.$packedTemplate(567, const <Object>["TV shows ", 0, ""]), <Object>[n]);
+
+	/// en: 'Not on your servers ${n}'
+	String chipOutside({required Object n}) => formatPackedTranslation(_root.$packedTemplate(568, const <Object>["Not on your servers ", 0, ""]), <Object>[n]);
+
+	/// en: 'On ${server}'
+	String onServer({required Object server}) => formatPackedTranslation(_root.$packedTemplate(569, const <Object>["On ", 0, ""]), <Object>[server]);
+
+	/// en: 'On your servers'
+	String get onYourServers => _root.$packedText(5359, 'On your servers');
+
+	/// en: 'Not on your servers'
+	String get notOnYourServers => _root.$packedText(5360, 'Not on your servers');
+
+	/// en: 'as ${role}'
+	String asRole({required Object role}) => formatPackedTranslation(_root.$packedTemplate(570, const <Object>["as ", 0, ""]), <Object>[role]);
+
+	/// en: '3D'
+	String get badge3d => _root.$packedText(5361, '3D');
+
+	/// en: 'OK'
+	String get keyOk => _root.$packedText(5362, 'OK');
+
+	/// en: 'Up'
+	String get keyUp => _root.$packedText(5363, 'Up');
+
+	/// en: 'Down'
+	String get keyDown => _root.$packedText(5364, 'Down');
+
+	/// en: 'opens the title'
+	String get opensTitle => _root.$packedText(5365, 'opens the title');
+
+	/// en: 'filters'
+	String get filters => _root.$packedText(5366, 'filters');
+
+	/// en: 'shows these titles'
+	String get showsThese => _root.$packedText(5367, 'shows these titles');
+
+	/// en: 'goes to the titles'
+	String get goesToTitles => _root.$packedText(5368, 'goes to the titles');
+
+	/// en: 'No titles with ${name} were found.'
+	String noTitles({required Object name}) => formatPackedTranslation(_root.$packedTemplate(571, const <Object>["No titles with ", 0, " were found."]), <Object>[name]);
+
+	/// en: 'The titles couldn’t be loaded.'
+	String get titlesFailed => _root.$packedText(5369, 'The titles couldn’t be loaded.');
+
+	/// en: 'Try again'
+	String get tryAgain => _root.$packedText(5370, 'Try again');
+}
+
+// Path: ng.s3c.states
+class Translations$ng$s3c$states$en {
+	Translations$ng$s3c$states$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Getting the details'
+	String get loading => _root.$packedText(5371, 'Getting the details');
+
+	/// en: 'Getting the details from ${server}'
+	String loadingFrom({required Object server}) => formatPackedTranslation(_root.$packedTemplate(572, const <Object>["Getting the details from ", 0, ""]), <Object>[server]);
+
+	/// en: 'Cast & crew'
+	String get cast => _root.$packedText(5372, 'Cast & crew');
+
+	/// en: 'This isn’t on your server any more'
+	String get goneTitle => _root.$packedText(5373, 'This isn’t on your server any more');
+
+	/// en: 'This isn’t on ${server} any more'
+	String goneTitleOn({required Object server}) => formatPackedTranslation(_root.$packedTemplate(573, const <Object>["This isn’t on ", 0, " any more"]), <Object>[server]);
+
+	/// en: 'It may have been removed or moved since this row was loaded. Going back refreshes the row.'
+	String get goneBody => _root.$packedText(5374, 'It may have been removed or moved since this row was loaded. Going back refreshes the row.');
+
+	/// en: 'Go back'
+	String get goBack => _root.$packedText(5375, 'Go back');
+
+	/// en: 'Look for it'
+	String get lookFor => _root.$packedText(5376, 'Look for it');
+
+	/// en: 'Request it'
+	String get request => _root.$packedText(5377, 'Request it');
+}
+
 // Path: ng.s3.kit
 class Translations$ng$s3$kit$en {
 	Translations$ng$s3$kit$en.internal(this._root);
@@ -19459,55 +19673,55 @@ class Translations$ng$s3$kit$en {
 	// Translations
 
 	/// en: 'Shift'
-	String get keyShift => _root.$packedText(5339, 'Shift');
+	String get keyShift => _root.$packedText(5378, 'Shift');
 
 	/// en: '#+='
-	String get keySymbols => _root.$packedText(5340, '#+=');
+	String get keySymbols => _root.$packedText(5379, '#+=');
 
 	/// en: 'abc'
-	String get keyLetters => _root.$packedText(5341, 'abc');
+	String get keyLetters => _root.$packedText(5380, 'abc');
 
 	/// en: 'Space'
-	String get keySpace => _root.$packedText(5342, 'Space');
+	String get keySpace => _root.$packedText(5381, 'Space');
 
 	/// en: 'Delete'
-	String get keyDelete => _root.$packedText(5343, 'Delete');
+	String get keyDelete => _root.$packedText(5382, 'Delete');
 
 	/// en: 'Done'
-	String get done => _root.$packedText(5344, 'Done');
+	String get done => _root.$packedText(5383, 'Done');
 
 	/// en: 'Next field'
-	String get nextField => _root.$packedText(5345, 'Next field');
+	String get nextField => _root.$packedText(5384, 'Next field');
 
 	/// en: 'Back'
-	String get keyBack => _root.$packedText(5346, 'Back');
+	String get keyBack => _root.$packedText(5385, 'Back');
 
 	/// en: 'OK'
-	String get keyOk => _root.$packedText(5347, 'OK');
+	String get keyOk => _root.$packedText(5386, 'OK');
 
 	/// en: 'closes'
-	String get closes => _root.$packedText(5348, 'closes');
+	String get closes => _root.$packedText(5387, 'closes');
 
 	/// en: 'saves'
-	String get saves => _root.$packedText(5349, 'saves');
+	String get saves => _root.$packedText(5388, 'saves');
 
 	/// en: 'cancels'
-	String get cancels => _root.$packedText(5350, 'cancels');
+	String get cancels => _root.$packedText(5389, 'cancels');
 
 	/// en: 'Dismiss'
-	String get dismiss => _root.$packedText(5351, 'Dismiss');
+	String get dismiss => _root.$packedText(5390, 'Dismiss');
 
 	/// en: 'Run out'
-	String get runOut => _root.$packedText(5352, 'Run out');
+	String get runOut => _root.$packedText(5391, 'Run out');
 
 	/// en: 'Cancel'
-	String get cancel => _root.$packedText(5353, 'Cancel');
+	String get cancel => _root.$packedText(5392, 'Cancel');
 
 	/// en: 'Save'
-	String get save => _root.$packedText(5354, 'Save');
+	String get save => _root.$packedText(5393, 'Save');
 
 	/// en: 'Back'
-	String get back => _root.$packedText(5355, 'Back');
+	String get back => _root.$packedText(5394, 'Back');
 }
 
 // Path: ng.s3.onb
@@ -19519,349 +19733,349 @@ class Translations$ng$s3$onb$en {
 	// Translations
 
 	/// en: 'Your movies, shows and music on the big screen. Connect a library to begin.'
-	String get welcomeLine => _root.$packedText(5356, 'Your movies, shows and music on the big screen. Connect a library to begin.');
+	String get welcomeLine => _root.$packedText(5395, 'Your movies, shows and music on the big screen. Connect a library to begin.');
 
 	/// en: 'Plex'
-	String get plex => _root.$packedText(5357, 'Plex');
+	String get plex => _root.$packedText(5396, 'Plex');
 
 	/// en: 'Sign in with a code or your phone’s camera'
-	String get plexCaption => _root.$packedText(5358, 'Sign in with a code or your phone’s camera');
+	String get plexCaption => _root.$packedText(5397, 'Sign in with a code or your phone’s camera');
 
 	/// en: 'Plex server by address'
-	String get plexAddress => _root.$packedText(5359, 'Plex server by address');
+	String get plexAddress => _root.$packedText(5398, 'Plex server by address');
 
 	/// en: 'For a server you reach without a Plex account'
-	String get plexAddressCaption => _root.$packedText(5360, 'For a server you reach without a Plex account');
+	String get plexAddressCaption => _root.$packedText(5399, 'For a server you reach without a Plex account');
 
 	/// en: 'Jellyfin or Emby'
-	String get mediaBrowser => _root.$packedText(5361, 'Jellyfin or Emby');
+	String get mediaBrowser => _root.$packedText(5400, 'Jellyfin or Emby');
 
 	/// en: 'Server address, then your name and password'
-	String get mediaBrowserCaption => _root.$packedText(5362, 'Server address, then your name and password');
+	String get mediaBrowserCaption => _root.$packedText(5401, 'Server address, then your name and password');
 
 	/// en: 'Files on this TV or your network'
-	String get files => _root.$packedText(5363, 'Files on this TV or your network');
+	String get files => _root.$packedText(5402, 'Files on this TV or your network');
 
 	/// en: 'Folders, USB drives and shared folders'
-	String get filesCaption => _root.$packedText(5364, 'Folders, USB drives and shared folders');
+	String get filesCaption => _root.$packedText(5403, 'Folders, USB drives and shared folders');
 
 	/// en: 'Found on this network'
-	String get foundCaption => _root.$packedText(5365, 'Found on this network');
+	String get foundCaption => _root.$packedText(5404, 'Found on this network');
 
 	/// en: 'Which kind of server?'
-	String get whichServer => _root.$packedText(5366, 'Which kind of server?');
+	String get whichServer => _root.$packedText(5405, 'Which kind of server?');
 
 	/// en: 'Privacy policy'
-	String get privacy => _root.$packedText(5367, 'Privacy policy');
+	String get privacy => _root.$packedText(5406, 'Privacy policy');
 
 	/// en: 'PleazyNG keeps your sign-in on this TV only.'
-	String get privacyLine => _root.$packedText(5368, 'PleazyNG keeps your sign-in on this TV only.');
+	String get privacyLine => _root.$packedText(5407, 'PleazyNG keeps your sign-in on this TV only.');
 
 	/// en: 'leaves PleazyNG'
-	String get backLeaves => _root.$packedText(5369, 'leaves PleazyNG');
+	String get backLeaves => _root.$packedText(5408, 'leaves PleazyNG');
 
 	/// en: 'With Plex, what happens next'
-	String get stepsPlex => _root.$packedText(5370, 'With Plex, what happens next');
+	String get stepsPlex => _root.$packedText(5409, 'With Plex, what happens next');
 
 	/// en: 'Sign in with a code or your phone'
-	String get stepPlex1 => _root.$packedText(5371, 'Sign in with a code or your phone');
+	String get stepPlex1 => _root.$packedText(5410, 'Sign in with a code or your phone');
 
 	/// en: 'Pick the server to watch from'
-	String get stepPlex2 => _root.$packedText(5372, 'Pick the server to watch from');
+	String get stepPlex2 => _root.$packedText(5411, 'Pick the server to watch from');
 
 	/// en: 'Pick who’s watching'
-	String get stepWho => _root.$packedText(5373, 'Pick who’s watching');
+	String get stepWho => _root.$packedText(5412, 'Pick who’s watching');
 
 	/// en: 'With a server address, what happens next'
-	String get stepsAddress => _root.$packedText(5374, 'With a server address, what happens next');
+	String get stepsAddress => _root.$packedText(5413, 'With a server address, what happens next');
 
 	/// en: 'Pick a server on this network, or type its address'
-	String get stepAddress1 => _root.$packedText(5375, 'Pick a server on this network, or type its address');
+	String get stepAddress1 => _root.$packedText(5414, 'Pick a server on this network, or type its address');
 
 	/// en: 'Add an access token if the server asks'
-	String get stepAddress2 => _root.$packedText(5376, 'Add an access token if the server asks');
+	String get stepAddress2 => _root.$packedText(5415, 'Add an access token if the server asks');
 
 	/// en: 'With Jellyfin or Emby, what happens next'
-	String get stepsMediaBrowser => _root.$packedText(5377, 'With Jellyfin or Emby, what happens next');
+	String get stepsMediaBrowser => _root.$packedText(5416, 'With Jellyfin or Emby, what happens next');
 
 	/// en: 'Type the server address'
-	String get stepMedia1 => _root.$packedText(5378, 'Type the server address');
+	String get stepMedia1 => _root.$packedText(5417, 'Type the server address');
 
 	/// en: 'Sign in with your name and password, or Quick Connect'
-	String get stepMedia2 => _root.$packedText(5379, 'Sign in with your name and password, or Quick Connect');
+	String get stepMedia2 => _root.$packedText(5418, 'Sign in with your name and password, or Quick Connect');
 
 	/// en: 'With files, what happens next'
-	String get stepsFiles => _root.$packedText(5380, 'With files, what happens next');
+	String get stepsFiles => _root.$packedText(5419, 'With files, what happens next');
 
 	/// en: 'Pick folders on this TV, a USB drive or a shared folder'
-	String get stepFiles1 => _root.$packedText(5381, 'Pick folders on this TV, a USB drive or a shared folder');
+	String get stepFiles1 => _root.$packedText(5420, 'Pick folders on this TV, a USB drive or a shared folder');
 
 	/// en: 'PleazyNG builds a library from what it finds'
-	String get stepFiles2 => _root.$packedText(5382, 'PleazyNG builds a library from what it finds');
+	String get stepFiles2 => _root.$packedText(5421, 'PleazyNG builds a library from what it finds');
 
 	/// en: 'With this server, what happens next'
-	String get stepsFound => _root.$packedText(5383, 'With this server, what happens next');
+	String get stepsFound => _root.$packedText(5422, 'With this server, what happens next');
 
 	/// en: 'Connect straight to it on this network'
-	String get stepFound1 => _root.$packedText(5384, 'Connect straight to it on this network');
+	String get stepFound1 => _root.$packedText(5423, 'Connect straight to it on this network');
 
 	/// en: 'Another way to connect'
-	String get stepsOther => _root.$packedText(5385, 'Another way to connect');
+	String get stepsOther => _root.$packedText(5424, 'Another way to connect');
 
 	/// en: 'Sign in to Plex'
-	String get plexTitle => _root.$packedText(5386, 'Sign in to Plex');
+	String get plexTitle => _root.$packedText(5425, 'Sign in to Plex');
 
 	/// en: 'On your phone or computer, go to'
-	String get goTo => _root.$packedText(5387, 'On your phone or computer, go to');
+	String get goTo => _root.$packedText(5426, 'On your phone or computer, go to');
 
 	/// en: 'and enter this code'
-	String get enterCode => _root.$packedText(5388, 'and enter this code');
+	String get enterCode => _root.$packedText(5427, 'and enter this code');
 
 	/// en: 'Waiting for you to sign in.'
-	String get waitingSignIn => _root.$packedText(5389, 'Waiting for you to sign in.');
+	String get waitingSignIn => _root.$packedText(5428, 'Waiting for you to sign in.');
 
 	/// en: 'This code has run out. Get a new one to carry on.'
-	String get codeRanOut => _root.$packedText(5390, 'This code has run out. Get a new one to carry on.');
+	String get codeRanOut => _root.$packedText(5429, 'This code has run out. Get a new one to carry on.');
 
 	/// en: 'Get a new code'
-	String get newCode => _root.$packedText(5391, 'Get a new code');
+	String get newCode => _root.$packedText(5430, 'Get a new code');
 
 	/// en: 'Other ways to connect'
-	String get otherWays => _root.$packedText(5392, 'Other ways to connect');
+	String get otherWays => _root.$packedText(5431, 'Other ways to connect');
 
 	/// en: 'or'
-	String get or => _root.$packedText(5393, 'or');
+	String get or => _root.$packedText(5432, 'or');
 
 	/// en: 'Point your phone’s camera here'
-	String get pointCamera => _root.$packedText(5394, 'Point your phone’s camera here');
+	String get pointCamera => _root.$packedText(5433, 'Point your phone’s camera here');
 
 	/// en: 'Run out'
-	String get runOut => _root.$packedText(5395, 'Run out');
+	String get runOut => _root.$packedText(5434, 'Run out');
 
 	/// en: 'shows other ways to connect'
-	String get backOtherWays => _root.$packedText(5396, 'shows other ways to connect');
+	String get backOtherWays => _root.$packedText(5435, 'shows other ways to connect');
 
 	/// en: 'This TV is offline'
-	String get offlineTitle => _root.$packedText(5397, 'This TV is offline');
+	String get offlineTitle => _root.$packedText(5436, 'This TV is offline');
 
 	/// en: 'Check the network cable or Wi-Fi, then try again.'
-	String get offlineBody => _root.$packedText(5398, 'Check the network cable or Wi-Fi, then try again.');
+	String get offlineBody => _root.$packedText(5437, 'Check the network cable or Wi-Fi, then try again.');
 
 	/// en: 'Try again'
-	String get tryAgain => _root.$packedText(5399, 'Try again');
+	String get tryAgain => _root.$packedText(5438, 'Try again');
 
 	/// en: 'Add a server by address'
-	String get addByAddress => _root.$packedText(5400, 'Add a server by address');
+	String get addByAddress => _root.$packedText(5439, 'Add a server by address');
 
 	/// en: 'Signed in as ${name}'
-	String signedInAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(555, const <Object>["Signed in as ", 0, ""]), <Object>[name]);
+	String signedInAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(574, const <Object>["Signed in as ", 0, ""]), <Object>[name]);
 
 	/// en: 'Finding your servers'
-	String get findingServers => _root.$packedText(5401, 'Finding your servers');
+	String get findingServers => _root.$packedText(5440, 'Finding your servers');
 
 	/// en: 'Looking on this network first, then through Plex'
-	String get findingServersLine => _root.$packedText(5402, 'Looking on this network first, then through Plex');
+	String get findingServersLine => _root.$packedText(5441, 'Looking on this network first, then through Plex');
 
 	/// en: 'Cancel'
-	String get cancel => _root.$packedText(5403, 'Cancel');
+	String get cancel => _root.$packedText(5442, 'Cancel');
 
 	/// en: 'stops and shows other ways to connect'
-	String get backStops => _root.$packedText(5404, 'stops and shows other ways to connect');
+	String get backStops => _root.$packedText(5443, 'stops and shows other ways to connect');
 
 	/// en: 'Choose a server'
-	String get chooseServer => _root.$packedText(5405, 'Choose a server');
+	String get chooseServer => _root.$packedText(5444, 'Choose a server');
 
 	/// en: 'Signed in as ${name}. You can add or switch servers later in Settings.'
-	String chooseServerLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(556, const <Object>["Signed in as ", 0, ". You can add or switch servers later in Settings."]), <Object>[name]);
+	String chooseServerLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(575, const <Object>["Signed in as ", 0, ". You can add or switch servers later in Settings."]), <Object>[name]);
 
 	/// en: 'Online'
-	String get online => _root.$packedText(5406, 'Online');
+	String get online => _root.$packedText(5445, 'Online');
 
 	/// en: 'Not answering'
-	String get notAnswering => _root.$packedText(5407, 'Not answering');
+	String get notAnswering => _root.$packedText(5446, 'Not answering');
 
 	/// en: 'OK tries again'
-	String get okTriesAgain => _root.$packedText(5408, 'OK tries again');
+	String get okTriesAgain => _root.$packedText(5447, 'OK tries again');
 
 	/// en: 'Sign in with a different account'
-	String get otherAccount => _root.$packedText(5409, 'Sign in with a different account');
+	String get otherAccount => _root.$packedText(5448, 'Sign in with a different account');
 
 	/// en: 'Connecting to ${server}'
-	String connectingTo({required Object server}) => formatPackedTranslation(_root.$packedTemplate(557, const <Object>["Connecting to ", 0, ""]), <Object>[server]);
+	String connectingTo({required Object server}) => formatPackedTranslation(_root.$packedTemplate(576, const <Object>["Connecting to ", 0, ""]), <Object>[server]);
 
 	/// en: 'Still trying to reach ${server}'
-	String stillTrying({required Object server}) => formatPackedTranslation(_root.$packedTemplate(558, const <Object>["Still trying to reach ", 0, ""]), <Object>[server]);
+	String stillTrying({required Object server}) => formatPackedTranslation(_root.$packedTemplate(577, const <Object>["Still trying to reach ", 0, ""]), <Object>[server]);
 
 	/// en: 'It’s taking longer than usual. You can keep waiting or pick another way in.'
-	String get slowLine => _root.$packedText(5410, 'It’s taking longer than usual. You can keep waiting or pick another way in.');
+	String get slowLine => _root.$packedText(5449, 'It’s taking longer than usual. You can keep waiting or pick another way in.');
 
 	/// en: 'Keep waiting'
-	String get keepWaiting => _root.$packedText(5411, 'Keep waiting');
+	String get keepWaiting => _root.$packedText(5450, 'Keep waiting');
 
 	/// en: 'Switch server'
-	String get switchServer => _root.$packedText(5412, 'Switch server');
+	String get switchServer => _root.$packedText(5451, 'Switch server');
 
 	/// en: 'Watch downloads'
-	String get watchDownloads => _root.$packedText(5413, 'Watch downloads');
+	String get watchDownloads => _root.$packedText(5452, 'Watch downloads');
 
 	/// en: 'Server address'
-	String get serverAddress => _root.$packedText(5414, 'Server address');
+	String get serverAddress => _root.$packedText(5453, 'Server address');
 
 	/// en: 'User name'
-	String get userName => _root.$packedText(5415, 'User name');
+	String get userName => _root.$packedText(5454, 'User name');
 
 	/// en: 'Password'
-	String get password => _root.$packedText(5416, 'Password');
+	String get password => _root.$packedText(5455, 'Password');
 
 	/// en: 'Your Jellyfin or Emby name'
-	String get userNameHint => _root.$packedText(5417, 'Your Jellyfin or Emby name');
+	String get userNameHint => _root.$packedText(5456, 'Your Jellyfin or Emby name');
 
 	/// en: 'Leave empty if you have none'
-	String get passwordHint => _root.$packedText(5418, 'Leave empty if you have none');
+	String get passwordHint => _root.$packedText(5457, 'Leave empty if you have none');
 
 	/// en: 'Connect'
-	String get connect => _root.$packedText(5419, 'Connect');
+	String get connect => _root.$packedText(5458, 'Connect');
 
 	/// en: 'Use Quick Connect'
-	String get useQuickConnect => _root.$packedText(5420, 'Use Quick Connect');
+	String get useQuickConnect => _root.$packedText(5459, 'Use Quick Connect');
 
 	/// en: 'The address is checked when you press Connect.'
-	String get addressChecked => _root.$packedText(5421, 'The address is checked when you press Connect.');
+	String get addressChecked => _root.$packedText(5460, 'The address is checked when you press Connect.');
 
 	/// en: 'closes the keyboard and keeps the text'
-	String get backClosesKeyboard => _root.$packedText(5422, 'closes the keyboard and keeps the text');
+	String get backClosesKeyboard => _root.$packedText(5461, 'closes the keyboard and keeps the text');
 
 	/// en: 'On a device where you’re already signed in, open'
-	String get quickConnectOpen => _root.$packedText(5423, 'On a device where you’re already signed in, open');
+	String get quickConnectOpen => _root.$packedText(5462, 'On a device where you’re already signed in, open');
 
 	/// en: 'Settings › Quick Connect'
-	String get quickConnectPlace => _root.$packedText(5424, 'Settings › Quick Connect');
+	String get quickConnectPlace => _root.$packedText(5463, 'Settings › Quick Connect');
 
 	/// en: 'Waiting for you to approve this TV'
-	String get waitingApprove => _root.$packedText(5425, 'Waiting for you to approve this TV');
+	String get waitingApprove => _root.$packedText(5464, 'Waiting for you to approve this TV');
 
 	/// en: 'Use a password instead'
-	String get passwordInstead => _root.$packedText(5426, 'Use a password instead');
+	String get passwordInstead => _root.$packedText(5465, 'Use a password instead');
 
 	/// en: 'returns to the server address'
-	String get backToAddress => _root.$packedText(5427, 'returns to the server address');
+	String get backToAddress => _root.$packedText(5466, 'returns to the server address');
 
 	/// en: 'Servers found on your network are listed. Pick one, or type an address.'
-	String get plexAddressLine => _root.$packedText(5428, 'Servers found on your network are listed. Pick one, or type an address.');
+	String get plexAddressLine => _root.$packedText(5467, 'Servers found on your network are listed. Pick one, or type an address.');
 
 	/// en: 'Found on this network'
-	String get foundOnNetwork => _root.$packedText(5429, 'Found on this network');
+	String get foundOnNetwork => _root.$packedText(5468, 'Found on this network');
 
 	/// en: 'Still looking'
-	String get stillLooking => _root.$packedText(5430, 'Still looking');
+	String get stillLooking => _root.$packedText(5469, 'Still looking');
 
 	/// en: 'Or enter it yourself'
-	String get enterYourself => _root.$packedText(5431, 'Or enter it yourself');
+	String get enterYourself => _root.$packedText(5470, 'Or enter it yourself');
 
 	/// en: 'Address, for example 192.168.1.20:32400'
-	String get addressHint => _root.$packedText(5432, 'Address, for example 192.168.1.20:32400');
+	String get addressHint => _root.$packedText(5471, 'Address, for example 192.168.1.20:32400');
 
 	/// en: 'Access token (if the server asks)'
-	String get tokenHint => _root.$packedText(5433, 'Access token (if the server asks)');
+	String get tokenHint => _root.$packedText(5472, 'Access token (if the server asks)');
 
 	/// en: 'Access token'
-	String get accessToken => _root.$packedText(5434, 'Access token');
+	String get accessToken => _root.$packedText(5473, 'Access token');
 
 	/// en: 'Who’s watching?'
-	String get whoIsWatching => _root.$packedText(5435, 'Who’s watching?');
+	String get whoIsWatching => _root.$packedText(5474, 'Who’s watching?');
 
 	/// en: '${count} profiles on ${server}'
-	String profilesOn({required Object count, required Object server}) => formatPackedTranslation(_root.$packedTemplate(559, const <Object>["", 0, " profiles on ", 1, ""]), <Object>[count, server]);
+	String profilesOn({required Object count, required Object server}) => formatPackedTranslation(_root.$packedTemplate(578, const <Object>["", 0, " profiles on ", 1, ""]), <Object>[count, server]);
 
 	/// en: 'Manage profiles'
-	String get manageProfiles => _root.$packedText(5436, 'Manage profiles');
+	String get manageProfiles => _root.$packedText(5475, 'Manage profiles');
 
 	/// en: 'Add profile'
-	String get addProfile => _root.$packedText(5437, 'Add profile');
+	String get addProfile => _root.$packedText(5476, 'Add profile');
 
 	/// en: 'chooses'
-	String get chooses => _root.$packedText(5438, 'chooses');
+	String get chooses => _root.$packedText(5477, 'chooses');
 
 	/// en: 'Hold OK'
-	String get holdOk => _root.$packedText(5439, 'Hold OK');
+	String get holdOk => _root.$packedText(5478, 'Hold OK');
 
 	/// en: 'edits or removes'
-	String get editsOrRemoves => _root.$packedText(5440, 'edits or removes');
+	String get editsOrRemoves => _root.$packedText(5479, 'edits or removes');
 
 	/// en: 'Row ${row} of ${rows}'
-	String rowOf({required Object row, required Object rows}) => formatPackedTranslation(_root.$packedTemplate(560, const <Object>["Row ", 0, " of ", 1, ""]), <Object>[row, rows]);
+	String rowOf({required Object row, required Object rows}) => formatPackedTranslation(_root.$packedTemplate(579, const <Object>["Row ", 0, " of ", 1, ""]), <Object>[row, rows]);
 
 	/// en: 'Enter ${name}’s PIN'
-	String enterPin({required Object name}) => formatPackedTranslation(_root.$packedTemplate(561, const <Object>["Enter ", 0, "’s PIN"]), <Object>[name]);
+	String enterPin({required Object name}) => formatPackedTranslation(_root.$packedTemplate(580, const <Object>["Enter ", 0, "’s PIN"]), <Object>[name]);
 
 	/// en: 'That PIN isn’t right'
-	String get pinWrong => _root.$packedText(5441, 'That PIN isn’t right');
+	String get pinWrong => _root.$packedText(5480, 'That PIN isn’t right');
 
 	/// en: 'Opens after the fourth digit.'
-	String get pinOpensAfter => _root.$packedText(5442, 'Opens after the fourth digit.');
+	String get pinOpensAfter => _root.$packedText(5481, 'Opens after the fourth digit.');
 
 	/// en: 'closes this'
-	String get closesThis => _root.$packedText(5443, 'closes this');
+	String get closesThis => _root.$packedText(5482, 'closes this');
 
 	/// en: 'Switching to ${name}'
-	String switchingTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(562, const <Object>["Switching to ", 0, ""]), <Object>[name]);
+	String switchingTo({required Object name}) => formatPackedTranslation(_root.$packedTemplate(581, const <Object>["Switching to ", 0, ""]), <Object>[name]);
 
 	/// en: 'Getting ${name}’s Home ready'
-	String gettingHomeReady({required Object name}) => formatPackedTranslation(_root.$packedTemplate(563, const <Object>["Getting ", 0, "’s Home ready"]), <Object>[name]);
+	String gettingHomeReady({required Object name}) => formatPackedTranslation(_root.$packedTemplate(582, const <Object>["Getting ", 0, "’s Home ready"]), <Object>[name]);
 
 	/// en: 'Stay as ${name}'
-	String stayAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(564, const <Object>["Stay as ", 0, ""]), <Object>[name]);
+	String stayAs({required Object name}) => formatPackedTranslation(_root.$packedTemplate(583, const <Object>["Stay as ", 0, ""]), <Object>[name]);
 
 	/// en: 'Waiting for you to sign in. Code runs out in ${time}.'
-	String waitingRunsOut({required Object time}) => formatPackedTranslation(_root.$packedTemplate(565, const <Object>["Waiting for you to sign in. Code runs out in ", 0, "."]), <Object>[time]);
+	String waitingRunsOut({required Object time}) => formatPackedTranslation(_root.$packedTemplate(584, const <Object>["Waiting for you to sign in. Code runs out in ", 0, "."]), <Object>[time]);
 
 	/// en: 'Trying again in ${seconds} s'
-	String retryingIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(566, const <Object>["Trying again in ", 0, " s"]), <Object>[seconds]);
+	String retryingIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(585, const <Object>["Trying again in ", 0, " s"]), <Object>[seconds]);
 
 	/// en: 'Network settings'
-	String get networkSettings => _root.$packedText(5444, 'Network settings');
+	String get networkSettings => _root.$packedText(5483, 'Network settings');
 
 	/// en: 'Check the network cable or Wi-Fi. PleazyNG keeps trying and will show a code as soon as it can.'
-	String get offlineRetrying => _root.$packedText(5445, 'Check the network cable or Wi-Fi. PleazyNG keeps trying and will show a code as soon as it can.');
+	String get offlineRetrying => _root.$packedText(5484, 'Check the network cable or Wi-Fi. PleazyNG keeps trying and will show a code as soon as it can.');
 
 	/// en: 'Unlock PleazyNG'
-	String get unlockTitle => _root.$packedText(5446, 'Unlock PleazyNG');
+	String get unlockTitle => _root.$packedText(5485, 'Unlock PleazyNG');
 
 	/// en: 'Unlock for good'
-	String get unlockForGood => _root.$packedText(5447, 'Unlock for good');
+	String get unlockForGood => _root.$packedText(5486, 'Unlock for good');
 
 	/// en: 'One-time purchase'
-	String get unlockCaption => _root.$packedText(5448, 'One-time purchase');
+	String get unlockCaption => _root.$packedText(5487, 'One-time purchase');
 
 	/// en: 'Restore a purchase'
-	String get restorePurchase => _root.$packedText(5449, 'Restore a purchase');
+	String get restorePurchase => _root.$packedText(5488, 'Restore a purchase');
 
 	/// en: 'Bought it before on this account'
-	String get restoreCaption => _root.$packedText(5450, 'Bought it before on this account');
+	String get restoreCaption => _root.$packedText(5489, 'Bought it before on this account');
 
 	/// en: 'I have a supporter code'
-	String get supporterCode => _root.$packedText(5451, 'I have a supporter code');
+	String get supporterCode => _root.$packedText(5490, 'I have a supporter code');
 
 	/// en: 'Enter a gift or supporter code'
-	String get supporterCaption => _root.$packedText(5452, 'Enter a gift or supporter code');
+	String get supporterCaption => _root.$packedText(5491, 'Enter a gift or supporter code');
 
 	/// en: 'Leave a review'
-	String get leaveReview => _root.$packedText(5453, 'Leave a review');
+	String get leaveReview => _root.$packedText(5492, 'Leave a review');
 
 	/// en: 'Opens the store page'
-	String get reviewCaption => _root.$packedText(5454, 'Opens the store page');
+	String get reviewCaption => _root.$packedText(5493, 'Opens the store page');
 
 	/// en: 'Add profile is the last tile'
-	String get addIsLast => _root.$packedText(5455, 'Add profile is the last tile');
+	String get addIsLast => _root.$packedText(5494, 'Add profile is the last tile');
 
 	/// en: 'Signed in to Plex'
-	String get signedIn => _root.$packedText(5456, 'Signed in to Plex');
+	String get signedIn => _root.$packedText(5495, 'Signed in to Plex');
 
 	/// en: 'Getting a code…'
-	String get gettingCode => _root.$packedText(5457, 'Getting a code…');
+	String get gettingCode => _root.$packedText(5496, 'Getting a code…');
 
 	/// en: 'goes back'
-	String get backGoesBack => _root.$packedText(5458, 'goes back');
+	String get backGoesBack => _root.$packedText(5497, 'goes back');
 }
 
 // Path: ng.s3.srv
@@ -19873,139 +20087,139 @@ class Translations$ng$s3$srv$en {
 	// Translations
 
 	/// en: 'Add a connection'
-	String get addConnection => _root.$packedText(5459, 'Add a connection');
+	String get addConnection => _root.$packedText(5498, 'Add a connection');
 
 	/// en: 'For ${name} on this TV. Other profiles don’t see it unless they borrow it.'
-	String addConnectionLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(567, const <Object>["For ", 0, " on this TV. Other profiles don’t see it unless they borrow it."]), <Object>[name]);
+	String addConnectionLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(586, const <Object>["For ", 0, " on this TV. Other profiles don’t see it unless they borrow it."]), <Object>[name]);
 
 	/// en: 'returns to Servers and connections'
-	String get backServers => _root.$packedText(5460, 'returns to Servers and connections');
+	String get backServers => _root.$packedText(5499, 'returns to Servers and connections');
 
 	/// en: 'Plex account'
-	String get plexAccount => _root.$packedText(5461, 'Plex account');
+	String get plexAccount => _root.$packedText(5500, 'Plex account');
 
 	/// en: 'Live TV source'
-	String get liveTv => _root.$packedText(5462, 'Live TV source');
+	String get liveTv => _root.$packedText(5501, 'Live TV source');
 
 	/// en: 'Playlist, Xtream, Stalker portal or a guide file'
-	String get liveTvCaption => _root.$packedText(5463, 'Playlist, Xtream, Stalker portal or a guide file');
+	String get liveTvCaption => _root.$packedText(5502, 'Playlist, Xtream, Stalker portal or a guide file');
 
 	/// en: 'Files and podcasts'
-	String get files => _root.$packedText(5464, 'Files and podcasts');
+	String get files => _root.$packedText(5503, 'Files and podcasts');
 
 	/// en: 'Folders, shared folders, WebDAV, OPDS, podcast feeds'
-	String get filesCaption => _root.$packedText(5465, 'Folders, shared folders, WebDAV, OPDS, podcast feeds');
+	String get filesCaption => _root.$packedText(5504, 'Folders, shared folders, WebDAV, OPDS, podcast feeds');
 
 	/// en: 'Borrow from another profile'
-	String get borrow => _root.$packedText(5466, 'Borrow from another profile');
+	String get borrow => _root.$packedText(5505, 'Borrow from another profile');
 
 	/// en: 'Use a server ${names} is signed in to'
-	String borrowCaption({required Object names}) => formatPackedTranslation(_root.$packedTemplate(568, const <Object>["Use a server ", 0, " is signed in to"]), <Object>[names]);
+	String borrowCaption({required Object names}) => formatPackedTranslation(_root.$packedTemplate(587, const <Object>["Use a server ", 0, " is signed in to"]), <Object>[names]);
 
 	/// en: 'Use a server another profile is signed in to'
-	String get borrowCaptionAny => _root.$packedText(5467, 'Use a server another profile is signed in to');
+	String get borrowCaptionAny => _root.$packedText(5506, 'Use a server another profile is signed in to');
 
 	/// en: 'New profile'
-	String get newProfile => _root.$packedText(5468, 'New profile');
+	String get newProfile => _root.$packedText(5507, 'New profile');
 
 	/// en: 'Name'
-	String get name => _root.$packedText(5469, 'Name');
+	String get name => _root.$packedText(5508, 'Name');
 
 	/// en: 'Who is this profile for?'
-	String get namePlaceholder => _root.$packedText(5470, 'Who is this profile for?');
+	String get namePlaceholder => _root.$packedText(5509, 'Who is this profile for?');
 
 	/// en: 'Picture'
-	String get picture => _root.$packedText(5471, 'Picture');
+	String get picture => _root.$packedText(5510, 'Picture');
 
 	/// en: 'Kids profile'
-	String get kidsProfile => _root.$packedText(5472, 'Kids profile');
+	String get kidsProfile => _root.$packedText(5511, 'Kids profile');
 
 	/// en: 'Hides titles above PG and TV-PG'
-	String get kidsCaption => _root.$packedText(5473, 'Hides titles above PG and TV-PG');
+	String get kidsCaption => _root.$packedText(5512, 'Hides titles above PG and TV-PG');
 
 	/// en: 'PIN'
-	String get pin => _root.$packedText(5474, 'PIN');
+	String get pin => _root.$packedText(5513, 'PIN');
 
 	/// en: 'Connections this profile can use'
-	String get connectionsCanUse => _root.$packedText(5475, 'Connections this profile can use');
+	String get connectionsCanUse => _root.$packedText(5514, 'Connections this profile can use');
 
 	/// en: 'The new profile borrows these. It gets its own history and Keep watching.'
-	String get borrowsNote => _root.$packedText(5476, 'The new profile borrows these. It gets its own history and Keep watching.');
+	String get borrowsNote => _root.$packedText(5515, 'The new profile borrows these. It gets its own history and Keep watching.');
 
 	/// en: 'Create profile'
-	String get createProfile => _root.$packedText(5477, 'Create profile');
+	String get createProfile => _root.$packedText(5516, 'Create profile');
 
 	/// en: 'opens the keyboard'
-	String get opensKeyboard => _root.$packedText(5478, 'opens the keyboard');
+	String get opensKeyboard => _root.$packedText(5517, 'opens the keyboard');
 
 	/// en: 'leaves without saving (asks first if you typed)'
-	String get backLeavesAsks => _root.$packedText(5479, 'leaves without saving (asks first if you typed)');
+	String get backLeavesAsks => _root.$packedText(5518, 'leaves without saving (asks first if you typed)');
 
 	/// en: 'Discard what you typed?'
-	String get discardTitle => _root.$packedText(5480, 'Discard what you typed?');
+	String get discardTitle => _root.$packedText(5519, 'Discard what you typed?');
 
 	/// en: 'Keep editing'
-	String get keepEditing => _root.$packedText(5481, 'Keep editing');
+	String get keepEditing => _root.$packedText(5520, 'Keep editing');
 
 	/// en: 'Discard'
-	String get discard => _root.$packedText(5482, 'Discard');
+	String get discard => _root.$packedText(5521, 'Discard');
 
 	/// en: 'Borrow a connection'
-	String get borrowTitle => _root.$packedText(5483, 'Borrow a connection');
+	String get borrowTitle => _root.$packedText(5522, 'Borrow a connection');
 
 	/// en: '${name} can use a server through another profile’s sign-in. Its owner can take it back at any time.'
-	String borrowLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(569, const <Object>["", 0, " can use a server through another profile’s sign-in. Its owner can take it back at any time."]), <Object>[name]);
+	String borrowLine({required Object name}) => formatPackedTranslation(_root.$packedTemplate(588, const <Object>["", 0, " can use a server through another profile’s sign-in. Its owner can take it back at any time."]), <Object>[name]);
 
 	/// en: 'Only these libraries from ${name}'
-	String onlyLibraries({required Object name}) => formatPackedTranslation(_root.$packedTemplate(570, const <Object>["Only these libraries from ", 0, ""]), <Object>[name]);
+	String onlyLibraries({required Object name}) => formatPackedTranslation(_root.$packedTemplate(589, const <Object>["Only these libraries from ", 0, ""]), <Object>[name]);
 
 	/// en: 'ticks or clears'
-	String get ticksOrClears => _root.$packedText(5484, 'ticks or clears');
+	String get ticksOrClears => _root.$packedText(5523, 'ticks or clears');
 
 	/// en: 'leaves without saving'
-	String get leavesWithoutSaving => _root.$packedText(5485, 'leaves without saving');
+	String get leavesWithoutSaving => _root.$packedText(5524, 'leaves without saving');
 
 	/// en: 'Share with other TVs at home'
-	String get householdTitle => _root.$packedText(5486, 'Share with other TVs at home');
+	String get householdTitle => _root.$packedText(5525, 'Share with other TVs at home');
 
 	/// en: 'PleazyNG on your other TVs can copy this TV’s profiles and connections over your own network.'
-	String get householdLine => _root.$packedText(5487, 'PleazyNG on your other TVs can copy this TV’s profiles and connections over your own network.');
+	String get householdLine => _root.$packedText(5526, 'PleazyNG on your other TVs can copy this TV’s profiles and connections over your own network.');
 
 	/// en: 'returns to Profiles and household'
-	String get backProfiles => _root.$packedText(5488, 'returns to Profiles and household');
+	String get backProfiles => _root.$packedText(5527, 'returns to Profiles and household');
 
 	/// en: 'Share from this TV'
-	String get shareFromTv => _root.$packedText(5489, 'Share from this TV');
+	String get shareFromTv => _root.$packedText(5528, 'Share from this TV');
 
 	/// en: 'This TV is called'
-	String get tvCalled => _root.$packedText(5490, 'This TV is called');
+	String get tvCalled => _root.$packedText(5529, 'This TV is called');
 
 	/// en: 'Also share settings'
-	String get shareSettings => _root.$packedText(5491, 'Also share settings');
+	String get shareSettings => _root.$packedText(5530, 'Also share settings');
 
 	/// en: 'Appearance, playback and subtitles'
-	String get shareSettingsCaption => _root.$packedText(5492, 'Appearance, playback and subtitles');
+	String get shareSettingsCaption => _root.$packedText(5531, 'Appearance, playback and subtitles');
 
 	/// en: 'In step'
-	String get inStep => _root.$packedText(5493, 'In step');
+	String get inStep => _root.$packedText(5532, 'In step');
 
 	/// en: 'Send it a copy'
-	String get sendCopy => _root.$packedText(5494, 'Send it a copy');
+	String get sendCopy => _root.$packedText(5533, 'Send it a copy');
 
 	/// en: 'Code for a new TV'
-	String get codeForNewTv => _root.$packedText(5495, 'Code for a new TV');
+	String get codeForNewTv => _root.$packedText(5534, 'Code for a new TV');
 
 	/// en: 'Type it on the other TV within 5 minutes. Nothing leaves your home network.'
-	String get codeNote => _root.$packedText(5496, 'Type it on the other TV within 5 minutes. Nothing leaves your home network.');
+	String get codeNote => _root.$packedText(5535, 'Type it on the other TV within 5 minutes. Nothing leaves your home network.');
 
 	/// en: 'On'
-	String get pinOn => _root.$packedText(5497, 'On');
+	String get pinOn => _root.$packedText(5536, 'On');
 
 	/// en: 'Off'
-	String get pinOff => _root.$packedText(5498, 'Off');
+	String get pinOff => _root.$packedText(5537, 'Off');
 
 	/// en: 'From ${name}'
-	String fromProfile({required Object name}) => formatPackedTranslation(_root.$packedTemplate(571, const <Object>["From ", 0, ""]), <Object>[name]);
+	String fromProfile({required Object name}) => formatPackedTranslation(_root.$packedTemplate(590, const <Object>["From ", 0, ""]), <Object>[name]);
 }
 
 // Path: ng.s3.set
@@ -20017,48 +20231,48 @@ class Translations$ng$s3$set$en {
 	// Translations
 
 	/// en: 'Settings'
-	String get title => _root.$packedText(5499, 'Settings');
+	String get title => _root.$packedText(5538, 'Settings');
 
 	late final Translations$ng$s3$set$cat$en cat = Translations$ng$s3$set$cat$en.internal(_root);
 
 	/// en: '${name} + ${count}'
-	String profilesValue({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(572, const <Object>["", 0, " + ", 1, ""]), <Object>[name, count]);
+	String profilesValue({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(591, const <Object>["", 0, " + ", 1, ""]), <Object>[name, count]);
 
 	/// en: 'Switch profile'
-	String get switchProfile => _root.$packedText(5500, 'Switch profile');
+	String get switchProfile => _root.$packedText(5539, 'Switch profile');
 
 	/// en: 'Edit this profile'
-	String get editProfile => _root.$packedText(5501, 'Edit this profile');
+	String get editProfile => _root.$packedText(5540, 'Edit this profile');
 
 	/// en: 'Name, picture, PIN and connections'
-	String get editProfileCaption => _root.$packedText(5502, 'Name, picture, PIN and connections');
+	String get editProfileCaption => _root.$packedText(5541, 'Name, picture, PIN and connections');
 
 	/// en: 'Add a profile'
-	String get addProfile => _root.$packedText(5503, 'Add a profile');
+	String get addProfile => _root.$packedText(5542, 'Add a profile');
 
 	/// en: 'Borrow a connection'
-	String get borrow => _root.$packedText(5504, 'Borrow a connection');
+	String get borrow => _root.$packedText(5543, 'Borrow a connection');
 
 	/// en: 'Use another profile’s server sign-in'
-	String get borrowCaption => _root.$packedText(5505, 'Use another profile’s server sign-in');
+	String get borrowCaption => _root.$packedText(5544, 'Use another profile’s server sign-in');
 
 	/// en: 'Nothing to set here on this TV'
-	String get nothingHere => _root.$packedText(5506, 'Nothing to set here on this TV');
+	String get nothingHere => _root.$packedText(5545, 'Nothing to set here on this TV');
 
 	/// en: 'Settings are locked'
-	String get locked => _root.$packedText(5507, 'Settings are locked');
+	String get locked => _root.$packedText(5546, 'Settings are locked');
 
 	/// en: 'Type this profile’s PIN to change settings.'
-	String get lockedBody => _root.$packedText(5508, 'Type this profile’s PIN to change settings.');
+	String get lockedBody => _root.$packedText(5547, 'Type this profile’s PIN to change settings.');
 
 	/// en: 'Unlock'
-	String get unlock => _root.$packedText(5509, 'Unlock');
+	String get unlock => _root.$packedText(5548, 'Unlock');
 
 	/// en: 'On'
-	String get on => _root.$packedText(5510, 'On');
+	String get on => _root.$packedText(5549, 'On');
 
 	/// en: 'Off'
-	String get off => _root.$packedText(5511, 'Off');
+	String get off => _root.$packedText(5550, 'Off');
 }
 
 // Path: ng.s3c.player.osd
@@ -20070,67 +20284,67 @@ class Translations$ng$s3c$player$osd$en {
 	// Translations
 
 	/// en: 'Play'
-	String get play => _root.$packedText(5512, 'Play');
+	String get play => _root.$packedText(5551, 'Play');
 
 	/// en: 'Pause'
-	String get pause => _root.$packedText(5513, 'Pause');
+	String get pause => _root.$packedText(5552, 'Pause');
 
 	/// en: 'Back 10 seconds'
-	String get back10 => _root.$packedText(5514, 'Back 10 seconds');
+	String get back10 => _root.$packedText(5553, 'Back 10 seconds');
 
 	/// en: 'Forward 30 seconds'
-	String get forward30 => _root.$packedText(5515, 'Forward 30 seconds');
+	String get forward30 => _root.$packedText(5554, 'Forward 30 seconds');
 
 	/// en: 'Audio & subtitles'
-	String get audioAndSubtitles => _root.$packedText(5516, 'Audio & subtitles');
+	String get audioAndSubtitles => _root.$packedText(5555, 'Audio & subtitles');
 
 	/// en: 'Chapters'
-	String get chapters => _root.$packedText(5517, 'Chapters');
+	String get chapters => _root.$packedText(5556, 'Chapters');
 
 	/// en: 'Episodes'
-	String get episodes => _root.$packedText(5518, 'Episodes');
+	String get episodes => _root.$packedText(5557, 'Episodes');
 
 	/// en: 'More'
-	String get more => _root.$packedText(5519, 'More');
+	String get more => _root.$packedText(5558, 'More');
 
 	/// en: 'Timeline'
-	String get timeline => _root.$packedText(5520, 'Timeline');
+	String get timeline => _root.$packedText(5559, 'Timeline');
 
 	/// en: 'Skip intro'
-	String get skipIntro => _root.$packedText(5521, 'Skip intro');
+	String get skipIntro => _root.$packedText(5560, 'Skip intro');
 
 	/// en: 'Skip recap'
-	String get skipRecap => _root.$packedText(5522, 'Skip recap');
+	String get skipRecap => _root.$packedText(5561, 'Skip recap');
 
 	/// en: 'Skip credits'
-	String get skipCredits => _root.$packedText(5523, 'Skip credits');
+	String get skipCredits => _root.$packedText(5562, 'Skip credits');
 
 	/// en: 'Skip ad'
-	String get skipAd => _root.$packedText(5524, 'Skip ad');
+	String get skipAd => _root.$packedText(5563, 'Skip ad');
 
 	/// en: 'Paused'
-	String get paused => _root.$packedText(5525, 'Paused');
+	String get paused => _root.$packedText(5564, 'Paused');
 
 	/// en: 'Playing'
-	String get playing => _root.$packedText(5526, 'Playing');
+	String get playing => _root.$packedText(5565, 'Playing');
 
 	/// en: 'AM'
-	String get am => _root.$packedText(5527, 'AM');
+	String get am => _root.$packedText(5566, 'AM');
 
 	/// en: 'PM'
-	String get pm => _root.$packedText(5528, 'PM');
+	String get pm => _root.$packedText(5567, 'PM');
 
 	/// en: 'Version · ${label}'
-	String version({required Object label}) => formatPackedTranslation(_root.$packedTemplate(573, const <Object>["Version · ", 0, ""]), <Object>[label]);
+	String version({required Object label}) => formatPackedTranslation(_root.$packedTemplate(592, const <Object>["Version · ", 0, ""]), <Object>[label]);
 
 	/// en: '−${time}'
-	String remaining({required Object time}) => formatPackedTranslation(_root.$packedTemplate(574, const <Object>["−", 0, ""]), <Object>[time]);
+	String remaining({required Object time}) => formatPackedTranslation(_root.$packedTemplate(593, const <Object>["−", 0, ""]), <Object>[time]);
 
 	/// en: 'Ends ${time}'
-	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(575, const <Object>["Ends ", 0, ""]), <Object>[time]);
+	String ends({required Object time}) => formatPackedTranslation(_root.$packedTemplate(594, const <Object>["Ends ", 0, ""]), <Object>[time]);
 
 	/// en: 'Back returns to ${time}'
-	String backReturnsTo({required Object time}) => formatPackedTranslation(_root.$packedTemplate(576, const <Object>["Back returns to ", 0, ""]), <Object>[time]);
+	String backReturnsTo({required Object time}) => formatPackedTranslation(_root.$packedTemplate(595, const <Object>["Back returns to ", 0, ""]), <Object>[time]);
 }
 
 // Path: ng.s3c.player.panels
@@ -20142,67 +20356,67 @@ class Translations$ng$s3c$player$panels$en {
 	// Translations
 
 	/// en: 'Audio & subtitles'
-	String get tracksTitle => _root.$packedText(5529, 'Audio & subtitles');
+	String get tracksTitle => _root.$packedText(5568, 'Audio & subtitles');
 
 	/// en: 'Audio'
-	String get audio => _root.$packedText(5530, 'Audio');
+	String get audio => _root.$packedText(5569, 'Audio');
 
 	/// en: 'Subtitles'
-	String get subtitles => _root.$packedText(5531, 'Subtitles');
+	String get subtitles => _root.$packedText(5570, 'Subtitles');
 
 	/// en: 'Off'
-	String get subtitlesOff => _root.$packedText(5532, 'Off');
+	String get subtitlesOff => _root.$packedText(5571, 'Off');
 
 	/// en: 'Fine-tune'
-	String get fineTune => _root.$packedText(5533, 'Fine-tune');
+	String get fineTune => _root.$packedText(5572, 'Fine-tune');
 
 	/// en: 'Subtitle timing'
-	String get subtitleTiming => _root.$packedText(5534, 'Subtitle timing');
+	String get subtitleTiming => _root.$packedText(5573, 'Subtitle timing');
 
 	/// en: 'Size and style'
-	String get sizeAndStyle => _root.$packedText(5535, 'Size and style');
+	String get sizeAndStyle => _root.$packedText(5574, 'Size and style');
 
 	/// en: 'Second subtitle'
-	String get secondSubtitle => _root.$packedText(5536, 'Second subtitle');
+	String get secondSubtitle => _root.$packedText(5575, 'Second subtitle');
 
 	/// en: 'Audio timing'
-	String get audioTiming => _root.$packedText(5537, 'Audio timing');
+	String get audioTiming => _root.$packedText(5576, 'Audio timing');
 
 	/// en: 'Find subtitles online'
-	String get findSubtitlesOnline => _root.$packedText(5538, 'Find subtitles online');
+	String get findSubtitlesOnline => _root.$packedText(5577, 'Find subtitles online');
 
 	/// en: 'Back'
-	String get keyBack => _root.$packedText(5539, 'Back');
+	String get keyBack => _root.$packedText(5578, 'Back');
 
 	/// en: 'closes'
-	String get closes => _root.$packedText(5540, 'closes');
+	String get closes => _root.$packedText(5579, 'closes');
 
 	/// en: 'Watch credits'
-	String get watchCredits => _root.$packedText(5541, 'Watch credits');
+	String get watchCredits => _root.$packedText(5580, 'Watch credits');
 
 	/// en: 'Chapters'
-	String get chapters => _root.$packedText(5542, 'Chapters');
+	String get chapters => _root.$packedText(5581, 'Chapters');
 
 	/// en: 'Up next'
-	String get upNext => _root.$packedText(5543, 'Up next');
+	String get upNext => _root.$packedText(5582, 'Up next');
 
 	/// en: 'OK'
-	String get keyOk => _root.$packedText(5544, 'OK');
+	String get keyOk => _root.$packedText(5583, 'OK');
 
 	/// en: 'jumps there'
-	String get jumpsThere => _root.$packedText(5545, 'jumps there');
+	String get jumpsThere => _root.$packedText(5584, 'jumps there');
 
 	/// en: 'plays it'
-	String get playsIt => _root.$packedText(5546, 'plays it');
+	String get playsIt => _root.$packedText(5585, 'plays it');
 
 	/// en: 'Down'
-	String get keyDown => _root.$packedText(5547, 'Down');
+	String get keyDown => _root.$packedText(5586, 'Down');
 
 	/// en: 'back to the controls'
-	String get backToControls => _root.$packedText(5548, 'back to the controls');
+	String get backToControls => _root.$packedText(5587, 'back to the controls');
 
 	/// en: 'Play in ${seconds} s'
-	String playIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(577, const <Object>["Play in ", 0, " s"]), <Object>[seconds]);
+	String playIn({required Object seconds}) => formatPackedTranslation(_root.$packedTemplate(596, const <Object>["Play in ", 0, " s"]), <Object>[seconds]);
 }
 
 // Path: ng.s3c.player.extras
@@ -20214,73 +20428,73 @@ class Translations$ng$s3c$player$extras$en {
 	// Translations
 
 	/// en: 'Playback details'
-	String get playbackDetails => _root.$packedText(5549, 'Playback details');
+	String get playbackDetails => _root.$packedText(5588, 'Playback details');
 
 	/// en: 'Left / Right'
-	String get keyLeftRight => _root.$packedText(5550, 'Left / Right');
+	String get keyLeftRight => _root.$packedText(5589, 'Left / Right');
 
 	/// en: '0.05 s, hold for 0.5 s'
-	String get timingSteps => _root.$packedText(5551, '0.05 s, hold for 0.5 s');
+	String get timingSteps => _root.$packedText(5590, '0.05 s, hold for 0.5 s');
 
 	/// en: 'OK'
-	String get keyOk => _root.$packedText(5552, 'OK');
+	String get keyOk => _root.$packedText(5591, 'OK');
 
 	/// en: 'resets to 0'
-	String get resetsToZero => _root.$packedText(5553, 'resets to 0');
+	String get resetsToZero => _root.$packedText(5592, 'resets to 0');
 
 	/// en: 'Back'
-	String get keyBack => _root.$packedText(5554, 'Back');
+	String get keyBack => _root.$packedText(5593, 'Back');
 
 	/// en: 'closes'
-	String get closes => _root.$packedText(5555, 'closes');
+	String get closes => _root.$packedText(5594, 'closes');
 
 	/// en: 'All'
-	String get filterAll => _root.$packedText(5556, 'All');
+	String get filterAll => _root.$packedText(5595, 'All');
 
 	/// en: 'Ready now'
-	String get filterReady => _root.$packedText(5557, 'Ready now');
+	String get filterReady => _root.$packedText(5596, 'Ready now');
 
 	/// en: '4K'
-	String get filter4k => _root.$packedText(5558, '4K');
+	String get filter4k => _root.$packedText(5597, '4K');
 
 	/// en: 'HD'
-	String get filterHd => _root.$packedText(5559, 'HD');
+	String get filterHd => _root.$packedText(5598, 'HD');
 
 	/// en: 'Ready'
-	String get ready => _root.$packedText(5560, 'Ready');
+	String get ready => _root.$packedText(5599, 'Ready');
 
 	/// en: 'Not ready'
-	String get notReady => _root.$packedText(5561, 'Not ready');
+	String get notReady => _root.$packedText(5600, 'Not ready');
 
 	/// en: 'No streams here'
-	String get noStreams => _root.$packedText(5562, 'No streams here');
+	String get noStreams => _root.$packedText(5601, 'No streams here');
 
 	/// en: 'plays'
-	String get plays => _root.$packedText(5563, 'plays');
+	String get plays => _root.$packedText(5602, 'plays');
 
 	/// en: 'Hold OK'
-	String get keyHoldOk => _root.$packedText(5564, 'Hold OK');
+	String get keyHoldOk => _root.$packedText(5603, 'Hold OK');
 
 	/// en: 'subtitles, copy the link'
-	String get streamMore => _root.$packedText(5565, 'subtitles, copy the link');
+	String get streamMore => _root.$packedText(5604, 'subtitles, copy the link');
 
 	/// en: 'Play'
-	String get play => _root.$packedText(5566, 'Play');
+	String get play => _root.$packedText(5605, 'Play');
 
 	/// en: 'Pause'
-	String get pause => _root.$packedText(5567, 'Pause');
+	String get pause => _root.$packedText(5606, 'Pause');
 
 	/// en: 'Next'
-	String get next => _root.$packedText(5568, 'Next');
+	String get next => _root.$packedText(5607, 'Next');
 
 	/// en: '${title}, ${value}'
-	String timingLabel({required Object title, required Object value}) => formatPackedTranslation(_root.$packedTemplate(578, const <Object>["", 0, ", ", 1, ""]), <Object>[title, value]);
+	String timingLabel({required Object title, required Object value}) => formatPackedTranslation(_root.$packedTemplate(597, const <Object>["", 0, ", ", 1, ""]), <Object>[title, value]);
 
 	/// en: '${name} ${count}'
-	String filter({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(579, const <Object>["", 0, " ", 1, ""]), <Object>[name, count]);
+	String filter({required Object name, required Object count}) => formatPackedTranslation(_root.$packedTemplate(598, const <Object>["", 0, " ", 1, ""]), <Object>[name, count]);
 
 	/// en: 'Now playing, ${title}'
-	String nowPlaying({required Object title}) => formatPackedTranslation(_root.$packedTemplate(580, const <Object>["Now playing, ", 0, ""]), <Object>[title]);
+	String nowPlaying({required Object title}) => formatPackedTranslation(_root.$packedTemplate(599, const <Object>["Now playing, ", 0, ""]), <Object>[title]);
 }
 
 // Path: ng.s3.set.cat
@@ -20292,50 +20506,50 @@ class Translations$ng$s3$set$cat$en {
 	// Translations
 
 	/// en: 'Profiles and household'
-	String get profiles => _root.$packedText(5569, 'Profiles and household');
+	String get profiles => _root.$packedText(5608, 'Profiles and household');
 
 	/// en: 'Servers and connections'
-	String get servers => _root.$packedText(5570, 'Servers and connections');
+	String get servers => _root.$packedText(5609, 'Servers and connections');
 
 	/// en: 'Playback'
-	String get playback => _root.$packedText(5571, 'Playback');
+	String get playback => _root.$packedText(5610, 'Playback');
 
 	/// en: 'Audio and subtitles'
-	String get audio => _root.$packedText(5572, 'Audio and subtitles');
+	String get audio => _root.$packedText(5611, 'Audio and subtitles');
 
 	/// en: 'Home and sidebar'
-	String get home => _root.$packedText(5573, 'Home and sidebar');
+	String get home => _root.$packedText(5612, 'Home and sidebar');
 
 	/// en: 'Appearance'
-	String get appearance => _root.$packedText(5574, 'Appearance');
+	String get appearance => _root.$packedText(5613, 'Appearance');
 
 	/// en: 'Remote and buttons'
-	String get remote => _root.$packedText(5575, 'Remote and buttons');
+	String get remote => _root.$packedText(5614, 'Remote and buttons');
 
 	/// en: 'Live TV and DVR'
-	String get liveTv => _root.$packedText(5576, 'Live TV and DVR');
+	String get liveTv => _root.$packedText(5615, 'Live TV and DVR');
 
 	/// en: 'Downloads'
-	String get downloads => _root.$packedText(5577, 'Downloads');
+	String get downloads => _root.$packedText(5616, 'Downloads');
 
 	/// en: 'Services and accounts'
-	String get services => _root.$packedText(5578, 'Services and accounts');
+	String get services => _root.$packedText(5617, 'Services and accounts');
 
 	/// en: 'Parental controls'
-	String get parental => _root.$packedText(5579, 'Parental controls');
+	String get parental => _root.$packedText(5618, 'Parental controls');
 
 	/// en: 'Language and accessibility'
-	String get language => _root.$packedText(5580, 'Language and accessibility');
+	String get language => _root.$packedText(5619, 'Language and accessibility');
 
 	/// en: 'Notifications'
-	String get notifications => _root.$packedText(5581, 'Notifications');
+	String get notifications => _root.$packedText(5620, 'Notifications');
 
 	/// en: 'System'
-	String get system => _root.$packedText(5582, 'System');
+	String get system => _root.$packedText(5621, 'System');
 
 	/// en: 'Help and diagnostics'
-	String get help => _root.$packedText(5583, 'Help and diagnostics');
+	String get help => _root.$packedText(5622, 'Help and diagnostics');
 
 	/// en: 'About'
-	String get about => _root.$packedText(5584, 'About');
+	String get about => _root.$packedText(5623, 'About');
 }
