@@ -9,6 +9,7 @@ import '../../../navigation/ui_hooks.dart';
 import '../../../profiles/active_profile_provider.dart';
 import '../../../profiles/profile.dart';
 import '../../../utils/media_image_helper.dart';
+import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_progress.dart';
@@ -469,12 +470,16 @@ Widget? _ngStateMessage(BuildContext context, TvStateMessage m) => Center(
             }
             return KeyEventResult.ignored;
           },
-          child: NgPill(
-            label: m.actionLabel!,
-            icon: m.isError ? 'refresh' : 'plus',
-            focusNode: m.actionFocusNode,
-            autofocus: m.actionAutofocus,
-            onPressed: m.onAction,
+          child: SystemBackHandler(
+            enabled: m.onActionBack != null,
+            onBack: () => m.onActionBack?.call(),
+            child: NgPill(
+              label: m.actionLabel!,
+              icon: m.isError ? 'refresh' : 'plus',
+              focusNode: m.actionFocusNode,
+              autofocus: m.actionAutofocus,
+              onPressed: m.onAction,
+            ),
           ),
         ),
     ],

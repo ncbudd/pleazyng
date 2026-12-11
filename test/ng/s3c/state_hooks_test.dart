@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/kit/ng_progress.dart';
 import 'package:plezy/ng/tv/kit/ng_states.dart';
@@ -12,6 +13,7 @@ import 'package:plezy/screens/libraries/content_state_builder.dart';
 import 'package:plezy/screens/libraries/state_messages.dart';
 import 'package:plezy/utils/insecure_connection_consent.dart';
 import 'package:plezy/utils/update_dialog.dart';
+import 'package:plezy/screens/sources/source_notes_screen.dart';
 import 'package:plezy/utils/dialogs.dart';
 import 'package:plezy/widgets/app_brand.dart';
 import 'package:plezy/widgets/loading_indicator_box.dart';
@@ -199,5 +201,45 @@ void main() {
     expect(find.byType(NgStateBlock), findsOneWidget);
     await tester.tap(find.text(t.common.retry));
     expect(retries, 1);
+  });
+
+  testWidgets('a source note is asked in the NG text dialog and returns what was typed', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    final context = await mount(tester, const SizedBox.expand());
+    final answer = editSourceNote(context, initial: 'first');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(t.fileSources.note), findsWidgets);
+    await tester.tap(find.text(t.fileSources.save));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(await answer, 'first');
+  });
+
+  testWidgets('system Back on the state block action reaches onBack', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    var back = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: const [testMonoTokens]),
+        home: Scaffold(
+          body: InputModeTracker(
+            child: StateMessageWidget(
+              message: 'Nothing',
+              actionLabel: 'Add',
+              onAction: () {},
+              actionFocusNode: node,
+              actionAutofocus: true,
+              onActionBack: () => back++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(back, 1);
   });
 }

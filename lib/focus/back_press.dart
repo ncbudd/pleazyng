@@ -148,14 +148,15 @@ class SystemBackHandler extends StatelessWidget {
   final VoidCallback onBack;
   final Widget child;
 
-  /// When false the handler is not there: the system Back passes to whatever sits above (a sheet, the Navigator).
+  /// When false the handler does not answer: the system Back passes to whatever sits above (a sheet, the
+  /// Navigator). The Actions widget stays in the tree either way, so flipping this never rebuilds [child]'s state.
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => !enabled
-      ? child
-      : Actions(
-          actions: {
+  Widget build(BuildContext context) => Actions(
+    actions: !enabled
+        ? const <Type, Action<Intent>>{}
+        : {
             SystemBackIntent: CallbackAction<SystemBackIntent>(
               onInvoke: (_) {
                 onBack();
@@ -163,8 +164,8 @@ class SystemBackHandler extends StatelessWidget {
               },
             ),
           },
-          child: child,
-        );
+    child: child,
+  );
 }
 
 /// A Back owner that stays out of traversal and consumes Back with its own
