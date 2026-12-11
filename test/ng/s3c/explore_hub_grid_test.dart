@@ -103,6 +103,37 @@ void main() {
 
   setUp(resetSharedPreferencesForTest);
 
+  testWidgets('Home View all: each card is wrapped by his menu and a change reloads the hub', (tester) async {
+    var loads = 0;
+    VoidCallback? reload;
+    final wrapped = <String>[];
+    await pumpNgTv(
+      tester,
+      NgHubGrid(
+        hub: _hub(),
+        loadItems: () async {
+          loads++;
+          return [for (var i = 0; i < 4; i++) _movie(i)];
+        },
+        openMenuOnHold: true,
+        onOpen: (context, item) async {},
+        artworkFor: (item) => ColoredBox(color: NgTokens.tv.placeholder),
+        decorate: (context, item, card, r) {
+          reload = r;
+          wrapped.add(item.title ?? '');
+          return KeyedSubtree(key: ValueKey('wrap-${item.title}'), child: card);
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+    expect(find.byKey(const ValueKey('wrap-Title 00')), findsOneWidget);
+    expect(wrapped.toSet().length, greaterThanOrEqualTo(4));
+    reload!();
+    await tester.pumpAndSettle();
+    expect(loads, 2);
+  });
+
   testWidgets('title and count, filter and sort chips, the loaded titles as a grid; golden', (tester) async {
     final calls = <List<LibraryFilter>>[];
     await _pump(tester, source: _source(calls));

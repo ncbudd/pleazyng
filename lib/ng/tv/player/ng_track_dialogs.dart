@@ -235,24 +235,7 @@ Widget? ngChannelEntryPill(BuildContext context, String digits) {
 /// The Media info and File info sheets: the NG sheet frame around his body. His fields keep their own rows; the
 /// theme under the frame is the NG ink so they read as part of it. Up and Down page a body with nothing to focus.
 Widget ngInfoSheet(BuildContext context, TvInfoSheetRequest r) {
-  final tokens = NgTokens.of(context);
-  final base = Theme.of(context);
-  final scheme = base.colorScheme.copyWith(
-    onSurface: tokens.textPrimary,
-    onSurfaceVariant: tokens.textSecondary,
-    primary: tokens.textPrimary,
-  );
-  Widget body = Theme(
-    data: base.copyWith(
-      colorScheme: scheme,
-      textTheme: base.textTheme.apply(
-        bodyColor: tokens.textPrimary,
-        displayColor: tokens.textPrimary,
-        fontFamily: NgKit.text(14, 20, tokens.textPrimary).fontFamily,
-      ),
-    ),
-    child: _NgInfoBody(pageScroll: r.pageScroll, child: r.child),
-  );
+  Widget body = ngInkTheme(context, _NgInfoBody(pageScroll: r.pageScroll, child: r.child));
   final back = r.onBack;
   if (back != null) body = BackKeyOwner(onBack: back, autofocus: true, child: body);
   return NgSheetFrame(title: r.title, subtitle: r.subtitle, width: 600, child: body);
@@ -315,4 +298,25 @@ class _NgInfoBodyState extends State<_NgInfoBody> {
       child: PrimaryScrollController(controller: _scroll, child: widget.child),
     );
   }
+}
+
+/// His Material widgets in the NG ink and type, for the pages that keep his controls inside an NG frame.
+Widget ngInkTheme(BuildContext context, Widget child) {
+  final tokens = NgTokens.of(context);
+  final base = Theme.of(context);
+  return Theme(
+    data: base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        onSurface: tokens.textPrimary,
+        onSurfaceVariant: tokens.textSecondary,
+        primary: tokens.textPrimary,
+      ),
+      textTheme: base.textTheme.apply(
+        bodyColor: tokens.textPrimary,
+        displayColor: tokens.textPrimary,
+        fontFamily: NgKit.text(14, 20, tokens.textPrimary).fontFamily,
+      ),
+    ),
+    child: child,
+  );
 }

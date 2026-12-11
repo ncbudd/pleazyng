@@ -210,6 +210,45 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('after picking a subtitle row Back closes only the panel; Right and Left land beside the row', (
+    tester,
+  ) async {
+    await mount(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    for (var i = 0; i < 6 && focusLabel() != 'ng-player-tracks'; i++) {
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+    }
+    await press(tester, LogicalKeyboardKey.select);
+    await screenTakesFocus(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    final firstAudio = focusLabel();
+    expect(firstAudio, startsWith('ng-tracks-audio'));
+    // Right from the top audio row lands on the top subtitle row (Off), at the same height.
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusLabel(), 'ng-tracks-sub-off', reason: 'the row beside it, not the last one');
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusLabel(), firstAudio, reason: 'Left returns to the audio row it came from');
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusLabel(), startsWith('ng-tracks-sub-'));
+    await press(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(player.picked, isNotEmpty, reason: 'OK picked the subtitle');
+    // The device: the pick leaves nothing focused for a moment, then his screen takes the remote; Back must still
+    // close only the panel.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(focusLabel(), startsWith('ng-tracks-'), reason: 'a pick that leaves no focus is repaired');
+    await screenTakesFocus(tester);
+    expect(focusLabel(), startsWith('ng-tracks-'), reason: 'the panel keeps the remote after a pick');
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgTracksSheet), findsNothing);
+    expect(find.byType(NgPlayerOsd), findsOneWidget, reason: 'the player stays');
+    await unmount(tester);
+  });
+
   testWidgets('each button opens its own sheet, by key and by tap', (tester) async {
     // Audio and subtitles: Up to the seek bar is not needed; it is the first control of the row.
     await mount(tester);
@@ -303,6 +342,17 @@ class _TogglePlayer implements Player {
 
   @override
   Future<void> pause() async => pauses++;
+
+  final List<String> picked = [];
+
+  @override
+  Future<void> setProperty(String name, String value) async {}
+
+  @override
+  Future<void> selectSubtitleTrack(SubtitleTrack track) async => picked.add('sub:${track.id}');
+
+  @override
+  Future<void> selectAudioTrack(AudioTrack track) async => picked.add('audio:${track.id}');
 
   @override
   PlayerStreams get streams => PlayerStreams(

@@ -28,6 +28,7 @@ class NgTitleGrid extends StatelessWidget {
     this.topPadding = 0,
     this.columns,
     this.fillRightInset,
+    this.decorate,
   });
 
   final int count;
@@ -50,6 +51,9 @@ class NgTitleGrid extends StatelessWidget {
   /// A grid without an A-Z strip: the room left over before this right inset is shared out as extra gap between the
   /// columns, so the last column ends on the page margin.
   final double? fillRightInset;
+
+  /// Wraps each title's card (his item menu, for pages whose Hold OK opens it).
+  final Widget Function(BuildContext context, MediaItem item, Widget card)? decorate;
 
   /// Columns (the search results use 5); defaults to [columnsFor] the canvas.
   final int? columns;
@@ -142,22 +146,23 @@ class NgTitleGrid extends StatelessWidget {
     }
     final item = title.watchItem(shared: shareWatched);
     final selected = isSelected?.call(index);
+    final card = NgHomeCard(
+      key: ValueKey('ng-grid-${title.key}'),
+      item: item,
+      shape: HomeCardShape.poster,
+      size: size,
+      format: title.format,
+      progress: shareWatched ? title.progress : null,
+      focusKey: keyFor(index),
+      alignCaptionEnd: column >= columns - 2,
+      artwork: artworkFor?.call(item),
+      onKey: (key) => onKey(index, key),
+      onFocused: () => onFocused?.call(index),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        NgHomeCard(
-          key: ValueKey('ng-grid-${title.key}'),
-          item: item,
-          shape: HomeCardShape.poster,
-          size: size,
-          format: title.format,
-          progress: shareWatched ? title.progress : null,
-          focusKey: keyFor(index),
-          alignCaptionEnd: column >= columns - 2,
-          artwork: artworkFor?.call(item),
-          onKey: (key) => onKey(index, key),
-          onFocused: () => onFocused?.call(index),
-        ),
+        decorate == null ? card : decorate!(context, item, card),
         if (selected != null)
           Positioned(
             right: 6,

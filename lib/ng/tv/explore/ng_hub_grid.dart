@@ -15,6 +15,7 @@ import '../../../screens/hub_detail_screen.dart' show HubFilterSource;
 import '../../../screens/libraries/filters_bottom_sheet.dart';
 import '../../../focus/dpad_navigator.dart' show SelectKeyUpSuppressor;
 import '../../../utils/app_logger.dart';
+import '../../../widgets/media_context_menu.dart';
 import '../../../widgets/overlay_sheet.dart';
 import '../../core/memory/ng_memory_store.dart';
 import '../../core/titles/title_group.dart';
@@ -53,6 +54,8 @@ class NgHubGrid extends StatefulWidget {
     this.totalResults,
     this.onMenu,
     this.artworkFor,
+    this.decorate,
+    this.openMenuOnHold = false,
   });
 
   final MediaHub hub;
@@ -62,6 +65,12 @@ class NgHubGrid extends StatefulWidget {
   final Future<void> Function(BuildContext context, MediaItem item) onOpen;
   final Future<void> Function(BuildContext context, MediaItem item)? onMenu;
   final Widget? Function(MediaItem item)? artworkFor;
+
+  /// Wraps each card (his item menu). [reload] loads the hub again (after he removed a title from Continue Watching).
+  final Widget Function(BuildContext context, MediaItem item, Widget card, VoidCallback reload)? decorate;
+
+  /// Hold OK opens the menu of the [decorate] wrapper under the focused card instead of calling [onMenu].
+  final bool openMenuOnHold;
 
   /// Whether the NG grid can serve [hub]. A hub that pages from its own media server (no loader, no filter source)
   /// stays on Keith's screen, which owns that paging.
@@ -367,6 +376,11 @@ class _NgHubGridState extends State<NgHubGrid> {
         if (index < _view.length) unawaited(widget.onOpen(context, _view[index]));
         return true;
       case NgCardKey.menu:
+        if (widget.openMenuOnHold) {
+          final focusContext = FocusManager.instance.primaryFocus?.context;
+          focusContext?.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focusContext);
+          return true;
+        }
         final onMenu = widget.onMenu;
         if (onMenu == null || index >= _view.length) return false;
         unawaited(onMenu(context, _view[index]));
@@ -466,6 +480,9 @@ class _NgHubGridState extends State<NgHubGrid> {
       topPadding: 12,
       shareWatched: false,
       artworkFor: widget.artworkFor,
+      decorate: widget.decorate == null
+          ? null
+          : (context, item, card) => widget.decorate!(context, item, card, () => unawaited(_load())),
     );
   }
 

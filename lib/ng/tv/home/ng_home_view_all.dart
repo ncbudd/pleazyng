@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../../../media/media_hub.dart';
 import '../../../providers/discover_provider.dart';
 import '../../../screens/hub_detail_screen.dart';
+import '../../../utils/media_navigation_helper.dart';
+import '../../../widgets/media_context_menu.dart';
 import '../../core/home/home_row.dart';
+import '../explore/ng_hub_grid.dart';
 import 'ng_cloud_rail.dart';
 
 /// "View all" for a Home row (parity 2.21): the row ends with a tile that opens the full grid of its hub, with
 /// Keith's rules (a hub offers it only when the server says it has more; Continue Watching and Next Up page their
-/// whole lists). The grid is Keith's hub screen for now; it is the one stop of this path that is not NG yet.
+/// whole lists). The grid is the NG hub grid for Continue Watching and Next Up (his menu with Remove); other hubs keep his paging screen.
 class NgHomeViewAll {
   const NgHomeViewAll._();
 
@@ -39,20 +42,39 @@ class NgHomeViewAll {
 
   /// Opens [hub]'s grid.
   static void open(BuildContext context, MediaHub hub, DiscoverProvider discover) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => HubDetailScreen(
-          hub: hub,
-          loadItems: hub.isContinueWatchingHub
-              ? discover.loadAllContinueWatching
-              : hub.isNextUpHub
-              ? discover.loadAllNextUp
-              : null,
-          isInContinueWatching: hub.isContinueWatchingHub,
-          usesContinueWatchingAction: hub.usesContinueWatchingAction,
-          onRemoveFromContinueWatching: hub.isContinueWatchingHub ? discover.refreshContinueWatching : null,
-        ),
-      ),
-    );
+    final loadItems = hub.isContinueWatchingHub
+        ? discover.loadAllContinueWatching
+        : hub.isNextUpHub
+        ? discover.loadAllNextUp
+        : null;
+    // The NG grid serves the hubs that have their own loader (Continue Watching, Next Up). A hub that pages from its
+    // own media server keeps his screen, which owns that paging.
+    final page = NgHubGrid.canServe(hub, loadItems: loadItems)
+        ? NgHubGrid(
+            hub: hub,
+            loadItems: loadItems,
+            openMenuOnHold: true,
+            onOpen: (context, item) => navigateToMediaItem(context, item),
+            decorate: (context, item, card, reload) => MediaContextMenu(
+              item: item,
+              isInContinueWatching: hub.isContinueWatchingHub,
+              onRemoveFromContinueWatching: hub.isContinueWatchingHub
+                  ? () {
+                      discover.refreshContinueWatching();
+                      reload();
+                    }
+                  : null,
+              onRefresh: (_) => reload(),
+              child: card,
+            ),
+          )
+        : HubDetailScreen(
+            hub: hub,
+            loadItems: loadItems,
+            isInContinueWatching: hub.isContinueWatchingHub,
+            usesContinueWatchingAction: hub.usesContinueWatchingAction,
+            onRemoveFromContinueWatching: hub.isContinueWatchingHub ? discover.refreshContinueWatching : null,
+          );
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
   }
 }

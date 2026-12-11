@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:plezy/screens/catalog_search_screen.dart';
+import 'package:plezy/ng/tv/explore/ng_catalog_search.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -326,6 +326,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await pressKey(tester, LogicalKeyboardKey.select);
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.byType(CatalogSearchScreen), findsOneWidget);
+    expect(find.byType(NgCatalogSearchScreen), findsOneWidget);
   });
 }
