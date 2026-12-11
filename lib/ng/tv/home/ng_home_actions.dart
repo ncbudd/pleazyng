@@ -1,3 +1,4 @@
+import '../detail/ng_more_panel.dart' show ngItemMenuPresenter;
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -61,6 +62,7 @@ class AppHomeActions implements NgHomeActions {
     required Widget child,
   }) => MediaContextMenu(
     item: item,
+    presenter: ngItemMenuPresenter(item),
     isInContinueWatching: keepWatching,
     onRemoveFromContinueWatching: keepWatching ? onRemovedFromKeepWatching : null,
     child: child,

@@ -1,3 +1,4 @@
+import '../detail/ng_more_panel.dart' show ngItemMenuPresenter;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -87,6 +88,7 @@ class AppLibraryActions implements NgLibraryActions {
     VoidCallback? onChanged,
   }) => MediaContextMenu(
     item: item,
+    presenter: ngItemMenuPresenter(item),
     isInContinueWatching: continueWatching,
     onRemoveFromContinueWatching: continueWatching ? onChanged : null,
     onRefresh: onChanged == null ? null : (_) => onChanged(),

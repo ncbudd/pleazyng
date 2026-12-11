@@ -1,3 +1,4 @@
+import 'ng_more_panel.dart' show ngItemMenuPresenter;
 import 'dart:async';
 
 import 'package:flutter/material.dart' show MaterialPageRoute;
@@ -69,7 +70,7 @@ class AppListActions implements NgListActions {
   }
 
   @override
-  Widget decorate(BuildContext context, MediaItem item, Widget child) => MediaContextMenu(item: item, child: child);
+  Widget decorate(BuildContext context, MediaItem item, Widget child) => MediaContextMenu(item: item, presenter: ngItemMenuPresenter(item), child: child);
 
   @override
   void showMenu(BuildContext focusContext) =>

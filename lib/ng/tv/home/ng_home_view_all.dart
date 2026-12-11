@@ -1,3 +1,4 @@
+import '../detail/ng_more_panel.dart' show ngItemMenuPresenter;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -115,6 +116,7 @@ class NgHomeViewAll {
         },
         decorate: (context, item, card, controls) => MediaContextMenu(
           item: item,
+          presenter: ngItemMenuPresenter(item),
           isInContinueWatching: keepWatching,
           onRefresh: controls.refresh,
           onRemoveFromContinueWatching: keepWatching

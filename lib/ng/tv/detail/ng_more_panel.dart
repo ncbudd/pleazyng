@@ -1,3 +1,5 @@
+import '../../../media/media_item.dart';
+import '../home/ng_captions.dart';
 import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
@@ -92,6 +94,15 @@ const _order = [
     _ => (section: NgMoreSection.library, label: null, glyph: 'more'),
   };
 }
+
+/// Presents the item menu of a card on Home, a library or a hub grid as the More panel (the card's long press).
+MediaMenuPresenter ngItemMenuPresenter(MediaItem item) =>
+    (context, _, choices) => showNgMorePanel(
+      context,
+      title: item.displayTitle,
+      info: NgMoreInfo(subtitle: NgCaptions.heroMeta(item, library: true)),
+      choices: choices,
+    );
 
 /// Opens the More panel (S2 more-panel) for the app's item menu and completes with the picked value.
 Future<String?> showNgMorePanel(
