@@ -52,6 +52,9 @@ abstract class NgPlayerActions {
   /// A visualizer to draw in place of the cover, or null when this build has none.
   Widget? visualizer(BuildContext context, MediaItem track) => null;
 
+  /// Opens the full-screen visualiser page; false when this build has none (the cover is swapped in place instead).
+  Future<bool> openVisualizer(BuildContext context, MediaItem track) async => false;
+
   /// Keith's whole player screen (cast, device groups, mini-player, the jukebox...).
   void openClassic(BuildContext context);
 
@@ -267,7 +270,9 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
       case 'discovery':
         await widget.actions.discovery(context, track);
       case 'viz':
-        setState(() => _mode = _mode == _Mode.visualizer ? _Mode.art : _Mode.visualizer);
+        if (!await widget.actions.openVisualizer(context, track) && mounted) {
+          setState(() => _mode = _mode == _Mode.visualizer ? _Mode.art : _Mode.visualizer);
+        }
       case 'sleep':
         await _pickSleep();
       case 'sing':

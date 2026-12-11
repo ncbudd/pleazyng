@@ -5,15 +5,12 @@ import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../screens/libraries/libraries_screen.dart';
-import '../../../screens/music/music_audio_screen.dart';
 import '../../../screens/music/music_driving_screen.dart';
 import '../../../screens/music/music_history_screen.dart';
 import '../../../screens/music/music_home_screen.dart' show MusicHomeScreen;
-import '../../../screens/music/music_prompt_screen.dart';
 import '../../../screens/music/music_reconciliation_screen.dart';
 import '../../../screens/music/music_shared_playlists_screen.dart';
 import '../../../screens/music/music_smart_playlist_screen.dart';
-import '../../../screens/music/music_station_screen.dart';
 import '../../../screens/search_screen.dart';
 import '../../../services/deep_links/deep_link_service.dart';
 import '../../../services/music/music_experience.dart';
@@ -24,7 +21,10 @@ import '../../../widgets/media_context_menu.dart';
 import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../detail/ng_more_panel.dart';
+import 'ng_prompt_page.dart';
+import 'ng_sound_page.dart';
 import 'ng_speakers_panel.dart';
+import 'ng_station_page.dart';
 import 'ng_music_parts.dart';
 
 /// The tools and screens of Keith's Music home that the NG page reaches by name.
@@ -86,13 +86,13 @@ class AppNgMusicHomeActions extends NgMusicHomeActions {
       case NgMusicTool.smartPlaylists:
         await _push(context, const MusicSmartPlaylistScreen());
       case NgMusicTool.newStation:
-        await _push(context, const MusicStationScreen());
+        await showNgStation(context);
       case NgMusicTool.prompt:
-        await _push(context, const MusicPromptScreen());
+        await showNgPrompt(context);
       case NgMusicTool.driving:
         await openMusicDriving(context);
       case NgMusicTool.audio:
-        await _push(context, const MusicAudioScreen());
+        await showNgSound(context);
       case NgMusicTool.history:
         await _push(context, const MusicHistoryScreen());
       case NgMusicTool.reconcile:
