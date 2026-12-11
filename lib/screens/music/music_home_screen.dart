@@ -1,3 +1,4 @@
+import '../../navigation/ui_hooks.dart';
 import '../../services/car_ux_restrictions_service.dart';
 import '../../utils/platform_detector.dart';
 import '../../services/music/guest_jukebox.dart';
@@ -39,8 +40,9 @@ import 'music_smart_playlist_screen.dart';
 import 'music_reconciliation_screen.dart';
 import 'music_shared_playlists_screen.dart';
 
-Future<void> openMusicHome(BuildContext context) =>
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const MusicHomeScreen()));
+Future<void> openMusicHome(BuildContext context) => Navigator.of(context).push<void>(
+  MaterialPageRoute(builder: (context) => UiHooks.musicScreens?.home?.call(context) ?? const MusicHomeScreen()),
+);
 
 /// A music lens over the existing session, downloads and discovery routes.
 /// Shelves are independently ordered/hidden and saved for the active profile.

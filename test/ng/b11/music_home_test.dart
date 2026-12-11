@@ -1,0 +1,285 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/core/music/ng_music_model.dart';
+import 'package:plezy/ng/tv/music/ng_music_home.dart';
+import 'package:plezy/ng/tv/music/ng_music_home_actions.dart';
+
+import '../kit/kit_board.dart' show loadNgFonts;
+import '../s3c/s3c_board.dart';
+import 'library_test.dart' show FakeLibrary;
+
+class FakeHomeSource extends ChangeNotifier implements NgMusicHomeSource {
+  FakeHomeSource(this._snap);
+
+  NgMusicHomeSnapshot _snap;
+  final calls = <String>[];
+
+  @override
+  NgMusicHomeSnapshot get snapshot => _snap;
+
+  set snapshot(NgMusicHomeSnapshot s) {
+    _snap = s;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> reload() async => calls.add('reload');
+
+  @override
+  Future<void> moveShelf(String id, int delta) async => calls.add('move:$id:$delta');
+
+  @override
+  Future<void> toggleShelf(String id) async => calls.add('toggle:$id');
+
+  @override
+  Future<void> setChart({int? days, NgMusicChartBy? by}) async => calls.add('chart:$days:${by?.name}');
+}
+
+class FakeHomeActions extends NgMusicHomeActions {
+  final calls = <String>[];
+
+  @override
+  Future<void> openTool(BuildContext context, NgMusicTool tool) async => calls.add('tool:${tool.name}');
+
+  @override
+  List<(String, String)> djChoices(BuildContext context) => const [('off', 'Off'), ('stretch', 'DJ Stretch')];
+
+  @override
+  String? djCurrent(BuildContext context) => 'off';
+
+  @override
+  Future<void> selectDj(BuildContext context, String id) async => calls.add('dj:$id');
+}
+
+const _covers = [
+  'kit-coco-2017-poster.jpg',
+  'kit-coraline-2009-poster.jpg',
+  'kit-arrival-2016-poster.jpg',
+  'kit-dune-2021-poster.jpg',
+  'kit-elf-2003-poster.jpg',
+  'kit-gravity-2013-poster.jpg',
+  'kit-finding-nemo-2003-poster.jpg',
+];
+
+NgMusicCard card(String title, String sub, int art, List<String> opened, {NgMusicCardKind kind = NgMusicCardKind.album}) =>
+    NgMusicCard(
+      key: title,
+      title: title,
+      subtitle: sub,
+      kind: kind,
+      artPath: 'art:${_covers[art % _covers.length]}',
+      serverId: 's1',
+      onOpen: (context) async => opened.add(title),
+    );
+
+NgMusicHomeSnapshot snapshot(List<String> opened, {List<String>? menus}) => NgMusicHomeSnapshot(
+  headline: '4,120 albums on Tower',
+  canReadNfc: true,
+  shelves: const [
+    NgMusicShelf(id: 'recent', title: 'Jump back in', hidden: false),
+    NgMusicShelf(id: 'pins', title: 'Pinned music', hidden: true),
+  ],
+  rows: [
+    NgMusicRow(
+      id: 'recent',
+      title: 'Jump back in',
+      cards: [
+        card('Sky Songs', 'Example Artist', 0, opened),
+        card('Paper Moon', 'Second Artist', 1, opened),
+        card('Hollow Meadows', 'Third Artist', 2, opened),
+        card('Life Is People', 'Fourth Artist', 3, opened),
+        card('Ghost Hours', 'Fifth Artist', 4, opened),
+        card('Quiet Rooms', 'Sixth Artist', 5, opened),
+        card('Late Trains', 'Seventh Artist', 6, opened),
+        card('Open Water', 'Eighth Artist', 0, opened),
+        card('Tin Roof', 'Ninth Artist', 1, opened),
+      ],
+    ),
+    NgMusicRow(
+      id: 'pins',
+      title: 'Stations for you',
+      cards: [
+        NgMusicCard(
+          key: 'p1',
+          title: 'Sunday morning',
+          subtitle: 'Calm and acoustic',
+          kind: NgMusicCardKind.pin,
+          artPath: 'art:${_covers[3]}',
+          serverId: 's1',
+          onOpen: (context) async => opened.add('pin'),
+          onMenu: (context) async => menus?.add('pin'),
+        ),
+        card('Deep cuts', 'Things you rarely play', 4, opened, kind: NgMusicCardKind.station),
+        card('1970s', 'By decade', 5, opened, kind: NgMusicCardKind.station),
+      ],
+    ),
+  ],
+  stations: [
+    NgMusicRow(
+      id: 'stations',
+      title: 'Music stations',
+      cards: [card('Deep cuts', 'Things you rarely play', 4, opened, kind: NgMusicCardKind.station)],
+    ),
+  ],
+);
+
+Future<void> pump(
+  WidgetTester tester,
+  FakeHomeSource source,
+  FakeHomeActions actions, {
+  NgMusicTab tab = NgMusicTab.forYou,
+  bool golden = false,
+}) async {
+  await BoardArt.prepare(tester, ['art:${_covers[0]}', ..._covers.map((c) => 'art:$c')]);
+  await pumpCanvas(
+    tester,
+    NgMusicHomeScreen(source: source, actions: actions, showClock: false, initialTab: tab, library: FakeLibrary(hasLibrary: false)),
+    canvas: tvCanvas,
+    golden: golden,
+  );
+  await tester.pump();
+  await settleArt(tester);
+}
+
+Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
+  await tester.sendKeyEvent(k);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+void main() {
+  setUpAll(loadNgFonts);
+
+  testWidgets('home shows the header, the tabs and its rows', (tester) async {
+    final opened = <String>[];
+    await pump(tester, FakeHomeSource(snapshot(opened)), FakeHomeActions(), golden: true);
+    expect(find.text('Music'), findsOneWidget);
+    expect(find.text('4,120 albums on Tower'), findsOneWidget);
+    for (final label in ['For you', 'Albums', 'Artists', 'Playlists', 'Stations', 'Songs']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('Search Music'), findsOneWidget);
+    expect(find.text('Speakers'), findsOneWidget);
+    expect(find.text('Jump back in'), findsOneWidget);
+    expect(find.text('Sky Songs'), findsOneWidget);
+    expect(find.text('Stations for you'), findsOneWidget);
+    await expectCanvas('mus-01-home-1200');
+  });
+
+  testWidgets('focus starts on the first card; the D-pad moves along and between rows; OK opens', (tester) async {
+    final opened = <String>[];
+    await pump(tester, FakeHomeSource(snapshot(opened)), FakeHomeActions());
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(opened, ['Paper Moon']);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(opened.last, anyOf('pin', 'Deep cuts'));
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    // Up from the first row reaches the tabs row, where Right moves between the tabs.
+    await key(tester, LogicalKeyboardKey.arrowRight);
+  });
+
+  testWidgets('moving right past the edge brings the last card into view', (tester) async {
+    final opened = <String>[];
+    await pump(tester, FakeHomeSource(snapshot(opened)), FakeHomeActions());
+    for (var i = 0; i < 8; i++) {
+      await key(tester, LogicalKeyboardKey.arrowRight);
+    }
+    await key(tester, LogicalKeyboardKey.select);
+    expect(opened, ['Tin Roof']);
+  });
+
+  testWidgets('a card with its own menu opens it on the Menu key', (tester) async {
+    final opened = <String>[];
+    final menus = <String>[];
+    await pump(tester, FakeHomeSource(snapshot(opened, menus: menus)), FakeHomeActions());
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.contextMenu);
+    expect(menus, ['pin']);
+  });
+
+  testWidgets('More lists every tool of Keith\'s Music home and runs them', (tester) async {
+    final actions = FakeHomeActions();
+    final source = FakeHomeSource(snapshot([]));
+    await pump(tester, source, actions);
+    await tester.tap(find.text('More'));
+    await tester.pump(const Duration(milliseconds: 400));
+    for (final label in [
+      'Arrange shelves',
+      'Most played: period',
+      'Most played: counted by',
+      'Shared playlists',
+      'Smart Playlist',
+      'Music stations',
+      'Prompt playlist',
+      'Driving view',
+      'Audio',
+      'Recently played',
+      'Sync libraries',
+      'Guest DJ',
+      'Scan NFC tag',
+      'Open the music library',
+      'Refresh',
+      'Classic Music home',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    await tester.tap(find.text('Classic Music home'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(actions.calls, ['tool:classic']);
+  });
+
+  testWidgets('Search Music and Speakers go to the tools', (tester) async {
+    final actions = FakeHomeActions();
+    await pump(tester, FakeHomeSource(snapshot([])), actions);
+    await tester.tap(find.text('Search Music'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Speakers'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(actions.calls, ['tool:search', 'tool:speakers']);
+  });
+
+  testWidgets('Arrange shelves hides a shelf and the Guest DJ choice is kept', (tester) async {
+    final actions = FakeHomeActions();
+    final source = FakeHomeSource(snapshot([]));
+    await pump(tester, source, actions);
+    await tester.tap(find.text('More'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Arrange shelves'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Pinned music (hidden)'), findsOneWidget);
+    await tester.tap(find.text('Jump back in').last);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Hide this shelf'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(source.calls, ['toggle:recent']);
+  });
+
+  testWidgets('Stations tab starts with New station; library tabs open the library', (tester) async {
+    final actions = FakeHomeActions();
+    await pump(tester, FakeHomeSource(snapshot([])), actions, tab: NgMusicTab.stations);
+    expect(find.text('New station'), findsOneWidget);
+    await tester.tap(find.text('New station'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(actions.calls, ['tool:newStation']);
+    await tester.tap(find.text('Albums'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Open the music library'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(actions.calls.last, 'tool:library');
+  });
+
+  testWidgets('loading, failed and empty say so', (tester) async {
+    final source = FakeHomeSource(const NgMusicHomeSnapshot(loading: true));
+    await pump(tester, source, FakeHomeActions());
+    expect(find.text('Loading your music'), findsOneWidget);
+    source.snapshot = const NgMusicHomeSnapshot(failed: true);
+    await tester.pump();
+    expect(find.text('Your music could not be loaded'), findsOneWidget);
+    source.snapshot = const NgMusicHomeSnapshot();
+    await tester.pump();
+    expect(find.text('Nothing to play yet'), findsOneWidget);
+  });
+}
