@@ -550,6 +550,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
                     size: NgPlayerLayout.playSize,
                     focusNode: _playNode,
                     overArt: true,
+                    enabled: !state.locked,
                     onPressed: () {
                       _poke();
                       widget.commands.playPause();

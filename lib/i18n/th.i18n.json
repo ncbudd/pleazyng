@@ -5878,7 +5878,8 @@
           "backReturnsTo": "",
           "previous": "",
           "next": "",
-          "stop": ""
+          "stop": "",
+          "hostControls": ""
         },
         "panels": {
           "tracksTitle": "",

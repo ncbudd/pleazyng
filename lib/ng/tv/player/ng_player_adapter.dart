@@ -35,7 +35,6 @@ import '../../../utils/provider_extensions.dart';
 import '../../../utils/resolution_label.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../utils/track_label_builder.dart';
-import '../../../watch_together/providers/watch_together_provider.dart';
 import '../../../utils/quality_preset_labels.dart';
 import '../../../widgets/overlay_sheet.dart';
 import '../../../widgets/video_controls/helpers/track_filter_helper.dart';
@@ -67,22 +66,12 @@ import 'ng_player_panels.dart';
 /// Adapts [PlexVideoControls] for the TV [NgPlayerOsd] hook when eligible, or returns `null` to keep
 /// [defaultControls].
 ///
-/// Live TV gets its own overlay ([NgLiveOsd]); Watch Together / restricted playback keep the legacy controls.
-/// Watch Together is detected via both the authority gates passed into `PlexVideoControls`
-/// (`!defaultControls.canControl || !defaultControls.canNavigateMediaItems`) and `WatchTogetherProvider.isInSession`
-/// (which is `true` for every participant in an active Watch Together room, including the host), read defensively
-/// so isolated widget tests without `WatchTogetherProvider` still mount the host.
+/// Live TV gets its own overlay ([NgLiveOsd]). Watch Together and restricted playback use the NG overlay too, locked
+/// (no play, pause or seeking) when the viewer has no say over playback.
 Widget? ngPlayerControlsBuilder(BuildContext context, Widget defaultControls) {
   if (defaultControls is! PlexVideoControls) return null;
-  var watchTogetherActive = false;
-  try {
-    watchTogetherActive = context.select<WatchTogetherProvider, bool>((wt) => wt.isInSession);
-  } catch (_) {
-    // WatchTogetherProvider may be absent in isolated player tests.
-  }
-  if (!defaultControls.canControl || !defaultControls.canNavigateMediaItems || watchTogetherActive) {
-    return null;
-  }
+  // Watch Together and restricted playback get the NG overlay too: [NgPlayerState.locked] switches play, pause and
+  // seeking off when the viewer has no say (the host decides).
   return NgPlayerControlsHost(controls: defaultControls);
 }
 
@@ -842,6 +831,8 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
         seconds: (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.seekTimeSmall) ?? 10,
       ),
       live: controls.isLive ? _buildLiveInfo(controls) : null,
+      locked: !controls.canControl,
+      notice: controls.canControl ? null : t.ng.s3c.player.osd.hostControls,
       canStop:
           controls.onStop != null &&
           (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.showStopButton) != false,
@@ -1043,6 +1034,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
 
   @override
   void playPause() {
+    if (!_controls.canControl) return;
     final handler = _controls.onPlayPauseRequested;
     if (handler != null) {
       unawaited(handler(TransportCommand.toggle));
@@ -1053,6 +1045,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
 
   @override
   void seekTo(Duration position) {
+    if (!_controls.canControl) return;
     unawaited(_seekAndNotify(position));
   }
 

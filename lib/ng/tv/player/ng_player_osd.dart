@@ -528,7 +528,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   void _seekStep(int direction, KeyEvent event) {
     final state = _state;
-    if (state.duration <= Duration.zero) return;
+    if (state.duration <= Duration.zero || state.locked) return;
     if (_mode != _Mode.seeking) {
       _seekFromControls = _mode == _Mode.controls;
       _seekFrom = state.position;
@@ -577,6 +577,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   void _jump(Duration by) {
     _poke();
     final state = _state;
+    if (state.locked) return;
     var target = state.position + by;
     if (target < Duration.zero) target = Duration.zero;
     if (state.duration > Duration.zero && target > state.duration) target = state.duration;
@@ -675,7 +676,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
             key == LogicalKeyboardKey.mediaPlayPause ||
             (key == LogicalKeyboardKey.mediaPlay && !playing) ||
             (key == LogicalKeyboardKey.mediaPause && playing);
-        if (toggle) widget.commands.playPause();
+        if (toggle && !_state.locked) widget.commands.playPause();
         if (_mode == _Mode.hidden) _showControls();
       }
       return KeyEventResult.handled;
@@ -1007,7 +1008,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 height: 20,
                 child: NgPressable(
                   focusNode: _timelineNode,
-                  enabled: state.duration > Duration.zero,
+                  enabled: state.duration > Duration.zero && !state.locked,
                   onPressed: _poke,
                   semanticLabel: NgPlayerStrings.timeline,
                   builder: (context, part) => CustomPaint(
@@ -1106,6 +1107,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   forward: false,
                   name: NgPlayerStrings.back10,
                   focusNode: _back10Node,
+                  enabled: !state.locked,
                   onPressed: () => _jump(const Duration(seconds: -10)),
                 ),
               ),
@@ -1118,6 +1120,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   forward: true,
                   name: NgPlayerStrings.forward30,
                   focusNode: _forward30Node,
+                  enabled: !state.locked,
                   onPressed: () => _jump(const Duration(seconds: 30)),
                 ),
               ),
@@ -1179,6 +1182,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   size: NgPlayerLayout.playSize,
                   focusNode: _playNode,
                   overArt: true,
+                  enabled: !state.locked,
                   onPressed: () {
                     _poke();
                     widget.commands.playPause();
@@ -1446,8 +1450,10 @@ class _StepButton extends StatelessWidget {
     required this.name,
     required this.focusNode,
     required this.onPressed,
+    this.enabled = true,
   });
 
+  final bool enabled;
   final int seconds;
   final bool forward;
   final String name;
@@ -1457,6 +1463,7 @@ class _StepButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NgPressable(
     focusNode: focusNode,
+    enabled: enabled,
     onPressed: onPressed,
     semanticLabel: name,
     builder: (context, state) {

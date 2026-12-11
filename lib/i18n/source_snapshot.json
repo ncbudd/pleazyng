@@ -5887,6 +5887,7 @@
   "ng.s3c.player.osd.previous": "ae7876e2c465b3ff",
   "ng.s3c.player.osd.next": "859db4632b4a100e",
   "ng.s3c.player.osd.stop": "4a784e3e95a08715",
+  "ng.s3c.player.osd.hostControls": "8183063da9bb927e",
   "ng.s3c.player.panels.tracksTitle": "068ea25267b92626",
   "ng.s3c.player.panels.audio": "7454e4956fa27ea6",
   "ng.s3c.player.panels.subtitles": "5e3802cd55a53944",

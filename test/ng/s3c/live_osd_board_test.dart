@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/core/player/ng_player_model.dart';
 import 'package:plezy/ng/tv/player/ng_live_osd.dart';
+import 'package:plezy/ng/tv/player/ng_player_osd.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import 'player_fixtures.dart';
@@ -71,6 +72,48 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
     await tester.pump(const Duration(milliseconds: 400));
     await expectCanvas('ply-08-live-1200');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('Watch Together without control: the overlay shows, play and seeking are off, Back still leaves', (
+    tester,
+  ) async {
+    final commands = FakePlayerCommands();
+    final state = ValueNotifier<NgPlayerState>(
+      NgPlayerState(
+        title: 'Movie',
+        playing: true,
+        duration: const Duration(minutes: 90),
+        position: const Duration(minutes: 10),
+        locked: true,
+        notice: 'The host controls playback',
+      ),
+    );
+    commands.state = state;
+    await pumpCanvas(
+      tester,
+      NgPlayerOsd(state: state, commands: commands),
+      canvas: tvCanvas,
+    );
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(key);
+      await tester.pump();
+      await tester.sendKeyUpEvent(key);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await press(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(seconds: 1));
+    await press(LogicalKeyboardKey.mediaPlayPause);
+    expect(commands.calls, isEmpty, reason: 'no seek, no play/pause');
+    expect(find.text('The host controls playback'), findsOneWidget);
+    await press(LogicalKeyboardKey.select);
+    await press(LogicalKeyboardKey.select);
+    expect(commands.calls, isEmpty, reason: 'OK on a disabled Play does nothing');
+    await press(LogicalKeyboardKey.escape);
+    await press(LogicalKeyboardKey.escape);
+    expect(commands.calls, ['exit']);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });
