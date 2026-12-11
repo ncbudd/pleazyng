@@ -117,8 +117,9 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
       );
       if (!mounted || !controller.current(epoch)) return;
       final chosen = preview.where((r) => r.verified).toSet();
-      final accepted = await showDialog<bool>(
+      final accepted = await showScopedDialog<bool>(
         context: context,
+        tvShell: true,
         builder: (dialog) => StatefulBuilder(
           builder: (ctx, update) => AlertDialog(
             title: Text(t.viewing.locateMovedFolder),

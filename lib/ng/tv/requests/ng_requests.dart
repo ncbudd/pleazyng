@@ -240,7 +240,13 @@ Widget? ngDialogShell(BuildContext context, Widget dialog) {
   String? textOf(Widget? w) => w is Text ? w.data : null;
   Widget pill(Widget a, bool first) {
     if (a is DialogActionButton) {
-      return NgPill(label: a.label, autofocus: a.autofocus, destructive: false, onPressed: a.onPressed ?? () {});
+      return NgPill(
+        label: a.label,
+        autofocus: a.autofocus,
+        destructive: false,
+        enabled: a.onPressed != null,
+        onPressed: a.onPressed ?? () {},
+      );
     }
     final label = switch (a) {
       TextButton(child: final c) => textOf(c),
@@ -257,7 +263,7 @@ Widget? ngDialogShell(BuildContext context, Widget dialog) {
       _ => null,
     };
     if (label == null) return a;
-    return NgPill(label: label, onPressed: press ?? () {});
+    return NgPill(label: label, enabled: press != null, onPressed: press ?? () {});
   }
 
   Widget body(Widget? w) => Padding(
@@ -298,7 +304,7 @@ Widget? ngDialogShell(BuildContext context, Widget dialog) {
             children: [
               for (final c in dialog.children ?? const <Widget>[])
                 if (c is SimpleDialogOption && textOf(c.child) != null)
-                  NgRow(label: textOf(c.child)!, onPressed: c.onPressed ?? () {})
+                  NgRow(label: textOf(c.child)!, enabled: c.onPressed != null, onPressed: c.onPressed ?? () {})
                 else
                   c,
             ],

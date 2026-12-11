@@ -64,6 +64,15 @@ ScopedDialogHandle<T> openScopedDialog<T>({
     builder: tvShell
         ? (ctx) {
             final dialog = builder(ctx);
+            // A StatefulBuilder keeps its state: the shell is applied to the dialog inside it on every rebuild.
+            if (dialog is StatefulBuilder) {
+              return StatefulBuilder(
+                builder: (c, setState) {
+                  final inner = dialog.builder(c, setState);
+                  return UiHooks.tvScreens?.dialogShell?.call(c, inner) ?? inner;
+                },
+              );
+            }
             return UiHooks.tvScreens?.dialogShell?.call(ctx, dialog) ?? dialog;
           }
         : builder,

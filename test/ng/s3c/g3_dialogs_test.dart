@@ -119,4 +119,81 @@ void main() {
     await _settle(tester);
     expect(await cancelled, false);
   });
+
+  testWidgets('a disabled button or option stays disabled in the NG card', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    await pumpCanvas(tester, _page(), canvas: tvCanvas);
+    var answered = false;
+    unawaited(
+      showScopedDialog<bool>(
+        context: _ctx,
+        tvShell: true,
+        builder: (c) => AlertDialog(
+          title: const Text('Locked'),
+          content: const Text('Wait'),
+          actions: [
+            const DialogActionButton(onPressed: null, label: 'Go'),
+            TextButton(onPressed: null, child: const Text('Skip')),
+          ],
+        ),
+      ).then((_) => answered = true),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Go'));
+    await _settle(tester);
+    await tester.tap(find.text('Skip'));
+    await _settle(tester);
+    expect(find.text('Locked'), findsOneWidget);
+    expect(answered, isFalse);
+    Navigator.of(_ctx).pop();
+    await _settle(tester);
+    answered = false;
+
+    unawaited(
+      showScopedDialog<String>(
+        context: _ctx,
+        tvShell: true,
+        builder: (c) => SimpleDialog(
+          title: const Text('Pick'),
+          children: const [SimpleDialogOption(onPressed: null, child: Text('/off'))],
+        ),
+      ).then((_) => answered = true),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('/off'));
+    await _settle(tester);
+    expect(find.text('Pick'), findsOneWidget);
+    expect(answered, isFalse);
+  });
+
+  testWidgets('a StatefulBuilder dialog gets the NG card and setState still rebuilds it', (tester) async {
+    UiHooks.tvScreens = ngTvScreens;
+    await pumpCanvas(tester, _page(), canvas: tvCanvas);
+    final answer = showScopedDialog<int>(
+      context: _ctx,
+      tvShell: true,
+      builder: (c) {
+        var n = 0;
+        return StatefulBuilder(
+          builder: (c, update) => AlertDialog(
+            title: const Text('Counter'),
+            content: Text('Count $n'),
+            actions: [
+              DialogActionButton(onPressed: () => update(() => n++), label: 'More'),
+              DialogActionButton(onPressed: () => Navigator.pop(c, n), label: 'Done'),
+            ],
+          ),
+        );
+      },
+    );
+    await _settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Count 0'), findsOneWidget);
+    await tester.tap(find.text('More'));
+    await _settle(tester);
+    expect(find.text('Count 1'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await _settle(tester);
+    expect(await answer, 1);
+  });
 }
