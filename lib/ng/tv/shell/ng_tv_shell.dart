@@ -77,6 +77,7 @@ import '../search/ng_search_source.dart';
 import '../search/ng_search_request.dart';
 import '../widgets/ng_surfaces.dart';
 import '../kit/ng_identity.dart';
+import '../kit/ng_transient.dart';
 import 'ng_menu_panel.dart';
 import 'ng_rail_entries.dart';
 import 'ng_shell_rules.dart';
@@ -115,6 +116,7 @@ class NgTvShell extends StatefulWidget {
 
 class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObserver, ShellDutiesMixin<NgTvShell> {
   final GlobalKey<NgShellFrameState> _frame = GlobalKey();
+  final GlobalKey<NgToastHostState> _toasts = GlobalKey();
   final GlobalKey<FoldBrowserState> _foldBrowser = GlobalKey();
   final GlobalKey<ServerActivitiesButtonState> _serverActivities = GlobalKey();
   final Map<NavigationTabId, GlobalKey> _screenKeys = {for (final id in NavigationTabId.values) id: GlobalKey()};
@@ -715,7 +717,6 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     if (mounted) setState(() {});
   }
 
-  /// "Search everything" from a library's search: the search page with the typed text.
   /// A page over the shell asked for a search (NgSearchRequest): run it once the shell is back on top.
   void _onSearchRequest() {
     final query = NgSearchRequest.pending.value;
@@ -1168,6 +1169,14 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     );
   }
 
+  /// "Press Back again to exit" as the NG toast (kit 7), not Keith's full-width snackbar.
+  @override
+  void showBackToExitPrompt(String message, Duration window) {
+    final host = _toasts.currentState;
+    if (host == null) return super.showBackToExitPrompt(message, window);
+    host.show(NgToast(message, holdFor: window));
+  }
+
   @override
   Widget build(BuildContext context) {
     final entries = _railEntries(context);
@@ -1193,56 +1202,59 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
               behavior: HitTestBehavior.translucent,
               onPointerDown: (_) => recordScreensaverActivity(),
               onPointerMove: (_) => recordScreensaverActivity(),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  OverlaySheetHost(
-                    onOpenChanged: _handleOverlaySheetOpenChanged,
-                    canPop: false,
-                    onBack: () => _frame.currentState?.handleBack(),
-                    child: NgFocusScope(
-                      memory: _focusMemory,
-                      child: NgShellFrame(
-                        key: _frame,
-                        entries: entries,
-                        currentEntryId: currentNgRailEntryId(
-                          entries,
-                          tab: _currentTab,
-                          libraryKey: _selectedLibraryGlobalKey,
-                          groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
-                        ),
-                        libraryMenu: _railLibraryMenu,
-                        homeEntryId: homeEntryId,
-                        content: _buildPages(),
-                        onChoose: _onRailChoose,
-                        onGoHome: _goHome,
-                        onBackAtHome: handleBackAtHomeRoot,
-                        onContentNeedsFocus: _focusCurrentPage,
-                        onRailOpenChanged: _onRailOpenChanged,
-                        onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
-                        profileMenu: _profileMenu,
-                        profileMenuTitle: t.ng.profile,
-                        profileLeading: active == null ? null : NgProfileDisc(name: active.displayName),
-                        selectLibrary: _selectLibrary,
-                        openSettings: _openSettings,
-                        overlay: hasPlex
-                            ? Positioned(
-                                top: 12,
-                                right: 40,
-                                // The activity panel opens below its own button; this one is never seen or focused,
-                                // the profile menu's Server activity row opens it.
-                                child: ExcludeFocus(
-                                  child: IgnorePointer(
-                                    child: Opacity(opacity: 0, child: ServerActivitiesButton(key: _serverActivities)),
+              child: NgToastHost(
+                key: _toasts,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    OverlaySheetHost(
+                      onOpenChanged: _handleOverlaySheetOpenChanged,
+                      canPop: false,
+                      onBack: () => _frame.currentState?.handleBack(),
+                      child: NgFocusScope(
+                        memory: _focusMemory,
+                        child: NgShellFrame(
+                          key: _frame,
+                          entries: entries,
+                          currentEntryId: currentNgRailEntryId(
+                            entries,
+                            tab: _currentTab,
+                            libraryKey: _selectedLibraryGlobalKey,
+                            groupKeyOf: (key) => groupContaining(_libraryGroups, key)?.key,
+                          ),
+                          libraryMenu: _railLibraryMenu,
+                          homeEntryId: homeEntryId,
+                          content: _buildPages(),
+                          onChoose: _onRailChoose,
+                          onGoHome: _goHome,
+                          onBackAtHome: handleBackAtHomeRoot,
+                          onContentNeedsFocus: _focusCurrentPage,
+                          onRailOpenChanged: _onRailOpenChanged,
+                          onBeforeBack: () => _foldBrowser.currentState?.handleBack() ?? false,
+                          profileMenu: _profileMenu,
+                          profileMenuTitle: t.ng.profile,
+                          profileLeading: active == null ? null : NgProfileDisc(name: active.displayName),
+                          selectLibrary: _selectLibrary,
+                          openSettings: _openSettings,
+                          overlay: hasPlex
+                              ? Positioned(
+                                  top: 12,
+                                  right: 40,
+                                  // The activity panel opens below its own button; this one is never seen or focused,
+                                  // the profile menu's Server activity row opens it.
+                                  child: ExcludeFocus(
+                                    child: IgnorePointer(
+                                      child: Opacity(opacity: 0, child: ServerActivitiesButton(key: _serverActivities)),
+                                    ),
                                   ),
-                                ),
-                              )
-                            : null,
+                                )
+                              : null,
+                        ),
                       ),
                     ),
-                  ),
-                  if (showContentScreensaver) _buildContentScreensaver(),
-                ],
+                    if (showContentScreensaver) _buildContentScreensaver(),
+                  ],
+                ),
               ),
             ),
           ),

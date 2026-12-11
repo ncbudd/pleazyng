@@ -1017,8 +1017,12 @@ mixin ShellDutiesMixin<T extends StatefulWidget> on State<T> implements ShellNav
     }
 
     _lastBackPressAt = now;
-    showMainSnackBar(t.common.pressBackAgainToExit, duration: _backExitWindow);
+    showBackToExitPrompt(t.common.pressBackAgainToExit, _backExitWindow);
   }
+
+  /// Tells the viewer to press Back again to exit. The classic shell uses a snackbar; a UI can draw its own.
+  @protected
+  void showBackToExitPrompt(String message, Duration window) => showMainSnackBar(message, duration: window);
 
   /// Quits through the root exit observer so exit teardown runs. Shared by the
   /// window close button and the root press-back-again exit; overlapping

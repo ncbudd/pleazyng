@@ -216,7 +216,7 @@ class _FocusStateState extends State<_FocusState> {
 /// One toast or snackbar to show.
 @immutable
 class NgToast {
-  const NgToast(this.text, {this.icon, this.kind = NgToastKind.neutral, this.action, this.onAction});
+  const NgToast(this.text, {this.icon, this.kind = NgToastKind.neutral, this.action, this.onAction, this.holdFor});
 
   final String text;
   final String? icon;
@@ -226,8 +226,12 @@ class NgToast {
   final String? action;
   final VoidCallback? onAction;
 
+  /// Overrides the default time on screen (4 s, 6 s for errors and snackbars).
+  final Duration? holdFor;
+
   Duration get duration =>
-      action != null || kind == NgToastKind.error ? const Duration(seconds: 6) : const Duration(seconds: 4);
+      holdFor ??
+      (action != null || kind == NgToastKind.error ? const Duration(seconds: 6) : const Duration(seconds: 4));
 }
 
 /// Hosts toasts and snackbars over [child] (bottom centre, bottom edge at y 501, or y 420 when [raised]). A new

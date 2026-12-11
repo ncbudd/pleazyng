@@ -248,4 +248,28 @@ void main() {
     await tester.pump();
     expect(find.text('Added to watchlist'), findsNothing);
   });
+
+  testWidgets('a toast can be held for its own time (the press Back again to exit window)', (tester) async {
+    late BuildContext ctx;
+    await pumpNgTv(
+      tester,
+      NgToastHost(
+        child: Builder(
+          builder: (context) {
+            ctx = context;
+            return const SizedBox(width: 10, height: 10);
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    showNgToast(ctx, const NgToast('Press back again to exit', holdFor: Duration(seconds: 3)));
+    await tester.pump();
+    expect(find.text('Press back again to exit'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2900));
+    expect(find.text('Press back again to exit'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('Press back again to exit'), findsNothing);
+  });
 }
