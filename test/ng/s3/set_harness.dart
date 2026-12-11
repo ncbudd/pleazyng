@@ -61,37 +61,39 @@ Map<TvSettingsPart, WidgetBuilder> settingsParts() => {
 };
 
 /// The settings page as the TV shell shows it: right of the rail (x 96) on the page colour.
-Widget settingsPage(NgSettingsCategory category, {NgBackLadder? ladder}) => MultiProvider(
-  providers: [
-    ChangeNotifierProvider<LibrariesProvider>(create: (_) => LibrariesProvider()),
-    ChangeNotifierProvider<TrackersProvider>(
-      create: (_) => TrackersProvider(httpClientFactory: () => FakeHttpClient(HttpStatus.ok, const <int>[])),
-    ),
-    ChangeNotifierProvider<SeerrAccountProvider>(create: (_) => SeerrAccountProvider()),
-    ChangeNotifierProvider<ThemeProvider>(
-      create: (_) => ThemeProvider(supporter: SupporterService.forTesting(availability: SupporterAvailability.hidden)),
-    ),
-  ],
-  child: Builder(
-    builder: (context) => Theme(
-      data: monoTheme(MonoPalette.warm),
-      // The shell's page colour under the settings page.
-      child: ColoredBox(
-        color: NgTokens.tv.base,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 96),
-          child: _withLadder(
-            ladder,
-            NgSettings(
-              request: TvSettingsRootRequest(parts: settingsParts(), attachFocus: (_) {}),
-              initialCategory: category,
+Widget settingsPage(NgSettingsCategory category, {NgBackLadder? ladder, SupporterService? supporter}) {
+  final service = supporter ?? SupporterService.forTesting(availability: SupporterAvailability.hidden);
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<SupporterService>.value(value: service),
+      ChangeNotifierProvider<LibrariesProvider>(create: (_) => LibrariesProvider()),
+      ChangeNotifierProvider<TrackersProvider>(
+        create: (_) => TrackersProvider(httpClientFactory: () => FakeHttpClient(HttpStatus.ok, const <int>[])),
+      ),
+      ChangeNotifierProvider<SeerrAccountProvider>(create: (_) => SeerrAccountProvider()),
+      ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider(supporter: service)),
+    ],
+    child: Builder(
+      builder: (context) => Theme(
+        data: monoTheme(MonoPalette.warm),
+        // The shell's page colour under the settings page.
+        child: ColoredBox(
+          color: NgTokens.tv.base,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 96),
+            child: _withLadder(
+              ladder,
+              NgSettings(
+                request: TvSettingsRootRequest(parts: settingsParts(), attachFocus: (_) {}),
+                initialCategory: category,
+              ),
             ),
           ),
         ),
       ),
     ),
-  ),
-);
+  );
+}
 
 Widget _withLadder(NgBackLadder? ladder, Widget child) =>
     ladder == null ? child : NgBackLadderScope(ladder: ladder, child: child);

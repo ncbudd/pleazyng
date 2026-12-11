@@ -2377,6 +2377,12 @@
     "ng.s3.set.subtitleStyle.colourSoftYellow",
     "ng.s3.set.subtitleStyle.colourSky",
     "ng.s3.set.subtitleStyle.colourMint",
-    "ng.s3.set.subtitleStyle.colourRose"
+    "ng.s3.set.subtitleStyle.colourRose",
+    "ng.s3.set.theme.title",
+    "ng.s3.set.theme.inUse",
+    "ng.s3.set.theme.supporter",
+    "ng.s3.set.theme.makeYourOwn",
+    "ng.s3.set.theme.makeYourOwnHint",
+    "ng.s3.set.theme.themeFile"
   ]
 }

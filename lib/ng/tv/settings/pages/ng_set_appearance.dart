@@ -7,7 +7,7 @@ import '../../../../providers/theme_provider.dart';
 import '../../../../screens/settings/appearance_settings_screen.dart';
 import '../../../../screens/settings/content_screensaver_libraries_screen.dart';
 import '../../../../screens/settings/settings_utils.dart';
-import '../../../../screens/settings/theme_settings_screen.dart';
+import 'ng_set_theme.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../widgets/projector_viewport.dart';
 import '../../../../widgets/settings_builder.dart';
@@ -50,7 +50,7 @@ class NgSetAppearance extends StatelessWidget {
             (5, t.settings.comfortable),
           ],
         ),
-        NgPageRow(label: a.theme, value: themeModeLabel(theme.themeMode), page: (_) => const ThemeSettingsScreen()),
+        NgPageRow(label: a.theme, value: themeModeLabel(theme.themeMode), page: (_) => const NgSetTheme()),
         SettingsBuilder(
           prefs: const [SettingsService.contentScreensaverEnabled, SettingsService.contentScreensaverDelayMinutes],
           builder: (_) =>

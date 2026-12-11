@@ -6919,6 +6919,14 @@
           "colourSky": "Sky",
           "colourMint": "Mint",
           "colourRose": "Rose"
+        },
+        "theme": {
+          "title": "Theme",
+          "inUse": "in use",
+          "supporter": "Supporter",
+          "makeYourOwn": "Make your own",
+          "makeYourOwnHint": "Pick the background, text and focus colours",
+          "themeFile": "Bring in a theme file"
         }
       }
     },

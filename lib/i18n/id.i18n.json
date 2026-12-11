@@ -6529,6 +6529,14 @@
           "colourSky": "",
           "colourMint": "",
           "colourRose": ""
+        },
+        "theme": {
+          "title": "",
+          "inUse": "",
+          "supporter": "",
+          "makeYourOwn": "",
+          "makeYourOwnHint": "",
+          "themeFile": ""
         }
       }
     },

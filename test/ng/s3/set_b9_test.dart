@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide ThemeMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
@@ -6,6 +6,8 @@ import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/services/supporter/supporter_mode.dart';
+import 'package:plezy/services/supporter/supporter_service.dart';
 import 'package:plezy/utils/platform_detector.dart';
 
 import '../../test_helpers/prefs.dart';
@@ -34,14 +36,20 @@ String? _focusedLabel() {
 }
 
 /// Opens [category], enters the pane and taps [row] (the sub-page's row), then returns the state.
-Future<void> _openPage(WidgetTester tester, NgSettingsCategory category, String row, {bool board = true}) async {
+Future<void> _openPage(
+  WidgetTester tester,
+  NgSettingsCategory category,
+  String row, {
+  bool board = true,
+  SupporterService? supporter,
+}) async {
   await tester.pumpWidget(const SizedBox.shrink());
   if (board) {
-    await pumpBoard(tester, settingsPage(category), canvas: ngWideCanvas);
+    await pumpBoard(tester, settingsPage(category, supporter: supporter), canvas: ngWideCanvas);
     final context = tester.element(find.byKey(ngBoardKey));
     await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
   } else {
-    await pumpNgTv(tester, settingsPage(category));
+    await pumpNgTv(tester, settingsPage(category, supporter: supporter));
   }
   final state = tester.state<NgSettingsState>(find.byType(NgSettings));
   state.focusList();
@@ -90,6 +98,31 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(SettingsService.instance.read(SettingsService.subtitleFontSize), greaterThan(before));
+    });
+  });
+
+  group('set-11 theme', () {
+    final supporter = SupporterService.forTesting(availability: SupporterAvailability.free);
+
+    testWidgets('golden', (tester) async {
+      await _openPage(tester, NgSettingsCategory.appearance, t.ng.s3.set.appearance.theme, supporter: supporter);
+      await expectBoard('set-11-theme-1200');
+    });
+
+    testWidgets('focus moves across the cards and OK applies a theme', (tester) async {
+      await _openPage(
+        tester,
+        NgSettingsCategory.appearance,
+        t.ng.s3.set.appearance.theme,
+        board: false,
+        supporter: supporter,
+      );
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      expect(SettingsService.instance.read(SettingsService.themeMode), isNot(ThemeMode.system));
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), isNotNull);
     });
   });
 }

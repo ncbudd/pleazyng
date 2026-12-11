@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 94a3c2bc7429d49376204e8d19a6f681994bc5af9882766a5f91686093b7755d
+// Packed translations v2; inputs-sha256: ad5a7ea4e9e49652f81f745b834b0c078370ee49ca22a4a519d365480e5887ee
 ///
 /// Generated file. Do not edit.
 ///
@@ -20662,6 +20662,7 @@ class Translations$ng$s3$set$en {
 	String downloadsValue({required Object n}) => formatPackedTranslation(_root.$packedTemplate(608, const <Object>["", 0, " items"]), <Object>[n]);
 
 	late final Translations$ng$s3$set$subtitleStyle$en subtitleStyle = Translations$ng$s3$set$subtitleStyle$en.internal(_root);
+	late final Translations$ng$s3$set$theme$en theme = Translations$ng$s3$set$theme$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21682,4 +21683,31 @@ class Translations$ng$s3$set$subtitleStyle$en {
 
 	/// en: 'Rose'
 	String get colourRose => _root.$packedText(5900, 'Rose');
+}
+
+// Path: ng.s3.set.theme
+class Translations$ng$s3$set$theme$en {
+	Translations$ng$s3$set$theme$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Theme'
+	String get title => _root.$packedText(5901, 'Theme');
+
+	/// en: 'in use'
+	String get inUse => _root.$packedText(5902, 'in use');
+
+	/// en: 'Supporter'
+	String get supporter => _root.$packedText(5903, 'Supporter');
+
+	/// en: 'Make your own'
+	String get makeYourOwn => _root.$packedText(5904, 'Make your own');
+
+	/// en: 'Pick the background, text and focus colours'
+	String get makeYourOwnHint => _root.$packedText(5905, 'Pick the background, text and focus colours');
+
+	/// en: 'Bring in a theme file'
+	String get themeFile => _root.$packedText(5906, 'Bring in a theme file');
 }
