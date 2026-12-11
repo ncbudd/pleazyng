@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: ad5a7ea4e9e49652f81f745b834b0c078370ee49ca22a4a519d365480e5887ee
+// Packed translations v2; inputs-sha256: 2f04fa0ed3375eda0dad01f3f8e0b0738084c5765bfb04d796e9d14a2b92ae45
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'bn',
-  entryCount: 5907,
-  length: 316300,
-  sha256Digest: 'da9dd2afd2f84b570ecaa869cb20ef8cc8f4deb0704bcc5414654578d1e692b4',
+  entryCount: 5916,
+  length: 316345,
+  sha256Digest: '0204ee95528dbdeb6bdfc578a8c9eb5a7c9e93dbd7957a07291bc4538c39ba69',
   packedLength: 45460,
-  packedSha256Digest: '3806168657f2b9a662536ce7ca768a656b0764c8fcd118eeb3753fe2f8c6a186',
+  packedSha256Digest: 'b4d10bae026f0723cde19b766d56a6cf3983bf43c53b8bf2646b6432d7fecb70',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5NOLsVNdAC2ImAplfsIr5kIwHbLMYZ78yTFztVCYUgir144I3W1NPUTtdmm2wk9iZSr/'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5NO4sVNdAC2ImAplfsIr5kIwHbLMYZ78yTFztVCYUgir144I3W1NPUTtdmm2wk9iZSr/'
     'a5EtHQz2U430aOoorYffznBRaF0y86IIsJi2lBs61me2kc9+Hm2jbf6hlgpmdAMG/Dh221qSz6V9kl39Fn6HgAo3It7sL+J4GfLR'
     'zN3W0gXH1h9iXXPrZ2iRrCmK73Osa46oxD+JnlJNMiwbYCUjUidIkQ90B8P5JWsO2JWkbtUHMJ2GUBDUyPMy/iMCXlBMT+2Oxxze'
     '8ScwatVP3PXMKAHIxb6VWG1lPpXw/8yycXX+VohDkTtzr8istbCUNUxQxo1yuF7Iz0pu2FPPUHtx+sRTG4o2oTOLgseWV1fWKUI4'
@@ -626,7 +626,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'iZUqqebWw2aOG3YblufTPyGk3baqTIawFYGE4358g7AZ2QEJyrpTDrbnQkxRxMc8Y1c3OwTfKiAwqJKgIP4WW6GqRg52TGdkshBR'
     'JzfLmrTJajdOOoGyllBL1XzfGoD3uWWAYuxw0lMyyO9UtcSPLkzW4t+7+d0zI9hbo5bwA+EMOc2sqqElbE46vE0R84EDwWs45Y4L'
     'Re+DxRmtzuo6p9pNF5+v7QQBu6DxKzvRKARsRH0k+nGopUZyTlNL6DwPEMbHPaAO2QXAMkEZZnOugTBfClyELCbFBJEKBuQgIqUu'
-    'H6yYXHqEusYNJB6lqTFUlWLYwhtnH5RBlI3GqPAP4TyPWiX5mrIMRe51WZ74EuEopSWIAABW90zcVBgTpQAB7+ICjKcTqqiNUbHE'
+    'H6yYXHqEusYNJB6lqTFUlWLYwhtnH5RBlI3GqPAP4TyPWiX5mrIMRe51WZ74RP59o0VTAABqA9YwhSrwRQAB7+ICuacT0Y8tc7HE'
     'Z/sCAAAAAARZWg==',
 );
 

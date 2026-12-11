@@ -6927,6 +6927,17 @@
           "makeYourOwn": "Make your own",
           "makeYourOwnHint": "Pick the background, text and focus colours",
           "themeFile": "Bring in a theme file"
+        },
+        "screenFit": {
+          "title": "Fit the picture to this screen",
+          "help": "Change each side until its arrow just touches the edge of your screen.",
+          "left": "Left",
+          "top": "Top",
+          "right": "Right",
+          "bottom": "Bottom",
+          "keep": "keep",
+          "undoAndLeave": "undo and leave",
+          "startOver": "Start over"
         }
       }
     },

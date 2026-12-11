@@ -956,6 +956,7 @@ class NgStepperRow extends StatelessWidget {
     this.enabled = true,
     this.focusKey,
     this.width,
+    this.autofocus = false,
   });
 
   final String label;
@@ -967,6 +968,7 @@ class NgStepperRow extends StatelessWidget {
   final bool enabled;
   final NgFocusKey? focusKey;
   final double? width;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => NgAdjustRow(
@@ -978,6 +980,7 @@ class NgStepperRow extends StatelessWidget {
     enabled: enabled,
     focusKey: focusKey,
     width: width,
+    autofocus: autofocus,
     endBuilder: (context, i, adjusting) => NgRowEnd.custom(
       NgStepperView(value: valueLabel(i), adjusting: adjusting, atStart: i == 0, atEnd: i == count - 1),
     ),

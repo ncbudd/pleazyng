@@ -9,6 +9,7 @@ import 'package:plezy/screens/settings/tv_row_organizer_screen.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/settings/ng_settings_rows.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_home.dart';
+import 'package:plezy/ng/tv/settings/pages/ng_set_screen_fit.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
 import 'package:plezy/services/settings_service.dart';
@@ -217,6 +218,33 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(removed, ['keep']);
+    });
+  });
+
+  group('set-13 fit the picture', () {
+    Future<void> open(WidgetTester tester, {required bool board}) async {
+      await _openPage(tester, NgSettingsCategory.appearance, t.ng.s3.set.appearance.fitPicture, board: board);
+    }
+
+    testWidgets('golden', (tester) async {
+      await SettingsService.instance.write(SettingsService.projectorInsets, ['30', '20', '20', '20']);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpBoard(tester, const NgScreenFit(), canvas: ngWideCanvas);
+      await expectBoard('set-13-screen-fit-1200');
+    });
+
+    testWidgets('a stepper changes a side and saves; Back leaves', (tester) async {
+      await open(tester, board: false);
+      expect(find.text(t.ng.s3.set.screenFit.help), findsOneWidget);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await pressKey(tester, LogicalKeyboardKey.select);
+      final saved = SettingsService.instance.read(SettingsService.projectorInsets);
+      expect(saved.length, 4);
+      expect(saved.any((v) => v != '0'), isTrue);
+      await pressKey(tester, LogicalKeyboardKey.escape);
+      expect(find.text(t.ng.s3.set.screenFit.help), findsNothing);
     });
   });
 }

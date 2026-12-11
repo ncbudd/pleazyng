@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,7 +11,7 @@ import '../../../../screens/settings/content_screensaver_libraries_screen.dart';
 import '../../../../screens/settings/settings_utils.dart';
 import 'ng_set_theme.dart';
 import '../../../../services/settings_service.dart';
-import '../../../../widgets/projector_viewport.dart';
+import 'ng_set_screen_fit.dart';
 import '../../../../widgets/settings_builder.dart';
 import '../../../core/prefs/ng_prefs.dart';
 import '../ng_settings.dart';
@@ -56,7 +58,7 @@ class NgSetAppearance extends StatelessWidget {
           builder: (_) =>
               NgPageRow(label: a.screensaver, value: _screensaverValue(), page: (_) => const NgSetScreensaver()),
         ),
-        NgPageRow(label: a.fitPicture, page: (_) => const ProjectorSetupScreen()),
+        NgPageRow(label: a.fitPicture, onPressed: () => unawaited(showNgScreenFit(context)), chevron: true),
         NgPrefSwitch(pref: NgPrefs.reduceTransparencyPref, label: a.reduceTransparency),
         NgPageRow(label: a.advanced, page: (_) => const AppearanceSettingsScreen()),
       ],

@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: ad5a7ea4e9e49652f81f745b834b0c078370ee49ca22a4a519d365480e5887ee
+// Packed translations v2; inputs-sha256: 2f04fa0ed3375eda0dad01f3f8e0b0738084c5765bfb04d796e9d14a2b92ae45
 ///
 /// Generated file. Do not edit.
 ///
@@ -20663,6 +20663,7 @@ class Translations$ng$s3$set$en {
 
 	late final Translations$ng$s3$set$subtitleStyle$en subtitleStyle = Translations$ng$s3$set$subtitleStyle$en.internal(_root);
 	late final Translations$ng$s3$set$theme$en theme = Translations$ng$s3$set$theme$en.internal(_root);
+	late final Translations$ng$s3$set$screenFit$en screenFit = Translations$ng$s3$set$screenFit$en.internal(_root);
 }
 
 // Path: ng.b6.downloads.auto
@@ -21710,4 +21711,40 @@ class Translations$ng$s3$set$theme$en {
 
 	/// en: 'Bring in a theme file'
 	String get themeFile => _root.$packedText(5906, 'Bring in a theme file');
+}
+
+// Path: ng.s3.set.screenFit
+class Translations$ng$s3$set$screenFit$en {
+	Translations$ng$s3$set$screenFit$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Fit the picture to this screen'
+	String get title => _root.$packedText(5907, 'Fit the picture to this screen');
+
+	/// en: 'Change each side until its arrow just touches the edge of your screen.'
+	String get help => _root.$packedText(5908, 'Change each side until its arrow just touches the edge of your screen.');
+
+	/// en: 'Left'
+	String get left => _root.$packedText(5909, 'Left');
+
+	/// en: 'Top'
+	String get top => _root.$packedText(5910, 'Top');
+
+	/// en: 'Right'
+	String get right => _root.$packedText(5911, 'Right');
+
+	/// en: 'Bottom'
+	String get bottom => _root.$packedText(5912, 'Bottom');
+
+	/// en: 'keep'
+	String get keep => _root.$packedText(5913, 'keep');
+
+	/// en: 'undo and leave'
+	String get undoAndLeave => _root.$packedText(5914, 'undo and leave');
+
+	/// en: 'Start over'
+	String get startOver => _root.$packedText(5915, 'Start over');
 }

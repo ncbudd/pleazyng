@@ -2383,6 +2383,15 @@
     "ng.s3.set.theme.supporter",
     "ng.s3.set.theme.makeYourOwn",
     "ng.s3.set.theme.makeYourOwnHint",
-    "ng.s3.set.theme.themeFile"
+    "ng.s3.set.theme.themeFile",
+    "ng.s3.set.screenFit.title",
+    "ng.s3.set.screenFit.help",
+    "ng.s3.set.screenFit.left",
+    "ng.s3.set.screenFit.top",
+    "ng.s3.set.screenFit.right",
+    "ng.s3.set.screenFit.bottom",
+    "ng.s3.set.screenFit.keep",
+    "ng.s3.set.screenFit.undoAndLeave",
+    "ng.s3.set.screenFit.startOver"
   ]
 }

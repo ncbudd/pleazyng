@@ -6573,6 +6573,17 @@
           "makeYourOwn": "",
           "makeYourOwnHint": "",
           "themeFile": ""
+        },
+        "screenFit": {
+          "title": "",
+          "help": "",
+          "left": "",
+          "top": "",
+          "right": "",
+          "bottom": "",
+          "keep": "",
+          "undoAndLeave": "",
+          "startOver": ""
         }
       }
     },
