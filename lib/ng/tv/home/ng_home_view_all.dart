@@ -1,14 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../../media/ids.dart';
 import '../../../media/media_hub.dart';
+import '../../../media/media_item.dart';
+import '../../../media/media_server_client.dart';
 import '../../../providers/discover_provider.dart';
 import '../../../screens/hub_detail_screen.dart';
+import '../../../utils/media_navigation_helper.dart';
+import '../../../utils/provider_extensions.dart';
+import '../../../widgets/media_context_menu.dart';
 import '../../core/home/home_row.dart';
+import '../explore/ng_hub_grid.dart';
 import 'ng_cloud_rail.dart';
 
 /// "View all" for a Home row (parity 2.21): the row ends with a tile that opens the full grid of its hub, with
 /// Keith's rules (a hub offers it only when the server says it has more; Continue Watching and Next Up page their
-/// whole lists). The grid is Keith's hub screen for now; it is the one stop of this path that is not NG yet.
+/// whole lists). The grid is the NG [NgHubGrid] over Keith's loaders; a hub it cannot serve opens his hub screen.
 class NgHomeViewAll {
   const NgHomeViewAll._();
 
@@ -37,22 +46,95 @@ class NgHomeViewAll {
     return () => open(context, hub, discover);
   }
 
+  /// The page size of Keith's hub screen.
+  static const int pageSize = 200;
+
+  /// Keith's paging of a server hub (his `HubDetailScreen` calls): the offset-paged Jellyfin `.recent` hubs page on
+  /// demand; others load a first page, then the rest (a Plex hub that cannot continue is replaced by its whole list).
+  /// Null when there is no client for the hub's server.
+  static NgHubPager? pagerFor(MediaHub hub, MediaServerClient? client) {
+    if (client == null) return null;
+    final sectionFilter = int.tryParse(hub.libraryId ?? '');
+    List<MediaItem> filtered(List<MediaItem> items) => sectionFilter == null
+        ? items
+        : items.where((item) => int.tryParse(item.libraryId ?? '') == sectionFilter).toList();
+    final onDemand = client.backend.usesMediaBrowserApi && hub.id.endsWith('.recent');
+    var consumed = 0;
+    var replace = false;
+    return NgHubPager(
+      onDemand: onDemand,
+      first: () async {
+        final page = await client.fetchMoreHubItemsPage(hub.id, start: 0, size: pageSize);
+        consumed = page.items.length;
+        replace = !onDemand && !client.backend.usesMediaBrowserApi && consumed < page.totalCount;
+        return NgHubPage(items: filtered(page.items), total: page.totalCount, hasMore: consumed < page.totalCount);
+      },
+      next: () async {
+        if (replace) {
+          final items = filtered(await client.fetchMoreHubItems(hub.id));
+          if (items.isEmpty) throw StateError('Hub continuation returned no items');
+          return NgHubPage(items: items, total: items.length, replace: true);
+        }
+        final page = await client.fetchMoreHubItemsPage(hub.id, start: consumed, size: pageSize);
+        consumed += page.items.length;
+        return NgHubPage(
+          items: filtered(page.items),
+          total: page.totalCount,
+          hasMore: page.items.isNotEmpty && consumed < page.totalCount,
+        );
+      },
+    );
+  }
+
   /// Opens [hub]'s grid.
   static void open(BuildContext context, MediaHub hub, DiscoverProvider discover) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => HubDetailScreen(
-          hub: hub,
-          loadItems: hub.isContinueWatchingHub
-              ? discover.loadAllContinueWatching
-              : hub.isNextUpHub
-              ? discover.loadAllNextUp
+    final loader = hub.isContinueWatchingHub
+        ? discover.loadAllContinueWatching
+        : hub.isNextUpHub
+        ? discover.loadAllNextUp
+        : null;
+    final serverId = hub.serverId;
+    final client = serverId == null ? null : context.tryGetMediaClientForServer(ServerId(serverId));
+    final pager = loader == null ? pagerFor(hub, client) : null;
+    final Widget page;
+    if (NgHubGrid.canServe(hub, loadItems: loader, pager: pager)) {
+      final keepWatching = hub.isContinueWatchingHub;
+      page = NgHubGrid(
+        hub: hub,
+        loadItems: loader,
+        pager: pager,
+        onOpen: (context, item) => navigateToMediaItem(context, item, playDirectly: keepWatching),
+        onMenu: (context, item) async {
+          final focus = FocusManager.instance.primaryFocus?.context;
+          focus?.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focus);
+        },
+        refetch: (source) async {
+          final id = source.serverId;
+          if (id == null) return null;
+          return context.tryGetMediaClientForServer(ServerId(id))?.fetchItem(source.id);
+        },
+        decorate: (context, item, card, controls) => MediaContextMenu(
+          item: item,
+          isInContinueWatching: keepWatching,
+          onRefresh: controls.refresh,
+          onRemoveFromContinueWatching: keepWatching
+              ? () {
+                  unawaited(discover.refreshContinueWatching());
+                  controls.reload();
+                }
               : null,
-          isInContinueWatching: hub.isContinueWatchingHub,
-          usesContinueWatchingAction: hub.usesContinueWatchingAction,
-          onRemoveFromContinueWatching: hub.isContinueWatchingHub ? discover.refreshContinueWatching : null,
+          child: card,
         ),
-      ),
-    );
+      );
+    } else {
+      page = HubDetailScreen(
+        hub: hub,
+        loadItems: loader,
+        isInContinueWatching: hub.isContinueWatchingHub,
+        usesContinueWatchingAction: hub.usesContinueWatchingAction,
+        onRemoveFromContinueWatching: hub.isContinueWatchingHub ? discover.refreshContinueWatching : null,
+      );
+    }
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
   }
 }

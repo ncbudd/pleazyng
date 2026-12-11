@@ -23,6 +23,7 @@ class NgTitleGrid extends StatelessWidget {
     this.onFocused,
     this.artworkFor,
     this.shareWatched = true,
+    this.decorate,
     this.isSelected,
     this.trailing,
     this.topPadding = 0,
@@ -39,6 +40,9 @@ class NgTitleGrid extends StatelessWidget {
 
   final Widget? Function(MediaItem item)? artworkFor;
   final bool shareWatched;
+
+  /// Wraps a title's card (Home's context menu on Continue Watching cards).
+  final Widget Function(BuildContext context, MediaItem item, Widget card)? decorate;
 
   /// Selection mode: whether the title at an index is selected (null = not selecting).
   final bool Function(int index)? isSelected;
@@ -142,22 +146,24 @@ class NgTitleGrid extends StatelessWidget {
     }
     final item = title.watchItem(shared: shareWatched);
     final selected = isSelected?.call(index);
+    final card = NgHomeCard(
+      key: ValueKey('ng-grid-${title.key}'),
+      item: item,
+      shape: HomeCardShape.poster,
+      size: size,
+      format: title.format,
+      progress: shareWatched ? title.progress : null,
+      focusKey: keyFor(index),
+      alignCaptionEnd: column >= columns - 2,
+      artwork: artworkFor?.call(item),
+      onKey: (key) => onKey(index, key),
+      onFocused: () => onFocused?.call(index),
+    );
+    final decorated = decorate?.call(context, item, card) ?? card;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        NgHomeCard(
-          key: ValueKey('ng-grid-${title.key}'),
-          item: item,
-          shape: HomeCardShape.poster,
-          size: size,
-          format: title.format,
-          progress: shareWatched ? title.progress : null,
-          focusKey: keyFor(index),
-          alignCaptionEnd: column >= columns - 2,
-          artwork: artworkFor?.call(item),
-          onKey: (key) => onKey(index, key),
-          onFocused: () => onFocused?.call(index),
-        ),
+        decorated,
         if (selected != null)
           Positioned(
             right: 6,

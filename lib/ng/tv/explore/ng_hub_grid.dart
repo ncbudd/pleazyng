@@ -32,6 +32,36 @@ import '../library/ng_library_grid.dart';
 import '../onboarding/ng_onb_page.dart' show NgClock;
 import '../theme/ng_tokens.dart';
 
+/// One page of a hub that pages from its media server. [items] extend the grid (or, with [replace], stand for the
+/// whole hub: Plex hubs whose pages cannot be continued); [total] counts the hub's titles and [hasMore] says whether
+/// the pager has another page to give.
+class NgHubPage {
+  const NgHubPage({required this.items, required this.total, this.replace = false, this.hasMore = false});
+  final List<MediaItem> items;
+  final int total;
+  final bool replace;
+  final bool hasMore;
+}
+
+/// Keith's paging for a server hub (`hub.more`): [first] is the first page, [next] the one after [loaded] titles
+/// (his `fetchMoreHubItemsPage`; for a [NgHubPage.replace] hub the whole list). [next] keeps its own count of how far
+/// it has read. With [onDemand] the grid asks for the
+/// next page as focus nears the end (the offset-paged `.recent` hubs); otherwise it keeps loading the rest.
+class NgHubPager {
+  const NgHubPager({required this.first, required this.next, this.onDemand = false});
+  final Future<NgHubPage> Function() first;
+  final Future<NgHubPage> Function() next;
+  final bool onDemand;
+}
+
+/// What a card's menu can ask of the grid: swap in a refetched title (after mark watched) or load the list again
+/// (after a title was removed from Continue Watching), as Keith's hub screen does.
+class NgHubGridControls {
+  const NgHubGridControls({required this.refresh, required this.reload});
+  final void Function(MediaItem source) refresh;
+  final VoidCallback reload;
+}
+
 abstract final class NgHubGridKeys {
   static final NgFocusKey root = NgFocusKey('hub-grid');
   static NgFocusKey cell(int index) => root.child('cell:$index');
@@ -53,6 +83,9 @@ class NgHubGrid extends StatefulWidget {
     this.totalResults,
     this.onMenu,
     this.artworkFor,
+    this.pager,
+    this.decorate,
+    this.refetch,
   });
 
   final MediaHub hub;
@@ -63,10 +96,22 @@ class NgHubGrid extends StatefulWidget {
   final Future<void> Function(BuildContext context, MediaItem item)? onMenu;
   final Widget? Function(MediaItem item)? artworkFor;
 
-  /// Whether the NG grid can serve [hub]. A hub that pages from its own media server (no loader, no filter source)
-  /// stays on Keith's screen, which owns that paging.
-  static bool canServe(MediaHub hub, {Future<List<MediaItem>> Function()? loadItems, HubFilterSource? filterSource}) =>
-      !hub.more || loadItems != null || filterSource != null;
+  /// A server hub's own paging (Keith's calls); the grid grows as pages arrive.
+  final NgHubPager? pager;
+
+  /// Wraps a card (Continue Watching: Keith's context menu with remove and mark watched on Hold OK).
+  final Widget Function(BuildContext context, MediaItem item, Widget card, NgHubGridControls controls)? decorate;
+
+  /// Fetches a title again (Keith's `fetchItem`) for the card menu's refresh.
+  final Future<MediaItem?> Function(MediaItem source)? refetch;
+
+  /// Whether the NG grid can serve [hub]: it has everything, a loader, a filter source or a [pager].
+  static bool canServe(
+    MediaHub hub, {
+    Future<List<MediaItem>> Function()? loadItems,
+    HubFilterSource? filterSource,
+    NgHubPager? pager,
+  }) => !hub.more || loadItems != null || filterSource != null || pager != null;
 
   @override
   State<NgHubGrid> createState() => _NgHubGridState();
@@ -97,6 +142,10 @@ class _NgHubGridState extends State<NgHubGrid> {
   String? _emptyHint;
   int _shown = 0;
   int _generation = 0;
+  int _total = 0;
+  bool _more = false;
+  bool _fetching = false;
+  bool _moreFailed = false;
 
   /// This page is pushed on the root navigator, a sibling of the shell and so outside the shell's focus scope: it
   /// owns a scope of its own (as the Find your next page does) unless a test or caller put it under one.
@@ -149,6 +198,8 @@ class _NgHubGridState extends State<NgHubGrid> {
   // ---- Data (Keith's rules, as in HubDetailScreen._loadMoreItems) ----
 
   Future<void> _load() async {
+    final pager = widget.pager;
+    if (pager != null && widget.filterSource == null && widget.loadItems == null) return _loadPaged(pager);
     final source = widget.filterSource;
     final loader = source == null ? widget.loadItems : () => source.loadItems(_filters);
     if (loader == null) {
@@ -177,6 +228,62 @@ class _NgHubGridState extends State<NgHubGrid> {
         _error = error;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _loadPaged(NgHubPager pager) async {
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await pager.first();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items = page.items;
+        _total = page.total;
+        _more = page.hasMore;
+        _loading = false;
+        _loaded = true;
+        _rebuildView(reset: true);
+      });
+      _wantFirst();
+      if (!pager.onDemand) unawaited(_fetchMore(generation));
+    } catch (error, stackTrace) {
+      appLogger.w('NG hub grid: loading ${widget.hub.title} failed', error: error, stackTrace: stackTrace);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
+
+  bool get _hasMore => widget.pager != null && _more;
+
+  /// The next page(s) with Keith's calls: all the rest at once unless the pager is on demand (then one page).
+  Future<void> _fetchMore(int generation) async {
+    final pager = widget.pager;
+    if (pager == null || _fetching || !_hasMore) return;
+    _fetching = true;
+    try {
+      do {
+        final page = await pager.next();
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _moreFailed = false;
+          _items = page.replace ? page.items : [..._items, ...page.items];
+          _more = page.hasMore;
+          if (!_more) _total = _items.length;
+          _rebuildView();
+        });
+      } while (!pager.onDemand && _hasMore && mounted && generation == _generation);
+    } catch (error, stackTrace) {
+      appLogger.w('NG hub grid: more of ${widget.hub.title} failed', error: error, stackTrace: stackTrace);
+      if (mounted && generation == _generation) _moreFailed = true;
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -226,6 +333,28 @@ class _NgHubGridState extends State<NgHubGrid> {
     if (!_isCatalogHub) _SortChoice('addedAt', t.hubDetail.dateAdded, descending: true),
     _SortChoice('rating', t.hubDetail.rating, descending: true),
   ];
+
+  late final NgHubGridControls _controls = NgHubGridControls(
+    refresh: (source) => unawaited(_refreshItem(source)),
+    reload: () {
+      if (widget.pager != null || widget.loadItems != null) unawaited(_load());
+    },
+  );
+
+  Future<void> _refreshItem(MediaItem source) async {
+    final refetch = widget.refetch;
+    if (refetch == null) return;
+    try {
+      final updated = await refetch(source);
+      if (updated == null || !mounted) return;
+      setState(() {
+        _items = [for (final item in _items) item.globalKey == source.globalKey ? updated : item];
+        _rebuildView();
+      });
+    } catch (error) {
+      appLogger.d('NG hub grid: refresh skipped for ${source.globalKey}', error: error);
+    }
+  }
 
   // ---- Chips ----
 
@@ -336,6 +465,10 @@ class _NgHubGridState extends State<NgHubGrid> {
     final columns = _columns();
     if (_shown < _view.length && index >= _shown - columns * 2) {
       setState(() => _shown = (_shown + columns * _pageRows).clamp(0, _view.length));
+    }
+    final pager = widget.pager;
+    if (pager != null && _hasMore && (pager.onDemand || _moreFailed) && index >= _view.length - columns * 2) {
+      unawaited(_fetchMore(_generation));
     }
   }
 
@@ -466,6 +599,9 @@ class _NgHubGridState extends State<NgHubGrid> {
       topPadding: 12,
       shareWatched: false,
       artworkFor: widget.artworkFor,
+      decorate: widget.decorate == null
+          ? null
+          : (context, item, card) => widget.decorate!(context, item, card, _controls),
     );
   }
 
@@ -473,7 +609,11 @@ class _NgHubGridState extends State<NgHubGrid> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final number = NumberFormat.decimalPattern(Localizations.maybeLocaleOf(context)?.toLanguageTag());
-    final total = _loaded || _filters.isNotEmpty ? _view.length : (widget.totalResults ?? _view.length);
+    final total = widget.pager != null && _total > _view.length
+        ? _total
+        : _loaded || _filters.isNotEmpty
+        ? _view.length
+        : (widget.totalResults ?? _view.length);
     final page = OverlaySheetHost(
       child: Focus(
         focusNode: _page,
