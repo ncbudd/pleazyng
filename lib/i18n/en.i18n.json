@@ -6143,6 +6143,45 @@
     "assignToVersion": "Assign to this version"
   },
   "ng": {
+    "b7": {
+      "livetv": {
+        "title": "Live TV",
+        "channelCount": "${n} channels",
+        "tabGuide": "Guide",
+        "tabOnNow": "On now",
+        "tabRecordings": "Recordings",
+        "tabMovies": "Movies and shows",
+        "tabSports": "Sports",
+        "search": "Search Live TV",
+        "more": "More",
+        "holdOk": "Hold OK",
+        "keyPlayPause": "Play/Pause",
+        "hintOkProgram": "shows Watch, Record and all air times",
+        "hintOkChannel": "watches this channel",
+        "hintHoldChannel": "adds or removes a favorite",
+        "hintPlayPause": "jumps to now",
+        "timeRange": "${from} to ${to}",
+        "newTag": "New",
+        "noProgramData": "Nothing listed for this time",
+        "loadingGuide": "Loading the guide",
+        "tryAgain": "Try again",
+        "goToTitle": "Go to",
+        "moreGoTo": "Go to day and time",
+        "moreFavoritesOnly": "Favorite channels only",
+        "moreAllChannels": "All channels",
+        "moreIptv": "IPTV sources and channels",
+        "moreClassic": "Classic Live TV",
+        "vodTitle": "Movies and shows",
+        "vodBody": "Your IPTV movies and shows open in their own screen.",
+        "openVod": "Open Movies and shows",
+        "sportsTitle": "Sports",
+        "sportsBody": "The sports guide lists matches and the channels showing them. Pick one to jump to it in the Guide.",
+        "openSports": "Open the sports guide",
+        "minLeft": "${n} min left",
+        "hourMinLeft": "${h} h ${m} min left",
+        "startsAt": "starts ${time}"
+      }
+    },
     "b6": {
       "downloads": {
         "title": "Downloads",

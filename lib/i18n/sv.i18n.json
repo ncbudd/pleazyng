@@ -5780,6 +5780,45 @@
     "assignToVersion": "Koppla till den här versionen"
   },
   "ng": {
+    "b7": {
+      "livetv": {
+        "title": "",
+        "channelCount": "",
+        "tabGuide": "",
+        "tabOnNow": "",
+        "tabRecordings": "",
+        "tabMovies": "",
+        "tabSports": "",
+        "search": "",
+        "more": "",
+        "holdOk": "",
+        "keyPlayPause": "",
+        "hintOkProgram": "",
+        "hintOkChannel": "",
+        "hintHoldChannel": "",
+        "hintPlayPause": "",
+        "timeRange": "",
+        "newTag": "",
+        "noProgramData": "",
+        "loadingGuide": "",
+        "tryAgain": "",
+        "goToTitle": "",
+        "moreGoTo": "",
+        "moreFavoritesOnly": "",
+        "moreAllChannels": "",
+        "moreIptv": "",
+        "moreClassic": "",
+        "vodTitle": "",
+        "vodBody": "",
+        "openVod": "",
+        "sportsTitle": "",
+        "sportsBody": "",
+        "openSports": "",
+        "minLeft": "",
+        "hourMinLeft": "",
+        "startsAt": ""
+      }
+    },
     "b6": {
       "downloads": {
         "title": "",
