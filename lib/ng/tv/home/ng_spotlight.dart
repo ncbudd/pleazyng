@@ -69,11 +69,16 @@ class NgSpotlight extends StatefulWidget {
     this.logoMaxHeight = NgSpotlightLayout.logoMaxHeight,
     this.sync,
     this.bandMode = false,
+    this.bandShift = NgSpotlightLayout.bandShift,
   });
 
   /// The hero follows focus through the rows (the pills are hidden): the text block drops to sit just above the
   /// focused row's title instead of leaving a gap under the synopsis (R9 P9).
   final bool bandMode;
+
+  /// How far the text block drops in band mode (see [NgSpotlightLayout.bandShift]); the library hero lifts it so the
+  /// synopsis keeps 16 dp above the first row's title.
+  final double bandShift;
 
   /// When set, the text changes to a new item only once the backdrop reports that item's art as showing.
   final NgHeroSync? sync;
@@ -206,7 +211,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
         children: [
           Positioned.fill(
             child: TweenAnimationBuilder<double>(
-              tween: Tween(end: widget.bandMode || !widget.showActions ? NgSpotlightLayout.bandShift : 0),
+              tween: Tween(end: widget.bandMode || !widget.showActions ? widget.bandShift : 0),
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               builder: (context, dy, child) => Transform.translate(offset: Offset(0, dy), child: child),

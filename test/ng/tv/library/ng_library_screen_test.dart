@@ -28,6 +28,7 @@ import 'package:plezy/screens/libraries/libraries_screen.dart' show LibraryTabTy
 
 import '../../../test_helpers/media_items.dart';
 import '../../../test_helpers/prefs.dart';
+import '../../kit/kit_board.dart' show loadNgFonts;
 import '../../harness/ng_tv_harness.dart';
 
 /// R2 library page in the 960x540 harness: focus paths (S2 §4), the tab rule, A-Z (Plex jump, Jellyfin letter
@@ -263,6 +264,7 @@ Future<void> _chooseTab(WidgetTester tester, LibraryTabType tab) async {
 }
 
 void main() {
+  setUpAll(loadNgFonts);
   setUp(resetSharedPreferencesForTest);
 
   final hubs = [
@@ -469,6 +471,59 @@ void main() {
     near(strip.right, 1200 - 48, 'A-Z right');
     near(screen(find.textContaining(_movies.title, findRichText: true).first).left, 104, 'title left');
   });
+
+  for (final asEpisode in [true, false]) {
+    testWidgets(
+      'K6: the TV Shows hero synopsis keeps about 16 dp above the Continue watching title (${asEpisode ? "episode" : "film"} hero)',
+      (tester) async {
+        const shows = MediaLibrary(
+          id: '9',
+          backend: MediaBackend.plex,
+          title: 'TV Shows',
+          kind: MediaKind.show,
+          serverId: 'tower',
+        );
+        const synopsis =
+            'A long enough synopsis for the hero, well past the sixty characters it asks for, so that it takes both '
+            'of the two lines it is allowed and nothing is left over on a third line.';
+        MediaItem episode(int i) => testMediaItem(
+          id: 'e$i',
+          kind: asEpisode ? MediaKind.episode : MediaKind.movie,
+          title: 'Episode $i',
+          grandparentTitle: asEpisode ? 'Example Show' : null,
+          parentIndex: asEpisode ? 2 : null,
+          index: asEpisode ? i : null,
+          summary: synopsis,
+          serverId: 'tower',
+          libraryId: shows.id,
+        );
+        final continueHub = MediaHub(
+          id: 'continue',
+          identifier: 'home.continue',
+          title: 'Continue Watching',
+          type: 'episode',
+          serverId: 'tower',
+          items: [for (var i = 1; i <= 6; i++) episode(i)],
+        );
+        NgLibraryScreen.debugNow = () => DateTime(2026, 12, 10, 20, 41);
+        addTearDown(() => NgLibraryScreen.debugNow = null);
+        await _pump(tester, NgLibrarySubject.single(shows), _FakeData(const {}, hubList: [continueHub]));
+        await tester.pumpAndSettle();
+        final rail = NgTokens.tv.railRestWidth;
+        Rect screen(Finder finder) => tester.getRect(finder).shift(Offset(rail, 0));
+        final synopsisBox = screen(find.textContaining('A long enough synopsis', findRichText: true).first);
+        final title = screen(find.text('Continue watching').first);
+        final gap = title.top - synopsisBox.bottom;
+        expect(gap, inInclusiveRange(14, 18), reason: 'synopsis bottom ${synopsisBox.bottom}, title top ${title.top}');
+        if (asEpisode) {
+          await expectLater(
+            find.byType(NgLibraryScreen),
+            matchesGoldenFile('../../goldens/k6-tv-recommended-1200.png'),
+          );
+        }
+      },
+    );
+  }
 
   testWidgets('Jellyfin A-Z filters by letter; picking the same letter again clears it', (tester) async {
     final films = _alphabet(_jellyMovies, 104);

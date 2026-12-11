@@ -89,6 +89,10 @@ enum NgLibraryOpen { rail, other }
 /// filter, 8 More); Right from the tabs reaches the pills, Right from the last column the A-Z strip. Back: grid to
 /// tabs to rail. Selection mode (from More) marks titles; Back leaves it.
 class NgLibraryScreen extends StatefulWidget {
+  /// Tests pin the clock's time so goldens do not change by the minute.
+  @visibleForTesting
+  static DateTime Function()? debugNow;
+
   const NgLibraryScreen({
     super.key,
     required this.subject,
@@ -1099,6 +1103,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               top: 33,
               right: tokens.contentRightInset,
               child: SystemClock(
+                now: NgLibraryScreen.debugNow ?? DateTime.now,
                 style: tokens
                     .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
                     .copyWith(
@@ -1403,8 +1408,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             left: 0,
             right: 0,
             top: 0,
-            // K6/G5: lifted 12 dp so the synopsis keeps about 18 dp clear of the first row title.
-            height: NgSpotlightLayout.height - 12,
+            height: NgSpotlightLayout.height,
             child: Padding(
               padding: EdgeInsets.only(left: left),
               child: NgSpotlight(
@@ -1415,6 +1419,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onStep: (_) {},
                 showActions: false,
                 logoMaxHeight: 72,
+                // K6/G5: the synopsis is top-anchored (y 182 + the shift), so the box height never moved it. The shift
+                // decides: 16 dp clear of the first row's title (y 300); an episode hero adds a title line (20 dp).
+                bandShift: ngLibraryHeroShift(heroItem),
                 sync: _heroSync,
                 libraryMeta: true,
               ),
@@ -1757,3 +1764,8 @@ List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {int minRow = 6}) {
       if (_isContinue(hub) || hub.items.length >= minRow) hub,
   ];
 }
+
+/// How far the library hero's text drops so its two-line synopsis ends 16 dp above the first row's title: 62, or 42
+/// when an episode's own title takes a line above the meta (the S2 band shift is 54, which left 24 dp for a film and 4 for an episode).
+@visibleForTesting
+double ngLibraryHeroShift(MediaItem item) => item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty ? 42 : 62;
