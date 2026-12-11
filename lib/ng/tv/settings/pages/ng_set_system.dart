@@ -10,7 +10,7 @@ import '../../../../providers/hidden_libraries_provider.dart';
 import '../../../../providers/libraries_provider.dart';
 import '../../../../screens/games/game_settings_screen.dart';
 import '../../../../screens/settings/cloud_settings_backup_dialog.dart';
-import '../../../../screens/settings/external_player_screen.dart';
+import 'ng_set_external_player.dart';
 import '../../../../screens/settings/legacy_link_converter_screen.dart';
 import '../../../../screens/settings/mpv_config_screen.dart';
 import '../../../../screens/settings/settings_utils.dart' show guardSettingsOperation;
@@ -86,7 +86,7 @@ class NgSetSystem extends StatelessWidget {
           ),
           NgPageRow(label: s.backupRestore, page: (_) => const _BackupPage()),
           NgPageRow(label: s.savedArtwork, onPressed: () => unawaited(_clearImageCache(context))),
-          NgPageRow(label: s.otherPlayers, value: _externalPlayerValue(), page: (_) => const ExternalPlayerScreen()),
+          NgPageRow(label: s.otherPlayers, value: _externalPlayerValue(), page: (_) => const NgSetExternalPlayer()),
           NgPageRow(label: s.playerOptionsMpv, page: (_) => const MpvConfigScreen()),
           NgPageRow(
             label: s.games,

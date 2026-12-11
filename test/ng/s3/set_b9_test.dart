@@ -111,6 +111,29 @@ void main() {
     });
   });
 
+  group('set-29 other players', () {
+    Future<void> openPlayers(WidgetTester tester, {bool board = true}) async {
+      await SettingsService.instance.write(SettingsService.useExternalPlayer, true);
+      await _openPage(tester, NgSettingsCategory.system, t.ng.s3.set.system.otherPlayers, board: board);
+    }
+
+    testWidgets('golden', (tester) async {
+      await openPlayers(tester);
+      await expectBoard('set-29-other-players-1200');
+    });
+
+    testWidgets('the switch, the lists and Add custom player are there; the switch hides the lists', (tester) async {
+      await openPlayers(tester, board: false);
+      expect(find.text(t.externalPlayer.useExternalPlayer), findsOneWidget);
+      expect(find.text(t.externalPlayer.customPlayers), findsOneWidget);
+      expect(find.text(t.externalPlayer.addCustomPlayer), findsOneWidget);
+      await tester.tap(find.text(t.externalPlayer.useExternalPlayer));
+      await tester.pumpAndSettle();
+      expect(SettingsService.instance.read(SettingsService.useExternalPlayer), isFalse);
+      expect(find.text(t.externalPlayer.addCustomPlayer), findsNothing);
+    });
+  });
+
   group('set-07 subtitle style, more options', () {
     Future<void> openMore(WidgetTester tester, {bool board = true}) async {
       await _openPage(tester, NgSettingsCategory.audio, t.ng.s3.set.audio.subtitleStyle, board: board);
