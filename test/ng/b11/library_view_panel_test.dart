@@ -81,4 +81,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ng-view-group')), findsOneWidget);
   });
+
+  testWidgets('after a choice, focus returns to the row the page was opened from', (tester) async {
+    await pumpCanvas(tester, NgLibraryViewPanel(options: _Fake(), onChanged: () {}), canvas: tvCanvas);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('ng-view-mode'));
+    expect(row, findsOneWidget);
+    final focus = FocusManager.instance.primaryFocus!;
+    expect(find.descendant(of: row, matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode == focus)), findsWidgets);
+  });
 }

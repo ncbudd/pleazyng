@@ -145,6 +145,7 @@ enum _ViewPage { menu, group, mode, size }
 class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
   NgLibraryViewOptions get _o => widget.options;
   _ViewPage _page = _ViewPage.menu;
+  _ViewPage _from = _ViewPage.menu; // the row a page was opened from; focus returns to it
   final BackPressGate _backGate = BackPressGate();
 
   List<String> get _groupings => [
@@ -152,7 +153,10 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
       if (g != 'folders' || widget.allowFolders) g,
   ];
 
-  void _go(_ViewPage page) => setState(() => _page = page);
+  void _go(_ViewPage page) => setState(() {
+    if (page != _ViewPage.menu) _from = page;
+    _page = page;
+  });
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (!event.logicalKey.isBackKey || _page == _ViewPage.menu) return KeyEventResult.ignored;
@@ -193,7 +197,7 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
         key: const ValueKey('ng-view-group'),
         label: t.ng.b11.library.groupBy,
         icon: 'grid',
-        autofocus: true,
+        autofocus: _from == _ViewPage.menu || _from == _ViewPage.group,
         end: NgRowEnd.value(ngGroupingLabel(_o.grouping)),
         onPressed: () => _go(_ViewPage.group),
       ),
@@ -201,7 +205,7 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
       key: const ValueKey('ng-view-mode'),
       label: t.ng.b11.library.viewMode,
       icon: 'list',
-      autofocus: _groupings.length <= 1,
+      autofocus: _from == _ViewPage.mode || (_groupings.length <= 1 && _from == _ViewPage.menu),
       end: NgRowEnd.value(_o.viewMode == ViewMode.list ? t.settings.listView : t.settings.gridView),
       onPressed: () => _go(_ViewPage.mode),
     ),
@@ -209,6 +213,7 @@ class _NgLibraryViewPanelState extends State<NgLibraryViewPanel> {
       key: const ValueKey('ng-view-size'),
       label: t.ng.b11.library.cardSize,
       icon: 'grid',
+      autofocus: _from == _ViewPage.size,
       end: NgRowEnd.value(ngDensityLabel(_o.density)),
       onPressed: () => _go(_ViewPage.size),
     ),
