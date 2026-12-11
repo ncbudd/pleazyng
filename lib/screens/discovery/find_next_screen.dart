@@ -1593,8 +1593,99 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
       if (shownSources.length == 48) shownSources.removeLast();
       shownSources.insert(0, selectedSource);
     }
-    final result =
-        await OverlaySheetController.showAdaptive<
+    final tvFilters = UiHooks.tvScreens?.filterSheet?.call(
+      context,
+      TvFilterRequest(
+        title: t.discover.findNext.filters,
+        applyLabel: t.discover.findNext.apply,
+        sections: [
+          TvFilterSection(
+            id: 'family',
+            title: t.discover.findNext.filters,
+            current: family.name,
+            options: [for (final item in _DiscoveryFamily.values) (item.name, _familyLabel(item))],
+          ),
+          TvFilterSection(
+            id: 'mood',
+            title: t.discover.findNext.mood,
+            current: mood,
+            options: [(null, t.discover.findNext.filterAnything), for (final m in availableMoods) (m, isolateDisplayText(m))],
+          ),
+          TvFilterSection(
+            id: 'familiarity',
+            title: t.discover.findNext.familiarity,
+            current: familiarity.name,
+            options: [
+              for (final item in _FamiliarityFilter.values)
+                (
+                  item.name,
+                  switch (item) {
+                    _FamiliarityFilter.any => t.discover.findNext.familiarityAny,
+                    _FamiliarityFilter.newToMe => t.discover.findNext.newToMe,
+                    _FamiliarityFilter.inProgress => t.discover.findNext.inProgress,
+                    _FamiliarityFilter.revisit => t.discover.findNext.revisit,
+                  },
+                ),
+            ],
+          ),
+          TvFilterSection(
+            id: 'source',
+            title: t.fileSources.source,
+            current: sourceReason,
+            options: [(null, t.discover.findNext.filterAnything), for (final v in availableSources) (v, isolateDisplayText(v))],
+          ),
+          TvFilterSection(
+            id: 'genre',
+            title: t.libraries.filterCategories.genre,
+            current: genre,
+            options: [(null, t.discover.findNext.filterAnything), for (final v in availableGenres) (v, isolateDisplayText(v))],
+          ),
+          TvFilterSection(
+            id: 'minutes',
+            title: t.discover.findNext.timeAvailable,
+            current: maxMinutes?.toString(),
+            options: [
+              for (final item in <int?>[null, 20, 45, 90])
+                (
+                  item?.toString(),
+                  localizeDecimalDigits(switch (item) {
+                    null => t.discover.findNext.anyTime,
+                    20 => t.discover.findNext.twentyMinutes,
+                    45 => t.discover.findNext.fortyFiveMinutes,
+                    _ => t.discover.findNext.ninetyMinutes,
+                  }),
+                ),
+            ],
+          ),
+        ],
+        actions: [
+          ('taste', t.discover.findNext.tasteControls, 'gear'),
+          ('ai', t.discover.findNext.aiRanking, 'bolt'),
+        ],
+      ),
+    );
+    final tvPicked = tvFilters == null ? null : await tvFilters;
+    if (!mounted) return;
+    final result = tvFilters != null
+        ? (tvPicked == null
+              ? null
+              : (
+                  family: _DiscoveryFamily.values.firstWhere(
+                    (f) => f.name == tvPicked.values['family'],
+                    orElse: () => _DiscoveryFamily.anything,
+                  ),
+                  minutes: int.tryParse(tvPicked.values['minutes'] ?? ''),
+                  genre: tvPicked.values['genre'],
+                  sourceReason: tvPicked.values['source'],
+                  mood: tvPicked.values['mood'],
+                  familiarity: _FamiliarityFilter.values.firstWhere(
+                    (f) => f.name == tvPicked.values['familiarity'],
+                    orElse: () => _FamiliarityFilter.any,
+                  ),
+                  openTaste: tvPicked.action == 'taste',
+                  openAi: tvPicked.action == 'ai',
+                ))
+        : await OverlaySheetController.showAdaptive<
           ({
             _DiscoveryFamily family,
             int? minutes,

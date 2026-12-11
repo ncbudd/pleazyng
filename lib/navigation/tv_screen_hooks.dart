@@ -38,6 +38,7 @@ class TvScreenHooks {
     this.containerPicker,
     this.externalAccess,
     this.ratingSheet,
+    this.filterSheet,
     this.presentSheet,
     this.streamPicker,
     this.subtitleSearch,
@@ -114,6 +115,10 @@ class TvScreenHooks {
 
   /// The rating sheet body (his RatingBottomSheet: server stars or favourite, tracker stars) over his state and methods.
   final Widget? Function(BuildContext context, TvRatingRequest request)? ratingSheet;
+
+  /// A sheet of single-choice filters with a few actions below (his Find Next Filters sheet). Returns null when the
+  /// hook does not take it; otherwise a future with the picks (and the action pressed, if any), or null when closed.
+  final Future<TvFilterResult?>? Function(BuildContext context, TvFilterRequest request)? filterSheet;
 
   /// Shows [builder] as the TV front end's right-hand sheet instead of his bottom sheet. Returns null when the hook
   /// does not take it; otherwise a future that completes when the sheet closes.
@@ -2738,4 +2743,48 @@ class TvRatingRequest {
 
   /// Shown under the rows when no tracker is connected.
   final String emptyNote;
+}
+
+/// One filter of a [TvFilterRequest]: a single choice from [options] (value null = no filter).
+@immutable
+class TvFilterSection {
+  const TvFilterSection({required this.id, required this.title, required this.options, this.current});
+
+  final String id;
+  final String title;
+  final List<(String? value, String label)> options;
+  final String? current;
+}
+
+/// A sheet of filters (single choice each) with extra actions and an Apply button.
+@immutable
+class TvFilterRequest {
+  const TvFilterRequest({
+    required this.title,
+    required this.sections,
+    required this.applyLabel,
+    this.actions = const [],
+    this.emptyNote,
+  });
+
+  final String title;
+  final List<TvFilterSection> sections;
+  final String applyLabel;
+
+  /// Extra rows below the filters: (id, label, glyph). Pressing one closes the sheet with [TvFilterResult.action].
+  final List<(String id, String label, String glyph)> actions;
+
+  /// Shown when no section has options.
+  final String? emptyNote;
+}
+
+@immutable
+class TvFilterResult {
+  const TvFilterResult({required this.values, this.action});
+
+  /// Section id to the chosen value (null = no filter).
+  final Map<String, String?> values;
+
+  /// The extra action pressed, or null when Apply was.
+  final String? action;
 }

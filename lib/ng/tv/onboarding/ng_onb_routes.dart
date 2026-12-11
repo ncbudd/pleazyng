@@ -1,3 +1,4 @@
+import '../discovery/ng_filter_sheet.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -61,6 +62,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   containerPicker: ngContainerPicker,
   externalAccess: ngExternalAccess,
   ratingSheet: ngRatingSheet,
+  filterSheet: ngFilterSheet,
   presentSheet: ngPresentSheet,
   streamPicker: ngStreamPicker,
   subtitleSearch: ngSubtitleSearch,
