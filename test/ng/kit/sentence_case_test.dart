@@ -14,6 +14,12 @@ void main() {
     expect(ngSentenceCase('Plex Server Quality'), 'Plex server quality');
     expect(ngSentenceCase('Subtitles'), 'Subtitles');
     expect(ngSentenceCase('Audio sync'), 'Audio sync');
+    expect(ngSentenceCase(t.videoSettings.audioSync), 'Audio timing');
+    expect(ngSentenceCase(t.videoSettings.subtitleSync), 'Subtitle timing');
+    expect(
+      ngSentenceCase('${t.videoSettings.subtitleSync} (${t.videoControls.secondarySubtitle})'),
+      'Second subtitle timing',
+    );
   });
 
   test('other languages are left alone', () async {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../navigation/ui_hooks.dart';
 import 'package:plezy/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -888,11 +889,87 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
     });
   }
 
-  Future<void> _showPrerollItemPicker(BuildContext context, MediaLibrary library) async {
-    await showScopedDialog<void>(
-      context: context,
-      builder: (_) => _PrerollItemPickerDialog(library: library),
+  /// The TV front end's panel for the same list: loads the library's videos and keeps the ticks in storage.
+  Future<void>? _prerollChecklist(BuildContext context, MediaLibrary library) {
+    final hook = UiHooks.tvScreens?.checklist;
+    if (hook == null) return null;
+    final state = ValueNotifier<TvChecklist>(_prerollList(const [], const {}, loading: true));
+    var items = const <MediaItem>[];
+    var selected = <String>{};
+    void publish({bool loading = false, String? error}) => state.value = _prerollList(
+      items,
+      selected,
+      loading: loading,
+      error: error,
+      onToggle: (key, on) async {
+        final updated = selected.toSet();
+        if (on) {
+          updated.add(key);
+        } else {
+          updated.remove(key);
+        }
+        selected = updated;
+        publish();
+        final storage = await StorageService.getInstance();
+        await storage.savePrerollSelectedItemKeys(updated);
+      },
     );
+    final client = context.getMediaClientForLibrary(library);
+    unawaited(() async {
+      try {
+        final storage = await StorageService.getInstance();
+        items = await drainPages<MediaItem>(
+          (start, size) => client.fetchLibraryPagedContent(
+            library.id,
+            query: LibraryQuery(offset: start, limit: size),
+          ),
+          pageSize: 200,
+          stopOnShortPage: true,
+        );
+        selected = storage.getPrerollSelectedItemKeys();
+        publish();
+      } catch (e, st) {
+        appLogger.w('Preroll item picker load failed', error: e, stackTrace: st);
+        publish(error: t.settings.prerollItemPickerLoadFailed);
+      }
+    }());
+    final shown = hook(context, state);
+    return shown?.whenComplete(state.dispose);
+  }
+
+  TvChecklist _prerollList(
+    List<MediaItem> items,
+    Set<String> selected, {
+    bool loading = false,
+    String? error,
+    Future<void> Function(String key, bool on)? onToggle,
+  }) => TvChecklist(
+    title: t.settings.prerollItemPicker,
+    description: t.settings.prerollSelectionDescription,
+    closeLabel: t.common.close,
+    loading: loading,
+    error: error,
+    emptyText: !loading && error == null && items.isEmpty ? t.messages.noResultsFound : null,
+    items: [
+      for (final item in items)
+        TvChecklistItem(
+          label: item.title ?? item.id,
+          checked: selected.contains(item.globalKey),
+          onChanged: (on) => unawaited(onToggle?.call(item.globalKey, on) ?? Future<void>.value()),
+        ),
+    ],
+  );
+
+  Future<void> _showPrerollItemPicker(BuildContext context, MediaLibrary library) async {
+    final tv = _prerollChecklist(context, library);
+    if (tv != null) {
+      await tv;
+    } else {
+      await showScopedDialog<void>(
+        context: context,
+        builder: (_) => _PrerollItemPickerDialog(library: library),
+      );
+    }
     if (!mounted) return;
     final storage = await StorageService.getInstance();
     if (!mounted) return;

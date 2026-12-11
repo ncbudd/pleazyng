@@ -57,6 +57,9 @@ class TvScreenHooks {
     this.extrasTranscript,
     this.trackerLibraryFilter,
     this.seerrConnect,
+    this.sourcesPage,
+    this.sourcePoster,
+    this.checklist,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -170,6 +173,219 @@ class TvScreenHooks {
 
   /// Connecting a Seerr server: the address, then the way to sign in.
   final Widget? Function(BuildContext context, TvSeerrConnect connect)? seerrConnect;
+
+  /// The Sources page (cloud files, downloads, a shelf of publications): rows, a poster grid, filters, options.
+  final Widget? Function(BuildContext context, TvSources page)? sourcesPage;
+
+  /// One poster of the Sources grid (the cover is the caller's widget).
+  final Widget? Function(BuildContext context, TvSourcePoster poster)? sourcePoster;
+
+  /// A list of checkboxes in a side panel (the pre-roll videos); the future completes when it is closed. The
+  /// caller updates [state] as items load and are ticked.
+  final Future<void>? Function(BuildContext context, ValueListenable<TvChecklist> state)? checklist;
+}
+
+@immutable
+class TvChecklistItem {
+  const TvChecklistItem({required this.label, required this.checked, required this.onChanged});
+
+  final String label;
+  final bool checked;
+  final void Function(bool value) onChanged;
+}
+
+@immutable
+class TvChecklist {
+  const TvChecklist({
+    required this.title,
+    required this.items,
+    required this.closeLabel,
+    this.description,
+    this.loading = false,
+    this.error,
+    this.emptyText,
+  });
+
+  final String title;
+  final String? description;
+  final bool loading;
+  final String? error;
+  final String? emptyText;
+  final String closeLabel;
+  final List<TvChecklistItem> items;
+}
+
+/// The icon of a row on the Sources page (the front end picks its own drawing).
+enum TvSourcesGlyph {
+  podcast,
+  play,
+  library,
+  cloud,
+  tune,
+  source,
+  download,
+  bookmark,
+  folder,
+  book,
+  audio,
+  music,
+  video,
+  file,
+  comic,
+}
+
+@immutable
+class TvSourcesMenuItem {
+  const TvSourcesMenuItem({
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.enabled = true,
+    this.destructive = false,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final bool destructive;
+  final VoidCallback onTap;
+}
+
+@immutable
+class TvSourcesMenuGroup {
+  const TvSourcesMenuGroup({this.header, required this.items});
+
+  final String? header;
+  final List<TvSourcesMenuItem> items;
+}
+
+/// A row: a source, a file, a download, a link.
+@immutable
+class TvSourcesRow {
+  const TvSourcesRow({
+    required this.title,
+    required this.glyph,
+    this.subtitle,
+    this.progress,
+    this.chevron = false,
+    this.onTap,
+    this.menu = const [],
+    this.buttons = const [],
+    this.marker,
+  });
+
+  final String title;
+  final String? subtitle;
+  final TvSourcesGlyph glyph;
+  final double? progress;
+  final bool chevron;
+  final VoidCallback? onTap;
+
+  /// Opened with a long press (or Right): what can be done with the row.
+  final List<TvSourcesMenuItem> menu;
+
+  /// Extra actions drawn in the row's menu together with [menu] (cancel/retry/remove of a download).
+  final List<TvSourcesMenuItem> buttons;
+
+  /// The file source's own mark in place of the glyph.
+  final Widget? marker;
+}
+
+@immutable
+class TvSourcesSection {
+  const TvSourcesSection({this.title, required this.rows});
+
+  final String? title;
+  final List<TvSourcesRow> rows;
+}
+
+@immutable
+class TvSourcesAction {
+  const TvSourcesAction({required this.label, required this.glyph, required this.onTap, this.enabled = true});
+
+  final String label;
+  final String glyph;
+  final bool enabled;
+  final VoidCallback onTap;
+}
+
+@immutable
+class TvSourcesKind {
+  const TvSourcesKind({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+}
+
+@immutable
+class TvSources {
+  const TvSources({
+    required this.title,
+    required this.loading,
+    required this.indexing,
+    required this.sections,
+    required this.rows,
+    required this.posters,
+    required this.kinds,
+    required this.actions,
+    required this.menu,
+    required this.optionsLabel,
+    required this.query,
+    required this.searchLabel,
+    required this.onSearch,
+    required this.emptyText,
+    required this.showEmpty,
+    this.hint,
+    this.error,
+    this.onLoadMore,
+    this.loadMoreLabel = '',
+  });
+
+  final String title;
+  final String? hint;
+  final bool loading;
+  final bool indexing;
+  final String? error;
+
+  /// The blocks above the files (queue, links, services, continue watching).
+  final List<TvSourcesSection> sections;
+
+  /// The files as rows (a folder or a source) ...
+  final List<TvSourcesRow> rows;
+
+  /// ... or as posters (a shelf).
+  final List<Widget> posters;
+  final List<TvSourcesKind> kinds;
+  final List<TvSourcesAction> actions;
+  final List<TvSourcesMenuGroup> menu;
+  final String optionsLabel;
+  final String query;
+  final String searchLabel;
+  final void Function(String query) onSearch;
+  final String emptyText;
+  final bool showEmpty;
+  final VoidCallback? onLoadMore;
+  final String loadMoreLabel;
+}
+
+@immutable
+class TvSourcePoster {
+  const TvSourcePoster({
+    required this.title,
+    required this.cover,
+    required this.onTap,
+    this.subtitle,
+    this.progress,
+    this.semanticLabel,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget cover;
+  final double? progress;
+  final VoidCallback onTap;
+  final String? semanticLabel;
 }
 
 @immutable
