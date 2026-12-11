@@ -35,6 +35,7 @@ class TvScreenHooks {
     this.textInput,
     this.choice,
     this.containerPicker,
+    this.externalAccess,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -83,6 +84,9 @@ class TvScreenHooks {
   /// when the hook does not take the question; otherwise a future with the chosen container id, [kCreateNewContainer]
   /// for "New...", or null when cancelled.
   final Future<String?>? Function(BuildContext context, TvContainerPickerRequest request)? containerPicker;
+
+  /// Where to watch / the official-site links of a title (his ExternalAccessScreen).
+  final Widget? Function(BuildContext context, TvExternalAccessRequest request)? externalAccess;
 }
 
 /// One line of text to ask for. Never logged; [obscure] fields stay hidden.
@@ -1552,4 +1556,71 @@ class TvContainerPickerRequest {
   /// A collection picker (otherwise a playlist picker).
   final bool collection;
   final Future<TvContainerPage> Function(int start, int size) loadPage;
+}
+
+/// One place a title can be opened: a streaming source or an official site.
+@immutable
+class TvAccessRow {
+  const TvAccessRow({
+    required this.id,
+    required this.name,
+    required this.caption,
+    this.domain,
+    this.preferred = false,
+    this.onOpen,
+    this.onTogglePreferred,
+    this.onEditPlan,
+  });
+
+  final String id;
+  final String name;
+  final String? domain;
+  final String caption;
+  final bool preferred;
+
+  /// Null when the row cannot be opened.
+  final VoidCallback? onOpen;
+  final VoidCallback? onTogglePreferred;
+  final VoidCallback? onEditPlan;
+}
+
+@immutable
+class TvAccessGroup {
+  const TvAccessGroup({required this.label, required this.rows, this.note});
+
+  final String label;
+  final List<TvAccessRow> rows;
+  final String? note;
+}
+
+/// The Where to watch / Links page: his state (country, saved favourites and plans, Watchmode lookup) and methods.
+@immutable
+class TvExternalAccessRequest {
+  const TvExternalAccessRequest({
+    required this.title,
+    required this.creator,
+    required this.query,
+    required this.onQuery,
+    required this.country,
+    required this.countries,
+    required this.savingCountry,
+    required this.onCountry,
+    required this.loading,
+    required this.groups,
+  });
+
+  final String title;
+  final String creator;
+  final String query;
+  final ValueChanged<String> onQuery;
+  final String country;
+  final List<String> countries;
+  final bool savingCountry;
+  final ValueChanged<String> onCountry;
+
+  /// The availability lookup is still running.
+  final bool loading;
+
+  /// Streaming sources first (when found), then the site lists, already filtered and sorted.
+  final List<TvAccessGroup> groups;
 }
