@@ -96,8 +96,8 @@ void main() {
     await _tap(tester, 'Unwatched');
     expect(log.last.single.field, 'unwatched');
     expect(find.text('Yes'), findsOneWidget);
-    expect(find.text('Clear All'), findsOneWidget);
-    await _tap(tester, 'Clear All');
+    expect(find.text('Clear all'), findsOneWidget);
+    await _tap(tester, 'Clear all');
     expect(log.last, isEmpty);
   });
 

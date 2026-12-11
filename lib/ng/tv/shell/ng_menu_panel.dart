@@ -170,7 +170,8 @@ class NgMenuPanel extends StatelessWidget {
         // S3 kit: the floating surface (glass .94 over the page's art, radius 20, the surface line and shadow) with
         // 12 inner padding; small kit rows, 32 tall on a 34 pitch.
         child: NgSurfaceBox(
-          over: NgSurfaceOver.art,
+          // Solid: the toolbar text must not ghost through the small menu.
+          over: NgSurfaceOver.page,
           width: tokens.menuPanelWidth,
           padding: const EdgeInsets.all(12),
           // Scrolls when the rows are taller than the space the shell gives it (a long profile list);

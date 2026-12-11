@@ -173,7 +173,7 @@ class _NgFiltersPanelState extends State<NgFiltersPanel> {
       if (_selection.isNotEmpty)
         NgRow(
           key: const ValueKey('ng-filters-clear-all'),
-          label: t.libraries.clearAll,
+          label: t.ng.b11.library.clearAll,
           icon: 'x',
           autofocus: true,
           onPressed: () => _commit(const []),

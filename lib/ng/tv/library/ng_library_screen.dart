@@ -33,6 +33,7 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
+import '../kit/ng_buttons.dart' show NgPill;
 import '../kit/ng_states.dart';
 import '../widgets/ng_top_shade.dart';
 import '../widgets/ng_frost.dart';
@@ -1299,10 +1300,39 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     child: Text(text, style: tokens.body),
   );
 
+  /// The NG empty state of the Browse grid; with filters on it carries a focused "Clear filters" action.
+  Widget _emptyBrowse(double left) {
+    final filtered = _model.filters.isNotEmpty;
+    return Padding(
+      padding: EdgeInsets.only(left: left, top: 24),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: NgStateBlock(
+          icon: filtered ? 'filter' : 'grid',
+          title: t.ng.b11.library.noItemsTitle,
+          body: filtered ? t.ng.b11.library.noMatchBody : t.ng.b11.library.emptyBody,
+          actions: [
+            if (filtered)
+              NgPill(
+                key: const ValueKey('ng-library-clear-filters'),
+                label: t.ng.b11.library.clearFilters,
+                icon: 'x',
+                autofocus: true,
+                onPressed: () {
+                  unawaited(_model.applyFilters(const []));
+                  _resetGridPosition();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _browse(NgTokens tokens, double left) {
     if (_model.isLoading && _model.count == 0) return _NgGridPlaceholder(left: left);
     if (_model.error != null && _model.count == 0) return _message(tokens, left, t.ng.loadFailed);
-    if (_model.count == 0) return _message(tokens, left, t.hubDetail.noItemsFound);
+    if (_model.count == 0) return _emptyBrowse(left);
     return Padding(
       padding: EdgeInsets.only(left: left),
       child: NgTitleGrid(
