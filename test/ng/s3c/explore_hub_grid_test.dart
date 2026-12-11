@@ -21,6 +21,7 @@ import 'package:plezy/screens/hub_detail_screen.dart' show HubFilterSource;
 import '../../test_helpers/prefs.dart';
 import '../harness/ng_tv_harness.dart';
 import '../kit/kit_board.dart' show loadNgFonts;
+import 's3c_board.dart';
 
 /// 5.12: the NG hub grid behind the Explore "View all" tile.
 
@@ -180,16 +181,41 @@ void main() {
     expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
   });
 
-  testWidgets('focus taken by the route change is given back to the first card', (tester) async {
-    await _pump(tester, loadItems: () async => [for (var i = 0; i < 40; i++) _movie(i)], pushed: true);
-    expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump();
-    expect(focusedNgKey(tester), isNull);
-    // The page asks again while nothing holds focus.
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(focusedNgKey(tester), NgHubGridKeys.cell(0));
-  });
+  testWidgets(
+    'on the real path (pushed on the root navigator, no shell focus scope) the page owns one and focuses card 0',
+    (tester) async {
+      final gate = Completer<List<MediaItem>>();
+      final page = NgHubGrid(
+        hub: _hub(items: 0),
+        loadItems: () => gate.future,
+        totalResults: 120,
+        onOpen: (context, item) async {},
+        artworkFor: (item) => ColoredBox(color: NgTokens.tv.placeholder),
+      );
+      await pumpCanvas(
+        tester,
+        Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (context) => TextButton(
+              onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page))),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+        canvas: tvCanvas,
+      );
+      // Nothing above the route holds a focus scope (the root navigator is a sibling of the shell): the page brings its own.
+      expect(NgFocusScope.maybeOf(tester.element(find.text('go'))), isNull);
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+
+      gate.complete([for (var i = 0; i < 40; i++) _movie(i)]);
+      await tester.pump(const Duration(milliseconds: 400));
+      final scope = NgFocusScope.of(tester.element(find.byType(NgTitleGrid)));
+      expect(scope.focusedKey, NgHubGridKeys.cell(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('the grid takes every column that fits before the right margin; the clock is top right', (tester) async {
     await _pump(tester, loadItems: () async => [for (var i = 0; i < 60; i++) _movie(i)]);

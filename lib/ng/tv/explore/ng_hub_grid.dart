@@ -16,7 +16,9 @@ import '../../../screens/libraries/filters_bottom_sheet.dart';
 import '../../../focus/dpad_navigator.dart' show SelectKeyUpSuppressor;
 import '../../../utils/app_logger.dart';
 import '../../../widgets/overlay_sheet.dart';
+import '../../core/memory/ng_memory_store.dart';
 import '../../core/titles/title_group.dart';
+import '../focus/ng_focus_controller.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
@@ -95,11 +97,13 @@ class _NgHubGridState extends State<NgHubGrid> {
   String? _emptyHint;
   int _shown = 0;
   int _generation = 0;
-  Timer? _focusTimer;
-  int _focusTicks = 0;
 
-  /// Set once a key reaches the page: from then on the page leaves focus where the person put it.
-  bool _userTook = false;
+  /// This page is pushed on the root navigator, a sibling of the shell and so outside the shell's focus scope: it
+  /// owns a scope of its own (as the Find your next page does) unless a test or caller put it under one.
+  final NgRouteMemory _memory = NgRouteMemory();
+  NgFocusController? _owned;
+
+  NgFocusController? get _focus => _owned ?? NgFocusScope.maybeOf(context);
 
   @override
   void initState() {
@@ -115,41 +119,27 @@ class _NgHubGridState extends State<NgHubGrid> {
     }
     if (source != null) unawaited(_loadFilterOptions(source));
     _rebuildView(reset: true);
-    _wantFirst(reset: true);
+    _wantFirst();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (NgFocusScope.maybeOf(context) == null) _owned ??= NgFocusController(memory: _memory);
   }
 
   /// The page opens on its first title (once there is one), like the library, and again after every load, sort or
-  /// filter change. A few quick checks follow the request: the page route is still sliding in when the first one runs,
-  /// and a slow load brings the titles in seconds later, so focus is looked for until it sits on a title (or on
-  /// anything the person chose).
-  void _wantFirst({bool reset = false}) {
-    if (reset) _userTook = false;
-    _focusTicks = 0;
-    _focusTimer?.cancel();
-    _focusTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _tryFirst());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _tryFirst());
-  }
-
-  void _tryFirst() {
-    if (!mounted || _userTook || ++_focusTicks > 80) {
-      _focusTimer?.cancel();
-      return;
-    }
-    if (_shown == 0) return;
-    final focus = NgFocusScope.of(context);
-    // Anything holding focus (a card, a dialog's own control) stays; only "nothing" is given to the first card. Once
-    // a card has it the watch runs two more seconds, for a route change that takes it away again.
-    if (focus.focusedKey != null) {
-      if (focus.focusedKey!.isWithin(NgHubGridKeys.root) && _focusTicks < 60) _focusTicks = 60;
-      return;
-    }
-    _focusCell(0);
+  /// filter change.
+  void _wantFirst() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _shown > 0) _focusCell(0);
+    });
   }
 
   @override
   void dispose() {
     _generation++;
-    _focusTimer?.cancel();
+    _owned?.dispose();
     _scroll.dispose();
     _firstChip.dispose();
     _page.dispose();
@@ -179,7 +169,7 @@ class _NgHubGridState extends State<NgHubGrid> {
         _loaded = true;
         _rebuildView(reset: true);
       });
-      _wantFirst(reset: true);
+      _wantFirst();
     } catch (error, stackTrace) {
       appLogger.w('NG hub grid: loading ${widget.hub.title} failed', error: error, stackTrace: stackTrace);
       if (!mounted || generation != _generation) return;
@@ -253,7 +243,7 @@ class _NgHubGridState extends State<NgHubGrid> {
       _rebuildView(reset: true);
     });
     _scrollToRow(0, animate: false);
-    _wantFirst(reset: true);
+    _wantFirst();
   }
 
   void _openFilters() {
@@ -327,7 +317,8 @@ class _NgHubGridState extends State<NgHubGrid> {
   void _focusCell(int index) {
     final columns = _columns();
     _scrollToRow(index ~/ columns);
-    final focus = NgFocusScope.of(context);
+    final focus = _focus;
+    if (focus == null) return;
     final key = NgHubGridKeys.cell(index);
     if (focus.focus(key)) return;
     var tries = 0;
@@ -349,7 +340,6 @@ class _NgHubGridState extends State<NgHubGrid> {
   }
 
   bool _onGridKey(int index, NgCardKey key) {
-    _userTook = true;
     final columns = _columns();
     switch (key) {
       case NgCardKey.left:
@@ -385,7 +375,6 @@ class _NgHubGridState extends State<NgHubGrid> {
   }
 
   KeyEventResult _onChipKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent) _userTook = true;
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowDown && _shown > 0) {
       _focusCell(0);
       return KeyEventResult.handled;
@@ -485,7 +474,7 @@ class _NgHubGridState extends State<NgHubGrid> {
     final tokens = NgTokens.of(context);
     final number = NumberFormat.decimalPattern(Localizations.maybeLocaleOf(context)?.toLanguageTag());
     final total = _loaded || _filters.isNotEmpty ? _view.length : (widget.totalResults ?? _view.length);
-    return OverlaySheetHost(
+    final page = OverlaySheetHost(
       child: Focus(
         focusNode: _page,
         canRequestFocus: false,
@@ -523,5 +512,7 @@ class _NgHubGridState extends State<NgHubGrid> {
         ),
       ),
     );
+    final owned = _owned;
+    return owned == null ? page : NgFocusScope(memory: _memory, controller: owned, child: page);
   }
 }
