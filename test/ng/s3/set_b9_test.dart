@@ -12,6 +12,8 @@ import 'package:plezy/ng/tv/settings/pages/ng_set_home.dart';
 import 'package:plezy/ng/tv/settings/pages/ng_set_screen_fit.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 import 'package:plezy/ng/tv/settings/ng_settings.dart';
+import 'package:plezy/models/seerr/seerr_session.dart';
+import 'package:plezy/providers/seerr_account_provider.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/services/supporter/supporter_mode.dart';
 import 'package:plezy/services/supporter/supporter_service.dart';
@@ -49,15 +51,20 @@ Future<void> _openPage(
   String row, {
   bool board = true,
   SupporterService? supporter,
+  SeerrAccountProvider? seerr,
   bool openRow = true,
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());
   if (board) {
-    await pumpBoard(tester, settingsPage(category, supporter: supporter), canvas: ngWideCanvas);
+    await pumpBoard(
+      tester,
+      settingsPage(category, supporter: supporter, seerr: seerr),
+      canvas: ngWideCanvas,
+    );
     final context = tester.element(find.byKey(ngBoardKey));
     await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
   } else {
-    await pumpNgTv(tester, settingsPage(category, supporter: supporter));
+    await pumpNgTv(tester, settingsPage(category, supporter: supporter, seerr: seerr));
   }
   final state = tester.state<NgSettingsState>(find.byType(NgSettings));
   state.focusList();
@@ -108,6 +115,40 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(SettingsService.instance.read(SettingsService.subtitleFontSize), greaterThan(before));
+    });
+  });
+
+  group('set-24 seerr', () {
+    final session = SeerrSession(
+      baseUrl: 'https://requests.home.example',
+      method: SeerrAuthMethod.jellyfin,
+      identifier: 'example-user',
+      secret: '',
+      cookie: '',
+      userId: 1,
+      permissions: 0,
+      displayName: 'Alex',
+      instanceLabel: 'Home requests',
+      createdAt: 0,
+    );
+
+    testWidgets('golden', (tester) async {
+      await _openPage(tester, NgSettingsCategory.services, t.ng.s3.set.services.seerr, seerr: _ConnectedSeerr(session));
+      await expectBoard('set-24-seerr-1200');
+    });
+
+    testWidgets('shows the instance and the account; Disconnect asks first and then disconnects', (tester) async {
+      final account = _ConnectedSeerr(session);
+      await _openPage(tester, NgSettingsCategory.services, t.ng.s3.set.services.seerr, board: false, seerr: account);
+      expect(find.text('Home requests'), findsOneWidget);
+      expect(find.text('https://requests.home.example'), findsOneWidget);
+      await tester.tap(find.text(t.common.disconnect));
+      await tester.pumpAndSettle();
+      expect(account.disconnected, 0, reason: 'asks first');
+      expect(find.text(t.seerr.disconnectConfirm), findsOneWidget);
+      await tester.tap(find.text(t.common.disconnect).last);
+      await tester.pumpAndSettle();
+      expect(account.disconnected, 1);
     });
   });
 
@@ -305,4 +346,20 @@ void main() {
       expect(find.text(t.ng.s3.set.screenFit.help), findsNothing);
     });
   });
+}
+
+class _ConnectedSeerr extends SeerrAccountProvider {
+  _ConnectedSeerr(this._fake);
+
+  final SeerrSession _fake;
+  int disconnected = 0;
+
+  @override
+  SeerrSession? get session => _fake;
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> disconnect() async => disconnected++;
 }
