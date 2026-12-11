@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 42f04f46c8cda21b604b0d119151b71f486eb3d1683eb430987c4600891b594a
+// Packed translations v2; inputs-sha256: de55e091287abef70bdd68a5fabe6d379b272ca7aca8d744db10781f14015d08
 ///
 /// Generated file. Do not edit.
 ///
@@ -15,13 +15,13 @@ import 'packed_translations.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'ko',
-  entryCount: 6185,
-  length: 173971,
-  sha256Digest: 'b48d30e72f77629e6c2d979f8bbf61f2d25927e4e699ced3acb9c5352dca40d1',
+  entryCount: 6189,
+  length: 173991,
+  sha256Digest: 'be4f4918b137293b94065b2cd1af4dfc10f434a5478ab141e3f7f3c7e1516d92',
   packedLength: 41164,
-  packedSha256Digest: '1c46f31bdee02da2215cb0308fddd4c986f9ae8ed70b8306dd18b68236226894',
+  packedSha256Digest: '458389c230783a892c22a9348bca474b64e9ced2510f931f7fdef10b1751c42a',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4qeSoIldAC2ImWi1TO1CmmV8hCDYBAmk7Bl3+qDBhA7FnvhZZ2/JdXJSR9FAJXk7ooJi'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4qemoIldAC2ImWi1TO1CmmV8hCDYBAmk7Bl3+qDBhA7FnvhZZ2/JdXJSR9FAJXk7ooJi'
     'nmB5OxnovqJVn8rmTaQxHvDzyyPXexR/FMuHaV10aiOxYTFD/2WuxbGTwTQXsF5D+DjYFUt5bSqgXGkRHZTEMU6358aUXbkVW3Nf'
     '/8axKPOV73pigRVGAxTx+0SsuGts1FQCd/dLYwfuXpA4ACNVdO8vztkWB7pg2q0ozWWRZoI9qH5ROSiGV3J8tERVTw1KNQxflykc'
     'Z4isdQGMEmILBy9YI9tOmKDGbevIEB3iGaK/W4TouVM3f8q5K1cP56d1ikwNfRb2yQQTVHA7/3/ojFe58Xw93ChuwWYrBU+LIhbM'
@@ -569,7 +569,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'wWtcQNEJ+HwRQrS30rCjISOrfjPDKyXxM2ZneAPJtU2KqWOo5ac4TqOVAOlgL2E0cBNjSIj9ja+Z3TUkiIDdzOfmT8ZTaDksELQH'
     'pv8333iuPZgdVCsoEBKQzxWvYgtMdFss8VZiGsbI8zJBrKYnfia9Mua2MUUmJmtI4aSH8tVEaKhqVxAVMRmuX8RpZV632BtOAB3J'
     'y9cJguqQpn69SXwgmkAqFv+jW/isJaW/8GUrZan/xs0L3kFthYjzlbGNelpElgSysB6s4kbH3TfkModt9hnrmatAaBS9iIyTSf4K'
-    '03/qesv0YZola6VhGf1dgti3DiKOLGaxtVKUBQAAAACAIuyHVoiQEQABpcECk88KVnkap7HEZ/sCAAAAAARZWg==',
+    '03/qesv0YZola6VhGf1dgti3DiKOLHQhFd8R+wAAAABtial7mtM8UgABpcECp88KGjR4hLHEZ/sCAAAAAARZWg==',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

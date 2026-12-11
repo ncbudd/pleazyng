@@ -18,7 +18,6 @@ import '../../../media/media_sort.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../screens/libraries/filters_bottom_sheet.dart';
 import '../../../screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
-import '../../../screens/libraries/sort_bottom_sheet.dart';
 import '../../../services/storage_service.dart';
 import '../../../utils/app_logger.dart';
 import '../../../utils/media_image_helper.dart';
@@ -48,6 +47,7 @@ import '../widgets/ng_surfaces.dart';
 import 'ng_library_actions.dart';
 import 'ng_library_grid.dart';
 import 'ng_library_search.dart';
+import 'ng_sort_panel.dart';
 
 /// Focus keys of the library page.
 abstract final class NgLibraryKeys {
@@ -883,38 +883,33 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   void _openSortSheet() {
     SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
-    final controller = OverlaySheetController.maybeOf(context);
-    if (controller == null) return;
     MediaSort? pendingSort = _model.sort;
     var pendingDescending = _model.descending;
     var cleared = false;
-    controller
-        .show<void>(
-          builder: (_) => SortBottomSheet(
-            sortOptions: _model.sortOptions,
-            selectedSort: _model.sort,
-            isSortDescending: _model.descending,
-            onSortChanged: (sort, descending) {
-              pendingSort = sort;
-              pendingDescending = descending;
-              cleared = false;
-            },
-            onClear: () {
-              pendingSort = null;
-              pendingDescending = false;
-              cleared = true;
-            },
-          ),
-        )
-        .then((_) {
-          if (!mounted) return;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            unawaited(_model.applySort(cleared ? null : pendingSort, descending: pendingDescending));
-            _resetGridPosition();
-            _focus?.focus(NgLibraryKeys.sort);
-          });
-        });
+    showNgSortPanel(
+      context,
+      options: _model.sortOptions,
+      selected: _model.sort,
+      descending: _model.descending,
+      onChanged: (sort, descending) {
+        pendingSort = sort;
+        pendingDescending = descending;
+        cleared = false;
+      },
+      onClear: () {
+        pendingSort = null;
+        pendingDescending = false;
+        cleared = true;
+      },
+    ).then((_) {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_model.applySort(cleared ? null : pendingSort, descending: pendingDescending));
+        _resetGridPosition();
+        _focus?.focus(NgLibraryKeys.sort);
+      });
+    });
   }
 
   void _openFiltersSheet() {

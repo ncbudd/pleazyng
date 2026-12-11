@@ -11,6 +11,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../../focus/focusable_text_field.dart';
 import '../../focus/input_mode_tracker.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../services/settings_service.dart' as settings;
 import '../../utils/dialogs.dart';
 import '../../utils/app_logger.dart';
@@ -223,6 +224,23 @@ Future<DialogOption<T>?> showSelectionDialog<T>({
   required T currentValue,
   bool searchable = false,
 }) {
+  // A short plain list goes to the TV front end's choice dialog; long, searchable or two-line lists stay here.
+  final tvPick = !searchable && description == null && options.length <= 7 && options.every((o) => o.subtitle == null)
+      ? UiHooks.tvScreens?.choice
+      : null;
+  if (tvPick != null) {
+    final asked = tvPick(
+      context,
+      TvChoiceRequest(
+        title: title,
+        labels: [for (final o in options) o.title],
+        current: options.indexWhere((o) => o.value == currentValue),
+      ),
+    );
+    if (asked != null) {
+      return asked.then((i) => i == null || i < 0 || i >= options.length ? null : options[i]);
+    }
+  }
   if (searchable) {
     return showScopedDialog<DialogOption<T>>(
       context: context,
