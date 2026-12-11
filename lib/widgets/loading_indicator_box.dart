@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/ui_hooks.dart';
 import 'app_brand.dart';
 
 /// Square `CircularProgressIndicator(strokeWidth: 2)` sized to fit inside a
@@ -20,5 +21,6 @@ class LoadingIndicatorBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
+      UiHooks.tvScreens?.loading?.call(context, size) ??
       SizedBox(width: size, height: size, child: const CircularProgressIndicator(strokeWidth: 2));
 }

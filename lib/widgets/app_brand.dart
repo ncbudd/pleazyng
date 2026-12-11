@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../i18n/strings.g.dart';
+import '../navigation/ui_hooks.dart';
 import '../theme/mono_theme.dart';
 
 /// Shared branding follows the actual surface, including custom app themes.
@@ -52,21 +53,23 @@ class AppLoadingIndicator extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: t.common.loading,
     child: ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
-              ),
+      child:
+          UiHooks.tvScreens?.loading?.call(context, size) ??
+          SizedBox.square(
+            dimension: size,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
+                  ),
+                ),
+                AppBrandMark(size: size * 0.5, monochrome: true, decorative: true),
+              ],
             ),
-            AppBrandMark(size: size * 0.5, monochrome: true, decorative: true),
-          ],
-        ),
-      ),
+          ),
     ),
   );
 }

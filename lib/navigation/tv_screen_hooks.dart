@@ -57,6 +57,8 @@ class TvScreenHooks {
     this.sourcePoster,
     this.checklist,
     this.toast,
+    this.stateMessage,
+    this.loading,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -124,6 +126,12 @@ class TvScreenHooks {
   /// the Material snack bar.
   final bool Function(String message, TvToastKind kind, Duration duration)? toast;
 
+  /// The empty or error block shown in place of a list or page with nothing to show (his `StateMessageWidget`).
+  final Widget? Function(BuildContext context, TvStateMessage message)? stateMessage;
+
+  /// The busy spinner of a page, a row or a dialog at [size] dp (his `AppLoadingIndicator`, `LoadingIndicatorBox`).
+  final Widget? Function(BuildContext context, double size)? loading;
+
   /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
   final Widget? Function(BuildContext context, String digits)? channelEntry;
 
@@ -169,6 +177,33 @@ class TvScreenHooks {
   /// A list of checkboxes in a side panel (the pre-roll videos); the future completes when it is closed. The
   /// caller updates [state] as items load and are ticked.
   final Future<void>? Function(BuildContext context, ValueListenable<TvChecklist> state)? checklist;
+}
+
+/// An empty or error state: the sentence, what to do about it, and where the remote goes from its button.
+class TvStateMessage {
+  const TvStateMessage({
+    required this.message,
+    this.subtitle,
+    this.isError = false,
+    this.actionLabel,
+    this.onAction,
+    this.actionFocusNode,
+    this.actionAutofocus = false,
+    this.onActionNavigateUp,
+    this.onActionNavigateLeft,
+    this.onActionBack,
+  });
+
+  final String message;
+  final String? subtitle;
+  final bool isError;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final FocusNode? actionFocusNode;
+  final bool actionAutofocus;
+  final VoidCallback? onActionNavigateUp;
+  final VoidCallback? onActionNavigateLeft;
+  final VoidCallback? onActionBack;
 }
 
 /// What a [TvScreenHooks.toast] message says: plain, done, or a problem.
