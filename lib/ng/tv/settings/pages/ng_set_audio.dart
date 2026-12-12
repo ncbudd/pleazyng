@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../i18n/strings.g.dart';
 import '../../../../models/audio_channel_limit.dart';
+import '../../../../providers/account_preferences_controller.dart';
+import '../../../../screens/settings/account_preferences_screen.dart';
 import '../../../../screens/settings/subtitle_language_order_screen.dart';
+import '../../../../services/account_preferences_accounts.dart';
 import 'ng_set_music_sound.dart';
 import 'ng_set_subtitle_style.dart';
 import '../../../../services/settings_service.dart';
@@ -63,7 +67,8 @@ class NgSetAudioSubs extends StatelessWidget {
             ),
           _CaptionSwitch(pref: SettingsService.audioNormalization, label: p.nightMode, caption: p.nightModeHint),
           NgPageRow(label: t.ng.b11.music.soundTitle, page: (_) => const NgSetMusicSound()),
-          if (accountRow != null) accountRow(context),
+          // Keith's tile cut its subtitle after one line; the NG row wraps it to two.
+          if (accountRow != null) const _AccountPreferencesRow(),
         ],
       );
     },
@@ -90,4 +95,25 @@ class _CaptionSwitch extends StatelessWidget {
       onChanged: (on) => unawaited(ngWritePref(context, pref, on)),
     ),
   );
+}
+
+/// Account preferences: the same entry as Keith's tile (the accounts the profile signed in with), as an NG row whose
+/// long subtitle wraps to two lines.
+class _AccountPreferencesRow extends StatelessWidget {
+  const _AccountPreferencesRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final accounts = context.select<AccountPreferencesController, List<AccountPreferenceAccount>>((c) => c.accounts);
+    if (accounts.isEmpty) return const SizedBox.shrink();
+    final summary = accounts.length == 1
+        ? t.accountPreferences.hubSubtitleSingle(account: accounts.single.target.label)
+        : t.accountPreferences.hubSubtitleMultiple(count: accounts.length);
+    return NgPageRow(
+      label: t.accountPreferences.sectionTitle,
+      caption: '$summary · ${t.accountPreferences.hubDescription}',
+      captionLines: 2,
+      page: (_) => AccountPreferencesScreen(targets: [for (final account in accounts) account.target]),
+    );
+  }
 }

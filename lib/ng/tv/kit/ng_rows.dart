@@ -44,11 +44,15 @@ class NgRowView extends StatelessWidget {
     this.height,
     this.labelStyle,
     this.warn = false,
+    this.captionLines = 1,
   });
 
   final String label;
   final NgPartState state;
   final String? caption;
+
+  /// How many lines the caption may take (a long hint wraps instead of being cut with an ellipsis).
+  final int captionLines;
 
   /// Replaces the caption (and the value): coral with a 12 alert glyph.
   final String? error;
@@ -79,7 +83,7 @@ class NgRowView extends StatelessWidget {
     final tokens = NgTokens.of(context);
     final s = state;
     final twoLine = caption != null || error != null;
-    final h = height ?? (small ? 32.0 : (twoLine ? 44.0 : 38.0));
+    final h = height ?? (small ? 32.0 : (twoLine ? 44.0 + 16.0 * (captionLines - 1) : 38.0));
     const radius = NgCapsule.restRadius;
     // S5: focus alone turns the row white with ink text (no ring); the chosen row is a quiet white 6% tint.
     final white = s.focused && !s.disabled && !adjusting;
@@ -204,8 +208,8 @@ class NgRowView extends StatelessWidget {
               else if (caption != null)
                 Text(
                   caption!,
-                  maxLines: 1,
-                  softWrap: false,
+                  maxLines: captionLines,
+                  softWrap: captionLines > 1,
                   overflow: TextOverflow.ellipsis,
                   style: NgKit.text(12, 16, captionColor, weight: FontWeight.w500),
                 ),
@@ -260,7 +264,11 @@ class _RowEndScope extends InheritedWidget {
 /// rows draw their control at .4).
 abstract final class NgRowEnd {
   /// A value with a chevron (13/500 t2, t1 when the row is focused).
-  static Widget value(String text, {bool chevron = true}) => _ValueEnd(text: text, chevron: chevron);
+  ///
+  /// [middleEllipsis] cuts a value that does not fit in its middle (a file path keeps its start and its folder),
+  /// not at its end.
+  static Widget value(String text, {bool chevron = true, bool middleEllipsis = false}) =>
+      _ValueEnd(text: text, chevron: chevron, middleEllipsis: middleEllipsis);
 
   /// A chevron only.
   static Widget chevron() => const _ValueEnd(text: null, chevron: true);
@@ -292,11 +300,61 @@ class _CheckEnd extends StatelessWidget {
   }
 }
 
+/// One line of [text]; when it does not fit, the middle is replaced by an ellipsis so both ends stay readable.
+class _MiddleEllipsisText extends StatelessWidget {
+  const _MiddleEllipsisText(this.text, {required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Text(
+      ngMiddleEllipsis(text, style, constraints.maxWidth, Directionality.of(context)),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.clip,
+      style: style,
+    ),
+  );
+}
+
+/// [text] cut in the middle with an ellipsis so that it fits [maxWidth] on one line (the tail gets the larger half).
+String ngMiddleEllipsis(String text, TextStyle style, double maxWidth, TextDirection direction) {
+  bool fits(String s) {
+    final p = TextPainter(text: TextSpan(text: s, style: style), maxLines: 1, textDirection: direction)..layout();
+    final ok = p.width <= maxWidth;
+    p.dispose();
+    return ok;
+  }
+
+  if (!maxWidth.isFinite || fits(text)) return text;
+  // The most characters that still fit: binary search over how many are kept.
+  var lo = 0;
+  var hi = text.length - 1;
+  String build(int keep) {
+    final head = keep ~/ 2 - (keep > 8 ? 1 : 0);
+    final tail = keep - head;
+    return '${text.substring(0, head)}…${text.substring(text.length - tail)}';
+  }
+
+  while (lo < hi) {
+    final mid = (lo + hi + 1) ~/ 2;
+    if (fits(build(mid))) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return build(lo);
+}
+
 class _ValueEnd extends StatelessWidget {
-  const _ValueEnd({required this.text, required this.chevron});
+  const _ValueEnd({required this.text, required this.chevron, this.middleEllipsis = false});
 
   final String? text;
   final bool chevron;
+  final bool middleEllipsis;
 
   @override
   Widget build(BuildContext context) {
@@ -319,20 +377,17 @@ class _ValueEnd extends StatelessWidget {
         : hot
         ? tokens.textPrimary
         : tokens.textTertiary;
+    final style = NgKit.text(11.5, 18, textColor, weight: FontWeight.w500);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 260),
+      constraints: BoxConstraints(maxWidth: middleEllipsis ? 380 : 260),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (text != null)
             Flexible(
-              child: Text(
-                text!,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: NgKit.text(11.5, 18, textColor, weight: FontWeight.w500),
-              ),
+              child: middleEllipsis
+                  ? _MiddleEllipsisText(text!, style: style)
+                  : Text(text!, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style),
             ),
           if (text != null && chevron) const SizedBox(width: 6),
           if (chevron) NgGlyph('chev', size: 14, color: glyphColor),
@@ -594,9 +649,13 @@ class NgRow extends StatelessWidget {
     this.width,
     this.height,
     this.warn = false,
+    this.captionLines = 1,
   });
 
   final String label;
+
+  /// See [NgRowView.captionLines].
+  final int captionLines;
 
   /// See [NgRowView.warn].
   final bool warn;
@@ -643,6 +702,7 @@ class NgRow extends StatelessWidget {
     semanticLabel: caption == null ? label : '$label, $caption',
     builder: (context, state) => NgRowView(
       warn: warn,
+      captionLines: captionLines,
       label: label,
       state: state,
       caption: caption,

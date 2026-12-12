@@ -253,10 +253,15 @@ class NgPageRow extends StatelessWidget {
     this.external = false,
     this.chevron = false,
     this.enabled = true,
+    this.captionLines = 1,
   });
 
   final String label;
   final String? value;
+
+  /// A long caption wraps to this many lines instead of being cut off.
+  final int captionLines;
+
 
   /// The row's second line (the board's grey line under the label).
   final String? caption;
@@ -279,12 +284,13 @@ class NgPageRow extends StatelessWidget {
     return NgRow(
       label: label,
       caption: caption,
+      captionLines: captionLines,
       destructive: destructive,
       enabled: enabled,
       end: destructive
           ? null
           : value != null
-          ? NgRowEnd.value(value!, chevron: page != null || chevron)
+          ? NgRowEnd.value(value!, chevron: page != null || chevron, middleEllipsis: true)
           : page != null || chevron
           ? NgRowEnd.chevron()
           : null,
