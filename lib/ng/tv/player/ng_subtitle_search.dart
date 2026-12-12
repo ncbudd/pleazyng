@@ -11,6 +11,7 @@ import '../kit/ng_kit_theme.dart';
 import '../kit/ng_progress.dart';
 import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
+import '../kit/ng_take_focus.dart';
 import '../theme/ng_tokens.dart';
 
 /// His subtitle search sheet in the NG look (dlg-13): the language pill and the title pill on top, the matches
@@ -186,8 +187,12 @@ class _NgSubtitleSearchBodyState extends State<NgSubtitleSearchBody> {
     );
   }
 
+  // The dialog is a real focus scope: on the device Keith's screen node held focus under it, so keys and Back never
+  // reached it and it stayed up after Back (usability a58).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NgTakeFocus(child: _body(context));
+
+  Widget _body(BuildContext context) {
     final tokens = NgTokens.of(context);
     final r = widget.request;
     final langs = r.languages;
