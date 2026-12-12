@@ -940,38 +940,47 @@ class NgCastRow extends StatefulWidget {
 class _NgCastRowState extends State<NgCastRow> {
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        // The right edge fades out from 92% to 100% of the width, so a clipped last avatar never reads as nameless.
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-            stops: [0, 0.9, 1],
-          ).createShader(bounds),
-          child: ListView.builder(
-            controller: widget.controller,
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
-            itemExtent: NgPersonTile.pitch,
-            itemCount: widget.people.length,
-            itemBuilder: (context, i) {
-              final p = widget.people[i];
-              return Align(
-                alignment: Alignment.topLeft,
-                child: NgPersonTile(
-                  key: ValueKey('ng-person-$i'),
-                  person: p,
-                  serverId: widget.serverId,
-                  onPressed: p.id == null ? null : () => widget.onOpen(p),
-                ),
-              );
-            },
+    final base = NgTokens.of(context).base;
+    // The right edge fades out from 90% to 100% of the width, so a clipped last avatar never reads as nameless: a
+    // page-coloured gradient strip over the row (the cast row sits on the full page tone), no ShaderMask layer and
+    // no rebuild per scroll tick.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ListView.builder(
+          controller: widget.controller,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
+          itemExtent: NgPersonTile.pitch,
+          itemCount: widget.people.length,
+          itemBuilder: (context, i) {
+            final p = widget.people[i];
+            return Align(
+              alignment: Alignment.topLeft,
+              child: NgPersonTile(
+                key: ValueKey('ng-person-$i'),
+                person: p,
+                serverId: widget.serverId,
+                onPressed: p.id == null ? null : () => widget.onOpen(p),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: widget.canvasWidth * 0.1,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [base.withValues(alpha: 0), base]),
+              ),
+            ),
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
