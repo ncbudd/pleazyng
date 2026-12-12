@@ -521,9 +521,9 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     _fade.duration = _fadeTime;
     _fade.forward();
     _restartHide();
-    final target = focus ?? _wakeTarget();
+    // The wake target is read after the frame: while the controls were hidden their nodes were excluded from focus.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _mode == _Mode.controls && widget.sheetLayer == null) target.requestFocus();
+      if (mounted && _mode == _Mode.controls && widget.sheetLayer == null) (focus ?? _wakeTarget()).requestFocus();
     });
   }
 
