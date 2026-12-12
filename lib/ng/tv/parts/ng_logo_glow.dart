@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/ng_perf.dart';
+
 /// Whether the visible pixels of [image] average under 0.25 luminance (alpha-weighted). False when it cannot tell.
 Future<bool> ngLogoIsDark(ui.Image image) async {
   try {
@@ -34,7 +36,8 @@ class NgLogoLift extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!dark) return child;
+    // The reduced tier draws the logo plain (two live blurs per dark logo are not worth it on a weak GPU).
+    if (!dark || NgPerf.reduced) return child;
     // The two glows are blurred in their own layers (rastered once while the logo sits still).
     return Stack(
       clipBehavior: Clip.none,

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/ng_accent.dart';
 import '../theme/ng_obsidian.dart';
+import '../theme/ng_perf.dart';
 
 /// The adaptive ambient bloom: two soft radial gradients in the focused art's accent colour behind the content
 /// (S4: an upper-right ellipse 70 x 52% at 68% / 12% at .19, a left-edge ellipse 42 x 40% at 8% / 36% at .09).
@@ -23,7 +24,10 @@ class NgAmbientBloom extends StatefulWidget {
 }
 
 class _NgAmbientBloomState extends State<NgAmbientBloom> with SingleTickerProviderStateMixin {
-  late final AnimationController _fade = AnimationController(vsync: this, duration: NgObsidian.bloomFade);
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: NgPerf.reduced ? const Duration(milliseconds: 150) : NgObsidian.bloomFade,
+  );
   late ValueListenable<Color> _source;
   late Color _from;
   late Color _to;

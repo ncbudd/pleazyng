@@ -22,6 +22,7 @@ import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
 import '../theme/ng_accent.dart';
 import '../theme/ng_obsidian.dart';
+import '../theme/ng_perf.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_ambient.dart';
 import '../parts/ng_fit_lines.dart';
@@ -291,7 +292,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
                   children: [
                     for (var i = 0; i < picks.length; i++)
                       AnimatedContainer(
-                        duration: tokens.heroCrossfade,
+                        duration: NgPerf.reduced ? const Duration(milliseconds: 120) : tokens.heroCrossfade,
                         margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
                         width: i == widget.index ? 19 : 10,
                         height: 2.2,
@@ -789,7 +790,7 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                         fit: StackFit.expand,
                         children: [
                           AnimatedSwitcher(
-                            duration: tokens.heroCrossfade,
+                            duration: NgPerf.reduced ? const Duration(milliseconds: 120) : tokens.heroCrossfade,
                             layoutBuilder: (current, previous) =>
                                 Stack(fit: StackFit.expand, children: [...previous, ?current]),
                             child: child ?? const SizedBox.expand(key: ValueKey('none')),
