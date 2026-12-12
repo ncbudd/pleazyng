@@ -25,6 +25,7 @@ import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_ambient.dart';
 import '../parts/ng_fit_lines.dart';
+import '../kit/ng_kit_theme.dart' show NgKit;
 import '../parts/ng_logo_glow.dart';
 import '../widgets/ng_dither_mask.dart';
 import '../widgets/ng_frost.dart';
@@ -423,16 +424,16 @@ class _SpotlightText extends StatelessWidget {
               serverId: item.serverId,
               builder: (context, shape, aspect, dark) {
                 final size = NgSpotlightLayout.logoSize(aspect ?? 0, maxHeight: logoMaxHeight);
-                return AnimatedOpacity(
-                  opacity: shape == null ? 0 : 1,
-                  duration: const Duration(milliseconds: 200),
-                  child: Stack(
+                // Never blank: until the logo's shape is known (or when it failed) the text title is shown; it
+                // cross-fades into the logo, and also stands in while the logo's own image is still loading.
+                return NgHeroHead(
+                  showText: NgHeroHead.showsText(shape),
+                  text: Stack(clipBehavior: Clip.none, children: [column(textTitle)]),
+                  logo: Stack(
                     clipBehavior: Clip.none,
                     children: [
                       column(
-                        shape == NgLogoShapeKind.failed
-                            ? textTitle
-                            : NgLogoLift(
+                        NgLogoLift(
                                 dark: dark,
                                 child: SizedBox(
                                   width: size.width,
@@ -446,7 +447,14 @@ class _SpotlightText extends StatelessWidget {
                                     alignment: Alignment.bottomLeft,
                                     imageType: ImageType.heroLogo,
                                     // Never a box behind a logo while it loads (R9 P2): nothing, then the logo.
-                                    placeholder: (context, url) => const SizedBox.shrink(),
+                                    placeholder: (context, url) => OverflowBox(
+                                      alignment: Alignment.bottomLeft,
+                                      minWidth: 0,
+                                      maxWidth: NgSpotlightLayout.logoMaxWidth,
+                                      minHeight: 0,
+                                      maxHeight: logoMaxHeight,
+                                      child: textTitle,
+                                    ),
                                     errorWidget: (context, url, error) => textTitle,
                                   ),
                                 ),
@@ -956,6 +964,25 @@ class _PosterFallback extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The hero's title: the text title until a logo is ready, then the logo, cross-fading, so the hero is never without
+/// a title (the logo's shape is learned from a small fetch that can take seconds on a slow server).
+class NgHeroHead extends StatelessWidget {
+  const NgHeroHead({super.key, required this.showText, required this.text, required this.logo});
+
+  final bool showText;
+  final Widget text;
+  final Widget logo;
+
+  /// Text while the shape is unknown or the logo failed; the logo once its shape is known.
+  static bool showsText(NgLogoShapeKind? shape) => shape == null || shape == NgLogoShapeKind.failed;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 220),
+    child: KeyedSubtree(key: ValueKey<bool>(showText), child: showText ? text : logo),
+  );
 }
 
 /// What [NgLogoShape] found: a logo narrower than 3:1, a wide one, or none (failed or too slow).
