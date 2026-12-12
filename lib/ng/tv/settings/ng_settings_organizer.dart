@@ -33,10 +33,6 @@ Widget? ngOrganizer(BuildContext context, TvSettingsOrganizerRequest r) {
           ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-        child: Text(r.hint, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
-      ),
     ],
   );
 }

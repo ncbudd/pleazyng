@@ -451,10 +451,6 @@ class _NgTranscript extends StatelessWidget {
             child: Text(tr.emptyText!, style: NgKit.text(14, 20, tokens.textSecondary, weight: FontWeight.w500)),
           ),
         for (final p in tr.passages) _PassageRow(passage: p),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
-          child: Text(tr.hint, style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500)),
-        ),
       ],
     );
   }

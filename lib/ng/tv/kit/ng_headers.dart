@@ -105,45 +105,16 @@ typedef NgHint = (String key, String text);
 /// The usual sheet hint: Back closes.
 List<NgHint> ngBackCloses() => [(t.ng.s3.kit.keyBack, t.ng.s3.kit.closes)];
 
-/// A key-hint line (S3-KIT §2.18): up to three [hints], each a key cap followed by its verb phrase.
+/// The key-hint line is gone from every NG page (the owner wants no footers like "OK plays"). The widget stays so the
+/// many call sites keep compiling, but it paints nothing and takes no room.
 class NgKeyHints extends StatelessWidget {
   const NgKeyHints(this.hints, {super.key, this.bright = false});
 
   final List<NgHint> hints;
-
-  /// Hint words in t2 instead of t3.
   final bool bright;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
-    final style = NgKit.text(12, 16, bright ? tokens.textSecondary : tokens.textTertiary, weight: FontWeight.w500);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < hints.length; i++) ...[
-          if (i > 0) const SizedBox(width: 20),
-          NgBox(
-            height: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: ShapeDecoration(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5),
-                side: const BorderSide(color: Color(0x4DF5F7FA)),
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              hints[i].$1,
-              style: style.copyWith(color: tokens.textSecondary, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(hints[i].$2, maxLines: 1, softWrap: false, style: style),
-        ],
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// A coach tip (S3-KIT §2.18): an opaque chip bubble with a small arrow, 12/500 t1. Never focusable.

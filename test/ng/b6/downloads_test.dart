@@ -238,7 +238,7 @@ void main() {
     expect(find.text('Waiting'), findsOneWidget);
     expect(find.textContaining('OK tries again'), findsOneWidget);
     expect(find.text('Show me how'), findsOneWidget);
-    expect(find.text('pauses, resumes or tries again'), findsOneWidget);
+    expect(find.text('pauses, resumes or tries again'), findsNothing);
     await expectCanvas('dl-01-queue-1200');
   });
 

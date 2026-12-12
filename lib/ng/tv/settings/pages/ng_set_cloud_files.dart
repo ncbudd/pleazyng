@@ -88,7 +88,6 @@ class _CloudFiles extends StatelessWidget {
             ),
         ],
         if (!r.loading && r.onRefresh != null && !r.failed) NgPageRow(label: s.refresh, onPressed: r.onRefresh),
-        note(s.hint),
       ],
     );
   }

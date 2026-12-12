@@ -376,7 +376,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
     await tester.pump(const Duration(milliseconds: 300));
     expect(source.calls, contains('fav:a'));
-    expect(find.text('OK'), findsWidgets);
+    expect(find.text('OK'), findsNothing);
   });
 
   testWidgets('Up from the first row goes to the tabs; Play/Pause jumps to now', (tester) async {

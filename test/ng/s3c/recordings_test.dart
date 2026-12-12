@@ -213,7 +213,7 @@ void main() {
       expect(find.text('Recording'), findsOneWidget);
       expect(find.text('1.1 GB'), findsOneWidget);
       expect(find.text('3 episodes · newest Monday'), findsOneWidget);
-      expect(find.text('plays, or opens a group'), findsOneWidget);
+      expect(find.text('plays, or opens a group'), findsNothing);
       await _toFirstRow(tester);
       await expectCanvas('s3c-live-recordings-1200');
     });

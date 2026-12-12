@@ -175,7 +175,7 @@ class _FakeFindNextDelegate extends NgFindNextDelegate {
 }
 
 void main() {
-  testWidgets('renders hero, board positions, initial Open focus, and key hints', (tester) async {
+  testWidgets('renders hero, board positions, initial Open focus, ', (tester) async {
     final delegate = _FakeFindNextDelegate([
       _fakePick(id: 'pick-1', title: 'Signal Horizon', reason: 'Because you finished Drift Station'),
       _fakePick(id: 'pick-2', title: 'Glass Harbor', reason: 'From your Movies library'),
@@ -196,10 +196,8 @@ void main() {
     expect(find.text('Saved · 4'), findsOneWidget);
     expect(find.text(t.fileSources.history), findsOneWidget);
     expect(find.text('Tune my picks'), findsOneWidget);
-    expect(find.text('Left / Right'), findsOneWidget);
-    expect(find.text('previous or next pick'), findsOneWidget);
-    expect(find.text(t.ng.s3.kit.keyBack), findsOneWidget);
-    expect(find.text('undoes the last skip, then leaves'), findsOneWidget);
+    expect(find.text('Left / Right'), findsNothing);
+    expect(find.text('previous or next pick'), findsNothing);
 
     expect(focusedNgKey(tester), NgFindNextKeys.open);
 
