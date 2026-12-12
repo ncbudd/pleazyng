@@ -681,9 +681,14 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
           widget.sync?.ready(key); // nothing loads: keep the art on screen, the text still moves on
           return;
         }
-        if (provider != null) _probeTone(item, h);
+        final clockKey = '${item.globalKey}/clock';
         // The ambient bloom, the card underglow and the progress bars take the art's colour (debounced, cached).
-        NgAccent.focus(key, provider);
+        NgAccent.focus(
+          key,
+          provider,
+          artHeight: h,
+          onCorner: (value) => NgClockTone.publish(clockKey, value),
+        );
         setState(() => _shown = _ShownArt(key, provider));
         widget.sync?.ready(key);
       }),
@@ -697,27 +702,6 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) sync.ready(key);
     });
-  }
-
-  void _probeTone(MediaItem item, double h) {
-    final paths = _candidates(item, 1200, h);
-    if (paths.isEmpty) return;
-    final client = context.tryGetMediaClientForServer(serverIdOrNull(item.serverId));
-    final frostUrl = MediaImageHelper.getOptimizedImageUrl(
-      client: client,
-      thumbPath: paths.first,
-      maxWidth: 480,
-      maxHeight: 270,
-      pixelRatio: 1,
-      imageType: ImageType.art,
-    );
-    if (frostUrl.isNotEmpty) {
-      NgClockTone.probe(
-        frostUrl,
-        MediaImageHelper.serverArtworkProvider(imageUrl: frostUrl, memWidth: 480, memHeight: 270),
-        artHeight: h,
-      );
-    }
   }
 
   void _warm(double w, double h) {

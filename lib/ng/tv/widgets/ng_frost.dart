@@ -310,6 +310,13 @@ class NgClockTone extends StatelessWidget {
   static final Map<String, double> _cache = {};
   static String? _latest;
 
+  /// Publishes a corner lightness measured elsewhere (the accent's one small decode).
+  static void publish(String key, double value) {
+    _latest = key;
+    _cache[key] = value;
+    if (lightness.value != value) lightness.value = value;
+  }
+
   /// Measures the art behind the clock for [key] (a cached answer is used at once) and publishes it.
   static void probe(String key, ImageProvider provider, {double artHeight = 540}) {
     _latest = key;

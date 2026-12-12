@@ -19,12 +19,21 @@ abstract final class NgAccent {
   static final ValueNotifier<Color> color = ValueNotifier<Color>(NgObsidian.neutralAccent);
 
   static final LinkedHashMap<String, Color> _cache = LinkedHashMap();
+  static final Map<String, double> _corner = {};
   static Timer? _debounce;
   static String? _latest;
 
   /// Focus landed on the item [key] whose art is [provider] (null: it has none). Publishes the accent after the
   /// debounce; a cached item publishes at once.
-  static void focus(String key, ImageProvider? provider) {
+  ///
+  /// With [onCorner] the same small decode also measures the lightness of the clock corner (top-right patch of the art
+  /// in a box [artHeight] tall): one decode of one picture feeds both (no second download).
+  static void focus(
+    String key,
+    ImageProvider? provider, {
+    void Function(double lightness)? onCorner,
+    double artHeight = 540,
+  }) {
     _latest = key;
     _debounce?.cancel();
     if (provider == null) {
@@ -35,9 +44,14 @@ abstract final class NgAccent {
     if (known != null) {
       _cache[key] = known;
       _publish(key, known);
+      final corner = _corner[key];
+      if (corner != null) onCorner?.call(corner);
       return;
     }
-    _debounce = Timer(NgObsidian.accentDebounce, () => unawaited(_extract(key, provider)));
+    _debounce = Timer(
+      NgObsidian.accentDebounce,
+      () => unawaited(_extract(key, provider, onCorner: onCorner, artHeight: artHeight)),
+    );
   }
 
   /// Back to neutral (the page with the art went away).
@@ -52,14 +66,25 @@ abstract final class NgAccent {
     if (color.value != value) color.value = value;
   }
 
-  static Future<void> _extract(String key, ImageProvider provider) async {
+  static Future<void> _extract(
+    String key,
+    ImageProvider provider, {
+    void Function(double lightness)? onCorner,
+    double artHeight = 540,
+  }) async {
     Color result = NgObsidian.neutralAccent;
     try {
       final image = await _decode(provider);
       if (image != null) {
         final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
         if (data != null) {
-          result = fromRgba(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes)) ?? result;
+          final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+          result = fromRgba(rgba) ?? result;
+          if (onCorner != null) {
+            final lightness = cornerLightness(rgba, image.width, image.height, artHeight: artHeight);
+            _corner[key] = lightness;
+            if (_latest == key) onCorner(lightness);
+          }
         }
         image.dispose();
       }
@@ -68,14 +93,40 @@ abstract final class NgAccent {
     }
     _cache[key] = result;
     while (_cache.length > 240) {
+      _corner.remove(_cache.keys.first);
       _cache.remove(_cache.keys.first);
     }
     _publish(key, result);
   }
 
+  /// The one small decode of the art (about 64 px wide) both the accent and the clock-corner tone read.
+  static const int sampleWidth = 64;
+
+  /// Mean lightness (0..1) of the top-right clock patch (x 1090..1160 of 1200, y 20..41 of [artHeight]) of the cover-
+  /// fitted art in [rgba] ([w] x [h] pixels).
+  static double cornerLightness(Uint8List rgba, int w, int h, {double artHeight = 540}) {
+    final boxRatio = 1200 / artHeight;
+    final visibleH = w / h >= boxRatio ? h.toDouble() : w / boxRatio;
+    final top = (h - visibleH) / 2;
+    final x0 = (w * 1090 / 1200).floor(), x1 = (w * 1160 / 1200).ceil().clamp(x0 + 1, w);
+    final y0 = (top + visibleH * 20 / artHeight).floor(), y1 = (top + visibleH * 41 / artHeight).ceil().clamp(y0 + 1, h);
+    var sum = 0.0;
+    var count = 0;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        final i = (y * w + x) * 4;
+        if (i + 2 >= rgba.length) continue;
+        final r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+        sum += (math.max(r, math.max(g, b)) + math.min(r, math.min(g, b))) / 510;
+        count++;
+      }
+    }
+    return count == 0 ? 0 : sum / count;
+  }
+
   static Future<ui.Image?> _decode(ImageProvider provider) {
     final done = Completer<ui.Image?>();
-    final stream = ResizeImage(provider, width: 40).resolve(ImageConfiguration.empty);
+    final stream = ResizeImage(provider, width: sampleWidth).resolve(ImageConfiguration.empty);
     late ImageStreamListener listener;
     listener = ImageStreamListener(
       (info, _) {
@@ -96,6 +147,7 @@ abstract final class NgAccent {
   static void resetForTesting() {
     _debounce?.cancel();
     _cache.clear();
+    _corner.clear();
     _latest = null;
     color.value = NgObsidian.neutralAccent;
   }
