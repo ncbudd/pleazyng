@@ -205,18 +205,27 @@ void main() {
     expect(labelTopLeft.dx, 48);
     expect(labelTopLeft.dy, 27);
 
-    final reasonTopLeft = tester.getTopLeft(find.byKey(const ValueKey('find-next-reason')));
-    expect(reasonTopLeft.dx, 48);
-    // 1200 x 675: the board (540 dp tall) grows by 1.25 and sits lower, so the page uses its full height.
-    expect(reasonTopLeft.dy, closeTo(331.3, 0.1));
+    // 1200 x 675: one column on the left, centred on the page's height, a poster of the pick on the right.
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final title = tester.getRect(find.byKey(const ValueKey('find-next-title')));
+    final subPills = tester.getRect(find.byKey(const ValueKey('find-next-subpills')));
+    final block = Rect.fromLTRB(title.left, title.top, title.right, subPills.bottom);
+    expect(title.left, 48);
+    expect(
+      (block.center.dy - screen.height / 2).abs(),
+      lessThan(40),
+      reason: 'the column is centred on the page: no empty bottom half',
+    );
+    final poster = tester.getRect(find.byKey(const ValueKey('find-next-poster')));
+    expect(poster.right, greaterThan(screen.width - 100), reason: 'the poster stands on the right');
+    expect(poster.width / poster.height, closeTo(2 / 3, .02));
+    expect((poster.center.dy - block.center.dy).abs(), lessThan(40), reason: 'balanced against the column');
 
-    final actionsTopLeft = tester.getTopLeft(find.byKey(const ValueKey('find-next-actions')));
-    expect(actionsTopLeft.dx, 48);
-    expect(actionsTopLeft.dy, closeTo(376.3, 0.1));
-
-    final subPillsTopLeft = tester.getTopLeft(find.byKey(const ValueKey('find-next-subpills')));
-    expect(subPillsTopLeft.dx, 48);
-    expect(subPillsTopLeft.dy, closeTo(486.3, 0.1));
+    // The two rows of buttons sit together (no wide gap), and the buttons are normal size.
+    final actions = tester.getRect(find.byKey(const ValueKey('find-next-actions')));
+    expect(subPills.top - actions.bottom, lessThan(40));
+    expect(tester.getSize(find.byKey(const ValueKey('ng-find-next-save'))).height, greaterThanOrEqualTo(40));
+    expect(tester.getSize(find.byKey(const ValueKey('ng-find-next-history'))).height, greaterThanOrEqualTo(40));
   });
 
   testWidgets('Left/Right navigates row and turns deck past either end; Down reaches small pills', (tester) async {

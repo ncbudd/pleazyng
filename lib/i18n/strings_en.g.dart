@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: af3521f88618455d613a26b22d4f9891e6f3df1c7e43f33e140ae42eb7fc097a
+// Packed translations v2; inputs-sha256: 7c0f0f98288d50bb1abfd11ce85e80c43b5a149a0284e2e3a52be3862517363e
 ///
 /// Generated file. Do not edit.
 ///
@@ -20742,11 +20742,11 @@ class Translations$ng$s3c$discovery$en {
 	/// en: 'ends the vote'
 	String get hintBack => _root.$packedText(5639, 'ends the vote');
 
-	/// en: 'No saved picks yet. Save one from Find your next and it waits here.'
-	String get noSaved => _root.$packedText(5640, 'No saved picks yet. Save one from Find your next and it waits here.');
+	/// en: 'Nothing saved yet. Save a pick from Find your next and it waits here.'
+	String get noSaved => _root.$packedText(5640, 'Nothing saved yet. Save a pick from Find your next and it waits here.');
 
-	/// en: 'No picks in your history yet. Everything you save, skip or hide shows up here.'
-	String get noHistory => _root.$packedText(5641, 'No picks in your history yet. Everything you save, skip or hide shows up here.');
+	/// en: 'Nothing here yet. Picks you save, skip or hide will show up here.'
+	String get noHistory => _root.$packedText(5641, 'Nothing here yet. Picks you save, skip or hide will show up here.');
 }
 
 // Path: ng.s3c.sort

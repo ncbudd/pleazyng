@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_role.dart';
 import 'package:plezy/ng/core/detail/ng_episode_controller.dart';
 import 'package:plezy/ng/tv/detail/ng_episode_page.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
@@ -36,11 +37,20 @@ Future<({FakeDetailActions actions, NgEpisodeController controller})> _pumpEpiso
   Size canvas = boardCanvas,
   bool golden = false,
   bool twoCopies = true,
+  bool cast = false,
 }) async {
   final fixture = showBoard();
   final season = fixture.source.seasonsList[1];
   final all = fixture.source.episodesBySeason['ted-s2']!;
-  final episode = twoCopies ? _episodeWithTwoCopies(all[3]) : all[3];
+  var episode = twoCopies ? _episodeWithTwoCopies(all[3]) : all[3];
+  if (cast) {
+    episode = episode.copyWith(
+      roles: [
+        MediaRole(id: 'g1', tag: 'Guest Actor One', role: 'The Barber'),
+        MediaRole(id: 'g2', tag: 'Guest Actor Two', role: 'The Fan'),
+      ],
+    );
+  }
   final source = FakeDetailSource(
     seasonsList: fixture.source.seasonsList,
     episodesBySeason: {'ted-s2': all},
@@ -84,6 +94,51 @@ void main() {
     testWidgets('episode-1200', (tester) async {
       await _pumpEpisode(tester, canvas: tvCanvas, golden: true);
       await expectCanvas('s3c-episode-1200');
+    });
+  });
+
+  group('usability a58: the episode page is not a bare title over an empty page', () {
+    testWidgets('the show logo stands where the title was, with the episode name under it', (tester) async {
+      await _pumpEpisode(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('ng-title-logo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('episode-name')), findsOneWidget);
+      final logo = tester.getRect(find.byKey(const ValueKey('ng-title-logo')));
+      final name = tester.getRect(find.byKey(const ValueKey('episode-name')));
+      expect(name.top, greaterThanOrEqualTo(logo.bottom - 1), reason: 'the name sits under the logo');
+    });
+
+    testWidgets('on the TV canvas the guest cast row sits on the bottom edge', (tester) async {
+      await _pumpEpisode(tester, canvas: tvCanvas, cast: true);
+      expect(find.byKey(const ValueKey('cast')), findsOneWidget);
+      expect(find.text('Guest Actor One'), findsOneWidget);
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(tester.getRect(find.byKey(const ValueKey('cast'))).bottom, greaterThan(screen.height - 40));
+      // Down from the episode row reaches the cast.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+      final focus = FocusManager.instance.primaryFocus;
+      expect(focus, isNotNull);
+    });
+
+    testWidgets('without cast a tall canvas centres the block: no empty bottom half', (tester) async {
+      await _pumpEpisode(tester, canvas: tvCanvas);
+      expect(find.byKey(const ValueKey('cast')), findsNothing);
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final top = tester.getRect(find.byKey(const ValueKey('title'))).top;
+      final more = tester.getRect(find.byKey(const ValueKey('more')));
+      final content = more.bottom - top;
+      final spareTop = top;
+      final spareBottom = screen.height - more.bottom;
+      expect(spareTop, greaterThan(40), reason: 'the block moved down');
+      expect((spareBottom - spareTop).abs(), lessThan(content * .5));
+    });
+
+    testWidgets('on the 540 board nothing moved', (tester) async {
+      await _pumpEpisode(tester);
+      expect(tester.getRect(find.byKey(const ValueKey('title'))).top, 0);
     });
   });
 

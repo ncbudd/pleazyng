@@ -118,11 +118,19 @@ class _NgDiscoveryListState extends State<NgDiscoveryList> {
     if (r.rows.isEmpty) {
       final text = r.emptyText;
       if (text == null) return const SizedBox.shrink();
-      return Align(
-        alignment: Alignment.topLeft,
+      // The first sentence is the headline, the rest explains; in the middle of the page, not under the title.
+      final cut = text.indexOf(RegExp(r'[.!?](\s|$)'));
+      final title = cut < 0 ? text : text.substring(0, cut).trim();
+      final body = cut < 0 ? '' : text.substring(cut + 1).trim();
+      return Center(
         child: Padding(
-          padding: const EdgeInsets.only(top: 24),
-          child: NgStateBlock(icon: 'empty', title: text, body: ''),
+          padding: const EdgeInsets.only(bottom: 60),
+          child: NgStateBlock(
+            key: const ValueKey('ng-discovery-empty'),
+            icon: 'empty',
+            title: title,
+            body: body.isEmpty ? null : body,
+          ),
         ),
       );
     }

@@ -68,7 +68,11 @@ class NgPillView extends StatelessWidget {
     this.detail,
     this.detailMaxWidth,
     this.platinum = false,
+    this.labelSize,
   });
+
+  /// The label's size in dp where a page needs it larger than the kit's (Find your next).
+  final double? labelSize;
 
   /// The primary capsule of a dialog: platinum #F5F7FA with #050608 text, the S4 ring and canvas gap when focused.
   final bool platinum;
@@ -129,7 +133,7 @@ class NgPillView extends StatelessWidget {
     }
     // S5: 34 tall (28 when small), 12.5 dp labels (20 px), 16 padding.
     final h = height ?? (small ? 28.0 : 34.0);
-    final fontSize = small || (height != null && height! < 30) ? 11.5 : 12.5;
+    final fontSize = labelSize ?? (small || (height != null && height! < 30) ? 11.5 : 12.5);
     final pad = small ? 12.0 : (height != null && height! < 30 ? 11.0 : 16.0);
     final focusedScale = s.focused && !s.pressed && !s.disabled;
     // Rest: white 8.5% over the underlay (chosen reads a touch brighter); disabled: the quiet disabled fill.

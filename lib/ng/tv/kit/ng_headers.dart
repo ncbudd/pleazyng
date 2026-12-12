@@ -78,8 +78,8 @@ class NgGroupLabel extends StatelessWidget {
     maxLines: 1,
     softWrap: false,
     style: NgKit.text(
-      8.4,
-      12,
+      9.7,
+      13,
       NgTokens.of(context).textTertiary,
       weight: FontWeight.w600,
     ).copyWith(letterSpacing: 0.9),

@@ -92,6 +92,13 @@ class NgHomeCard extends StatefulWidget {
   /// S5 Browse grid: every poster carries its title and year, not only the focused one.
   final bool captionAlways;
 
+  /// The captions under a grid poster (Nick 12-12, usability a58: too small at 10 ft): the title and the year,
+  /// 15% above the rows' captions.
+  static const double gridTitleSize = 13;
+  static const double gridTitleLine = 17;
+  static const double gridYearSize = 11;
+  static const double gridYearLine = 15;
+
   /// Right-align the focused title line to the card (a grid's last two columns).
   final bool alignCaptionEnd;
 
@@ -321,13 +328,15 @@ class _NgHomeCardState extends State<NgHomeCard> {
                     widget.item.displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
+                    style: tokens
+                        .captionTitle(_focused ? tokens.textPrimary : tokens.textBody)
+                        .copyWith(fontSize: NgHomeCard.gridTitleSize, height: NgHomeCard.gridTitleLine / NgHomeCard.gridTitleSize),
                   ),
                   if (year != null && year.isNotEmpty)
                     Text(
                       year,
                       maxLines: 1,
-                      style: tokens.text(9.5, 14, tokens.textQuaternary, weight: FontWeight.w500),
+                      style: tokens.text(NgHomeCard.gridYearSize, NgHomeCard.gridYearLine, tokens.textQuaternary, weight: FontWeight.w500),
                     ),
                 ],
               ),

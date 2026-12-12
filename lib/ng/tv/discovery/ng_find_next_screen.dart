@@ -96,27 +96,27 @@ class NgFindNextScreen extends StatefulWidget {
 }
 
 abstract final class _Layout {
-  static const double titleTop = 56;
-  static const double metaTop = 140;
-  static const double synopsisTop = 166;
+  /// The buttons are normal-size (usability a58: they were small for 10 ft): 42 tall, labels 15% above the kit's.
+  static const double pillHeight = 42;
+  static const double pillLabel = 14.4;
+  static const double headerLabel = 15;
+
+  /// The block (title, facts, synopsis, reason, actions, second row) is laid out in one column, centred on the page's
+  /// height; a poster of the pick stands at its right on a wide page.
+  static const double blockMaxWidth = 800;
+  static const double posterGap = 56;
+  static double posterHeight(Size size) => (size.height * 0.5).clamp(200.0, 380.0).toDouble();
+  static double posterWidth(Size size) => (posterHeight(size) * 2 / 3).roundToDouble();
+
+  /// A page narrower than this has no poster (the column keeps the whole width).
+  static const double posterMinPage = 900;
+  static bool hasPoster(Size size) => size.width >= posterMinPage;
+
   static const int synopsisLines = 2;
-  static const double reasonTop = 226;
-  static const double actionsTop = 262;
-  static const double subPillsTop = 350;
-  static const double openWidth = 184;
-  static const double openHeight = 56;
+  static const double openWidth = 210;
+  static const double openHeight = 60;
   static const double hintBottomOffset = 46;
   static const double headerClockReserve = 96;
-
-  /// The board is laid out for 540 dp of height; on a taller page the block grows and sits lower so the page uses its
-  /// full height instead of leaving the bottom third empty (the hints stay at the bottom, the label and clock at the top).
-  static double _scale(Size size) => (size.height / 540).clamp(1.0, 1.5);
-
-  static double y(Size size, double design) {
-    final s = _scale(size);
-    final spare = size.height - hintBottomOffset - 27 - s * (subPillsTop + 34);
-    return design * s + (spare > 0 ? spare * 0.4 : 0);
-  }
 }
 
 class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacySessionMixin<NgFindNextScreen> {
@@ -568,7 +568,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
               headerText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
+              style: NgKit.text(_Layout.headerLabel, 20, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
             ),
           ),
           Positioned(
@@ -587,17 +587,24 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Positioned(
-                      left: NgMovieLayout.hubLeft,
-                      top: _Layout.y(size, _Layout.metaTop),
-                      right: NgMovieLayout.right,
-                      child: Align(alignment: Alignment.topLeft, child: _emptyStateBlock()),
-                    ),
-                    Positioned(
-                      key: const ValueKey('find-next-subpills'),
-                      left: NgMovieLayout.hubLeft,
-                      top: _Layout.y(size, _Layout.subPillsTop),
-                      child: _subPillsRow(savedCount: savedCount, hasDeck: false),
+                    // Nothing to show: the message and the second row of buttons sit together in the middle.
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(48, 60, 48, 60),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _emptyStateBlock(),
+                              const SizedBox(height: 36),
+                              KeyedSubtree(
+                                key: const ValueKey('find-next-subpills'),
+                                child: _subPillsRow(savedCount: savedCount, hasDeck: false),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -638,75 +645,116 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
   ) {
     final reasonText = choice.reason.isNotEmpty ? choice.reason : choice.subtitle;
     final summaryText = isolateDisplayText(choice.summary);
+    final poster = _Layout.hasPoster(size);
+    final posterW = poster ? _Layout.posterWidth(size) : 0.0;
+    final posterH = _Layout.posterHeight(size);
+    final columnWidth = math.min(
+      _Layout.blockMaxWidth,
+      size.width - NgMovieLayout.hubLeft - NgMovieLayout.right - (poster ? posterW + _Layout.posterGap : 0),
+    );
     return [
+      if (poster)
+        Positioned(
+          right: NgMovieLayout.right + 16,
+          top: 0,
+          bottom: 0,
+          width: posterW,
+          child: Center(
+            child: DecoratedBox(
+              key: const ValueKey('find-next-poster'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 14))],
+              ),
+              child: NgArt.poster(_backdropItem(choice), width: posterW, height: posterH, radius: 12),
+            ),
+          ),
+        ),
+      // One column, centred between the label at the top and the hints at the bottom.
       Positioned(
-        key: const ValueKey('find-next-title'),
         left: NgMovieLayout.hubLeft,
-        top: _Layout.y(size, _Layout.titleTop),
-        height: _Layout.y(size, _Layout.metaTop) - 12 - _Layout.y(size, _Layout.titleTop),
-        width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.hubLeft),
-        child: Align(alignment: Alignment.bottomLeft, child: _titleArt(context, tokens, choice)),
-      ),
-      Positioned(
-        key: const ValueKey('find-next-meta'),
-        left: NgMovieLayout.hubLeft,
-        top: _Layout.y(size, _Layout.metaTop),
-        right: NgMovieLayout.right,
+        top: NgKit.safeTop + 36,
+        bottom: _Layout.hintBottomOffset + 36,
+        width: columnWidth,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(_facts(context, choice), trailing: _metaTags(choice)),
-        ),
-      ),
-      if (summaryText.isNotEmpty)
-        Positioned(
-          key: const ValueKey('find-next-synopsis'),
-          left: NgMovieLayout.hubLeft,
-          top: _Layout.y(size, _Layout.synopsisTop),
-          width: NgMovieLayout.synopsisWidth,
-          child: NgFitLines(summaryText, maxLines: _Layout.synopsisLines, style: NgKit.text(14, 20, tokens.textBody)),
-        ),
-      if (reasonText.isNotEmpty)
-        Positioned(
-          key: const ValueKey('find-next-reason'),
-          left: NgMovieLayout.hubLeft,
-          top: _Layout.y(size, _Layout.reasonTop),
-          right: NgMovieLayout.right,
-          child: Row(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              NgGlyph('star', size: 15, color: tokens.textSecondary),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  isolateDisplayText(reasonText),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: NgKit.text(13, 18, tokens.textBody, weight: FontWeight.w500),
+              SizedBox(
+                key: const ValueKey('find-next-title'),
+                height: 96,
+                width: math.min(NgMovieLayout.titleWidth, columnWidth),
+                child: Align(alignment: Alignment.bottomLeft, child: _titleArt(context, tokens, choice)),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                key: const ValueKey('find-next-meta'),
+                width: columnWidth,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: NgFactsLine(_facts(context, choice), trailing: _metaTags(choice)),
                 ),
+              ),
+              if (summaryText.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  key: const ValueKey('find-next-synopsis'),
+                  width: math.min(NgMovieLayout.synopsisWidth + 60, columnWidth),
+                  child: NgFitLines(
+                    summaryText,
+                    maxLines: _Layout.synopsisLines,
+                    style: NgKit.text(15, 21, tokens.textBody),
+                  ),
+                ),
+              ],
+              if (reasonText.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  key: const ValueKey('find-next-reason'),
+                  width: columnWidth,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      NgGlyph('star', size: 16, color: tokens.textSecondary),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          isolateDisplayText(reasonText),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NgKit.text(14.4, 20, tokens.textBody, weight: FontWeight.w500),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 26),
+              SizedBox(
+                key: const ValueKey('find-next-actions'),
+                width: columnWidth,
+                child: _actionRow(context, tokens, choice, totalPicks),
+              ),
+              const SizedBox(height: 22),
+              KeyedSubtree(
+                key: const ValueKey('find-next-subpills'),
+                child: _subPillsRow(savedCount: savedCount, hasDeck: true),
               ),
             ],
           ),
         ),
-      Positioned(
-        key: const ValueKey('find-next-actions'),
-        left: NgMovieLayout.hubLeft,
-        top: _Layout.y(size, _Layout.actionsTop),
-        child: _actionRow(context, tokens, choice, totalPicks),
-      ),
-      Positioned(
-        key: const ValueKey('find-next-subpills'),
-        left: NgMovieLayout.hubLeft,
-        top: _Layout.y(size, _Layout.subPillsTop),
-        child: _subPillsRow(savedCount: savedCount, hasDeck: true),
       ),
     ];
   }
 
   Widget _actionRow(BuildContext context, NgTokens tokens, DiscoveryChoice choice, int totalPicks) {
     final disabled = _committingState;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Wrap(
+      spacing: ngPillGap,
+      runSpacing: 14,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         NgFocusableBuilder(
           focusKey: NgFindNextKeys.open,
@@ -724,7 +772,6 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
             state: _partState(focused, disabled: disabled),
           ),
         ),
-        const SizedBox(width: ngPillGap),
         _mainPill(
           focusKey: NgFindNextKeys.save,
           widgetKey: const ValueKey('ng-find-next-save'),
@@ -735,7 +782,6 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
           disabled: disabled,
           onActivate: () => unawaited(_saveCurrent(choice)),
         ),
-        const SizedBox(width: ngPillGap),
         _mainPill(
           focusKey: NgFindNextKeys.skip,
           widgetKey: const ValueKey('ng-find-next-skip'),
@@ -746,7 +792,6 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
           disabled: disabled,
           onActivate: () => unawaited(_skipCurrent(choice)),
         ),
-        const SizedBox(width: ngPillGap),
         _mainPill(
           focusKey: NgFindNextKeys.hide,
           widgetKey: const ValueKey('ng-find-next-hide'),
@@ -778,6 +823,8 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       label: label,
       icon: icon,
       overArt: true,
+      height: _Layout.pillHeight,
+      labelSize: _Layout.pillLabel,
       underlay: ngDetailUnderlay,
       state: _partState(focused, disabled: disabled),
     ),
@@ -787,8 +834,10 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
     final savedLabel = savedCount > 0
         ? '${t.ng.findNextSaved}${NgCaptions.separator}${formatCount(savedCount)}'
         : t.ng.findNextSaved;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      spacing: ngPillGap,
+      runSpacing: 14,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _smallPill(
           focusKey: NgFindNextKeys.saved,
@@ -798,7 +847,6 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
           hasDeck: hasDeck,
           onActivate: () => unawaited(_openSavedScreen()),
         ),
-        const SizedBox(width: ngPillGap),
         _smallPill(
           focusKey: NgFindNextKeys.history,
           widgetKey: const ValueKey('ng-find-next-history'),
@@ -807,7 +855,6 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
           hasDeck: hasDeck,
           onActivate: () => unawaited(_openHistoryScreen()),
         ),
-        const SizedBox(width: ngPillGap),
         _smallPill(
           focusKey: NgFindNextKeys.tune,
           widgetKey: const ValueKey('ng-find-next-tune'),
@@ -836,8 +883,9 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       key: widgetKey,
       label: label,
       icon: icon,
-      small: true,
       overArt: true,
+      height: _Layout.pillHeight,
+      labelSize: _Layout.pillLabel,
       underlay: ngDetailUnderlay,
       state: _partState(focused, chosen: chosen),
     ),

@@ -517,6 +517,23 @@ void main() {
     });
   });
 
+  testWidgets('Browse grid captions and the A-Z strip use the 15% larger sizes', (tester) async {
+    await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs),
+    );
+    await _chooseTab(tester, LibraryTabType.browse);
+    await tester.pumpAndSettle();
+    final title = tester
+        .widget<Text>(find.descendant(of: find.byKey(const ValueKey('ng-card-title-line')).first, matching: find.byType(Text)).first)
+        .style!
+        .fontSize!;
+    expect(title, NgHomeCard.gridTitleSize);
+    expect(NgHomeCard.gridTitleSize, closeTo(11.25 * 1.15, .1));
+    expect(NgTokens.tv.alphaLetter(const Color(0xFFFFFFFF)).fontSize, closeTo(11 * 1.15, .1));
+  });
+
   testWidgets('a tab that keeps focus for 250 ms shows its page (no OK); a pass shorter than that shows nothing', (
     tester,
   ) async {
@@ -790,7 +807,7 @@ void main() {
     near(first.width, 115, 'poster width');
     near(first.height, 172, 'poster height');
     near(cell(1).left - first.left, 127, 'column pitch');
-    near(cell(8).top - first.top, 222, 'row pitch (172 + title and year)');
+    near(cell(8).top - first.top, 226, 'row pitch (172 + title and year, captions 15% larger)');
     near(cell(7).left, 104 + 14 + 7 * 127, 'eighth column');
     // A-Z strip 64 to 48 from the canvas's right edge.
     final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));

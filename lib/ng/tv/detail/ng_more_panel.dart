@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
+import '../../../utils/media_navigation_helper.dart' show navigateToMediaItem;
 import '../../../utils/video_player_navigation.dart' show promptAndPlayVersion;
 import '../../core/detail/ng_detail_app_source.dart';
 import '../../core/detail/ng_versions.dart';
@@ -53,7 +56,11 @@ class NgMoreInfo {
 
 enum NgMoreSection { play, library, details, share, manage }
 
+/// The menu value of the Resume entry a card's menu gets for a partly watched title (it sits first in Play).
+const String ngResumeValue = 'ng_resume';
+
 const _order = [
+  ngResumeValue,
   'play_from_beginning',
   'play_version',
   'play_external',
@@ -89,6 +96,7 @@ const _order = [
 ({NgMoreSection section, String? label, String glyph}) ngMoreEntry(String value) {
   final s = t.ng.s3c.detail;
   return switch (value) {
+    ngResumeValue => (section: NgMoreSection.play, label: s.resume, glyph: 'play'),
     'play_from_beginning' => (section: NgMoreSection.play, label: s.playFromStart, glyph: 'restart'),
     'play_version' => (section: NgMoreSection.play, label: t.videoControls.versionQualityButton, glyph: 'layers'),
     'play_external' => (section: NgMoreSection.play, label: s.playOtherApp, glyph: 'ext'),
@@ -124,12 +132,19 @@ const _order = [
 /// Presents the item menu of a card on Home, a library or a hub grid as the More panel (the card's long press).
 MediaMenuPresenter ngItemMenuPresenter(MediaItem item) =>
     (context, _, choices) async {
+      // A partly watched film or episode offers Resume before everything else (the app's menu only has Play from the
+      // beginning for it).
+      final resumable = (item.kind == MediaKind.movie || item.kind == MediaKind.episode) && item.hasActiveProgress;
       final picked = await showNgMorePanel(
         context,
         title: item.displayTitle,
         info: NgMoreInfo(subtitle: NgCaptions.heroMeta(item, library: true)),
-        choices: choices,
+        choices: [if (resumable) MediaMenuChoice(value: ngResumeValue, label: t.ng.s3c.detail.resume), ...choices],
       );
+      if (picked == ngResumeValue) {
+        if (context.mounted) unawaited(navigateToMediaItem(context, item, playDirectly: true, forcePlay: true));
+        return null;
+      }
       // Version & Quality on a title with several copies asks which copy first, like the movie page's More (his flow
       // only knows the one item's versions).
       if (picked == 'play_version' && context.mounted && await ngAskCopyThenPlay(context, item)) return null;

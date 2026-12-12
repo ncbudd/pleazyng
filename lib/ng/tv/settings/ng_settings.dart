@@ -589,10 +589,12 @@ class _SettingsFrame extends StatelessWidget {
                     top: 52,
                     right: 0,
                     bottom: 0,
-                    child: NgRowCards(
-                      child: Theme(
-                        data: _paneTheme(context),
-                        child: DefaultTextStyle(style: NgKit.text(13, 18, tokens.textSecondary), child: pane),
+                    child: NgRowBoost(
+                      child: NgRowCards(
+                        child: Theme(
+                          data: _paneTheme(context),
+                          child: DefaultTextStyle(style: NgKit.text(13, 18, tokens.textSecondary), child: pane),
+                        ),
                       ),
                     ),
                   ),

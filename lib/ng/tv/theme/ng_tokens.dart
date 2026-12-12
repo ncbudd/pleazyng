@@ -392,7 +392,7 @@ class NgTokens {
     posterSize: Size(100, 150),
     landscapeSize: Size(176, 99),
     gridPosterSize: Size(115, 172),
-    gridRowPitch: 222,
+    gridRowPitch: 226,
     gridColumns: 8,
     collectionTileSize: Size(268, 86),
     posterRadius: 6.25,
@@ -658,6 +658,6 @@ class NgTokens {
   /// Format tags 11, 700.
   TextStyle tag(Color color) => text(8.2, 12, color, weight: FontWeight.w600);
 
-  /// A-Z letters 11/600.
-  TextStyle alphaLetter(Color color) => text(11, 14, color, weight: FontWeight.w600);
+  /// A-Z letters 12.7/600 (15% above the first size: too small at 10 ft).
+  TextStyle alphaLetter(Color color) => text(12.7, 16, color, weight: FontWeight.w600);
 }

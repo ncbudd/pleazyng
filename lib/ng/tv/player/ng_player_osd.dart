@@ -980,7 +980,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     // The system's 12 / 24 hour setting, as every other clock in the app reads it.
     final is24Hour = MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false;
     final rowTop = h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.pillHeight / 2;
-    final timeStyle = NgKit.text(11.5, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    final timeStyle = NgKit.text(13.2, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return FadeTransition(
       opacity: _fade,
       child: ExcludeFocus(
@@ -1016,7 +1016,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   if (state.duration > Duration.zero)
                     Text(
                       ngPlayerEnds(now, remaining, is24Hour: is24Hour),
-                      style: NgKit.text(10.5, 14, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
+                      style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
                     ),
                 ],
               ),
@@ -1266,7 +1266,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     final thumbLeft = (knobX - NgPlayerLayout.thumb.width / 2).clamp(NgPlayerLayout.safeSide, maxLeft).toDouble();
     final provider = widget.commands.thumbnailAt(target);
     final chapter = state.chapterAt(target);
-    final timeStyle = NgKit.text(11.5, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    final timeStyle = NgKit.text(13.2, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return Stack(
       clipBehavior: Clip.none,
       children: [

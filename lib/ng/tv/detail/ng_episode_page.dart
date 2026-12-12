@@ -27,6 +27,8 @@ import 'ng_more_panel.dart';
 import 'ng_version_pick.dart';
 import 'ng_movie_page.dart';
 import '../kit/ng_look_ahead.dart';
+import '../kit/ng_row_hold.dart';
+import 'ng_detail_title.dart';
 
 /// English strings of the episode page (to be moved to i18n). The Play tiles' own words come from the shared
 /// Strings of this page: ng.s3c.episode in the i18n files (English fallbacks).
@@ -66,6 +68,15 @@ abstract final class NgEpisodeLayout {
   static const double startOverRoom = 124;
   static const double rowTitleTop = 316;
   static const double cardsTop = 342;
+
+  /// The cast row sits on the bottom edge on a tall canvas, as on the show page (its photos end 16 above it).
+  static const double castFromBottom = 107;
+  static const double castTitleFromBottom = 135;
+  static const double castMinHeight = 640;
+
+  /// The board is 540 high; on a taller canvas without a cast row the content block sits half the spare room lower
+  /// (up to this much) instead of leaving the bottom of the page empty.
+  static const double maxCentreShift = 110;
 }
 
 /// The NG episode page (det-02): the detail hero with the episode's still, its title, the show and episode facts
@@ -86,6 +97,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
   final Map<String, FocusNode> _tileNodes = {};
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-episode');
   final ScrollController _moreScroll = ScrollController();
+  final ScrollController _castScroll = ScrollController();
   final FocusNode _playNode = FocusNode(debugLabel: 'ng-episode-play');
   late final NgDetailScrimController _scrim = NgDetailScrimController(
     primary: () {
@@ -131,6 +143,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     _playNode.dispose();
     _scrim.dispose();
     _moreScroll.dispose();
+    _castScroll.dispose();
     super.dispose();
   }
 
@@ -313,6 +326,9 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     );
     final pills = _pills(context, tokens, inline ? NgMovieLayout.mainRow : NgMovieLayout.subRow);
     final others = _c.others;
+    final castShown = _c.people.isNotEmpty && size.height >= NgEpisodeLayout.castMinHeight;
+    // Without a cast row the block is centred on a tall canvas; with one the cast row takes the bottom edge.
+    final dy = castShown ? 0.0 : ((size.height - 540) / 2).clamp(0.0, NgEpisodeLayout.maxCentreShift).toDouble();
     final titleStyle = NgKit.text(34, 38, tokens.textPrimary, weight: FontWeight.w700).copyWith(
       letterSpacing: -0.34,
       shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
@@ -322,23 +338,15 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       Positioned(
         key: const ValueKey('title'),
         left: NgMovieLayout.left,
-        top: 0,
+        top: dy,
         height: NgEpisodeLayout.titleBottom,
         width: titleWidth,
-        child: Align(
-          alignment: Alignment.bottomLeft,
-          child: Text(
-            ngTitleLines(item.title ?? item.displayTitle, titleStyle, titleWidth),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: titleStyle,
-          ),
-        ),
+        child: Align(alignment: Alignment.bottomLeft, child: _title(tokens, titleStyle, titleWidth)),
       ),
       Positioned(
         key: const ValueKey('meta'),
         left: NgMovieLayout.left,
-        top: NgEpisodeLayout.metaTop,
+        top: NgEpisodeLayout.metaTop + dy,
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
@@ -353,7 +361,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         Positioned(
           key: const ValueKey('synopsis'),
           left: NgMovieLayout.left,
-          top: NgEpisodeLayout.synopsisTop,
+          top: NgEpisodeLayout.synopsisTop + dy,
           width: NgMovieLayout.synopsisWidth,
           child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(12.5, 18, tokens.textBody)),
         ),
@@ -361,14 +369,14 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       Positioned(
         key: const ValueKey('tracks'),
         left: NgMovieLayout.left,
-        top: NgEpisodeLayout.synopsisTop + ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item) ? 46 : 0),
+        top: NgEpisodeLayout.synopsisTop + dy + ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item) ? 46 : 0),
         right: NgMovieLayout.right,
         child: NgTracksLine(item: item, actions: widget.actions, mediaIndex: _start()?.mediaIndex),
       ),
       Positioned(
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,
-        top: NgEpisodeLayout.tilesTop,
+        top: NgEpisodeLayout.tilesTop + dy,
         child: _scrim.markAction(
           'tiles',
           Row(
@@ -384,26 +392,88 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         Positioned(
           key: const ValueKey('pills'),
           left: NgMovieLayout.controlLeft,
-          top: NgEpisodeLayout.tilesTop + NgMovieLayout.mainRow + ngDetailPillGap,
+          top: NgEpisodeLayout.tilesTop + dy + NgMovieLayout.mainRow + ngDetailPillGap,
           child: _scrim.markAction('pills', pills),
         ),
       if (others.isNotEmpty) ...[
         Positioned(
           key: const ValueKey('more-title'),
           left: NgMovieLayout.left,
-          top: NgEpisodeLayout.rowTitleTop + below,
+          top: NgEpisodeLayout.rowTitleTop + below + dy,
           child: NgRowTitle(_moreTitle()),
         ),
         Positioned(
           key: const ValueKey('more'),
           left: 0,
-          top: NgEpisodeLayout.cardsTop + below - 12,
+          top: NgEpisodeLayout.cardsTop + below - 12 + dy,
           width: size.width,
           height: NgEpisodeCard.size.height + 54 + 24,
           child: _moreRow(context, others),
         ),
       ],
+      if (castShown) ...[
+        Positioned(
+          key: const ValueKey('cast-title'),
+          left: NgMovieLayout.left,
+          top: size.height - NgEpisodeLayout.castTitleFromBottom,
+          child: NgRowTitle(t.ng.s3c.detail.cast),
+        ),
+        Positioned(
+          key: const ValueKey('cast'),
+          left: 0,
+          top: size.height - NgEpisodeLayout.castFromBottom,
+          width: size.width,
+          height: NgPersonTile.photo + 5 + 30 + 8,
+          child: NgRowHold(
+            child: NgCastRow(
+              people: _c.people,
+              serverId: item.serverId,
+              controller: _castScroll,
+              canvasWidth: size.width,
+              onOpen: (p) => widget.actions.openPerson(context, item, p),
+            ),
+          ),
+        ),
+      ],
     ];
+  }
+
+  /// The title: the show's clear logo with the episode's name under it (as the show page names the show), else the
+  /// text title. Nothing is drawn until the show has answered whether it has a logo, so the text never turns into
+  /// the logo.
+  Widget _title(NgTokens tokens, TextStyle titleStyle, double width) {
+    final item = _c.item;
+    final show = _c.show;
+    final name = item.title ?? item.displayTitle;
+    final text = Text(
+      ngTitleLines(name, titleStyle, width),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    final hasLogo = show != null && (show.clearLogoPath ?? '').isNotEmpty && NgDetailPrefs.titleLogos();
+    final title = NgDetailTitle(
+      item: show ?? item,
+      ready: _c.loadedFull && _c.familyLoaded,
+      text: text,
+      box: NgMovieLayout.logoBox,
+    );
+    if (!hasLogo) return title;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        const SizedBox(height: 8),
+        Text(
+          key: const ValueKey('episode-name'),
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: NgKit.text(18, 24, tokens.textPrimary, weight: FontWeight.w600),
+        ),
+      ],
+    );
   }
 
   String _moreTitle() {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../media/media_item.dart';
+import '../../../media/media_role.dart';
 import '../../../utils/app_logger.dart';
 import '../titles/library_roles.dart';
 import '../titles/title_group.dart';
@@ -23,6 +24,7 @@ class NgEpisodeController extends ChangeNotifier {
   MediaItem? _show;
   List<MediaItem> _episodes = const [];
   bool _loadedFull = false;
+  bool _familyDone = false;
   bool _gone = false;
   bool _disposed = false;
 
@@ -32,6 +34,27 @@ class NgEpisodeController extends ChangeNotifier {
   List<NgVersionOption> get options => _options;
   bool get watched => _group.watched;
   bool get loadedFull => _loadedFull;
+
+  /// The season, its episodes and the show have been asked for (they may not all have answered).
+  bool get familyLoaded => _familyDone;
+
+  /// Guest cast and crew: directors first, then the cast in billing order (the show's rule).
+  List<NgPerson> get people {
+    final out = <NgPerson>[];
+    final directors = _item.directorRoles ?? const <MediaRole>[];
+    for (final d in directors) {
+      out.add(NgPerson(id: d.id, name: d.tag, thumbPath: d.thumbPath, isDirector: true));
+    }
+    if (directors.isEmpty) {
+      for (final name in _item.directors ?? const <String>[]) {
+        out.add(NgPerson(id: null, name: name, isDirector: true));
+      }
+    }
+    for (final r in _item.roles ?? const <MediaRole>[]) {
+      out.add(NgPerson(id: r.id, name: r.tag, role: r.role, thumbPath: r.thumbPath));
+    }
+    return out;
+  }
 
   /// The server answered that the episode is not there (any more).
   bool get isGone => _gone;
@@ -115,11 +138,16 @@ class NgEpisodeController extends ChangeNotifier {
   }
 
   Future<void> _loadFamily() async {
-    final season = await _guard('season', () => source.parent(_item));
-    if (_disposed || season == null) return;
-    _season = season;
-    _notify();
-    await Future.wait([_loadEpisodes(season), _loadShow(season)]);
+    try {
+      final season = await _guard('season', () => source.parent(_item));
+      if (_disposed || season == null) return;
+      _season = season;
+      _notify();
+      await Future.wait([_loadEpisodes(season), _loadShow(season)]);
+    } finally {
+      _familyDone = true;
+      _notify();
+    }
   }
 
   Future<void> _loadEpisodes(MediaItem season) async {

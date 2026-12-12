@@ -174,6 +174,15 @@ void main() {
       expect(commands.calls, contains('playPause'));
     });
 
+    testWidgets('the times and the Ends line are 15% larger (13.2 and 12 dp)', (tester) async {
+      await _pumpOsd(tester, _osdState());
+      await _key(tester, LogicalKeyboardKey.select);
+      Finder sized(double size) => find.byWidgetPredicate((w) => w is Text && w.style?.fontSize == size);
+      // Position, remaining and the clock.
+      expect(sized(13.2), findsAtLeastNWidgets(3));
+      expect(sized(12), findsAtLeastNWidgets(1), reason: 'the Ends line');
+    });
+
     testWidgets('the controls hide after 5 s without a key', (tester) async {
       await _pumpOsd(tester, _osdState());
       await _key(tester, LogicalKeyboardKey.select);

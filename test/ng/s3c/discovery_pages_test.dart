@@ -139,8 +139,14 @@ void main() {
       ),
       canvas: tvCanvas,
     );
-    expect(find.text(t.ng.s3c.discovery.noSaved), findsOneWidget);
+    // The first sentence is the headline, the rest the explanation, in the middle of the page.
+    expect(find.text('Nothing saved yet'), findsOneWidget);
+    expect(find.text('Save a pick from Find your next and it waits here.'), findsOneWidget);
     expect(t.ng.s3c.discovery.noSaved, isNot(t.ng.s3c.discovery.noHistory));
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final block = tester.getRect(find.byKey(const ValueKey('ng-discovery-empty')));
+    expect((block.center.dx - screen.width / 2).abs(), lessThan(80), reason: 'centred, not at the left edge');
+    expect(block.center.dy, greaterThan(screen.height * .3));
     // The fixture's disabled pills (Vote, Undo) are not drawn; the live ones stay.
     expect(find.text(t.discover.findNext.selectToVote), findsNothing);
     expect(find.text(t.discover.findNext.undo), findsNothing);

@@ -83,7 +83,13 @@ class NgRowView extends StatelessWidget {
     final tokens = NgTokens.of(context);
     final s = state;
     final twoLine = caption != null || error != null;
-    final h = height ?? (small ? 32.0 : (twoLine ? 44.0 + 16.0 * (captionLines - 1) : 38.0));
+    final boost = NgRowBoost.of(context);
+    final boosted = boost > 1;
+    final h =
+        height ??
+        (small
+            ? (boosted ? 36.0 : 32.0)
+            : (twoLine ? (boosted ? 50.0 : 44.0) + (boosted ? 18.0 : 16.0) * (captionLines - 1) : (boosted ? 43.0 : 38.0)));
     const radius = NgCapsule.restRadius;
     // S5: focus alone turns the row white with ink text (no ring); the chosen row is a quiet white 6% tint.
     final white = s.focused && !s.disabled && !adjusting;
@@ -171,7 +177,8 @@ class NgRowView extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style:
-                    labelStyle ?? NgKit.text(12.5, 18, warn && !hot ? tokens.textTertiary : labelColor, weight: weight),
+                    labelStyle ??
+                    NgKit.text(12.5 * boost, 18 * boost, warn && !hot ? tokens.textTertiary : labelColor, weight: weight),
               ),
               if (error != null)
                 Row(
@@ -184,7 +191,7 @@ class NgRowView extends StatelessWidget {
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
-                        style: NgKit.text(12, 16, NgKit.error, weight: FontWeight.w500),
+                        style: NgKit.text(12 * boost, 16 * boost, NgKit.error, weight: FontWeight.w500),
                       ),
                     ),
                   ],
@@ -200,7 +207,7 @@ class NgRowView extends StatelessWidget {
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
-                        style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500),
+                        style: NgKit.text(12 * boost, 16 * boost, tokens.textSecondary, weight: FontWeight.w500),
                       ),
                     ),
                   ],
@@ -211,7 +218,7 @@ class NgRowView extends StatelessWidget {
                   maxLines: captionLines,
                   softWrap: captionLines > 1,
                   overflow: TextOverflow.ellipsis,
-                  style: NgKit.text(12, 16, captionColor, weight: FontWeight.w500),
+                  style: NgKit.text(12 * boost, 16 * boost, captionColor, weight: FontWeight.w500),
                 ),
             ],
           ),
@@ -235,6 +242,21 @@ class NgRowView extends StatelessWidget {
       child: body,
     );
   }
+}
+
+/// The text of the Settings pane's rows is 15% larger (Nick 12-12, usability a58: labels and values were too small to
+/// read from the sofa); the row heights follow. Nothing outside Settings sets it.
+class NgRowBoost extends InheritedWidget {
+  const NgRowBoost({super.key, required super.child});
+
+  static const double factor = 1.15;
+
+  /// 1 outside Settings, [factor] inside.
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NgRowBoost>() == null ? 1 : factor;
+
+  @override
+  bool updateShouldNotify(NgRowBoost old) => false;
 }
 
 /// Rows below this draw as outlined cards at rest (the S5 settings page): white 4% with a 1 px 7% border.
@@ -377,7 +399,8 @@ class _ValueEnd extends StatelessWidget {
         : hot
         ? tokens.textPrimary
         : tokens.textTertiary;
-    final style = NgKit.text(11.5, 18, textColor, weight: FontWeight.w500);
+    final boost = NgRowBoost.of(context);
+    final style = NgKit.text(11.5 * boost, 18 * boost, textColor, weight: FontWeight.w500);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: middleEllipsis ? 380 : 260),
       child: Row(
@@ -1078,15 +1101,15 @@ class NgSliderEnd extends StatelessWidget {
         if (adjusting) ...[const SizedBox(width: 6), NgGlyph('chev', size: 14, color: arrow)],
         const SizedBox(width: 6),
         SizedBox(
-          width: 38,
+          width: 38 * NgRowBoost.of(context),
           child: Text(
             value,
             textAlign: TextAlign.right,
             maxLines: 1,
             softWrap: false,
             style: NgKit.text(
-              13,
-              20,
+              13 * NgRowBoost.of(context),
+              20 * NgRowBoost.of(context),
               disabled
                   ? NgKit.disabledText
                   : onWhite
