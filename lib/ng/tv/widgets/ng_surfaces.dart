@@ -312,18 +312,13 @@ class NgCardFrame extends StatelessWidget {
       );
     }
 
-    // A card at the content's left edge (the first of a row or grid column) grows from its leading edge, so its ring,
-    // gap and glow never run under the rail. Read from the last layout; it only changes if the card moves.
-    var origin = Alignment.center;
-    final box = context.findRenderObject();
-    if (box is RenderBox && box.attached && box.hasSize) {
-      if (box.localToGlobal(Offset.zero).dx < tokens.contentLeft + 24) origin = Alignment.centerLeft;
-    }
+    // Every card grows from its centre (an origin that depended on the card's position switched mid-scroll and made
+    // the card jump); the rows keep [NgObsidian.leadInset] of scroll padding so the first card's ring clears the rail.
+    // The scale runs on the row scroll's clock and curve, so the slide and the grow are one motion.
     return AnimatedScale(
-      alignment: origin,
       scale: focused ? (landscape ? focus.landscapeCardScale : focus.cardScale) : 1,
-      duration: tokens.focusMove,
-      curve: NgObsidian.spring,
+      duration: tokens.rowScroll,
+      curve: Curves.easeOutCubic,
       // Only a focused card listens to the accent; resting cards never rebuild when it changes.
       child: focused && obsidian
           ? ValueListenableBuilder<Color>(

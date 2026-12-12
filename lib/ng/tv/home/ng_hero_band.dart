@@ -11,6 +11,7 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../library/ng_library_grid.dart' show NgLabelTile;
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_home_cards.dart';
@@ -184,7 +185,7 @@ class NgBandRowsState extends State<NgBandRows> {
     super.dispose();
   }
 
-  ScrollController _scrollFor(NgBandRow row) => _rowScroll.putIfAbsent(row.id, ScrollController.new);
+  ScrollController _scrollFor(NgBandRow row) => _rowScroll.putIfAbsent(row.id, () => ScrollController(initialScrollOffset: NgObsidian.leadInset));
 
   /// Back to the top: the page and, optionally, a row's cards.
   void jumpTop({String? rowId}) {
@@ -239,7 +240,7 @@ class NgBandRowsState extends State<NgBandRows> {
     final tokens = NgTokens.tv;
     final pitch = _sizeOf(row).width + NgHomeCard.bandGap;
     // The row stops when the rest fits: its last card ends at the right safe edge (R6 H3), never a void after it.
-    final left = widget.left;
+    final left = widget.left + NgObsidian.leadInset;
     final contentEnd = left + _cardCount(row) * pitch - NgHomeCard.bandGap;
     final lastStop = contentEnd - (controller.position.viewportDimension - tokens.contentRightInset);
     // Whole cards only at the left edge (Nick 12-11, HM3): the last stop is rounded up to the next card, never a card
@@ -399,7 +400,7 @@ class NgBandRowsState extends State<NgBandRows> {
                       scrollDirection: Axis.horizontal,
                       physics: const NeverScrollableScrollPhysics(),
                       clipBehavior: Clip.none,
-                      padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
+                      padding: EdgeInsets.only(left: left + NgObsidian.leadInset, right: tokens.contentRightInset + size.width),
                       itemCount: _cardCount(row),
                       separatorBuilder: (context, index) => const SizedBox(width: NgHomeCard.bandGap),
                       itemBuilder: (context, i) => i >= row.items.length
@@ -480,7 +481,7 @@ class _RowLeftFade extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final offset = controller.hasClients ? controller.offset : 0.0;
-        final k = (offset / 24).clamp(0.0, 1.0);
+        final k = ((offset - NgObsidian.leadInset) / 24).clamp(0.0, 1.0);
         // Always a ShaderMask (fully opaque at rest): swapping the tree shape at the first scroll would re-parent the
         // row and lose its focus.
         // The mask layer is taller than the row (room above and below) so a focused card's glow is not cut by the

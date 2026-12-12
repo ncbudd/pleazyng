@@ -43,6 +43,7 @@ import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
 import '../library/ng_library_grid.dart';
 import 'ng_hub_grid.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -252,7 +253,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
   void _resetScrollPositions() {
     if (_rowsScroll.hasClients) _rowsScroll.jumpTo(0);
     for (final controller in _rowScrolls.values) {
-      if (controller.hasClients) controller.jumpTo(0);
+      if (controller.hasClients) controller.jumpTo(NgObsidian.leadInset);
     }
   }
 
@@ -260,7 +261,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
 
   bool get _hasFocus => _pageFocus.hasFocus;
 
-  ScrollController _rowScrollFor(int row) => _rowScrolls.putIfAbsent(row, ScrollController.new);
+  ScrollController _rowScrollFor(int row) => _rowScrolls.putIfAbsent(row, () => ScrollController(initialScrollOffset: NgObsidian.leadInset));
 
   // ---- Back ladder ----
 
@@ -807,7 +808,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
                       scrollDirection: Axis.horizontal,
                       physics: const NeverScrollableScrollPhysics(),
                       clipBehavior: Clip.none,
-                      padding: EdgeInsets.only(left: left, right: tokens.contentRightInset + size.width),
+                      padding: EdgeInsets.only(left: left + NgObsidian.leadInset, right: tokens.contentRightInset + size.width),
                       itemCount: hub.items.length + (_hasViewAll(rowHub) ? 1 : 0),
                       separatorBuilder: (context, _) => SizedBox(width: tokens.cardGap),
                       itemBuilder: (context, itemIndex) {

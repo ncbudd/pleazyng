@@ -10,6 +10,7 @@ import '../home/ng_home_cards.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import 'ng_library_list.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -81,7 +82,7 @@ class NgTitleGrid extends StatelessWidget {
   static int columnsFor(BuildContext context, {double rightInset = 64, double scale = 1}) {
     final tokens = NgTokens.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final room = width - rightInset - tokens.contentLeft - tokens.gridPosterSize.width * scale;
+    final room = width - rightInset - tokens.contentLeft - NgObsidian.leadInset - tokens.gridPosterSize.width * scale;
     final columns = (room / columnPitch(tokens, scale: scale)).floor() + 1;
     return columns < 1 ? tokens.gridColumns : columns;
   }
@@ -118,7 +119,7 @@ class NgTitleGrid extends StatelessWidget {
       builder: (context, box) {
         final tokens = NgTokens.of(context);
         final columns = this.columns ?? columnsFor(context, rightInset: inset, scale: scale);
-        final room = box.maxWidth - inset - columns * tokens.gridPosterSize.width * scale;
+        final room = box.maxWidth - inset - NgObsidian.leadInset - columns * tokens.gridPosterSize.width * scale;
         final gap = columns > 1 ? room / (columns - 1) : tokens.cardGap;
         return _grid(context, gap < tokens.cardGap ? tokens.cardGap : gap);
       },
@@ -133,7 +134,7 @@ class NgTitleGrid extends StatelessWidget {
       controller: controller,
       physics: const NeverScrollableScrollPhysics(),
       clipBehavior: Clip.none,
-      padding: EdgeInsets.only(top: topPadding, bottom: 200),
+      padding: EdgeInsets.only(top: topPadding, bottom: 200, left: list ? 0 : NgObsidian.leadInset),
       itemExtent: rowPitch(tokens, scale, list: list),
       itemCount: rows,
       itemBuilder: (context, row) {

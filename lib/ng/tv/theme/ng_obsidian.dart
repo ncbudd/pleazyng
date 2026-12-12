@@ -44,6 +44,10 @@ abstract final class NgObsidian {
   static const double focusRingGap = 1.25;
   static const double focusRingAlpha = 0.92;
 
+  /// Room kept between a focused first card's ring and the rail divider (scroll padding; resting cards are scrolled
+  /// back by the same amount so they line up with the row titles).
+  static const double leadInset = 14;
+
   // --- Ambient ---
   static const Duration bloomFade = Duration(milliseconds: 450);
   static const Duration accentDebounce = Duration(milliseconds: 120);
