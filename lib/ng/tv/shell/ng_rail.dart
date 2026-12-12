@@ -125,13 +125,13 @@ class NgRail extends StatelessWidget {
           child: NgGlassBackdrop(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                border: open ? null : const Border(right: BorderSide(color: Color(0x0FFFFFFF))),
+                border: open ? null : const Border(right: BorderSide(color: Color(0x12FFFFFF))),
                 gradient: LinearGradient(
                   colors: NgPrefs.reduceTransparency
                       ? [_sheetSurface(tokens), _sheetSurface(tokens)]
                       : open
                       ? [const Color(0xF50B0D11), const Color(0xE60A0C10)]
-                      : [tokens.base.withValues(alpha: 0.88), tokens.base.withValues(alpha: 0.44)],
+                      : [tokens.base.withValues(alpha: 0.90), tokens.base.withValues(alpha: 0.48)],
                 ),
               ),
               child: OverflowBox(
@@ -280,9 +280,9 @@ class _NgRailItemState extends State<_NgRailItem> {
       clipBehavior: Clip.none,
       children: [
         _row(context, tokens, restCurrent),
-        // The active route's luminous pill (S4): 3 x 18, platinum with the art's accent glow, on the left edge.
+        // The active route's luminous pill (S4): 4 x 24, platinum with the art's accent glow, 8 left of the icon circle.
         if (widget.current)
-          Positioned(left: widget.open ? 1 : 14, top: 0, bottom: 0, child: const Center(child: _ActivePill())),
+          Positioned(left: widget.open ? 1 : 36, top: 0, bottom: 0, child: const Center(child: _ActivePill())),
       ],
     );
   }
@@ -358,7 +358,7 @@ class _NgRailItemState extends State<_NgRailItem> {
   }
 }
 
-/// The active route's pill: 3 x 18, platinum, glowing in the focused art's accent.
+/// The active route's pill: 4 x 24, platinum, glowing in the focused art's accent.
 class _ActivePill extends StatelessWidget {
   const _ActivePill();
 
@@ -367,8 +367,8 @@ class _ActivePill extends StatelessWidget {
     valueListenable: NgAccent.color,
     builder: (context, accent, _) => Container(
       key: const ValueKey('ng-rail-active-pill'),
-      width: 3,
-      height: 18,
+      width: 4,
+      height: 24,
       decoration: BoxDecoration(
         color: NgObsidian.platinum,
         borderRadius: BorderRadius.circular(2),

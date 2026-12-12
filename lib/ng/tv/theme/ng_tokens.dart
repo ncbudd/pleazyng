@@ -56,9 +56,9 @@ class NgFocusStyle {
     liftColor: Color(0x80000000),
     liftBlur: 24,
     liftOffset: 10,
-    cardLiftColor: Color(0xE0000000),
-    cardLiftBlur: 44,
-    cardLiftOffset: 20,
+    cardLiftColor: Color(0xE6000000),
+    cardLiftBlur: 48,
+    cardLiftOffset: 22,
     cardGap: NgObsidian.focusRingGap,
     restBrightness: NgObsidian.restBrightness,
     sheen: true,
@@ -185,11 +185,11 @@ class NgFocusStyle {
       ? [BoxShadow(color: cardLiftColor, blurRadius: cardLiftBlur, offset: Offset(0, cardLiftOffset), spreadRadius: -8)]
       : const [];
 
-  /// The soft glow around a focused card, in the art's [accent] (S4 underglow: 0 0 30 -4 at .46, plus a faint white
+  /// The soft glow around a focused card, in the art's [accent] (S4 underglow: 0 0 36 -4 at .48, plus a faint white
   /// core), a few wide gaussians at low alpha so the falloff has no visible steps. The Ember sets keep [cardGlow].
   List<BoxShadow> cardGlowFor(Color accent) => cardGap > 0
       ? [
-          BoxShadow(color: accent.withValues(alpha: 0.30), blurRadius: 30, spreadRadius: -4),
+          BoxShadow(color: accent.withValues(alpha: 0.48), blurRadius: 34, spreadRadius: -4),
           BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 60, spreadRadius: -2),
           const BoxShadow(color: Color(0x38FFFFFF), blurRadius: 10, spreadRadius: -2),
         ]
@@ -618,7 +618,7 @@ class NgTokens {
   TextStyle get panelTitle => text(20, 26, textPrimary, weight: FontWeight.w700);
 
   /// Row titles 16/20 600.
-  TextStyle get rowTitle => text(16, 20, textPrimary, weight: FontWeight.w600);
+  TextStyle get rowTitle => text(16, 20, textPrimary, weight: FontWeight.w700);
 
   /// Synopsis and descriptions, body 14/20.
   TextStyle get body => text(14, 20, textBody);

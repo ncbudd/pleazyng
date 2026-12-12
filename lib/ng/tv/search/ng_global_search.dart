@@ -791,7 +791,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 right: tokens.contentRightInset,
                 child: SystemClock(
                   style: tokens
-                      .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                      .text(13, 18, const Color(0xFFE2E8F0), weight: FontWeight.w600)
                       .copyWith(
                         shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
                       ),

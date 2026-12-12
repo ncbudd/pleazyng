@@ -251,7 +251,12 @@ class _NgSpotlightState extends State<NgSpotlight> {
                       onFocusChange: (focused) => setState(() => _playFocused = focused),
                       child: GestureDetector(
                         onTap: () => widget.onKey(NgSpotlightKey.play),
-                        child: NgPillButton(label: playLabel, icon: Symbols.play_arrow_rounded, focused: _playFocused),
+                        child: NgPillButton(
+                          label: playLabel,
+                          icon: Symbols.play_arrow_rounded,
+                          focused: _playFocused,
+                          primary: true,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 18),
@@ -504,8 +509,8 @@ class _SpotlightText extends StatelessWidget {
             item.summary?.trim() ?? '',
             maxLines: NgSpotlightLayout.synopsisLines,
             style: tokens.body.copyWith(
-              color: NgObsidian.textTertiary,
-              shadows: const [Shadow(color: Color(0xD9000000), blurRadius: 12, offset: Offset(0, 2))],
+              color: const Color(0xFFCFD7E3),
+              shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 14, offset: Offset(0, 2))],
             ),
           ),
         ),

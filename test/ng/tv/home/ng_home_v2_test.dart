@@ -384,13 +384,13 @@ void main() {
 
     // S4 (the owner's Obsidian restyle) replaces Nick 12-11's "row-mates not dimmed": every unfocused card now rests at
     // 86% brightness so the single focused card commands the eye, and the glow under it is the art's accent.
-    testWidgets("unfocused cards rest at 86% brightness (S4); the focused card carries the accent underglow", (
+    testWidgets("unfocused cards rest at 82% brightness (S4); the focused card carries the accent underglow", (
       tester,
     ) async {
       final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       expect(frames[0].focused, isTrue, reason: 'Home opens on the first Keep watching card');
-      expect(NgTokens.tv.focus.restBrightness, 0.86, reason: 'cards recede at rest (S4)');
+      expect(NgTokens.tv.focus.restBrightness, 0.82, reason: 'cards recede at rest (S4)');
       expect(NgTokens.tv.focus.cardGlowFor(const Color(0xFF3366CC)), isNotEmpty);
       await dispose(tester, feed);
     });
@@ -436,24 +436,25 @@ void main() {
       near(art.bottom, NgSpotlightBackdrop.boxHeight, 'art bottom (it bleeds behind the first row, Nick 12-11)');
 
       // Keep watching: title y 300; cards 176 x 99 at y 341 (title gap 15, so the focus ring clears the title by 10+), pitch 188, from x 104.
-      near(screen(find.text('Keep watching')).top, 300, 'Keep watching title');
+      // S4 round 2: 8 dp more air above row 1 (the coordinator's +10 px at 1920).
+      near(screen(find.text('Keep watching')).top, 308, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
       final first = screen(kwFrames.at(0));
       final second = screen(kwFrames.at(1));
       near(first.left, 104, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
-      near(first.top, 341, 'cards top');
+      near(first.top, 349, 'cards top');
       near(first.width, 176, 'card width');
       near(first.height, 99, 'card height');
       near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
       // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 520 (the landscape caption slot holds two title lines, 12-11); posters 100 x 150 at y 561.
-      near(screen(find.text('Just added: movies')).top, 520, 'row 2 title');
+      near(screen(find.text('Just added: movies')).top, 528, 'row 2 title');
       final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 561, 'posters top');
+      near(poster.top, 569, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');

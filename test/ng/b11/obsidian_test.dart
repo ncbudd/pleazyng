@@ -138,12 +138,12 @@ void main() {
       expect(px['beyond'], const Color(0xFF336699));
     });
 
-    test('the Obsidian focus set: ring 2 dp, gap 3 dp, scale 1.06, resting cards at 86% brightness', () {
+    test('the Obsidian focus set: ring 2 dp, gap 3 dp, scale 1.06, resting cards at 82% brightness', () {
       final f = NgTokens.tv.focus;
       expect(f.cardRingWidth, 2);
       expect(f.cardGap, 3);
       expect(f.cardScale, 1.06);
-      expect(f.restBrightness, 0.86);
+      expect(f.restBrightness, 0.82);
       expect(f.sheen, isTrue);
       expect(f.ring.a, closeTo(0.92, 0.01));
     });

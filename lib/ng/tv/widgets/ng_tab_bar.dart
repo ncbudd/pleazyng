@@ -55,6 +55,7 @@ class NgGlassTabBar extends StatelessWidget {
       width: total,
       height: height,
       child: NgGlass(
+        chip: true,
         borderRadius: BorderRadius.circular(height / 2),
         child: Stack(
           children: [
@@ -109,7 +110,7 @@ class NgSegmentLabel extends StatelessWidget {
         ? NgObsidian.canvas
         : chosen
         ? NgObsidian.platinumBright
-        : tokens.textTertiary;
+        : const Color(0xFFCBD5E1);
     return AnimatedContainer(
       duration: tokens.focusMove,
       curve: NgObsidian.spring,
@@ -124,7 +125,9 @@ class NgSegmentLabel extends StatelessWidget {
         label,
         maxLines: 1,
         softWrap: false,
-        style: tokens.tabLabel(color, focused: focused, chosen: chosen),
+        style: tokens.tabLabel(color, focused: focused, chosen: chosen).copyWith(
+          fontWeight: focused ? FontWeight.w700 : FontWeight.w600,
+        ),
       ),
     );
   }

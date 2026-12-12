@@ -22,14 +22,15 @@ abstract final class NgHeroMasks {
   /// (1 - top), which equals stacking the three scrims on the art. Baked here so the dither can break up every step.
   ///
   /// Left editorial mask, by fraction of the width: (position, scrim alpha).
-  static const List<(double, double)> leftStops = [(0, 1), (0.24, 0.90), (0.46, 0.60), (0.68, 0.14), (0.84, 0)];
+  static const List<(double, double)> leftStops = [(0, 1), (0.26, 0.94), (0.48, 0.72), (0.70, 0.22), (0.86, 0)];
 
   /// Bottom horizon dissolve, by fraction of the height measured UP from the bottom edge.
-  static const List<(double, double)> bottomStops = [(0, 1), (0.02, 1), (0.24, 0.84), (0.46, 0.36), (0.70, 0)];
+  static const List<(double, double)> bottomStops = [(0, 1), (0.06, 1), (0.28, 0.92), (0.52, 0.45), (0.76, 0)];
 
-  /// Top vignette: alpha .66 at the top edge, gone at [topSpan] of the box (150 of the 1080 px stage, on a 450 dp box).
-  static const double topAlpha = 0.66;
-  static const double topSpan = 0.2087;
+  /// Top vignette: alpha .84 at the top edge, .42 at [topMid], gone at [topSpan] of the box (200 of the 1080 px stage).
+  static const double topAlpha = 0.84;
+  static const double topMid = 0.1600; // .42 at 115 px of the 1080 px stage
+  static const double topSpan = 0.2783; // gone at 200 px
 
   static double _along(List<(double, double)> stops, double x) {
     if (x <= stops.first.$1) return stops.first.$2;
@@ -50,7 +51,11 @@ abstract final class NgHeroMasks {
   static double bottomScrim(double y) => _along(bottomStops, 1 - y);
 
   /// The top vignette's alpha at [y].
-  static double topScrim(double y) => topAlpha * (1 - (y / topSpan).clamp(0.0, 1.0));
+  static double topScrim(double y) {
+    if (y >= topSpan) return 0;
+    if (y <= topMid) return topAlpha + (0.42 - topAlpha) * (y / topMid);
+    return 0.42 * (1 - (y - topMid) / (topSpan - topMid));
+  }
 
   /// How much of the art shows through the left scrim at [x]: none at the left edge, all of it from 84%.
   static double artShows(double x) => 1 - leftScrim(x);

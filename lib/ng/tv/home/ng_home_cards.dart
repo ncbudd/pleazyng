@@ -318,7 +318,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
                     gradient: LinearGradient(
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
-                      colors: [Color(0xD1050608), Color(0x29050608), Color(0x00050608)],
+                      colors: [Color(0xD6050608), Color(0x29050608), Color(0x00050608)],
                       stops: [0, 0.44, 0.72],
                     ),
                   ),
@@ -424,7 +424,7 @@ class NgQualityBadges extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0x9E050608),
+              color: const Color(0xBD050608),
               borderRadius: BorderRadius.circular(tokens.chipRadius),
               border: Border.all(color: const Color(0x33FFFFFF)),
             ),

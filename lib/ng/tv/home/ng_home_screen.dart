@@ -678,7 +678,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
     final rows = _rows.take(_visibleRows).toList();
     // Page content sits right of the rail at rest; x positions in the spec are screen positions.
     final left = tokens.contentLeft - tokens.railRestWidth;
-    final rowsTop = _spotlight.isEmpty && focusItem == null ? 56.0 : NgSpotlightLayout.height;
+    // +8: a little more air above row 1 (S4 round 2).
+    final rowsTop = _spotlight.isEmpty && focusItem == null ? 56.0 : NgSpotlightLayout.height + 8;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -793,7 +794,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                 child: _ClockFormat(
                   child: SystemClock(
                     style: tokens
-                        .text(13, 18, tokens.textPrimary, weight: FontWeight.w600)
+                        .text(13, 18, const Color(0xFFE2E8F0), weight: FontWeight.w600)
                         .copyWith(
                           shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
                         ),

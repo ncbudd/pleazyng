@@ -236,10 +236,9 @@ class _Clock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
     return SystemClock(
       now: now,
-      style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600),
+      style: NgKit.text(13, 18, const Color(0xFFE2E8F0), weight: FontWeight.w600),
     );
   }
 }

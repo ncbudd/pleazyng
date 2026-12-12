@@ -24,6 +24,7 @@ class NgPillButton extends StatelessWidget {
     this.growFrom = Alignment.centerLeft,
     this.solid = false,
     this.detail,
+    this.primary = false,
   });
 
   final String label;
@@ -44,6 +45,9 @@ class NgPillButton extends StatelessWidget {
 
   /// A lighter line after a divider (S4: the sort inside "Sort & filter"); obsidian pills only.
   final String? detail;
+
+  /// The main action of a row (Home's Play): a brighter rest fill (white 16%) and a semibold label.
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +90,7 @@ class NgPillButton extends StatelessWidget {
   Widget _obsidian(NgTokens tokens) {
     final focus = tokens.focus;
     final restFill = Color.alphaBlend(
-      overArt ? const Color(0x24FFFFFF) : const Color(0x14FFFFFF),
+      primary ? const Color(0x29FFFFFF) : (overArt ? const Color(0x24FFFFFF) : const Color(0x14FFFFFF)),
       solid ? tokens.base : const Color(0x00000000),
     );
     final foreground = focused ? NgObsidian.canvas : tokens.textPrimary;
@@ -118,7 +122,13 @@ class NgPillButton extends StatelessWidget {
               AppIcon(icon, size: 16, color: foreground, fill: iconFill),
               if (label.isNotEmpty) const SizedBox(width: 7),
             ],
-            if (label.isNotEmpty) Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
+            if (label.isNotEmpty)
+              Text(
+                label,
+                style: primary
+                    ? tokens.buttonLabel(foreground, focused: focused).copyWith(fontWeight: FontWeight.w600)
+                    : tokens.buttonLabel(foreground, focused: focused),
+              ),
             if (detail != null && label.isNotEmpty) ...[
               const SizedBox(width: 10),
               Container(width: 1, height: 14, color: foreground.withValues(alpha: 0.28)),
@@ -157,8 +167,8 @@ class NgRoundGlassButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: focused ? NgObsidian.platinum : const Color(0x24FFFFFF),
-          border: Border.all(color: focused ? const Color(0xFFFFFFFF) : const Color(0x33FFFFFF)),
+          color: focused ? NgObsidian.platinum : const Color(0x8F0A0C10),
+          border: Border.all(color: focused ? const Color(0xFFFFFFFF) : const Color(0x38FFFFFF)),
           boxShadow: focused
               ? [
                   const BoxShadow(color: Color(0xA6000000), blurRadius: 20, offset: Offset(0, 8), spreadRadius: -4),
@@ -278,9 +288,10 @@ class NgCardFrame extends StatelessWidget {
                 if (dim > 0)
                   IgnorePointer(
                     child: AnimatedOpacity(
-                      opacity: recede && !focused ? dim : 0,
+                      // Rest look: 82% brightness and ~92% saturation, as one black+grey veil (cheaper than a colour filter per card).
+                      opacity: recede && !focused ? (obsidian ? dim * 1.44 : dim) : 0,
                       duration: tokens.dim,
-                      child: const ColoredBox(color: Color(0xFF000000)),
+                      child: const ColoredBox(color: Color(0xFF272727)),
                     ),
                   ),
                 // A 1 dp inner line at 9% white keeps a dark poster's edge on the dark page (R3).
@@ -338,7 +349,7 @@ class NgProgressBar extends StatelessWidget {
       duration: tokens.focusMove,
       curve: NgObsidian.spring,
       width: double.infinity,
-      height: focused ? 4 : 3,
+      height: focused ? 5 : 4,
       color: const Color(0x33FFFFFF),
       child: FractionallySizedBox(
         alignment: Alignment.centerLeft,
@@ -351,8 +362,8 @@ class NgProgressBar extends StatelessWidget {
         ),
       ),
     );
-    if (!focused) return bar(tokens.textPrimary.withValues(alpha: 0.78));
-    return ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => bar(accent));
+    // Accent-tinted at rest too (S4 round 2), a touch lighter when the card is not the focused one.
+    return ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => bar(focused ? accent : Color.lerp(accent, tokens.textPrimary, 0.25)!));
   }
 }
 
@@ -372,10 +383,10 @@ class NgFormatTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: ShapeDecoration(
         // A hairline micro-badge (S4): 1 dp at 28% white over a 7% fill, tracked capitals.
-        color: const Color(0x12FFFFFF),
+        color: const Color(0x7A050608),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.chipRadius),
-          side: const BorderSide(color: Color(0x47FFFFFF)),
+          side: const BorderSide(color: Color(0x52FFFFFF)),
         ),
       ),
       child: Center(

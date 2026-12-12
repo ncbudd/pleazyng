@@ -47,6 +47,7 @@ class NgGlass extends StatelessWidget {
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(20)),
     this.modal = false,
+    this.chip = false,
     this.blur = true,
     this.underlay,
   });
@@ -54,6 +55,9 @@ class NgGlass extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
   final bool modal;
+
+  /// The header chip look (tab bar, round more button): obsidian fill 56%, border 22% with a 32% top rim.
+  final bool chip;
 
   /// Off for surfaces that sit over flat page colour (no gain from a blur).
   final bool blur;
@@ -66,8 +70,8 @@ class NgGlass extends StatelessWidget {
     final reduce = NgPrefs.reduceTransparency;
     final fill = DecoratedBox(
       decoration: BoxDecoration(
-        color: reduce ? const Color(0xFF14171C) : underlay,
-        gradient: LinearGradient(
+        color: reduce ? const Color(0xFF14171C) : (chip ? const Color(0x8F0A0C10) : underlay),
+        gradient: chip ? null : LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
@@ -82,6 +86,8 @@ class NgGlass extends StatelessWidget {
       foregroundPainter: NgGlassEdgePainter(
         radius: borderRadius,
         highlight: modal ? NgObsidian.glassInnerHighlightModal : NgObsidian.glassInnerHighlight,
+        border: chip ? 0.22 : NgObsidian.glassBorder,
+        topRim: chip ? 0.32 : NgObsidian.glassTopRim,
       ),
       child: blur ? NgGlassBackdrop(borderRadius: borderRadius, child: fill) : ClipRRect(borderRadius: borderRadius, child: fill),
     );
@@ -91,10 +97,17 @@ class NgGlass extends StatelessWidget {
 /// The glass edge: a 1 dp border at 12% white whose top rim is 22% (fading down the first 30%), and the inner top
 /// highlight (a 1 dp lit crescent just inside the top edge).
 class NgGlassEdgePainter extends CustomPainter {
-  const NgGlassEdgePainter({required this.radius, this.highlight = NgObsidian.glassInnerHighlight});
+  const NgGlassEdgePainter({
+    required this.radius,
+    this.highlight = NgObsidian.glassInnerHighlight,
+    this.border = NgObsidian.glassBorder,
+    this.topRim = NgObsidian.glassTopRim,
+  });
 
   final BorderRadius radius;
   final double highlight;
+  final double border;
+  final double topRim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -111,9 +124,9 @@ class NgGlassEdgePainter extends CustomPainter {
           Offset.zero,
           Offset(0, size.height),
           [
-            NgObsidian.platinum.withValues(alpha: NgObsidian.glassTopRim),
-            NgObsidian.platinum.withValues(alpha: NgObsidian.glassBorder),
-            NgObsidian.platinum.withValues(alpha: NgObsidian.glassBorder),
+            NgObsidian.platinum.withValues(alpha: topRim),
+            NgObsidian.platinum.withValues(alpha: border),
+            NgObsidian.platinum.withValues(alpha: border),
           ],
           const [0, 0.3, 1],
         ),
@@ -129,5 +142,5 @@ class NgGlassEdgePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(NgGlassEdgePainter old) => old.radius != radius || old.highlight != highlight;
+  bool shouldRepaint(NgGlassEdgePainter old) => old.radius != radius || old.highlight != highlight || old.border != border || old.topRim != topRim;
 }

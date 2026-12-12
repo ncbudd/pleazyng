@@ -6,18 +6,21 @@ void main() {
   // exact stops, so the numbers below are the mockup's, not the old S2 smoothstep's.
   test('the hero mask is the S4 three-layer scrim: left stops, bottom stops, top vignette', () {
     expect(NgHeroMasks.leftScrim(0), 1);
-    expect(NgHeroMasks.leftScrim(0.24), closeTo(0.90, 1e-9));
-    expect(NgHeroMasks.leftScrim(0.46), closeTo(0.60, 1e-9));
-    expect(NgHeroMasks.leftScrim(0.68), closeTo(0.14, 1e-9));
-    expect(NgHeroMasks.leftScrim(0.84), 0);
+    // Round-2 values (real bright art washed out under the first set): stronger left and lower areas.
+    expect(NgHeroMasks.leftScrim(0.26), closeTo(0.94, 1e-9));
+    expect(NgHeroMasks.leftScrim(0.48), closeTo(0.72, 1e-9));
+    expect(NgHeroMasks.leftScrim(0.70), closeTo(0.22, 1e-9));
+    expect(NgHeroMasks.leftScrim(0.86), 0);
     expect(NgHeroMasks.bottomScrim(1), 1);
-    expect(NgHeroMasks.bottomScrim(1 - 0.24), closeTo(0.84, 1e-9));
-    expect(NgHeroMasks.bottomScrim(1 - 0.46), closeTo(0.36, 1e-9));
-    expect(NgHeroMasks.bottomScrim(0.30), 0);
-    expect(NgHeroMasks.topScrim(0), closeTo(0.66, 1e-9));
+    expect(NgHeroMasks.bottomScrim(1 - 0.06), 1);
+    expect(NgHeroMasks.bottomScrim(1 - 0.28), closeTo(0.92, 1e-9));
+    expect(NgHeroMasks.bottomScrim(1 - 0.52), closeTo(0.45, 1e-9));
+    expect(NgHeroMasks.bottomScrim(1 - 0.76), 0);
+    expect(NgHeroMasks.topScrim(0), closeTo(0.84, 1e-9));
+    expect(NgHeroMasks.topScrim(NgHeroMasks.topMid), closeTo(0.42, 1e-9));
     expect(NgHeroMasks.topScrim(NgHeroMasks.topSpan), 0);
     expect(NgHeroMasks.artShows(0), 0);
-    expect(NgHeroMasks.artShows(0.84), closeTo(1, 1e-9));
+    expect(NgHeroMasks.artShows(0.86), closeTo(1, 1e-9));
     expect(NgHeroMasks.artShows(0.9), 1);
     // Monotone across the dissolve (no ridge).
     var last = 0.0;
