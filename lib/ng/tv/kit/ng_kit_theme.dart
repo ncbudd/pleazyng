@@ -75,7 +75,7 @@ abstract final class NgKit {
 
   /// The dim under a dialog (.58) and under a sheet or panel (.38).
   static const Color dialogDim = Color(0x94050608);
-  static const Color sheetDim = Color(0x61050608);
+  static const Color sheetDim = Color(0xA6050608);
 
   /// The QR tile and its modules.
   static const Color qrTile = Color(0xFFF5F7FA);

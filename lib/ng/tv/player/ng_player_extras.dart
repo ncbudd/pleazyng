@@ -638,15 +638,16 @@ class _NgStreamPickerState extends State<NgStreamPicker> {
     return Stack(
       children: [
         Positioned(
-          right: NgKit.surfaceInsetX,
-          top: NgKit.surfaceInsetY,
-          bottom: NgKit.surfaceInsetY,
+          right: 0,
+          top: 0,
+          bottom: 0,
           width: NgStreamPicker.width,
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
             onKeyEvent: _onPanelKey,
             child: NgSurfaceBox(
+              sheet: true,
               over: NgSurfaceOver.video,
               child: Stack(
                 children: [

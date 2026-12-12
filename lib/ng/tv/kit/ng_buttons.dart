@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../focus/ng_focus_key.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_capsule.dart';
 import 'ng_glyph.dart';
@@ -340,56 +341,55 @@ class NgIconButtonView extends StatelessWidget {
     this.state = NgPartState.rest,
     this.on = false,
     this.size = 36,
+    this.width,
     this.overArt = false,
   });
 
   final String icon;
 
-  /// Shown under the button while it is focused.
+  /// The accessible name (S5 draws no label under the button).
   final String name;
   final NgPartState state;
   final bool on;
   final double size;
+
+  /// Wider than tall (the player's transport row); null = square.
+  final double? width;
   final bool overArt;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = state;
-    final rest = on ? tokens.chosenFill : (overArt ? tokens.restFillOverArt : tokens.restFill);
-    final fill = ngControlFill(s, rest: rest);
     final focusedScale = s.focused && !s.pressed;
     final glyph = s.disabled
         ? NgKit.disabledText
-        : s.ringed
-        ? tokens.accent
+        : s.focused
+        ? NgCapsule.ink
         : tokens.textPrimary;
+    // S5: a quiet rounded square (no circles, no ring, no label under it); focus alone turns it white.
     return AnimatedScale(
-      scale: focusedScale ? 1.08 : 1,
+      scale: focusedScale ? NgObsidian.focusScale : 1,
       duration: tokens.focusMove,
       curve: NgKit.ease,
-      child: SizedBox.square(
-        dimension: size,
+      child: SizedBox(
+        width: width ?? size,
+        height: size,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: fill,
-                  shape: CircleBorder(
-                    side: s.ringed
-                        ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
-                        : BorderSide(color: s.disabled ? NgKit.disabledLine : tokens.innerLine),
-                  ),
-                  shadows: focusedScale ? NgKit.lift : const [],
+              child: NgCapsule(
+                height: size,
+                focused: s.focused && !s.disabled,
+                color: on ? tokens.chosenFill : null,
+                border: s.disabled ? NgKit.disabledLine : null,
+                child: Center(
+                  child: NgGlyph(icon, size: size >= 48 ? 22 : 18, color: glyph),
                 ),
               ),
             ),
-            Center(
-              child: NgGlyph(icon, size: size >= 48 ? 22 : 18, color: glyph),
-            ),
-            if (on)
+            if (on && !s.focused)
               Positioned(
                 left: size / 2 - 2,
                 bottom: 4,
@@ -399,20 +399,6 @@ class NgIconButtonView extends StatelessWidget {
                   decoration: BoxDecoration(color: tokens.accent, shape: BoxShape.circle),
                 ),
               ),
-            if (s.focused)
-              Positioned(
-                top: size + 6,
-                left: -60,
-                right: -60,
-                child: Text(
-                  name,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  style: NgKit.text(12, 14, tokens.textPrimary, weight: FontWeight.w600),
-                ),
-              ),
           ],
         ),
       ),
@@ -420,7 +406,7 @@ class NgIconButtonView extends StatelessWidget {
   }
 }
 
-/// A focusable icon button.
+// A focusable icon button.
 class NgIconButton extends StatelessWidget {
   const NgIconButton({
     super.key,
@@ -429,6 +415,7 @@ class NgIconButton extends StatelessWidget {
     required this.onPressed,
     this.on = false,
     this.size = 36,
+    this.width,
     this.focusKey,
     this.focusNode,
     this.enabled = true,
@@ -441,6 +428,7 @@ class NgIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool on;
   final double size;
+  final double? width;
   final NgFocusKey? focusKey;
   final FocusNode? focusNode;
   final bool enabled;
@@ -456,7 +444,7 @@ class NgIconButton extends StatelessWidget {
     onPressed: onPressed,
     semanticLabel: name,
     builder: (context, state) =>
-        NgIconButtonView(icon: icon, name: name, state: state, on: on, size: size, overArt: overArt),
+        NgIconButtonView(icon: icon, name: name, state: state, on: on, size: size, width: width, overArt: overArt),
   );
 }
 

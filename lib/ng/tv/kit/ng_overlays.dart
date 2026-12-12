@@ -35,7 +35,12 @@ class NgSurfaceBox extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.color,
     this.liquid = false,
+    this.sheet = false,
   });
+
+  /// The S5 side sheet finish: flush with the right edge, 10 dp left corners, a left hairline, no all-round rim.
+  /// Place it with right 0, top 0, bottom 0.
+  final bool sheet;
 
   /// Liquid Glass finish: fill rgba(14,17,24,.88), blur 24, radius 26, 1 dp white-14% border with a 28% top edge.
   final bool liquid;
@@ -49,6 +54,7 @@ class NgSurfaceBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (sheet) return NgSheetSurface(width: width, height: height, child: child);
     final radius = BorderRadius.all(Radius.circular(liquid ? 26 : 20));
     if (liquid) {
       final glass = NgBox(
@@ -97,6 +103,40 @@ class NgSurfaceBox extends StatelessWidget {
     );
     return over == NgSurfaceOver.art ? NgGlassBackdrop(borderRadius: radius, child: edged) : edged;
   }
+}
+
+/// The S5 right-hand sheet surface: fill rgba(15,18,24,.95), 10 dp left corners, a 1 px left line and a soft shadow
+/// to the left. No blur (the Shield).
+class NgSheetSurface extends StatelessWidget {
+  const NgSheetSurface({super.key, required this.child, this.width, this.height});
+
+  final Widget child;
+  final double? width;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const ValueKey('ng-sheet-surface'),
+    decoration: const BoxDecoration(
+      color: Color(0xF20F1218),
+      borderRadius: BorderRadius.horizontal(left: Radius.circular(10)),
+      boxShadow: [BoxShadow(color: Color(0xC7000000), blurRadius: 52, offset: Offset(-20, 0), spreadRadius: -8)],
+    ),
+    child: ClipRRect(
+      borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            const Positioned(left: 0, top: 0, bottom: 0, width: 1, child: ColoredBox(color: Color(0x17FFFFFF))),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// A dialog card (S3-KIT §2.10): [width] 420 (566 for input with the keyboard), radius 20, padding 22/24/24,
@@ -296,47 +336,44 @@ class NgSheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final hintList = hints ?? ngBackCloses();
     final top = listTop ?? (subtitle != null ? 76.0 : 58.0);
-    final surface = NgSurfaceBox(
-      over: over,
+    // S5: a full-height panel flush with the right edge (10 dp left corners, a 1 px left line), the header over a
+    // hairline, the list below. No key hints.
+    final surface = NgSheetSurface(
       width: width,
       child: Stack(
         children: [
           Positioned(
-            left: 24,
-            right: trailing == null ? 24 : 110,
-            top: 16,
+            left: 22,
+            right: trailing == null ? 22 : 110,
+            top: 24,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                NgPanelTitle(title),
+                NgPanelTitle(title, size: 17.5, lineHeight: 22),
                 if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      subtitle!,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(10.6, 14, tokens.textTertiary, weight: FontWeight.w500),
+                    ),
                   ),
               ],
             ),
           ),
-          if (trailing != null) Positioned(right: 12, top: 16, child: trailing!),
-          Positioned(left: 12, right: 12, top: top, bottom: hintList.isEmpty ? 12 : 44, child: child),
-          if (hintList.isNotEmpty) Positioned(left: 24, bottom: 15, child: NgKeyHints(hintList)),
+          if (trailing != null) Positioned(right: 12, top: 22, child: trailing!),
+          Positioned(left: 0, right: 0, top: top - 6, height: 1, child: ColoredBox(color: const Color(0x12FFFFFF))),
+          Positioned(left: 14, right: 14, top: top + 4, bottom: 12, child: child),
         ],
       ),
     );
     return Stack(
       children: [
-        Positioned(
-          right: NgKit.surfaceInsetX,
-          top: NgKit.surfaceInsetY,
-          bottom: fitContent ? null : NgKit.surfaceInsetY,
-          // Top and bottom 14 from the canvas edges (not a fixed 512, which only fits 540 tall).
-          child: surface,
-        ),
+        Positioned(right: 0, top: 0, bottom: 0, child: surface),
       ],
     );
   }

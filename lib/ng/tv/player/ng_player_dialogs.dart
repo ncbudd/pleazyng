@@ -6,7 +6,6 @@ import '../../../media/media_item.dart';
 import '../../../navigation/ui_hooks.dart';
 import '../kit/ng_buttons.dart';
 import 'ng_player_osd.dart' show NgPlayerStrings;
-import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
@@ -188,7 +187,7 @@ class NgMissingEpisodeDialog extends StatelessWidget {
 // 3. Choose tracks before playback
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The pre-play track dialog ([UiHooks.prePlayTracks]): the Audio and Subtitles lists side by side as in the
+/// The pre-play track sheet ([UiHooks.prePlayTracks]): the Audio and Subtitles lists in one panel as in the
 /// player's Audio & subtitles sheet, a check on the choice, and Cancel / Play (Done when it only sets the pick) under them. OK on a row only moves
 /// the check; Play hands both choices to the page, Cancel and Back hand none. Opens on Play.
 Widget? ngPrePlayTracksBuilder(BuildContext context, PrePlayTracksRequest request) =>
@@ -199,7 +198,7 @@ class NgPrePlayTracksDialog extends StatefulWidget {
 
   final PrePlayTracksRequest request;
 
-  static const double width = 540;
+  static const double width = 350;
 
   /// Rows that show before a list scrolls.
   static const int visibleRows = 5;
@@ -218,144 +217,120 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
     for (var i = 0; i < widget.request.subtitles.length; i++) FocusNode(debugLabel: 'ng-pretracks-sub-$i'),
   ];
 
+  final FocusNode _confirmNode = FocusNode(debugLabel: 'ng-pretracks-confirm');
+
+  /// Down from the very last row lands on Done (the footer's first button), not on whichever button is nearer.
+  KeyEventResult _lastRowDown(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
+    final all = [..._audioNodes, ..._subtitleNodes];
+    if (all.isEmpty || FocusManager.instance.primaryFocus != all.last) return KeyEventResult.ignored;
+    _confirmNode.requestFocus();
+    return KeyEventResult.handled;
+  }
+
   @override
   void dispose() {
+    _confirmNode.dispose();
     for (final node in [..._audioNodes, ..._subtitleNodes]) {
       node.dispose();
     }
     super.dispose();
   }
 
-  /// Left / Right inside a list goes across to the other list's chosen row; at the outer edge nothing moves.
-  KeyEventResult _across(KeyEvent event, {required bool audioColumn}) {
-    final key = event.logicalKey;
-    final across = audioColumn ? key == LogicalKeyboardKey.arrowRight : key == LogicalKeyboardKey.arrowLeft;
-    final edge = audioColumn ? key == LogicalKeyboardKey.arrowLeft : key == LogicalKeyboardKey.arrowRight;
-    if (!across && !edge) return KeyEventResult.ignored;
-    if (across && event is KeyDownEvent) {
-      final nodes = audioColumn ? _subtitleNodes : _audioNodes;
-      final chosen = audioColumn ? _subtitle : _audio;
-      if (nodes.isNotEmpty) (nodes[chosen].canRequestFocus ? nodes[chosen] : nodes.first).requestFocus();
-    }
-    return KeyEventResult.handled;
-  }
-
-  Widget _list(
-    List<PrePlayTrackOption> options,
-    List<FocusNode> nodes,
-    int chosen,
-    ValueChanged<int> pick,
-    bool audioColumn,
-  ) {
-    final tokens = NgTokens.of(context);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (_, event) => _across(event, audioColumn: audioColumn),
-      child: NgSheetList(
-        fadeColor: NgKit.dialogSurface,
-        initialOffset: chosen > NgPrePlayTracksDialog.visibleRows - 1 ? (chosen - 1) * 36.0 : 0,
-        children: [
-          for (var i = 0; i < options.length; i++)
-            NgRow(
-              key: ValueKey('ng-pretracks-${audioColumn ? 'audio' : 'sub'}-$i'),
+  Widget _rows(List<PrePlayTrackOption> options, List<FocusNode> nodes, int chosen, ValueChanged<int> pick, bool audio) {
+    return Column(
+      children: [
+        for (var i = 0; i < options.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: NgRow(
+              key: ValueKey('ng-pretracks-${audio ? 'audio' : 'sub'}-$i'),
               label: options[i].label,
-              small: true,
               current: i == chosen,
-              currentFill: false,
+              currentFill: i == chosen,
               focusNode: nodes[i],
-              leading: SizedBox.square(
-                dimension: 16,
-                child: i == chosen ? NgGlyph('check', size: 16, color: tokens.accent, strokeWidth: 2.4) : null,
-              ),
+              end: i == chosen ? NgRowEnd.check() : null,
               onPressed: () => pick(i),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
-  /// As many rows as the longer list has, up to [NgPrePlayTracksDialog.visibleRows] (then it scrolls).
-  int get _listRows {
-    final longest = widget.request.audio.length > widget.request.subtitles.length
-        ? widget.request.audio.length
-        : widget.request.subtitles.length;
-    return longest.clamp(1, NgPrePlayTracksDialog.visibleRows).toInt();
-  }
-
+  /// The S5 sheet (sheet-1080): a right-hand panel with the title and the film, the Audio and Subtitles groups in
+  /// one list (Up / Down walk it all), the choice checked, and Done (or Play) with Cancel under a hairline.
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final request = widget.request;
-    return Center(
-      child: NgSurfaceBox(
-        liquid: true,
+    const hairline = ColoredBox(color: Color(0x12FFFFFF), child: SizedBox(height: 1));
+    return Align(
+      alignment: Alignment.centerRight,
+      child: NgSheetSurface(
         width: NgPrePlayTracksDialog.width,
-        padding: const EdgeInsets.fromLTRB(12, 22, 12, 20),
+        height: double.infinity,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: NgPanelTitle(request.chooseOnly ? NgPlayerStrings.audioAndSubtitles : t.videoControls.trackSelectionTitle),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-              child: Text(
-                request.title,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: NgGroupLabel(t.ng.s3c.player.panels.audio),
-                  ),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: NgGroupLabel(t.ng.s3c.player.panels.subtitles),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            SizedBox(
-              height: _listRows * 36.0 - 2,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _list(request.audio, _audioNodes, _audio, (i) => setState(() => _audio = i), true)),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    child: _list(
-                      request.subtitles,
-                      _subtitleNodes,
-                      _subtitle,
-                      (i) => setState(() => _subtitle = i),
-                      false,
-                    ),
+                  NgPanelTitle(
+                    request.chooseOnly ? NgPlayerStrings.audioAndSubtitles : t.videoControls.trackSelectionTitle,
+                    size: 17.5,
+                    lineHeight: 22,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    request.title,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: NgKit.text(10.6, 14, tokens.textTertiary, weight: FontWeight.w500),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            hairline,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: _lastRowDown,
+                  child: NgSheetList(
+                  fadeColor: const Color(0xFF0F1218),
+                  initialOffset: 0,
+                  gap: 0,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 0, 4),
+                      child: NgGroupLabel(t.ng.s3c.player.panels.audio),
+                    ),
+                    _rows(request.audio, _audioNodes, _audio, (i) => setState(() => _audio = i), true),
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 0, 4),
+                      child: NgGroupLabel(t.ng.s3c.player.panels.subtitles),
+                    ),
+                    _rows(request.subtitles, _subtitleNodes, _subtitle, (i) => setState(() => _subtitle = i), false),
+                  ],
+                ),
+                ),
+              ),
+            ),
+            hairline,
             Padding(
-              padding: const EdgeInsets.only(left: 15),
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   NgPill(
                     key: const ValueKey('ng-pretracks-confirm'),
+                    focusNode: _confirmNode,
                     label: request.chooseOnly ? t.ng.done : t.common.play,
                     icon: request.chooseOnly ? 'check' : 'play',
                     autofocus: true,

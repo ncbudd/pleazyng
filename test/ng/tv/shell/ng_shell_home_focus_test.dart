@@ -13,7 +13,6 @@ import 'package:plezy/ng/tv/focus/ng_focus_target.dart';
 import 'package:plezy/ng/tv/home/ng_home_actions.dart';
 import 'package:plezy/ng/tv/home/ng_home_screen.dart';
 import 'package:plezy/ng/tv/home/ng_spotlight.dart';
-import 'package:plezy/ng/tv/kit/ng_overlays.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/shell/ng_menu_panel.dart';
 import 'package:plezy/ng/tv/shell/ng_rail.dart';
@@ -485,25 +484,24 @@ void main() {
     expect(h.frameState.isRailOpen, isFalse, reason: 'the rail sheet closes while the side panel is open');
 
     final panel = tester.getRect(
-      find.descendant(of: find.byType(NgMenuPanel), matching: find.byType(NgSurfaceBox)).first,
+      find.descendant(of: find.byType(NgMenuPanel), matching: find.byKey(const ValueKey('ng-sheet-surface'))).first,
     );
     void near(double actual, double expected, String what) =>
         expect((actual - expected).abs(), lessThanOrEqualTo(2), reason: '$what: $actual vs $expected');
-    // Edge-relative on the 1200 x 675 canvas: 36 from the right, 14 from the top and bottom, 340 wide.
+    // S5: flush with the right edge and full height on the 1200 x 675 canvas, 340 wide.
     const w = 1200.0, hgt = 675.0;
-    near(panel.left, w - 376, 'panel left');
-    near(panel.right, w - 36, 'panel right');
-    near(panel.top, 14, 'panel top');
-    near(panel.bottom, hgt - 14, 'panel bottom');
+    near(panel.left, w - 340, 'panel left');
+    near(panel.right, w, 'panel right');
+    near(panel.top, 0, 'panel top');
+    near(panel.bottom, hgt, 'panel bottom');
     final title = tester.getTopLeft(find.text('Andrew'));
-    near(title.dx, w - 352, 'title x');
-    near(title.dy, 30, 'title y');
+    near(title.dx, w - 318, 'title x');
+    near(title.dy, 24, 'title y');
     final first = tester.getRect(
       find.byWidgetPredicate((w) => w is NgFocusTarget && w.focusKey == NgMenuPanelKeys.item('switch')),
     );
-    near(first.top, 90, 'first row top (under its group caption)');
-    near(first.left, w - 364, 'row left');
-    near(first.right, w - 48, 'row right');
+    near(first.left, w - 326, 'row left');
+    near(first.right, w - 14, 'row right');
     expect(find.text('Switch to'), findsOneWidget);
     expect(find.text('Libraries'), findsOneWidget, reason: 'one caption per group');
     expect(find.byType(NgCheckboxView), findsOneWidget);

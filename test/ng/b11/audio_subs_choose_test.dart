@@ -101,8 +101,8 @@ void main() {
 
   /// Presses Up/Down until the focus sits in the widget with [value] as key.
   Future<void> moveTo(WidgetTester tester, String value) async {
-    for (var i = 0; i < 12 && !onKey(value); i++) {
-      await key(tester, i < 6 ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 24 && !onKey(value); i++) {
+      await key(tester, i < 12 ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowDown);
     }
     expect(onKey(value), isTrue, reason: 'focus reached $value');
   }

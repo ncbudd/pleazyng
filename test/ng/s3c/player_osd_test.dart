@@ -141,6 +141,30 @@ void main() {
   });
 
   group('player overlay behaviour', () {
+    testWidgets('S5 transport: quiet rounded rectangles in a row 7.5 apart, none overlapping', (
+      tester,
+    ) async {
+      await _pumpOsd(tester, _osdState());
+      await _key(tester, LogicalKeyboardKey.select);
+      Rect at(String key) => tester.getRect(find.byKey(ValueKey(key)));
+      final back = at('back10'), play = at('play'), fwd = at('forward30');
+      // The test canvas may be drawn at a scale; compare in layout units.
+      final k = play.height / NgPlayerLayout.playSize;
+      expect(play.width / k, closeTo(NgPlayerLayout.playWidth, 0.01));
+      expect(back.width / k, closeTo(NgPlayerLayout.transportWidth, 0.01));
+      expect(back.height / k, closeTo(NgPlayerLayout.transport, 0.01));
+      expect((play.left - back.right) / k, closeTo(NgPlayerLayout.transportGap, 0.01));
+      expect((fwd.left - play.right) / k, closeTo(NgPlayerLayout.transportGap, 0.01));
+      for (final key in ['previous', 'next', 'stop']) {
+        final found = find.byKey(ValueKey(key));
+        if (found.evaluate().isEmpty) continue;
+        final r = tester.getRect(found);
+        for (final other in [back, play, fwd]) {
+          expect(r.overlaps(other), isFalse, reason: '$key must not overlap its neighbours');
+        }
+      }
+    });
+
     testWidgets('OK shows the controls with Play focused; OK again plays', (tester) async {
       final (commands, _) = await _pumpOsd(tester, _osdState());
       await _key(tester, LogicalKeyboardKey.select);

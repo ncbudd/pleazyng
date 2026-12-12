@@ -7,6 +7,7 @@ import '../../../focus/dpad_navigator.dart';
 import '../focus/ng_focus_key.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_buttons.dart';
+import 'ng_capsule.dart';
 import 'ng_glyph.dart';
 import 'ng_kit_theme.dart';
 import 'ng_pressable.dart';
@@ -78,8 +79,10 @@ class NgRowView extends StatelessWidget {
     final tokens = NgTokens.of(context);
     final s = state;
     final twoLine = caption != null || error != null;
-    final h = height ?? (small ? 32.0 : (twoLine ? 54.0 : 40.0));
-    final radius = small ? 8.0 : 12.0;
+    final h = height ?? (small ? 32.0 : (twoLine ? 44.0 : 38.0));
+    const radius = NgCapsule.restRadius;
+    // S5: focus alone turns the row white with ink text (no ring); the chosen row is a quiet white 6% tint.
+    final white = s.focused && !s.disabled && !adjusting;
 
     Color? fill;
     BorderSide side = BorderSide.none;
@@ -89,21 +92,26 @@ class NgRowView extends StatelessWidget {
     } else if (adjusting) {
       fill = Color.alphaBlend(tokens.focus.fill, tokens.restFill);
       side = const BorderSide(color: Color(0x73F5F7FA));
-    } else if (s.pressed) {
-      fill = Color.alphaBlend(NgKit.pressedTint, tokens.restFill);
-      side = BorderSide(color: tokens.accent, width: 2.5);
-    } else if (s.focused) {
-      fill = Color.alphaBlend(s.destructive ? NgKit.errorTint : tokens.focus.fill, tokens.restFill);
-      side = BorderSide(color: tokens.accent, width: 2.5);
+    } else if (s.focused && s.destructive) {
+      fill = Color.alphaBlend(NgKit.errorTint, NgCapsule.focusFill);
       lifted = true;
+    } else if (s.focused || s.pressed) {
+      fill = NgCapsule.focusFill;
+      lifted = s.focused;
     } else if (current && currentFill) {
-      fill = tokens.currentFill;
+      fill = const Color(0x0FFFFFFF);
+      side = const BorderSide(color: Color(0x14FFFFFF));
+    } else if (NgRowCards.of(context)) {
+      fill = const Color(0x0AFFFFFF);
+      side = const BorderSide(color: Color(0x12FFFFFF));
     }
 
     final hot = !s.disabled && (s.ringed || adjusting);
     final Color labelColor;
     if (s.disabled) {
       labelColor = NgKit.disabledText;
+    } else if (white) {
+      labelColor = NgCapsule.ink;
     } else if (s.destructive && !s.ringed) {
       labelColor = NgKit.error;
     } else if (small && !hot && !current) {
@@ -123,6 +131,8 @@ class NgRowView extends StatelessWidget {
     }
     final iconColor = s.disabled
         ? NgKit.disabledText
+        : white
+        ? NgCapsule.ink
         : s.destructive
         ? NgKit.error
         : hot
@@ -131,6 +141,8 @@ class NgRowView extends StatelessWidget {
     // A disabled row's second line says why, so it stays readable (t2).
     final captionColor = s.disabled
         ? tokens.textSecondary
+        : white
+        ? const Color(0xFF4B5563)
         : hot
         ? tokens.textSecondary
         : tokens.textTertiary;
@@ -155,7 +167,7 @@ class NgRowView extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style:
-                    labelStyle ?? NgKit.text(14, 20, warn && !hot ? tokens.textTertiary : labelColor, weight: weight),
+                    labelStyle ?? NgKit.text(12.5, 18, warn && !hot ? tokens.textTertiary : labelColor, weight: weight),
               ),
               if (error != null)
                 Row(
@@ -200,7 +212,10 @@ class NgRowView extends StatelessWidget {
             ],
           ),
         ),
-        if (end != null) ...[const SizedBox(width: 10), _RowEndScope(hot: hot, disabled: s.disabled, child: end!)],
+        if (end != null) ...[
+          const SizedBox(width: 10),
+          _RowEndScope(hot: hot, disabled: s.disabled, onWhite: white, child: end!),
+        ],
       ],
     );
 
@@ -218,14 +233,27 @@ class NgRowView extends StatelessWidget {
   }
 }
 
+/// Rows below this draw as outlined cards at rest (the S5 settings page): white 4% with a 1 px 7% border.
+class NgRowCards extends InheritedWidget {
+  const NgRowCards({super.key, required super.child});
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<NgRowCards>() != null;
+
+  @override
+  bool updateShouldNotify(NgRowCards old) => false;
+}
+
 class _RowEndScope extends InheritedWidget {
-  const _RowEndScope({required this.hot, required this.disabled, required super.child});
+  const _RowEndScope({required this.hot, required this.disabled, required super.child, this.onWhite = false});
 
   final bool hot;
   final bool disabled;
 
+  /// The row is focused (white): its controls draw in ink.
+  final bool onWhite;
+
   @override
-  bool updateShouldNotify(_RowEndScope old) => old.hot != hot || old.disabled != disabled;
+  bool updateShouldNotify(_RowEndScope old) => old.hot != hot || old.disabled != disabled || old.onWhite != onWhite;
 }
 
 /// The right-hand ends of a list row; each reads the row's state (focused rows brighten their value, disabled
@@ -238,7 +266,7 @@ abstract final class NgRowEnd {
   static Widget chevron() => const _ValueEnd(text: null, chevron: true);
 
   /// The apricot check of the chosen row in a single-choice list.
-  static Widget check() => const NgGlyph('check', size: 16, color: Color(0xFFF5F7FA), strokeWidth: 2.4);
+  static Widget check() => const _CheckEnd();
 
   static Widget toggle(bool on) => _Dimmed(child: NgSwitchView(on: on));
   static Widget checkbox(bool on, {bool some = false}) => _Dimmed(
@@ -253,6 +281,17 @@ abstract final class NgRowEnd {
   static Widget custom(Widget child) => _Dimmed(child: child);
 }
 
+/// The check of the chosen row: white, or ink when the row is focused (white).
+class _CheckEnd extends StatelessWidget {
+  const _CheckEnd();
+
+  @override
+  Widget build(BuildContext context) {
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
+    return NgGlyph('check', size: 15, color: onWhite ? NgCapsule.ink : NgCapsule.focusFill, strokeWidth: 2.4);
+  }
+}
+
 class _ValueEnd extends StatelessWidget {
   const _ValueEnd({required this.text, required this.chevron});
 
@@ -265,13 +304,18 @@ class _ValueEnd extends StatelessWidget {
     final scope = context.dependOnInheritedWidgetOfExactType<_RowEndScope>();
     final hot = scope?.hot ?? false;
     final disabled = scope?.disabled ?? false;
+    final onWhite = scope?.onWhite ?? false;
     final textColor = disabled
         ? NgKit.disabledText
+        : onWhite
+        ? const Color(0xFF4B5563)
         : hot
         ? tokens.textPrimary
         : tokens.textSecondary;
     final glyphColor = disabled
         ? NgKit.disabledText
+        : onWhite
+        ? NgCapsule.ink
         : hot
         ? tokens.textPrimary
         : tokens.textTertiary;
@@ -287,7 +331,7 @@ class _ValueEnd extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: NgKit.text(13, 20, textColor, weight: FontWeight.w500),
+                style: NgKit.text(11.5, 18, textColor, weight: FontWeight.w500),
               ),
             ),
           if (text != null && chevron) const SizedBox(width: 6),
@@ -319,11 +363,12 @@ class NgSwitchView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
     return Container(
       width: 38,
       height: 22,
       decoration: BoxDecoration(
-        color: on ? tokens.accent : const Color(0x33F5F7FA),
+        color: on ? (onWhite ? NgCapsule.ink : tokens.accent) : (onWhite ? const Color(0x4007080B) : const Color(0x33F5F7FA)),
         borderRadius: BorderRadius.circular(11),
       ),
       child: AnimatedAlign(
@@ -333,7 +378,10 @@ class NgSwitchView extends StatelessWidget {
           margin: const EdgeInsets.all(3),
           width: 16,
           height: 16,
-          decoration: BoxDecoration(color: on ? tokens.accentInk : tokens.textSecondary, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: on ? (onWhite ? NgCapsule.focusFill : tokens.accentInk) : (onWhite ? NgCapsule.ink : tokens.textSecondary),
+            shape: BoxShape.circle,
+          ),
         ),
       ),
     );
@@ -350,15 +398,17 @@ class NgCheckboxView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
     final filled = on || some;
+    final tick = onWhite ? NgCapsule.focusFill : tokens.accentInk;
     return Container(
       width: 18,
       height: 18,
       decoration: ShapeDecoration(
-        color: filled ? tokens.accent : null,
+        color: filled ? (onWhite ? NgCapsule.ink : tokens.accent) : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(5),
-          side: filled ? BorderSide.none : BorderSide(color: tokens.textTertiary, width: 1.5),
+          side: filled ? BorderSide.none : BorderSide(color: onWhite ? NgCapsule.ink : tokens.textTertiary, width: 1.5),
         ),
       ),
       alignment: Alignment.center,
@@ -366,10 +416,10 @@ class NgCheckboxView extends StatelessWidget {
           ? Container(
               width: 10,
               height: 2,
-              decoration: BoxDecoration(color: tokens.accentInk, borderRadius: BorderRadius.circular(1)),
+              decoration: BoxDecoration(color: tick, borderRadius: BorderRadius.circular(1)),
             )
           : on
-          ? NgGlyph('check', size: 13, color: tokens.accentInk, strokeWidth: 2.6)
+          ? NgGlyph('check', size: 13, color: tick, strokeWidth: 2.6)
           : null,
     );
   }
@@ -384,18 +434,20 @@ class NgRadioView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
+    final line = onWhite ? NgCapsule.ink : (on ? tokens.accent : tokens.textTertiary);
     return Container(
       width: 18,
       height: 18,
       decoration: ShapeDecoration(
-        shape: CircleBorder(side: BorderSide(color: on ? tokens.accent : tokens.textTertiary, width: 1.5)),
+        shape: CircleBorder(side: BorderSide(color: line, width: 1.5)),
       ),
       alignment: Alignment.center,
       child: on
           ? Container(
               width: 8,
               height: 8,
-              decoration: BoxDecoration(color: tokens.accent, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: onWhite ? NgCapsule.ink : tokens.accent, shape: BoxShape.circle),
             )
           : null,
     );

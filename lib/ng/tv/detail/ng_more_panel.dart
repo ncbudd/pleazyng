@@ -203,11 +203,12 @@ class NgMorePanel extends StatelessWidget {
     return Stack(
       children: [
         Positioned(
-          right: NgKit.surfaceInsetX,
-          top: NgKit.surfaceInsetY,
-          bottom: NgKit.surfaceInsetY,
+          right: 0,
+          top: 0,
+          bottom: 0,
           width: width,
           child: NgSurfaceBox(
+            sheet: true,
             over: NgSurfaceOver.page,
             child: Stack(
               children: [

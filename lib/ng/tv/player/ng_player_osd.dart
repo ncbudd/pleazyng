@@ -9,9 +9,11 @@ import '../../../focus/back_press.dart' show SystemBackHandler;
 import '../../../focus/dpad_navigator.dart';
 import '../../../focus/transport_keys.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_player_scrim.dart';
 import '../../core/player/ng_player_model.dart';
@@ -129,33 +131,41 @@ Duration ngPlayerSeekStep(Duration held) {
 /// lays out on any canvas (1200 x 675 on TV).
 abstract final class NgPlayerLayout {
   /// Logo and facts line (board x 96 px).
-  static const double left = 48;
+  static const double left = 40;
 
   /// The logo sits bottom-left in a 220 x 40 box whose bottom is y 68 (board logo y 65 to 135 px).
-  static const double logoTop = 28;
+  static const double logoTop = 27;
   static const Size logoBox = Size(220, 40);
-  static const double factsTop = 76;
+  static const double factsTop = 73;
 
   /// Clock right edge x 920, lines centred on y 29 and y 46.
   static const double clockRight = 40;
-  static const double clockTop = 20;
+  static const double clockTop = 22;
 
   /// The timeline runs x 56 to (width - 56); pills start and end on the same edges.
-  static const double lineInset = 56;
-  static const double lineHeight = 4;
-  static const double knob = 14;
-  static const double focusedKnob = 16;
+  static const double lineInset = 40;
+  static const double lineHeight = 3.5;
+  static const double knob = 9;
+  static const double focusedKnob = 12.5;
   static const double chapterGap = 2;
 
   /// Chapter name top y 404, line centre y 432.5, times top y 442, button row centre y 482.
-  static const double chapterNameUp = 136;
-  static const double lineCentreUp = 107.5;
-  static const double timesUp = 98;
-  static const double rowCentreUp = 58;
-  static const double pillHeight = 36;
-  static const double transport = 40;
-  static const double playSize = 50;
-  static const double transportPitch = 60;
+  static const double chapterNameUp = 128;
+  static const double lineCentreUp = 101;
+  static const double timesUp = 90;
+  static const double rowCentreUp = 45;
+  static const double pillHeight = 34;
+
+  /// S5 transport: quiet rounded rectangles 34 tall (mockup 54 px), 36 wide, the play button 46 wide, 7.5 apart.
+  static const double transport = 34;
+  static const double transportWidth = 36;
+  static const double playSize = 34;
+  static const double playWidth = 46;
+  static const double transportGap = 7.5;
+
+  /// Centre offset from the canvas middle of transport slot [k] (0 = play, -1 = back 10, 1 = forward 30, ...).
+  static double slot(int k) =>
+      k == 0 ? 0 : k.sign * (playWidth / 2 + transportGap + transportWidth / 2 + (k.abs() - 1) * (transportWidth + transportGap));
 
   /// Seeking: line centre y 435, times top y 448, thumbnail y 260 to 368, its time pill y 380 to 410.
   static const double seekLineHeight = 6;
@@ -183,7 +193,7 @@ abstract final class NgPlayerLayout {
   /// With the controls shown the notice drops under the clock block (not on a board).
   static const double noticeTopUnderClock = 62;
 
-  static const double bottomScrim = 230;
+  static const double bottomScrim = 290;
   static const double topScrim = 130;
 
   static const Duration hideAfter = Duration(seconds: 5);
@@ -906,7 +916,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
-          style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+          style: NgKit.text(11.5, 16, tokens.textSecondary, weight: FontWeight.w500),
         ),
       ),
   ];
@@ -961,7 +971,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     // The system's 12 / 24 hour setting, as every other clock in the app reads it.
     final is24Hour = MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false;
     final rowTop = h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.pillHeight / 2;
-    final timeStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    final timeStyle = NgKit.text(11.5, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return FadeTransition(
       opacity: _fade,
       child: ExcludeFocus(
@@ -974,7 +984,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               right: 0,
               top: 0,
               height: NgPlayerLayout.topScrim,
-              child: NgFadeScrim(strength: .70, fromTop: true),
+              child: NgFadeScrim(strength: .55, fromTop: true),
             ),
             const Positioned(
               left: 0,
@@ -997,7 +1007,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   if (state.duration > Duration.zero)
                     Text(
                       ngPlayerEnds(now, remaining, is24Hour: is24Hour),
-                      style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
+                      style: NgKit.text(10.5, 14, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
                     ),
                 ],
               ),
@@ -1015,7 +1025,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600),
+                    style: NgKit.text(11, 16, tokens.textPrimary, weight: FontWeight.w600),
                   ),
                 ),
               // The timeline: a stop above the row; Left/Right on it seek.
@@ -1038,7 +1048,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                       lineHeight: NgPlayerLayout.lineHeight,
                       knob: part.ringed ? NgPlayerLayout.focusedKnob : NgPlayerLayout.knob,
                       ring: part.ringed,
-                      accent: tokens.accent,
+                      accent: NgCapsule.focusFill,
                       knobColor: tokens.textPrimary,
                     ),
                   ),
@@ -1119,7 +1129,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               // Round transport, centred on the canvas at a 60 pitch.
               Positioned(
                 key: const ValueKey('back10'),
-                left: w / 2 - NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                left: w / 2 + NgPlayerLayout.slot(-1) - NgPlayerLayout.transportWidth / 2,
                 top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
                 child: _StepButton(
                   seconds: 10,
@@ -1132,7 +1142,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               ),
               Positioned(
                 key: const ValueKey('forward30'),
-                left: w / 2 + NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                left: w / 2 + NgPlayerLayout.slot(1) - NgPlayerLayout.transportWidth / 2,
                 top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
                 child: _StepButton(
                   seconds: 30,
@@ -1146,12 +1156,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               if (state.canPrevious)
                 Positioned(
                   key: const ValueKey('previous'),
-                  left: w / 2 - 2 * NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                  left: w / 2 + NgPlayerLayout.slot(-2) - NgPlayerLayout.transportWidth / 2,
                   top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
                   child: NgIconButton(
                     icon: 'prev',
                     name: NgPlayerStrings.previous,
                     size: NgPlayerLayout.transport,
+                    width: NgPlayerLayout.transportWidth,
                     focusNode: _previousNode,
                     overArt: true,
                     onPressed: () {
@@ -1163,12 +1174,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               if (state.canNext)
                 Positioned(
                   key: const ValueKey('next'),
-                  left: w / 2 + 2 * NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                  left: w / 2 + NgPlayerLayout.slot(2) - NgPlayerLayout.transportWidth / 2,
                   top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
                   child: NgIconButton(
                     icon: 'next',
                     name: NgPlayerStrings.next,
                     size: NgPlayerLayout.transport,
+                    width: NgPlayerLayout.transportWidth,
                     focusNode: _nextNode,
                     overArt: true,
                     onPressed: () {
@@ -1180,12 +1192,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               if (state.canStop)
                 Positioned(
                   key: const ValueKey('stop'),
-                  left: w / 2 + (state.canNext ? 3 : 2) * NgPlayerLayout.transportPitch - NgPlayerLayout.transport / 2,
+                  left: w / 2 + NgPlayerLayout.slot(state.canNext ? 3 : 2) - NgPlayerLayout.transportWidth / 2,
                   top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.transport / 2,
                   child: NgIconButton(
                     icon: 'stop',
                     name: NgPlayerStrings.stop,
                     size: NgPlayerLayout.transport,
+                    width: NgPlayerLayout.transportWidth,
                     focusNode: _stopNode,
                     overArt: true,
                     onPressed: widget.commands.stop,
@@ -1193,12 +1206,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 ),
               Positioned(
                 key: const ValueKey('play'),
-                left: w / 2 - NgPlayerLayout.playSize / 2,
+                left: w / 2 - NgPlayerLayout.playWidth / 2,
                 top: h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.playSize / 2,
                 child: NgIconButton(
                   icon: state.playing ? 'pause' : 'play',
                   name: state.playing ? NgPlayerStrings.pause : NgPlayerStrings.play,
                   size: NgPlayerLayout.playSize,
+                  width: NgPlayerLayout.playWidth,
                   focusNode: _playNode,
                   overArt: true,
                   enabled: !state.locked,
@@ -1226,7 +1240,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: NgKit.text(30, 36, tokens.textPrimary, weight: FontWeight.w700),
+      style: NgKit.text(24, 28, tokens.textPrimary, weight: FontWeight.w700),
     );
   }
 
@@ -1243,7 +1257,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     final thumbLeft = (knobX - NgPlayerLayout.thumb.width / 2).clamp(NgPlayerLayout.safeSide, maxLeft).toDouble();
     final provider = widget.commands.thumbnailAt(target);
     final chapter = state.chapterAt(target);
-    final timeStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    final timeStyle = NgKit.text(11.5, 16, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1341,7 +1355,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               lineHeight: NgPlayerLayout.seekLineHeight,
               knob: NgPlayerLayout.focusedKnob,
               ring: true,
-              accent: tokens.accent,
+              accent: NgCapsule.focusFill,
               knobColor: tokens.textPrimary,
             ),
           ),
@@ -1488,52 +1502,24 @@ class _StepButton extends StatelessWidget {
     builder: (context, state) {
       final tokens = NgTokens.of(context);
       const size = NgPlayerLayout.transport;
-      final fill = ngControlFill(state, rest: tokens.restFillOverArt);
       final lifted = state.focused && !state.pressed;
-      final color = state.ringed ? tokens.accent : tokens.textPrimary;
+      final color = state.focused ? NgCapsule.ink : tokens.textPrimary;
       return AnimatedScale(
-        scale: lifted ? 1.08 : 1,
+        scale: lifted ? NgObsidian.focusScale : 1,
         duration: tokens.focusMove,
         curve: NgKit.ease,
-        child: SizedBox.square(
-          dimension: size,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: fill,
-                    shape: CircleBorder(
-                      side: state.ringed
-                          ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
-                          : BorderSide(color: tokens.innerLine),
-                    ),
-                    shadows: lifted ? NgKit.lift : const [],
-                  ),
-                ),
+        child: SizedBox(
+          width: NgPlayerLayout.transportWidth,
+          height: size,
+          child: NgCapsule(
+            height: size,
+            focused: state.focused,
+            child: Center(
+              child: CustomPaint(
+                size: const Size.square(18),
+                painter: _StepGlyphPainter(seconds: seconds, forward: forward, color: color),
               ),
-              Center(
-                child: CustomPaint(
-                  size: const Size.square(20),
-                  painter: _StepGlyphPainter(seconds: seconds, forward: forward, color: color),
-                ),
-              ),
-              if (state.focused)
-                Positioned(
-                  top: size + 6,
-                  left: -70,
-                  right: -70,
-                  child: Text(
-                    name,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: NgKit.text(12, 14, tokens.textPrimary, weight: FontWeight.w600),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       );
@@ -1541,7 +1527,7 @@ class _StepButton extends StatelessWidget {
   );
 }
 
-/// A turn-arrow (clockwise for forward, mirrored for back) with the seconds in its middle.
+// A turn-arrow (clockwise for forward, mirrored for back) with the seconds in its middle.
 class _StepGlyphPainter extends CustomPainter {
   _StepGlyphPainter({required this.seconds, required this.forward, required this.color});
 
@@ -1672,12 +1658,21 @@ class _TimelinePainter extends CustomPainter {
     );
     canvas.drawCircle(centre, knob / 2, Paint()..color = knobColor);
     if (ring) {
+      // S5: a dark gap, then a thin white ring (no apricot).
       canvas.drawCircle(
         centre,
-        knob / 2 + 1.5,
+        knob / 2 + 1.2,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
+          ..strokeWidth = 2
+          ..color = const Color(0xFF07080B),
+      );
+      canvas.drawCircle(
+        centre,
+        knob / 2 + 3,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
           ..color = accent,
       );
     }

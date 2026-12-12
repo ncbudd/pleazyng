@@ -66,7 +66,7 @@ class NgRowTitle extends StatelessWidget {
   }
 }
 
-/// A group label 12/16 600 t3 (20 above its rows).
+/// A group label (S5: small tracked capitals, t3; the text is upper-cased by the caller's data or here).
 class NgGroupLabel extends StatelessWidget {
   const NgGroupLabel(this.text, {super.key});
 
@@ -77,7 +77,12 @@ class NgGroupLabel extends StatelessWidget {
     text,
     maxLines: 1,
     softWrap: false,
-    style: NgKit.text(12, 16, NgTokens.of(context).textTertiary, weight: FontWeight.w600),
+    style: NgKit.text(
+      8.4,
+      12,
+      NgTokens.of(context).textTertiary,
+      weight: FontWeight.w600,
+    ).copyWith(letterSpacing: 0.9),
   );
 }
 

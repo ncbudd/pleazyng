@@ -373,22 +373,23 @@ void main() {
 
     String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
 
-    testWidgets('D-pad: Up from Play enters Audio, Right crosses to Subtitles, Left back, Down returns to Play', (
+    testWidgets('D-pad (S5 sheet, one list): Up from Play walks Subtitles then Audio, Left/Right stay put, Down returns', (
       tester,
     ) async {
       await pump(tester);
       await _press(tester, LogicalKeyboardKey.arrowUp);
-      expect(focused(), startsWith('ng-pretracks-audio'));
+      expect(focused(), 'ng-pretracks-sub-2');
       await _press(tester, LogicalKeyboardKey.arrowRight);
-      expect(focused(), startsWith('ng-pretracks-sub'));
-      await _press(tester, LogicalKeyboardKey.arrowRight);
-      expect(focused(), startsWith('ng-pretracks-sub'), reason: 'no wrap at the outer edge');
       await _press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(focused(), startsWith('ng-pretracks-audio'));
+      expect(focused(), 'ng-pretracks-sub-2', reason: 'Left/Right do nothing in the single list');
+      for (var i = 0; i < 3; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowUp);
+      }
+      expect(focused(), 'ng-pretracks-audio-2');
       for (var i = 0; i < 4; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
-      expect(focused(), isNot(startsWith('ng-pretracks')));
+      expect(focused(), 'ng-pretracks-confirm');
     });
 
     testWidgets('picking rows moves the checks and Play returns them', (tester) async {
