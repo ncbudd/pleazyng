@@ -64,6 +64,17 @@ void main() {
     expect(_focusedLabel(), t.ng.s3.set.cat.downloads);
   });
 
+  testWidgets('entering the pane again lands on its first row, not the row left earlier', (tester) async {
+    await open(tester, NgSettingsCategory.downloads);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(_focusedLabel(), t.ng.s3.set.cat.downloads);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(_focusedLabel(), ngSentenceCase(t.settings.downloadQuality));
+  });
+
   testWidgets('a switch row flips its setting on OK', (tester) async {
     await open(tester, NgSettingsCategory.downloads);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);

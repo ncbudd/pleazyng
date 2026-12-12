@@ -464,10 +464,8 @@ class NgSettingsState extends State<NgSettings> {
     if (c != _category) _open(c);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_pane.focusedChild != null) {
-        _pane.requestFocus();
-        return;
-      }
+      // Entering a pane from the category list always lands on its first row (a remembered row once let a toggle be
+      // flipped by accident).
       _focusFirstIn(_pane);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -833,7 +831,8 @@ class _PaneScroll extends StatelessWidget {
     readable: true,
     slivers: [
       ...slivers,
-      const SliverToBoxAdapter(child: SizedBox(height: 14)),
+      // Clear of the bottom fade and the hint line, so the last row is never cut.
+      const SliverToBoxAdapter(child: SizedBox(height: 44)),
     ],
   );
 }

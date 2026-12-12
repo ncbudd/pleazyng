@@ -17,7 +17,7 @@ class NgSetRemote extends StatelessWidget {
   Future<void> _openKeyMap(BuildContext context) async {
     final service = await KeyboardShortcutsService.getInstance();
     if (!context.mounted) return;
-    await ngOpenSettingsPage(context, (_) => KeyboardShortcutsScreen(keyboardService: service));
+    await ngOpenSettingsPage(context, (_) => KeyboardShortcutsScreen(keyboardService: service, title: t.ng.s3.set.remote.changeButton));
   }
 
   Future<void> _resetButtons(BuildContext context) async {
