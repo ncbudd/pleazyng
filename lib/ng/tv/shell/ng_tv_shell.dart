@@ -857,7 +857,8 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       for (final lib in libraries)
         if (hidden.contains(lib.globalKey)) lib,
     ];
-    final music = context.watch<MusicPlaybackService?>();
+    // Only whether a track is loaded matters here: select, so playback ticks never rebuild the shell.
+    final hasTrack = context.select<MusicPlaybackService?, bool>((m) => m?.currentTrack != null);
     _libraryGroups = _libraryPrefs.groupsFor(visible);
     return buildNgRailEntries(
       groups: _libraryGroups,
@@ -869,7 +870,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       hiddenLibrariesIcon: Symbols.visibility_off_rounded,
       groupByServer: settings?.read(SettingsService.groupLibrariesByServer) ?? false,
       isOffline: _isOffline,
-      hasNowPlaying: !_isOffline && music?.currentTrack != null,
+      hasNowPlaying: !_isOffline && hasTrack,
       words: NgRailVocabulary(
         // S2 board: Movies is a film strip.
         libraryIcon: (lib) => lib.kind.id == ContentTypes.movie
@@ -883,7 +884,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         nowPlayingIcon: Symbols.graphic_eq_rounded,
         reconnect: t.common.reconnect,
         reconnectIcon: Symbols.refresh_rounded,
-        profileLabel: context.watch<ActiveProfileProvider>().active?.displayName ?? t.ng.profile,
+        profileLabel: context.select<ActiveProfileProvider, String?>((p) => p.active?.displayName) ?? t.ng.profile,
         profileIcon: Symbols.account_circle_rounded,
       ),
     );

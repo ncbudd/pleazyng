@@ -461,14 +461,16 @@ class NgShellFrameState extends State<NgShellFrame> {
                     left: 0,
                     child: FocusScope(
                       node: _railScope,
-                      child: NgRail(
-                        entries: widget.entries,
-                        currentId: widget.currentEntryId,
-                        open: _railOpen,
-                        onChoose: _choose,
-                        onClose: () => closeRail(),
-                        onMenu: widget.libraryMenu == null ? null : _onRailMenu,
-                        profileLeading: widget.profileLeading,
+                      child: RepaintBoundary(
+                        child: NgRail(
+                          entries: widget.entries,
+                          currentId: widget.currentEntryId,
+                          open: _railOpen,
+                          onChoose: _choose,
+                          onClose: () => closeRail(),
+                          onMenu: widget.libraryMenu == null ? null : _onRailMenu,
+                          profileLeading: widget.profileLeading,
+                        ),
                       ),
                     ),
                   ),
