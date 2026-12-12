@@ -2109,6 +2109,8 @@
     "ng.b7.livetv.tabSports",
     "ng.b7.livetv.search",
     "ng.b7.livetv.more",
+    "ng.b7.livetv.watch",
+    "ng.b7.livetv.tonight",
     "ng.b7.livetv.holdOk",
     "ng.b7.livetv.keyPlayPause",
     "ng.b7.livetv.hintOkProgram",

@@ -325,7 +325,12 @@ void main() {
       expect(find.text(tab), findsOneWidget, reason: tab);
     }
     expect(find.text('Search Live TV'), findsOneWidget);
-    expect(find.text('More'), findsOneWidget);
+    // The header block carries Watch / Record / More beside the page's own More.
+    for (final b in ['Watch', 'Record']) {
+      expect(find.text(b), findsOneWidget, reason: b);
+    }
+    expect(find.text('More'), findsNWidgets(2));
+    expect(find.text('TONIGHT'), findsOneWidget);
     expect(find.text('KTVU Fox 2'), findsOneWidget);
     expect(find.text('Evening News'), findsWidgets);
     expect(find.textContaining('9:00'), findsWidgets);
@@ -379,21 +384,46 @@ void main() {
     expect(find.text('OK'), findsNothing);
   });
 
-  testWidgets('Up from the first row goes to the tabs; Play/Pause jumps to now', (tester) async {
+  testWidgets('Up from the first row reaches Watch / Record / More, then the tabs; Play/Pause jumps to now', (tester) async {
     final source = FakeLive();
     await _pump(tester, source, FakeActions());
     await _focusGuide(tester);
     await _key(tester, LogicalKeyboardKey.mediaPlayPause);
     expect(source.calls, contains('now'));
+    await _key(tester, LogicalKeyboardKey.arrowUp); // header buttons
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'ltv-guide-node');
     await _key(tester, LogicalKeyboardKey.arrowUp);
     expect(FocusManager.instance.primaryFocus?.debugLabel, contains('ltv-tab'));
+  });
+
+  testWidgets('header buttons: Watch tunes, Record and More open the programme sheet, Down returns to the grid', (
+    tester,
+  ) async {
+    final source = FakeLive();
+    final actions = FakeActions();
+    await _pump(tester, source, actions);
+    await _focusGuide(tester);
+    await _key(tester, LogicalKeyboardKey.arrowUp);
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(actions.calls, ['tune:a']);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(actions.calls.last, startsWith('program:a:'));
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(actions.calls.length, 3);
+    expect(actions.calls.last, startsWith('program:a:'));
+    await _key(tester, LogicalKeyboardKey.arrowRight); // stops at More
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    await _key(tester, LogicalKeyboardKey.select); // back in the grid: OK tunes the airing programme
+    expect(actions.calls.last, 'tune:a');
   });
 
   testWidgets('More lists Keith\'s Live TV actions and Classic Live TV opens his screen', (tester) async {
     final source = FakeLive();
     final actions = FakeActions();
     await _pump(tester, source, actions);
-    await tester.tap(find.text('More'));
+    await tester.tap(find.text('More').first);
     await tester.pump(const Duration(milliseconds: 400));
     for (final label in [
       'Reload Guide',

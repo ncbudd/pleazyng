@@ -13,7 +13,7 @@ import '../../../models/livetv_channel.dart';
 import '../../../models/livetv_program.dart';
 import '../../core/livetv/ng_livetv_model.dart';
 import '../home/ng_captions.dart';
-import '../kit/ng_buttons.dart' show NgStatusBadge;
+import '../kit/ng_buttons.dart' show NgPillView, NgStatusBadge;
 import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
@@ -66,7 +66,8 @@ class NgGuideState extends State<NgGuide> {
   static const double rowGap = 5;
   static const double headerRow = 30;
   static const double rulerHeight = 24;
-  static const double stripHeight = 104;
+  static const double stripHeight = 132;
+  static const double buttonsHeight = 34;
   static const double minutesVisible = 120;
 
   FocusNode? _ownNode;
@@ -78,6 +79,7 @@ class NgGuideState extends State<NgGuide> {
 
   int _row = 0; // index into source.rows (always a channel row)
   int _col = 0; // 0 channel, 1 programme
+  int? _btn; // the header button the cursor is on (0 Watch, 1 Record, 2 More), null = in the grid
   LiveTvProgram? _program;
   int? _anchorEpoch;
   int? _pendingEpoch; // keep this moment under the cursor after a window reload
@@ -330,6 +332,7 @@ class NgGuideState extends State<NgGuide> {
     final key = event.logicalKey;
     final channel = _channel;
     if (SelectKeyUpSuppressor.consumeIfSuppressed(event)) return KeyEventResult.handled;
+    if (_btn != null) return _buttonKeys(event, channel);
 
     if (key.isSelectKey && channel != null) {
       final program = _col == 1 ? _program : null;
@@ -391,6 +394,49 @@ class NgGuideState extends State<NgGuide> {
     return KeyEventResult.ignored;
   }
 
+  /// The programme the header describes (the cursor's, else the channel's current one).
+  LiveTvProgram? get _shown => _col == 1 ? _program : (_channel == null ? null : _current(_row));
+
+  int get _buttonCount => _shown == null ? 1 : 3;
+
+  KeyEventResult _buttonKeys(KeyEvent event, LiveTvChannel? channel) {
+    final key = event.logicalKey;
+    if (key.isSelectKey) {
+      if (event is KeyDownEvent) return KeyEventResult.handled;
+      if (event is KeyUpEvent && channel != null) _pressButton(channel);
+      return KeyEventResult.handled;
+    }
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (key.isRightKey) {
+      setState(() => _btn = math.min(_buttonCount - 1, _btn! + 1));
+    } else if (key.isLeftKey) {
+      if (_btn! > 0) {
+        setState(() => _btn = _btn! - 1);
+      } else {
+        widget.callbacks.onLeft();
+      }
+    } else if (key.isDownKey) {
+      setState(() => _btn = null);
+    } else if (key.isUpKey) {
+      setState(() => _btn = null);
+      widget.callbacks.onUp();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Watch tunes the channel; Record and More open Keith's programme sheet (his Record / Manage / series choices).
+  void _pressButton(LiveTvChannel channel) {
+    final program = _shown;
+    switch (_btn) {
+      case 0:
+        widget.callbacks.onTune(channel);
+      case 1 || 2:
+        if (program != null) widget.callbacks.onProgram(channel, program);
+    }
+  }
+
   Future<void> _shift(int hours) async {
     final epoch = _program?.beginsAt ?? _anchorEpoch;
     _pendingEpoch = epoch == null ? null : epoch + hours * 3600;
@@ -414,7 +460,13 @@ class NgGuideState extends State<NgGuide> {
       i += delta;
     }
     if (i < 0 || i >= rows.length) {
-      if (delta < 0) widget.callbacks.onUp();
+      if (delta < 0) {
+        if (_channel != null) {
+          setState(() => _btn = 0);
+        } else {
+          widget.callbacks.onUp();
+        }
+      }
       return KeyEventResult.handled;
     }
     setState(() {
@@ -514,7 +566,7 @@ class NgGuideState extends State<NgGuide> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final rows = _src.rows;
-    final focused = _node.hasFocus;
+    final focused = _node.hasFocus && _btn == null;
     final channel = _channel;
     final shown = _col == 1 ? _program : (channel == null ? null : _current(_row));
     return LayoutBuilder(
@@ -602,6 +654,32 @@ class NgGuideState extends State<NgGuide> {
             overflow: TextOverflow.ellipsis,
             style: NgKit.text(13, 19, tokens.textBody, weight: FontWeight.w500),
           ),
+        const Spacer(),
+        _headerButtons(p),
+      ],
+    );
+  }
+
+  Widget _headerButtons(LiveTvProgram? p) {
+    final d = t.ng.b7.livetv;
+    final on = _node.hasFocus ? _btn : null;
+    NgPartState st(int i) => on == i ? NgPartState.focus : NgPartState.rest;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NgPillView(label: d.watch, icon: 'play', state: st(0), height: buttonsHeight),
+        if (p != null) ...[
+          const SizedBox(width: 8),
+          NgPillView(
+            label: t.liveTv.record,
+            icon: 'rec',
+            iconColor: on == 1 ? null : NgKit.error,
+            state: st(1),
+            height: buttonsHeight,
+          ),
+          const SizedBox(width: 8),
+          NgPillView(label: d.more, icon: 'more', state: st(2), height: buttonsHeight),
+        ],
       ],
     );
   }
@@ -610,7 +688,17 @@ class NgGuideState extends State<NgGuide> {
     final start = _src.windowStart;
     final slots = _src.windowEnd.difference(start).inMinutes ~/ 30;
     final style = NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w600, tabular: true);
-    return Padding(
+    return Stack(
+      children: [
+        Positioned(
+          left: 4,
+          top: 5,
+          child: Text(
+            _dayLabel(start).toUpperCase(),
+            style: NgKit.text(10, 14, tokens.textTertiary, weight: FontWeight.w700).copyWith(letterSpacing: 1.2),
+          ),
+        ),
+        Padding(
       padding: const EdgeInsets.only(left: channelWidth + 8),
       child: ClipRect(
         child: ValueListenableBuilder<double>(
@@ -632,7 +720,20 @@ class NgGuideState extends State<NgGuide> {
           ),
         ),
       ),
+        ),
+      ],
     );
+  }
+
+  /// "Tonight" for an evening window today, else Today, Tomorrow or the weekday.
+  String _dayLabel(DateTime start) {
+    final now = ngLtvClock();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(start.year, start.month, start.day);
+    final diff = day.difference(today).inDays;
+    if (diff == 0) return start.hour >= 17 || now.hour >= 17 ? t.ng.b7.livetv.tonight : t.liveTv.today;
+    if (diff == 1) return t.liveTv.tomorrow;
+    return DateFormat.EEEE(LocalePreferences.formattingLocaleName).format(start);
   }
 
   Widget _nowLine(NgTokens tokens) {
