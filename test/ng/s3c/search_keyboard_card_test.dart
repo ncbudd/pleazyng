@@ -47,14 +47,14 @@ void main() {
   testWidgets('no recents: the card ends under the action keys; golden', (tester) async {
     await pumpCanvas(tester, _card(const []), canvas: tvCanvas, golden: true);
     final panel = tester.getRect(find.byKey(const ValueKey('ng-search-panel')));
-    expect(panel.height / 2, closeTo(397, 0.5));
+    expect(panel.height / 2, closeTo(353, 0.5));
     await expectCanvas('s3c-search-keyboard-card-1200');
   });
 
-  testWidgets('three recents: the card ends 14 under the last one, as on the board', (tester) async {
+  testWidgets('three recents: the card ends 14 under the last one', (tester) async {
     await pumpCanvas(tester, _card(const ['dragon', 'ted lasso', 'hans zimmer']), canvas: boardCanvas);
     final panel = tester.getRect(find.byKey(const ValueKey('ng-search-panel')));
-    expect(panel.height / 2, closeTo(518, 0.5));
+    expect(panel.height / 2, closeTo(474, 0.5));
     expect(NgTokens.tv.keyboardSurface, isNotNull);
   });
 }

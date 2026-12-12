@@ -437,25 +437,21 @@ class NgListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final focus = tokens.focus;
+    // S5: focus alone turns the row white with ink text (no ring, no growth).
     final foreground = focused
-        ? focus.onFill
+        ? NgCapsule.ink
         : current
         ? tokens.textPrimary
         : tokens.textBody;
-    final radius = height >= 40 ? tokens.tallRowRadius : tokens.rowRadius;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: focused ? focus.ringSide : BorderSide.none,
-    );
+    const shape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(NgCapsule.restRadius)));
     return AnimatedScale(
-      scale: focused && scaleOnFocus ? focus.rowScale : 1,
+      scale: 1,
       duration: tokens.focusMove,
       child: Container(
         height: height,
         decoration: ShapeDecoration(
           color: focused
-              ? Color.alphaBlend(focus.fill, tokens.panelSurface)
+              ? NgCapsule.focusFill
               : current
               ? tokens.currentFill
               : Colors.transparent,
@@ -469,7 +465,7 @@ class NgListRow extends StatelessWidget {
               child: Center(
                 child:
                     leading ??
-                    (icon == null ? null : AppIcon(icon, size: 16, color: focused ? focus.iconOnFill : foreground)),
+                    (icon == null ? null : AppIcon(icon, size: 16, color: foreground)),
               ),
             ),
             if (showLabel) ...[
@@ -607,22 +603,23 @@ class NgKey extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final focus = tokens.focus;
+    // S5: a quiet key; focus alone turns it white with an ink glyph.
     return Container(
       width: size.width,
       height: size.height,
       alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: focused ? Color.alphaBlend(focus.fill, tokens.restFill) : tokens.restFill,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.keyRadius),
-          side: focused ? focus.outsideRing : BorderSide(color: tokens.innerLine),
-        ),
+      decoration: BoxDecoration(
+        color: focused ? NgCapsule.focusFill : NgCapsule.restFill,
+        borderRadius: BorderRadius.circular(NgCapsule.restRadius),
+        border: focused ? null : Border.all(color: NgCapsule.restBorder),
+        boxShadow: focused
+            ? const [BoxShadow(color: Color(0x94000000), blurRadius: 14, offset: Offset(0, 6), spreadRadius: -2)]
+            : null,
       ),
       child: DefaultTextStyle(
-        style: tokens.text(15, 18, focused ? focus.onFill : tokens.textPrimary, weight: FontWeight.w600),
+        style: tokens.text(13, 18, focused ? NgCapsule.ink : tokens.textPrimary, weight: FontWeight.w600),
         child: IconTheme(
-          data: IconThemeData(color: focused ? focus.iconOnFill : tokens.textPrimary, size: 16),
+          data: IconThemeData(color: focused ? NgCapsule.ink : tokens.textPrimary, size: 16),
           child: child,
         ),
       ),

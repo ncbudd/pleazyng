@@ -10,6 +10,7 @@ import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_cards.dart';
+import '../kit/ng_headers.dart';
 import '../library/ng_library_grid.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
@@ -265,7 +266,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     final recents = _recents;
     // G13: the card wraps its content (the S3 boards end the card on the last recent search, 14 from the bottom): the
     // keys end at 381, and each recent adds its row.
-    final contentHeight = recents.isEmpty ? 397.0 : 416.0 + (recents.length - 1) * 30 + 28 + 14;
+    final contentHeight = recents.isEmpty ? 353.0 : 372.0 + (recents.length - 1) * 30 + 28 + 14;
     return Align(
       alignment: Alignment.topCenter,
       child: SizedBox(height: contentHeight, child: _card(context, tokens, letters, columns, actionKeys, recents)),
@@ -282,27 +283,18 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
   ) {
     return DecoratedBox(
       key: const ValueKey('ng-search-panel'),
-      decoration: BoxDecoration(
-        color: tokens.keyboardSurface,
-        borderRadius: BorderRadius.circular(tokens.panelRadius),
-        border: Border.all(color: tokens.innerLine),
-      ),
+      // S5 (search-1080): no card; the field, keys and recents sit straight on the page.
+      decoration: const BoxDecoration(),
       child: NgFocusRegion(
         regionKey: _keys.keyboard,
         initial: _keys.key(0),
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(
-              left: 12,
-              top: 16,
-              right: 12,
-              child: Text(widget.title, style: tokens.panelTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            Positioned(left: 12, top: 64, child: _field(tokens)),
+            Positioned(left: 12, top: 20, child: _field(tokens)),
             Positioned(
               left: 216,
-              top: 64,
+              top: 20,
               child: NgFocusableBuilder(
                 focusKey: _keys.voice,
                 onKey: _onVoiceKey,
@@ -314,7 +306,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
             for (var i = 0; i < letters.length; i++)
               Positioned(
                 left: 12 + (i % columns) * _keyPitch.dx,
-                top: 114 + (i ~/ columns) * _keyPitch.dy,
+                top: 70 + (i ~/ columns) * _keyPitch.dy,
                 child: NgFocusableBuilder(
                   focusKey: _keys.key(i),
                   onKey: (key) => _onLetterKey(i, key),
@@ -325,7 +317,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
             for (var i = 0; i < 3; i++)
               Positioned(
                 left: 12 + i * 100,
-                top: 348,
+                top: 304,
                 child: NgFocusableBuilder(
                   focusKey: actionKeys[i],
                   onKey: (key) => _onActionKey(i, key),
@@ -360,11 +352,11 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
               ),
             // R13: nothing to show before the first search, so no label and no "No recent searches" line.
             if (recents.isNotEmpty) ...[
-              Positioned(left: 12, top: 396, child: Text(t.ng.recentSearches, style: tokens.caption)),
+              Positioned(left: 12, top: 352, child: NgGroupLabel(t.ng.recentSearches)),
               for (var i = 0; i < recents.length; i++)
                 Positioned(
                   left: 12,
-                  top: 416 + i * 30,
+                  top: 372 + i * 30,
                   width: 294,
                   child: NgFocusableBuilder(
                     focusKey: _keys.recent(i),

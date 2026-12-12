@@ -523,7 +523,7 @@ class _SettingsHome extends StatelessWidget {
     final label = category.label;
     return _SettingsFrame(
       listFocusable: true,
-      paneTitle: NgPanelTitle(label),
+      paneTitle: NgPanelTitle(label, size: 17.5, lineHeight: 22),
       pane: FocusScope(
         key: ObjectKey(state._pane),
         node: state._pane,
@@ -560,43 +560,45 @@ class _SettingsFrame extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(left: 104 - _left, top: 27, child: NgPageTitle(t.ng.s3.set.title)),
+            // S5 (settings-1080): a quiet category column with a hairline on its right, the page on the plain
+            // canvas (no rounded pane), rows as outlined cards.
+            Positioned(left: 104 - _left, top: 21, child: NgPageTitle(t.ng.s3.set.title, size: 17.5, lineHeight: 22)),
             const Positioned(right: 48, top: 27, child: NgClock()),
             Positioned(
               left: 92 - _left,
-              top: 72,
-              width: 300,
+              top: 66,
+              width: 260,
               bottom: 14,
               child: listFocusable ? const _CategoryList() : const ExcludeFocus(child: _CategoryList(owner: false)),
             ),
             Positioned(
-              left: 404 - _left,
-              top: 70,
+              left: 358 - _left,
+              top: 0,
+              bottom: 0,
+              width: 1,
+              child: const ColoredBox(color: Color(0x12FFFFFF)),
+            ),
+            Positioned(
+              left: 382 - _left,
+              top: 21,
               right: 36,
               bottom: 14,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: NgKit.settingsPane,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(color: tokens.hairline),
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(left: 24, top: 16, right: 24, child: paneTitle),
-                    Positioned(
-                      left: 12,
-                      top: 52,
-                      right: 12,
-                      bottom: 0,
+              child: Stack(
+                children: [
+                  Positioned(left: 0, top: 0, right: 0, child: DefaultTextStyle.merge(child: paneTitle)),
+                  Positioned(
+                    left: 0,
+                    top: 52,
+                    right: 0,
+                    bottom: 0,
+                    child: NgRowCards(
                       child: Theme(
                         data: _paneTheme(context),
                         child: DefaultTextStyle(style: NgKit.text(13, 18, tokens.textSecondary), child: pane),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -652,8 +654,8 @@ class _CategoryList extends StatelessWidget {
                     label: c.label,
                     icon: c.glyph,
                     small: true,
-                    height: 30,
-                    width: 300,
+                    height: 32,
+                    width: 260,
                     current: c == scope.category,
                     focusNode: owner ? state._catNodes[c] : null,
                     end: switch (_categoryValue(context, c)) {
@@ -1225,8 +1227,8 @@ class _RowHairline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: ngRowGap,
-    child: hidden
+    height: NgRowCards.of(context) ? 5.0 : ngRowGap,
+    child: hidden || NgRowCards.of(context)
         ? null
         : Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),

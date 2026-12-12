@@ -33,6 +33,15 @@ void main() {
     expect(_fillOf(tester, find.byType(NgRowView)), isNull);
   });
 
+  testWidgets('S5 settings rows rest as outlined cards; focus still turns them white', (tester) async {
+    await tester.pumpWidget(_host(const NgRowCards(child: NgRowView(label: 'Skip intro', caption: 'Ask'))));
+    expect(_fillOf(tester, find.byType(NgRowView)), const Color(0x0AFFFFFF));
+    await tester.pumpWidget(
+      _host(const NgRowCards(child: NgRowView(label: 'Skip intro', caption: 'Ask', state: NgPartState.focus))),
+    );
+    expect(_fillOf(tester, find.byType(NgRowView)), NgCapsule.focusFill);
+  });
+
   testWidgets('S5 icon button: a rounded rectangle, white with an ink glyph on focus, no label under it', (tester) async {
     await tester.pumpWidget(
       const Directionality(
