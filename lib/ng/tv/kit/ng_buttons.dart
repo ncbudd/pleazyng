@@ -64,7 +64,11 @@ class NgPillView extends StatelessWidget {
     this.underlay,
     this.trailingIcon,
     this.detail,
+    this.platinum = false,
   });
+
+  /// The primary capsule of a dialog: platinum #F5F7FA with #050608 text, the S4 ring and canvas gap when focused.
+  final bool platinum;
 
   final String label;
   final NgPartState state;
@@ -111,6 +115,9 @@ class NgPillView extends StatelessWidget {
     } else if (s.destructive) {
       labelColor = s.ringed ? tokens.textPrimary : NgKit.error;
       glyphColor = NgKit.error;
+    } else if (platinum) {
+      labelColor = const Color(0xFF050608);
+      glyphColor = const Color(0xFF050608);
     } else {
       labelColor = tokens.textPrimary;
       glyphColor = s.ringed ? tokens.accent : (iconColor ?? tokens.textPrimary);
@@ -122,7 +129,7 @@ class NgPillView extends StatelessWidget {
         ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
         : BorderSide(color: s.disabled ? NgKit.disabledLine : tokens.innerLine);
     final focusedScale = s.focused && !s.pressed && !s.disabled;
-    if (underlay != null && !s.disabled) {
+    if ((underlay != null || platinum) && !s.disabled) {
       // Detail pages (S4): a glass capsule, white 10% (16% focused) with a hairline and the top specular rim; focused,
       // the ring with its canvas gap and the accent underglow.
       return AnimatedScale(
@@ -133,8 +140,11 @@ class NgPillView extends StatelessWidget {
         child: NgCapsule(
           height: h,
           focused: s.ringed,
-          color: Color.alphaBlend(s.ringed ? const Color(0x29FFFFFF) : const Color(0x1AFFFFFF), underlay!),
-          border: const Color(0x1FFFFFFF),
+          color: platinum
+              ? const Color(0xFFF5F7FA)
+              : Color.alphaBlend(s.ringed ? const Color(0x29FFFFFF) : const Color(0x1AFFFFFF), underlay!),
+          border: platinum ? null : const Color(0x1FFFFFFF),
+          rim: !platinum,
           padding: EdgeInsets.symmetric(horizontal: pad + (h > 36 ? 6 : 0)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -143,7 +153,7 @@ class NgPillView extends StatelessWidget {
                 NgSpinnerMark(size: 16, color: tokens.accent),
                 const SizedBox(width: 7),
               ] else if (icon != null) ...[
-                NgGlyph(icon!, size: 16, color: iconColor ?? tokens.textPrimary),
+                NgGlyph(icon!, size: 16, color: platinum ? glyphColor : (iconColor ?? tokens.textPrimary)),
                 const SizedBox(width: 7),
               ],
               Text(
@@ -297,7 +307,11 @@ class NgPill extends StatelessWidget {
     this.trailingIcon,
     this.height,
     this.detail,
+    this.platinum = false,
   });
+
+  /// See [NgPillView.platinum].
+  final bool platinum;
 
   /// See [NgPillView.detail].
   final String? detail;
@@ -350,6 +364,7 @@ class NgPill extends StatelessWidget {
       trailingIcon: trailingIcon,
       height: height,
       detail: detail,
+      platinum: platinum,
     ),
   );
 }

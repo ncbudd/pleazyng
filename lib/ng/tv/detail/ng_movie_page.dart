@@ -865,7 +865,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
 }
 
 /// The cast row: round photos on a 108 pitch from x 48. A person whose text column would pass the safe line on
-/// the right peeks as a dimmed photo; it becomes a full tile when focus scrolls it in.
+/// the right still shows photo and name as one tile; the whole row fades out at the right edge.
 class NgCastRow extends StatefulWidget {
   const NgCastRow({
     super.key,
@@ -892,14 +892,12 @@ class _NgCastRowState extends State<NgCastRow> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final offset = widget.controller.hasClients ? widget.controller.offset : 0.0;
-        final safeRight = widget.canvasWidth - NgMovieLayout.right;
         // The right edge fades out from 92% to 100% of the width, so a clipped last avatar never reads as nameless.
         return ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (bounds) => const LinearGradient(
             colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-            stops: [0, 0.92, 1],
+            stops: [0, 0.9, 1],
           ).createShader(bounds),
           child: ListView.builder(
             controller: widget.controller,
@@ -909,8 +907,6 @@ class _NgCastRowState extends State<NgCastRow> {
             itemExtent: NgPersonTile.pitch,
             itemCount: widget.people.length,
             itemBuilder: (context, i) {
-              final x = NgMovieLayout.left + i * NgPersonTile.pitch - offset;
-              final peek = x + NgPersonTile.textWidth > safeRight + 1;
               final p = widget.people[i];
               return Align(
                 alignment: Alignment.topLeft,
@@ -918,7 +914,6 @@ class _NgCastRowState extends State<NgCastRow> {
                   key: ValueKey('ng-person-$i'),
                   person: p,
                   serverId: widget.serverId,
-                  peek: peek,
                   onPressed: p.id == null ? null : () => widget.onOpen(p),
                 ),
               );

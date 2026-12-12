@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../../focus/back_press.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../../../i18n/strings.g.dart';
+import '../../core/prefs/ng_prefs.dart';
 import '../theme/ng_obsidian.dart';
 import '../widgets/ng_glass.dart';
 import '../theme/ng_tokens.dart';
@@ -33,7 +34,11 @@ class NgSurfaceBox extends StatelessWidget {
     this.height,
     this.padding = EdgeInsets.zero,
     this.color,
+    this.liquid = false,
   });
+
+  /// Liquid Glass finish: fill rgba(14,17,24,.88), blur 24, radius 26, 1 dp white-14% border with a 28% top edge.
+  final bool liquid;
 
   final Widget child;
   final NgSurfaceOver over;
@@ -44,7 +49,33 @@ class NgSurfaceBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(20));
+    final radius = BorderRadius.all(Radius.circular(liquid ? 26 : 20));
+    if (liquid) {
+      final glass = NgBox(
+        width: width,
+        height: height,
+        padding: padding,
+        decoration: ShapeDecoration(
+          color: NgPrefs.reduceTransparency ? const Color(0xFF0E1118) : const Color(0xE00E1118),
+          shape: RoundedRectangleBorder(borderRadius: radius),
+          shadows: NgKit.surfaceShadow,
+        ),
+        child: child,
+      );
+      return CustomPaint(
+        foregroundPainter: NgGlassEdgePainter(
+          radius: radius,
+          highlight: NgObsidian.glassInnerHighlightModal,
+          border: 0.14,
+          topRim: 0.28,
+        ),
+        child: NgGlassBackdrop(
+          borderRadius: radius,
+          blur: 24,
+          child: glass,
+        ),
+      );
+    }
     final box = NgBox(
       width: width,
       height: height,
@@ -53,7 +84,7 @@ class NgSurfaceBox extends StatelessWidget {
         color: color ?? ngSurfaceColor(over),
         // A lift of white 6% at the top fading out, over the obsidian fill (S4 glass fill, no live blur needed
         // under an opaque surface).
-        shape: const RoundedRectangleBorder(borderRadius: radius),
+        shape: RoundedRectangleBorder(borderRadius: radius),
         shadows: NgKit.surfaceShadow,
       ),
       child: child,
@@ -61,7 +92,7 @@ class NgSurfaceBox extends StatelessWidget {
     // Modals are one of the three glass surfaces: the specular 1 dp edge with a brighter top rim and the inner top
     // highlight; over art the surface is translucent, so it also blurs what is behind it.
     final edged = CustomPaint(
-      foregroundPainter: const NgGlassEdgePainter(radius: radius, highlight: NgObsidian.glassInnerHighlightModal),
+      foregroundPainter: NgGlassEdgePainter(radius: radius, highlight: NgObsidian.glassInnerHighlightModal),
       child: box,
     );
     return over == NgSurfaceOver.art ? NgGlassBackdrop(borderRadius: radius, child: edged) : edged;

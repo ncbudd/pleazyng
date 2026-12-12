@@ -76,7 +76,7 @@ class NgCapsule extends StatelessWidget {
         if (focused)
           Positioned.fill(
             child: IgnorePointer(
-              child: CustomPaint(painter: NgFocusRingPainter(radius: corner)),
+              child: CustomPaint(painter: NgFocusRingPainter(radius: corner, gap: 4)),
             ),
           ),
         body,

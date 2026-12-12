@@ -8,13 +8,18 @@ import '../theme/ng_obsidian.dart';
 /// The live backdrop of the liquid glass: blur 20 and saturate 140%. Used ONLY by the rail, the tab bar and modals
 /// (S4: never one per card). With "Reduce transparency" on it paints nothing and the surface is opaque.
 class NgGlassBackdrop extends StatelessWidget {
-  const NgGlassBackdrop({super.key, required this.child, this.borderRadius = BorderRadius.zero});
+  const NgGlassBackdrop({super.key, required this.child, this.borderRadius = BorderRadius.zero, this.blur});
+
+  /// Overrides the blur sigma (modals: 24).
+  final double? blur;
 
   final Widget child;
   final BorderRadius borderRadius;
 
   /// blur, then a saturation boost ([ColorFilter.matrix], luminance weights 0.2126 / 0.7152 / 0.0722).
-  static ui.ImageFilter get filter {
+  static ui.ImageFilter get filter => _filter(NgObsidian.glassBlur);
+
+  static ui.ImageFilter _filter(double blur) {
     const s = NgObsidian.glassSaturation;
     const lr = 0.2126, lg = 0.7152, lb = 0.0722;
     const ir = (1 - s) * lr, ig = (1 - s) * lg, ib = (1 - s) * lb;
@@ -25,7 +30,7 @@ class NgGlassBackdrop extends StatelessWidget {
         ir, ig, ib + s, 0, 0,
         0, 0, 0, 1, 0,
       ]),
-      inner: ui.ImageFilter.blur(sigmaX: NgObsidian.glassBlur, sigmaY: NgObsidian.glassBlur, tileMode: TileMode.clamp),
+      inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur, tileMode: TileMode.clamp),
     );
   }
 
@@ -34,7 +39,7 @@ class NgGlassBackdrop extends StatelessWidget {
     if (NgPrefs.reduceTransparency) return ClipRRect(borderRadius: borderRadius, child: child);
     return ClipRRect(
       borderRadius: borderRadius,
-      child: BackdropFilter(filter: filter, child: child),
+      child: BackdropFilter(filter: blur == null ? filter : _filter(blur!), child: child),
     );
   }
 }

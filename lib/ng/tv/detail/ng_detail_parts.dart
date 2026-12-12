@@ -376,8 +376,8 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                     children: [
                       Text(
                         name,
-                        maxLines: _focused ? 2 : 1,
-                        softWrap: _focused,
+                        maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: NgKit.text(
                           13,
@@ -402,15 +402,20 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                           ],
                         ],
                       ),
-                      if (_focused && (e.summary ?? '').isNotEmpty && !ngHideSpoiler(e))
+                      // A fixed slot under the runtime, so the rows below never move; the plot fades in by opacity only.
+                      if ((e.summary ?? '').isNotEmpty && !ngHideSpoiler(e))
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            e.summary!,
-                            key: const ValueKey('ng-episode-plot'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: NgKit.text(11, 15, tokens.textTertiary, weight: FontWeight.w500),
+                          child: AnimatedOpacity(
+                            opacity: _focused ? 1 : 0,
+                            duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 160),
+                            child: Text(
+                              e.summary!,
+                              key: const ValueKey('ng-episode-plot'),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: NgKit.text(11, 15, tokens.textTertiary, weight: FontWeight.w500),
+                            ),
                           ),
                         ),
                     ],

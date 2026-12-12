@@ -5,6 +5,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../navigation/ui_hooks.dart';
 import '../kit/ng_buttons.dart';
+import 'ng_player_osd.dart' show NgPlayerStrings;
 import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
@@ -288,6 +289,7 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
     final request = widget.request;
     return Center(
       child: NgSurfaceBox(
+        liquid: true,
         width: NgPrePlayTracksDialog.width,
         padding: const EdgeInsets.fromLTRB(12, 22, 12, 20),
         child: Column(
@@ -296,7 +298,7 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: NgPanelTitle(t.videoControls.trackSelectionTitle),
+              child: NgPanelTitle(request.chooseOnly ? NgPlayerStrings.audioAndSubtitles : t.videoControls.trackSelectionTitle),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
@@ -357,6 +359,7 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
                     label: request.chooseOnly ? t.ng.done : t.common.play,
                     icon: request.chooseOnly ? 'check' : 'play',
                     autofocus: true,
+                    platinum: request.chooseOnly,
                     onPressed: () => request.onPlay(_audio, _subtitle),
                   ),
                   const SizedBox(width: ngPillGap),

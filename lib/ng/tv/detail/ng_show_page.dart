@@ -46,8 +46,8 @@ abstract final class NgShowLayout {
   /// The rows under the strip sit 36 px (22 dp) under its text; an episode in focus first makes room for its title
   /// (two lines) and the two-line plot that open under the card.
   static const double belowStrip = 22;
-  static const double stripRest = 8 + 33;
-  static const double stripFocused = 8 + 3 + 32 + 1 + 16 + 4 + 32;
+  static const double stripRest = 8 + 33 + 4 + 32;
+  static const double stripFocused = stripRest;
   static const double descriptionTop = 458;
   static const double descriptionWidth = 600;
 
