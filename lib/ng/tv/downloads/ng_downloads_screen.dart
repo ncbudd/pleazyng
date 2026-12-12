@@ -418,7 +418,7 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
       ('rules', t.downloads.activeSyncRules),
       ('classic', d.classicView),
     ];
-    final pick = await showNgChoiceDialog<String>(context, title: d.more, options: options);
+    final pick = await showNgChoiceSheet<String>(context, title: d.more, options: options);
     if (!mounted || pick == null) return;
     switch (pick) {
       case 'retry':

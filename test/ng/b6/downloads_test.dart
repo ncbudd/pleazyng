@@ -317,6 +317,11 @@ void main() {
     await pump(tester, source, actions);
     await tester.tap(find.text('More'));
     await tester.pump(const Duration(milliseconds: 400));
+    // The popup is the right-hand sheet every other panel uses (not a centred dialog).
+    await tester.pump(const Duration(milliseconds: 600));
+    final row = tester.getCenter(find.text('Classic downloads view'));
+    final page = tester.getRect(find.byType(NgDownloadsScreen));
+    expect(row.dx, greaterThan(page.width * .75), reason: 'a right-hand sheet, not a centred dialog');
     for (final label in [
       'Retry failed downloads',
       'Sync now',

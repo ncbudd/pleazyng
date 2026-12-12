@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../theme/ng_tokens.dart';
@@ -75,6 +76,53 @@ Future<T?> showNgChoiceDialog<T>(
                     autofocus: i == (start < 0 ? 0 : start),
                     onPressed: () => Navigator.of(context).pop(options[i].$1),
                   ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  },
+);
+
+/// A choice list as the right-hand sheet every other panel uses (flush right, full height, small rows). Pages that
+/// used the centred [showNgChoiceDialog] for a quick pick (Explore search, Downloads More) use this so their popups
+/// open in the same place as the rest. Back closes; OK picks and closes.
+Future<T?> showNgChoiceSheet<T>(
+  BuildContext context, {
+  required String title,
+  required List<(T value, String label)> options,
+  T? current,
+  double width = 300,
+}) => showNgOverlay<T>(
+  context,
+  dim: NgKit.sheetDim,
+  motion: NgOverlayMotion.fromRight,
+  name: 'sheet-choice',
+  builder: (context) {
+    final start = options.indexWhere((o) => o.$1 == current);
+    return NgSheetFrame(
+      title: title,
+      width: width,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (_, event) {
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft || event.logicalKey == LogicalKeyboardKey.arrowRight) {
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: NgSheetList(
+            children: [
+              for (var i = 0; i < options.length; i++)
+                NgChoiceRow(
+                  label: options[i].$2,
+                  chosen: options[i].$1 == current,
+                  autofocus: i == (start < 0 ? 0 : start),
+                  onPressed: () => Navigator.of(context).pop(options[i].$1),
                 ),
             ],
           ),

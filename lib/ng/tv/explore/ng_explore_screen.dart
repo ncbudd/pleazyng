@@ -431,7 +431,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
       widget.onSearch?.call();
       return;
     }
-    final pick = await showNgChoiceDialog<bool>(
+    final pick = await showNgChoiceSheet<bool>(
       context,
       title: t.common.search,
       options: [

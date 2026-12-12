@@ -329,6 +329,11 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     await pressKey(tester, LogicalKeyboardKey.select);
     await tester.pump(const Duration(milliseconds: 400));
+    // The choice opens as the right-hand sheet, like the source picker.
+    expect(
+      tester.getCenter(find.text('Search all your libraries and requests')).dx,
+      greaterThan(tester.view.physicalSize.width / tester.view.devicePixelRatio * .75),
+    );
     await pressKey(tester, LogicalKeyboardKey.select);
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(NgCatalogSearchScreen), findsOneWidget);
