@@ -405,7 +405,7 @@ void main() {
     );
     expect(rig.state.currentTab, LibraryTabType.recommended);
     expect(find.text('Sort & filter'), findsNothing);
-    expect(find.text('Search Movies'), findsNothing);
+    expect(find.text('Search'), findsNothing);
     expect(find.text('More'), findsNothing);
     // The clock stays, with the round glass "..." button beside it.
     expect(find.byType(SystemClock), findsOneWidget);
@@ -413,7 +413,7 @@ void main() {
     await _chooseTab(tester, LibraryTabType.browse);
     await tester.pumpAndSettle();
     expect(find.text('Sort & filter'), findsOneWidget);
-    expect(find.text('Search Movies'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
     expect(find.text('More'), findsOneWidget);
     expect(find.byKey(const ValueKey('ng-library-more-round')), findsNothing);
     // S4: the sort reads inside the Sort & filter pill, (the A-Z glass capsule is covered by the strip geometry tests).
@@ -503,7 +503,7 @@ void main() {
       await _chooseTab(tester, LibraryTabType.browse);
       await tester.pumpAndSettle();
       final size = tester.getSize(find.byType(NgHomeCard).first);
-      expect(size.width, closeTo(88 * 1.2, 0.5));
+      expect(size.width, closeTo(115 * 1.2, 0.5));
     });
 
     testWidgets('list view: one row per title; Up from the first goes to the tab, Down walks the rows', (tester) async {
@@ -576,25 +576,25 @@ void main() {
       expect(focusedNgKey(tester), expected, reason: 'Up from column ${index + 1}');
     }
 
-    // Ten columns on the 1200 canvas; the controls are counted from the right edge.
+    // Eight columns on the 1200 canvas; the controls are counted from the right edge.
     await upFrom(0, NgLibraryKeys.tab(LibraryTabType.browse));
-    await upFrom(5, NgLibraryKeys.tab(LibraryTabType.browse));
-    await upFrom(6, NgLibraryKeys.search);
-    await upFrom(7, NgLibraryKeys.search);
-    await upFrom(8, NgLibraryKeys.sort);
-    await upFrom(9, NgLibraryKeys.more);
+    await upFrom(3, NgLibraryKeys.tab(LibraryTabType.browse));
+    await upFrom(4, NgLibraryKeys.search);
+    await upFrom(5, NgLibraryKeys.search);
+    await upFrom(6, NgLibraryKeys.sort);
+    await upFrom(7, NgLibraryKeys.more);
 
     // Right along row one, then off its end onto the A-Z strip at the current letter; Left comes back.
     ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 0));
     await tester.pump();
-    for (var i = 1; i < 10; i++) {
+    for (var i = 1; i < 8; i++) {
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
     }
-    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 9));
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgLibraryKeys.letter('B'));
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
-    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 9));
+    expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
 
     // Plex: OK on a letter jumps the grid to that letter's first title.
     final firstM = films.indexWhere((film) => film.title!.startsWith('M'));
@@ -625,7 +625,7 @@ void main() {
     ];
     await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}));
     await _chooseTab(tester, LibraryTabType.browse);
-    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 9));
+    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.browse, 7));
     await tester.pumpAndSettle();
     final card = find.byKey(ValueKey('ng-grid-${films[9].globalKey}'));
     final badge = find.descendant(of: card, matching: find.byKey(const ValueKey('ng-quality-badges')));
@@ -666,18 +666,18 @@ void main() {
     void near(double actual, double spec, String what) =>
         expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S2 says $spec');
 
-    // S3 grid: 88 x 132 at a 100 x 186 pitch from (104, 118); 10 columns on the 1200 canvas.
+    // S5 grid: 115 x 172 at a 127 x 222 pitch from (104, 98); 8 columns on the 1200 canvas.
     Rect cell(int i) => screen(
       find.descendant(of: find.byKey(ValueKey('ng-grid-${films[i].globalKey}')), matching: find.byType(NgCardFrame)),
     );
     final first = cell(0);
     near(first.left, 104, 'grid left');
-    near(first.top, 118, 'grid top');
-    near(first.width, 88, 'poster width');
-    near(first.height, 132, 'poster height');
-    near(cell(1).left - first.left, 100, 'column pitch');
-    near(cell(10).top - first.top, 186, 'row pitch (132 + the focused title line; 12-10)');
-    near(cell(9).left, 104 + 9 * 100, 'tenth column');
+    near(first.top, 98, 'grid top');
+    near(first.width, 115, 'poster width');
+    near(first.height, 172, 'poster height');
+    near(cell(1).left - first.left, 127, 'column pitch');
+    near(cell(8).top - first.top, 222, 'row pitch (172 + title and year)');
+    near(cell(7).left, 104 + 7 * 127, 'eighth column');
     // A-Z strip 64 to 48 from the canvas's right edge.
     final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));
     near(strip.left, 1200 - 64, 'A-Z left');
@@ -773,7 +773,6 @@ void main() {
       final rig = await _pump(tester, NgLibrarySubject.merged(group), data());
       await _chooseTab(tester, LibraryTabType.browse);
       expect(rig.state.model.count, 3, reason: 'Avatar in Movies and Movies4k is one card');
-      expect(find.text('Avatar'), findsNothing, reason: 'resting posters carry no title');
 
       final avatarCard = find.byKey(ValueKey('ng-grid-${avatar.globalKey}'));
       expect(avatarCard, findsOneWidget, reason: 'the standard copy is the card');
@@ -795,7 +794,7 @@ void main() {
       // Grid order is title order: Alien, Avatar, Dune. Focus Avatar: one line, title and year.
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
-      expect(find.byKey(const ValueKey('ng-card-title-line')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ng-card-title-line')), findsWidgets, reason: 'S5: every poster carries its title and year');
       expect(find.textContaining('Avatar', findRichText: true), findsOneWidget);
       expect(find.text('4K · 1080p'), findsNothing, reason: 'badge mode has no quality line');
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../utils/initials_palette.dart';
 import '../../../widgets/app_icon.dart';
+import '../kit/ng_capsule.dart';
 import '../theme/ng_accent.dart';
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
@@ -85,16 +86,16 @@ class NgPillButton extends StatelessWidget {
     );
   }
 
-  /// The S4 pill: a glass chip at rest (white 8% over art or canvas, a 1 dp border with a brighter top rim);
-  /// focused, solid platinum with canvas text, scale 1.05, an inner canvas hairline and the art's accent glow.
+  /// The S5 pill: a quiet surface at rest (white 8.5%, a 1 px white-7% border, 10 px radius); only focus turns it
+  /// white (#F5F7FA) with ink text, scale 1.03. [primary] looks the same as the rest (Play is not highlighted).
   Widget _obsidian(NgTokens tokens) {
     final focus = tokens.focus;
     final restFill = Color.alphaBlend(
-      primary ? const Color(0x2EFFFFFF) : (overArt ? const Color(0x24FFFFFF) : const Color(0x14FFFFFF)),
+      overArt ? const Color(0x1FFFFFFF) : const Color(0x15FFFFFF),
       solid ? tokens.base : const Color(0x00000000),
     );
-    final foreground = focused ? NgObsidian.canvas : tokens.textPrimary;
-    Widget pill(Color accent) => AnimatedScale(
+    final foreground = focused ? NgCapsule.ink : tokens.textPrimary;
+    return AnimatedScale(
       scale: focused ? focus.buttonScale : 1,
       alignment: growFrom,
       duration: tokens.focusMove,
@@ -103,52 +104,32 @@ class NgPillButton extends StatelessWidget {
         duration: tokens.focusMove,
         height: tokens.buttonHeight,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: ShapeDecoration(
-          color: focused ? NgObsidian.platinum : restFill,
-          shadows: focused
-              ? [
-                  const BoxShadow(color: Color(0xA6000000), blurRadius: 24, offset: Offset(0, 10), spreadRadius: -6),
-                  BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 22, spreadRadius: -4),
-                ]
+        decoration: BoxDecoration(
+          color: focused ? NgCapsule.focusFill : restFill,
+          borderRadius: BorderRadius.circular(NgCapsule.restRadius),
+          border: focused ? null : Border.all(color: NgCapsule.restBorder),
+          boxShadow: focused
+              ? const [BoxShadow(color: Color(0x94000000), blurRadius: 18, offset: Offset(0, 8), spreadRadius: -2)]
               : null,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: focused
-                  ? const Color(0xFFFFFFFF)
-                  : primary
-                  ? const Color(0x61FFFFFF)
-                  : const Color(0x33FFFFFF),
-              width: focused ? 1.5 : 1,
-            ),
-          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              AppIcon(icon, size: 16, color: foreground, fill: iconFill),
+              AppIcon(icon, size: 15, color: foreground, fill: iconFill),
               if (label.isNotEmpty) const SizedBox(width: 7),
             ],
-            if (label.isNotEmpty)
-              Text(
-                label,
-                style: primary
-                    ? tokens.buttonLabel(foreground, focused: focused).copyWith(fontWeight: FontWeight.w600)
-                    : tokens.buttonLabel(foreground, focused: focused),
-              ),
+            if (label.isNotEmpty) Text(label, style: tokens.buttonLabel(foreground, focused: focused)),
             if (detail != null && label.isNotEmpty) ...[
               const SizedBox(width: 10),
               Container(width: 1, height: 14, color: foreground.withValues(alpha: 0.28)),
               const SizedBox(width: 10),
-              Text(detail!, style: tokens.text(13, 18, foreground.withValues(alpha: 0.7), weight: FontWeight.w400)),
+              Text(detail!, style: tokens.text(12, 18, foreground.withValues(alpha: 0.7), weight: FontWeight.w400)),
             ],
           ],
         ),
       ),
     );
-    return focused
-        ? ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => pill(accent))
-        : pill(NgAccent.color.value);
   }
 }
 
@@ -164,7 +145,7 @@ class NgRoundGlassButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     Widget button(Color accent) => AnimatedScale(
-      scale: focused ? 1.06 : 1,
+      scale: focused ? 1.03 : 1,
       duration: tokens.focusMove,
       curve: NgObsidian.spring,
       child: AnimatedContainer(
@@ -174,8 +155,8 @@ class NgRoundGlassButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: focused ? NgObsidian.platinum : const Color(0x8F0A0C10),
-          border: Border.all(color: focused ? const Color(0xFFFFFFFF) : const Color(0x38FFFFFF)),
+          color: focused ? NgCapsule.focusFill : const Color(0x15FFFFFF),
+          border: Border.all(color: focused ? NgCapsule.focusFill : NgCapsule.restBorder),
           boxShadow: focused
               ? [
                   const BoxShadow(color: Color(0xA6000000), blurRadius: 20, offset: Offset(0, 8), spreadRadius: -4),
@@ -276,7 +257,7 @@ class NgCardFrame extends StatelessWidget {
           decoration: ShapeDecoration(
             color: tokens.placeholder,
             shape: shape,
-            shadows: focused ? [...focus.cardLift, ...focus.cardGlowFor(accent)] : const [],
+            shadows: focused ? [...focus.cardLift] : const [],
           ),
           foregroundDecoration: focused && !obsidian && focus.cardRingWidth > 0
               ? ShapeDecoration(
@@ -408,19 +389,18 @@ class NgFormatTag extends StatelessWidget {
     return Container(
       height: tokens.tagHeight,
       padding: const EdgeInsets.symmetric(horizontal: 5),
-      decoration: ShapeDecoration(
-        // A hairline micro-badge (S4): 1 dp at 28% white over a 7% fill, tracked capitals.
-        color: accent
-            ? Color.alphaBlend(NgAccent.color.value.withValues(alpha: 0.22), const Color(0x7A050608))
-            : const Color(0x7A050608),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.chipRadius),
-          side: BorderSide(color: accent ? NgAccent.color.value.withValues(alpha: 0.7) : const Color(0x52FFFFFF)),
-        ),
+      decoration: BoxDecoration(
+        // S5 micro badge: 24 px tall, white 8% fill, a 1 px white-14% border, 5 px radius, tracked capitals.
+        color: const Color(0x14FFFFFF),
+        borderRadius: BorderRadius.circular(tokens.chipRadius),
+        border: Border.all(color: const Color(0x24FFFFFF)),
       ),
       child: Center(
         widthFactor: 1,
-        child: Text(label.toUpperCase(), style: tokens.tag(tokens.textPrimary).copyWith(letterSpacing: 0.7)),
+        child: Text(
+          label.toUpperCase(),
+          style: tokens.tag(const Color(0xFFE2E8F0)).copyWith(letterSpacing: 0.4),
+        ),
       ),
     );
   }

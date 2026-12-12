@@ -32,7 +32,7 @@ void main() {
     expect(NgTokens.tv.focus.ringWidth, greaterThan(normal));
     // S4's card ring is 2 dp (it was 4); "Stronger focus outline" adds 2.
     expect(NgTokens.tv.focus.cardRingWidth, greaterThan(normalCard));
-    expect(NgTokens.tv.focus.cardRingWidth, 4);
+    expect(NgTokens.tv.focus.cardRingWidth, closeTo(3.6, 0.001));
     expect(NgTokens.tv.panelSurface.a, 1.0);
     expect(panel.a, lessThan(1.0));
   });

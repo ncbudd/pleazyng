@@ -100,7 +100,7 @@ void main() {
     /// Renders the ring painter for a 40 x 40 card at a 10 px margin and returns the pixel at each distance.
     Future<Map<String, Color>> sample(WidgetTester tester) async {
       return (await tester.runAsync(() async {
-        const painter = NgFocusRingPainter(radius: 0.001);
+        const painter = NgFocusRingPainter(radius: 0.001, width: 2, gap: 3);
         final recorder = ui.PictureRecorder();
         final canvas = Canvas(recorder);
         canvas.drawRect(const Rect.fromLTWH(0, 0, 80, 80), Paint()..color = const Color(0xFF336699));
@@ -125,8 +125,8 @@ void main() {
 
     testWidgets('a 2 dp white ring sits outside a 3 dp canvas-coloured gap, never touching the art', (tester) async {
       final px = await sample(tester);
-      expect(NgObsidian.focusRingWidth, 2);
-      expect(NgObsidian.focusRingGap, 3);
+      expect(NgObsidian.focusRingWidth, 1.6);
+      expect(NgObsidian.focusRingGap, 1.25);
       expect(px['art'], const Color(0xFF336699));
       // The gap is the canvas colour, so the artwork never bleeds into the outline.
       expect(px['gap'], NgObsidian.canvas);
@@ -139,20 +139,20 @@ void main() {
       expect(px['beyond'], const Color(0xFF336699));
     });
 
-    test('the Obsidian focus set: ring 2 dp, gap 3 dp, scale 1.03, resting cards at 82% brightness', () {
+    test('the S5 focus set: ring 1.6 dp, gap 1.25 dp, scale 1.03, resting cards at 84% brightness', () {
       final f = NgTokens.tv.focus;
-      expect(f.cardRingWidth, 2);
-      expect(f.cardGap, 3);
+      expect(f.cardRingWidth, 1.6);
+      expect(f.cardGap, 1.25);
       expect(f.cardScale, 1.03);
-      expect(f.restBrightness, 0.82);
-      expect(f.sheen, isTrue);
-      expect(f.ring.a, closeTo(0.92, 0.01));
+      expect(f.restBrightness, 0.84);
+      expect(f.sheen, isFalse);
+      expect(f.ring.a, closeTo(0.95, 0.01));
     });
   });
 
   test('tokens: obsidian canvas, platinum text, Inter, the spring curve', () {
     final t = NgTokens.tv;
-    expect(t.base, const Color(0xFF050608));
+    expect(t.base, const Color(0xFF07080B));
     expect(t.textPrimary, const Color(0xFFF5F7FA));
     expect(t.textTertiary, const Color(0xFFA8B0BC));
     expect(t.fontFamily, 'Inter');

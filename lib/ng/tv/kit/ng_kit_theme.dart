@@ -79,7 +79,7 @@ abstract final class NgKit {
 
   /// The QR tile and its modules.
   static const Color qrTile = Color(0xFFF5F7FA);
-  static const Color qrInk = Color(0xFF050608);
+  static const Color qrInk = Color(0xFF07080B);
 
   /// The eight warm avatar tones, picked by profile id.
   static const List<Color> avatarTones = [

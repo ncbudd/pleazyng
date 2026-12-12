@@ -118,7 +118,7 @@ class NgSwatchesView extends StatelessWidget {
                       boxShadow: i == chosen
                           ? [
                               BoxShadow(color: t.accent, spreadRadius: 4.5),
-                              const BoxShadow(color: Color(0xFF050608), spreadRadius: 2),
+                              const BoxShadow(color: Color(0xFF07080B), spreadRadius: 2),
                             ]
                           : null,
                     ),

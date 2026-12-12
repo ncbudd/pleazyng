@@ -243,6 +243,7 @@ class NgTitleGrid extends StatelessWidget {
       progress: shareWatched ? title.progress : null,
       focusKey: keyFor(index),
       alignCaptionEnd: column >= columns - 2,
+      captionAlways: true,
       artwork: artworkFor?.call(item),
       onKey: (key) => onKey(index, key),
       onFocused: () => onFocused?.call(index),
@@ -319,7 +320,7 @@ class NgAlphaStrip extends StatelessWidget {
     return DecoratedBox(
       key: const ValueKey('ng-alpha-capsule'),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(8),
         color: const Color(0x14FFFFFF),
         border: Border.all(color: const Color(0x24FFFFFF)),
       ),
@@ -386,12 +387,9 @@ class _NgAlphaLetterState extends State<_NgAlphaLetter> {
   @override
   Widget build(BuildContext context) {
     final tokens = widget.tokens;
-    final focus = tokens.focus;
-    final color = _focused
-        ? focus.onFill
-        : widget.current
-        ? tokens.textPrimary
-        : tokens.textPrimary.withValues(alpha: .65); // R11 G7: inactive letters read at ~65%
+    final color = _focused || widget.current
+        ? const Color(0xFF07080B)
+        : tokens.textPrimary.withValues(alpha: .62); // inactive letters read at ~62%
     return NgFocusTarget(
       focusKey: widget.focusKey,
       onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
@@ -405,16 +403,8 @@ class _NgAlphaLetterState extends State<_NgAlphaLetter> {
             width: 22,
             height: 18,
             alignment: Alignment.center,
-            decoration: !_focused && widget.current
-                ? ShapeDecoration(shape: const CircleBorder(), color: tokens.restFill)
-                : _focused
-                ? ShapeDecoration(
-                    color: Color.alphaBlend(focus.fill, tokens.restFill),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(5),
-                      side: focus.outsideRing.copyWith(width: 2),
-                    ),
-                  )
+            decoration: _focused || widget.current
+                ? BoxDecoration(color: const Color(0xFFF5F7FA), borderRadius: BorderRadius.circular(4))
                 : null,
             child: Text(widget.letter, style: tokens.alphaLetter(color)),
           ),

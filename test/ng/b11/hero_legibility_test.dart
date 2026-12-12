@@ -105,8 +105,8 @@ void main() {
 
   test('the hero art box reaches the first row with room to fade out and the text ends 16 dp above the row title', () {
     expect(NgSpotlightBackdrop.boxHeight, greaterThanOrEqualTo(NgSpotlightLayout.height + 150));
-    // Synopsis top + two 20 dp lines + the band shift = the row title minus 16.
-    final bottom = NgSpotlightLayout.synopsisTop + NgSpotlightLayout.bandShift + 2 * 20;
+    // Synopsis top + two 18 dp lines + the band shift = the row title minus 16.
+    final bottom = NgSpotlightLayout.synopsisTop + NgSpotlightLayout.bandShift + 2 * 18;
     expect(NgSpotlightLayout.height - bottom, 16);
   });
 

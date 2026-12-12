@@ -259,7 +259,7 @@ class _NgSpotlightState extends State<NgSpotlight> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 18),
+                    const SizedBox(width: 9),
                     NgFocusTarget(
                       focusKey: NgSpotlightKeys.details,
                       onKeyEvent: (node, event) => _key(event, isPlay: false),
@@ -282,8 +282,8 @@ class _NgSpotlightState extends State<NgSpotlight> {
           // go with the buttons while the hero follows focus.
           if (picks.length > 1 && widget.showActions)
             Positioned(
-              left: 232,
-              top: NgSpotlightLayout.pillsTop + 16,
+              left: 224,
+              top: NgSpotlightLayout.pillsTop + 15.5,
               child: Opacity(
                 opacity: widget.actionsVisible ? 1 : 0,
                 child: Row(
@@ -292,8 +292,8 @@ class _NgSpotlightState extends State<NgSpotlight> {
                       AnimatedContainer(
                         duration: tokens.heroCrossfade,
                         margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
-                        width: 14,
-                        height: 3,
+                        width: i == widget.index ? 19 : 10,
+                        height: 2.2,
                         decoration: BoxDecoration(
                           color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.38),
                           borderRadius: BorderRadius.circular(2),
@@ -317,22 +317,22 @@ abstract final class NgSpotlightLayout {
 
   /// The logo box: up to 420 wide and 100 tall (R9 P4: the kicker above it stays at or below y 30), its bottom at y 150.
   static const double logoMaxWidth = 420;
-  static const double logoMaxHeight = 100;
-  static const double logoBottom = 150;
+  static const double logoMaxHeight = 52;
+  static const double logoBottom = 134;
 
   /// S2 gaps: meta 8 under the logo, synopsis 24 under the meta (two lines, 460 wide), pills 14 under the synopsis.
-  static const double metaTop = 158;
-  static const double synopsisTop = 182;
+  static const double metaTop = 144;
+  static const double synopsisTop = 166;
   static const double synopsisWidth = 460;
   static const int synopsisLines = 2;
-  static const double pillsTop = 240;
+  static const double pillsTop = 214;
 
   /// How far the text block drops in band mode: the synopsis then ends 16 above the focused row's title (y 300).
-  static const double bandShift = 62;
-  static const double marksTop = 272;
+  static const double bandShift = 44;
+  static const double marksTop = 240;
 
   /// Rows start here: the Keep watching title 24 under the pills (S2), its cards 26 lower.
-  static const double height = 300;
+  static const double height = 262;
 
   /// The size a logo of [aspect] (width / height) takes in the box.
   static Size logoSize(double aspect, {double maxHeight = logoMaxHeight}) {
@@ -469,7 +469,7 @@ class _SpotlightText extends StatelessWidget {
               episodeTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tokens.text(16, 20, NgObsidian.platinumBright, weight: FontWeight.w600),
+              style: tokens.text(12, 16, NgObsidian.platinumBright, weight: FontWeight.w600),
             ),
           ),
         Positioned(
@@ -485,7 +485,7 @@ class _SpotlightText extends StatelessWidget {
                     meta,
                     // An episode's own line ("S1 E5 · Title") is the semibold subtitle of the stack (S4).
                     style: item.kind == MediaKind.episode && !libraryMeta
-                        ? tokens.text(13, 18, NgObsidian.platinumBright, weight: FontWeight.w600)
+                        ? tokens.text(11, 16, NgObsidian.platinumBright, weight: FontWeight.w600)
                         : tokens.meta,
                   ),
                 if (tags.isNotEmpty) const SizedBox(width: 10),
@@ -553,7 +553,7 @@ class NgSpotlightBackdrop extends StatefulWidget {
   final List<MediaItem> neighbors;
 
   /// The art box's height on the 1200 x 675 canvas (it spans the whole width).
-  static const double boxHeight = 450;
+  static const double boxHeight = 500;
 
   /// S2: the picture anchored right, 12% down.
   static const Alignment anchor = Alignment(1, -0.76);

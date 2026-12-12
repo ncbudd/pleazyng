@@ -1049,7 +1049,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       if (_compactHeader) ...[
         NgMenuItem(
           id: 'search',
-          label: t.ng.searchIn(title: subject.title),
+          label: t.common.search,
           icon: Symbols.search_rounded,
           onSelect: _openSearch,
         ),
@@ -1180,12 +1180,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(top: _tab == LibraryTabType.recommended ? 0 : 100, child: _body(tokens, left)),
+            Positioned.fill(top: _tab == LibraryTabType.recommended ? 0 : 82, child: _body(tokens, left)),
             // The head leaves room for the clock at the right (S2 library boards).
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
             Positioned(
               left: left,
-              top: 66, // S4: the count sits directly under the tab bar
+              top: 54, // S5: the count sits directly under the tab bar
               right: tokens.contentRightInset + 96,
               child: recommended ? const SizedBox.shrink() : _head(tokens),
             ),
@@ -1196,16 +1196,16 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             recommended
                 ? const Positioned(left: 0, right: 0, top: 0, child: NgTopShade())
                 : const Positioned(top: 0, left: 0, child: SizedBox.shrink()),
-            Positioned(left: left - 6, top: 30, child: _tabBar(tokens)),
+            Positioned(left: left - NgGlassTabBar.segmentPadding, top: 17, child: _tabBar(tokens)),
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
             Positioned(
               right: tokens.contentRightInset + _clockGap,
-              top: 28,
+              top: 14,
               child: _pills(tokens),
             ),
             Positioned(top: 0, right: 0, child: recommended ? const NgClockTone() : const SizedBox.shrink()),
             Positioned(
-              top: 33,
+              top: 22,
               right: tokens.contentRightInset,
               child: SystemClock(
                 now: NgLibraryScreen.debugNow ?? DateTime.now,
@@ -1219,7 +1219,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             if (_tab == LibraryTabType.browse && !_foldersMode && _model.letters.isNotEmpty && !_selecting)
               Positioned(
                 left: MediaQuery.sizeOf(context).width - 64 - tokens.railRestWidth - 7,
-                top: 106,
+                top: 86,
                 child: NgAlphaStrip(
                   letters: _model.letters,
                   current: _model.letterFilter ?? _model.letterAt(_gridIndex),
@@ -1261,7 +1261,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         : t.ng.titlesCount(count: number.format(count));
     // The sort, as the board words it ("Title A to Z"), wherever the page has one (not Recommended).
     // S4 puts the sort inside the Sort & filter pill instead.
-    const String? sort = null;
+    final String? sort = _tab == LibraryTabType.browse ? _sortPhrase : null;
     // K2: the Collections and Playlists tabs count what they show, not the library's titles.
     final tabCount = switch (_tab) {
       LibraryTabType.collections => _collections?.length,
@@ -1283,17 +1283,17 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               children: [
                 TextSpan(text: shownText),
               ],
-              style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
+              style: tokens.text(11, 18, const Color(0xFF7C8696), weight: FontWeight.w500),
             ),
           if (sort != null)
             TextSpan(
               text: '  ·  $sort',
-              style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
+              style: tokens.text(11, 18, const Color(0xFF7C8696), weight: FontWeight.w500),
             ),
           if (_selecting)
             TextSpan(
               text: '  ·  ${t.ng.selectedCount(count: _selected.length)}',
-              style: tokens.text(14, 32, tokens.accent, weight: FontWeight.w600),
+              style: tokens.text(11, 18, tokens.accent, weight: FontWeight.w600),
             ),
         ],
       ),
@@ -1369,7 +1369,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     final labels = _selecting
         ? [t.mediaMenu.markAsWatched, t.mediaMenu.markAsUnwatched, t.ng.done]
         : [
-            t.ng.searchIn(title: subject.title),
+            t.common.search,
             _model.activeFilterCount > 0 ? '${t.ng.sortAndFilter} · ${_model.activeFilterCount}' : t.ng.sortAndFilter,
             t.ng.more,
           ];
@@ -1398,7 +1398,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 icon: icons[i],
                 growFrom: Alignment.centerRight,
                 solid: true,
-                detail: i == 1 && _tab == LibraryTabType.browse && shown[1].isNotEmpty ? _sortPhrase : null,
+                
               ),
             ),
           ],
@@ -1585,7 +1585,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onKey: (_) => false,
                 onStep: (_) {},
                 showActions: false,
-                logoMaxHeight: 72,
+                logoMaxHeight: 52,
                 // K6/G5: the synopsis is top-anchored (y 182 + the shift), so the box height never moved it. The shift
                 // decides: 16 dp clear of the first row's title (y 300); an episode hero adds a title line (20 dp).
                 bandShift: ngLibraryHeroShift(heroItem),
@@ -1935,4 +1935,4 @@ List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {int minRow = 6}) {
 /// How far the library hero's text drops so its two-line synopsis ends 16 dp above the first row's title: 62, or 42
 /// when an episode's own title takes a line above the meta (the S2 band shift is 54, which left 24 dp for a film and 4 for an episode).
 @visibleForTesting
-double ngLibraryHeroShift(MediaItem item) => item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty ? 42 : 62;
+double ngLibraryHeroShift(MediaItem item) => item.kind == MediaKind.episode && (item.title ?? '').isNotEmpty ? 24 : 44;

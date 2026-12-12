@@ -390,7 +390,7 @@ void main() {
       final (_, _, _, feed) = await pump(tester, const {}, besideRail: true);
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       expect(frames[0].focused, isTrue, reason: 'Home opens on the first Keep watching card');
-      expect(NgTokens.tv.focus.restBrightness, 0.82, reason: 'cards recede at rest (S4)');
+      expect(NgTokens.tv.focus.restBrightness, 0.84, reason: 'cards recede at rest (S4)');
       expect(NgTokens.tv.focus.cardGlowFor(const Color(0xFF3366CC)), isNotEmpty);
       await dispose(tester, feed);
     });
@@ -407,10 +407,10 @@ void main() {
       final pills = find.byType(NgPillButton);
       final play = screen(pills.first);
       near(play.left, 104, 'Play left');
-      near(screen(pills.at(1)).left - play.right, 18, 'pill gap');
-      near(play.top, 240, 'pills top');
-      near(play.bottom, 276, 'pills bottom');
-      near(screen(find.textContaining('A long enough', findRichText: true).first).top, 182, 'synopsis top');
+      near(screen(pills.at(1)).left - play.right, 9, 'pill gap');
+      near(play.top, 214, 'pills top');
+      near(play.bottom, 248, 'pills bottom');
+      near(screen(find.textContaining('A long enough', findRichText: true).first).top, 166, 'synopsis top');
       expect(
         screen(find.textContaining('A long enough', findRichText: true).first).width <= 462,
         isTrue,
@@ -418,7 +418,7 @@ void main() {
       );
       near(
         screen(find.descendant(of: find.byType(NgSpotlight), matching: find.textContaining('2020')).first).top,
-        158,
+        144,
         'meta top',
       );
       expect(screen(find.byType(NgSpotlight)).top, 0);
@@ -427,7 +427,7 @@ void main() {
         of: find.byType(NgSpotlight),
         matching: find.textContaining(RegExp('pick|added', caseSensitive: false)),
       );
-      expect(screen(kicker.first).bottom < 150, isTrue, reason: 'the kicker above the logo box');
+      expect(screen(kicker.first).bottom < 134, isTrue, reason: 'the kicker above the logo box');
       // The art full-bleed across the top (S2 home.png): the whole canvas width, the rail included, 300 tall.
       final art = screen(find.byType(NgSpotlightBackdrop));
       near(art.left, 0, 'art left');
@@ -437,24 +437,24 @@ void main() {
 
       // Keep watching: title y 300; cards 176 x 99 at y 341 (title gap 15, so the focus ring clears the title by 10+), pitch 188, from x 104.
       // S4 round 2: 8 dp more air above row 1 (the coordinator's +10 px at 1920).
-      near(screen(find.text('Keep watching')).top, 308, 'Keep watching title');
+      near(screen(find.text('Keep watching')).top, 270, 'Keep watching title');
       final frames = tester.widgetList<NgCardFrame>(find.byType(NgCardFrame)).toList();
       final kwFrames = find.byType(NgCardFrame);
       final first = screen(kwFrames.at(0));
       final second = screen(kwFrames.at(1));
       near(first.left, 104, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
-      near(first.top, 349, 'cards top');
+      near(first.top, 311, 'cards top');
       near(first.width, 176, 'card width');
       near(first.height, 99, 'card height');
       near(second.left - first.left, 188, 'card pitch');
       expect(frames.length, greaterThan(3));
 
       // Row 2 (R6 row pitch: caption band reserved, 20 clear): title y 520 (the landscape caption slot holds two title lines, 12-11); posters 100 x 150 at y 561.
-      near(screen(find.text('Just added: movies')).top, 528, 'row 2 title');
+      near(screen(find.text('Just added: movies')).top, 490, 'row 2 title');
       final posterIndex = frames.indexWhere((frame) => frame.size == NgTokens.tv.posterSize);
       final poster = screen(kwFrames.at(posterIndex));
-      near(poster.top, 569, 'posters top');
+      near(poster.top, 531, 'posters top');
       near(poster.width, 100, 'poster width');
       near(poster.height, 150, 'poster height');
       near(poster.left, 104, 'posters left');

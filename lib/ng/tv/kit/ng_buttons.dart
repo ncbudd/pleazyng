@@ -101,8 +101,7 @@ class NgPillView extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = state;
-    final rest = overArt ? tokens.restFillOverArt : tokens.restFill;
-    final fill = ngControlFill(s, rest: rest);
+    final focusedLook = s.ringed && !s.disabled;
     final Color labelColor;
     final Color glyphColor;
     if (s.disabled && busy) {
@@ -112,111 +111,73 @@ class NgPillView extends StatelessWidget {
     } else if (s.disabled) {
       labelColor = NgKit.disabledText;
       glyphColor = NgKit.disabledText;
+    } else if (focusedLook) {
+      labelColor = NgCapsule.ink;
+      glyphColor = NgCapsule.ink;
     } else if (s.destructive) {
-      labelColor = s.ringed ? tokens.textPrimary : NgKit.error;
+      labelColor = NgKit.error;
       glyphColor = NgKit.error;
-    } else if (platinum) {
-      labelColor = const Color(0xFF050608);
-      glyphColor = const Color(0xFF050608);
     } else {
       labelColor = tokens.textPrimary;
-      glyphColor = s.ringed ? tokens.accent : (iconColor ?? tokens.textPrimary);
+      glyphColor = iconColor ?? tokens.textPrimary;
     }
-    final h = height ?? (small ? 30.0 : 36.0);
-    final fontSize = small || (height != null && height! < 30) ? 13.0 : 14.0;
-    final pad = small ? 13.0 : (height != null && height! < 30 ? 12.0 : 16.0);
-    final side = s.ringed
-        ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
-        : BorderSide(color: s.disabled ? NgKit.disabledLine : tokens.innerLine);
+    // S5: 34 tall (28 when small), 12.5 dp labels (20 px), 16 padding.
+    final h = height ?? (small ? 28.0 : 34.0);
+    final fontSize = small || (height != null && height! < 30) ? 11.5 : 12.5;
+    final pad = small ? 12.0 : (height != null && height! < 30 ? 11.0 : 16.0);
     final focusedScale = s.focused && !s.pressed && !s.disabled;
-    if ((underlay != null || platinum) && !s.disabled) {
-      // Detail pages (S4): a glass capsule, white 10% (16% focused) with a hairline and the top specular rim; focused,
-      // the ring with its canvas gap and the accent underglow.
-      return AnimatedScale(
-        scale: focusedScale ? tokens.focus.buttonScale : 1,
-        alignment: growFromRight ? Alignment.centerRight : Alignment.centerLeft,
-        duration: tokens.focusMove,
-        curve: NgKit.ease,
-        child: NgCapsule(
-          height: h,
-          focused: s.ringed,
-          color: platinum
-              ? const Color(0xFFF5F7FA)
-              : Color.alphaBlend(s.ringed ? const Color(0x29FFFFFF) : const Color(0x1AFFFFFF), underlay!),
-          border: platinum ? null : const Color(0x1FFFFFFF),
-          rim: !platinum,
-          padding: EdgeInsets.symmetric(horizontal: pad + (h > 36 ? 6 : 0)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (busy) ...[
-                NgSpinnerMark(size: 16, color: tokens.accent),
-                const SizedBox(width: 7),
-              ] else if (icon != null) ...[
-                NgGlyph(icon!, size: 16, color: platinum ? glyphColor : (iconColor ?? tokens.textPrimary)),
-                const SizedBox(width: 7),
-              ],
-              Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                style: NgKit.text(fontSize, 18, labelColor, weight: s.ringed ? FontWeight.w700 : FontWeight.w600),
-              ),
-              if (detail != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  detail!,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: NgKit.text(fontSize - 1, 18, tokens.textSecondary, weight: FontWeight.w500),
-                ),
-              ],
-              if (trailingIcon != null) ...[
-                const SizedBox(width: 6),
-                NgGlyph(trailingIcon!, size: 16, color: glyphColor),
-              ],
-            ],
-          ),
-        ),
-      );
+    // Rest: white 8.5% over the underlay (chosen reads a touch brighter); disabled: the quiet disabled fill.
+    Color? rest;
+    if (s.disabled) {
+      rest = NgKit.disabledFill;
+    } else if (s.chosen) {
+      rest = const Color(0x24FFFFFF);
     }
+    if (underlay != null && rest == null) rest = Color.alphaBlend(NgCapsule.restFill, underlay!);
     return AnimatedScale(
       scale: focusedScale ? tokens.focus.buttonScale : 1,
       alignment: growFromRight ? Alignment.centerRight : Alignment.centerLeft,
       duration: tokens.focusMove,
       curve: NgKit.ease,
-      child: NgBox(
+      child: NgCapsule(
         height: h,
+        focused: focusedLook,
+        color: rest,
+        border: s.disabled ? NgKit.disabledLine : null,
         padding: EdgeInsets.symmetric(horizontal: pad),
-        decoration: ShapeDecoration(
-          color: underlay == null ? fill : Color.alphaBlend(fill, underlay!),
-          shape: StadiumBorder(side: side),
-          shadows: focusedScale ? NgKit.lift : const [],
-        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (busy) ...[
-              NgSpinnerMark(size: 16, color: tokens.accent),
+              NgSpinnerMark(size: 15, color: tokens.accent),
               const SizedBox(width: 7),
             ] else if (icon != null) ...[
-              NgGlyph(icon!, size: 16, color: glyphColor),
+              NgGlyph(icon!, size: 15, color: glyphColor),
               const SizedBox(width: 7),
             ],
             Text(
               label,
               maxLines: 1,
               softWrap: false,
-              style: NgKit.text(
-                fontSize,
-                18,
-                labelColor,
-                weight: s.ringed && !s.disabled ? FontWeight.w700 : FontWeight.w600,
-              ),
+              style: NgKit.text(fontSize, 18, labelColor, weight: FontWeight.w600),
             ),
+            if (detail != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                detail!,
+                maxLines: 1,
+                softWrap: false,
+                style: NgKit.text(
+                  fontSize - 1,
+                  18,
+                  focusedLook ? const Color(0xFF475569) : tokens.textSecondary,
+                  weight: FontWeight.w500,
+                ),
+              ),
+            ],
             if (trailingIcon != null) ...[
               const SizedBox(width: 6),
-              NgGlyph(trailingIcon!, size: 16, color: glyphColor),
+              NgGlyph(trailingIcon!, size: 15, color: glyphColor),
             ],
           ],
         ),
@@ -570,7 +531,7 @@ class NgPlayTileView extends StatelessWidget {
         : s.ringed
         ? tokens.textPrimary
         : tokens.textSecondary;
-    if (roomy && !s.disabled && tokens.focus.cardGap > 0) return _capsule(context, tokens, focusedScale);
+    if (!s.disabled) return _capsule(context, tokens, focusedScale);
     return AnimatedScale(
       scale: focusedScale ? (focusScale ?? tokens.focus.buttonScale) : 1,
       alignment: growFromLeft ? Alignment.centerLeft : Alignment.center,
@@ -650,23 +611,23 @@ class NgPlayTileView extends StatelessWidget {
       ),
     );
   }
-
-  /// The S4 detail capsule: the primary one is a platinum gradient with dark text, the others are glass.
+  /// The S5 tile: a quiet surface (white 8.5%, 1 px white-7% border, 10 px radius); focus alone turns it white with
+  /// ink text. [primary] no longer changes the look: every option looks the same at rest.
   Widget _capsule(BuildContext context, NgTokens tokens, bool focusedScale) {
     final s = state;
-    const ink = Color(0xFF050608);
-    final titleColor = primary ? ink : tokens.textPrimary;
-    final subColor = primary ? const Color(0xFF475569) : tokens.textSecondary;
+    final on = s.ringed;
+    final titleColor = on ? NgCapsule.ink : tokens.textPrimary;
+    final subColor = on ? const Color(0xFF475569) : tokens.textSecondary;
     final inner = ClipRRect(
-      borderRadius: BorderRadius.circular(height / 2),
+      borderRadius: BorderRadius.circular(NgCapsule.restRadius),
       child: Stack(
         children: [
           Positioned.fill(
             child: Padding(
-              padding: const EdgeInsets.only(left: 16, right: 22),
+              padding: const EdgeInsets.only(left: 14, right: 18),
               child: Row(
                 children: [
-                  NgGlyph(stereo3d ? 'cube' : 'play', size: 20, color: titleColor),
+                  NgGlyph(stereo3d ? 'cube' : 'play', size: 17, color: titleColor),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -681,7 +642,7 @@ class NgPlayTileView extends StatelessWidget {
                               title,
                               maxLines: 1,
                               softWrap: false,
-                              style: NgKit.text(16, 18, titleColor, weight: FontWeight.w700),
+                              style: NgKit.text(12.5, 16, titleColor, weight: FontWeight.w600),
                             ),
                             if (tag != null) ...[const SizedBox(width: 6), NgTag(tag!)],
                           ],
@@ -691,7 +652,7 @@ class NgPlayTileView extends StatelessWidget {
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
-                          style: NgKit.text(12, 14, subColor, weight: FontWeight.w600),
+                          style: NgKit.text(9.5, 12, subColor, weight: FontWeight.w500),
                         ),
                       ],
                     ),
@@ -700,7 +661,7 @@ class NgPlayTileView extends StatelessWidget {
               ),
             ),
           ),
-          if (resume != null) Positioned(left: 0, right: 0, bottom: 0, child: NgBar(fraction: resume!, height: 3)),
+          if (resume != null) Positioned(left: 0, right: 0, bottom: 0, child: NgBar(fraction: resume!, height: 2.5)),
         ],
       ),
     );
@@ -712,22 +673,8 @@ class NgPlayTileView extends StatelessWidget {
       child: NgCapsule(
         width: width,
         height: height,
-        focused: s.ringed,
-        gradient: primary
-            ? const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFFFFFFFF), Color(0xFFE7ECF4)],
-              )
-            : null,
-        color: primary
-            ? null
-            : Color.alphaBlend(
-                s.ringed ? const Color(0x29FFFFFF) : const Color(0x1AFFFFFF),
-                underlay ?? const Color(0x00000000),
-              ),
-        border: primary ? null : const Color(0x1FFFFFFF),
-        rim: !primary,
+        focused: on,
+        color: underlay == null ? null : Color.alphaBlend(NgCapsule.restFill, underlay!),
         child: inner,
       ),
     );
@@ -857,66 +804,76 @@ class NgPlayTile extends StatelessWidget {
   );
 }
 
-/// A tab drawn for its state (S3-KIT §2.4, the S2 tab): text 14/18 in a 32 tall box with 6 padding; chosen, t1
-/// 600 with a 2 x 16 apricot bar 2 from the bottom; focused, the tint and a 2.5 ring at radius 8, 700, no bar.
+/// A tab (S5): a quiet text tab, #8892A2 at rest, white 600 with a 1.6 dp underline when chosen; focused, it turns
+/// white (#F5F7FA) with ink text at scale 1.03. [large]: the season tabs' size (19 px labels, 15 px counts).
 class NgTabView extends StatelessWidget {
-  const NgTabView({super.key, required this.label, this.focused = false, this.chosen = false, this.count});
+  const NgTabView({
+    super.key,
+    required this.label,
+    this.focused = false,
+    this.chosen = false,
+    this.count,
+    this.large = false,
+  });
 
   final String label;
   final bool focused;
   final bool chosen;
   final String? count;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
-    final color = focused || chosen ? tokens.textPrimary : tokens.textTertiary;
-    final weight = focused
-        ? FontWeight.w700
+    final color = focused
+        ? NgCapsule.ink
         : chosen
-        ? FontWeight.w600
-        : FontWeight.w500;
-    return NgBox(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: ShapeDecoration(
-        color: focused ? Color.alphaBlend(tokens.focus.fill, tokens.restFill) : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: focused
-              ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
-              : BorderSide.none,
+        ? const Color(0xFFFFFFFF)
+        : const Color(0xFF8892A2);
+    final countColor = focused ? const Color(0xFF4B5563) : const Color(0x5CFFFFFF);
+    final weight = focused || chosen ? FontWeight.w600 : FontWeight.w500;
+    final size = large ? 12.0 : 11.5;
+    return AnimatedScale(
+      scale: focused ? 1.03 : 1,
+      duration: NgTokens.tv.focusMove,
+      curve: NgKit.ease,
+      child: Container(
+        height: large ? 28 : 26,
+        padding: const EdgeInsets.symmetric(horizontal: 7.5),
+        decoration: BoxDecoration(
+          color: focused ? NgCapsule.focusFill : null,
+          borderRadius: BorderRadius.circular(5),
         ),
-        shadows: focused ? NgKit.lift : const [],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.centerLeft,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, maxLines: 1, softWrap: false, style: NgKit.text(14, 18, color, weight: weight)),
-              if (count != null) ...[
-                const SizedBox(width: 6),
-                Opacity(
-                  opacity: .8,
-                  child: Text(count!, style: NgKit.text(12, 18, color, weight: FontWeight.w500, tabular: true)),
-                ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(label, maxLines: 1, softWrap: false, style: NgKit.text(size, 16, color, weight: weight)),
+                if (count != null) ...[
+                  const SizedBox(width: 5),
+                  Text(
+                    count!,
+                    style: NgKit.text(size - 2.5, 16, countColor, weight: FontWeight.w500, tabular: true),
+                  ),
+                ],
               ],
-            ],
-          ),
-          if (chosen && !focused)
-            Positioned(
-              left: 0,
-              bottom: 2,
-              child: Container(
-                width: 16,
-                height: 2,
-                decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(1)),
-              ),
             ),
-        ],
+            if (chosen && !focused)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: -2,
+                child: Container(
+                  height: 1.6,
+                  decoration: BoxDecoration(color: const Color(0xFFF5F7FA), borderRadius: BorderRadius.circular(1)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -982,8 +939,7 @@ class _NgTabState extends State<NgTab> {
   );
 }
 
-/// A season tab of the glass segmented bar (S4 show-detail): 14/600, the count after it; the chosen tab is lit glass
-/// (white 20% to 9%, a 25% rim), the focused one gets the white ring with its canvas gap and the accent glow.
+/// A season tab (S5): the same quiet underline text tab as [NgTabView], a little larger, count after it.
 class NgGlassTabView extends StatelessWidget {
   const NgGlassTabView({super.key, required this.label, this.focused = false, this.chosen = false, this.count});
 
@@ -995,49 +951,8 @@ class NgGlassTabView extends StatelessWidget {
   static const double height = 30;
 
   @override
-  Widget build(BuildContext context) {
-    final lit = focused || chosen;
-    final color = lit ? const Color(0xFFFFFFFF) : const Color(0xFF9CA6B7);
-    return NgCapsule(
-      height: height,
-      focused: focused,
-      radius: 8.125,
-      rim: false,
-      gradient: chosen || focused
-          ? const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x33FFFFFF), Color(0x17FFFFFF)],
-            )
-          : null,
-      border: chosen ? const Color(0x40FFFFFF) : null,
-      padding: const EdgeInsets.symmetric(horizontal: 12.5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            softWrap: false,
-            style: NgKit.text(14, 18, color, weight: focused ? FontWeight.w700 : FontWeight.w600),
-          ),
-          if (count != null) ...[
-            const SizedBox(width: 6),
-            Text(
-              count!,
-              style: NgKit.text(
-                12,
-                18,
-                lit ? const Color(0xB8FFFFFF) : const Color(0x6BFFFFFF),
-                weight: FontWeight.w600,
-                tabular: true,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      NgTabView(label: label, focused: focused, chosen: chosen, count: count, large: true);
 }
 
 /// The segmented choice drawn for its state (S3-KIT §2.4): a 32 tall field-fill track with 2 padding, segments 28

@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 /// progress bars.
 abstract final class NgObsidian {
   /// The OLED canvas: not pure black, which smears on OLED panels.
-  static const Color canvas = Color(0xFF050608);
+  static const Color canvas = Color(0xFF07080B);
 
   /// Primary text, and the bright variant used for episode lines and the focused card title.
   static const Color platinum = Color(0xFFF5F7FA);
@@ -38,10 +38,10 @@ abstract final class NgObsidian {
 
   // --- Focus (S4 section D) ---
   /// An unfocused card gently recedes.
-  static const double restBrightness = 0.82;
+  static const double restBrightness = 0.84;
   static const double focusScale = 1.03;
-  static const double focusRingWidth = 2;
-  static const double focusRingGap = 3;
+  static const double focusRingWidth = 1.6;
+  static const double focusRingGap = 1.25;
   static const double focusRingAlpha = 0.92;
 
   // --- Ambient ---

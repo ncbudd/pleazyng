@@ -91,7 +91,7 @@ class NgAvatar extends StatelessWidget {
       height: size,
       foregroundDecoration: ring
           ? const ShapeDecoration(
-              shape: CircleBorder(side: BorderSide(color: Color(0xFF050608), width: 1.5)),
+              shape: CircleBorder(side: BorderSide(color: Color(0xFF07080B), width: 1.5)),
             )
           : (add || size < 60
                 ? null
@@ -123,7 +123,7 @@ class NgAvatar extends StatelessWidget {
                   decoration: const ShapeDecoration(
                     color: NgKit.opaqueChip,
                     shape: CircleBorder(
-                      side: BorderSide(color: Color(0xFF050608), width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+                      side: BorderSide(color: Color(0xFF07080B), width: 2, strokeAlign: BorderSide.strokeAlignOutside),
                     ),
                   ),
                   alignment: Alignment.center,

@@ -129,7 +129,7 @@ class NgHomeScreen extends StatefulWidget {
 
   /// Base rows and extra rows in order, de-duplicated together against the spotlight.
   /// The solid page tone (12-10: the page vignette is gone; see [NgWarmVignette]).
-  static const Color pageTone = Color(0xFF050608);
+  static const Color pageTone = Color(0xFF07080B);
 
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;
@@ -789,7 +789,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
             if (widget.showClock) const Positioned(top: 0, right: 0, child: NgClockTone()),
             if (widget.showClock)
               Positioned(
-                top: 33,
+                top: 22,
                 right: tokens.contentRightInset,
                 child: _ClockFormat(
                   child: SystemClock(

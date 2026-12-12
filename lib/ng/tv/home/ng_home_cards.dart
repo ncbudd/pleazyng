@@ -62,6 +62,7 @@ class NgHomeCard extends StatefulWidget {
     this.progress,
     this.alignCaptionEnd = false,
     this.captionOnFocus = true,
+    this.captionAlways = false,
   });
 
   final MediaItem item;
@@ -87,6 +88,9 @@ class NgHomeCard extends StatefulWidget {
   /// Whether a focused poster shows its title line. Home and Recommended turn it off: the hero is the caption.
   final bool captionOnFocus;
 
+  /// S5 Browse grid: every poster carries its title and year, not only the focused one.
+  final bool captionAlways;
+
   /// Right-align the focused title line to the card (a grid's last two columns).
   final bool alignCaptionEnd;
 
@@ -98,7 +102,7 @@ class NgHomeCard extends StatefulWidget {
     // With the quality on the poster (badges), only the focused title line sits under it: 6 + the 6% lift + 16
     // (12-10: the old 46 left a dead band under every poster row).
     HomeCardShape.poster => NgTokens.tv.posterQualityMode == NgPosterQualityMode.badgeEach ? 48 : 62,
-    HomeCardShape.landscape => 63,
+    HomeCardShape.landscape => 46,
     HomeCardShape.collection => 0,
   };
 
@@ -231,7 +235,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
     final progress = widget.progress ?? NgCaptions.progress(widget.item);
     final growth = size.height * (tokens.focus.cardScale - 1);
     final year = NgCaptions.year(widget.item);
-    final focusedTop = size.height + tokens.captionGap + growth;
+    final focusedTop = size.height + tokens.captionGap + (_focused ? growth : 0);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -266,24 +270,51 @@ class _NgHomeCardState extends State<NgHomeCard> {
             width: size.width,
             child: NgFitText(resting, style: tokens.qualityLine(tokens.textSecondary)),
           ),
-        if (_focused && widget.captionOnFocus) ...[
-          if (focusedQualityLine)
+        if (widget.captionOnFocus && (_focused || (widget.captionAlways && !edge))) ...[
+          if (focusedQualityLine && _focused)
             Positioned(
               left: 0,
               top: focusedTop,
               width: size.width,
               child: NgFitText(NgCaptions.quality(format), style: tokens.qualityLine(tokens.textSecondary)),
             ),
+          if (widget.captionAlways)
+            // S5 Browse: title on one line, the year under it, for every poster.
+            Positioned(
+              left: 0,
+              top: focusedTop,
+              width: size.width,
+              child: Column(
+                key: const ValueKey('ng-card-title-line'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.item.displayTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
+                  ),
+                  if (year != null && year.isNotEmpty)
+                    Text(
+                      year,
+                      maxLines: 1,
+                      style: tokens.text(9.5, 14, tokens.textQuaternary, weight: FontWeight.w500),
+                    ),
+                ],
+              ),
+            )
+          else
           Positioned(
             left: widget.alignCaptionEnd ? null : 0,
             right: widget.alignCaptionEnd ? 0 : null,
-            top: focusedTop + (focusedQualityLine ? 16 : 0),
+            top: focusedTop + (focusedQualityLine && _focused ? 16 : 0),
             child: NgTitleYearText(
               key: const ValueKey('ng-card-title-line'),
               title: widget.item.displayTitle,
               year: year,
-              titleStyle: tokens.captionTitle(tokens.textPrimary),
-              yearStyle: tokens.text(13, 16, tokens.textSecondary, weight: FontWeight.w500),
+              titleStyle: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
+              yearStyle: tokens.text(9.5, 14, tokens.textQuaternary, weight: FontWeight.w500),
               maxWidth: NgHomeCard.captionMaxWidth,
               alignEnd: widget.alignCaptionEnd,
             ),
@@ -346,8 +377,8 @@ class _NgHomeCardState extends State<NgHomeCard> {
                   NgCaptions.landscapeTitle(widget.item),
                   // Brightens on focus (S4): #B8C0CC at rest, white focused.
                   style: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
-                  maxLines: 2,
-                  minScale: 0.84,
+                  maxLines: 1,
+                  minScale: 1,
                 ),
                 const SizedBox(height: 1),
                 NgFitText(

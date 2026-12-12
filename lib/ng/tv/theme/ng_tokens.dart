@@ -43,13 +43,13 @@ class NgFocusStyle {
     fill: Color(0x24F5F7FA),
     onFill: NgObsidian.platinumBright,
     iconOnFill: NgObsidian.platinumBright,
-    ring: Color(0xEBFFFFFF),
+    ring: Color(0xF2F5F7FA),
     ringWidth: 2,
     cardRingWidth: NgObsidian.focusRingWidth,
     cardKeyline: NgObsidian.canvas,
     cardKeylineWidth: 0,
     rowMateBrightness: NgObsidian.restBrightness,
-    buttonScale: 1.05,
+    buttonScale: 1.03,
     rowScale: 1,
     cardScale: NgObsidian.focusScale,
     landscapeCardScale: NgObsidian.focusScale,
@@ -57,11 +57,11 @@ class NgFocusStyle {
     liftBlur: 24,
     liftOffset: 10,
     cardLiftColor: Color(0xE6000000),
-    cardLiftBlur: 48,
-    cardLiftOffset: 22,
+    cardLiftBlur: 30,
+    cardLiftOffset: 12,
     cardGap: NgObsidian.focusRingGap,
     restBrightness: NgObsidian.restBrightness,
-    sheen: true,
+    sheen: false,
   );
 
   /// Ember edge (S2): ring #F2B48E, tint rgba(242,180,142,.26), text #F6EFE7, icons apricot; cards ring 4 with a
@@ -76,7 +76,7 @@ class NgFocusStyle {
     cardKeyline: Color(0xFF121110),
     cardKeylineWidth: 1.5,
     rowMateBrightness: 1,
-    buttonScale: 1.05,
+    buttonScale: 1.03,
     rowScale: 1,
     cardScale: 1.05,
     landscapeCardScale: 1.04,
@@ -99,7 +99,7 @@ class NgFocusStyle {
     cardKeyline: Color(0xFF121110),
     cardKeylineWidth: 1.5,
     rowMateBrightness: 1,
-    buttonScale: 1.05,
+    buttonScale: 1.03,
     rowScale: 1,
     cardScale: 1.05,
     landscapeCardScale: 1.04,
@@ -360,8 +360,8 @@ class NgTokens {
     accentInk: NgObsidian.canvas,
     watched: Color(0xFFA9BFA3),
     hairline: Color(0x1AF5F7FA),
-    innerLine: Color(0x1FF5F7FA),
-    restFill: Color(0x14F5F7FA),
+    innerLine: Color(0x12FFFFFF),
+    restFill: Color(0x15FFFFFF),
     restFillOverArt: Color(0x1FF5F7FA),
     currentFill: Color(0x1FF5F7FA),
     chosenFill: Color(0x29F5F7FA),
@@ -390,22 +390,22 @@ class NgTokens {
     cardGap: 12,
     posterSize: Size(100, 150),
     landscapeSize: Size(176, 99),
-    gridPosterSize: Size(88, 132),
-    gridRowPitch: 186,
+    gridPosterSize: Size(115, 172),
+    gridRowPitch: 222,
     gridColumns: 8,
     collectionTileSize: Size(268, 86),
-    posterRadius: 10,
-    landscapeRadius: 12,
-    collectionRadius: 12,
+    posterRadius: 6.25,
+    landscapeRadius: 6.25,
+    collectionRadius: 6.25,
     rowRadius: 8,
-    tallRowRadius: 12,
-    tabFocusRadius: 8,
-    keyRadius: 10,
+    tallRowRadius: 8,
+    tabFocusRadius: 5,
+    keyRadius: 6.25,
     panelRadius: 20,
-    playTileRadius: 16,
-    chipRadius: 5,
-    tagHeight: 17,
-    buttonHeight: 36,
+    playTileRadius: 6.25,
+    chipRadius: 3.1,
+    tagHeight: 15,
+    buttonHeight: 34,
     heroTitleSize: 46,
     heroLogoMaxHeight: 74,
     heroLogoMaxWidth: 340,
@@ -618,33 +618,33 @@ class NgTokens {
   TextStyle get panelTitle => text(20, 26, textPrimary, weight: FontWeight.w700);
 
   /// Row titles 16/20 600.
-  TextStyle get rowTitle => text(16, 20, textPrimary, weight: FontWeight.w700);
+  TextStyle get rowTitle => text(15, 20, textPrimary, weight: FontWeight.w600);
 
   /// Synopsis and descriptions, body 14/20.
-  TextStyle get body => text(14, 20, textBody);
+  TextStyle get body => text(12.5, 18, textBody);
 
   /// The metadata line, meta 13/18 500.
-  TextStyle get meta => text(13, 18, textSecondary, weight: FontWeight.w500);
+  TextStyle get meta => text(10.75, 16, textSecondary, weight: FontWeight.w500);
 
   /// The clock, 13/18 600.
-  TextStyle get clock => text(13, 18, textPrimary, weight: FontWeight.w600);
+  TextStyle get clock => text(12.5, 18, textPrimary, weight: FontWeight.w500);
 
   /// Captions and hints 12/16 500.
-  TextStyle get caption => text(12, 16, textSecondary, weight: FontWeight.w500);
+  TextStyle get caption => text(9.5, 14, textSecondary, weight: FontWeight.w500);
 
   /// The quality line under a poster, 12/16 600.
-  TextStyle qualityLine(Color color) => text(12, 16, color, weight: FontWeight.w600);
+  TextStyle qualityLine(Color color) => text(9.5, 14, color, weight: FontWeight.w600);
 
   /// Card caption title line 13/16 600.
-  TextStyle captionTitle(Color color) => text(13, 16, color, weight: FontWeight.w600);
+  TextStyle captionTitle(Color color) => text(11.25, 15, color, weight: FontWeight.w600);
 
   /// Button labels 14/18, 600 resting and 700 focused.
   TextStyle buttonLabel(Color color, {required bool focused}) =>
-      text(14, 18, color, weight: focused ? FontWeight.w700 : FontWeight.w600);
+      text(12.5, 18, color, weight: FontWeight.w600);
 
   /// Tab labels 14/18: 500 resting, 600 chosen, 700 focused.
   TextStyle tabLabel(Color color, {required bool focused, required bool chosen}) => text(
-    14,
+    12,
     18,
     color,
     weight: focused
@@ -655,8 +655,8 @@ class NgTokens {
   );
 
   /// Format tags 11, 700.
-  TextStyle tag(Color color) => text(12, 14, color, weight: FontWeight.w700);
+  TextStyle tag(Color color) => text(8.2, 12, color, weight: FontWeight.w600);
 
   /// A-Z letters 11/600.
-  TextStyle alphaLetter(Color color) => text(13, 16, color, weight: FontWeight.w600);
+  TextStyle alphaLetter(Color color) => text(11, 14, color, weight: FontWeight.w600);
 }
