@@ -45,9 +45,14 @@ class _NgFirstFocusState extends State<NgFirstFocus> {
 
   bool _inside(FocusNode? node) => node?.context?.findAncestorStateOfType<_NgFirstFocusState>() == this;
 
+  /// Focus on a control the viewer can see: not a scope, and not one of the page's own plumbing nodes (a key
+  /// catcher that skips traversal draws no ring, so focus sitting on it is no focus at all).
+  bool _onControl(FocusNode? node) =>
+      node != null && node is! FocusScopeNode && !node.skipTraversal && node.canRequestFocus && _inside(node);
+
   void _check() {
     if (_landed || !mounted) return;
-    if (_inside(FocusManager.instance.primaryFocus)) {
+    if (_onControl(FocusManager.instance.primaryFocus)) {
       _landed = true;
       FocusManager.instance.removeListener(_check);
       return;
@@ -61,7 +66,7 @@ class _NgFirstFocusState extends State<NgFirstFocus> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
       if (!mounted || _landed) return;
-      if (_inside(FocusManager.instance.primaryFocus)) {
+      if (_onControl(FocusManager.instance.primaryFocus)) {
         _landed = true;
         return;
       }

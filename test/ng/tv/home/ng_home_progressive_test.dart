@@ -346,6 +346,8 @@ void main() {
     expect(after.items.map((i) => i.id).take(5), ['kw4', 'kw1', 'kw2', 'kw3', 'kw5']);
     expect(focusedNgKey(tester), NgHomeKeys.item(after, after.items.first), reason: 'the ring is on the title just played');
     expect(FocusManager.instance.primaryFocus!.rect.left, lessThan(60), reason: 'and that card sits at the row start');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rig.picks.map((i) => i.id), ['kw4'], reason: 'the hero names the title the ring is on');
     await rig.dispose(tester);
   });
 
@@ -367,6 +369,8 @@ void main() {
     final after = rig.feed.model.rows.first;
     expect(after.items.any((i) => i.id == 'kw4'), isFalse);
     expect(focusedNgKey(tester), NgHomeKeys.item(after, after.items.first));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rig.picks.map((i) => i.id), [after.items.first.id], reason: 'and the hero names that title');
     await rig.dispose(tester);
   });
 }

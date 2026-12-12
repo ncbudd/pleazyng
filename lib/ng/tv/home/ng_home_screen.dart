@@ -434,15 +434,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (back != null && keep != null) {
       final at = keep.items.indexWhere((item) => item.globalKey == back);
       if (at >= 0) {
-        // The title just played: the ring goes back to it (slot 1 when the server now lists it first).
+        // The title just played: the ring goes back to it (slot 1 when the server now lists it first), and the
+        // hero shows it.
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_tabVisible || _returnTitle != back) return;
-          final controller = NgFocusScope.maybeOf(context);
-          final target = NgHomeKeys.item(keep, keep.items[at]);
-          if (controller == null || controller.focusedKey == target) return;
-          _follow.release();
-          if (at == 0) _band.currentState?.jumpTop(rowId: keep.id);
-          controller.focus(target);
+          if (mounted && _tabVisible && _returnTitle == back) _refocusKeepWatching(keep, at);
         });
         return;
       }
@@ -453,7 +448,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _keepWatchingFirstBefore = null;
       _returnTitle = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _tabVisible) focusActiveTabIfReady();
+        if (mounted && _tabVisible) _refocusKeepWatching(keep, 0);
       });
       return;
     }
@@ -472,6 +467,23 @@ class NgHomeScreenState extends State<NgHomeScreen>
         final inHome = primary?.context?.findAncestorStateOfType<NgHomeScreenState>() == this;
         if (primary == null || primary is FocusScopeNode || inHome) focusActiveTabIfReady();
       });
+    }
+  }
+
+  /// The ring goes to card [at] of the Keep watching row [keep] (the row scrolls to it) and the hero follows it, so
+  /// the hero never names a title the ring is not on.
+  void _refocusKeepWatching(HomeRow keep, int at) {
+    final controller = NgFocusScope.maybeOf(context);
+    if (controller == null) return;
+    final item = keep.items[at];
+    final target = NgHomeKeys.item(keep, item);
+    _follow.markNavigated();
+    if (at == 0) _band.currentState?.jumpTop(rowId: keep.id);
+    if (controller.focusedKey == target) {
+      // Already on it: no focus event will tell the hero, so tell it here.
+      _follow.follow(item, keep.items, at);
+    } else if (!controller.focus(target)) {
+      focusActiveTabIfReady();
     }
   }
 

@@ -53,6 +53,32 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'wanted');
   });
 
+  testWidgets('focus resting on the page\'s own key-catching node (no ring) is not landed: a control takes it', (
+    tester,
+  ) async {
+    final catcher = FocusNode(debugLabel: 'catcher', skipTraversal: true);
+    addTearDown(catcher.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Focus(
+          focusNode: screen,
+          child: NgFirstFocus(
+            child: Focus(
+              focusNode: catcher,
+              autofocus: true,
+              skipTraversal: true,
+              child: Column(children: [Focus(focusNode: first, child: const SizedBox(width: 100, height: 20))]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'first');
+  });
+
   testWidgets('it never takes focus back after it has landed', (tester) async {
     await tester.pumpWidget(app());
     await tester.pump();
