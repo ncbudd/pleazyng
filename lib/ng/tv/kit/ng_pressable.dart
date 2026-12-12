@@ -77,6 +77,24 @@ class _NgPressableState extends State<NgPressable> {
   bool get _canFocus => widget.enabled || widget.focusableWhenDisabled;
 
   @override
+  void initState() {
+    super.initState();
+    // A part built over a node that already holds focus (the page rebuilt its tiles around the same node, or asked
+    // for focus before the part was mounted) gets no focus-change event: it must start out drawn focused, or the
+    // ring is missing until the viewer's first key.
+    _focused = _node.hasFocus;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _node.hasFocus != _focused) setState(() => _focused = _node.hasFocus);
+    });
+  }
+
+  @override
+  void didUpdateWidget(NgPressable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) _focused = _node.hasFocus;
+  }
+
+  @override
   void dispose() {
     _holdTimer?.cancel();
     _releaseTimer?.cancel();

@@ -306,6 +306,14 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
   bool _focused = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Over a node that already holds focus (the page remounted its cards around it) no change event comes: start
+    // drawn focused.
+    _focused = widget.focusNode?.hasFocus ?? false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final e = widget.episode;
