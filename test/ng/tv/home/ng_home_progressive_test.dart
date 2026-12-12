@@ -276,4 +276,26 @@ void main() {
 
     await rig.dispose(tester);
   });
+
+  testWidgets('back from playback the Keep watching order changes: the ring goes to slot 1, not on with the title', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+    rig.source.landHubs(_towerHubs());
+    rig.source.landOnDeck(_keepWatching());
+    await tester.pump();
+    await tester.pump();
+    final kwRow = rig.feed.model.rows.first;
+    expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items.first), reason: 'starts on slot 1');
+    // Playback returns; the title just played (kw3) is now first, the focused one moves to slot 2.
+    rig.home.currentState!.refresh();
+    rig.source.landOnDeck([_episode('kw3', 'c'), _episode('kw1', 'a'), _episode('kw2', 'b')]);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    final after = rig.feed.model.rows.first;
+    expect(after.items.first.id, 'kw3');
+    expect(focusedNgKey(tester), NgHomeKeys.item(after, after.items.first));
+    await rig.dispose(tester);
+  });
 }

@@ -222,6 +222,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
   /// Home was asked for its first focus before Keep watching had loaded; it takes it when the row lands,
   /// unless the viewer has pressed a key since.
   bool _wantsFirstFocus = false;
+
+  /// Back from playback with the ring on a Keep watching card: the title just played moves to slot 1 when the row
+  /// reorders, so the ring goes to slot 1 with it (not on to slot 2 with the same title), and the hero follows.
+  String? _keepWatchingFirstBefore;
   Timer? _rotation;
 
   /// The active profile's binding state, for the feed's one retry after a re-bind settles.
@@ -375,6 +379,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       _lastInput = _now();
       _wantsFirstFocus = false;
+      _keepWatchingFirstBefore = null;
     }
     return false;
   }
@@ -410,6 +415,16 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _compose();
     });
     final rows = _rows;
+    final before = _keepWatchingFirstBefore;
+    if (before != null && rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching && rows.first.items.isNotEmpty) {
+      if (rows.first.items.first.globalKey != before) {
+        _keepWatchingFirstBefore = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _tabVisible) focusActiveTabIfReady();
+        });
+        return;
+      }
+    }
     if (hadFocus && !_wantsFirstFocus) {
       // The focused card may be gone (removed from Keep watching): focus must land on a neighbour, never get lost.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -432,10 +447,20 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   @override
   void refresh() {
+    _rememberKeepWatchingFocus();
     final discover = _discover;
     if (discover == null) return;
     if (discover.refreshIfStale()) return;
     unawaited(discover.refreshContinueWatching());
+  }
+
+  void _rememberKeepWatchingFocus() {
+    _keepWatchingFirstBefore = null;
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    if (focused == null || _rows.isEmpty) return;
+    final first = _rows.first;
+    if (first.kind != HomeRowKind.keepWatching || first.items.isEmpty) return;
+    if (focused.isWithin(NgHomeKeys.row(first))) _keepWatchingFirstBefore = first.items.first.globalKey;
   }
 
   @override
