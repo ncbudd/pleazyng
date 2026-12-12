@@ -46,9 +46,12 @@ class NgFrostedBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Image(image: image!, fit: BoxFit.cover, alignment: Alignment.topRight),
+        // Static picture, own layer: blurred once, not on every repaint of the page above.
+        RepaintBoundary(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Image(image: image!, fit: BoxFit.cover, alignment: Alignment.topRight),
+          ),
         ),
         ColoredBox(color: Color.fromRGBO(18, 17, 16, tone)),
       ],

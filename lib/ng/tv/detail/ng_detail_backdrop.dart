@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -78,17 +77,12 @@ class NgDetailBackdrop extends StatelessWidget {
             ColoredBox(color: base),
             if (path != null) ...[
               if (blurArt)
-                ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.clamp),
-                  child: NgArt(
-                    path: path,
-                    serverId: item.serverId,
-                    width: size.width,
-                    height: size.height,
-                    type: ImageType.art,
-                    alignment: Alignment.topRight,
-                    placeholder: false,
-                  ),
+                NgSoftArt(
+                  path: path,
+                  serverId: item.serverId,
+                  sigma: 14,
+                  displayWidth: size.width,
+                  alignment: Alignment.topRight,
                 )
               else
                 NgArt(

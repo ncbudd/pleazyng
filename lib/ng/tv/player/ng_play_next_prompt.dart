@@ -60,6 +60,6 @@ Widget _still(BuildContext context, MediaItem episode, String path) {
       (SettingsService.instanceOrNull?.read(SettingsService.hideSpoilers) ?? false) && episode.shouldHideSpoiler;
   if (!hide) return art;
   return ClipRect(
-    child: ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: art),
+    child: RepaintBoundary(child: ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: art)),
   );
 }

@@ -352,21 +352,21 @@ class NgMusicBackdrop extends StatelessWidget {
           children: [
             ColoredBox(color: base),
             if (artwork != null || (cover ?? '').isNotEmpty)
-              ImageFiltered(
-                imageFilter: _blur,
-                child: Transform.scale(
-                  scale: 1.5,
-                  child:
-                      artwork ??
-                      NgArt(
+              Transform.scale(
+                scale: 1.5,
+                child: artwork != null
+                    // A given widget cannot be pre-blurred: it keeps the live blur, in its own layer.
+                    ? RepaintBoundary(child: ImageFiltered(imageFilter: _blur, child: artwork))
+                    : NgSoftArt(
                         path: cover,
                         serverId: item?.serverId,
-                        width: 240,
-                        height: 240,
+                        sigma: 36,
+                        displayWidth: size.width,
+                        pixels: 64,
                         type: ImageType.square,
-                        placeholder: false,
+                        fetchWidth: 240,
+                        fetchHeight: 240,
                       ),
-                ),
               ),
             DecoratedBox(
               decoration: BoxDecoration(

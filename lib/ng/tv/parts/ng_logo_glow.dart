@@ -35,22 +35,27 @@ class NgLogoLift extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!dark) return child;
+    // The two glows are blurred in their own layers (rastered once while the logo sits still).
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        ImageFiltered(
+        RepaintBoundary(
+          child: ImageFiltered(
           imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.decal),
           child: Opacity(
             opacity: 0.6,
             child: ColorFiltered(colorFilter: _white, child: child),
           ),
         ),
-        ImageFiltered(
+        ),
+        RepaintBoundary(
+          child: ImageFiltered(
           imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3, tileMode: TileMode.decal),
           child: Opacity(
             opacity: 0.45,
             child: ColorFiltered(colorFilter: _white, child: child),
           ),
+        ),
         ),
         child,
       ],

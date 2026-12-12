@@ -115,6 +115,54 @@ class NgArt extends StatelessWidget {
   }
 }
 
+/// [path] softly blurred (a live ImageFiltered re-blurs whenever anything above it repaints; this blurs once into a
+/// small cached picture and draws it scaled up). [sigma] is the blur at the displayed [displayWidth]; the picture is
+/// blurred at [pixels] wide, so its sigma is scaled by pixels / displayWidth.
+class NgSoftArt extends StatelessWidget {
+  const NgSoftArt({
+    super.key,
+    required this.path,
+    required this.serverId,
+    required this.sigma,
+    this.displayWidth = 1200,
+    this.pixels = 240,
+    this.type = ImageType.art,
+    this.alignment = Alignment.center,
+    this.fetchWidth = 480.0,
+    this.fetchHeight = 270.0,
+  });
+
+  final String? path;
+  final String? serverId;
+  final double sigma;
+  final double displayWidth;
+  final int pixels;
+  final ImageType type;
+  final Alignment alignment;
+  final double fetchWidth;
+  final double fetchHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = ngArtProvider(
+      context,
+      path: path,
+      serverId: serverId,
+      width: fetchWidth,
+      height: fetchHeight,
+      type: type,
+    );
+    if (provider == null || path == null) return const SizedBox.shrink();
+    final scaled = sigma * pixels / displayWidth;
+    return NgPreBlurredImage(
+      cacheKey: 'soft:$serverId:$path:$sigma:$pixels',
+      provider: provider,
+      recipe: NgBlurRecipe(width: pixels, sigma: scaled < 0.5 ? 0.5 : scaled),
+      alignment: alignment,
+    );
+  }
+}
+
 /// The detail-page frost (S2 "Frost"): [path] pre-blurred once with [NgBlurRecipe.frost] (mask baked in) and drawn
 /// over the whole box.
 class NgFrostArt extends StatelessWidget {

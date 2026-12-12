@@ -448,9 +448,11 @@ bool ngHideSpoiler(MediaItem e) =>
 
 /// [art] blurred past recognition while [ngHideSpoiler] says so.
 Widget ngSpoilerBlur(MediaItem e, Widget art) => ngHideSpoiler(e)
-    ? ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.clamp),
-        child: art,
+    ? RepaintBoundary(
+        child: ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.clamp),
+          child: art,
+        ),
       )
     : art;
 
