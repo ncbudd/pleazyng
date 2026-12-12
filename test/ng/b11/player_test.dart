@@ -165,7 +165,7 @@ void main() {
     expect(find.text('Vertigo'), findsOneWidget);
     expect(find.text('1:14'), findsOneWidget);
     expect(find.text('-1:44'), findsOneWidget);
-    for (final l in ['Lyrics', 'Queue', 'Speakers', 'More']) {
+    for (final l in ['Lyrics', 'Queue', 'More', 'Now Playing']) {
       expect(find.text(l), findsOneWidget, reason: l);
     }
     expect(find.text('FLAC 44.1 kHz · 16 bit  ·  Living room'), findsOneWidget);
@@ -178,11 +178,9 @@ void main() {
     await key(tester, LogicalKeyboardKey.select);
     await tester.tap(find.text('Queue'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Speakers'));
-    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Vertigo'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(actions.calls, ['toggle', 'queue', 'speakers', 'jump:4']);
+    expect(actions.calls, ['toggle', 'queue', 'jump:4']);
   });
 
   testWidgets('the transport moves with Left/Right: previous, next, shuffle, repeat', (tester) async {
@@ -220,6 +218,7 @@ void main() {
       'Track options',
       'Go to artist',
       'Go to album',
+      'Speakers',
       'Music discovery',
       'Sleep timer',
       'Sing along',
@@ -230,6 +229,10 @@ void main() {
     ]) {
       expect(find.text(l), findsOneWidget, reason: l);
     }
+    await tester.tap(find.text('Speakers'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('More'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Sleep timer'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('30 minutes'));
@@ -238,7 +241,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('All player options'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(actions.calls, ['sleep:30', 'classic']);
+    expect(actions.calls, ['speakers', 'sleep:30', 'classic']);
   });
 
   testWidgets('lyrics: the current line is bold, OK on a line seeks to it, the pill follows the song', (tester) async {

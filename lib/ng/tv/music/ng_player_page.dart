@@ -11,6 +11,7 @@ import '../onboarding/ng_onb_page.dart';
 import '../../core/music/ng_player_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_capsule.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
@@ -88,9 +89,19 @@ class NgPlayerPage extends StatefulWidget {
 }
 
 class _NgPlayerPageState extends State<NgPlayerPage> {
+  // Lyrics view (cover small on the left, lines on the right).
   static const double _left = 48;
   static const double _cover = 260;
   static const double _rightLeft = 372;
+
+  // S5 Now playing (music-1080, dp = px x 0.625): big art left, text + seek + one control row + up next right.
+  static const double _artLeft = 70;
+  static const double _artTop = 173;
+  static const double _art = 350;
+  static const double _textLeft = 475;
+  static const double _textRight = 65;
+  static const double _rowTop = 314;
+  static const double _ctl = 34;
 
   final FocusNode _playNode = FocusNode(debugLabel: 'np-play');
   final FocusNode _seekNode = FocusNode(debugLabel: 'np-seek');
@@ -249,6 +260,7 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
       ('menu', m.trackOptions),
       if (artist != null) ('artist', t.music.goToArtist),
       if (album != null) ('album', t.music.goToAlbum),
+      ('speakers', m.speakers),
       ('discovery', t.musicExperience.title),
       if (hasViz) ('viz', t.music.visualizer),
       ('sleep', t.music.sleepTimer),
@@ -267,6 +279,8 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
         await artist!();
       case 'album':
         await album!();
+      case 'speakers':
+        await widget.actions.openSpeakers(context);
       case 'discovery':
         await widget.actions.discovery(context, track);
       case 'viz':
@@ -301,7 +315,7 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
         : '$m:${sec.toString().padLeft(2, '0')}';
   }
 
-  Widget _seekBar(NgTokens tokens) {
+  Widget _seekBar(NgTokens tokens, {double width = _cover, bool slim = false}) {
     return Focus(
       focusNode: _seekNode,
       onKeyEvent: _seekKeys,
@@ -317,7 +331,7 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
           return Semantics(
             label: t.videoControls.timelineSlider,
             child: SizedBox(
-              width: _cover,
+              width: width,
               height: 34,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -327,9 +341,10 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Stack(
+                        clipBehavior: Clip.none,
                         children: [
                           Container(
-                            width: _cover,
+                            width: width,
                             height: _seekFocused ? 5 : 3,
                             decoration: BoxDecoration(
                               color: tokens.textPrimary.withValues(alpha: .18),
@@ -337,10 +352,23 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                             ),
                           ),
                           Container(
-                            width: _cover * fraction,
+                            width: width * fraction,
                             height: _seekFocused ? 5 : 3,
-                            decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(3)),
+                            decoration: BoxDecoration(
+                              color: slim ? NgCapsule.focusFill : tokens.accent,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
                           ),
+                          if (slim)
+                            Positioned(
+                              left: (width * fraction - 4.5).clamp(0, width - 9),
+                              top: _seekFocused ? -2 : -3,
+                              child: Container(
+                                width: 9,
+                                height: 9,
+                                decoration: const BoxDecoration(color: NgCapsule.focusFill, shape: BoxShape.circle),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -428,19 +456,139 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
     );
   }
 
-  Widget _upNext(NgTokens tokens) {
+  /// The one S5 control row: Shuffle, Previous, Play/Pause, Next, Repeat, a hairline, then Lyrics, Queue and More.
+  Widget _controlRow(NgTokens tokens) {
+    final repeatName = switch (_s.repeat) {
+      NgRepeat.off => t.music.repeat,
+      NgRepeat.all => t.music.repeatAll,
+      NgRepeat.one => t.music.repeatOne,
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NgIconButton(
+          key: const ValueKey('np-shuffle'),
+          icon: 'shuffle',
+          name: t.common.shuffle,
+          on: _s.shuffled,
+          size: _ctl,
+          onPressed: widget.actions.toggleShuffle,
+        ),
+        const SizedBox(width: 6),
+        NgIconButton(
+          key: const ValueKey('np-prev'),
+          icon: 'prev',
+          name: t.music.previousTrack,
+          size: _ctl,
+          width: 41,
+          onPressed: () => unawaited(widget.actions.previous()),
+        ),
+        const SizedBox(width: 6),
+        NgIconButton(
+          key: const ValueKey('np-play-button'),
+          icon: _s.playing ? 'pause' : 'play',
+          name: _s.playing ? t.common.pause : t.common.play,
+          size: _ctl,
+          width: 48,
+          focusNode: _playNode,
+          autofocus: _firstFrame,
+          onPressed: () => unawaited(widget.actions.togglePlay()),
+        ),
+        const SizedBox(width: 6),
+        NgIconButton(
+          key: const ValueKey('np-next'),
+          icon: 'next',
+          name: t.music.nextTrack,
+          size: _ctl,
+          width: 41,
+          onPressed: () => unawaited(widget.actions.next()),
+        ),
+        const SizedBox(width: 6),
+        NgIconButton(
+          key: const ValueKey('np-repeat'),
+          icon: 'repeat',
+          name: repeatName,
+          on: _s.repeat != NgRepeat.off,
+          size: _ctl,
+          onPressed: widget.actions.cycleRepeat,
+        ),
+        Container(
+          width: 1,
+          height: 22,
+          margin: const EdgeInsets.symmetric(horizontal: 12),
+          color: tokens.textPrimary.withValues(alpha: .12),
+        ),
+        ..._pills(),
+      ],
+    );
+  }
+
+  List<Widget> _pills() {
+    final m = t.ng.b11.music;
+    return [
+      NgPill(label: t.music.lyrics, icon: 'lyrics', focusNode: _lyricsNode, onPressed: _toggleLyrics, height: _ctl),
+      const SizedBox(width: 6),
+      NgPill(
+        label: t.music.queue,
+        icon: 'queue',
+        height: _ctl,
+        onPressed: () => unawaited(widget.actions.openQueue(context)),
+      ),
+      const SizedBox(width: 6),
+      widget.actions.decorate(
+        context,
+        _s.track!,
+        Builder(
+          builder: (pillContext) => NgPill(
+            label: m.more,
+            icon: 'more',
+            height: _ctl,
+            focusNode: _moreNode,
+            onPressed: () => unawaited(_more()),
+            onLongPress: () => widget.actions.showMenu(pillContext),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// "Now playing" and the signal-path badge (FLAC, bit depth, device) in the top left.
+  Widget _header(NgTokens tokens) {
+    final signal = _s.signalLine;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(t.music.nowPlaying, style: NgKit.text(11.25, 16, tokens.textSecondary, weight: FontWeight.w500)),
+        if (signal != null) ...[
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(3),
+              border: Border.all(color: tokens.textPrimary.withValues(alpha: .14)),
+            ),
+            child: Text(signal, style: NgKit.text(8.2, 12, tokens.textSecondary, weight: FontWeight.w700)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _upNext(NgTokens tokens, {bool slim = false}) {
     final m = t.ng.b11.music;
     final from = _s.fromTitle;
-    final rows = _s.upNext;
+    final rows = slim ? _s.upNext.take(4).toList() : _s.upNext;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           from == null ? m.upNext : m.upNextFrom(title: from),
-          style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w600),
+          style: slim
+              ? NgKit.text(9.5, 14, tokens.textTertiary, weight: FontWeight.w700)
+              : NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w600),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: slim ? 6 : 8),
         if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 18),
@@ -449,22 +597,22 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
         else
           for (final e in rows)
             Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: EdgeInsets.only(bottom: slim ? 5 : 4),
               child: NgRow(
                 label: e.track.displayTitle,
                 caption: [
                   if ((e.track.trackArtistTitle ?? '').isNotEmpty) e.track.trackArtistTitle!,
                   if ((e.track.albumTitle ?? '').isNotEmpty) e.track.albumTitle!,
                 ].join('  ·  '),
-                height: 54,
+                height: slim ? 40 : 54,
                 leading: SizedBox.square(
-                  dimension: 40,
+                  dimension: slim ? 30 : 40,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: NgMusicCover(
                       path: e.track.thumbPath ?? e.track.parentThumbPath,
                       serverId: e.track.serverId,
-                      size: 40,
+                      size: slim ? 30 : 40,
                       artwork: widget.actions.artworkFor(e.track),
                     ),
                   ),
@@ -478,32 +626,6 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                 onPressed: () => unawaited(widget.actions.jumpTo(e.index)),
               ),
             ),
-      ],
-    );
-  }
-
-  Widget _buttons() {
-    final m = t.ng.b11.music;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        NgPill(label: t.music.lyrics, icon: 'lyrics', focusNode: _lyricsNode, onPressed: _toggleLyrics),
-        NgPill(label: t.music.queue, icon: 'queue', onPressed: () => unawaited(widget.actions.openQueue(context))),
-        NgPill(label: m.speakers, icon: 'cast', onPressed: () => unawaited(widget.actions.openSpeakers(context))),
-        widget.actions.decorate(
-          context,
-          _s.track!,
-          Builder(
-            builder: (pillContext) => NgPill(
-              label: m.more,
-              icon: 'more',
-              focusNode: _moreNode,
-              onPressed: () => unawaited(_more()),
-              onLongPress: () => widget.actions.showMenu(pillContext),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -601,6 +723,75 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
     );
   }
 
+  /// The S5 layout (art mode): everything except the backdrop and the clock.
+  List<Widget> _artChildren(NgTokens tokens, MediaItem track, String? cover, Widget? viz) {
+    final artist = track.trackArtistTitle ?? '';
+    final album = [
+      if ((track.albumTitle ?? '').isNotEmpty) track.albumTitle!,
+      if (track.albumYear != null) '${track.albumYear}',
+    ].join('  ·  ');
+    final width = 1200 - _textLeft - _textRight; // the page is 1200 dp wide on the 1920 canvas
+    return [
+      Positioned(left: _artLeft, top: 24, child: _header(tokens)),
+      Positioned(
+        left: _artLeft,
+        top: _artTop,
+        width: _art,
+        height: _art,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 40, offset: Offset(0, 14))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child:
+                viz ??
+                NgMusicCover(
+                  path: cover,
+                  serverId: track.serverId,
+                  size: _art,
+                  artwork: widget.actions.artworkFor(track),
+                ),
+          ),
+        ),
+      ),
+      Positioned(
+        left: _textLeft,
+        right: _textRight,
+        top: 168,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              track.displayTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: NgKit.text(32, 40, tokens.textPrimary, weight: FontWeight.w800),
+            ),
+            if (artist.isNotEmpty)
+              Text(
+                artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: NgKit.text(16, 22, tokens.textSecondary, weight: FontWeight.w600),
+              ),
+            if (album.isNotEmpty)
+              Text(
+                album,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: NgKit.text(12.5, 18, tokens.textTertiary, weight: FontWeight.w500),
+              ),
+          ],
+        ),
+      ),
+      Positioned(left: _textLeft, top: 267, child: _seekBar(tokens, width: width, slim: true)),
+      Positioned(left: _textLeft, top: _rowTop, child: _controlRow(tokens)),
+      Positioned(left: _textLeft, right: _textRight, top: 372, child: NgRowCards(child: _upNext(tokens, slim: true))),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
@@ -614,7 +805,6 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
       if ((track.albumTitle ?? '').isNotEmpty) track.albumTitle!,
       if (track.albumYear != null) '${track.albumYear}',
     ].join('  ·  ');
-    final signal = _s.signalLine;
     final cover = track.thumbPath ?? track.parentThumbPath;
     final viz = _mode == _Mode.visualizer ? widget.actions.visualizer(context, track) : null;
     return NgSurface(
@@ -638,6 +828,8 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                       artwork: widget.actions.artworkFor(track),
                     ),
                   ),
+                  if (!lyrics) ..._artChildren(tokens, track, cover, viz),
+                  if (lyrics) ...[
                   Positioned(
                     left: _left,
                     top: 70,
@@ -680,33 +872,14 @@ class _NgPlayerPageState extends State<NgPlayerPage> {
                   ),
                   Positioned(left: _left, top: 412, child: _seekBar(tokens)),
                   Positioned(left: _left, top: 456, child: _transport()),
-                  if (lyrics)
-                    Positioned(
-                      left: _rightLeft + 12,
-                      right: tokens.contentRightInset + 24,
-                      top: 36,
-                      bottom: 70,
-                      child: _lyricsPane(tokens, track),
-                    )
-                  else
-                    Positioned(
-                      left: _rightLeft,
-                      right: tokens.contentRightInset + 24,
-                      top: 70,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _upNext(tokens),
-                          const SizedBox(height: 14),
-                          _buttons(),
-                          if (signal != null) ...[
-                            const SizedBox(height: 14),
-                            Text(signal, style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500)),
-                          ],
-                        ],
-                      ),
-                    ),
+                  Positioned(
+                    left: _rightLeft + 12,
+                    right: tokens.contentRightInset + 24,
+                    top: 36,
+                    bottom: 70,
+                    child: _lyricsPane(tokens, track),
+                  ),
+                  ],
                   if (lyrics)
                     Positioned(
                       right: tokens.contentRightInset + 70,
