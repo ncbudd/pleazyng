@@ -16,11 +16,15 @@ import '../theme/ng_tokens.dart';
 /// [NgDetailScrimLayer] between the backdrop and the content.
 class NgDetailScrimController extends ChangeNotifier {
   /// [primary] is the node Back returns to (the Play tile): it is asked for when Back is pressed.
-  NgDetailScrimController({required this.primary}) {
+  NgDetailScrimController({required this.primary, this.onStepUp}) {
     FocusManager.instance.addListener(_check);
   }
 
   final FocusNode? Function() primary;
+
+  /// Takes the step up itself when the primary node may not be built (a lazy list that scrolled past it): Back must
+  /// never be swallowed by a step that cannot happen.
+  final VoidCallback? onStepUp;
 
   final FocusNode _page = FocusNode(debugLabel: 'ng-detail-scrim', skipTraversal: true, canRequestFocus: false);
   final Map<String, FocusNode> _actions = {};
@@ -77,10 +81,17 @@ class NgDetailScrimController extends ChangeNotifier {
     ),
   );
 
-  bool get _canStepUp => _lower && primary() != null;
+  bool get _canStepUp => _lower && (onStepUp != null || primary()?.context != null);
 
   /// Moves focus to the page's main action.
-  void stepUp() => primary()?.requestFocus();
+  void stepUp() {
+    final custom = onStepUp;
+    if (custom != null) {
+      custom();
+    } else {
+      primary()?.requestFocus();
+    }
+  }
 
   @override
   void dispose() {

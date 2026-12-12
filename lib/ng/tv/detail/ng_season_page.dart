@@ -101,6 +101,29 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
       final eps = season == null ? null : _episodesOf(season);
       return eps == null || eps.isEmpty ? null : _rowNode(eps[_startIndex(eps)]);
     },
+    // The list is lazy: the opening row may have scrolled out and have no node in the tree. Scroll it back in.
+    onStepUp: () {
+      final season = _c.season;
+      final eps = season == null ? null : _episodesOf(season);
+      if (eps == null || eps.isEmpty) return;
+      final start = _startIndex(eps);
+      final node = _rowNode(eps[start]);
+      // Bring the row on screen first (a built row off screen may not take focus), then focus it; when it still does
+      // not land, leave the page instead: Back is never swallowed.
+      final scroll = _scroll;
+      if (scroll != null && scroll.hasClients) {
+        scroll.jumpTo(math.min(_slotOffset(start), scroll.position.maxScrollExtent));
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (node.context != null) node.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !node.hasFocus) unawaited(Navigator.of(context).maybePop());
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    },
   );
 
   /// Seasons marked watched or unwatched here, shown at once (the server call is the actions').
