@@ -442,7 +442,8 @@ void main() {
       final kwFrames = find.byType(NgCardFrame);
       final first = screen(kwFrames.at(0));
       final second = screen(kwFrames.at(1));
-      near(first.left, 104, 'first card left');
+      // The focused row's first card sits one lead inset right of the title (clear of the rail divider); other rows rest on it.
+      near(first.left, 104 + 14, 'first card left');
       near(screen(find.text('Keep watching')).left, 104, 'row title left');
       near(first.top, 311, 'cards top');
       near(first.width, 176, 'card width');

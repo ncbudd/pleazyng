@@ -288,8 +288,13 @@ class NgHomeScreenState extends State<NgHomeScreen>
     _follow.addListener(_onFollow);
   }
 
+  bool _followingLast = false;
+
+  /// The hero follows the focused card through its own listeners (below); the page (the rows) rebuilds only when
+  /// following starts or stops, because that moves the rows' top.
   void _onFollow() {
-    if (mounted) setState(() {});
+    final following = _follow.item != null;
+    if (mounted && following != _followingLast) setState(() {});
   }
 
   HomeExtras? _defaultExtras(String profileId) {
@@ -754,15 +759,27 @@ class NgHomeScreenState extends State<NgHomeScreen>
     }
   }
 
+  List<HomeRow> _visibleCache = const [];
+  List<HomeRow>? _visibleSrc;
+  int _visibleN = -1;
+
+  /// The shown rows, the same list instance until the rows or the count change.
+  List<HomeRow> _visibleRowList() {
+    if (!identical(_visibleSrc, _rows) || _visibleN != _visibleRows) {
+      _visibleSrc = _rows;
+      _visibleN = _visibleRows;
+      _visibleCache = _rows.take(_visibleRows).toList();
+    }
+    return _visibleCache;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     // While focus browses the rows, the hero shows the focused card's item (a one-item pick list: no pager).
     final focusItem = _follow.item;
-    final picks = focusItem != null ? [focusItem] : _spotlight;
-    final heroIndex = focusItem != null ? 0 : _heroIndex;
-    final heroItem = picks.isEmpty ? null : picks[heroIndex.clamp(0, picks.length - 1)];
-    final rows = _rows.take(_visibleRows).toList();
+    _followingLast = focusItem != null;
+    final rows = _visibleRowList();
     // Page content sits right of the rail at rest; x positions in the spec are screen positions.
     final left = tokens.contentLeft - tokens.railRestWidth;
     // +8: a little more air above row 1 (S4 round 2).
@@ -779,13 +796,29 @@ class NgHomeScreenState extends State<NgHomeScreen>
           clipBehavior: Clip.none,
           children: [
             // The hero never goes away while browsing (Nick 12-10): its art stays under the rows.
-            NgSpotlightBackdrop(
-              item: heroItem,
-              left: -tokens.railRestWidth,
-              height: NgSpotlightBackdrop.boxHeight,
-              neighbors: _follow.neighbors,
-              sync: _heroSync,
-              art: heroItem == null ? null : _actions.artworkFor(heroItem),
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: _follow,
+                builder: (context, _) {
+                  final focused = _follow.item;
+                  final picks = focused != null ? [focused] : _spotlight;
+                  final heroIndex = focused != null ? 0 : _heroIndex;
+                  final heroItem = picks.isEmpty ? null : picks[heroIndex.clamp(0, picks.length - 1)];
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      NgSpotlightBackdrop(
+                        item: heroItem,
+                        left: -tokens.railRestWidth,
+                        height: NgSpotlightBackdrop.boxHeight,
+                        neighbors: _follow.neighbors,
+                        sync: _heroSync,
+                        art: heroItem == null ? null : _actions.artworkFor(heroItem),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
             NgFocusRegion(
               regionKey: NgHomeKeys.root,
@@ -844,7 +877,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                       },
                     ),
                   ),
-                  if (picks.isNotEmpty)
+                  if (_spotlight.isNotEmpty || focusItem != null)
                     Positioned(
                       left: 0,
                       right: 0,
@@ -855,16 +888,24 @@ class NgHomeScreenState extends State<NgHomeScreen>
                         skipTraversal: true,
                         child: Padding(
                           padding: EdgeInsets.only(left: left),
-                          child: NgSpotlight(
-                            picks: picks,
-                            index: heroIndex,
-                            // The kicker names a pick: shown on the pills, hidden while the hero follows the focused card (R7 R2).
-                            kicker: (item) => focusItem != null ? '' : _kickerFor(item),
-                            onKey: _onSpotlightKey,
-                            onStep: _step,
-                            actionsVisible: focusItem == null,
-                            sync: _heroSync,
-                            bandMode: focusItem != null,
+                          child: ListenableBuilder(
+                            listenable: _follow,
+                            builder: (context, _) {
+                              final focused = _follow.item;
+                              final picks = focused != null ? [focused] : _spotlight;
+                              if (picks.isEmpty) return const SizedBox.shrink();
+                              return NgSpotlight(
+                                picks: picks,
+                                index: focused != null ? 0 : _heroIndex,
+                                // The kicker names a pick: shown on the pills, hidden while the hero follows the focused card (R7 R2).
+                                kicker: (item) => focused != null ? '' : _kickerFor(item),
+                                onKey: _onSpotlightKey,
+                                onStep: _step,
+                                actionsVisible: focused == null,
+                                sync: _heroSync,
+                                bandMode: focused != null,
+                              );
+                            },
                           ),
                         ),
                       ),
