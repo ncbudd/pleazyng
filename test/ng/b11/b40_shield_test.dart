@@ -109,10 +109,10 @@ void main() {
       final clips = find.byWidgetPredicate((w) => w is ClipRect && w.clipper is NgLeadClip);
       expect(clips, findsWidgets);
       for (final c in tester.widgetList<ClipRect>(clips)) {
-        expect((c.clipper! as NgLeadClip).left, NgMovieLayout.left - 3);
+        expect((c.clipper! as NgLeadClip).left, NgMovieLayout.left - 8);
       }
       final clip = (tester.widget<ClipRect>(clips.first).clipper! as NgLeadClip).getClip(const Size(1200, 300));
-      expect(clip.left, 89);
+      expect(clip.left, 84);
       expect(clip.right, greaterThan(1200), reason: 'room for the focus glow on the right');
     });
   });

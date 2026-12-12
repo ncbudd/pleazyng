@@ -114,7 +114,7 @@ abstract final class _Layout {
 
   static const int synopsisLines = 2;
   static const double openWidth = 210;
-  static const double openHeight = 60;
+  static const double openHeight = pillHeight; // one height for every button of the page
   static const double hintBottomOffset = 46;
   static const double headerClockReserve = 96;
 }
@@ -945,13 +945,13 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       context,
       path: logo,
       serverId: choice.mediaItem?.serverId ?? choice.serverId,
-      width: NgMovieLayout.logoBox.width,
-      height: NgMovieLayout.logoBox.height,
+      width: 375.0,
+      height: 60.0,
       type: ImageType.logo,
     );
     if (provider == null) return title;
     return ConstrainedBox(
-      constraints: BoxConstraints.loose(NgMovieLayout.logoBox),
+      constraints: BoxConstraints.loose(const Size(375, 60)),
       child: NgLogoGlow(
         provider: provider,
         builder: (_) => Image(

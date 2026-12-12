@@ -130,6 +130,16 @@ class _NgDiscoveryListState extends State<NgDiscoveryList> {
             icon: 'empty',
             title: title,
             body: body.isEmpty ? null : body,
+            // The remote is never left on a page with nothing to press: one focused way back to the picks.
+            actions: [
+              NgPill(
+                key: const ValueKey('ng-discovery-empty-cta'),
+                label: t.discover.findNext.open,
+                icon: 'next',
+                autofocus: true,
+                onPressed: () => unawaited(Navigator.of(context).maybePop()),
+              ),
+            ],
           ),
         ),
       );

@@ -35,16 +35,18 @@ abstract final class NgShowLayout {
   static const double synopsisWidth = 500;
   static const double tileTop = 182;
   static const double tabsLeft = NgMovieLayout.left - 6;
-  static const double tabsTop = 232;
-  static const double factsTop = 262;
-  static const double episodesTop = 272;
+  static const double tabsTop = 272;
+  static const double factsTop = 302;
+  static const double episodesTop = 312;
 
   /// The main row's capsules are 64 px (40 dp) at 1920.
   static const double mainRow = NgMovieLayout.mainRow;
 
   /// The rows under the strip sit 36 px (22 dp) under its text; an episode in focus first makes room for its title
   /// (two lines) and the two-line plot that open under the card.
-  static const double belowStrip = 22;
+  static const double belowStrip = 12;
+  /// The gap between the Play row and the pills row under it.
+  static const double rowGap = 6;
   static const double stripRest = 8 + 33 + 4 + 32;
   static const double stripFocused = stripRest;
   static const double descriptionTop = 458;
@@ -351,6 +353,11 @@ class _NgShowPageState extends State<NgShowPage> {
               }
               final season = _c.season;
               if (season == null || _c.seasons.isEmpty) return KeyEventResult.ignored;
+              // From the Play row, Down reaches the pills row under it first (default traversal).
+              final at = FocusManager.instance.primaryFocus;
+              if (at != null && _playNode.context != null && at.rect.top < _playNode.rect.bottom - 1) {
+                return KeyEventResult.ignored;
+              }
               final target = NgSeasonSwitcher.picker(_c.seasons) ? _seasonPillNode : _tabNodes[season.globalKey];
               if (target == null || !target.canRequestFocus) return KeyEventResult.ignored;
               target.requestFocus();
@@ -674,8 +681,13 @@ class _NgShowPageState extends State<NgShowPage> {
     final progress = next == null ? null : NgCaptions.progress(next);
     // As wide as "Play S2 E4" and the episode name need, up to 320 (no sound format to protect here).
     final width = ngPlayTileSizes([(title: title, subtitle: subtitle, tag: null)], maxWidth: 320).widths.first;
-    return NgRowHold(
-      child: Row(
+    // Two rows always (owner 12-12, as with several versions on a movie): the Play tile (and Start over) above
+    // the quiet pills.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+    NgRowHold(child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         NgPlayTile(
@@ -691,8 +703,8 @@ class _NgShowPageState extends State<NgShowPage> {
           underlay: ngDetailUnderlay,
           onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
         ),
-        const SizedBox(width: 12),
         if (next != null && (next.viewOffsetMs ?? 0) > 0 && !next.isWatched) ...[
+          const SizedBox(width: 12),
           NgPill(
             label: s.startOver,
             icon: 'restart',
@@ -700,8 +712,13 @@ class _NgShowPageState extends State<NgShowPage> {
             height: NgShowLayout.mainRow,
             onPressed: () => widget.actions.playFromStart(context, next),
           ),
-          const SizedBox(width: ngDetailPillGap),
         ],
+      ],
+    )),
+    const SizedBox(height: NgShowLayout.rowGap),
+    NgRowHold(child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         if (_c.trailer != null) ...[
           NgPill(
             label: s.trailer,
@@ -731,7 +748,9 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
         ),
       ],
-    ));
+    )),
+      ],
+    );
   }
 
   /// The season tabs (or the Season pill when there are many); the season facts follow them on the same line, over

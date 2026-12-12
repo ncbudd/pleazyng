@@ -41,7 +41,10 @@ class NgRowHold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Every row that holds at its ends also scrolls with a one-card look-ahead (the focused card is never cut).
+    // With a clip, a focused card is brought to the page margin (clipLeft + 3) at the latest, so the clip - 5 dp
+    // left of it, room for the ring and the lift - can only ever cut cards that lie before the focused one.
     return NgLookAhead(
+      leftInset: clipLeft == null ? 0 : clipLeft! + 3,
       child: Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -56,7 +59,7 @@ class NgRowHold extends StatelessWidget {
         if (!right && leftExit) return KeyEventResult.ignored;
         return KeyEventResult.handled;
       },
-      child: clipLeft == null ? child : ClipRect(clipper: NgLeadClip(clipLeft!), child: child),
+      child: clipLeft == null ? child : ClipRect(clipper: NgLeadClip(clipLeft! - 5), child: child),
     ));
   }
 }

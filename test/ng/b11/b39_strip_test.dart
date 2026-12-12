@@ -84,7 +84,7 @@ void main() {
     // Season 2 opens on E11.
     expect(find.text('11 · Midnight Train to Royston'), findsOneWidget);
     // Up to the tabs (Season 2's), Right to Season 3.
-    await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+    await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
     expect(_focusedEpisode(), 'ted-s2e11');
     await _key(tester, LogicalKeyboardKey.arrowUp);
     await _key(tester, LogicalKeyboardKey.arrowRight);
@@ -103,7 +103,7 @@ void main() {
     await _pump(tester, _fixture(watchedUpTo: 0));
     final board = tester.getRect(find.byKey(s3cBoardKey));
     final scale = board.width / 1200;
-    await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+    await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
     for (var i = 2; i <= 6; i++) {
       await _key(tester, LogicalKeyboardKey.arrowRight);
       await tester.pump(const Duration(milliseconds: 600));

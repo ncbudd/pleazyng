@@ -150,6 +150,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(actions.calls.last, 'episode ted-s2e4');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump(const Duration(milliseconds: 300));
@@ -180,6 +182,8 @@ void main() {
     testWidgets('OK on a season tab opens the season page; OK on an episode card plays it', (tester) async {
       final actions = await _pumpShow(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 300));

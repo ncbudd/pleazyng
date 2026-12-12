@@ -66,6 +66,9 @@ abstract final class NgKit {
   /// Dialogs, keyboards and sheets over the plain page: fully opaque.
   static const Color dialogSurface = Color(0xFF0E1014);
 
+  /// The top action buttons of a page (Search, Speakers, More, source picker): mockup 50 px = 31 dp.
+  static const double topActionHeight = 31;
+
   /// Side panels and anything over video.
   static const Color playerSurface = Color(0xFF0B0D11);
 

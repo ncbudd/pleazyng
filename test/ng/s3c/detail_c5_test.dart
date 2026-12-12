@@ -149,6 +149,7 @@ void main() {
     ) async {
       await _pumpShow(tester, _show(seasonCount: 24));
       await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-show-season-pill');
       await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.arrowUp);
@@ -157,6 +158,7 @@ void main() {
 
     testWidgets('OK opens the picker on the chosen season; Down and OK choose another; Back closes', (tester) async {
       await _pumpShow(tester, _show(seasonCount: 24));
+      await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 300));
@@ -206,6 +208,7 @@ void main() {
     testWidgets('golden: the season picker sheet', (tester) async {
       await _pumpShow(tester, _show(seasonCount: 24), golden: true);
       await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 400));
       await expectCanvas('s3c-show-season-picker');
@@ -233,7 +236,9 @@ void main() {
       await settleArt(tester);
       expect(_scrimOpacity(tester), 0);
       final play = FocusManager.instance.primaryFocus;
-      // One copy: Play and the pills share one row, so Down is the cast row.
+      // Two rows always: Down is the pills row (still an action), the next Down the cast row.
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_scrimOpacity(tester), 0);
       await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(_scrimOpacity(tester), 1);
       expect(FocusManager.instance.primaryFocus, isNot(play));
@@ -249,6 +254,7 @@ void main() {
       final extras = _Extras([testMediaItem(id: 'extra:1', kind: MediaKind.clip, title: 'Behind the scenes')]);
       await _pumpShow(tester, _show(related: true), canvas: tvCanvas, extras: extras);
       expect(_scrimOpacity(tester), 0);
+      await _key(tester, LogicalKeyboardKey.arrowDown); // pills
       await _key(tester, LogicalKeyboardKey.arrowDown); // tabs
       await _key(tester, LogicalKeyboardKey.arrowDown); // episodes
       expect(_scrimOpacity(tester), 0);

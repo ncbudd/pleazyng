@@ -30,6 +30,7 @@ import '../../../widgets/music/music_pin_action.dart';
 import '../../core/music/ng_music_model.dart';
 import '../detail/ng_more_panel.dart';
 import 'ng_album_page.dart';
+import '../theme/ng_classic_theme.dart';
 
 /// The app's album data: Keith's track loading (his read scope and paging), the playing track and the download
 /// state, as the album page needs them.
@@ -264,13 +265,19 @@ class AppNgAlbumActions extends NgAlbumActions {
   }
 
   @override
-  void openClassic(BuildContext context, MediaItem album, {required bool offline}) => unawaited(
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => AlbumDetailScreen(album: album, isOffline: offline),
+  void openClassic(BuildContext context, MediaItem album, {required bool offline}) {
+    final theme = ngClassicTheme(context);
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => Theme(
+            data: theme,
+            child: AlbumDetailScreen(album: album, isOffline: offline),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget decorate(BuildContext context, MediaItem item, Widget child) => MediaContextMenu(

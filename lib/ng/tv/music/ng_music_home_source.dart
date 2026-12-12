@@ -152,7 +152,8 @@ class AppNgMusicHomeSource extends ChangeNotifier implements NgMusicHomeSource {
       Future<void> shelf(String key, Future<List<NgMusicRow>> Function() build) async {
         if (_hidden.contains(key)) return;
         try {
-          byShelf[key] = await build();
+          // A shelf that never answers (a slow server, a dead speaker) must not hold the whole page on its loader.
+          byShelf[key] = await build().timeout(const Duration(seconds: 12));
         } catch (error, stack) {
           appLogger.w('Music shelf $key failed', error: error, stackTrace: stack);
           byShelf[key] = const [];

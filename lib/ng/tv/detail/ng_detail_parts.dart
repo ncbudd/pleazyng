@@ -129,8 +129,8 @@ int? ngAudiencePercent(MediaItem item) {
     };
     sourceWord = option.source == NgSourceKind.web ? s.streaming : s.discQuality;
   }
-  // Plain SDR alone says nothing; it only shows next to a sound format.
-  final quietRange = audio == null && range?.toUpperCase() == 'SDR' ? null : range;
+  // Plain SDR says nothing (the Shield pass: "SDR · Atmos 5.1" reads as noise); HDR names stay.
+  final quietRange = range?.toUpperCase() == 'SDR' ? null : range;
   final parts = <String>[if (single && res != null) res else if (sourceWord != null) sourceWord else ?quietRange, ?audio];
   return (title: title, subtitle: parts.join(NgCaptions.separator), tag: tag);
 }
@@ -504,11 +504,11 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
   return oneLine ? title : '${title.substring(0, colon + 1)}\n${title.substring(colon + 2)}';
 }
 
-/// How a row of play tiles is sized: each tile as wide as its text (184 to [maxWidth]); when a line 2 still does
+/// How a row of play tiles is sized: each tile as wide as its text (104 to [maxWidth]); when a line 2 still does
 /// not fit at [maxWidth] it wraps, and every tile in the row is then 72 tall so the row stays even.
 ({List<double> widths, double height, int subtitleLines}) ngPlayTileSizes(
   List<({String title, String subtitle, String? tag})> tiles, {
-  double minWidth = 184,
+  double minWidth = 104,
   double maxWidth = 264,
 }) {
   double measure(String text, TextStyle style) {
@@ -522,11 +522,12 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
     return w;
   }
 
-  final titleStyle = NgKit.text(16, 20, const Color(0xFFFFFFFF), weight: FontWeight.w700);
-  final subtitleStyle = NgKit.text(12, 16, const Color(0xFFFFFFFF), weight: FontWeight.w500);
+  // The S5 capsule's own text: 12.5 / 9.5 (mockup 20 / 15 px). The tile is as wide as that text and its padding.
+  final titleStyle = NgKit.text(12.5, 16, const Color(0xFFFFFFFF), weight: FontWeight.w600);
+  final subtitleStyle = NgKit.text(9.5, 12, const Color(0xFFFFFFFF), weight: FontWeight.w500);
   final tagStyle = NgKit.text(11, 17, const Color(0xFFFFFFFF), weight: FontWeight.w700);
-  // The roomy capsule: left padding 16, glyph 20, gap 8, right padding 22, and 2 to spare for rounding.
-  const chrome = 16 + 20 + 8 + 22 + 6;
+  // The capsule: left padding 14, glyph 17, gap 8, right padding 18, and 4 to spare for rounding.
+  const chrome = 14 + 17 + 8 + 18 + 4;
   var wraps = false;
   final widths = <double>[];
   for (final tile in tiles) {

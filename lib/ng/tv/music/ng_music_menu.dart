@@ -22,7 +22,11 @@ Future<T?> showNgGroupedMenu<T>(BuildContext context, {required String title, re
           if (group.$2.isEmpty) {
             continue;
           }
-          children.add(Padding(padding: EdgeInsets.fromLTRB(12, first ? 4 : 18, 12, 6), child: NgGroupLabel(group.$1)));
+          if (group.$1.isNotEmpty) {
+            children.add(
+              Padding(padding: EdgeInsets.fromLTRB(12, first ? 4 : 18, 12, 6), child: NgGroupLabel(group.$1)),
+            );
+          }
           for (final item in group.$2) {
             children.add(
               NgRow(

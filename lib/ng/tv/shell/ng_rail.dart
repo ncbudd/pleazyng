@@ -285,8 +285,9 @@ class _NgRailItemState extends State<_NgRailItem> {
       children: [
         _row(context, tokens, restCurrent),
         // The active route's luminous pill (S4): 4 x 24, platinum with the art's accent glow, 8 left of the icon circle.
-        if (widget.current)
-          Positioned(left: widget.open ? 1 : 36, top: 0, bottom: 0, child: const Center(child: _ActivePill())),
+        // Hidden while its own row holds focus: the white focused pill already says where you are (G8).
+        if (widget.current && !_focused)
+          Positioned(left: widget.open ? 1 : 40, top: 0, bottom: 0, child: const Center(child: _ActivePill())),
       ],
     );
   }
@@ -371,7 +372,7 @@ class _ActivePill extends StatelessWidget {
     valueListenable: NgAccent.color,
     builder: (context, accent, _) => Container(
       key: const ValueKey('ng-rail-active-pill'),
-      width: 3.5,
+      width: 3,
       height: 20,
       decoration: BoxDecoration(
         color: NgObsidian.platinum,

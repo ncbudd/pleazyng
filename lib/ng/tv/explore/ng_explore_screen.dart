@@ -701,6 +701,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
             builder: (context, focused) => NgPillView(
               label: sourceName,
               icon: 'swap',
+              height: NgKit.topActionHeight,
               growFromRight: true,
               state: focused ? NgPartState.focus : NgPartState.rest,
             ),
@@ -713,6 +714,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
           builder: (context, focused) => NgPillView(
             label: t.explore.searchHint(source: sourceName),
             icon: 'search',
+            height: NgKit.topActionHeight,
             growFromRight: true,
             state: focused ? NgPartState.focus : NgPartState.rest,
           ),

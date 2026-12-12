@@ -79,7 +79,10 @@ class NgMenuPanel extends StatelessWidget {
   final String? title;
 
   /// The side panel's width (x 584 to 924).
-  static const double sideWidth = 340;
+  static const double sideWidth = 350;
+
+  /// The side sheet's rows: mockup 58 px = 36 dp (the standard right sheet is 560 px = 350 dp).
+  static const double rowHeight = 36;
 
   KeyEventResult _onKey(BuildContext context, int index, KeyEvent event) {
     if (event is KeyUpEvent) {
@@ -222,6 +225,7 @@ class _NgMenuRowState extends State<_NgMenuRow> {
         onTap: widget.item.onSelect,
         child: NgRowView(
           small: true,
+          height: NgMenuPanel.rowHeight,
           current: widget.item.current,
           state: _focused ? NgPartState.focus : NgPartState.rest,
           label: widget.item.label,
@@ -240,7 +244,7 @@ class _NgMenuRowState extends State<_NgMenuRow> {
                         ),
                       ),
                     )),
-          end: widget.item.checked != null ? NgCheckboxView(on: widget.item.checked!) : widget.item.trailing,
+          end: widget.item.checked != null ? NgSwitchView(on: widget.item.checked!) : widget.item.trailing,
         ),
       ),
     );

@@ -134,7 +134,7 @@ void main() {
       await _pump(tester, _fixture(watchedUpTo: 10));
       // E11 first, E12 last of the season; Right once more crosses into Season 3.
       expect(_focusedEpisode(), isNull);
-      await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
       expect(_focusedEpisode(), 'ted-s2e11');
       await _key(tester, LogicalKeyboardKey.arrowRight);
       expect(_focusedEpisode(), 'ted-s2e12');
@@ -150,7 +150,7 @@ void main() {
   group('6: OK on an episode card plays it', () {
     testWidgets('OK plays the episode (the strip never opens its page); hold OK opens the menu', (tester) async {
       final actions = await _pump(tester, _fixture(resume: 5));
-      await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
       await _key(tester, LogicalKeyboardKey.arrowRight);
       expect(_focusedEpisode(), 'ted-s2e6');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
@@ -168,7 +168,7 @@ void main() {
 
     testWidgets('a partly watched episode plays through the same call (the app resumes it)', (tester) async {
       final actions = await _pump(tester, _fixture(resume: 5));
-      await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
       expect(_focusedEpisode(), 'ted-s2e5');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 100));
@@ -221,7 +221,7 @@ void main() {
   group('10: Right and Left at the end of a row hold', () {
     testWidgets('the last episode card: Right stays; the first: Left stays (no next season)', (tester) async {
       await _pump(tester, _fixture(nextSeason: false, watchedUpTo: 9));
-      await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
       expect(_focusedEpisode(), isNotNull);
       await _key(tester, LogicalKeyboardKey.arrowRight, times: 6);
       expect(_focusedEpisode(), 'ted-s2e12');
@@ -236,7 +236,7 @@ void main() {
 
     testWidgets('the cast row holds at its ends on the 675 canvas', (tester) async {
       await _pump(tester, _fixture(nextSeason: false), canvas: tvCanvas);
-      await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 4);
       Widget? person() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<NgPersonTile>();
       expect(person(), isNotNull, reason: 'Down x3 reaches the cast row');
       await _key(tester, LogicalKeyboardKey.arrowRight, times: 8);

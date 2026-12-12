@@ -506,23 +506,23 @@ void main() {
     );
     void near(double actual, double expected, String what) =>
         expect((actual - expected).abs(), lessThanOrEqualTo(2), reason: '$what: $actual vs $expected');
-    // S5: flush with the right edge and full height on the 1200 x 675 canvas, 340 wide.
+    // S5: flush with the right edge and full height on the 1200 x 675 canvas, 350 wide (H6: 560 px).
     const w = 1200.0, hgt = 675.0;
-    near(panel.left, w - 340, 'panel left');
+    near(panel.left, w - 350, 'panel left');
     near(panel.right, w, 'panel right');
     near(panel.top, 0, 'panel top');
     near(panel.bottom, hgt, 'panel bottom');
     final title = tester.getTopLeft(find.text('Andrew'));
-    near(title.dx, w - 318, 'title x');
+    near(title.dx, w - 328, 'title x');
     near(title.dy, 24, 'title y');
     final first = tester.getRect(
       find.byWidgetPredicate((w) => w is NgFocusTarget && w.focusKey == NgMenuPanelKeys.item('switch')),
     );
-    near(first.left, w - 326, 'row left');
+    near(first.left, w - 336, 'row left');
     near(first.right, w - 14, 'row right');
     expect(find.text('Switch to'), findsOneWidget);
     expect(find.text('Libraries'), findsOneWidget, reason: 'one caption per group');
-    expect(find.byType(NgCheckboxView), findsOneWidget);
+    expect(find.byType(NgSwitchView), findsOneWidget);
 
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
@@ -530,7 +530,7 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(h.merge, isFalse);
     expect(h.frameState.isPanelOpen, isTrue, reason: 'a checkbox row toggles in place');
-    expect(tester.widget<NgCheckboxView>(find.byType(NgCheckboxView)).on, isFalse);
+    expect(tester.widget<NgSwitchView>(find.byType(NgSwitchView)).on, isFalse);
     expect(focusedNgKey(tester), NgMenuPanelKeys.item('merge'));
 
     await _back(tester);

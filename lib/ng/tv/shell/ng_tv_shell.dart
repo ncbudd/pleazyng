@@ -732,6 +732,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     _selectTab(tab, focusSearchInput: focusSearchInput);
   }
 
+  bool _isMusicLibrary(String key) => context.read<LibrariesProvider>().libraries.any(
+    (library) => library.globalKey == key && library.kind == MediaKind.artist,
+  );
+
   void _selectLibrary(String libraryGlobalKey) {
     if (!_visibleTabs(_isOffline).any((tab) => tab.id == NavigationTabId.libraries)) return;
     setState(() => _selectedLibraryGlobalKey = libraryGlobalKey);
@@ -823,7 +827,13 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       case NgRailAction.tab:
         _selectTab(entry.tab!);
       case NgRailAction.library:
-        _selectLibrary(entry.libraryKey!);
+        // A music library opens the S5 Music page on Albums (Keith's own library screen stays one OK away from
+        // there, "Open the library"); every other library opens as before.
+        if (_isMusicLibrary(entry.libraryKey!) && _showMusicDestination()) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _musicKey.currentState?.showTab(NgMusicTab.albums));
+        } else {
+          _selectLibrary(entry.libraryKey!);
+        }
       case NgRailAction.music:
         _showMusicDestination();
       case NgRailAction.findNext:

@@ -7,7 +7,7 @@ import '../../../media/media_item.dart';
 import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
-import '../kit/ng_dialogs.dart';
+import 'ng_music_menu.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
@@ -76,6 +76,9 @@ class NgAlbumPage extends StatefulWidget {
 }
 
 class _NgAlbumPageState extends State<NgAlbumPage> {
+  /// A soft shadow under text on the blurred cover wash, so the meta lines never fall to grey on grey.
+  static const List<Shadow> _shadow = [Shadow(color: Color(0xB3000000), blurRadius: 6, offset: Offset(0, 1))];
+
   static const double _left = 48;
   static const double _listLeft = 312;
   static const double _cover = 200;
@@ -119,7 +122,8 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
       ('menu', m.moreActions),
       ('classic', m.classicAlbum),
     ];
-    final pick = await showNgChoiceDialog<String>(context, title: album.displayTitle, options: options);
+    // The standard right-hand sheet, like every other More (the centred dialog was the odd one out).
+    final pick = await showNgGroupedMenu<String>(context, title: album.displayTitle, groups: [('', options)]);
     if (!mounted) return;
     switch (pick) {
       case 'mix':
@@ -328,7 +332,7 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
                           _facts(),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: NgKit.text(13, 18, tokens.textBody, weight: FontWeight.w500),
+                          style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500).copyWith(shadows: _shadow),
                         ),
                         if ((_data.format ?? '').isNotEmpty) ...[
                           const SizedBox(height: 2),
@@ -336,7 +340,7 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
                             _data.format!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500),
+                            style: NgKit.text(12, 16, tokens.textBody, weight: FontWeight.w500).copyWith(shadows: _shadow),
                           ),
                         ],
                         const SizedBox(height: 14),

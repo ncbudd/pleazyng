@@ -657,6 +657,7 @@ class _CategoryList extends StatelessWidget {
                     height: 32,
                     width: 260,
                     current: c == scope.category,
+                    currentBar: true,
                     focusNode: owner ? state._catNodes[c] : null,
                     end: switch (_categoryValue(context, c)) {
                       final v? => NgRowEnd.value(v, chevron: false),

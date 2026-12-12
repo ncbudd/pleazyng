@@ -39,6 +39,7 @@ class NgRowView extends StatelessWidget {
     this.small = false,
     this.current = false,
     this.currentFill = true,
+    this.currentBar = false,
     this.adjusting = false,
     this.width,
     this.height,
@@ -69,6 +70,10 @@ class NgRowView extends StatelessWidget {
   /// Whether the current row carries the current fill when it is not focused. Track lists turn it off: a chosen
   /// row shows the check and bright text only, so it never reads as focused.
   final bool currentFill;
+
+  /// The current row also carries a 3 x 22 bar at its left edge (the Settings category that owns the pane while
+  /// focus is inside it), and its fill is the mockup's 8%.
+  final bool currentBar;
   final bool adjusting;
   final double? width;
   final double? height;
@@ -109,7 +114,7 @@ class NgRowView extends StatelessWidget {
       fill = NgCapsule.focusFill;
       lifted = s.focused;
     } else if (current && currentFill) {
-      fill = const Color(0x0FFFFFFF);
+      fill = currentBar ? const Color(0x14FFFFFF) : const Color(0x0FFFFFFF);
       side = const BorderSide(color: Color(0x14FFFFFF));
     } else if (NgRowCards.of(context)) {
       fill = const Color(0x0AFFFFFF);
@@ -239,7 +244,30 @@ class NgRowView extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: side),
         shadows: lifted ? NgKit.lift : const [],
       ),
-      child: body,
+      child: currentBar && current && !s.focused && !s.disabled
+          ? Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(child: body),
+                Positioned(
+                  key: const ValueKey('ng-row-current-bar'),
+                  left: -12,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: Container(
+                      width: 3,
+                      height: 22 * boost,
+                      decoration: BoxDecoration(
+                        color: NgCapsule.focusFill,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : body,
     );
   }
 }
@@ -666,6 +694,7 @@ class NgRow extends StatelessWidget {
     this.small = false,
     this.current = false,
     this.currentFill = true,
+    this.currentBar = false,
     this.destructive = false,
     this.enabled = true,
     this.focusKey,
@@ -699,6 +728,7 @@ class NgRow extends StatelessWidget {
 
   /// See [NgRowView.currentFill].
   final bool currentFill;
+  final bool currentBar;
   final bool destructive;
   final bool enabled;
   final NgFocusKey? focusKey;
@@ -740,6 +770,7 @@ class NgRow extends StatelessWidget {
       small: small,
       current: current,
       currentFill: currentFill,
+      currentBar: currentBar,
       width: width,
       height: height,
     ),

@@ -19,6 +19,7 @@ import 'ng_music_panels.dart';
 import 'ng_speakers_panel.dart';
 import 'ng_player_page.dart';
 import 'ng_visualizer_page.dart';
+import '../theme/ng_classic_theme.dart';
 
 /// The app's player actions: Keith's `MusicPlaybackService`, queue sheet, device picker, sleep timer, karaoke and
 /// his own player screen as the last resort.
@@ -130,14 +131,17 @@ class AppNgPlayerActions extends NgPlayerActions {
   }
 
   @override
-  void openClassic(BuildContext context) => unawaited(
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: kNowPlayingRouteName),
-        builder: (_) => const NowPlayingScreen(),
+  void openClassic(BuildContext context) {
+    final theme = ngClassicTheme(context);
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: kNowPlayingRouteName),
+          builder: (_) => Theme(data: theme, child: const NowPlayingScreen()),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget decorate(BuildContext context, MediaItem track, Widget child) => MediaContextMenu(

@@ -144,7 +144,8 @@ abstract final class NgPlayerLayout {
 
   /// The timeline runs x 56 to (width - 56); pills start and end on the same edges.
   static const double lineInset = 40;
-  static const double lineHeight = 3.5;
+  static const double lineHeight = 4;
+  static const double focusedLineHeight = 5;
   static const double knob = 9;
   static const double focusedKnob = 12.5;
   static const double chapterGap = 2;
@@ -162,6 +163,13 @@ abstract final class NgPlayerLayout {
   static const double playSize = 34;
   static const double playWidth = 46;
   static const double transportGap = 7.5;
+
+  /// The soft shadow under text laid straight on the picture (the mockup's 0 2 14 black .82).
+  static const List<Shadow> textShadow = [Shadow(color: Color(0xD1000000), blurRadius: 7, offset: Offset(0, 1.5))];
+
+  /// The dark glass under every control that sits on the picture (G1: the 8.5% white rest fill alone vanishes on
+  /// bright video): black-blue at .58, the rest fill and its hairline over it.
+  static const Color glass = Color(0x940A0C10);
 
   /// Centre offset from the canvas middle of transport slot [k] (0 = play, -1 = back 10, 1 = forward 30, ...).
   static double slot(int k) =>
@@ -925,7 +933,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
-          style: NgKit.text(11.5, 16, tokens.textSecondary, weight: FontWeight.w500),
+          style: NgKit.text(11.5, 16, tokens.textSecondary, weight: FontWeight.w500).copyWith(shadows: NgPlayerLayout.textShadow),
         ),
       ),
   ];
@@ -980,7 +988,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     // The system's 12 / 24 hour setting, as every other clock in the app reads it.
     final is24Hour = MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false;
     final rowTop = h - NgPlayerLayout.rowCentreUp - NgPlayerLayout.pillHeight / 2;
-    final timeStyle = NgKit.text(13.2, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
+    final timeStyle = NgKit.text(
+      13.2,
+      18,
+      tokens.textPrimary,
+      weight: FontWeight.w600,
+      tabular: true,
+    ).copyWith(shadows: NgPlayerLayout.textShadow);
     return FadeTransition(
       opacity: _fade,
       child: ExcludeFocus(
@@ -1016,7 +1030,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   if (state.duration > Duration.zero)
                     Text(
                       ngPlayerEnds(now, remaining, is24Hour: is24Hour),
-                      style: NgKit.text(12, 16, tokens.textSecondary, weight: FontWeight.w500, tabular: true),
+                      style: NgKit.text(
+                        12,
+                        16,
+                        tokens.textSecondary,
+                        weight: FontWeight.w500,
+                        tabular: true,
+                      ).copyWith(shadows: NgPlayerLayout.textShadow),
                     ),
                 ],
               ),
@@ -1034,7 +1054,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(11, 16, tokens.textPrimary, weight: FontWeight.w600),
+                    style: NgKit.text(11, 16, tokens.textPrimary, weight: FontWeight.w600).copyWith(shadows: NgPlayerLayout.textShadow),
                   ),
                 ),
               // The timeline: a stop above the row; Left/Right on it seek.
@@ -1054,7 +1074,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     painter: _TimelinePainter(
                       played: _fraction(state.position, state.duration),
                       marks: _marks(state),
-                      lineHeight: NgPlayerLayout.lineHeight,
+                      lineHeight: part.ringed ? NgPlayerLayout.focusedLineHeight : NgPlayerLayout.lineHeight,
                       knob: part.ringed ? NgPlayerLayout.focusedKnob : NgPlayerLayout.knob,
                       ring: part.ringed,
                       accent: NgCapsule.focusFill,
@@ -1085,9 +1105,12 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   children: [
                     NgPill(
                       label: NgPlayerStrings.audioAndSubtitles,
+                      detail: ngPlayerTracksSummary(state),
+                      detailMaxWidth: 150,
                       icon: 'sub',
                       focusNode: _tracksNode,
                       overArt: true,
+underlay: NgPlayerLayout.glass,
                       onPressed: () => _open(widget.onOpenTracks),
                     ),
                     if (state.versionLabel != null) ...[
@@ -1098,6 +1121,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                           icon: 'layers',
                           focusNode: _versionNode,
                           overArt: true,
+underlay: NgPlayerLayout.glass,
                           onPressed: () => _open(() => widget.commands.openVersions(pillContext)),
                         ),
                       ),
@@ -1118,6 +1142,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                       icon: 'chapters',
                       focusNode: _chaptersNode,
                       overArt: true,
+underlay: NgPlayerLayout.glass,
                       growFromRight: true,
                       onPressed: () => _open(widget.onOpenChapters),
                     ),
@@ -1128,6 +1153,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                         icon: 'more',
                         focusNode: _moreNode,
                         overArt: true,
+underlay: NgPlayerLayout.glass,
                         growFromRight: true,
                         onPressed: () => _open(() => widget.commands.openMore(pillContext)),
                       ),
@@ -1174,6 +1200,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     width: NgPlayerLayout.transportWidth,
                     focusNode: _previousNode,
                     overArt: true,
+underlay: NgPlayerLayout.glass,
                     onPressed: () {
                       _poke();
                       widget.commands.playPrevious();
@@ -1192,6 +1219,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     width: NgPlayerLayout.transportWidth,
                     focusNode: _nextNode,
                     overArt: true,
+underlay: NgPlayerLayout.glass,
                     onPressed: () {
                       _poke();
                       widget.commands.playNext();
@@ -1210,6 +1238,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                     width: NgPlayerLayout.transportWidth,
                     focusNode: _stopNode,
                     overArt: true,
+underlay: NgPlayerLayout.glass,
                     onPressed: widget.commands.stop,
                   ),
                 ),
@@ -1224,6 +1253,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   width: NgPlayerLayout.playWidth,
                   focusNode: _playNode,
                   overArt: true,
+underlay: NgPlayerLayout.glass,
                   enabled: !state.locked,
                   onPressed: () {
                     _poke();
@@ -1249,7 +1279,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: NgKit.text(24, 28, tokens.textPrimary, weight: FontWeight.w700),
+      style: NgKit.text(24, 28, tokens.textPrimary, weight: FontWeight.w700).copyWith(shadows: NgPlayerLayout.textShadow),
     );
   }
 
@@ -1410,6 +1440,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
             icon: 'skip',
             focusNode: _skipNode,
             overArt: true,
+underlay: NgPlayerLayout.glass,
             growFromRight: true,
             onPressed: () {
               _poke();
@@ -1426,6 +1457,15 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       ),
     );
   }
+}
+
+/// What the Audio & subtitles pill says beside its name: the audio and subtitle playing now ("English · Off"), or
+/// null when the title has no track rows to name.
+String? ngPlayerTracksSummary(NgPlayerState state) {
+  final audio = state.audio.where((track) => track.selected).firstOrNull;
+  final subtitle = state.subtitles.where((track) => track.selected).firstOrNull;
+  if (audio == null && state.subtitles.isEmpty) return null;
+  return [audio?.label, subtitle?.label ?? t.ng.s3c.player.panels.subtitlesOff].whereType<String>().join(' · ');
 }
 
 /// A player pill (S3-KIT §2.22): opaque #0B0D11, never focusable. [large] is the top-centre pill's 16/700.
@@ -1523,6 +1563,7 @@ class _StepButton extends StatelessWidget {
           child: NgCapsule(
             height: size,
             focused: state.focused,
+            color: Color.alphaBlend(NgCapsule.restFill, NgPlayerLayout.glass),
             child: Center(
               child: CustomPaint(
                 size: const Size.square(18),

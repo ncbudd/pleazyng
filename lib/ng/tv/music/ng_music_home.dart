@@ -14,6 +14,7 @@ import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
+import '../kit/ng_progress.dart';
 import '../focus/ng_back_ladder.dart';
 import '../kit/ng_states.dart';
 import '../theme/ng_tokens.dart';
@@ -96,6 +97,11 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
   bool _stepsAdded = false;
 
   bool get historyOpen => _hist != null;
+
+  /// Shows [tab] (a music library opened from the rail lands on Albums).
+  void showTab(NgMusicTab tab) {
+    if (mounted && tab != _tab) setState(() => _tab = tab);
+  }
 
   void _openHistory() {
     if (_hist != null) return;
@@ -446,10 +452,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
     ];
     if (rows.isEmpty) {
       if (snap.loading) {
-        return Padding(
-          padding: const EdgeInsets.only(top: 36),
-          child: NgStateBlock(icon: 'music', title: m.loading),
-        );
+        return NgMusicLoading(key: const ValueKey('music-loading'), onRetry: () => unawaited(_source.reload()));
       }
       if (snap.failed) {
         return Padding(
@@ -578,6 +581,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
                                 NgPill(
                                   label: m.search,
                                   icon: 'search',
+                                  height: NgKit.topActionHeight,
                                   focusNode: _searchNode,
                                   onPressed: () => unawaited(_tool(NgMusicTool.search)),
                                 ),
@@ -585,6 +589,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
                                 NgPill(
                                   label: m.speakers,
                                   icon: 'cast',
+                                  height: NgKit.topActionHeight,
                                   focusNode: _speakersNode,
                                   onPressed: () => unawaited(_tool(NgMusicTool.speakers)),
                                 ),
@@ -592,6 +597,7 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
                                 NgPill(
                                   label: m.more,
                                   icon: 'more',
+                                  height: NgKit.topActionHeight,
                                   focusNode: _moreNode,
                                   onPressed: () => unawaited(_more()),
                                 ),
@@ -656,4 +662,91 @@ class _CardActions extends NgMusicCardActions {
 
   @override
   Widget? artworkFor(NgMusicCard card) => _a.artworkFor(card);
+}
+
+/// The Music home while its shelves load: two rows of cover skeletons (one drifting band each, nothing else
+/// animates) under a spinner line. After [slowAfter] with no answer a Retry button appears and takes focus, so the
+/// remote is never left on a page it cannot act on.
+class NgMusicLoading extends StatefulWidget {
+  const NgMusicLoading({super.key, required this.onRetry, this.slowAfter = const Duration(seconds: 8)});
+
+  final VoidCallback onRetry;
+  final Duration slowAfter;
+
+  @override
+  State<NgMusicLoading> createState() => _NgMusicLoadingState();
+}
+
+class _NgMusicLoadingState extends State<NgMusicLoading> {
+  Timer? _timer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.slowAfter, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = t.ng.b11.music;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              NgBusyLine(text: m.loading, size: 14),
+              if (_slow) ...[
+                const SizedBox(width: 18),
+                NgPill(
+                  key: const ValueKey('music-loading-retry'),
+                  label: t.common.retry,
+                  icon: 'refresh',
+                  autofocus: true,
+                  height: NgKit.topActionHeight,
+                  onPressed: widget.onRetry,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          for (var row = 0; row < 2; row++) ...[
+            const NgSkeleton.text(width: 140),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              child: SizedBox(
+                height: NgMusicLayout.card,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 12; i++) ...[
+                      NgSkeleton(
+                        width: NgMusicLayout.card,
+                        height: NgMusicLayout.card,
+                        radius: NgMusicLayout.radius,
+                        frozen: i > 0 || row > 0,
+                      ),
+                      const SizedBox(width: NgMusicLayout.cardGap),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: NgMusicLayout.captionHeight + 6),
+          ],
+        ],
+      ),
+    );
+  }
 }

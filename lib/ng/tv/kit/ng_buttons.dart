@@ -364,7 +364,12 @@ class NgIconButtonView extends StatelessWidget {
     this.size = 36,
     this.width,
     this.overArt = false,
+    this.underlay,
   });
+
+  /// The rest fill is laid over this colour (the player's controls sit on dark glass so bright video cannot wash
+  /// them out).
+  final Color? underlay;
 
   final String icon;
 
@@ -403,7 +408,9 @@ class NgIconButtonView extends StatelessWidget {
               child: NgCapsule(
                 height: size,
                 focused: s.focused && !s.disabled,
-                color: on ? tokens.chosenFill : null,
+                color: on
+                    ? tokens.chosenFill
+                    : (underlay != null && !s.disabled ? Color.alphaBlend(NgCapsule.restFill, underlay!) : null),
                 border: s.disabled ? NgKit.disabledLine : null,
                 child: Center(
                   child: NgGlyph(icon, size: size >= 48 ? 22 : 18, color: glyph),
@@ -442,8 +449,10 @@ class NgIconButton extends StatelessWidget {
     this.enabled = true,
     this.overArt = false,
     this.autofocus = false,
+    this.underlay,
   });
 
+  final Color? underlay;
   final String icon;
   final String name;
   final VoidCallback? onPressed;
@@ -465,7 +474,16 @@ class NgIconButton extends StatelessWidget {
     onPressed: onPressed,
     semanticLabel: name,
     builder: (context, state) =>
-        NgIconButtonView(icon: icon, name: name, state: state, on: on, size: size, width: width, overArt: overArt),
+        NgIconButtonView(
+          icon: icon,
+          name: name,
+          state: state,
+          on: on,
+          size: size,
+          width: width,
+          overArt: overArt,
+          underlay: underlay,
+        ),
   );
 }
 
@@ -840,13 +858,13 @@ class NgTabView extends StatelessWidget {
         : const Color(0xFF8892A2);
     final countColor = focused ? const Color(0xFF4B5563) : const Color(0x5CFFFFFF);
     final weight = focused || chosen ? FontWeight.w600 : FontWeight.w500;
-    final size = large ? 12.0 : 11.5;
+    final size = large ? 12.0 : 12.5; // mockup: top tabs 20 px (12.5 dp), season tabs 19 px
     return AnimatedScale(
       scale: focused ? 1.03 : 1,
       duration: NgTokens.tv.focusMove,
       curve: NgKit.ease,
       child: Container(
-        height: large ? 28 : 26,
+        height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 7.5),
         decoration: BoxDecoration(
           color: focused ? NgCapsule.focusFill : null,

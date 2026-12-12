@@ -22,6 +22,7 @@ import '../../../widgets/music/music_pin_action.dart';
 import '../../core/music/ng_music_model.dart';
 import '../detail/ng_more_panel.dart';
 import 'ng_artist_page.dart';
+import '../theme/ng_classic_theme.dart';
 
 /// The app's artist data: Keith's discography call, grouped as he groups it.
 class AppNgArtistSource extends ChangeNotifier implements NgArtistSource {
@@ -132,9 +133,16 @@ class AppNgArtistActions extends NgArtistActions {
   Future<void> openAlbum(BuildContext context, MediaItem album) => navigateToAlbum(context, album);
 
   @override
-  void openClassic(BuildContext context, MediaItem artist) => unawaited(
-    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => ArtistDetailScreen(artist: artist))),
-  );
+  void openClassic(BuildContext context, MediaItem artist) {
+    final theme = ngClassicTheme(context);
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => Theme(data: theme, child: ArtistDetailScreen(artist: artist)),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget decorate(BuildContext context, MediaItem item, Widget child) => MediaContextMenu(

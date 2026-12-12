@@ -65,8 +65,8 @@ void main() {
       expect(find.byKey(const ValueKey('ng-title-logo')), findsOneWidget);
       expect(find.byKey(const ValueKey('ng-title-text')), findsNothing);
       final box = tester.getSize(find.byKey(const ValueKey('ng-title-logo')));
-      expect(box.width, lessThanOrEqualTo(375.5));
-      expect(NgMovieLayout.logoBox, const Size(375, 60), reason: '300 x 48 before, +25%');
+      expect(box.width, lessThanOrEqualTo(490.5));
+      expect(NgMovieLayout.logoBox, const Size(490, 80), reason: '375 x 60 before, +30% (owner 12-12)');
     });
 
     testWidgets('a movie with no logo shows the text title once the metadata is in', (tester) async {
@@ -115,9 +115,9 @@ void main() {
   group('10 and 11: rows hold at their ends; the focused row rests in the middle', () {
     testWidgets('Right at the end of More like this stays on the row', (tester) async {
       await _pump(tester, _movie());
-      await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 3);
       Widget? poster() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<NgRelatedPoster>();
-      expect(poster(), isNotNull, reason: 'Down, Down: cast then More like this');
+      expect(poster(), isNotNull, reason: 'Down x3: the pills row, cast, then More like this');
       await _key(tester, LogicalKeyboardKey.arrowRight, times: 14);
       expect(poster(), isNotNull);
       final last = (poster()! as NgRelatedPoster).item.id;
@@ -128,7 +128,7 @@ void main() {
     testWidgets('each lower row rests with its title at the same place, the last one included', (tester) async {
       await _pump(tester, _movie());
       double titleY(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy / 2;
-      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown, times: 2);
       final cast = titleY('cast-title');
       await _key(tester, LogicalKeyboardKey.arrowDown);
       final related = titleY('related-title');

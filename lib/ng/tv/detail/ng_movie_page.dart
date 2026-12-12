@@ -44,7 +44,7 @@ abstract final class NgMovieLayout {
   static const double controlLeft = left;
   static const double logoTop = 32;
   static const double logoBottom = 104;
-  static const Size logoBox = Size(375, 60);
+  static const Size logoBox = Size(490, 80);
 
   /// A text title (no logo) wraps in the logo's width, up to two lines.
   static const double titleWidth = 520;
@@ -68,8 +68,8 @@ abstract final class NgMovieLayout {
   static const double subRow = 34;
   static const double castTitleTop = 290;
   static const double castTop = 316;
-  static const double relatedTitleTop = 431;
-  static const double relatedTop = 457;
+  static const double relatedTitleTop = 424;
+  static const double relatedTop = 450;
 
   /// The content clears the safe line by this much on the right.
   static const double right = 48;
@@ -138,7 +138,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
   bool get _relatedFocused => _lowerRows.isNotEmpty;
 
   /// One copy (or none yet): Play and the pills share one row and everything under them moves up by the pills' row.
-  bool get _merged => _c.options.length <= 1;
+  /// Owner 12-12: always the two rows, as with several versions (Play above Trailer, Watched, More).
+  bool get _merged => false;
 
   static const double _pillRowLift = NgMovieLayout.pillsTop - NgMovieLayout.tilesTop;
 
@@ -535,7 +536,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _tiles(BuildContext context, Size size, List<NgVersionOption> options, NgVersionOption? start) {
     if (options.isEmpty) {
-      _below = _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - NgMovieLayout.subRow) - _pillRowLift;
+      _below = _pillsTop + NgMovieLayout.subRow + 22 - NgMovieLayout.castTitleTop;
       // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
