@@ -19,7 +19,9 @@ import '../../../navigation/main_screen_scope.dart';
 import '../../../screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
 import '../../../services/storage_service.dart';
 import '../../../utils/app_logger.dart';
+import '../../../media/ids.dart' show serverIdOrNull;
 import '../../../utils/media_image_helper.dart';
+import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../../widgets/system_clock.dart';
 import '../../core/home/home_row.dart';
@@ -45,6 +47,7 @@ import '../home/ng_home_cards.dart';
 import '../home/ng_spotlight.dart';
 import '../shell/ng_menu_panel.dart';
 import '../shell/ng_shell_frame.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 import '../kit/ng_tab_settle.dart';
@@ -864,14 +867,18 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   ScrollController _tileScrollFor(LibraryTabType tab) => _tileScroll.putIfAbsent(tab, ScrollController.new);
 
+  /// The row pitch of the tile lists (tile height and the gap under it), set by the last [_tileList] build.
+  double _tilePitch = 120;
+
+  /// Tile columns of Genres, Collections and Playlists: the tiles span the page's width.
+  static const int tileColumns = 4;
+
   bool _onTileKey(LibraryTabType tab, int index, int count, int columns, NgCardKey key, VoidCallback open) {
     final column = index % columns;
     NgFocusKey cell(int i) => NgLibraryKeys.cell(tab, i);
     void go(int i) {
       final controller = _tileScrollFor(tab);
-      final pitch = tab == LibraryTabType.collections
-          ? NgTokens.of(context).gridRowPitch
-          : NgTokens.of(context).collectionTileSize.height + 16;
+      final pitch = _tilePitch;
       if (controller.hasClients) {
         final row = i ~/ columns;
         final target = ((row - 1).clamp(0, 1 << 30) * pitch).clamp(0.0, controller.position.maxScrollExtent);
@@ -1465,6 +1472,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     child: Text(text, style: tokens.body),
   );
 
+  /// An empty tab says so in the middle of the page (the tile tabs: Collections, Playlists, Genres).
+  Widget _centeredState(double left, {required String icon, required String title, String? body}) => Padding(
+    padding: EdgeInsets.only(left: left, bottom: 90),
+    child: Center(child: NgStateBlock(icon: icon, title: title, body: body)),
+  );
+
   /// The NG empty state of the Browse grid; with filters on it carries a focused "Clear filters" action.
   Widget _emptyBrowse(double left) {
     final filtered = _model.filters.isNotEmpty;
@@ -1646,26 +1659,41 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           ? _message(tokens, left, t.ng.loadFailed)
           : _NgGridPlaceholder(left: left);
     }
-    if (collections.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
-    final columns = NgTitleGrid.columnsFor(context);
-    return Padding(
-      padding: EdgeInsets.only(left: left),
-      child: NgTitleGrid(
-        count: collections.length,
-        titleAt: (index) => collections[index],
-        keyFor: (index) => NgLibraryKeys.cell(LibraryTabType.collections, index),
-        controller: _tileScrollFor(LibraryTabType.collections),
-        topPadding: 16,
-        artworkFor: widget.actions.artworkFor,
-        onKey: (index, key) => _onTileKey(
-          LibraryTabType.collections,
-          index,
-          collections.length,
-          columns,
-          key,
-          () => widget.actions.open(context, collections[index].display),
-        ),
-      ),
+    if (collections.isEmpty) {
+      return _centeredState(left, icon: 'collection', title: t.hubDetail.noItemsFound);
+    }
+    return _tileList(
+      tokens,
+      left,
+      LibraryTabType.collections,
+      collections.length,
+      (index, size) {
+        final item = collections[index].display;
+        return _ArtTileBody(
+          title: item.displayTitle,
+          subtitle: item.leafCount == null ? null : t.playlists.itemCount(count: item.leafCount!),
+          art: (item.artPath ?? '').isNotEmpty
+              ? _tileArt(item.artPath, item.serverId, size)
+              : _tileArt(item.thumbPath, item.serverId, size, type: ImageType.poster),
+          seed: item.globalKey,
+        );
+      },
+      (index) => widget.actions.open(context, collections[index].display),
+    );
+  }
+
+  /// The art of a tile on the server it came from; null with no path (the tile is then a tinted one).
+  Widget? _tileArt(String? path, String? serverId, Size size, {ImageType type = ImageType.art}) {
+    if (path == null || path.isEmpty) return null;
+    return OptimizedMediaImage(
+      client: context.watchArtworkClient(serverIdOrNull(serverId)),
+      imagePath: path,
+      width: size.width,
+      height: size.height,
+      fit: BoxFit.cover,
+      imageType: type,
+      placeholder: (context, url) => const SizedBox.shrink(),
+      errorWidget: (context, url, error) => const SizedBox.shrink(),
     );
   }
 
@@ -1677,21 +1705,20 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           : _NgGridPlaceholder(left: left);
     }
     if (playlists.isEmpty) {
-      // K3: the NG empty state (st board), left-aligned at the content edge.
-      return Padding(
-        padding: EdgeInsets.only(left: left, top: 24),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: NgStateBlock(icon: 'list', title: t.ng.noPlaylistsTitle, body: t.ng.noPlaylistsBody),
-        ),
-      );
+      // K3: the NG empty state (st board), in the middle of the page.
+      return _centeredState(left, icon: 'list', title: t.ng.noPlaylistsTitle, body: t.ng.noPlaylistsBody);
     }
     return _tileList(
       tokens,
       left,
       LibraryTabType.playlists,
       playlists.length,
-      (index) => _PlaylistTileBody(playlist: playlists[index], size: tokens.collectionTileSize),
+      (index, size) => _ArtTileBody(
+        title: playlists[index].title,
+        subtitle: playlists[index].leafCount == null ? null : t.playlists.itemCount(count: playlists[index].leafCount!),
+        art: _tileArt(playlists[index].displayImagePath, playlists[index].serverId ?? subject.primary.serverId, size, type: ImageType.square),
+        seed: playlists[index].title,
+      ),
       (index) => widget.actions.open(context, playlists[index]),
     );
   }
@@ -1703,40 +1730,44 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           ? _message(tokens, left, t.ng.loadFailed)
           : _NgGridPlaceholder(left: left);
     }
-    if (genres.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
+    if (genres.isEmpty) return _centeredState(left, icon: 'grid', title: t.hubDetail.noItemsFound);
     return _tileList(
       tokens,
       left,
       LibraryTabType.genres,
       genres.length,
-      (index) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(genres[index].title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        ),
+      (index, size) => _ArtTileBody(
+        title: genres[index].title,
+        art: _tileArt(genres[index].artPath, subject.primary.serverId, size),
+        seed: genres[index].title,
+        accent: genres[index].accentRgb,
       ),
       (index) => unawaited(_openGenre(genres[index])),
     );
   }
 
-  /// Wide tiles three to a row (playlists, genres).
+  /// Wide art tiles across the whole page, [tileColumns] to a row (collections, playlists, genres): 16:9 each, so
+  /// the page has no empty half.
   Widget _tileList(
     NgTokens tokens,
     double left,
     LibraryTabType tab,
     int count,
-    Widget Function(int index) body,
+    Widget Function(int index, Size size) body,
     void Function(int index) open,
   ) {
-    const columns = 3;
-    final size = tokens.collectionTileSize;
+    const columns = tileColumns;
+    final pageWidth = MediaQuery.sizeOf(context).width - tokens.railRestWidth;
+    final room = pageWidth - left - NgObsidian.leadInset - tokens.contentRightInset;
+    final width = ((room - (columns - 1) * tokens.cardGap) / columns).floorToDouble();
+    final size = Size(width, (width * 9 / 16).roundToDouble());
+    _tilePitch = size.height + 16;
     final rows = (count / columns).ceil();
     return ListView.builder(
       controller: _tileScrollFor(tab),
       physics: const NeverScrollableScrollPhysics(),
       clipBehavior: Clip.none,
-      padding: EdgeInsets.only(left: left, top: 18, bottom: 200),
+      padding: EdgeInsets.only(left: left + NgObsidian.leadInset, top: 18, bottom: 200),
       itemExtent: size.height + 16,
       itemCount: rows,
       itemBuilder: (context, row) => Row(
@@ -1750,7 +1781,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onKey: (key) => _onTileKey(tab, row * columns + column, count, columns, key, () {
                   open(row * columns + column);
                 }),
-                child: body(row * columns + column),
+                child: body(row * columns + column, size),
               ),
           ],
         ],
@@ -1781,44 +1812,76 @@ class _MenuValue extends StatelessWidget {
   Widget build(BuildContext context) => NgRowEnd.value(text, chevron: false);
 }
 
-class _PlaylistTileBody extends StatelessWidget {
-  const _PlaylistTileBody({required this.playlist, required this.size});
+/// The inside of a wide tile (Genres, Collections, Playlists): the art filling it under a soft bottom shade with the
+/// name and count on it, or, with no art, a tint (the server's, else one from the name) with the name centred.
+class _ArtTileBody extends StatelessWidget {
+  const _ArtTileBody({required this.title, required this.seed, this.subtitle, this.art, this.accent});
 
-  final MediaPlaylist playlist;
-  final Size size;
+  final String title;
+  final String? subtitle;
+  final Widget? art;
+  final String seed;
+
+  /// The server's tint as 0xRRGGBB.
+  final int? accent;
+
+  Color _tint() {
+    if (accent != null) return Color(0xFF000000 | accent!);
+    final hue = (seed.hashCode.abs() % 360).toDouble();
+    return HSLColor.fromAHSL(1, hue, .42, .26).toColor();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final art = Size(size.height - 20, size.height - 20);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(
+    final tint = _tint();
+    final hasArt = art != null;
+    return ClipRRect(
+      key: ValueKey('ng-art-tile-$seed'),
+      borderRadius: BorderRadius.circular(tokens.collectionRadius),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox.fromSize(
-              size: art,
-              child: OptimizedMediaImage(
-                client: null,
-                imagePath: playlist.displayImagePath,
-                width: art.width,
-                height: art.height,
-                fit: BoxFit.cover,
-                imageType: ImageType.square,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [tint, Color.alphaBlend(const Color(0xB3000000), tint)],
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(playlist.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (playlist.leafCount != null)
-                  Text(t.playlists.itemCount(count: playlist.leafCount!), style: tokens.meta),
-              ],
+          ?art,
+          // The shade under the name: it keeps the text legible over any art.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [const Color(0x00000000), Color(hasArt ? 0xCC000000 : 0x33000000)],
+                stops: const [.35, 1],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Align(
+              alignment: hasArt ? Alignment.bottomLeft : Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: hasArt ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: hasArt ? TextAlign.start : TextAlign.center,
+                    style: tokens.text(15, 20, const Color(0xFFFFFFFF), weight: FontWeight.w700),
+                  ),
+                  if (subtitle != null)
+                    Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.meta),
+                ],
+              ),
             ),
           ),
         ],

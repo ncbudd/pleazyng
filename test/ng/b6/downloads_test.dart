@@ -73,7 +73,6 @@ class FakeActions extends NgDownloadsActions {
   void openClassic(BuildContext context) => calls.add('classic');
 
   @override
-  void openFindNext(BuildContext context) => calls.add('findnext');
 
   @override
   Future<void> syncNow(BuildContext context) async => calls.add('sync');
@@ -326,17 +325,31 @@ void main() {
       'Retry failed downloads',
       'Sync now',
       'Review orphaned downloads',
-      'Find your next',
       'Classic downloads view',
     ]) {
       expect(find.textContaining(label), findsOneWidget, reason: label);
     }
+    expect(find.textContaining('Find your next'), findsNothing, reason: 'it lives in the rail, not in Downloads');
     await tester.tap(find.text('Classic downloads view'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(actions.calls, ['classic']);
     await tester.tap(find.text('Auto-downloads'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(actions.calls.last, 'auto');
+  });
+
+  testWidgets('entering the page puts focus on its first control, the active tab; Down then reaches the list', (
+    tester,
+  ) async {
+    final source = FakeSource(snapshot());
+    await pump(tester, source, FakeActions());
+    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('dl-tab-NgDlTab.queue'));
+    tester.state<NgDownloadsScreenState>(find.byType(NgDownloadsScreen)).focusActiveTabIfReady();
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'dl-tab-NgDlTab.queue');
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('dl-tab-NgDlTab.queue'));
+    expect(FocusManager.instance.primaryFocus, isNotNull);
   });
 
   testWidgets('empty tabs say so', (tester) async {

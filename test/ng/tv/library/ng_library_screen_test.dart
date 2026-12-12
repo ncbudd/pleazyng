@@ -23,6 +23,7 @@ import 'package:plezy/services/settings_service.dart' show ViewMode;
 import 'package:plezy/ng/core/titles/library_roles.dart';
 import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
 import 'package:plezy/ng/tv/home/ng_home_cards.dart';
+import 'package:plezy/ng/tv/kit/ng_states.dart';
 import 'package:plezy/ng/tv/library/ng_library_actions.dart';
 import 'package:plezy/ng/tv/library/ng_library_screen.dart';
 import 'package:plezy/ng/tv/library/ng_library_search.dart';
@@ -97,8 +98,17 @@ List<MediaItem> _alphabet(MediaLibrary library, int count) {
 }
 
 class _FakeData implements NgLibraryData, NgFolderData {
-  _FakeData(this.items, {this.hubList = const []});
+  _FakeData(
+    this.items, {
+    this.hubList = const [],
+    this.genreList = const [],
+    this.collectionList = const [],
+    this.playlistList = const [],
+  });
 
+  final List<LibraryGenre> genreList;
+  final List<MediaItem> collectionList;
+  final List<MediaPlaylist> playlistList;
   final Map<String, List<MediaItem>> items;
   final List<MediaHub> hubList;
   final List<LibraryQuery> queries = [];
@@ -132,13 +142,13 @@ class _FakeData implements NgLibraryData, NgFolderData {
   Future<List<MediaHub>> hubs(MediaLibrary library) async => hubList;
 
   @override
-  Future<List<MediaItem>> collections(MediaLibrary library, {int size = 200}) async => const [];
+  Future<List<MediaItem>> collections(MediaLibrary library, {int size = 200}) async => collectionList;
 
   @override
-  Future<List<MediaPlaylist>> playlists(MediaLibrary library, {int size = 200}) async => const [];
+  Future<List<MediaPlaylist>> playlists(MediaLibrary library, {int size = 200}) async => playlistList;
 
   @override
-  Future<List<LibraryGenre>> genres(MediaLibrary library) async => const [];
+  Future<List<LibraryGenre>> genres(MediaLibrary library) async => genreList;
 
   @override
   Future<AlphaJumpHelper?> letters(
@@ -440,6 +450,71 @@ void main() {
     await _chooseTab(tester, LibraryTabType.recommended);
     await tester.pumpAndSettle();
     expect(find.text('Sort & filter'), findsNothing);
+  });
+
+  group('Genres, Collections and Playlists are wide art tiles across the page', () {
+    Future<_Rig> open(WidgetTester tester, LibraryTabType tab, _FakeData data) async {
+      final rig = await _pump(tester, NgLibrarySubject.single(_movies), data);
+      await _chooseTab(tester, tab);
+      await tester.pumpAndSettle();
+      return rig;
+    }
+
+    testWidgets('Genres: four tiles to a row spanning the page, a tint with the name when there is no art', (tester) async {
+      final data = _FakeData(
+        {_movies.globalKey: <MediaItem>[]},
+        genreList: [for (final g in ['Action', 'Comedy', 'Drama', 'Horror', 'Sci-Fi']) LibraryGenre(title: g, filterValue: g)],
+      );
+      await open(tester, LibraryTabType.genres, data);
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final first = tester.getRect(find.byKey(const ValueKey('ng-art-tile-Action')));
+      final fourth = tester.getRect(find.byKey(const ValueKey('ng-art-tile-Horror')));
+      final fifth = tester.getRect(find.byKey(const ValueKey('ng-art-tile-Sci-Fi')));
+      expect(fourth.top, first.top, reason: 'four on a row');
+      expect(fifth.top, greaterThan(first.top), reason: 'the fifth starts the next row');
+      expect(fourth.right, greaterThan(screen.width * .85), reason: 'the row reaches across the page, no empty right half');
+      expect((first.width * 9 / 16 - first.height).abs(), lessThan(2), reason: '16:9 tiles');
+      expect(find.text('Action'), findsOneWidget);
+      // Down from the first tile goes to the tile below it.
+      ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.genres, 0));
+      await tester.pump();
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.genres, 4));
+    });
+
+    testWidgets('Playlists: tiles with the count; none yet: the empty state is centred', (tester) async {
+      final some = _FakeData(
+        {_movies.globalKey: <MediaItem>[]},
+        playlistList: [
+          const MediaPlaylist(id: 'p1', backend: MediaBackend.plex, title: 'Friday night', playlistType: 'video', leafCount: 12),
+        ],
+      );
+      await open(tester, LibraryTabType.playlists, some);
+      expect(find.text('Friday night'), findsOneWidget);
+      expect(find.text('12 items'), findsOneWidget);
+    });
+
+    testWidgets('an empty Playlists tab is centred on the page', (tester) async {
+      await open(tester, LibraryTabType.playlists, _FakeData({_movies.globalKey: <MediaItem>[]}));
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final block = tester.getRect(find.byType(NgStateBlock));
+      expect((block.center.dx - (screen.width + NgTokens.tv.railRestWidth) / 2).abs(), lessThan(80));
+      expect(block.center.dy, greaterThan(screen.height * .3));
+    });
+
+    testWidgets('Collections: wide tiles, not a poster grid', (tester) async {
+      final c1 = testMediaItem(id: 'c1', kind: MediaKind.collection, title: 'Trilogies', serverId: 's1');
+      final data = _FakeData(
+        {_movies.globalKey: <MediaItem>[]},
+        collectionList: [c1, testMediaItem(id: 'c2', kind: MediaKind.collection, title: 'Holiday', serverId: 's1')],
+      );
+      await open(tester, LibraryTabType.collections, data);
+      final a = tester.getRect(find.text('Trilogies'));
+      expect(find.text('Holiday'), findsOneWidget);
+      final tile = tester.getRect(find.byKey(ValueKey('ng-art-tile-${c1.globalKey}')));
+      expect(tile.width / tile.height, closeTo(16 / 9, .1));
+      expect(a.top, greaterThan(tile.top));
+    });
   });
 
   testWidgets('a tab that keeps focus for 250 ms shows its page (no OK); a pass shorter than that shows nothing', (

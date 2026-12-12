@@ -14,7 +14,6 @@ import '../../../providers/download_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
 import '../../../screens/downloads/downloads_screen.dart' show DownloadsScreen;
-import '../../../screens/discovery/find_next_screen.dart';
 import '../../../services/music/music_playback_service.dart';
 import '../../../services/background_work_diagnostics_service.dart';
 import '../../../utils/download_deletion_confirmation.dart';
@@ -64,8 +63,6 @@ abstract class NgDownloadsActions {
 
   /// Keith's whole Downloads screen: grouping, filters and sort, list view and everything else it has.
   void openClassic(BuildContext context);
-
-  void openFindNext(BuildContext context);
 
   Future<void> syncNow(BuildContext context);
 
@@ -137,10 +134,6 @@ class AppNgDownloadsActions extends NgDownloadsActions {
   void openClassic(BuildContext context) => unawaited(
     Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: DownloadsScreen()))),
   );
-
-  @override
-  void openFindNext(BuildContext context) =>
-      unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const FindNextScreen())));
 
   @override
   Future<void> syncNow(BuildContext context) async {
@@ -344,7 +337,17 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
   }
 
   @override
-  void focusActiveTabIfReady() => _tabNodes[_tab]!.requestFocus();
+  void focusActiveTabIfReady() {
+    // Entering the page puts focus on its first control (the active tab). When the tab is not attached yet (the page
+    // was just mounted) ask again after the frame instead of leaving focus in the rail.
+    if (_tabNodes[_tab]!.context != null) {
+      _tabNodes[_tab]!.requestFocus();
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tabNodes[_tab]!.requestFocus();
+    });
+  }
 
   NgDownloadsSnapshot get _snap => _source.snapshot;
 
@@ -414,7 +417,6 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
       if (snap.failedKeys.isNotEmpty) ('retry', t.downloads.retryFailed),
       if (snap.canSyncNow) ('sync', t.downloads.syncNow),
       if (snap.canReviewOrphans) ('orphans', t.downloads.reviewOrphanFiles),
-      ('findnext', t.discover.findNext.open),
       ('rules', t.downloads.activeSyncRules),
       ('classic', d.classicView),
     ];
@@ -427,8 +429,6 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
         await widget.actions.syncNow(context);
       case 'orphans':
         await widget.actions.reviewOrphans(context);
-      case 'findnext':
-        widget.actions.openFindNext(context);
       case 'rules':
         widget.actions.openAutoDownloads(context);
       case 'classic':

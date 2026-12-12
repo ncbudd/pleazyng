@@ -521,10 +521,19 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     _fade.duration = _fadeTime;
     _fade.forward();
     _restartHide();
-    final target = focus ?? _playNode;
+    final target = focus ?? _wakeTarget();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _mode == _Mode.controls && widget.sheetLayer == null) target.requestFocus();
     });
+  }
+
+  /// Where focus goes when the controls come back: the control that had it when they went (an auto-hide must not
+  /// send the viewer back to Pause, away from Episodes or More), else Pause.
+  FocusNode _wakeTarget() {
+    final back = _lastControl;
+    if (back == null || back == _rootNode || back.context == null || !back.canRequestFocus) return _playNode;
+    if (back == _skipNode && !_offerVisible(_state)) return _playNode;
+    return back;
   }
 
   void _hideControls() {

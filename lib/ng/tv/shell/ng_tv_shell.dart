@@ -76,6 +76,7 @@ import '../search/ng_global_search.dart';
 import '../search/ng_search_source.dart';
 import '../search/ng_search_request.dart';
 import '../widgets/ng_surfaces.dart';
+import '../kit/ng_glyph.dart';
 import '../kit/ng_identity.dart';
 import '../kit/ng_transient.dart';
 import 'ng_menu_panel.dart';
@@ -925,8 +926,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       NgMenuItem(
         id: 'manage-profiles',
         group: t.ng.switchTo,
-        label: '${t.ng.s3.onb.manageProfiles} â€º',
+        label: t.ng.s3.onb.manageProfiles,
         icon: Symbols.group_rounded,
+        // A drawn chevron: it opens another screen (a typed arrow character came out as mojibake).
+        trailing: const NgGlyph('chev', size: 14),
         onSelect: () => unawaited(
           Navigator.of(
             context,

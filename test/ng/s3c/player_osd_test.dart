@@ -183,6 +183,32 @@ void main() {
       expect(find.text(NgPlayerStrings.audioAndSubtitles), findsNothing);
     });
 
+    testWidgets('after the controls auto-hide, the first key brings them back on the control that had focus', (
+      tester,
+    ) async {
+      await _pumpOsd(tester, _osdState());
+      String? focusLabel() => FocusManager.instance.primaryFocus?.debugLabel;
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(focusLabel(), 'ng-player-play');
+      // Right to the Episodes button, then leave the remote alone until the controls hide.
+      var guard = 0;
+      while (focusLabel() != 'ng-player-chapters' && guard++ < 12) {
+        await _key(tester, LogicalKeyboardKey.arrowRight, settle: const Duration(milliseconds: 100));
+      }
+      expect(focusLabel(), 'ng-player-chapters');
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(NgPlayerStrings.audioAndSubtitles), findsNothing, reason: 'auto-hidden');
+
+      // Down (or OK) wakes the controls, and focus is where it was, not on Pause.
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(find.text(NgPlayerStrings.audioAndSubtitles), findsOneWidget);
+      expect(focusLabel(), 'ng-player-chapters', reason: 'the last focused control, not Pause');
+      // And Right goes on to More from there.
+      await _key(tester, LogicalKeyboardKey.arrowRight, settle: const Duration(milliseconds: 100));
+      expect(focusLabel(), 'ng-player-more');
+    });
+
     testWidgets('Right twice while hidden, then OK, seeks 20 s ahead', (tester) async {
       final (commands, state) = await _pumpOsd(tester, _osdState());
       final from = state.value.position;
