@@ -12,6 +12,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../models/livetv_channel.dart';
 import '../../../models/livetv_program.dart';
 import '../../core/livetv/ng_livetv_model.dart';
+import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../parts/ng_art.dart';
@@ -708,12 +709,10 @@ class NgGuideState extends State<NgGuide> {
   Widget _channelCell(NgTokens tokens, LiveTvChannel channel, bool hot, bool marked) {
     final fav = _src.isFavorite(channel);
     return DecoratedBox(
+      // S5: focus alone turns the cell white with ink text (no ring).
       decoration: ShapeDecoration(
-        color: hot ? Color.alphaBlend(tokens.focus.fill, tokens.restFill) : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: hot ? BorderSide(color: tokens.accent, width: 2.5) : BorderSide.none,
-        ),
+        color: hot ? NgCapsule.focusFill : null,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(NgCapsule.restRadius)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -727,7 +726,7 @@ class NgGuideState extends State<NgGuide> {
                 style: NgKit.text(
                   13,
                   18,
-                  hot ? tokens.textSecondary : tokens.textTertiary,
+                  hot ? const Color(0xFF4B5563) : tokens.textTertiary,
                   weight: FontWeight.w600,
                   tabular: true,
                 ),
@@ -741,7 +740,11 @@ class NgGuideState extends State<NgGuide> {
                 style: NgKit.text(
                   14,
                   20,
-                  hot || marked ? tokens.textPrimary : tokens.textBody,
+                  hot
+                      ? NgCapsule.ink
+                      : marked
+                      ? tokens.textPrimary
+                      : tokens.textBody,
                   weight: hot ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
@@ -821,12 +824,10 @@ class NgGuideState extends State<NgGuide> {
     final past = (p.endsAt ?? 0) <= now;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: hot
-            ? Color.alphaBlend(tokens.focus.fill, tokens.restFill)
-            : (marked ? tokens.currentFill : tokens.restFill),
+        color: hot ? NgCapsule.focusFill : (marked ? tokens.currentFill : NgCapsule.restFill),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: hot ? BorderSide(color: tokens.accent, width: 2.5) : BorderSide.none,
+          borderRadius: BorderRadius.circular(NgCapsule.restRadius),
+          side: hot ? BorderSide.none : const BorderSide(color: NgCapsule.restBorder),
         ),
         shadows: hot ? NgKit.lift : const [],
       ),
@@ -856,7 +857,7 @@ class NgGuideState extends State<NgGuide> {
                 style: NgKit.text(
                   14,
                   20,
-                  hot ? tokens.textPrimary : (past ? tokens.textTertiary : tokens.textBody),
+                  hot ? NgCapsule.ink : (past ? tokens.textTertiary : tokens.textBody),
                   weight: hot ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),

@@ -55,7 +55,7 @@ class NgSurfaceBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (sheet) return NgSheetSurface(width: width, height: height, child: child);
-    final radius = BorderRadius.all(Radius.circular(liquid ? 26 : 20));
+    final radius = BorderRadius.all(Radius.circular(liquid ? 14 : 12));
     if (liquid) {
       final glass = NgBox(
         width: width,
