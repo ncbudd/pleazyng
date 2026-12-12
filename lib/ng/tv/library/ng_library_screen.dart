@@ -19,7 +19,7 @@ import '../../../navigation/main_screen_scope.dart';
 import '../../../screens/libraries/libraries_screen.dart' show LibraryTabType, visibleLibraryTabs;
 import '../../../services/storage_service.dart';
 import '../../../utils/app_logger.dart';
-import '../../../media/ids.dart' show serverIdOrNull;
+import '../../../media/ids.dart' show ServerId, serverIdOrNull;
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
@@ -194,6 +194,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _model = _newModel();
+    _follow.resolveLogo = _resolveHeroItem;
     _follow.addListener(_onFollow);
     unawaited(_loadTab(_tab));
     unawaited(_loadView());
@@ -215,6 +216,17 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   void _onFollow() {
     if (mounted) setState(() {});
+  }
+
+  /// The full item behind a hero card that came without its logo or synopsis, so the hero fills in whole.
+  Future<MediaItem?> _resolveHeroItem(MediaItem item) {
+    final id = item.serverId;
+    if (id == null || !mounted) return Future.value();
+    try {
+      return context.tryGetMediaClientForServer(ServerId(id))?.fetchItem(item.id) ?? Future.value();
+    } on Object {
+      return Future.value();
+    }
   }
 
   NgBrowseModel _newModel() {
@@ -1577,7 +1589,15 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     // The hero shows the first card (Continue watching, when the library has it) until the viewer moves, then follows
     // focus (the same band as Home).
     final start = rows.expand((row) => row.items).firstOrNull;
-    final heroItem = _follow.item ?? start;
+    final followed = _follow.item;
+    final heroItem = followed ?? (start == null ? null : _follow.enrich(start));
+    // A first card that came without its logo or synopsis is looked up; the hero text waits for it and shows whole.
+    if (followed == null && start != null && !_follow.isReady(start)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _follow.prime(start);
+      });
+    }
+    final heroReady = followed != null || start == null || _follow.isReady(start);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1623,7 +1643,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             },
           ),
         ),
-        if (heroItem != null)
+        if (heroItem != null && heroReady)
           Positioned(
             left: 0,
             right: 0,

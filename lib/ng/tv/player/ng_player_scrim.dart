@@ -67,6 +67,8 @@ class _ScrimCache {
     if (hit != null) return _entries[key] = hit;
     final future = _build(strength, width, height);
     _entries[key] = future;
+    // A failed build is forgotten, so the next ask tries again.
+    unawaited(future.then<void>((_) {}, onError: (Object _) => _entries.remove(key)));
     while (_entries.length > 6) {
       _entries.remove(_entries.keys.first);
     }
@@ -99,7 +101,24 @@ class _NgFadeScrimState extends State<NgFadeScrim> {
     _ScrimCache.get(widget.strength, w, h).then((image) {
       if (!mounted || _for != key) return;
       setState(() => _image = image);
-    });
+    }, onError: (Object _) {});
+  }
+
+  /// The scrim as a gradient: the same ease as the bitmap, 17 stops.
+  Widget _fallback() {
+    const steps = 16;
+    const tone = Color(0xFF000000 | NgFadeScrim.tone);
+    return DecoratedBox(
+      key: const ValueKey('ng-scrim-fallback'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: widget.fromTop ? Alignment.topCenter : Alignment.bottomCenter,
+          end: widget.fromTop ? Alignment.bottomCenter : Alignment.topCenter,
+          colors: [for (var i = 0; i <= steps; i++) tone.withValues(alpha: NgFadeScrim.alphaAt(widget.strength, i / steps) / 255)],
+          stops: [for (var i = 0; i <= steps; i++) i / steps],
+        ),
+      ),
+    );
   }
 
   @override
@@ -111,7 +130,9 @@ class _NgFadeScrimState extends State<NgFadeScrim> {
           final size = constraints.biggest;
           if (size.isFinite && !size.isEmpty) _ensure(size, ratio);
           final image = _image;
-          if (image == null) return const SizedBox.expand();
+          // Until the dithered bitmap is ready (or if it never is) a plain eased gradient does the job, so the controls
+          // are never left on bare video (Shield pass a59: no scrim showed).
+          if (image == null) return _fallback();
           return CustomPaint(size: Size.infinite, painter: _ScrimPainter(image, widget.fromTop));
         },
       ),

@@ -420,6 +420,16 @@ class NgShellFrameState extends State<NgShellFrame> {
                     right: 0,
                     child: FocusScope(node: _contentScope, child: widget.content),
                   ),
+                  // The rail's gutter is opaque page colour: whatever the page draws past its left edge (a row's focus
+                  // glow room, a card scrolled out) never shows beside the rail.
+                  Positioned(
+                    key: const ValueKey('ng-rail-gutter'),
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: contentLeft,
+                    child: IgnorePointer(child: ColoredBox(color: tokens.base)),
+                  ),
                   const Positioned(left: 0, right: 0, bottom: 0, child: NgBottomFade()),
                   // The open rail, or the profile side panel, dims the whole page evenly (S2: .58); one flat dim, no
                   // gradient (12-10).

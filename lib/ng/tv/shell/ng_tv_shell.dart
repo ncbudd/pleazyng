@@ -877,6 +877,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         libraryIcon: (lib) => lib.kind.id == ContentTypes.movie
             ? Symbols.theaters_rounded
             : ContentTypeHelper.getLibraryIcon(lib.kind.id),
+        libraryType: (lib) => switch (lib.kind) {
+          MediaKind.movie => t.downloads.movies,
+          MediaKind.show => t.downloads.tvShows,
+          MediaKind.artist => t.downloads.music,
+          _ => lib.kind.name,
+        },
         music: t.musicTools.home,
         musicIcon: Symbols.library_music_rounded,
         findNext: t.discover.findNext.open,

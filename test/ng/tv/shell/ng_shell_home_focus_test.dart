@@ -18,6 +18,7 @@ import 'package:plezy/ng/tv/shell/ng_menu_panel.dart';
 import 'package:plezy/ng/tv/shell/ng_rail.dart';
 import 'package:plezy/ng/tv/shell/ng_rail_entries.dart';
 import 'package:plezy/ng/tv/shell/ng_shell_frame.dart';
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 import 'package:plezy/ng/tv/widgets/ng_surfaces.dart';
 
 import '../../../test_helpers/media_items.dart';
@@ -232,6 +233,23 @@ Future<void> _back(WidgetTester tester) => pressKey(tester, LogicalKeyboardKey.e
 
 void main() {
   lateFocusTests();
+  testWidgets('the rail gutter is opaque page colour above the page, so nothing shows beside the rail', (tester) async {
+    final h = await _pump(tester);
+    final gutter = find.byKey(const ValueKey('ng-rail-gutter'));
+    expect(gutter, findsOneWidget);
+    final tokens = NgTokens.of(tester.element(gutter));
+    final rect = tester.getRect(gutter);
+    expect(rect.left, 0);
+    expect(rect.width, tokens.railRestWidth);
+    final box = tester.widget<ColoredBox>(find.descendant(of: gutter, matching: find.byType(ColoredBox)));
+    expect(box.color.a, 1.0, reason: 'opaque');
+    // Painted over the page (a later child of the same Stack) and under the rail.
+    final stack = tester.widget<Stack>(find.ancestor(of: gutter, matching: find.byType(Stack)).first);
+    int at(bool Function(Widget) test) => stack.children.indexWhere(test);
+    final gutterAt = at((w) => w.key == const ValueKey('ng-rail-gutter'));
+    expect(gutterAt, greaterThan(at((w) => w is Positioned && w.child is FocusScope)), reason: 'above the page');
+    expect(h.frameState.isRailOpen, isFalse);
+  });
   testWidgets(
     'Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub',
     (tester) async {

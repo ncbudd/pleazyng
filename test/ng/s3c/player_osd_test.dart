@@ -183,6 +183,37 @@ void main() {
       expect(sized(12), findsAtLeastNWidgets(1), reason: 'the Ends line');
     });
 
+    testWidgets('Left on visible controls walks focus to the first button, holds there, and never seeks or hides', (
+      tester,
+    ) async {
+      final (commands, _) = await _pumpOsd(tester, _osdState());
+      String? focusLabel() => FocusManager.instance.primaryFocus?.debugLabel;
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(focusLabel(), 'ng-player-play');
+      final seen = <String?>[];
+      for (var i = 0; i < 7; i++) {
+        await _key(tester, LogicalKeyboardKey.arrowLeft, settle: const Duration(milliseconds: 100));
+        seen.add(focusLabel());
+        expect(find.text(NgPlayerStrings.audioAndSubtitles), findsOneWidget, reason: 'controls still up after Left #$i');
+      }
+      expect(seen.first, isNot('ng-player-play'), reason: 'the first Left moved focus');
+      expect(seen.last, 'ng-player-tracks', reason: 'the walk ends on Audio & subtitles and holds');
+      expect(commands.calls.where((c) => c.startsWith('seek')), isEmpty, reason: 'Left on a control never seeks');
+      // Right walks back.
+      await _key(tester, LogicalKeyboardKey.arrowRight, settle: const Duration(milliseconds: 100));
+      expect(focusLabel(), isNot('ng-player-tracks'));
+    });
+
+    testWidgets('Left x5 from Pause with 1 s between presses keeps the controls up', (tester) async {
+      await _pumpOsd(tester, _osdState());
+      await _key(tester, LogicalKeyboardKey.select);
+      for (var i = 0; i < 5; i++) {
+        await _key(tester, LogicalKeyboardKey.arrowLeft, settle: const Duration(milliseconds: 1200));
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(NgPlayerStrings.audioAndSubtitles), findsOneWidget);
+    });
+
     testWidgets('the controls hide after 5 s without a key', (tester) async {
       await _pumpOsd(tester, _osdState());
       await _key(tester, LogicalKeyboardKey.select);

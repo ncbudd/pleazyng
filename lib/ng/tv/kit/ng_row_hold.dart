@@ -10,10 +10,14 @@ import 'ng_look_ahead.dart';
 ///
 /// [leftExit] lets Left at the first control through (a strip that sits beside the rail).
 class NgRowHold extends StatelessWidget {
-  const NgRowHold({super.key, required this.child, this.leftExit = false});
+  const NgRowHold({super.key, required this.child, this.leftExit = false, this.clipLeft});
 
   final Widget child;
   final bool leftExit;
+
+  /// A strip that scrolls under the page margin: the strip's left edge in its own box (the page margin less a hair).
+  /// What has scrolled past is cut there, so no card is ever cut at the screen's edge. Null: no clip.
+  final double? clipLeft;
 
   /// The control of [candidates] right (or left) of [from] on its own row, or null at the row's end.
   static FocusNode? neighbour(FocusNode from, Iterable<FocusNode> candidates, {required bool right}) {
@@ -52,7 +56,20 @@ class NgRowHold extends StatelessWidget {
         if (!right && leftExit) return KeyEventResult.ignored;
         return KeyEventResult.handled;
       },
-      child: child,
+      child: clipLeft == null ? child : ClipRect(clipper: NgLeadClip(clipLeft!), child: child),
     ));
   }
+}
+
+/// Cuts a strip at [left] and leaves room all round the rest for a focused card's glow and scale.
+class NgLeadClip extends CustomClipper<Rect> {
+  const NgLeadClip(this.left);
+
+  final double left;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, -400, size.width + 400, size.height + 400);
+
+  @override
+  bool shouldReclip(NgLeadClip oldClipper) => oldClipper.left != left;
 }

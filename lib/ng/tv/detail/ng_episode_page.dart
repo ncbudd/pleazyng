@@ -579,7 +579,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       listenable: _moreScroll,
       builder: (context, _) {
         final offset = _moreScroll.hasClients ? _moreScroll.offset : 0.0;
-        return NgLookAhead(child: ListView.builder(
+        return ClipRect(clipper: NgLeadClip(NgMovieLayout.left - 3), child: NgLookAhead(child: ListView.builder(
           controller: _moreScroll,
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
@@ -603,7 +603,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
               ),
             );
           },
-        ));
+        )));
       },
     );
   }

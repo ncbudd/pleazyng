@@ -37,7 +37,7 @@ void main() {
     var changes = 0;
     follow.addListener(() => changes++);
     follow.markNavigated();
-    final first = testMediaItem(id: 'a', title: 'First', clearLogoPath: '/a.png');
+    final first = testMediaItem(id: 'a', title: 'First', clearLogoPath: '/a.png', summary: 'First synopsis.');
     final second = testMediaItem(id: 'b', title: 'Second');
     follow.follow(first, [first, second], 0);
     await Future<void>.delayed(const Duration(milliseconds: 420));
@@ -49,7 +49,7 @@ void main() {
     expect(follow.item?.id, 'a', reason: 'the logo of the new title is still being looked up: the old hero stays');
     expect(changes, 1);
 
-    answer.complete(testMediaItem(id: 'b', clearLogoPath: '/b.png'));
+    answer.complete(testMediaItem(id: 'b', clearLogoPath: '/b.png', summary: 'Second synopsis.'));
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(follow.item?.id, 'b');
     expect(follow.item?.clearLogoPath, '/b.png', reason: 'it arrives with its logo');

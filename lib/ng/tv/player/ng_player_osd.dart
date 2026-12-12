@@ -194,7 +194,7 @@ abstract final class NgPlayerLayout {
   static const double noticeTopUnderClock = 62;
 
   static const double bottomScrim = 290;
-  static const double topScrim = 130;
+  static const double topScrim = 150;
 
   static const Duration hideAfter = Duration(seconds: 5);
 
@@ -993,7 +993,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
               right: 0,
               top: 0,
               height: NgPlayerLayout.topScrim,
-              child: NgFadeScrim(strength: .55, fromTop: true),
+              child: NgFadeScrim(strength: .70, fromTop: true),
             ),
             const Positioned(
               left: 0,

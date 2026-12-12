@@ -65,9 +65,14 @@ class NgRailVocabulary {
     required this.reconnectIcon,
     required this.profileLabel,
     required this.profileIcon,
+    this.libraryType,
   });
 
   final IconData Function(MediaLibrary library) libraryIcon;
+
+  /// The section type's word (Movies, TV Shows, Music) that tells two same-named libraries of one server apart.
+  /// Null: the kind's own name.
+  final String Function(MediaLibrary library)? libraryType;
   final String music;
   final IconData musicIcon;
   final String findNext;
@@ -185,7 +190,63 @@ List<NgRailEntry> buildNgRailEntries({
     if (visible.contains(NavigationTabId.downloads)) tab(NavigationTabId.downloads),
     if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
   ]);
-  return entries;
+  return qualifyDuplicateRailLabels(
+    entries,
+    libraries: [...libraries, ...hiddenLibraries],
+    groups: groups,
+    typeOf: words.libraryType,
+  );
+}
+
+/// Two rail entries with one name (two libraries called Music, or a library called Music beside the Music page) get a
+/// qualifier: the server's name when the libraries live on different servers (as Keith's library picker shows it),
+/// else the section type; a library that shares its name with a page entry gets its server's name. Entries whose
+/// name is unique are left alone.
+List<NgRailEntry> qualifyDuplicateRailLabels(
+  List<NgRailEntry> entries, {
+  required List<MediaLibrary> libraries,
+  List<NgLibraryGroup> groups = const [],
+  String Function(MediaLibrary library)? typeOf,
+}) {
+  String norm(String label) => label.trim().toLowerCase();
+  final byKey = {for (final lib in libraries) lib.globalKey: lib, for (final g in groups) g.key: g.primary};
+  final counts = <String, List<NgRailEntry>>{};
+  for (final e in entries) {
+    if (e.action == NgRailAction.serverHeader || e.action == NgRailAction.profile) continue;
+    (counts[norm(e.label)] ??= []).add(e);
+  }
+  final relabel = <String, String>{};
+  for (final dupes in counts.values) {
+    if (dupes.length < 2) continue;
+    final libs = [for (final e in dupes) if (byKey[e.libraryKey] != null) byKey[e.libraryKey]!];
+    final servers = {for (final lib in libs) lib.serverName ?? lib.serverId ?? ''};
+    for (final e in dupes) {
+      final lib = byKey[e.libraryKey];
+      if (lib == null) continue;
+      final server = (lib.serverName ?? '').trim();
+      // Different servers, or a page entry with the same name: the server. One server: the section type.
+      final byServer = servers.length > 1 || libs.length < dupes.length;
+      final qualifier = byServer && server.isNotEmpty
+          ? server
+          : (typeOf?.call(lib) ?? lib.kind.name);
+      if (norm(qualifier) != norm(e.label)) relabel[e.id] = '${e.label} · $qualifier';
+    }
+  }
+  if (relabel.isEmpty) return entries;
+  return [
+    for (final e in entries)
+      relabel.containsKey(e.id)
+          ? NgRailEntry(
+              id: e.id,
+              action: e.action,
+              label: relabel[e.id]!,
+              icon: e.icon,
+              tab: e.tab,
+              libraryKey: e.libraryKey,
+              bottom: e.bottom,
+            )
+          : e,
+  ];
 }
 
 NgRailEntry _library(MediaLibrary lib, NgRailVocabulary words) => NgRailEntry(

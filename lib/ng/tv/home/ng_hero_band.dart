@@ -27,10 +27,13 @@ class NgHeroFollow extends ChangeNotifier {
   List<MediaItem> _neighbors = const [];
   bool _navigated = false;
 
-  /// Fetches the full item when a list card came without its clear logo (hub lists often do), so the hero can show
-  /// the logo the detail page shows. Null: the card's own item is used as it is.
+  /// Fetches the full item when a list card came without its clear logo or its synopsis (hub lists often do), so the
+  /// hero can show what the detail page shows: the logo, the meta line and the synopsis arrive together. Null: the
+  /// card's own item is used as it is.
   Future<MediaItem?> Function(MediaItem item)? resolveLogo;
-  final Map<String, String> _logos = {};
+  final Map<String, MediaItem> _full = {};
+  final Set<String> _primed = {};
+  final Set<String> _inFlight = {};
 
   /// The followed item; null while the page shows its own pick.
   MediaItem? get item => _item;
@@ -39,6 +42,30 @@ class NgHeroFollow extends ChangeNotifier {
   List<MediaItem> get neighbors => _neighbors;
 
   void markNavigated() => _navigated = true;
+
+  /// A card that has what the hero shows: its clear logo and its synopsis.
+  static bool isComplete(MediaItem item) =>
+      (item.clearLogoPath ?? '').isNotEmpty && (item.summary ?? '').trim().isNotEmpty;
+
+  /// Whether [item] can be drawn as a whole hero: it is complete, or its full item has been looked up (or given up
+  /// on). A hero is never drawn with the logo and nothing else.
+  bool isReady(MediaItem item) =>
+      resolveLogo == null || isComplete(item) || _full.containsKey(item.globalKey) || _primed.contains(item.globalKey);
+
+  /// [item] with what its full item adds (logo, meta, synopsis) once that is known.
+  MediaItem enrich(MediaItem item) => _withLogo(item);
+
+  /// Looks up the full item of a page's own pick (the first card, before any following) and tells listeners when it
+  /// is in, or after [logoWait] at the latest.
+  void prime(MediaItem item) {
+    if (isReady(item) || !_inFlight.add(item.globalKey)) return;
+    unawaited(() async {
+      await _fetchFull(item).timeout(logoWait, onTimeout: () {});
+      _inFlight.remove(item.globalKey);
+      _primed.add(item.globalKey);
+      notifyListeners();
+    }());
+  }
 
   void follow(MediaItem item, List<MediaItem> rowItems, int index) {
     if (!_navigated) return;
@@ -54,41 +81,44 @@ class NgHeroFollow extends ChangeNotifier {
     _timer = Timer(const Duration(milliseconds: 350), () => unawaited(_commit()));
   }
 
-  /// How long the last hero is kept while the new title's clear logo is looked up (a card without one: a title that
-  /// is not in the library often comes without). Past it the new hero shows with what it has.
+  /// How long the last hero is kept while the new title's full item is looked up (a card without a logo or synopsis:
+  /// a title that is not in the library often comes without). Past it the new hero shows with what it has.
   static const Duration logoWait = Duration(milliseconds: 1500);
 
-  /// Shows the pending title. A title whose logo is still to be found waits for it (up to [logoWait]) with the
-  /// previous hero on screen: no blank hero and no text that snaps into the logo.
+  /// Shows the pending title. A title whose logo or synopsis is still to be found waits for it (up to [logoWait]) with
+  /// the previous hero on screen: no blank hero, no text that snaps into the logo, no logo without its meta.
   Future<void> _commit() async {
     final pending = _pending;
     if (pending == null) return;
-    if (resolveLogo != null && (pending.clearLogoPath ?? '').isEmpty && !_logos.containsKey(pending.globalKey)) {
-      await _fetchLogo(pending).timeout(logoWait, onTimeout: () {});
+    if (resolveLogo != null && !isComplete(pending) && !_full.containsKey(pending.globalKey)) {
+      await _fetchFull(pending).timeout(logoWait, onTimeout: () {});
       if (_pending != pending) return;
     }
     _item = _withLogo(pending);
     notifyListeners();
-    unawaited(_fetchLogo(pending));
+    unawaited(_fetchFull(pending));
   }
 
   MediaItem _withLogo(MediaItem item) {
-    if ((item.clearLogoPath ?? '').isNotEmpty) return item;
-    final logo = _logos[item.globalKey];
-    return logo == null ? item : item.copyWith(clearLogoPath: logo);
+    if (isComplete(item)) return item;
+    final full = _full[item.globalKey];
+    if (full == null) return item;
+    return (full.clearLogoPath ?? '').isEmpty && (item.clearLogoPath ?? '').isNotEmpty
+        ? full.copyWith(clearLogoPath: item.clearLogoPath)
+        : full;
   }
 
-  Future<void> _fetchLogo(MediaItem item) async {
+  Future<void> _fetchFull(MediaItem item) async {
     final resolve = resolveLogo;
-    if (resolve == null || (item.clearLogoPath ?? '').isNotEmpty || _logos.containsKey(item.globalKey)) return;
-    String? logo;
+    if (resolve == null || isComplete(item) || _full.containsKey(item.globalKey)) return;
+    MediaItem? full;
     try {
-      logo = (await resolve(item))?.clearLogoPath;
+      full = await resolve(item);
     } on Object {
       return;
     }
-    if (logo == null || logo.isEmpty) return;
-    _logos[item.globalKey] = logo;
+    if (full == null) return;
+    _full[item.globalKey] = full;
     if (_pending == item && _item != null && _item!.globalKey == item.globalKey) {
       _item = _withLogo(item);
       notifyListeners();

@@ -865,7 +865,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('related', f),
-            child: NgRowHold(child: ListView.separated(
+            child: NgRowHold(clipLeft: NgMovieLayout.left - 3, child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
@@ -897,7 +897,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('extras', f),
-            child: NgRowHold(child: ListView.builder(
+            child: NgRowHold(clipLeft: NgMovieLayout.left - 3, child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),

@@ -33,6 +33,7 @@ MediaLibrary _library({
 String _tabLabel(List<NavigationTab> tabs, NavigationTabId id) => tabs.firstWhere((tab) => tab.id == id).getLabel();
 
 void main() {
+  qualifierTests();
   group('buildNgRailEntries', () {
     test('orders online entries with music, visible optional tabs, and bottom group', () {
       final visibleTabs = NavigationTab.getVisibleTabs(
@@ -396,6 +397,56 @@ void main() {
         ),
         groupEntry.id,
       );
+    });
+  });
+}
+
+/// Shield pass a59 item 7: two rail entries with one name get a qualifier.
+void qualifierTests() {
+  group('duplicate rail names', () {
+    List<NgRailEntry> build(List<MediaLibrary> libs) => buildNgRailEntries(
+      visibleTabs: NavigationTab.getVisibleTabs(isOffline: false, hasLiveTv: false, hasExplore: false, hasRequests: false),
+      libraries: libs,
+      groupByServer: false,
+      isOffline: false,
+      hasNowPlaying: false,
+      words: NgRailVocabulary(
+        libraryIcon: (_) => Icons.folder,
+        libraryType: (lib) => lib.kind == MediaKind.artist ? 'Music' : 'Movies',
+        music: 'Music',
+        musicIcon: Icons.music_note,
+        findNext: 'Find your next',
+        findNextIcon: Icons.explore,
+        nowPlaying: 'Now playing',
+        nowPlayingIcon: Icons.play_arrow,
+        reconnect: 'Reconnect',
+        reconnectIcon: Icons.refresh,
+        profileLabel: 'Profile',
+        profileIcon: Icons.person,
+      ),
+    );
+
+    test('a library named like the Music page is qualified by its server', () {
+      final labels = build([_library(id: 'a1', title: 'Music', kind: MediaKind.artist)]).map((e) => e.label).toList();
+      expect(labels, contains('Music · Server One'));
+      expect(labels, contains('Music'), reason: 'the Music page keeps its name');
+    });
+
+    test('two same-named libraries on different servers show their server', () {
+      final labels = build([
+        _library(id: 'a1', title: 'Films', kind: MediaKind.movie, serverId: 's1', serverName: 'Attic'),
+        _library(id: 'a2', title: 'Films', kind: MediaKind.movie, serverId: 's2', serverName: 'Cellar'),
+      ]).map((e) => e.label).toList();
+      expect(labels, containsAll(['Films · Attic', 'Films · Cellar']));
+    });
+
+    test('same name on one server shows the section type; unique names stay as they are', () {
+      final labels = build([
+        _library(id: 'a1', title: 'Stuff', kind: MediaKind.movie),
+        _library(id: 'a2', title: 'Stuff', kind: MediaKind.artist),
+        _library(id: 'a3', title: 'Docs', kind: MediaKind.movie),
+      ]).map((e) => e.label).toList();
+      expect(labels, containsAll(['Stuff · Movies', 'Stuff · Music', 'Docs']));
     });
   });
 }
