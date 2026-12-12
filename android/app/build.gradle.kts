@@ -245,18 +245,19 @@ val bundleAndroidLiteRtModels = providers.environmentVariable("PLEZY_LITERT_BUND
 val androidLiteRtModelArtifactsRevision = "e80ebf0d8d3a0d98d2ab05319548f844d18e0655"
 val androidLiteRtSamsungRuntimeOverride = providers.environmentVariable("PLEZY_LITERT_SAMSUNG_RUNTIME_ROOT").orNull
   ?.takeIf(String::isNotBlank)
-// JVM tests do not package the app, so they do not need the device runtime payload.
-val skipAndroidLiteRtProductionAssetsForJvmTests =
-  providers.gradleProperty("plezy.skipAndroidLiteRtProductionAssetsForJvmTests").orNull == "true"
-if (skipAndroidLiteRtProductionAssetsForJvmTests) {
+// JVM tests and lint do not package the app, so they do not need device runtimes.
+val skipAndroidLiteRtProductionAssetsForValidation =
+  providers.gradleProperty("plezy.skipAndroidLiteRtProductionAssetsForValidation").orNull == "true"
+if (skipAndroidLiteRtProductionAssetsForValidation) {
   val requestedTasks = gradle.startParameter.taskNames
-  val testOnlyRequest = requestedTasks.isNotEmpty() &&
+  val validationOnlyRequest = requestedTasks.isNotEmpty() &&
     requestedTasks.all {
-      it.substringAfterLast(':').startsWith("test", ignoreCase = true)
+      val task = it.substringAfterLast(':')
+      task.startsWith("test", ignoreCase = true) || task == "lintDebug"
     }
-  if (!testOnlyRequest) {
+  if (!validationOnlyRequest) {
     throw GradleException(
-      "plezy.skipAndroidLiteRtProductionAssetsForJvmTests is only valid for JVM test tasks"
+      "plezy.skipAndroidLiteRtProductionAssetsForValidation is only valid for JVM test and lintDebug tasks"
     )
   }
 }
@@ -1384,7 +1385,7 @@ flutter {
 
 tasks.matching { it.name.contains("CMake") || it.name.contains("externalNative") }.configureEach {
   dependsOn(downloadLibdovi, prepareMpvFfmpegDevelopment)
-  if (!skipAndroidLiteRtProductionAssetsForJvmTests) dependsOn(stageAndroidLiteRtArtifacts)
+  if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
 }
 
 tasks.matching { it.name.startsWith("pre") && it.name.endsWith("Build") }.configureEach {
@@ -1396,7 +1397,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
   dependsOn(stageMilkRustRuntime)
   dependsOn(extractMpvNatives)
   dependsOn(stageAndroidAnvilRuntime)
-  if (!skipAndroidLiteRtProductionAssetsForJvmTests) dependsOn(stageAndroidLiteRtArtifacts)
+  if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
   if (name.endsWith("AndroidTestAssets")) {
@@ -1404,7 +1405,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
   }
   dependsOn(stageMilkRustRuntime)
   dependsOn(stageAndroidAnvilRuntime)
-  if (!skipAndroidLiteRtProductionAssetsForJvmTests) dependsOn(stageAndroidLiteRtArtifacts)
+  if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
   dependsOn(stageAndroidLiteRtModels)
   val variantName = name.removePrefix("merge").removeSuffix("Assets")
   dependsOn(tasks.matching { it.name == "externalNativeBuild$variantName" })
