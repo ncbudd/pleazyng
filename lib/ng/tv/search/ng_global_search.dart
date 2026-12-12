@@ -785,12 +785,12 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 },
               ),
             ),
-            if (_search.total > 0) Positioned(left: _resultsLeft - rail, top: 58, child: _tabs(tokens)),
+            if (_search.total > 0) Positioned(left: _resultsLeft - rail, top: 24, child: _tabs(tokens)),
             // "22 results . \"star\"" under the tabs (search-1080).
             if (_search.total > 0 && _search.hasQuery)
               Positioned(
                 left: _resultsLeft - rail,
-                top: 89,
+                top: 62,
                 child: Text(
                   [t.explore.totalResults(n: _search.total), '\u201c$_text\u201d'].join(NgCaptions.separator),
                   key: const ValueKey('ng-search-count'),

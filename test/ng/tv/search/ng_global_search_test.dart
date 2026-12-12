@@ -199,7 +199,7 @@ void main() {
 
     final firstTab = tester.getRect(find.byKey(const ValueKey('ng-search-tab-all'))).shift(Offset(rail, 0));
     expect((firstTab.left - 422).abs() <= 2, isTrue, reason: 'tab left ${firstTab.left}');
-    expect((firstTab.top - 58).abs() <= 2, isTrue, reason: 'tab top ${firstTab.top}');
+    expect((firstTab.top - 24).abs() <= 2, isTrue, reason: 'tab top ${firstTab.top}');
   });
 
   testWidgets('typing "av" searches once after debounce, merges copies, and hides empty tabs', (tester) async {
