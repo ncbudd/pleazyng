@@ -34,6 +34,7 @@ class TvScreenHooks {
     this.formDialog,
     this.dialogShell,
     this.discoveryList,
+    this.pickContinueCopy,
     this.voteStage,
     this.profileDetail,
     this.textInput,
@@ -96,6 +97,10 @@ class TvScreenHooks {
 
   /// A yes/no question (his withdraw confirmation); null keeps his dialog.
   final Future<bool?> Function(BuildContext context, TvConfirmRequest request)? confirm;
+
+  /// Which copy a Continue Watching row that stands for several copies opens, decided by the front end's "When I
+  /// press Play" rule (the copy in progress, else the rule, else the best); null asks with his dialog.
+  final Future<MediaItem?> Function(BuildContext context, List<MediaItem> copies)? pickContinueCopy;
 
   /// Find your next: the saved shortlist and the history list (his `_SavedPicksScreen` and DiscoveryHistoryScreen).
   final Widget? Function(BuildContext context, TvDiscoveryListRequest request)? discoveryList;

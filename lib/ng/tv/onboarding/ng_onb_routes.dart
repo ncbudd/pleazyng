@@ -12,6 +12,13 @@ import '../../../profiles/profile.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
+import '../../../media/media_item.dart';
+import '../../../services/settings_service.dart';
+import '../../core/detail/ng_detail_prefs.dart';
+import '../../core/detail/ng_play_rule.dart';
+import '../../core/detail/ng_versions.dart';
+import '../../core/titles/library_roles.dart';
+import '../../core/titles/title_group.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_progress.dart';
 import '../kit/ng_states.dart';
@@ -63,6 +70,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   formDialog: ngFormDialog,
   dialogShell: ngDialogShell,
   discoveryList: _discoveryList,
+  pickContinueCopy: ngPickContinueCopy,
   voteStage: _voteStage,
   profileDetail: _profileDetail,
   textInput: ngTextInput,
@@ -442,6 +450,28 @@ Widget _requests(BuildContext context, TvRequestsRequest r) => NgRequestsPage(re
 Widget _requestDetail(BuildContext context, TvRequestDetailRequest r) => NgRequestDetail(request: r);
 
 Widget _discoveryList(BuildContext context, TvDiscoveryListRequest r) => NgDiscoveryList(request: r);
+
+/// A Keep watching card that stands for several copies: "When I press Play" decides (the copy in progress first,
+/// then the title's or the global rule, else the best copy), so Best available just plays and never asks.
+Future<MediaItem?> ngPickContinueCopy(BuildContext context, List<MediaItem> copies) async {
+  if (copies.length < 2) return copies.firstOrNull;
+  var rule = NgDetailPrefs.playRule();
+  try {
+    final settings = await SettingsService.getInstance();
+    final raw = settings.read(ngPlayRulesPref)[ngPlayRuleKey(copies.first)];
+    if (raw != null) rule = NgPlayRule.decode(raw);
+  } catch (_) {
+    // best-effort: the global rule stays in charge.
+  }
+  final group = TitleGroup([
+    for (final c in copies)
+      TitleCopy(
+        item: c,
+        role: c.libraryTitle == null ? NgLibraryRole.standard : detectLibraryRole(c.libraryTitle!),
+      ),
+  ]);
+  return ngStartOptionFor(ngVersionOptions(group), rule: rule)?.copy;
+}
 
 Widget _voteStage(BuildContext context, TvVoteStageRequest r) => NgVoteStage(request: r);
 

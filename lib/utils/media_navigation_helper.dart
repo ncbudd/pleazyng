@@ -238,7 +238,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (playDirectly && !isOffline) {
     final copies = context.read<DiscoverProvider?>()?.continueWatchingCopiesOf(mi) ?? const <MediaItem>[];
     if (copies.length > 1) {
-      final picked = await _pickContinueWatchingCopy(context, copies);
+      final decide = UiHooks.tvScreens?.pickContinueCopy;
+      final ruled = decide == null ? null : await decide(context, copies);
+      if (!context.mounted) return MediaNavigationResult.navigated;
+      final picked = ruled ?? await _pickContinueWatchingCopy(context, copies);
       if (picked == null || !context.mounted) return MediaNavigationResult.navigated;
       mi = picked;
     }

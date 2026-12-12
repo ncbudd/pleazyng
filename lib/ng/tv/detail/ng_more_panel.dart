@@ -1,4 +1,11 @@
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../../utils/video_player_navigation.dart' show promptAndPlayVersion;
+import '../../core/detail/ng_detail_app_source.dart';
+import '../../core/detail/ng_versions.dart';
+import '../../core/titles/library_roles.dart';
+import '../../core/titles/title_group.dart';
+import '../../core/titles/title_grouper.dart';
 import '../home/ng_captions.dart';
 import 'package:flutter/material.dart';
 
@@ -107,12 +114,57 @@ const _order = [
 
 /// Presents the item menu of a card on Home, a library or a hub grid as the More panel (the card's long press).
 MediaMenuPresenter ngItemMenuPresenter(MediaItem item) =>
-    (context, _, choices) => showNgMorePanel(
-      context,
-      title: item.displayTitle,
-      info: NgMoreInfo(subtitle: NgCaptions.heroMeta(item, library: true)),
-      choices: choices,
-    );
+    (context, _, choices) async {
+      final picked = await showNgMorePanel(
+        context,
+        title: item.displayTitle,
+        info: NgMoreInfo(subtitle: NgCaptions.heroMeta(item, library: true)),
+        choices: choices,
+      );
+      // Version & Quality on a title with several copies asks which copy first, like the movie page's More (his flow
+      // only knows the one item's versions).
+      if (picked == 'play_version' && context.mounted && await ngAskCopyThenPlay(context, item)) return null;
+      return picked;
+    };
+
+/// The copy question of Version & Quality for a card: the title's copies (other libraries and servers) are looked
+/// up, the viewer picks one, and his quality step and playback follow. False when there is only one copy (his own
+/// version flow then runs).
+Future<bool> ngAskCopyThenPlay(BuildContext context, MediaItem item) async {
+  if (item.kind != MediaKind.movie) return false;
+  final source = AppDetailSource.of(context);
+  List<MediaItem> found;
+  try {
+    found = await source.copies(item);
+  } catch (_) {
+    return false;
+  }
+  final all = <String, MediaItem>{item.globalKey: item};
+  for (final f in found) {
+    all.putIfAbsent(f.globalKey, () => f);
+  }
+  if (all.length < 2) return false;
+  // Exact labels need each copy's streams: list results are replaced by the full item where the server answers.
+  for (final key in all.keys.toList()) {
+    final full = await source.full(all[key]!).catchError((Object _) => null);
+    if (full != null) all[key] = full;
+  }
+  final group = groupTitles(
+    all.values.toList(),
+    roles: {
+      for (final i in all.values)
+        if (i.libraryGlobalKey != null && i.libraryTitle != null) i.libraryGlobalKey!: detectLibraryRole(i.libraryTitle!),
+    },
+  ).firstWhere((g) => g.copies.any((c) => c.item.globalKey == item.globalKey), orElse: () => TitleGroup.single(item, role: NgLibraryRole.standard));
+  final options = ngVersionOptions(group);
+  final picks = ngVersionPicks(options, ngStartOption(options));
+  if (picks.length < 2 || !context.mounted) return false;
+  final option = await showNgVersionPicker(context, picks: picks);
+  if (option != null && context.mounted) {
+    await promptAndPlayVersion(context, option.copy, presetVersionIndex: option.mediaIndex);
+  }
+  return true;
+}
 
 /// Opens the More panel (S2 more-panel) for the app's item menu and completes with the picked value.
 Future<String?> showNgMorePanel(
