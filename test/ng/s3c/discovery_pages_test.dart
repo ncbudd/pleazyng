@@ -128,6 +128,25 @@ void main() {
     expect(log, ['open:3']);
   });
 
+  testWidgets('an empty list draws no dead action pills; the saved and history empty states have their own copy', (
+    tester,
+  ) async {
+    final log = <String>[];
+    await pumpCanvas(
+      tester,
+      NgDiscoveryList(
+        request: _list(log, rows: const [], emptyText: t.ng.s3c.discovery.noSaved),
+      ),
+      canvas: tvCanvas,
+    );
+    expect(find.text(t.ng.s3c.discovery.noSaved), findsOneWidget);
+    expect(t.ng.s3c.discovery.noSaved, isNot(t.ng.s3c.discovery.noHistory));
+    // The fixture's disabled pills (Vote, Undo) are not drawn; the live ones stay.
+    expect(find.text(t.discover.findNext.selectToVote), findsNothing);
+    expect(find.text(t.discover.findNext.undo), findsNothing);
+    expect(find.text(t.common.shuffle), findsOneWidget);
+  });
+
   testWidgets('empty, loading and search states', (tester) async {
     final log = <String>[];
     await pumpCanvas(

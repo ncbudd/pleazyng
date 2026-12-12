@@ -660,7 +660,7 @@ class _SavedPicksScreenState extends State<_SavedPicksScreen> {
       emptyText: profileChanged
           ? null
           : savedChoices.isEmpty
-          ? t.discover.findNext.noPicks
+          ? t.ng.s3c.discovery.noSaved
           : visibleChoices.isEmpty
           ? t.messages.noResultsFound
           : null,

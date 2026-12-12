@@ -6356,7 +6356,9 @@
         "hintOk": "",
         "hintPick": "",
         "keyBack": "",
-        "hintBack": ""
+        "hintBack": "",
+        "noSaved": "",
+        "noHistory": ""
       },
       "sort": {
         "title": "",

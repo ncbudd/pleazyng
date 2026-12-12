@@ -2715,6 +2715,8 @@
     "ng.s3c.discovery.hintPick",
     "ng.s3c.discovery.keyBack",
     "ng.s3c.discovery.hintBack",
+    "ng.s3c.discovery.noSaved",
+    "ng.s3c.discovery.noHistory",
     "ng.s3c.sort.title",
     "ng.s3c.sort.ascending",
     "ng.s3c.sort.descending",

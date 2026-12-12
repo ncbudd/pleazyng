@@ -65,24 +65,32 @@ class _NgDiscoveryListState extends State<NgDiscoveryList> {
 
   Widget _chips() {
     final r = widget.request;
+    // Nothing listed and nothing being picked: the Compare, Vote, Shuffle and Undo pills would all be dead, so they
+    // are not drawn (a pill that can only be greyed has nothing to act on).
+    final nothingToAct = !r.loading && r.rows.isEmpty && !r.selecting;
+    final actions = [
+      for (final a in r.actions)
+        if (!(nothingToAct && a.onPressed == null)) a,
+    ];
+    if (actions.isEmpty && r.onQuery == null) return const SizedBox.shrink();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
       child: Row(
         children: [
-          for (var i = 0; i < r.actions.length; i++) ...[
+          for (var i = 0; i < actions.length; i++) ...[
             if (i > 0) const SizedBox(width: 8),
             NgChip(
               key: ValueKey('ng-discovery-action-$i'),
-              label: r.actions[i].label,
-              icon: r.actions[i].icon,
-              chosen: r.actions[i].chosen,
-              enabled: r.actions[i].onPressed != null,
-              onPressed: r.actions[i].onPressed ?? () {},
+              label: actions[i].label,
+              icon: actions[i].icon,
+              chosen: actions[i].chosen,
+              enabled: actions[i].onPressed != null,
+              onPressed: actions[i].onPressed ?? () {},
             ),
           ],
           if (r.onQuery != null) ...[
-            if (r.actions.isNotEmpty) const SizedBox(width: 8),
+            if (actions.isNotEmpty) const SizedBox(width: 8),
             if (r.query.isEmpty)
               NgChip(
                 key: const ValueKey('ng-discovery-search'),

@@ -127,7 +127,7 @@ class _DiscoveryHistoryScreenState extends State<DiscoveryHistoryScreen> {
       TvDiscoveryListRequest(
         title: t.fileSources.history,
         loading: _loading,
-        emptyText: profileChanged ? null : t.discover.findNext.noPicks,
+        emptyText: profileChanged ? null : t.ng.s3c.discovery.noHistory,
         actions: const [],
         rows: profileChanged
             ? const []

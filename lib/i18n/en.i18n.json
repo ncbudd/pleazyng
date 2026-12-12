@@ -6719,7 +6719,9 @@
         "hintOk": "opens the pick, Right for more",
         "hintPick": "picks or drops a title",
         "keyBack": "Back",
-        "hintBack": "ends the vote"
+        "hintBack": "ends the vote",
+        "noSaved": "No saved picks yet. Save one from Find your next and it waits here.",
+        "noHistory": "No picks in your history yet. Everything you save, skip or hide shows up here."
       },
       "sort": {
         "title": "Sort by",

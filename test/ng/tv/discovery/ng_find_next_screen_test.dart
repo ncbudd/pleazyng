@@ -207,15 +207,16 @@ void main() {
 
     final reasonTopLeft = tester.getTopLeft(find.byKey(const ValueKey('find-next-reason')));
     expect(reasonTopLeft.dx, 48);
-    expect(reasonTopLeft.dy, 226);
+    // 1200 x 675: the board (540 dp tall) grows by 1.25 and sits lower, so the page uses its full height.
+    expect(reasonTopLeft.dy, closeTo(331.3, 0.1));
 
     final actionsTopLeft = tester.getTopLeft(find.byKey(const ValueKey('find-next-actions')));
     expect(actionsTopLeft.dx, 48);
-    expect(actionsTopLeft.dy, 262);
+    expect(actionsTopLeft.dy, closeTo(376.3, 0.1));
 
     final subPillsTopLeft = tester.getTopLeft(find.byKey(const ValueKey('find-next-subpills')));
     expect(subPillsTopLeft.dx, 48);
-    expect(subPillsTopLeft.dy, 350);
+    expect(subPillsTopLeft.dy, closeTo(486.3, 0.1));
   });
 
   testWidgets('Left/Right navigates row and turns deck past either end; Down reaches small pills', (tester) async {

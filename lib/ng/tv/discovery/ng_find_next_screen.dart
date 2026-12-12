@@ -97,7 +97,6 @@ class NgFindNextScreen extends StatefulWidget {
 
 abstract final class _Layout {
   static const double titleTop = 56;
-  static const double titleHeight = 72;
   static const double metaTop = 140;
   static const double synopsisTop = 166;
   static const int synopsisLines = 2;
@@ -108,6 +107,16 @@ abstract final class _Layout {
   static const double openHeight = 56;
   static const double hintBottomOffset = 46;
   static const double headerClockReserve = 96;
+
+  /// The board is laid out for 540 dp of height; on a taller page the block grows and sits lower so the page uses its
+  /// full height instead of leaving the bottom third empty (the hints stay at the bottom, the label and clock at the top).
+  static double _scale(Size size) => (size.height / 540).clamp(1.0, 1.5);
+
+  static double y(Size size, double design) {
+    final s = _scale(size);
+    final spare = size.height - hintBottomOffset - 27 - s * (subPillsTop + 34);
+    return design * s + (spare > 0 ? spare * 0.4 : 0);
+  }
 }
 
 class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacySessionMixin<NgFindNextScreen> {
@@ -580,14 +589,14 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
                   children: [
                     Positioned(
                       left: NgMovieLayout.hubLeft,
-                      top: _Layout.metaTop,
+                      top: _Layout.y(size, _Layout.metaTop),
                       right: NgMovieLayout.right,
                       child: Align(alignment: Alignment.topLeft, child: _emptyStateBlock()),
                     ),
                     Positioned(
                       key: const ValueKey('find-next-subpills'),
                       left: NgMovieLayout.hubLeft,
-                      top: _Layout.subPillsTop,
+                      top: _Layout.y(size, _Layout.subPillsTop),
                       child: _subPillsRow(savedCount: savedCount, hasDeck: false),
                     ),
                   ],
@@ -633,15 +642,15 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       Positioned(
         key: const ValueKey('find-next-title'),
         left: NgMovieLayout.hubLeft,
-        top: _Layout.titleTop,
-        height: _Layout.titleHeight,
+        top: _Layout.y(size, _Layout.titleTop),
+        height: _Layout.y(size, _Layout.metaTop) - 12 - _Layout.y(size, _Layout.titleTop),
         width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.hubLeft),
         child: Align(alignment: Alignment.bottomLeft, child: _titleArt(context, tokens, choice)),
       ),
       Positioned(
         key: const ValueKey('find-next-meta'),
         left: NgMovieLayout.hubLeft,
-        top: _Layout.metaTop,
+        top: _Layout.y(size, _Layout.metaTop),
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
@@ -652,7 +661,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
         Positioned(
           key: const ValueKey('find-next-synopsis'),
           left: NgMovieLayout.hubLeft,
-          top: _Layout.synopsisTop,
+          top: _Layout.y(size, _Layout.synopsisTop),
           width: NgMovieLayout.synopsisWidth,
           child: NgFitLines(summaryText, maxLines: _Layout.synopsisLines, style: NgKit.text(14, 20, tokens.textBody)),
         ),
@@ -660,7 +669,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
         Positioned(
           key: const ValueKey('find-next-reason'),
           left: NgMovieLayout.hubLeft,
-          top: _Layout.reasonTop,
+          top: _Layout.y(size, _Layout.reasonTop),
           right: NgMovieLayout.right,
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -681,13 +690,13 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       Positioned(
         key: const ValueKey('find-next-actions'),
         left: NgMovieLayout.hubLeft,
-        top: _Layout.actionsTop,
+        top: _Layout.y(size, _Layout.actionsTop),
         child: _actionRow(context, tokens, choice, totalPicks),
       ),
       Positioned(
         key: const ValueKey('find-next-subpills'),
         left: NgMovieLayout.hubLeft,
-        top: _Layout.subPillsTop,
+        top: _Layout.y(size, _Layout.subPillsTop),
         child: _subPillsRow(savedCount: savedCount, hasDeck: true),
       ),
     ];
