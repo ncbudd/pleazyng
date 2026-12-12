@@ -10,7 +10,6 @@ import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_episode_controller.dart';
 import '../../core/detail/ng_play_rule.dart';
 import '../../core/detail/ng_versions.dart';
-import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_headers.dart';
@@ -18,6 +17,7 @@ import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_fit_lines.dart';
 import '../theme/ng_tokens.dart';
+import '../widgets/ng_surfaces.dart' show NgFormatTag;
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
@@ -254,7 +254,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     }
     final shownLabels = labels.take(count).toList();
     final sizes = count == 0
-        ? (widths: const <double>[184], height: 56.0, subtitleLines: 1)
+        ? (widths: const <double>[184], height: NgMovieLayout.mainRow, subtitleLines: 1)
         : ngPlayTileSizes(shownLabels);
     var tilesWidth = 0.0;
     for (final (i, w) in sizes.widths.indexed) {
@@ -266,8 +266,9 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
             NgEpisodeLayout.pillsRoom +
             (start?.progress != null ? NgEpisodeLayout.startOverRoom : 0) <=
         room;
-    // What sits under the tiles moves down when they are taller than 56 or the pills take their own row.
-    final below = sizes.height - 56 + (inline ? 0 : 36 + 12);
+    // The capsules are the movie page's 40 high (the old tiles were 56): what sits under them moves up, or down
+    // when the pills take their own (34 high) row.
+    final below = NgMovieLayout.mainRow - 56 + (inline ? 0 : NgMovieLayout.subRow + ngDetailPillGap);
 
     final tiles = Row(
       mainAxisSize: MainAxisSize.min,
@@ -280,6 +281,8 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
             autofocus: true,
             underlay: ngDetailUnderlay,
             roomy: true,
+            primary: true,
+            height: NgMovieLayout.mainRow,
             focusScale: ngTileFocusScale(184, tokens.focus.buttonScale, gap: NgMovieLayout.tileGap),
             onPressed: () => widget.actions.playEpisode(context, item),
           ),
@@ -298,14 +301,14 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
             roomy: true,
             focusScale: ngTileFocusScale(sizes.widths[i], tokens.focus.buttonScale, gap: NgMovieLayout.tileGap),
             width: sizes.widths[i],
-            height: sizes.height,
-            subtitleLines: sizes.subtitleLines,
+            height: NgMovieLayout.mainRow,
+            primary: options[i].key == start?.key,
             onPressed: () => widget.actions.play(context, options[i]),
           ),
         ],
       ],
     );
-    final pills = _pills(context, tokens);
+    final pills = _pills(context, tokens, inline ? NgMovieLayout.mainRow : NgMovieLayout.subRow);
     final others = _c.others;
     final titleStyle = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(
       letterSpacing: -0.46,
@@ -336,7 +339,11 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(_facts(), trailing: [for (final b in _badges()) NgTag(b)]),
+          child: NgFactsLine(
+            _facts(),
+            badges: {if ((item.contentRating ?? '').isNotEmpty) _facts().length - (item.year != null ? 2 : 1)},
+            trailing: _badges(start),
+          ),
         ),
       ),
       if ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item))
@@ -374,7 +381,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         Positioned(
           key: const ValueKey('pills'),
           left: NgMovieLayout.controlLeft,
-          top: NgEpisodeLayout.tilesTop + sizes.height + 12,
+          top: NgEpisodeLayout.tilesTop + NgMovieLayout.mainRow + ngDetailPillGap,
           child: _scrim.markAction('pills', pills),
         ),
       if (others.isNotEmpty) ...[
@@ -420,27 +427,19 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     ];
   }
 
-  /// The best picture and sound among the episode's versions ("4K", "Dolby Vision", "Atmos").
-  List<String> _badges() {
-    final item = _c.item;
-    NgCopyFormat? best;
-    for (final v in item.mediaVersions ?? const []) {
-      final f = NgCopyFormat.of(v, libraryTitle: item.libraryTitle);
-      if (best == null || (f.resolution?.index ?? 99) < (best.resolution?.index ?? 99)) best = f;
-    }
-    final b = best;
-    if (b == null || b.resolution == null) return const [];
+  /// The picture and sound badges after the facts, as on the movie page: resolution, range and audio of the copy
+  /// Play starts.
+  List<Widget> _badges(NgVersionOption? o) {
+    if (o == null) return const [];
+    final audio = o.version == null ? null : ngAudioWords(o.version!);
+    final words = [o.stereo3d ? '3D' : o.quietResolutionWord, ngRangeWord(o.format, o.version), audio];
     return [
-      ?ngQuietResolutionWord(b.resolution!),
-      if (b.dynamicRange == NgDynamicRange.dolbyVision)
-        'Dolby Vision'
-      else if (b.dynamicRange == NgDynamicRange.hdr)
-        'HDR10',
-      if (b.atmos) 'Atmos' else if (b.dtsX) 'DTS:X',
+      for (final w in words)
+        if (w != null && w.isNotEmpty) NgFormatTag(label: w, accent: w == '4K'),
     ];
   }
 
-  Widget _pills(BuildContext context, NgTokens tokens) {
+  Widget _pills(BuildContext context, NgTokens tokens, double height) {
     final show = _c.show;
     final watched = _c.watched;
     final resuming = _start();
@@ -450,6 +449,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           label: t.ng.s3c.detail.startOver,
           icon: 'restart',
           underlay: ngDetailUnderlay,
+          height: height,
           onPressed: () => widget.actions.playFromStart(context, resuming.copy, mediaIndex: resuming.mediaIndex),
         ),
       if (show != null)
@@ -457,6 +457,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           label: NgEpisodeStrings.goToShow,
           icon: 'tv',
           underlay: ngDetailUnderlay,
+          height: height,
           onPressed: () => widget.actions.openItem(context, show),
         ),
       NgPill(
@@ -465,6 +466,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         iconColor: watched ? tokens.watched : null,
         chosen: watched,
         underlay: ngDetailUnderlay,
+        height: height,
         onPressed: () => unawaited(_toggleWatched(context, !watched)),
       ),
       Builder(
@@ -472,6 +474,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           label: NgEpisodeStrings.more,
           icon: 'more',
           underlay: ngDetailUnderlay,
+          height: height,
           onPressed: () => widget.actions.showMenu(pillContext),
         ),
       ),

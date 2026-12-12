@@ -188,7 +188,7 @@ class NgMissingEpisodeDialog extends StatelessWidget {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// The pre-play track dialog ([UiHooks.prePlayTracks]): the Audio and Subtitles lists side by side as in the
-/// player's Audio & subtitles sheet, a check on the choice, and Cancel / Play under them. OK on a row only moves
+/// player's Audio & subtitles sheet, a check on the choice, and Cancel / Play (Done when it only sets the pick) under them. OK on a row only moves
 /// the check; Play hands both choices to the page, Cancel and Back hand none. Opens on Play.
 Widget? ngPrePlayTracksBuilder(BuildContext context, PrePlayTracksRequest request) =>
     NgPrePlayTracksDialog(request: request);
@@ -353,8 +353,9 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   NgPill(
-                    label: t.common.play,
-                    icon: 'play',
+                    key: const ValueKey('ng-pretracks-confirm'),
+                    label: request.chooseOnly ? t.ng.done : t.common.play,
+                    icon: request.chooseOnly ? 'check' : 'play',
                     autofocus: true,
                     onPressed: () => request.onPlay(_audio, _subtitle),
                   ),

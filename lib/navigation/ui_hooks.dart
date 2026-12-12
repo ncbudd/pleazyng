@@ -246,7 +246,12 @@ class PrePlayTracksRequest {
     required this.initialSubtitle,
     required this.onCancel,
     required this.onPlay,
+    this.chooseOnly = false,
   });
+
+  /// True when the dialog only sets the pick (the detail pages' Audio & subtitles): the confirm button reads
+  /// Done and [onPlay] still hands back the choice, but nothing starts.
+  final bool chooseOnly;
 
   /// The item that is about to play.
   final String title;

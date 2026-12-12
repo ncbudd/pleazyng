@@ -131,12 +131,13 @@ abstract interface class NgDetailActions {
 typedef NgChooseTracks =
     Future<PrePlaybackTrackChoice> Function(BuildContext context, MediaItem item, {int? mediaIndex});
 
-/// Opens the chooser whatever the setting says ([choosePlaybackTracksFor] with force).
+/// Opens the chooser whatever the setting says, to set the pick only: Done, not Play ([choosePlaybackTracksFor]
+/// with force and chooseOnly).
 typedef NgChooseTracksNow =
     Future<PrePlaybackTrackChoice> Function(BuildContext context, MediaItem item, {int? mediaIndex});
 
 Future<PrePlaybackTrackChoice> _chooseNow(BuildContext context, MediaItem item, {int? mediaIndex}) =>
-    choosePlaybackTracksFor(context, item, mediaIndex: mediaIndex, force: true);
+    choosePlaybackTracksFor(context, item, mediaIndex: mediaIndex, force: true, chooseOnly: true);
 
 /// Starts the player for [metadata] ([navigateToVideoPlayer] in the app).
 typedef NgLaunchPlayer =

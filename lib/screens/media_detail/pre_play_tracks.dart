@@ -29,10 +29,11 @@ Future<PrePlaybackTrackChoice> showPrePlaybackTrackDialog(
   required MediaItem item,
   required MediaSourceInfo source,
   MediaServerUserProfile? profile,
+  bool chooseOnly = false,
 }) async {
   final result = await showDialog<({AudioTrack? audio, SubtitleTrack subtitle})>(
     context: context,
-    builder: (context) => PrePlaybackTrackDialog(item: item, source: source, profile: profile),
+    builder: (context) => PrePlaybackTrackDialog(item: item, source: source, profile: profile, chooseOnly: chooseOnly),
   );
   if (result == null) return (cancelled: true, audio: null, subtitle: null);
   return (cancelled: false, audio: result.audio, subtitle: result.subtitle);
@@ -77,6 +78,7 @@ Future<PrePlaybackTrackChoice> choosePlaybackTracksFor(
   MediaItem target, {
   int? mediaIndex,
   bool force = false,
+  bool chooseOnly = false,
 }) async {
   // [force]: the viewer asked for the chooser (the detail pages' "Audio & subtitles"), whatever the setting says.
   final settings = await SettingsService.getInstance();
@@ -103,7 +105,7 @@ Future<PrePlaybackTrackChoice> choosePlaybackTracksFor(
   }
   if (!context.mounted) return (cancelled: true, audio: null, subtitle: null);
   final profile = context.read<AccountPreferencesController?>()?.activePreferences;
-  return showPrePlaybackTrackDialog(context, item: item, source: source, profile: profile);
+  return showPrePlaybackTrackDialog(context, item: item, source: source, profile: profile, chooseOnly: chooseOnly);
 }
 
 class PrePlaybackTrackDialog extends StatefulWidget {
@@ -111,7 +113,16 @@ class PrePlaybackTrackDialog extends StatefulWidget {
   final MediaSourceInfo source;
   final MediaServerUserProfile? profile;
 
-  const PrePlaybackTrackDialog({super.key, required this.item, required this.source, required this.profile});
+  /// Only sets the pick: the confirm button reads Done instead of Play.
+  final bool chooseOnly;
+
+  const PrePlaybackTrackDialog({
+    super.key,
+    required this.item,
+    required this.source,
+    required this.profile,
+    this.chooseOnly = false,
+  });
 
   @override
   State<PrePlaybackTrackDialog> createState() => PrePlaybackTrackDialogState();
@@ -182,6 +193,7 @@ class PrePlaybackTrackDialogState extends State<PrePlaybackTrackDialog> {
         initialAudio: _audioOptions.indexOf(_audio),
         initialSubtitle: _subtitleOptions.indexOf(_subtitle),
         onCancel: () => Navigator.of(context).pop(),
+        chooseOnly: widget.chooseOnly,
         onPlay: (audio, subtitle) {
           _audio = _audioOptions[audio];
           _subtitle = _subtitleOptions[subtitle];
@@ -230,7 +242,12 @@ class PrePlaybackTrackDialogState extends State<PrePlaybackTrackDialog> {
     ),
     actions: [
       DialogActionButton(onPressed: () => Navigator.of(context).pop(), label: t.common.cancel),
-      DialogActionButton(autofocus: true, onPressed: _play, label: t.common.play, isPrimary: true),
+      DialogActionButton(
+        autofocus: true,
+        onPressed: _play,
+        label: widget.chooseOnly ? t.ng.done : t.common.play,
+        isPrimary: true,
+      ),
     ],
   );
 }
