@@ -209,6 +209,20 @@ class FinalCodecRegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(RegistryError, 'table verified'):
                 verify_link_map(mapping, obj, image, registry)
 
+    def test_map_preserves_non_utf8_diagnostic_bytes_without_weakening_checks(self):
+        image, registry = inspect_registry(fixture()[0], RECORDS, EXPECTED)
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            obj = directory / 'allcodecs.o'
+            obj.write_bytes(b'prepared object')
+            mapping = directory / 'map.txt'
+            link_map(mapping, obj, registry['registry_address'], 3)
+            with mapping.open('ab') as output:
+                output.write(b'0x100000000 0x4 [ 99] _unrelated_symbol\xa1\n')
+            raw = mapping.read_bytes()
+            report = verify_link_map(mapping, obj, image, registry)
+            self.assertEqual(report['link_map_sha256'], hashlib.sha256(raw).hexdigest())
+
     def test_map_accepts_symlink_directory_spelling_but_not_another_object(self):
         image, registry = inspect_registry(fixture()[0], RECORDS, EXPECTED)
         with tempfile.TemporaryDirectory() as temporary:

@@ -396,7 +396,11 @@ def inspect_registry(raw, records, expected):
 
 
 def verify_link_map(path, object_path, image, registry):
-    text = regular_bytes(path, 256 * 1024 * 1024).decode('utf-8')
+    raw = regular_bytes(path, 256 * 1024 * 1024)
+    # Xcode's link map is a byte-oriented diagnostic. Some toolchain/object
+    # labels can contain non-UTF-8 bytes even though the records we validate
+    # are ASCII. Preserve those bytes losslessly while parsing the text fields.
+    text = raw.decode('utf-8', errors='surrogateescape')
     objects, symbols = {}, []
     section = None
     for line in text.splitlines():
@@ -440,7 +444,7 @@ def verify_link_map(path, object_path, image, registry):
             and tables[0][0] == registry['registry_address']
             and tables[0][1] == (registry['registered_count'] + 1) * 8,
             'Link map registry does not match the table verified in the executable')
-    return {'link_map_sha256': digest(text.encode()), 'registry_object_index': owner,
+    return {'link_map_sha256': digest(raw), 'registry_object_index': owner,
             'verified_api_count': len(APIS), 'vendor_registry_extracted': False}
 
 
