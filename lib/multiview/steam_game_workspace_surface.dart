@@ -294,7 +294,7 @@ class SteamGameWorkspaceSession {
   late final WorkspaceGameInputBinding _inputBinding;
   final GlobalKey _surfaceKey = GlobalKey();
 
-  static String channelNameForViewId(int viewId) => 'com.plezy/games/steam_stream/$viewId';
+  static String channelNameForViewId(int viewId) => appleStoreRestricted ? '' : 'com.plezy/games/steam_stream/$viewId';
 
   Map<String, Object?> get creationParams => {
     'sessionKey': '$_nativeOwner-$_receiverGeneration',
