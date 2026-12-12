@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 import '../../../focus/back_press.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../../../i18n/strings.g.dart';
-import '../../core/prefs/ng_prefs.dart';
 import '../theme/ng_obsidian.dart';
+import '../theme/ng_perf.dart';
 import '../widgets/ng_glass.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_buttons.dart';
@@ -62,7 +62,7 @@ class NgSurfaceBox extends StatelessWidget {
         height: height,
         padding: padding,
         decoration: ShapeDecoration(
-          color: NgPrefs.reduceTransparency ? const Color(0xFF0E1118) : const Color(0xE00E1118),
+          color: NgGlassBackdrop.flat ? const Color(0xFF0E1118) : const Color(0xE00E1118),
           shape: RoundedRectangleBorder(borderRadius: radius),
           shadows: NgKit.surfaceShadow,
         ),
@@ -117,10 +117,12 @@ class NgSheetSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     key: const ValueKey('ng-sheet-surface'),
-    decoration: const BoxDecoration(
-      color: Color(0xF20F1218),
-      borderRadius: BorderRadius.horizontal(left: Radius.circular(10)),
-      boxShadow: [BoxShadow(color: Color(0xC7000000), blurRadius: 52, offset: Offset(-20, 0), spreadRadius: -8)],
+    decoration: BoxDecoration(
+      color: const Color(0xF20F1218),
+      borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
+      boxShadow: [
+        BoxShadow(color: const Color(0xC7000000), blurRadius: NgPerf.blur(52), offset: const Offset(-20, 0), spreadRadius: -8),
+      ],
     ),
     child: ClipRRect(
       borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),

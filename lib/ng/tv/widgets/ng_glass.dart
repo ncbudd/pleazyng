@@ -4,11 +4,24 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/prefs/ng_prefs.dart';
 import '../theme/ng_obsidian.dart';
+import '../theme/ng_perf.dart';
 
 /// The live backdrop of the liquid glass: blur 20 and saturate 140%. Used ONLY by the rail, the tab bar and modals
 /// (S4: never one per card). With "Reduce transparency" on it paints nothing and the surface is opaque.
 class NgGlassBackdrop extends StatelessWidget {
-  const NgGlassBackdrop({super.key, required this.child, this.borderRadius = BorderRadius.zero, this.blur});
+  const NgGlassBackdrop({
+    super.key,
+    required this.child,
+    this.borderRadius = BorderRadius.zero,
+    this.blur,
+    this.live = true,
+  });
+
+  /// False paints no backdrop filter (the rail at rest: its fill is nearly opaque, the blur is not visible).
+  final bool live;
+
+  /// "Reduce transparency" or the reduced-performance tier: no live backdrop, opaque panels.
+  static bool get flat => NgPrefs.reduceTransparency || NgPerf.reduced;
 
   /// Overrides the blur sigma (modals: 24).
   final double? blur;
@@ -36,7 +49,7 @@ class NgGlassBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (NgPrefs.reduceTransparency) return ClipRRect(borderRadius: borderRadius, child: child);
+    if (flat || !live) return ClipRRect(borderRadius: borderRadius, child: child);
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter(filter: blur == null ? filter : _filter(blur!), child: child),
@@ -72,7 +85,7 @@ class NgGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = NgPrefs.reduceTransparency;
+    final reduce = NgGlassBackdrop.flat;
     final fill = DecoratedBox(
       decoration: BoxDecoration(
         color: reduce ? const Color(0xFF14171C) : (chip ? const Color(0x8F0A0C10) : underlay),

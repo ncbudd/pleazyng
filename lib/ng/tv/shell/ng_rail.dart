@@ -9,8 +9,8 @@ import '../../../focus/dpad_navigator.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
-import '../../core/prefs/ng_prefs.dart';
 import '../theme/ng_obsidian.dart';
+import '../theme/ng_perf.dart';
 import '../theme/ng_accent.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_glass.dart';
@@ -113,21 +113,25 @@ class NgRail extends StatelessWidget {
         child: AnimatedContainer(
           duration: tokens.railToggle,
           curve: NgObsidian.spring,
-          clipBehavior: Clip.antiAlias,
+          clipBehavior: open ? Clip.antiAlias : Clip.hardEdge,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(open ? tokens.railSheetRadius : 0),
             // The glass edge (S4): a 1 dp hairline on the right at rest (6% white), a full 13% edge when open.
             border: Border.all(color: open ? const Color(0x21FFFFFF) : const Color(0x00FFFFFF)),
-            boxShadow: open ? const [BoxShadow(color: Color(0xE0000000), blurRadius: 90, offset: Offset(30, 0))] : null,
+            boxShadow: open
+                ? [BoxShadow(color: const Color(0xE0000000), blurRadius: NgPerf.blur(90), offset: const Offset(30, 0))]
+                : null,
           ),
           // The rail is one of the three live-glass surfaces (rail, tab bar, modals): blur 20 and saturate 140%
           // behind an obsidian gradient (88% to 44% at rest; open, a denser sheet so the page never shows through).
+          // Live blur only while the sheet is open; at rest (fill 90% to 48%) a plain gradient, no backdrop pass.
           child: NgGlassBackdrop(
+            live: open,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: open ? null : const Border(right: BorderSide(color: Color(0x12FFFFFF))),
                 gradient: LinearGradient(
-                  colors: NgPrefs.reduceTransparency
+                  colors: NgGlassBackdrop.flat
                       ? [_sheetSurface(tokens), _sheetSurface(tokens)]
                       : open
                       ? [const Color(0xF50B0D11), const Color(0xE60A0C10)]
