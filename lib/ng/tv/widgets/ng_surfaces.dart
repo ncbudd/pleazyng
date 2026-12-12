@@ -331,7 +331,15 @@ class NgCardFrame extends StatelessWidget {
       );
     }
 
+    // A card at the content's left edge (the first of a row or grid column) grows from its leading edge, so its ring,
+    // gap and glow never run under the rail. Read from the last layout; it only changes if the card moves.
+    var origin = Alignment.center;
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      if (box.localToGlobal(Offset.zero).dx < tokens.contentLeft + 24) origin = Alignment.centerLeft;
+    }
     return AnimatedScale(
+      alignment: origin,
       scale: focused ? (landscape ? focus.landscapeCardScale : focus.cardScale) : 1,
       duration: tokens.focusMove,
       curve: NgObsidian.spring,
