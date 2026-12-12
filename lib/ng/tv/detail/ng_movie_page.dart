@@ -57,6 +57,10 @@ abstract final class NgMovieLayout {
   static const double tilesTop = 240;
   static const double tileGap = 12;
   static const double pillsTop = 308;
+
+  /// S4 capsule heights (64 and 54 at 1920 = 40 and 34 dp): the main row, and the second row of a multi-version movie.
+  static const double mainRow = 40;
+  static const double subRow = 34;
   static const double castTitleTop = 368;
   static const double castTop = 394;
   static const double relatedTitleTop = 516;
@@ -120,6 +124,9 @@ class _NgMoviePageState extends State<NgMoviePage> {
   bool get _merged => _c.options.length <= 1;
 
   static const double _pillRowLift = NgMovieLayout.pillsTop - NgMovieLayout.tilesTop;
+
+  /// The second row (several copies) sits 10 under the tiles row.
+  double get _pillsTop => _tilesTop + NgMovieLayout.mainRow + ngDetailPillGap;
 
   void _lowerFocus(String row, bool focused) =>
       mounted ? setState(() => focused ? _lowerRows.add(row) : _lowerRows.remove(row)) : null;
@@ -312,7 +319,11 @@ class _NgMoviePageState extends State<NgMoviePage> {
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(_facts(context), trailing: _badges(start)),
+          child: NgFactsLine(
+            _facts(context),
+            badges: {if ((_c.item.contentRating ?? '').isNotEmpty) _c.item.year != null ? 1 : 0},
+            trailing: _badges(start),
+          ),
         ),
       ),
       if ((item.summary ?? '').isNotEmpty)
@@ -337,7 +348,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
                   children: [
                     _tiles(context, size, options, start),
                     const SizedBox(width: ngDetailPillGap),
-                    _scrim.markAction('pills', _pills(context)),
+                    _scrim.markAction('pills', _pills(context, NgMovieLayout.mainRow)),
                   ],
                 ),
               )
@@ -347,8 +358,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
         Positioned(
           key: const ValueKey('pills'),
           left: NgMovieLayout.controlLeft,
-          top: NgMovieLayout.pillsTop + _below,
-          child: _scrim.markAction('pills', _pills(context)),
+          top: _pillsTop,
+          child: _scrim.markAction('pills', _pills(context, NgMovieLayout.subRow)),
         ),
       ..._castAndRelated(context, size, tokens),
     ];
@@ -472,7 +483,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _tiles(BuildContext context, Size size, List<NgVersionOption> options, NgVersionOption? start) {
     if (options.isEmpty) {
-      _below = _tilesTop - NgMovieLayout.tilesTop - _pillRowLift;
+      _below = _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - 56) - _pillRowLift;
       // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
@@ -481,6 +492,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
         autofocus: true,
         underlay: ngDetailUnderlay,
         roomy: true,
+        primary: true,
+        height: NgMovieLayout.mainRow,
         focusScale: ngTileFocusScale(184, NgTokens.of(context).focus.buttonScale, gap: NgMovieLayout.tileGap),
         onPressed: () => widget.actions.playEpisode(context, _c.item),
       );
@@ -490,7 +503,12 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final labels = [
       for (final o in options)
         () {
-          final l = ngTileLabels(o, single: single, resume: o.progress != null, sharedResolution: _sharesResolution(options, o));
+          final l = ngTileLabels(
+            o,
+            single: single,
+            resume: o.progress != null,
+            sharedResolution: _sharesResolution(options, o),
+          );
           // A single resumable copy reads "Resume / 38m left" (S4); its format is in the badges.
           final left = (o.copy.durationMs ?? 0) - (o.copy.viewOffsetMs ?? 0);
           return single && o.progress != null && left > 0
@@ -523,21 +541,15 @@ class _NgMoviePageState extends State<NgMoviePage> {
     }
     final shown = options.take(count).toList();
     final sizes = ngPlayTileSizes([...labels.take(count), if (overflow) more]);
-    _below = _tilesTop - NgMovieLayout.tilesTop + sizes.height - 56 - (_merged ? _pillRowLift : 0);
+    _below = _merged
+        ? _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - 56) - _pillRowLift
+        : _pillsTop + NgMovieLayout.subRow + 24 - NgMovieLayout.castTitleTop;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final (i, o) in shown.indexed) ...[
           if (i > 0) const SizedBox(width: NgMovieLayout.tileGap),
-          _tile(
-            context,
-            o,
-            labels: labels[i],
-            autofocus: o.key == start?.key,
-            width: sizes.widths[i],
-            height: sizes.height,
-            lines: sizes.subtitleLines,
-          ),
+          _tile(context, o, labels: labels[i], autofocus: o.key == start?.key, width: sizes.widths[i]),
         ],
         if (overflow) ...[
           const SizedBox(width: NgMovieLayout.tileGap),
@@ -552,7 +564,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
               gap: NgMovieLayout.tileGap,
             ),
             width: sizes.widths.last,
-            height: sizes.height,
+            height: NgMovieLayout.mainRow,
             onPressed: () => _openCompare(context),
           ),
         ],
@@ -566,8 +578,6 @@ class _NgMoviePageState extends State<NgMoviePage> {
     required ({String title, String subtitle, String? tag}) labels,
     required bool autofocus,
     required double width,
-    required double height,
-    required int lines,
   }) {
     return NgPlayTile(
       key: ValueKey('ng-tile-${o.key}'),
@@ -582,8 +592,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
       roomy: true,
       focusScale: ngTileFocusScale(width, NgTokens.of(context).focus.buttonScale, gap: NgMovieLayout.tileGap),
       width: width,
-      height: height,
-      subtitleLines: lines,
+      height: NgMovieLayout.mainRow,
+      primary: o.key == (_start()?.key),
       onPressed: () => widget.actions.play(context, o),
     );
   }
@@ -595,11 +605,11 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final words = [o.stereo3d ? '3D' : o.quietResolutionWord, ngRangeWord(o.format, o.version), audio];
     return [
       for (final w in words)
-        if (w != null && w.isNotEmpty) NgFormatTag(label: w),
+        if (w != null && w.isNotEmpty) NgFormatTag(label: w, accent: w == '4K'),
     ];
   }
 
-  Widget _pills(BuildContext context) {
+  Widget _pills(BuildContext context, double height) {
     final s = t.ng.s3c.detail;
     final watched = _c.watched;
     final tokens = NgTokens.of(context);
@@ -610,6 +620,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
           label: s.trailer,
           icon: 'trailer',
           underlay: ngDetailUnderlay,
+          height: height,
           onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
         ),
       NgPill(
@@ -618,22 +629,31 @@ class _NgMoviePageState extends State<NgMoviePage> {
         iconColor: watched ? tokens.watched : null,
         chosen: watched,
         underlay: ngDetailUnderlay,
+        height: height,
         onPressed: () => _toggleWatched(context, !watched),
       ),
       if (_c.options.length >= 2)
-        NgPill(label: s.compare, icon: 'layers', underlay: ngDetailUnderlay, onPressed: () => _openCompare(context)),
+        NgPill(
+          label: s.compare,
+          icon: 'layers',
+          underlay: ngDetailUnderlay,
+          height: height,
+          onPressed: () => _openCompare(context),
+        ),
       if (resuming != null)
         NgAudioSubsPill(
           item: resuming.copy,
           actions: widget.actions,
           mediaIndex: resuming.mediaIndex,
           underlay: ngDetailUnderlay,
+          height: height,
         ),
       Builder(
         builder: (pillContext) => NgPill(
           label: s.more,
           icon: 'more',
           underlay: ngDetailUnderlay,
+          height: height,
           onPressed: () => widget.actions.showMenu(pillContext),
         ),
       ),
@@ -718,11 +738,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       ].join(NgCaptions.separator),
       copies: copies,
       userRating: item.userRating,
-      onPage: {
-        if (_c.trailer != null) 'play_trailer',
-        'watch',
-        'unwatch',
-      },
+      onPage: {if (_c.trailer != null) 'play_trailer', 'watch', 'unwatch'},
     );
   }
 
@@ -878,28 +894,36 @@ class _NgCastRowState extends State<NgCastRow> {
       builder: (context, _) {
         final offset = widget.controller.hasClients ? widget.controller.offset : 0.0;
         final safeRight = widget.canvasWidth - NgMovieLayout.right;
-        return ListView.builder(
-          controller: widget.controller,
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
-          itemExtent: NgPersonTile.pitch,
-          itemCount: widget.people.length,
-          itemBuilder: (context, i) {
-            final x = NgMovieLayout.left + i * NgPersonTile.pitch - offset;
-            final peek = x + NgPersonTile.textWidth > safeRight + 1;
-            final p = widget.people[i];
-            return Align(
-              alignment: Alignment.topLeft,
-              child: NgPersonTile(
-                key: ValueKey('ng-person-$i'),
-                person: p,
-                serverId: widget.serverId,
-                peek: peek,
-                onPressed: p.id == null ? null : () => widget.onOpen(p),
-              ),
-            );
-          },
+        // The right edge fades out from 92% to 100% of the width, so a clipped last avatar never reads as nameless.
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => const LinearGradient(
+            colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+            stops: [0, 0.92, 1],
+          ).createShader(bounds),
+          child: ListView.builder(
+            controller: widget.controller,
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
+            itemExtent: NgPersonTile.pitch,
+            itemCount: widget.people.length,
+            itemBuilder: (context, i) {
+              final x = NgMovieLayout.left + i * NgPersonTile.pitch - offset;
+              final peek = x + NgPersonTile.textWidth > safeRight + 1;
+              final p = widget.people[i];
+              return Align(
+                alignment: Alignment.topLeft,
+                child: NgPersonTile(
+                  key: ValueKey('ng-person-$i'),
+                  person: p,
+                  serverId: widget.serverId,
+                  peek: peek,
+                  onPressed: p.id == null ? null : () => widget.onOpen(p),
+                ),
+              );
+            },
+          ),
         );
       },
     );

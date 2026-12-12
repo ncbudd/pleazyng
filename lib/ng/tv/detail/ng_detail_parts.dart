@@ -39,7 +39,10 @@ class NgDot extends StatelessWidget {
 
 /// A line of facts joined by dots, 13/18 500 t2 tabular; [trailing] widgets (tags) follow 10 dp after.
 class NgFactsLine extends StatelessWidget {
-  const NgFactsLine(this.facts, {super.key, this.trailing = const [], this.strong = const {}});
+  const NgFactsLine(this.facts, {super.key, this.trailing = const [], this.strong = const {}, this.badges = const {}});
+
+  /// Facts drawn as hairline micro-badges (the age rating), like the format tags after the line.
+  final Set<int> badges;
 
   final List<String> facts;
 
@@ -59,11 +62,19 @@ class NgFactsLine extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < facts.length; i++) ...[
-            if (i > 0) const NgDot(),
-            Text(
-              facts[i],
-              style: strong.contains(i) ? style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700) : null,
-            ),
+            if (i > 0 && !badges.contains(i) && !badges.contains(i - 1))
+              const NgDot()
+            else if (i > 0)
+              const SizedBox(width: 8),
+            if (badges.contains(i))
+              NgFormatTag(label: facts[i])
+            else
+              Text(
+                facts[i],
+                style: strong.contains(i)
+                    ? style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700)
+                    : null,
+              ),
           ],
           for (final (i, w) in trailing.indexed) ...[SizedBox(width: i == 0 ? 10 : 5), w],
         ],
@@ -493,8 +504,8 @@ String ngTitleLines(String title, TextStyle style, double maxWidth) {
   final titleStyle = NgKit.text(16, 20, const Color(0xFFFFFFFF), weight: FontWeight.w700);
   final subtitleStyle = NgKit.text(12, 16, const Color(0xFFFFFFFF), weight: FontWeight.w500);
   final tagStyle = NgKit.text(11, 17, const Color(0xFFFFFFFF), weight: FontWeight.w700);
-  // The roomy tile: left padding 12, glyph 22, gap 5, right padding 20, and 2 to spare for rounding.
-  const chrome = 12 + 22 + 5 + 20 + 2;
+  // The roomy capsule: left padding 16, glyph 20, gap 8, right padding 22, and 2 to spare for rounding.
+  const chrome = 16 + 20 + 8 + 22 + 6;
   var wraps = false;
   final widths = <double>[];
   for (final tile in tiles) {
@@ -518,8 +529,10 @@ List<String> ngScoreFacts(List<MediaRatingSource> ratings, {int max = 2}) {
   final out = <String>[];
   for (final r in ratings) {
     if (own.contains(r.source)) continue;
-    final label = ratingSourceLabel(r.source);
+    var label = ratingSourceLabel(r.source);
     if (label == null) continue;
+    // "Rotten Tomatoes critics 25%" is too long for the facts line.
+    if (r.source == 'rottenTomatoes' || r.source == 'rottenTomatoesCritic') label = 'RT';
     out.add('$label ${mediaRatingLabel(r)}');
     if (out.length >= max) break;
   }

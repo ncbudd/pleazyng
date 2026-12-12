@@ -36,9 +36,18 @@ abstract final class NgShowLayout {
   static const double synopsisWidth = 460;
   static const double tileTop = 194;
   static const double tabsLeft = 42;
-  static const double tabsTop = 266;
-  static const double factsTop = 274;
-  static const double episodesTop = 310;
+  static const double tabsTop = 254;
+  static const double factsTop = 262;
+  static const double episodesTop = 298;
+
+  /// The main row's capsules are 64 px (40 dp) at 1920.
+  static const double mainRow = NgMovieLayout.mainRow;
+
+  /// The rows under the strip sit 36 px (22 dp) under its text; an episode in focus first makes room for its title
+  /// (two lines) and the two-line plot that open under the card.
+  static const double belowStrip = 22;
+  static const double stripRest = 8 + 33;
+  static const double stripFocused = 8 + 3 + 32 + 1 + 16 + 4 + 32;
   static const double descriptionTop = 458;
   static const double descriptionWidth = 600;
 
@@ -201,15 +210,29 @@ class _NgShowPageState extends State<NgShowPage> {
   /// The rows under the episodes run Cast, Extras, More like this; the first present one sits on the bottom edge.
   /// While another row follows the cast row, the cast row is lifted [NgShowLayout.nextRowPeek] so the next title
   /// shows.
-  double _castTitleTop(Size size) =>
-      size.height -
-      NgShowLayout.castTitleFromBottom -
-      (_extrasShown(size) || _relatedShown(size) ? NgShowLayout.nextRowPeek : 0);
+  double _castTitleTop(Size size) {
+    final season = _c.season;
+    final eps = season == null ? null : _c.episodesOf(season);
+    if (eps == null || eps.isEmpty) {
+      return size.height -
+          NgShowLayout.castTitleFromBottom -
+          (_extrasShown(size) || _relatedShown(size) ? NgShowLayout.nextRowPeek : 0);
+    }
+    // Right under the episode strip (36 px), not on the bottom edge: no dead space, and the room for the plot is
+    // only made while an episode holds focus.
+    return NgShowLayout.episodesTop +
+        NgEpisodeCard.size.height +
+        (_episodeFocused ? NgShowLayout.stripFocused : NgShowLayout.stripRest) +
+        NgShowLayout.belowStrip;
+  }
+
+  bool _episodeFocused = false;
 
   /// The first row after the cast row: 12 under the cast row (the page moves up to show it), or in the cast row's
   /// place when there is no cast.
   double _afterCastTop(Size size) => _castShown(size)
-      ? _castTitleTop(size) +
+      // The next row stays below the bottom edge at rest (R4: no half-clipped title), whatever the cast row's place.
+      ? math.max(_castTitleTop(size), size.height - NgShowLayout.castTitleFromBottom) +
             (NgShowLayout.castTitleFromBottom - NgShowLayout.castFromBottom) +
             NgPersonTile.photo +
             5 +
@@ -257,7 +280,11 @@ class _NgShowPageState extends State<NgShowPage> {
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(_facts(), trailing: [for (final b in _badges(eps)) NgFormatTag(label: b)]),
+          child: NgFactsLine(
+            _facts(),
+            badges: {if ((item.contentRating ?? '').isNotEmpty) _yearRange(item) != null ? 1 : 0},
+            trailing: [for (final b in _badges(eps)) NgFormatTag(label: b, accent: b == '4K')],
+          ),
         ),
       ),
       if ((item.summary ?? '').isNotEmpty)
@@ -272,7 +299,27 @@ class _NgShowPageState extends State<NgShowPage> {
         key: const ValueKey('actions'),
         left: NgMovieLayout.controlLeft,
         top: NgShowLayout.tileTop,
-        child: _scrim.markAction('actions', _actions(context)),
+        // Down from any action lands on the chosen season's tab (or the season pill), not on whichever tab happens
+        // to lie under the action: a tab in focus becomes the chosen season.
+        child: _scrim.markAction(
+          'actions',
+          Focus(
+            skipTraversal: true,
+            canRequestFocus: false,
+            onKeyEvent: (node, event) {
+              if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.arrowDown) {
+                return KeyEventResult.ignored;
+              }
+              final season = _c.season;
+              if (season == null || _c.seasons.isEmpty) return KeyEventResult.ignored;
+              final target = NgSeasonSwitcher.picker(_c.seasons) ? _seasonPillNode : _tabNodes[season.globalKey];
+              if (target == null || !target.canRequestFocus) return KeyEventResult.ignored;
+              target.requestFocus();
+              return KeyEventResult.handled;
+            },
+            child: _actions(context),
+          ),
+        ),
       ),
       if (_c.seasons.isNotEmpty)
         Positioned(
@@ -296,13 +343,17 @@ class _NgShowPageState extends State<NgShowPage> {
         ),
       ],
       if (_castShown(size)) ...[
-        Positioned(
+        AnimatedPositioned(
+          duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+          curve: NgKit.ease,
           key: const ValueKey('cast-title'),
           left: NgMovieLayout.left,
           top: _castTitleTop(size),
           child: NgRowTitle(t.ng.s3c.detail.cast),
         ),
-        Positioned(
+        AnimatedPositioned(
+          duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+          curve: NgKit.ease,
           key: const ValueKey('cast'),
           left: 0,
           top: _castTitleTop(size) + (NgShowLayout.castTitleFromBottom - NgShowLayout.castFromBottom),
@@ -323,13 +374,17 @@ class _NgShowPageState extends State<NgShowPage> {
         ),
       ],
       if (_extrasShown(size)) ...[
-        Positioned(
+        AnimatedPositioned(
+          duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+          curve: NgKit.ease,
           key: const ValueKey('extras-title'),
           left: NgMovieLayout.left,
           top: _extrasTitleTop(size),
           child: NgRowTitle(t.bonusExtras.title),
         ),
-        Positioned(
+        AnimatedPositioned(
+          duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+          curve: NgKit.ease,
           key: const ValueKey('extras'),
           left: 0,
           top: _extrasTitleTop(size) + 22 - 12,
@@ -362,13 +417,17 @@ class _NgShowPageState extends State<NgShowPage> {
         ),
       ],
       if (_relatedShown(size)) ...[
-        Positioned(
+        AnimatedPositioned(
+          duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+          curve: NgKit.ease,
           key: const ValueKey('related-title'),
           left: NgMovieLayout.left,
           top: _relatedTitleTop(size, tokens),
           child: NgRowTitle(t.ng.s3c.detail.moreLikeThis),
         ),
-        Positioned(
+        AnimatedPositioned(
+          duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
+          curve: NgKit.ease,
           key: const ValueKey('related'),
           left: 0,
           top: _relatedTitleTop(size, tokens) + 38 - 12 /* R12 G8: 8 dp more room for the focus ring under the title */,
@@ -557,6 +616,8 @@ class _NgShowPageState extends State<NgShowPage> {
           title: title,
           subtitle: subtitle,
           width: width,
+          height: NgShowLayout.mainRow,
+          primary: true,
           roomy: true,
           resume: progress,
           focusNode: _playNode,
@@ -570,6 +631,7 @@ class _NgShowPageState extends State<NgShowPage> {
             label: s.startOver,
             icon: 'restart',
             underlay: ngDetailUnderlay,
+            height: NgShowLayout.mainRow,
             onPressed: () => widget.actions.playFromStart(context, next),
           ),
           const SizedBox(width: ngDetailPillGap),
@@ -579,12 +641,18 @@ class _NgShowPageState extends State<NgShowPage> {
             label: s.trailer,
             icon: 'trailer',
             underlay: ngDetailUnderlay,
+            height: NgShowLayout.mainRow,
             onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
           ),
           const SizedBox(width: ngDetailPillGap),
         ],
         if (next != null) ...[
-          NgAudioSubsPill(item: next, actions: widget.actions, underlay: ngDetailUnderlay),
+          NgAudioSubsPill(
+            item: next,
+            actions: widget.actions,
+            underlay: ngDetailUnderlay,
+            height: NgShowLayout.mainRow,
+          ),
           const SizedBox(width: ngDetailPillGap),
         ],
         Builder(
@@ -592,6 +660,7 @@ class _NgShowPageState extends State<NgShowPage> {
             label: s.more,
             icon: 'more',
             underlay: ngDetailUnderlay,
+            height: NgShowLayout.mainRow,
             onPressed: () => widget.actions.showMenu(pillContext),
           ),
         ),
@@ -629,10 +698,13 @@ class _NgShowPageState extends State<NgShowPage> {
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
+      onFocusChange: (f) {
+        if (mounted && f != _episodeFocused) setState(() => _episodeFocused = f);
+      },
       onKeyEvent: (node, event) {
         // Up from the row goes to the chosen season's tab, wherever the focused card is.
         if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          final tab = NgSeasonSwitcher.picker(_c.seasons.length) ? _seasonPillNode : _tabNodes[season.globalKey];
+          final tab = NgSeasonSwitcher.picker(_c.seasons) ? _seasonPillNode : _tabNodes[season.globalKey];
           if (tab != null) {
             tab.requestFocus();
             return KeyEventResult.handled;

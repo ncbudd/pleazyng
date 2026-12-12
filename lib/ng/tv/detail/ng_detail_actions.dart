@@ -63,7 +63,14 @@ abstract interface class NgDetailActions {
   /// The quiet line for the page: the audio and subtitles Play will start with for [item] ("Audio English ·
   /// Atmos 5.1 · Subtitles Off"), from the app's own track ladder; null when the server has no track rows (or
   /// cannot be asked). [mediaIndex] is the copy's version when the page knows it.
-  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex});
+  ///
+  /// [short] gives the two-word summary for the pill ("English · Off") instead of the full line.
+  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex, bool short = false});
+
+  /// Opens the real audio and subtitle chooser (the one "Choose tracks before playback" uses) for [item]. A choice
+  /// is kept: Play, Resume and Start over for [item] start with it, and [playbackTracksLine] reports it. Completes
+  /// with whether the viewer chose (false: Cancel, Back, or the server has no track rows).
+  Future<bool> chooseAudioAndSubtitles(BuildContext context, MediaItem item, {int? mediaIndex});
 
   /// Remembers version [index] of [copy] as the one Play starts on; null forgets the choice.
   Future<void> rememberVersion(MediaItem copy, int? index);
@@ -124,6 +131,13 @@ abstract interface class NgDetailActions {
 typedef NgChooseTracks =
     Future<PrePlaybackTrackChoice> Function(BuildContext context, MediaItem item, {int? mediaIndex});
 
+/// Opens the chooser whatever the setting says ([choosePlaybackTracksFor] with force).
+typedef NgChooseTracksNow =
+    Future<PrePlaybackTrackChoice> Function(BuildContext context, MediaItem item, {int? mediaIndex});
+
+Future<PrePlaybackTrackChoice> _chooseNow(BuildContext context, MediaItem item, {int? mediaIndex}) =>
+    choosePlaybackTracksFor(context, item, mediaIndex: mediaIndex, force: true);
+
 /// Starts the player for [metadata] ([navigateToVideoPlayer] in the app).
 typedef NgLaunchPlayer =
     Future<bool?> Function(
@@ -152,10 +166,30 @@ Future<bool?> _launchPlayer(
 );
 
 class AppDetailActions implements NgDetailActions {
-  const AppDetailActions({this.chooseTracks = choosePlaybackTracksFor, this.launch = _launchPlayer});
+  const AppDetailActions({
+    this.chooseTracks = choosePlaybackTracksFor,
+    this.chooseNow = _chooseNow,
+    this.launch = _launchPlayer,
+  });
 
   final NgChooseTracks chooseTracks;
+  final NgChooseTracksNow chooseNow;
   final NgLaunchPlayer launch;
+
+  /// What the viewer picked in the "Audio & subtitles" chooser, by title (const instances share it).
+  static final Map<String, PrePlaybackTrackChoice> _picked = {};
+
+  /// Forgets every pick (tests).
+  static void forgetPickedTracks() => _picked.clear();
+
+  @override
+  Future<bool> chooseAudioAndSubtitles(BuildContext context, MediaItem item, {int? mediaIndex}) async {
+    final choice = await chooseNow(context, item, mediaIndex: mediaIndex);
+    // Nothing to choose from (no track rows, offline) comes back as "go ahead" with no tracks.
+    if (choice.cancelled || choice.subtitle == null) return false;
+    _picked[item.globalKey] = choice;
+    return true;
+  }
 
   @override
   void play(BuildContext context, NgVersionOption option) => unawaited(_play(context, option));
@@ -163,8 +197,10 @@ class AppDetailActions implements NgDetailActions {
   /// Every NG Play path (Play, Resume, Start over, episodes) asks for the tracks first when the viewer turned
   /// "Choose tracks before playback" on, as the details screen does; Cancel starts nothing.
   Future<void> _start(BuildContext context, MediaItem item, {int? mediaIndex, bool resolveWatchState = true}) async {
-    final choice = await chooseTracks(context, item, mediaIndex: mediaIndex);
+    var choice = await chooseTracks(context, item, mediaIndex: mediaIndex);
     if (choice.cancelled || !context.mounted) return;
+    // No question asked (the setting is off): the viewer's own pick from the "Audio & subtitles" pill applies.
+    if (choice.audio == null && choice.subtitle == null) choice = _picked[item.globalKey] ?? choice;
     await launch(
       context,
       metadata: item,
@@ -185,7 +221,12 @@ class AppDetailActions implements NgDetailActions {
   }
 
   @override
-  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex}) async {
+  Future<String?> playbackTracksLine(
+    BuildContext context,
+    MediaItem item, {
+    int? mediaIndex,
+    bool short = false,
+  }) async {
     try {
       final client = context.getMediaClientForItemOrNull(item);
       if (client == null) return null;
@@ -208,9 +249,20 @@ class AppDetailActions implements NgDetailActions {
       if (preview == null) return null;
       String join(String primary, String? secondary) =>
           secondary == null || secondary.isEmpty ? primary : '$primary · $secondary';
-      final audio = preview.audio?.label;
-      final subtitle = preview.subtitle?.label;
+      var audio = preview.audio?.label;
+      var subtitle = preview.subtitle?.label;
+      final picked = _picked[item.globalKey];
+      if (picked != null) {
+        // The viewer's own pick wins over the ladder (Auto keeps the ladder's audio).
+        final audioId = int.tryParse((picked.audio?.id ?? '').replaceFirst('source:', ''));
+        final subId = int.tryParse((picked.subtitle?.id ?? '').replaceFirst('source:', ''));
+        audio = source.audioTracks.where((x) => x.id == audioId).firstOrNull?.label ?? audio;
+        subtitle = subId == null ? null : source.subtitleTracks.where((x) => x.id == subId).firstOrNull?.label;
+      }
       final s = t.ng.s3c.detail;
+      if (short) {
+        return [audio?.primary, subtitle?.primary ?? t.common.off].whereType<String>().join(' · ');
+      }
       return [
         if (audio != null) s.audioLine(label: join(audio.primary, audio.secondary)),
         s.subtitlesLine(label: subtitle == null ? t.common.off : join(subtitle.primary, subtitle.secondary)),

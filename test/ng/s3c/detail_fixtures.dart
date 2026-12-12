@@ -218,7 +218,22 @@ class FakeDetailActions implements NgDetailActions {
   String? tracksLine;
 
   @override
-  Future<String?> playbackTracksLine(BuildContext context, MediaItem item, {int? mediaIndex}) async => tracksLine;
+  Future<String?> playbackTracksLine(
+    BuildContext context,
+    MediaItem item, {
+    int? mediaIndex,
+    bool short = false,
+  }) async => tracksLine;
+
+  /// How many times the Audio & subtitles chooser was opened, and what it answers.
+  int trackChoosers = 0;
+  bool trackChoice = true;
+
+  @override
+  Future<bool> chooseAudioAndSubtitles(BuildContext context, MediaItem item, {int? mediaIndex}) async {
+    trackChoosers++;
+    return trackChoice;
+  }
 
   @override
   void play(BuildContext context, NgVersionOption option) => calls.add('play ${option.key}');

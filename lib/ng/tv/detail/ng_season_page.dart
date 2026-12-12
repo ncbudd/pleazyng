@@ -402,7 +402,7 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
               onPressed: () => widget.actions.playEpisode(context, e),
               onMenu: () => widget.actions.showMenu(rowContext),
               onUp: () => i == 0
-                  ? (NgSeasonSwitcher.picker(_c.seasons.length) ? _seasonPillNode : _tabNodes[season.globalKey])
+                  ? (NgSeasonSwitcher.picker(_c.seasons) ? _seasonPillNode : _tabNodes[season.globalKey])
                         ?.requestFocus()
                   : _focusRow(eps, i - 1),
               onDown: () => _focusRow(eps, i + 1),

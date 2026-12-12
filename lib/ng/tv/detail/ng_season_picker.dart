@@ -10,9 +10,10 @@ import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 
-/// Up to this many seasons keep their tabs; more get one "Season N" pill that opens the picker sheet (anime with
-/// twenty seasons would otherwise run off the page, and the D-pad would have to walk them one by one).
-const int ngSeasonTabsMax = 5;
+/// Up to this many seasons (Specials come on top) keep their tabs; more get one "Season N" pill that opens the
+/// picker sheet (anime with twenty seasons would otherwise run off the page, and the D-pad would have to walk them
+/// one by one).
+const int ngSeasonTabsMax = 6;
 
 /// "Season 3", the season's own title, or "Specials".
 String ngSeasonLabel(MediaItem season, int index) {
@@ -49,12 +50,12 @@ class NgSeasonSwitcher extends StatelessWidget {
   final VoidCallback? onOpen;
   final List<Widget> trailing;
 
-  /// Whether [count] seasons collapse into the picker pill.
-  static bool picker(int count) => count > ngSeasonTabsMax;
+  /// Whether [seasons] collapse into the picker pill: more than [ngSeasonTabsMax] numbered seasons.
+  static bool picker(List<MediaItem> seasons) => seasons.where((s) => s.index != 0).length > ngSeasonTabsMax;
 
   @override
   Widget build(BuildContext context) {
-    final many = picker(seasons.length);
+    final many = picker(seasons);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -81,7 +82,7 @@ class NgSeasonSwitcher extends StatelessWidget {
                 color: const Color(0x8F0A0C10),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(11.25),
-                  side: const BorderSide(color: Color(0x38FFFFFF)),
+                  side: const BorderSide(color: Color(0x2EFFFFFF)),
                 ),
               ),
               child: Padding(
@@ -89,8 +90,9 @@ class NgSeasonSwitcher extends StatelessWidget {
                 child: Row(
                   children: [
                     for (final (i, season) in seasons.indexed) ...[
-                      if (i > 0) const SizedBox(width: 8),
+                      if (i > 0) const SizedBox(width: 6),
                       NgTab(
+                        glass: true,
                         label: ngSeasonLabel(season, i),
                         count: season.leafCount == null ? null : '${season.leafCount}',
                         chosen: i == selected,

@@ -20,12 +20,14 @@ class _Run {
   final asked = <String>[];
   final launched = <({String id, AudioTrack? audio, SubtitleTrack? subtitle, int? index, bool resolve})>[];
   PrePlaybackTrackChoice answer = noPrePlaybackTrackChoice;
+  PrePlaybackTrackChoice nowAnswer = noPrePlaybackTrackChoice;
 
   late final actions = AppDetailActions(
     chooseTracks: (context, item, {mediaIndex}) async {
       asked.add('${item.id}@${mediaIndex ?? '-'}');
       return answer;
     },
+    chooseNow: (context, item, {mediaIndex}) async => nowAnswer,
     launch:
         (
           context, {
@@ -66,6 +68,7 @@ void main() {
   }
 
   setUp(() async {
+    AppDetailActions.forgetPickedTracks();
     resetSharedPreferencesForTest();
     SettingsService.resetForTesting();
     await SettingsService.getInstance();
@@ -99,6 +102,27 @@ void main() {
       ('e1', _french, _subs, null, true),
       ('e1', _french, _subs, 2, false),
     ]);
+  });
+
+  testWidgets('tracks picked in the Audio & subtitles chooser apply when Play starts next', (tester) async {
+    await pumpContext(tester);
+    final run = _Run()..nowAnswer = (cancelled: false, audio: _french, subtitle: _subs);
+    expect(await run.actions.chooseAudioAndSubtitles(context, episode), isTrue);
+    run.actions.playEpisode(context, episode);
+    await tester.pump();
+    expect(run.launched.single.audio, _french);
+    expect(run.launched.single.subtitle, _subs);
+  });
+
+  testWidgets('Cancel in the Audio & subtitles chooser keeps nothing; no track rows choose nothing', (tester) async {
+    await pumpContext(tester);
+    final run = _Run()..nowAnswer = (cancelled: true, audio: null, subtitle: null);
+    expect(await run.actions.chooseAudioAndSubtitles(context, episode), isFalse);
+    run.nowAnswer = noPrePlaybackTrackChoice;
+    expect(await run.actions.chooseAudioAndSubtitles(context, episode), isFalse);
+    run.actions.playEpisode(context, episode);
+    await tester.pump();
+    expect(run.launched.single.audio, isNull);
   });
 
   testWidgets('Cancel starts nothing on any Play path', (tester) async {

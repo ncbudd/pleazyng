@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../kit/ng_buttons.dart';
-import '../kit/ng_overlays.dart';
 import '../player/ng_player_osd.dart' show NgPlayerStrings;
 import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
@@ -57,15 +55,25 @@ class _NgTracksLineState extends State<NgTracksLine> {
   }
 }
 
-/// The "Audio & subtitles" pill of the movie and show pages (S4): shows what Play will use (the same read-only line
-/// as [NgTracksLine]) in a small dialog. It appears once the server has answered with track rows.
+/// The "Audio & subtitles" pill of the movie and show pages (S4): the tracks Play will use ("English · Off") sit on
+/// the pill, and OK opens the real chooser (the "Choose tracks before playback" one), so a track can be changed
+/// from here. The pick is kept for Play; the pill then shows it. It appears once the server has answered with track
+/// rows.
 class NgAudioSubsPill extends StatefulWidget {
-  const NgAudioSubsPill({super.key, required this.item, required this.actions, this.mediaIndex, this.underlay});
+  const NgAudioSubsPill({
+    super.key,
+    required this.item,
+    required this.actions,
+    this.mediaIndex,
+    this.underlay,
+    this.height,
+  });
 
   final MediaItem item;
   final NgDetailActions actions;
   final int? mediaIndex;
   final Color? underlay;
+  final double? height;
 
   @override
   State<NgAudioSubsPill> createState() => _NgAudioSubsPillState();
@@ -92,9 +100,14 @@ class _NgAudioSubsPillState extends State<NgAudioSubsPill> {
   void _load() {
     final key = _key;
     _loadedFor = key;
-    widget.actions.playbackTracksLine(context, widget.item, mediaIndex: widget.mediaIndex).then((line) {
+    widget.actions.playbackTracksLine(context, widget.item, mediaIndex: widget.mediaIndex, short: true).then((line) {
       if (mounted && _loadedFor == key) setState(() => _line = line);
     });
+  }
+
+  Future<void> _choose() async {
+    final chose = await widget.actions.chooseAudioAndSubtitles(context, widget.item, mediaIndex: widget.mediaIndex);
+    if (chose && mounted) _load();
   }
 
   @override
@@ -104,19 +117,11 @@ class _NgAudioSubsPillState extends State<NgAudioSubsPill> {
     return NgPill(
       key: const ValueKey('ng-audio-subs'),
       label: NgPlayerStrings.audioAndSubtitles,
+      detail: line,
       icon: 'sub',
       underlay: widget.underlay,
-      onPressed: () => showNgOverlay<void>(
-        context,
-        name: 'ng-audio-subs',
-        builder: (sheet) => NgCentered(
-          child: NgDialogCard(
-            title: NgPlayerStrings.audioAndSubtitles,
-            body: line,
-            actions: [NgPill(label: t.common.close, autofocus: true, onPressed: () => Navigator.of(sheet).pop())],
-          ),
-        ),
-      ),
+      height: widget.height,
+      onPressed: _choose,
     );
   }
 }

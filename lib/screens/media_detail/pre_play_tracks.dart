@@ -76,9 +76,12 @@ Future<PrePlaybackTrackChoice> choosePlaybackTracksFor(
   BuildContext context,
   MediaItem target, {
   int? mediaIndex,
+  bool force = false,
 }) async {
+  // [force]: the viewer asked for the chooser (the detail pages' "Audio & subtitles"), whatever the setting says.
   final settings = await SettingsService.getInstance();
-  if (!settings.read(SettingsService.chooseTracksBeforePlayback) || !context.mounted) return noPrePlaybackTrackChoice;
+  if (!force && !settings.read(SettingsService.chooseTracksBeforePlayback)) return noPrePlaybackTrackChoice;
+  if (!context.mounted) return noPrePlaybackTrackChoice;
   final client = context.getMediaClientForItemOrNull(target);
   if (client == null) return noPrePlaybackTrackChoice;
   final MediaItem item;

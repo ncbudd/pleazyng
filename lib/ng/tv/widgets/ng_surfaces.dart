@@ -187,7 +187,10 @@ class NgRoundGlassButton extends StatelessWidget {
       ),
     );
     return focused
-        ? ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => button(accent))
+        ? ValueListenableBuilder<Color>(
+            valueListenable: NgAccent.color,
+            builder: (context, accent, _) => button(accent),
+          )
         : button(NgAccent.color.value);
   }
 }
@@ -334,7 +337,10 @@ class NgCardFrame extends StatelessWidget {
       curve: NgObsidian.spring,
       // Only a focused card listens to the accent; resting cards never rebuild when it changes.
       child: focused && obsidian
-          ? ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => frame(accent))
+          ? ValueListenableBuilder<Color>(
+              valueListenable: NgAccent.color,
+              builder: (context, accent, _) => frame(accent),
+            )
           : frame(NgAccent.color.value),
     );
   }
@@ -370,13 +376,19 @@ class NgProgressBar extends StatelessWidget {
       ),
     );
     // Accent-tinted at rest too (S4 round 2), a touch lighter when the card is not the focused one.
-    return ValueListenableBuilder<Color>(valueListenable: NgAccent.color, builder: (context, accent, _) => bar(focused ? accent : Color.lerp(accent, tokens.textPrimary, 0.25)!));
+    return ValueListenableBuilder<Color>(
+      valueListenable: NgAccent.color,
+      builder: (context, accent, _) => bar(focused ? accent : Color.lerp(accent, tokens.textPrimary, 0.25)!),
+    );
   }
 }
 
 /// An outlined format tag ([4K] [HDR] [DTS:X]): 11 dp in a 17 dp outline, radius 5.
 class NgFormatTag extends StatelessWidget {
-  const NgFormatTag({super.key, required this.label});
+  const NgFormatTag({super.key, required this.label, this.accent = false});
+
+  /// The resolution word (4K) is tinted with the page accent.
+  final bool accent;
 
   final String label;
 
@@ -390,10 +402,12 @@ class NgFormatTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: ShapeDecoration(
         // A hairline micro-badge (S4): 1 dp at 28% white over a 7% fill, tracked capitals.
-        color: const Color(0x7A050608),
+        color: accent
+            ? Color.alphaBlend(NgAccent.color.value.withValues(alpha: 0.22), const Color(0x7A050608))
+            : const Color(0x7A050608),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.chipRadius),
-          side: const BorderSide(color: Color(0x52FFFFFF)),
+          side: BorderSide(color: accent ? NgAccent.color.value.withValues(alpha: 0.7) : const Color(0x52FFFFFF)),
         ),
       ),
       child: Center(

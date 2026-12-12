@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../focus/ng_focus_key.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_capsule.dart';
 import 'ng_glyph.dart';
 import 'ng_kit_theme.dart';
 import 'ng_pressable.dart';
@@ -62,10 +63,14 @@ class NgPillView extends StatelessWidget {
     this.height,
     this.underlay,
     this.trailingIcon,
+    this.detail,
   });
 
   final String label;
   final NgPartState state;
+
+  /// A quiet second text after the label on a detail-page glass pill (the tracks Play will use).
+  final String? detail;
 
   /// A glyph name drawn after the label (the "down" mark of a pill that opens a picker).
   final String? trailingIcon;
@@ -117,6 +122,54 @@ class NgPillView extends StatelessWidget {
         ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
         : BorderSide(color: s.disabled ? NgKit.disabledLine : tokens.innerLine);
     final focusedScale = s.focused && !s.pressed && !s.disabled;
+    if (underlay != null && !s.disabled) {
+      // Detail pages (S4): a glass capsule, white 10% (16% focused) with a hairline and the top specular rim; focused,
+      // the ring with its canvas gap and the accent underglow.
+      return AnimatedScale(
+        scale: focusedScale ? tokens.focus.buttonScale : 1,
+        alignment: growFromRight ? Alignment.centerRight : Alignment.centerLeft,
+        duration: tokens.focusMove,
+        curve: NgKit.ease,
+        child: NgCapsule(
+          height: h,
+          focused: s.ringed,
+          color: Color.alphaBlend(s.ringed ? const Color(0x29FFFFFF) : const Color(0x1AFFFFFF), underlay!),
+          border: const Color(0x1FFFFFFF),
+          padding: EdgeInsets.symmetric(horizontal: pad + (h > 36 ? 6 : 0)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (busy) ...[
+                NgSpinnerMark(size: 16, color: tokens.accent),
+                const SizedBox(width: 7),
+              ] else if (icon != null) ...[
+                NgGlyph(icon!, size: 16, color: iconColor ?? tokens.textPrimary),
+                const SizedBox(width: 7),
+              ],
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: NgKit.text(fontSize, 18, labelColor, weight: s.ringed ? FontWeight.w700 : FontWeight.w600),
+              ),
+              if (detail != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  detail!,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: NgKit.text(fontSize - 1, 18, tokens.textSecondary, weight: FontWeight.w500),
+                ),
+              ],
+              if (trailingIcon != null) ...[
+                const SizedBox(width: 6),
+                NgGlyph(trailingIcon!, size: 16, color: glyphColor),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return AnimatedScale(
       scale: focusedScale ? tokens.focus.buttonScale : 1,
       alignment: growFromRight ? Alignment.centerRight : Alignment.centerLeft,
@@ -242,8 +295,15 @@ class NgPill extends StatelessWidget {
     this.underlay,
     this.onFocusChange,
     this.trailingIcon,
+    this.height,
+    this.detail,
   });
 
+  /// See [NgPillView.detail].
+  final String? detail;
+
+  /// Overrides the pill's height (the detail pages' second row is 34).
+  final double? height;
   final String? trailingIcon;
   final Color? underlay;
   final ValueChanged<bool>? onFocusChange;
@@ -288,6 +348,8 @@ class NgPill extends StatelessWidget {
       growFromRight: growFromRight,
       underlay: underlay,
       trailingIcon: trailingIcon,
+      height: height,
+      detail: detail,
     ),
   );
 }
@@ -440,7 +502,11 @@ class NgPlayTileView extends StatelessWidget {
     this.subtitleLines = 1,
     this.focusScale,
     this.roomy = false,
+    this.primary = false,
   });
+
+  /// The detail page's main action: a platinum capsule with dark text (the others are glass).
+  final bool primary;
 
   /// The focused scale in place of the theme's (a row of tiles caps it so a neighbour keeps its gap).
   final double? focusScale;
@@ -489,6 +555,7 @@ class NgPlayTileView extends StatelessWidget {
         : s.ringed
         ? tokens.textPrimary
         : tokens.textSecondary;
+    if (roomy && !s.disabled && tokens.focus.cardGap > 0) return _capsule(context, tokens, focusedScale);
     return AnimatedScale(
       scale: focusedScale ? (focusScale ?? tokens.focus.buttonScale) : 1,
       alignment: growFromLeft ? Alignment.centerLeft : Alignment.center,
@@ -568,6 +635,88 @@ class NgPlayTileView extends StatelessWidget {
       ),
     );
   }
+
+  /// The S4 detail capsule: the primary one is a platinum gradient with dark text, the others are glass.
+  Widget _capsule(BuildContext context, NgTokens tokens, bool focusedScale) {
+    final s = state;
+    const ink = Color(0xFF050608);
+    final titleColor = primary ? ink : tokens.textPrimary;
+    final subColor = primary ? const Color(0xFF475569) : tokens.textSecondary;
+    final inner = ClipRRect(
+      borderRadius: BorderRadius.circular(height / 2),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 16, right: 22),
+              child: Row(
+                children: [
+                  NgGlyph(stereo3d ? 'cube' : 'play', size: 20, color: titleColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: NgKit.text(16, 18, titleColor, weight: FontWeight.w700),
+                            ),
+                            if (tag != null) ...[const SizedBox(width: 6), NgTag(tag!)],
+                          ],
+                        ),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: NgKit.text(12, 14, subColor, weight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (resume != null) Positioned(left: 0, right: 0, bottom: 0, child: NgBar(fraction: resume!, height: 3)),
+        ],
+      ),
+    );
+    return AnimatedScale(
+      scale: focusedScale ? (focusScale ?? tokens.focus.buttonScale) : 1,
+      alignment: growFromLeft ? Alignment.centerLeft : Alignment.center,
+      duration: tokens.focusMove,
+      curve: NgKit.ease,
+      child: NgCapsule(
+        width: width,
+        height: height,
+        focused: s.ringed,
+        gradient: primary
+            ? const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFFFFFFF), Color(0xFFE7ECF4)],
+              )
+            : null,
+        color: primary
+            ? null
+            : Color.alphaBlend(
+                s.ringed ? const Color(0x29FFFFFF) : const Color(0x1AFFFFFF),
+                underlay ?? const Color(0x00000000),
+              ),
+        border: primary ? null : const Color(0x1FFFFFFF),
+        rim: !primary,
+        child: inner,
+      ),
+    );
+  }
 }
 
 /// A plain bar: [fraction] in apricot over a .20 track (S3-KIT §2.13).
@@ -635,8 +784,10 @@ class NgPlayTile extends StatelessWidget {
     this.subtitleLines = 1,
     this.focusScale,
     this.roomy = false,
+    this.primary = false,
   });
 
+  final bool primary;
   final String? tag;
   final Color? underlay;
   final bool growFromLeft;
@@ -686,6 +837,7 @@ class NgPlayTile extends StatelessWidget {
       subtitleLines: subtitleLines,
       focusScale: focusScale,
       roomy: roomy,
+      primary: primary,
     ),
   );
 }
@@ -767,8 +919,11 @@ class NgTab extends StatefulWidget {
     this.focusNode,
     this.onOpen,
     this.settle = const Duration(milliseconds: 200),
+    this.glass = false,
   });
 
+  /// S4 glass segment (the season tabs): chosen = a lit glass pill, focused = the ring with its canvas gap.
+  final bool glass;
   final String label;
   final bool chosen;
   final VoidCallback onSelected;
@@ -806,9 +961,68 @@ class _NgTabState extends State<NgTab> {
     onFocusChange: _focusChanged,
     chosen: widget.chosen,
     semanticLabel: widget.label,
-    builder: (context, state) =>
-        NgTabView(label: widget.label, focused: state.ringed, chosen: widget.chosen, count: widget.count),
+    builder: (context, state) => widget.glass
+        ? NgGlassTabView(label: widget.label, focused: state.ringed, chosen: widget.chosen, count: widget.count)
+        : NgTabView(label: widget.label, focused: state.ringed, chosen: widget.chosen, count: widget.count),
   );
+}
+
+/// A season tab of the glass segmented bar (S4 show-detail): 14/600, the count after it; the chosen tab is lit glass
+/// (white 20% to 9%, a 25% rim), the focused one gets the white ring with its canvas gap and the accent glow.
+class NgGlassTabView extends StatelessWidget {
+  const NgGlassTabView({super.key, required this.label, this.focused = false, this.chosen = false, this.count});
+
+  final String label;
+  final bool focused;
+  final bool chosen;
+  final String? count;
+
+  static const double height = 30;
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = focused || chosen;
+    final color = lit ? const Color(0xFFFFFFFF) : const Color(0xFF9CA6B7);
+    return NgCapsule(
+      height: height,
+      focused: focused,
+      radius: 8.125,
+      rim: false,
+      gradient: chosen || focused
+          ? const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x33FFFFFF), Color(0x17FFFFFF)],
+            )
+          : null,
+      border: chosen ? const Color(0x40FFFFFF) : null,
+      padding: const EdgeInsets.symmetric(horizontal: 12.5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: NgKit.text(14, 18, color, weight: focused ? FontWeight.w700 : FontWeight.w600),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 6),
+            Text(
+              count!,
+              style: NgKit.text(
+                12,
+                18,
+                lit ? const Color(0xB8FFFFFF) : const Color(0x6BFFFFFF),
+                weight: FontWeight.w600,
+                tabular: true,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// The segmented choice drawn for its state (S3-KIT §2.4): a 32 tall field-fill track with 2 padding, segments 28

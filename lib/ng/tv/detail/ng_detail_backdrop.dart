@@ -121,6 +121,18 @@ class NgDetailBackdrop extends StatelessWidget {
                 ),
               ),
             ),
+            // The bottom horizon (S4): the canvas colour at 96% of the height, .88 at 76%, gone by 28%, eased, so the
+            // art never hard-clips behind the episode cards and the cast row.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [a(0), a(.10), a(.30), a(.56), a(.76), a(.88), a(1)],
+                  stops: const [0.28, 0.38, 0.5, 0.62, 0.70, 0.76, 0.96],
+                ),
+              ),
+            ),
             // Under the clock: 340 x 150 ellipse at the top-right corner.
             Align(
               alignment: Alignment.topRight,
