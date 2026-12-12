@@ -11,8 +11,9 @@ import '../i18n/strings.g.dart';
 import '../screens/games/game_stream_status.dart';
 import '../widgets/fold_regions.dart';
 import '../widgets/app_icon.dart';
+import '../utils/apple_store_profile.dart';
 
-const moonlightGamePlatformViewType = 'com.plezy/games/moonlight_stream';
+const moonlightGamePlatformViewType = appleStoreRestricted ? '' : 'com.plezy/games/moonlight_stream';
 
 class MoonlightGameWorkspaceSession {
   static MoonlightGameWorkspaceSession? _activeWorkspaceSession;
@@ -53,7 +54,8 @@ class MoonlightGameWorkspaceSession {
   bool _disposed = false, _changing = false;
   bool _reportedFrame = false, _compatibility = false;
 
-  static String channelNameForViewId(int viewId) => 'com.plezy/games/moonlight_stream/$viewId';
+  static String channelNameForViewId(int viewId) =>
+      appleStoreRestricted ? '' : 'com.plezy/games/moonlight_stream/$viewId';
 
   Map<String, Object?> get creationParams => {
     'sessionKey': '$_sessionId-${_generation.value}',
