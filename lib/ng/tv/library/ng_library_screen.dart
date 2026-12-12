@@ -1262,9 +1262,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   int? _fullCount;
 
   Widget _head(NgTokens tokens) {
-    final count = _model.count;
     final filtered = _model.activeFilterCount > 0 || _model.letterFilter != null;
-    if (!filtered && count > 0) _fullCount = count;
+    // A merged group loads in pieces (and a sort change reloads it): the running count is only a partial title
+    // count until every copy is in. Remember the finished, unfiltered count and show it meanwhile, so any sort
+    // names the same number of titles as Browse (Audience Rating showed 1,200 of 1,681 mid-load).
+    if (!filtered && _model.count > 0 && _model.isComplete) _fullCount = _model.count;
+    final count = !filtered && !_model.isComplete && _fullCount != null ? _fullCount! : _model.count;
     final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
     // The title count remembered with no filter first (merged copies count once); the libraries' raw item totals
     // (2,021 for 1,681 titles) only when it was never seen.

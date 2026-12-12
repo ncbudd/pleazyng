@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -205,6 +207,19 @@ class _FlakyData extends _FakeData {
       calls++;
       return Future.error(StateError('offline'));
     }
+    return super.page(library, query);
+  }
+}
+
+class _GatedData extends _FakeData {
+  _GatedData(super.items);
+
+  Completer<void>? gate;
+
+  @override
+  Future<LibraryPage<MediaItem>> page(MediaLibrary library, LibraryQuery query) async {
+    final g = gate;
+    if (g != null) await g.future;
     return super.page(library, query);
   }
 }
@@ -800,6 +815,26 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(rig.actions.opened.single, isA<MediaItem>());
+    });
+
+    testWidgets('a reload (a sort change) keeps naming the full title count until every copy is back', (tester) async {
+      final data = _GatedData({
+        _movies.globalKey: [alien, avatar],
+        _movies4k.globalKey: [avatar4k, dune4k],
+      });
+      final rig = await _pump(tester, NgLibrarySubject.merged(group), data);
+      await _chooseTab(tester, LibraryTabType.browse);
+      expect(find.textContaining('3 titles', findRichText: true), findsOneWidget);
+      data.gate = Completer<void>();
+      unawaited(rig.state.model.reload());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(rig.state.model.count, lessThan(3), reason: 'mid-load the model only holds part of the titles');
+      expect(find.textContaining('3 titles', findRichText: true), findsOneWidget, reason: 'the head line must not drop');
+      data.gate!.complete();
+      data.gate = null;
+      await tester.pumpAndSettle();
+      expect(rig.state.model.count, 3);
+      expect(find.textContaining('3 titles', findRichText: true), findsOneWidget);
     });
 
     testWidgets('quality line mode: the resting line under each special poster, 1080p silent', (tester) async {
