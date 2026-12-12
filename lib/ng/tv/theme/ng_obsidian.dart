@@ -55,6 +55,7 @@ abstract final class NgObsidian {
   static const Duration kenBurns = Duration(seconds: 28);
   static const double kenBurnsScale = 1.045;
 
-  /// Whether the hero art drifts (Ken Burns). The test config turns it off: a repeating animation never settles.
-  static bool drift = true;
+  /// Whether the hero art drifts (Ken Burns). Off by default: a repeating animation keeps the GPU
+  /// re-rastering every layer at 60 fps while the user does nothing (perf audit 2026-12-12, item 1).
+  static bool drift = false;
 }
