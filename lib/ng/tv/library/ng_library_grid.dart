@@ -201,7 +201,7 @@ class NgTitleGrid extends StatelessWidget {
       );
     }
     final item = title.watchItem(shared: shareWatched);
-    return NgTitleRow(
+    final row = NgTitleRow(
       key: ValueKey('ng-list-${title.key}'),
       title: title,
       focusKey: keyFor(index),
@@ -211,6 +211,7 @@ class NgTitleGrid extends StatelessWidget {
       shareWatched: shareWatched,
       selected: isSelected?.call(index),
     );
+    return decorate?.call(context, item, row) ?? row;
   }
 
   Widget _cell(BuildContext context, NgTokens tokens, int index, int column, int columns) {

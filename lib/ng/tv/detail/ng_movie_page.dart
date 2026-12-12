@@ -29,6 +29,7 @@ import 'ng_tracks_line.dart';
 import '../widgets/ng_surfaces.dart' show NgFormatTag;
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
+import 'ng_version_pick.dart';
 
 /// Board positions of the movie page (S2 movie-*, 960 x 540 dp), measured from the left and top. Right and bottom
 /// edges come from the canvas (any size; 1200 x 675 on TV).
@@ -99,6 +100,17 @@ class NgMoviePage extends StatefulWidget {
 class _NgMoviePageState extends State<NgMoviePage> {
   final Map<String, FocusNode> _tileNodes = {};
   final ScrollController _castScroll = ScrollController();
+  final FocusNode _castNode = FocusNode(debugLabel: 'ng-movie-cast', skipTraversal: true, canRequestFocus: false);
+
+  /// Down from the action rows lands on the first cast tile on screen, wherever the focus was on the row above.
+  FocusNode? _firstCast(FocusNode from) {
+    FocusNode? first;
+    for (final c in _castNode.traversalDescendants) {
+      if (!c.canRequestFocus || c.context == null || c.rect.right <= 0) continue;
+      if (first == null || c.rect.left < first.rect.left) first = c;
+    }
+    return first;
+  }
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-movie');
   final FocusNode _playNode = FocusNode(debugLabel: 'ng-movie-play');
   late final NgDetailScrimController _scrim = NgDetailScrimController(
@@ -194,6 +206,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       n.dispose();
     }
     _castScroll.dispose();
+    _castNode.dispose();
     _pageNode.dispose();
     _playNode.dispose();
     _scrim.dispose();
@@ -354,15 +367,30 @@ class _NgMoviePageState extends State<NgMoviePage> {
                     _scrim.markAction('pills', _pills(context, NgMovieLayout.mainRow)),
                   ],
                 ),
+                clampSides: true,
+                down: _firstCast,
               )
-            : _scrim.markAction('tiles', _tiles(context, size, options, start)),
+            : _scrim.markAction(
+                'tiles',
+                _tiles(context, size, options, start),
+                clampSides: true,
+                down: (from) {
+                  final pills = _scrim.actionNode('pills');
+                  return pills == null ? null : NgDetailScrimController.nearestHorizontally(from, pills.traversalDescendants);
+                },
+              ),
       ),
       if (!_merged)
         Positioned(
           key: const ValueKey('pills'),
           left: NgMovieLayout.controlLeft,
           top: _pillsTop,
-          child: _scrim.markAction('pills', _pills(context, NgMovieLayout.subRow)),
+          child: _scrim.markAction(
+            'pills',
+            _pills(context, NgMovieLayout.subRow),
+            clampSides: true,
+            down: _firstCast,
+          ),
         ),
       ..._castAndRelated(context, size, tokens),
     ];
@@ -740,6 +768,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
         if (remaining > 0) s.timeLeft(time: ngDuration(remaining)),
       ].join(NgCaptions.separator),
       copies: copies,
+      versionPicks: ngVersionPicks(_c.options, _start()),
       userRating: item.userRating,
       onPage: {if (_c.trailer != null) 'play_trailer', 'watch', 'unwatch'},
     );
@@ -783,12 +812,17 @@ class _NgMoviePageState extends State<NgMoviePage> {
           top: NgMovieLayout.castTop + _below,
           width: size.width,
           height: NgPersonTile.photo + 5 + 60 + 8,
-          child: NgCastRow(
-            people: people,
-            serverId: _c.item.serverId,
-            controller: _castScroll,
-            canvasWidth: size.width,
-            onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+          child: Focus(
+            focusNode: _castNode,
+            skipTraversal: true,
+            canRequestFocus: false,
+            child: NgCastRow(
+              people: people,
+              serverId: _c.item.serverId,
+              controller: _castScroll,
+              canvasWidth: size.width,
+              onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+            ),
           ),
         ),
       ],

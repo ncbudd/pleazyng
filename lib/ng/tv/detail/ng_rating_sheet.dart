@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
+import '../../../providers/trackers_provider.dart';
+import '../../../services/music/music_experience.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
@@ -13,13 +16,24 @@ import '../kit/ng_glyph.dart';
 
 /// His bottom sheets as the NG right-hand sheet: the builder's widget (an NG body such as [NgRatingSheet]) in a
 /// root-navigator overlay, closed with Back.
-Future<void>? ngPresentSheet(BuildContext context, WidgetBuilder builder) => showNgOverlay<void>(
-  context,
-  name: 'ng-sheet',
-  dim: NgKit.sheetDim,
-  motion: NgOverlayMotion.fromRight,
-  builder: builder,
-);
+Future<void>? ngPresentSheet(BuildContext context, WidgetBuilder builder) {
+  // The overlay lives in the ROOT navigator, above the profile session's providers: carry the ones his sheet bodies
+  // read (the rating sheet watches TrackersProvider and reads MusicExperience) from the opening screen.
+  final trackers = context.read<TrackersProvider?>();
+  final music = context.read<MusicExperience?>();
+  return showNgOverlay<void>(
+    context,
+    name: 'ng-sheet',
+    dim: NgKit.sheetDim,
+    motion: NgOverlayMotion.fromRight,
+    builder: (sheetContext) {
+      Widget body = Builder(builder: builder);
+      if (music != null) body = ChangeNotifierProvider<MusicExperience>.value(value: music, child: body);
+      if (trackers != null) body = ChangeNotifierProvider<TrackersProvider>.value(value: trackers, child: body);
+      return body;
+    },
+  );
+}
 
 /// His `RatingBottomSheet` body as an NG sheet: one row per rating target (the server's stars or favourite, each
 /// connected tracker's stars). Left and Right on a row change the value by one half star (favourite off or on); the

@@ -364,19 +364,27 @@ void main() {
       // Play straight away returns the starting choices.
     });
 
+    String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
+
     testWidgets('Play at once returns the starting choices (same indexes Keith offered)', (tester) async {
       final results = await pump(tester);
+      expect(focused(), 'ng-pretracks-audio-1', reason: 'the sheet opens on the chosen audio row, not on Play');
+      for (var i = 0; i < 12 && focused() != 'ng-pretracks-confirm'; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
       await _press(tester, LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 400));
       expect(results.first, (audio: 1, subtitle: 0));
     });
 
-    String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
-
     testWidgets('D-pad (S5 sheet, one list): Up from Play walks Subtitles then Audio, Left/Right stay put, Down returns', (
       tester,
     ) async {
       await pump(tester);
+      for (var i = 0; i < 12 && focused() != 'ng-pretracks-confirm'; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(focused(), 'ng-pretracks-confirm');
       await _press(tester, LogicalKeyboardKey.arrowUp);
       expect(focused(), 'ng-pretracks-sub-2');
       await _press(tester, LogicalKeyboardKey.arrowRight);

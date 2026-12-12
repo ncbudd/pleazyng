@@ -9,10 +9,17 @@ import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_version_pick.dart';
 
 /// What the More panel shows besides the menu's own entries.
 class NgMoreInfo {
-  const NgMoreInfo({required this.subtitle, this.onPage = const {}, this.copies = 1, this.userRating});
+  const NgMoreInfo({
+    required this.subtitle,
+    this.onPage = const {},
+    this.copies = 1,
+    this.userRating,
+    this.versionPicks = const [],
+  });
 
   /// "2009 · Movie · 3 copies · 1h 29m left".
   final String subtitle;
@@ -23,6 +30,9 @@ class NgMoreInfo {
 
   /// The user's own rating out of 10, if any.
   final double? userRating;
+
+  /// The title's copies and versions, when there is more than one: Version & Quality asks which first.
+  final List<NgVersionPick> versionPicks;
 }
 
 enum NgMoreSection { play, library, details, share, manage }

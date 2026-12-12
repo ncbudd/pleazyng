@@ -24,6 +24,7 @@ class NgMoreConfig {
     required this.sleepTimer,
     required this.openAdvanced,
     this.startOnAdvanced = false,
+    this.startOn,
     this.speed,
     this.onSpeed,
     this.zoom,
@@ -65,6 +66,9 @@ class NgMoreConfig {
   /// The sheet comes back from his options: the focus starts on that row, not on the first.
   final bool startOnAdvanced;
 
+  /// The sheet comes back from the timing bar that row opened: the focus starts on that row.
+  final NgMoreRow? startOn;
+
   static const List<double> speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0];
   static const List<double> zooms = [0.5, 0.75, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2.0];
   static const List<int> sleepMinutes = [5, 10, 15, 30, 45, 60, 90, 120];
@@ -78,6 +82,9 @@ Future<void> showNgMoreSheet(BuildContext context, {required NgMoreConfig config
   motion: NgOverlayMotion.fromRight,
   builder: (_) => NgMoreSheet(config: config),
 );
+
+/// A row of the menu that opens a sheet of its own, closing this one.
+enum NgMoreRow { subtitleTiming, audioTiming }
 
 enum _MorePage { menu, speed, zoom, sleep }
 
@@ -105,10 +112,59 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
 
   NgMoreConfig get _c => widget.config;
 
-  void _go(_MorePage page) => setState(() {
-    if (page == _MorePage.menu) _from = _page;
-    _page = page;
-  });
+  void _go(_MorePage page) {
+    if (page == _MorePage.menu) return _toMenu();
+    setState(() => _page = page);
+  }
+
+  final FocusNode _speedNode = FocusNode(debugLabel: 'ng-more-speed');
+  final FocusNode _sleepNode = FocusNode(debugLabel: 'ng-more-sleep');
+  final FocusNode _zoomNode = FocusNode(debugLabel: 'ng-more-zoom');
+  final FocusNode _subNode = FocusNode(debugLabel: 'ng-more-sub-timing');
+  final FocusNode _audioNode = FocusNode(debugLabel: 'ng-more-audio-timing');
+
+  /// Back from a pick list (or a pick) lands on the row that opened it. Asked for by node once the menu is built,
+  /// not only by autofocus: an autofocus is dropped while the list row that is going away still holds the focus.
+  void _toMenu() {
+    final from = _page;
+    if (from == _MorePage.menu) return;
+    setState(() {
+      _from = from;
+      _page = _MorePage.menu;
+    });
+    final node = switch (from) {
+      _MorePage.speed => _speedNode,
+      _MorePage.sleep => _sleepNode,
+      _MorePage.zoom => _zoomNode,
+      _MorePage.menu => null,
+    };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _page == _MorePage.menu && node != null && node.context != null) node.requestFocus();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final row = switch (widget.config.startOn) {
+      NgMoreRow.subtitleTiming => _subNode,
+      NgMoreRow.audioTiming => _audioNode,
+      null => null,
+    };
+    if (row != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && row.context != null) row.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final n in [_speedNode, _sleepNode, _zoomNode, _subNode, _audioNode]) {
+      n.dispose();
+    }
+    super.dispose();
+  }
 
   final BackPressGate _backGate = BackPressGate();
 
@@ -148,10 +204,11 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
       if (_c.onSpeed != null && _speed != null)
         NgRow(
           key: const ValueKey('ng-more-speed'),
+          focusNode: _speedNode,
           label: m.speed,
           icon: 'speed',
           small: true,
-          autofocus: _from == _MorePage.speed || (_from == null && !_c.startOnAdvanced),
+          autofocus: _from == _MorePage.speed || (_from == null && !_c.startOnAdvanced && _c.startOn == null),
           end: NgRowEnd.value(formatPlaybackRate(_speed!, normalAtOne: true)),
           onPressed: () => _go(_MorePage.speed),
         ),
@@ -159,10 +216,11 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
         listenable: _c.sleepTimer,
         builder: (context, _) => NgRow(
           key: const ValueKey('ng-more-sleep'),
+          focusNode: _sleepNode,
           label: m.sleepTimer,
           icon: 'moon',
           small: true,
-          autofocus: _from == _MorePage.sleep || (_from == null && (_c.onSpeed == null || _speed == null)),
+          autofocus: _from == _MorePage.sleep || (_from == null && _c.startOn == null && (_c.onSpeed == null || _speed == null)),
           end: NgRowEnd.value(_sleepValue()),
           onPressed: () => _go(_MorePage.sleep),
         ),
@@ -185,6 +243,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
       if (_c.onZoom != null && _zoom != null)
         NgRow(
           key: const ValueKey('ng-more-zoom'),
+          focusNode: _zoomNode,
           label: m.zoom,
           icon: 'expand',
           small: true,
@@ -208,6 +267,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
         Builder(
           builder: (rowContext) => NgRow(
             key: const ValueKey('ng-more-sub-timing'),
+            focusNode: _subNode,
             label: t.ng.s3c.player.panels.subtitleTiming,
             icon: 'clock',
             small: true,
@@ -219,6 +279,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
         Builder(
           builder: (rowContext) => NgRow(
             key: const ValueKey('ng-more-audio-timing'),
+            focusNode: _audioNode,
             label: t.ng.s3c.player.panels.audioTiming,
             icon: 'audio',
             small: true,
@@ -255,11 +316,8 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
         autofocus: _near(_speed, speed),
         onPressed: () {
           unawaited(_c.onSpeed!(speed));
-          setState(() {
-            _speed = speed;
-            _from = _page;
-            _page = _MorePage.menu;
-          });
+          setState(() => _speed = speed);
+          _toMenu();
         },
       ),
   ];
@@ -272,11 +330,8 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
       small: true,
       onPressed: () {
         _c.onZoom!(1.0);
-        setState(() {
-          _zoom = 1.0;
-          _from = _page;
-          _page = _MorePage.menu;
-        });
+        setState(() => _zoom = 1.0);
+        _toMenu();
       },
     ),
     for (final scale in NgMoreConfig.zooms)
@@ -288,11 +343,8 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
         autofocus: _near(_zoom, scale),
         onPressed: () {
           _c.onZoom!(scale);
-          setState(() {
-            _zoom = scale;
-            _from = _page;
-            _page = _MorePage.menu;
-          });
+          setState(() => _zoom = scale);
+          _toMenu();
         },
       ),
   ];
@@ -300,10 +352,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
   List<Widget> _sleepList() {
     final timer = _c.sleepTimer;
     final activeMinutes = timer.isActive && !timer.isEndOfVideoMode ? timer.originalDuration?.inMinutes : null;
-    void done() => setState(() {
-      _from = _page;
-      _page = _MorePage.menu;
-    });
+    void done() => _toMenu();
     return [
       NgChoiceRow(
         key: const ValueKey('ng-more-sleep-off'),

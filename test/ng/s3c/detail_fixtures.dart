@@ -246,6 +246,12 @@ class FakeDetailActions implements NgDetailActions {
       calls.add('start ${item.id} ${mediaIndex ?? ''}'.trimRight());
 
   @override
+  Future<bool> playVersionAndQuality(BuildContext context, NgVersionOption option) async {
+    calls.add('version ${option.copy.id} ${option.mediaIndex}');
+    return true;
+  }
+
+  @override
   void playTrailer(BuildContext context, MediaItem trailer) => calls.add('trailer ${trailer.id}');
 
   @override

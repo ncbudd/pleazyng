@@ -17,6 +17,7 @@ import '../../../screens/discovery/find_next_screen.dart';
 import '../../../screens/sources/sources_screen.dart';
 import '../../../services/bulk_watch_actions.dart';
 import '../../../services/media_list_playback_launcher.dart';
+import '../../../services/settings_service.dart';
 import '../../../services/watch_actions.dart';
 import '../../../utils/app_logger.dart';
 import '../../../utils/dialogs.dart';
@@ -24,6 +25,30 @@ import '../../../utils/media_navigation_helper.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../widgets/library_management_sheet.dart';
 import '../../../widgets/media_context_menu.dart';
+
+/// An episode in a Recommended row (Recently added, ...) is drawn with its SHOW poster, so OK opens the show, as
+/// the poster says; Continue Watching rows keep their own action. His `episodeAction` setting set to details keeps
+/// the episode itself.
+bool ngOpensShowForEpisode(MediaItem item, {required bool continueRow, EpisodeAction? episodeAction}) {
+  if (item.kind != MediaKind.episode || item.grandparentId == null || continueRow) return false;
+  final action = episodeAction ?? SettingsService.instanceOrNull?.read(SettingsService.episodeAction);
+  return action != EpisodeAction.details;
+}
+
+/// The show an episode belongs to, as far as its row knows it (the page loads the rest).
+MediaItem ngShowOfEpisode(MediaItem episode) => MediaItem(
+  id: episode.grandparentId!,
+  backend: episode.backend,
+  kind: MediaKind.show,
+  libraryId: episode.libraryId,
+  libraryTitle: episode.libraryTitle,
+  serverId: episode.serverId,
+  serverName: episode.serverName,
+).copyWith(
+  title: episode.grandparentTitle,
+  thumbPath: episode.grandparentThumbPath,
+  artPath: episode.grandparentArtPath,
+);
 
 /// What the NG library page does to the app; tests replace it.
 abstract interface class NgLibraryActions {

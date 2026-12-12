@@ -52,16 +52,84 @@ class NgDetailScrimController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The node of the action row [id] (null before [markAction] built it).
+  FocusNode? actionNode(String id) => _actions[id];
+
   /// [child] is part of the action row: focus inside it is "up", not "below".
-  Widget markAction(String id, Widget child) => Focus(
-    focusNode: _actions.putIfAbsent(
+  ///
+  /// [clampSides]: Left and Right move to the nearest control of this row on that side and stop at its ends (the
+  /// default traversal would jump to a tile of the row below). [down]: where Down goes from this row (null result:
+  /// the default traversal).
+  Widget markAction(
+    String id,
+    Widget child, {
+    bool clampSides = false,
+    FocusNode? Function(FocusNode from)? down,
+  }) {
+    final node = _actions.putIfAbsent(
       id,
       () => FocusNode(debugLabel: 'ng-scrim-action $id', skipTraversal: true, canRequestFocus: false),
-    ),
-    skipTraversal: true,
-    canRequestFocus: false,
-    child: child,
-  );
+    );
+    return Focus(
+      focusNode: node,
+      skipTraversal: true,
+      canRequestFocus: false,
+      onKeyEvent: clampSides || down != null
+          ? (_, event) {
+              if (event is KeyUpEvent) return KeyEventResult.ignored;
+              final from = FocusManager.instance.primaryFocus;
+              if (from == null) return KeyEventResult.ignored;
+              final key = event.logicalKey;
+              if (clampSides && (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowLeft)) {
+                final right = key == LogicalKeyboardKey.arrowRight;
+                nearestSideways(from, node.traversalDescendants, right: right)?.requestFocus();
+                return KeyEventResult.handled;
+              }
+              if (down != null && key == LogicalKeyboardKey.arrowDown) {
+                final target = down(from);
+                if (target == null) return KeyEventResult.ignored;
+                target.requestFocus();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            }
+          : null,
+      child: child,
+    );
+  }
+
+  /// The control of [candidates] right (or left) of [from] on its own row, nearest first; null at the end.
+  static FocusNode? nearestSideways(FocusNode from, Iterable<FocusNode> candidates, {required bool right}) {
+    final at = from.rect;
+    FocusNode? best;
+    var bestGap = double.infinity;
+    for (final c in candidates) {
+      if (identical(c, from) || !c.canRequestFocus || c.context == null) continue;
+      final r = c.rect;
+      // Same row: the vertical centres are within half a control of each other.
+      if ((r.center.dy - at.center.dy).abs() > at.height / 2) continue;
+      final gap = right ? r.center.dx - at.center.dx : at.center.dx - r.center.dx;
+      if (gap <= 0 || gap >= bestGap) continue;
+      best = c;
+      bestGap = gap;
+    }
+    return best;
+  }
+
+  /// The control of [candidates] whose centre is horizontally nearest to [from]'s (the first one on a tie).
+  static FocusNode? nearestHorizontally(FocusNode from, Iterable<FocusNode> candidates) {
+    final x = from.rect.center.dx;
+    FocusNode? best;
+    var bestGap = double.infinity;
+    for (final c in candidates) {
+      if (!c.canRequestFocus || c.context == null) continue;
+      final gap = (c.rect.center.dx - x).abs();
+      if (gap >= bestGap) continue;
+      best = c;
+      bestGap = gap;
+    }
+    return best;
+  }
 
   /// The page's content: tracks where focus is and applies the Back step up.
   Widget wrap(Widget child) => Actions(

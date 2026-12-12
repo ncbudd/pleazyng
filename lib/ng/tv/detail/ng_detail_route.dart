@@ -20,6 +20,7 @@ import 'ng_episode_page.dart';
 import 'ng_movie_page.dart';
 import 'ng_person_page.dart';
 import 'ng_season_page.dart';
+import 'ng_refresh_on_return.dart';
 import 'ng_theme_song.dart';
 import 'ng_show_page.dart';
 
@@ -167,7 +168,9 @@ class _NgDetailPageState extends State<NgDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope<bool>(
+    return NgRefreshOnReturn(
+      onReturn: () => unawaited(_controller.refreshProgress()),
+      child: PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -194,6 +197,7 @@ class _NgDetailPageState extends State<NgDetailPage> {
           );
         },
       ),
+    ),
     );
   }
 
@@ -303,7 +307,9 @@ class _NgEpisodeRoutePageState extends State<NgEpisodeRoutePage> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope<bool>(
+    return NgRefreshOnReturn(
+      onReturn: () => unawaited(_controller.refreshProgress()),
+      child: PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -324,6 +330,7 @@ class _NgEpisodeRoutePageState extends State<NgEpisodeRoutePage> {
           );
         },
       ),
+    ),
     );
   }
 }

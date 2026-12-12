@@ -24,6 +24,7 @@ import 'ng_detail_parts.dart';
 import 'ng_tracks_line.dart';
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
+import 'ng_version_pick.dart';
 import 'ng_movie_page.dart';
 
 /// English strings of the episode page (to be moved to i18n). The Play tiles' own words come from the shared
@@ -58,7 +59,7 @@ abstract final class NgEpisodeLayout {
   static const double tilesToPills = 22;
 
   /// The room the three pills need beside the tiles; wider tile rows put the pills on their own row.
-  static const double pillsRoom = 356;
+  static const double pillsRoom = 560;
 
   /// Start over (and its gap) beside them while the episode is in progress.
   static const double startOverRoom = 124;
@@ -213,6 +214,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         ?_c.showTitle,
         if (s != null && e != null) NgEpisodeStrings.shortEpisode(s, e),
       ].join(NgCaptions.separator),
+      versionPicks: ngVersionPicks(_c.options, _start()),
       userRating: item.userRating,
       onPage: const {'watch', 'unwatch', 'details', 'series'},
     );
@@ -469,6 +471,14 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         height: height,
         onPressed: () => unawaited(_toggleWatched(context, !watched)),
       ),
+      if (resuming != null)
+        NgAudioSubsPill(
+          item: resuming.copy,
+          actions: widget.actions,
+          mediaIndex: resuming.mediaIndex,
+          underlay: ngDetailUnderlay,
+          height: height,
+        ),
       Builder(
         builder: (pillContext) => NgPill(
           label: NgEpisodeStrings.more,

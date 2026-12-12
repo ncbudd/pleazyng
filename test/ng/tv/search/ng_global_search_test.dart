@@ -235,6 +235,10 @@ void main() {
     expect(find.descendant(of: allTab, matching: find.textContaining('3', findRichText: true)), findsOneWidget);
     expect(find.descendant(of: moviesTab, matching: find.textContaining('2', findRichText: true)), findsOneWidget);
     expect(find.descendant(of: showsTab, matching: find.textContaining('1', findRichText: true)), findsOneWidget);
+    // The count line under the tabs (search-1080): "3 results . \u201cav\u201d".
+    expect(find.byKey(const ValueKey('ng-search-count')), findsOneWidget);
+    expect(find.textContaining('3 results'), findsOneWidget);
+    expect(find.textContaining('av\u201d'), findsOneWidget);
   });
 
   testWidgets('focus moves: Right to first movie, Up to tabs, Right to Movies grid, Back to keyboard', (tester) async {

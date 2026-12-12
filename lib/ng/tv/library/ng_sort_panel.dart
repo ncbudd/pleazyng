@@ -48,7 +48,13 @@ class NgSortPanel extends StatefulWidget {
 }
 
 class _NgSortPanelState extends State<NgSortPanel> {
-  late String? _key = widget.selected?.key;
+  // No sort chosen is the title sort: it carries the mark, so the current value is always shown.
+  late String? _key =
+      widget.selected?.key ??
+      widget.options
+          .where((o) => o.key.startsWith('titleSort') || o.key.toLowerCase().contains('name'))
+          .firstOrNull
+          ?.key;
   late bool _descending = widget.descending;
 
   void _pick(MediaSort sort) {

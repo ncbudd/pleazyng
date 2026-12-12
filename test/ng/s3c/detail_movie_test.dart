@@ -6,10 +6,13 @@ import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_rating.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
+import 'package:plezy/ng/core/detail/ng_versions.dart';
 import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
+import 'package:plezy/ng/tv/detail/ng_version_pick.dart';
 import 'package:plezy/ng/tv/kit/ng_buttons.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
@@ -206,6 +209,95 @@ void main() {
         await tester.pumpAndSettle();
         expect(actions.calls.last, 'menu:$value');
         expect(find.byType(NgMorePanel), findsNothing);
+      }
+    });
+
+    test('refreshProgress reads the copies again: Resume follows what playback saved', () async {
+      final f = movieSingle();
+      final source = FakeDetailSource(fulls: {f.item.id: f.item.copyWith(viewOffsetMs: 0, durationMs: 7800000)});
+      final c = NgDetailController(item: f.item, source: source);
+      addTearDown(c.dispose);
+      await c.load();
+      expect(c.options.first.progress, isNull);
+      source.fulls[f.item.id] = f.item.copyWith(viewOffsetMs: 91000, durationMs: 7800000);
+      await c.refreshProgress();
+      expect(c.options.first.progress, closeTo(91000 / 7800000, 0.0001));
+      expect(c.item.viewOffsetMs, 91000);
+    });
+
+    testWidgets('Version & Quality on a multi-copy title offers each copy; one copy offers none', (tester) async {
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, movieVersions(), actions: actions);
+      final picks = actions.lastMore!.versionPicks;
+      expect(picks.length, 3);
+      expect(picks.map((p) => p.label), everyElement(isNotEmpty));
+      expect(picks.where((p) => p.selected).length, 1);
+      // The picker lists them, focus starts on the one Play uses, OK answers with that option.
+      NgVersionOption? answer;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => answer = await showNgVersionPicker(context, picks: picks),
+              child: const Text('open-picker'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open-picker'));
+      await tester.pumpAndSettle();
+      expect(find.text('Version & Quality'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ng-version-pick-1')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ng-version-pick-1')));
+      await tester.pumpAndSettle();
+      expect(answer?.key, picks[1].option.key);
+
+      final single = FakeDetailActions();
+      await _pumpMovie(tester, movieSingle(), actions: single);
+      expect(single.lastMore!.versionPicks, isEmpty);
+    });
+
+    testWidgets('Right from the last pill stays put; Down from any pill lands on the first cast tile', (tester) async {
+      for (final fixture in [movieSingle(), movieVersions()]) {
+        await _pumpMovie(tester, fixture);
+        expect(find.byKey(const ValueKey('ng-person-0')), findsOneWidget, reason: 'the fixture has cast');
+        String? castKey() {
+          String? found;
+          FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+            final k = e.widget.key;
+            if (k is ValueKey<String> && k.value.startsWith('ng-person-')) found = k.value;
+            return found == null;
+          });
+          return found;
+        }
+
+        Rect focusRect() => FocusManager.instance.primaryFocus!.rect;
+        Focus.of(tester.element(find.text('More'))).requestFocus();
+        await tester.pump(const Duration(milliseconds: 100));
+        final at = focusRect();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(focusRect(), at, reason: 'Right from More does nothing');
+        // Down from More, and from every pill walking Left, is the first cast tile.
+        for (var i = 0; i < 6; i++) {
+          final here = focusRect();
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump(const Duration(milliseconds: 150));
+          final lower = focusRect();
+          if (castKey() != null) {
+            expect(castKey(), 'ng-person-0', reason: 'Down from the row lands on the first cast tile');
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+            await tester.pump(const Duration(milliseconds: 150));
+          }
+          expect(lower, isNot(here));
+          // Back on the pills row: walk one control Left.
+          Focus.of(tester.element(find.text('More'))).requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+          for (var k = 0; k < i; k++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+        }
       }
     });
 

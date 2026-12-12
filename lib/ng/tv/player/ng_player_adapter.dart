@@ -956,6 +956,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
                     state: _state,
                     commands: _commands,
                     suspendFocusReclaim: _panel == _NgPlayerPanel.tracks,
+                    sheetReplacesControls: true,
                     sheetLayer: _panel == _NgPlayerPanel.chapters
                         ? NgChapterStrip(
                             state: _state,
@@ -1416,7 +1417,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
   }
 
   @override
-  void openMore(BuildContext context, {bool startOnAdvanced = false}) {
+  void openMore(BuildContext context, {bool startOnAdvanced = false, NgMoreRow? startOn}) {
     final player = _controls.player;
     final controls = _controls;
     final settings = _host._settingsService ?? SettingsService.instanceOrNull;
@@ -1453,12 +1454,13 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           },
           sleepTimer: SleepTimerService(),
           subtitleTiming: formatSyncOffset(offsets.subtitleMs.toDouble()),
-          openSubtitleTiming: (sheet) => _afterClosing(sheet, () => openSubtitleTiming(context)),
+          openSubtitleTiming: (sheet) => _afterClosing(sheet, () => _timingThenMore(context, isSubtitle: true)),
           audioTiming: player.canAdjustAudioDelay ? formatSyncOffset(offsets.audioMs.toDouble()) : null,
           openAudioTiming: player.canAdjustAudioDelay
-              ? (sheet) => _afterClosing(sheet, () => openAudioTiming(context))
+              ? (sheet) => _afterClosing(sheet, () => _timingThenMore(context, isSubtitle: false))
               : null,
           startOnAdvanced: startOnAdvanced,
+          startOn: startOn,
           // Keith's full options sheet: motion, HDR, shaders, equalizer, channels, overlay, file info, room.
           openAdvanced: (sheet) => _afterClosing(sheet, () {
             final trackControlsState = _buildTrackControlsState(context);
@@ -1480,18 +1482,28 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
   }
 
   @override
-  void openSubtitleTiming(BuildContext context) => _openSyncBar(context, isSubtitle: true);
+  void openSubtitleTiming(BuildContext context) => unawaited(_openSyncBar(context, isSubtitle: true));
 
   @override
-  void openAudioTiming(BuildContext context) => _openSyncBar(context, isSubtitle: false);
+  void openAudioTiming(BuildContext context) => unawaited(_openSyncBar(context, isSubtitle: false));
 
-  void _openSyncBar(BuildContext context, {required bool isSubtitle}) {
+  /// The timing bar from the More sheet: Back from it brings the More sheet back with focus on that row.
+  void _timingThenMore(BuildContext context, {required bool isSubtitle}) {
+    unawaited(
+      _openSyncBar(context, isSubtitle: isSubtitle).then((_) {
+        if (context.mounted) {
+          openMore(context, startOn: isSubtitle ? NgMoreRow.subtitleTiming : NgMoreRow.audioTiming);
+        }
+      }),
+    );
+  }
+
+  Future<void> _openSyncBar(BuildContext context, {required bool isSubtitle}) async {
     if (!isSubtitle && !_controls.player.canAdjustAudioDelay) return;
     final offsets = PlayerSyncOffsets.of(_controls.player);
     final metadata = _controls.metadata;
 
-    unawaited(
-      showNgOverlay<void>(
+    await showNgOverlay<void>(
         context,
         name: 'ng-player-timing',
         dim: NgKit.sheetDim,
@@ -1516,7 +1528,6 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
             ),
           ),
         ),
-      ),
     );
   }
 

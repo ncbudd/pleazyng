@@ -384,7 +384,7 @@ class NgTokens {
     railIconSize: 18,
     railRowHeight: 30,
     railFadeWidth: 72,
-    menuPanelWidth: 260,
+    menuPanelWidth: 300,
     contentLeft: 104,
     contentRightInset: 48,
     cardGap: 12,

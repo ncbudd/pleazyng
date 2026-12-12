@@ -287,6 +287,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(NgChapterStrip), findsOneWidget);
     expect(find.byType(NgMoreSheet), findsNothing);
+    // The strip draws its own timeline and times: the controls' ones are gone, not drawn under them.
+    expect(find.byKey(const ValueKey('timeline')), findsNothing);
+    expect(find.byKey(const ValueKey('elapsed')), findsNothing);
+    expect(find.byKey(const ValueKey('remaining')), findsNothing);
     await unmount(tester);
 
     // The same three by tap.

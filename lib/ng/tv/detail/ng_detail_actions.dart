@@ -38,6 +38,7 @@ import '../../core/detail/ng_play_rule.dart';
 import '../../core/detail/ng_versions.dart';
 import 'ng_detail_route.dart';
 import 'ng_more_panel.dart';
+import 'ng_version_pick.dart';
 
 /// What a detail page does. The app version goes through the app's own navigation, player and menu helpers
 /// (so parental controls, downloads and Watch Together behave as everywhere else); tests record the calls.
@@ -86,6 +87,10 @@ abstract interface class NgDetailActions {
   /// Plays [item] from the beginning although it is in progress (the item menu's "Play from beginning"), on
   /// version [mediaIndex] when given.
   void playFromStart(BuildContext context, MediaItem item, {int? mediaIndex});
+
+  /// More > Version & Quality for a title with several copies: [option] is the version picked; the quality step
+  /// (when the server can transcode) and playback follow as in his flow.
+  Future<bool> playVersionAndQuality(BuildContext context, NgVersionOption option);
 
   void playTrailer(BuildContext context, MediaItem trailer);
 
@@ -518,6 +523,10 @@ class AppDetailActions implements NgDetailActions {
       focusContext.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focusContext);
 
   @override
+  Future<bool> playVersionAndQuality(BuildContext context, NgVersionOption option) =>
+      promptAndPlayVersion(context, option.copy, presetVersionIndex: option.mediaIndex);
+
+  @override
   Widget decorate(
     BuildContext context,
     MediaItem item,
@@ -540,7 +549,16 @@ class AppDetailActions implements NgDetailActions {
     ],
     presenter: more == null
         ? null
-        : (context, _, choices) => showNgMorePanel(context, title: item.displayTitle, info: more, choices: choices),
+        : (context, _, choices) async {
+            final picked = await showNgMorePanel(context, title: item.displayTitle, info: more, choices: choices);
+            // Several copies: Version & Quality asks which copy first (his flow only knows the one item's versions).
+            if (picked == 'play_version' && more.versionPicks.length > 1 && context.mounted) {
+              final option = await showNgVersionPicker(context, picks: more.versionPicks);
+              if (option != null && context.mounted) await playVersionAndQuality(context, option);
+              return null;
+            }
+            return picked;
+          },
     child: child,
   );
 }

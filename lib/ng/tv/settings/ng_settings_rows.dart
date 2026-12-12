@@ -160,6 +160,7 @@ class NgPrefStepper<T> extends StatelessWidget {
         index: at < 0 ? list.length - 1 : at,
         count: list.length,
         enabled: enabled,
+        directKeys: true,
         valueLabel: (i) => format(list[i]),
         onChanged: (i) => unawaited(ngWritePref(context, pref, list[i])),
       );

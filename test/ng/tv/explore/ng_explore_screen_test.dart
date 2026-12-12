@@ -307,12 +307,17 @@ void main() {
     expect(rig.sources.activeSource?.id, CatalogSourceId.trakt);
     expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
 
-    // Back from pills returns to first poster before allowing shell goHome/exit.
+    // Back from the pills does not drop to a poster: it goes on toward the rail (here the shell's exit handling).
+    expect(rig.ladder.handleBack(), NgBackOutcome.exitArmed);
+    expect(focusedNgKey(tester), NgExploreKeys.sourcePill);
+    // From a moved poster Back returns to the first poster first.
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(rig.ladder.handleBack(), NgBackOutcome.handled);
     await tester.pumpAndSettle();
     expect(focusedNgKey(tester), NgExploreKeys.item(0, 0));
 
-    // At initial position, Back falls through to the shell's exit/goHome handling.
+    // At the first poster, Back falls through to the shell's exit/goHome handling.
     expect(rig.ladder.handleBack(), NgBackOutcome.exitArmed);
     expect(rig.ladder.handleBack(), NgBackOutcome.exit);
     expect(rig.exits(), 1);

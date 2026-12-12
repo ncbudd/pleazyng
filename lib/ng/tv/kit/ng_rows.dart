@@ -528,7 +528,13 @@ class NgStepperView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    Color arrow(bool limit) => adjusting ? (limit ? const Color(0x668B95A5) : tokens.accent) : tokens.textTertiary;
+    // On a focused (white) row the value and arrows draw in ink, or they vanish into the white.
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
+    Color arrow(bool limit) => onWhite
+        ? (limit ? const Color(0x4D07080B) : NgCapsule.ink)
+        : adjusting
+        ? (limit ? const Color(0x668B95A5) : tokens.accent)
+        : tokens.textTertiary;
     return NgBox(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -551,7 +557,7 @@ class NgStepperView extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.center,
-              style: NgKit.text(13, 20, tokens.textPrimary, weight: FontWeight.w600, tabular: true),
+              style: NgKit.text(13, 20, onWhite ? NgCapsule.ink : tokens.textPrimary, weight: FontWeight.w600, tabular: true),
             ),
           ),
           const SizedBox(width: 4),
@@ -866,7 +872,14 @@ class _NgAdjustRowState extends State<NgAdjustRow> {
         _adjusting ||
         (widget.directKeys && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight));
     if (!stepping) {
-      if (widget.directKeys) return KeyEventResult.ignored;
+      if (widget.directKeys) {
+        // OK cycles to the next value (and round to the first).
+        if (key.isSelectKey) {
+          if (event is KeyUpEvent) widget.onChanged((widget.index + 1) % widget.count);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
       if (key.isSelectKey && event is KeyUpEvent) {
         setState(() {
           _adjusting = true;
@@ -1036,8 +1049,11 @@ class NgStepperRow extends StatelessWidget {
     this.focusKey,
     this.width,
     this.autofocus = false,
+    this.directKeys = false,
   });
 
+  /// Left and Right step at once and OK cycles (settings steppers); else OK enters adjust mode first.
+  final bool directKeys;
   final String label;
   final int index;
   final int count;
@@ -1060,6 +1076,7 @@ class NgStepperRow extends StatelessWidget {
     focusKey: focusKey,
     width: width,
     autofocus: autofocus,
+    directKeys: directKeys,
     endBuilder: (context, i, adjusting) => NgRowEnd.custom(
       NgStepperView(value: valueLabel(i), adjusting: adjusting, atStart: i == 0, atEnd: i == count - 1),
     ),

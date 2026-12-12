@@ -79,6 +79,16 @@ class NgEpisodeController extends ChangeNotifier {
   }
 
   /// Starts every load. Safe to call once.
+  /// Reads the episode again after playback: Resume, time left and the watched mark follow.
+  Future<void> refreshProgress() async {
+    if (_disposed || _gone) return;
+    final full = await _guard('refresh', () => source.full(_item));
+    if (_disposed || full == null) return;
+    _item = full;
+    _setGroup(TitleGroup.single(full, role: _roleOf(full)));
+    _notify();
+  }
+
   Future<void> load() async {
     await Future.wait([_loadFull(), _loadFamily()]);
   }

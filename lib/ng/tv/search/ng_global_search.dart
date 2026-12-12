@@ -16,6 +16,7 @@ import '../../../widgets/catalog_context_menu.dart';
 import '../../core/home/home_row.dart';
 import '../../core/search/global_search.dart';
 import '../../core/titles/title_group.dart';
+import '../home/ng_captions.dart';
 import '../focus/ng_back_ladder.dart';
 import '../focus/ng_focus_controller.dart';
 import '../focus/ng_focus_key.dart';
@@ -785,6 +786,18 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
               ),
             ),
             if (_search.total > 0) Positioned(left: _resultsLeft - rail, top: 58, child: _tabs(tokens)),
+            // "22 results . \"star\"" under the tabs (search-1080).
+            if (_search.total > 0 && _search.hasQuery)
+              Positioned(
+                left: _resultsLeft - rail,
+                top: 89,
+                child: Text(
+                  [t.explore.totalResults(n: _search.total), '\u201c$_text\u201d'].join(NgCaptions.separator),
+                  key: const ValueKey('ng-search-count'),
+                  maxLines: 1,
+                  style: tokens.text(11, 14, tokens.textTertiary, weight: FontWeight.w500),
+                ),
+              ),
             if (widget.showClock)
               Positioned(
                 top: 27,

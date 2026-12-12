@@ -47,7 +47,7 @@ Future<({FakeDetailActions actions, NgEpisodeController controller})> _pumpEpiso
     fulls: {episode.id: episode},
     parents: {episode.id: season, season.id: fixture.item},
   );
-  final actions = FakeDetailActions();
+  final actions = FakeDetailActions()..tracksLine = 'English · Off';
   NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 57);
   addTearDown(() => NgClock.debugNow = null);
   await BoardArt.prepare(
@@ -94,6 +94,14 @@ void main() {
       expect(find.text('Play 4K'), findsOneWidget);
       expect(find.text('Play 1080p'), findsOneWidget);
       expect(find.text('Play'), findsNothing);
+    });
+
+    testWidgets('the Audio & subtitles pill is on the episode page and OK opens the chooser', (tester) async {
+      final r = await _pumpEpisode(tester);
+      expect(find.byKey(const ValueKey('ng-audio-subs')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ng-audio-subs')));
+      await tester.pumpAndSettle();
+      expect(r.actions.trackChoosers, 1);
     });
 
     testWidgets('OK plays the focused copy', (tester) async {

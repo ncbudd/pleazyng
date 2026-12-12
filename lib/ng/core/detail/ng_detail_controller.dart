@@ -185,6 +185,20 @@ class NgDetailController extends ChangeNotifier {
     _notify();
   }
 
+  /// Reads every copy again (playback has saved a new position or watched state): Resume, time left and the
+  /// watched mark follow. A failed read keeps what the page has.
+  Future<void> refreshProgress() async {
+    if (_disposed || _gone || isShow) return;
+    final fulls = await Future.wait([for (final c in _group.copies) _guard('refresh', () => source.full(c.item))]);
+    if (_disposed) return;
+    for (final full in fulls) {
+      if (full == null) continue;
+      if (full.globalKey == _item.globalKey) _item = full;
+      _replaceCopy(full);
+    }
+    _notify();
+  }
+
   void _replaceCopy(MediaItem copy) {
     final copies = [
       for (final c in _group.copies)

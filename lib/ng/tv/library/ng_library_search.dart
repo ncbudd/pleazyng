@@ -479,6 +479,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
               top: message != null && results.isEmpty ? 34 : 0,
               child: NgTitleGrid(
                 key: const ValueKey('ng-search-results'),
+                decorate: (context, item, card) => widget.actions.decorate(context, item, card),
                 count: results.length,
                 columns: resultColumns,
                 titleAt: (index) => results[index],

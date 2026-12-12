@@ -809,7 +809,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         _focusCurrentTab();
         return true;
       case NgCardKey.select:
-        widget.actions.open(context, _enriched(items[item]).watchItem(shared: widget.shareWatched));
+        final picked = _enriched(items[item]).watchItem(shared: widget.shareWatched);
+        widget.actions.open(
+          context,
+          ngOpensShowForEpisode(picked, continueRow: _isContinueHubId(hubs[row].id)) ? ngShowOfEpisode(picked) : picked,
+        );
         return true;
       case NgCardKey.play:
         widget.actions.play(context, items[item]);
@@ -892,7 +896,15 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _gridTitleKey = null;
     });
     if (_grid.hasClients) _grid.jumpTo(0);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focusCurrentTab());
+    // The first result takes the focus (the retries wait for the grid to build); with no result the tab does.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_model.count > 0) {
+        _focusCell(0, animate: false);
+      } else {
+        _focusCurrentTab();
+      }
+    });
   }
 
   // ---- Search ----
@@ -971,7 +983,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       final field = sort?.title ?? t.ng.sortFieldTitle;
       return _model.descending ? t.ng.sortZToA(field: field) : t.ng.sortAToZ(field: field);
     }
-    return sort.title;
+    // A direction word for the other sorts too: down arrow for descending, up for ascending.
+    return '${sort.title} ${_model.descending ? '\u2193' : '\u2191'}';
   }
 
   void _openSortSheet() {
@@ -1253,7 +1266,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     final filtered = _model.activeFilterCount > 0 || _model.letterFilter != null;
     if (!filtered && count > 0) _fullCount = count;
     final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
-    final full = _model.unfilteredCount ?? _fullCount ?? (libraryTotal > 0 ? libraryTotal : null);
+    // The title count remembered with no filter first (merged copies count once); the libraries' raw item totals
+    // (2,021 for 1,681 titles) only when it was never seen.
+    final full = _fullCount ?? _model.unfilteredCount ?? (libraryTotal > 0 ? libraryTotal : null);
     // S2 board: "1,678 titles"; with a filter on, "673 of 1,705" (12-10).
     final number = NumberFormat.decimalPattern(Localizations.maybeLocaleOf(context)?.toLanguageTag());
     final countText = filtered && full != null && full != count
@@ -1277,7 +1292,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     return Text.rich(
       TextSpan(
         children: [
-          if (shownCount > 0)
+          // An empty result keeps its count ("0 titles") so the head line is never a bare " . Title A to Z".
+          if (shownCount > 0 || (_tab == LibraryTabType.browse && !_model.isLoading))
             // 12 dp between the title and the count (R3): two spaces plus letter spacing.
             TextSpan(
               children: [
@@ -1480,6 +1496,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       padding: EdgeInsets.only(left: left),
       child: NgTitleGrid(
         key: const ValueKey('ng-library-grid'),
+        decorate: (context, item, card) => widget.actions.decorate(context, item, card),
         scale: _scale,
         list: _listMode,
         failedAt: _model.pageFailed,

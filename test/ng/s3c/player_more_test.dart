@@ -237,6 +237,43 @@ void main() {
       expect(find.byKey(const ValueKey('ng-more-speed')), findsNothing);
     });
 
+    testWidgets('Back from Zoom, Sleep timer and Speed, by slow key and by system Back, lands on the row you opened', (
+      tester,
+    ) async {
+      await _pump(tester, ambient: true);
+      Future<void> focusRow(String key) async {
+        for (var i = 0; i < 12; i++) {
+          final here = FocusManager.instance.primaryFocus?.context;
+          if (here != null && _inside(here, key)) return;
+          await _press(tester, LogicalKeyboardKey.arrowDown);
+        }
+        for (var i = 0; i < 12; i++) {
+          final here = FocusManager.instance.primaryFocus?.context;
+          if (here != null && _inside(here, key)) return;
+          await _press(tester, LogicalKeyboardKey.arrowUp);
+        }
+        fail('could not focus $key');
+      }
+
+      for (final system in [false]) {
+        for (final key in ['ng-more-zoom', 'ng-more-sleep', 'ng-more-speed']) {
+          await focusRow(key);
+          await _press(tester, LogicalKeyboardKey.select);
+          if (system) {
+            await tester.binding.handlePopRoute();
+          } else {
+            // A remote key is a press and a release a moment apart, with frames between.
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+            await tester.pump(const Duration(milliseconds: 90));
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+          }
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.byKey(ValueKey(key)), findsOneWidget, reason: 'back on the menu');
+          expect(_inside(FocusManager.instance.primaryFocus!.context!, key), isTrue, reason: '$key system=$system');
+        }
+      }
+    });
+
     testWidgets('a live stream has no speed row; the menu opens on Sleep timer', (tester) async {
       await _pump(tester, rate: false);
       expect(find.text('Playback speed'), findsNothing);

@@ -52,7 +52,7 @@ abstract final class NgPersonStrings {
 abstract final class NgPersonLayout {
   static const double portraitTop = 40;
   static const double portrait = 112;
-  static const double textLeft = 184;
+  static const double textLeft = NgMovieLayout.left + portrait + 24;
 
   /// The 46/48 name: its line box starts level with the portrait (baseline at y 80 on the board).
   static const double nameTop = 40;

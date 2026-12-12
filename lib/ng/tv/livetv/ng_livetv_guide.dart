@@ -12,10 +12,11 @@ import '../../../i18n/strings.g.dart';
 import '../../../models/livetv_channel.dart';
 import '../../../models/livetv_program.dart';
 import '../../core/livetv/ng_livetv_model.dart';
+import '../home/ng_captions.dart';
+import '../kit/ng_buttons.dart' show NgStatusBadge;
 import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
-import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 
 /// What OK and Hold OK do on the guide; the page wires them to Keith's tuning and programme sheet.
@@ -557,65 +558,50 @@ class NgGuideState extends State<NgGuide> {
     );
   }
 
+  /// The header block of livetv-1080: the program in 20/700 with the LIVE tag, then the channel, number and air
+  /// time on one line, then two lines of synopsis. No poster; the guide below carries the weight.
   Widget _strip(NgTokens tokens, LiveTvChannel? channel, LiveTvProgram? p) {
     if (channel == null) return const SizedBox.shrink();
     final d = t.ng.b7.livetv;
     final meta = <String>[
+      channel.displayName,
+      if (channel.number != null && channel.number!.isNotEmpty) t.liveTv.channelNumber(number: channel.number!),
       if (p != null && _range(p).isNotEmpty) _range(p),
-      if (channel.number != null && channel.number!.isNotEmpty)
-        '${channel.number} ${channel.displayName}'
-      else
-        channel.displayName,
       if (p?.premiere == true) d.newTag,
     ];
-    final art = p == null ? channel.thumb : (p.thumb ?? p.art ?? channel.thumb);
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 184,
-          height: stripHeight,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.restFill,
-              borderRadius: BorderRadius.circular(tokens.landscapeRadius),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(tokens.landscapeRadius),
-              child: NgArt(path: art, serverId: channel.serverId, width: 184, height: stripHeight),
-            ),
-          ),
-        ),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
                 p == null ? channel.displayName : p.displayTitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: NgKit.text(20, 26, tokens.textPrimary, weight: FontWeight.w700),
               ),
-              const SizedBox(height: 4),
-              Text(
-                p == null ? d.noProgramData : meta.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              if (p?.summary != null)
-                Text(
-                  p!.summary!,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: NgKit.text(13, 19, tokens.textBody, weight: FontWeight.w500),
-                ),
-            ],
-          ),
+            ),
+            if (p != null && p.isCurrentlyAiring) ...[const SizedBox(width: 10), NgStatusBadge(t.liveTv.live, dot: true)],
+          ],
         ),
+        const SizedBox(height: 4),
+        Text(
+          p == null ? d.noProgramData : meta.join(NgCaptions.separator),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        if (p?.summary != null)
+          Text(
+            p!.summary!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: NgKit.text(13, 19, tokens.textBody, weight: FontWeight.w500),
+          ),
       ],
     );
   }
@@ -667,6 +653,15 @@ class NgGuideState extends State<NgGuide> {
                 top: 0,
                 bottom: 0,
                 child: Container(width: 2, color: tokens.accent.withValues(alpha: .85)),
+              ),
+              Positioned(
+                left: left - 3,
+                top: 0,
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: tokens.textPrimary),
+                ),
               ),
             ],
           );

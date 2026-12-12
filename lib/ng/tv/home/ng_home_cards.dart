@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -170,13 +171,40 @@ NgCardKey? ngCardKeyOf(KeyEvent event) {
 }
 
 /// The shared key handler of NG cards and tiles: arrows repeat, select suppresses its key-up, others once.
+/// Hold OK on a card (the remote's long press) opens its menu, as his cards do: OK acts when it is released, a hold
+/// of this long acts as the Menu key and swallows the release.
+const Duration ngCardHold = Duration(milliseconds: 500);
+Timer? _holdTimer;
+bool _holdFired = false;
+
 KeyEventResult ngHandleCardKey(KeyEvent event, bool Function(NgCardKey key) onKey) {
+  final isSelect = event.logicalKey.isSelectKey;
+  if (isSelect && event is KeyDownEvent) {
+    _holdFired = false;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(ngCardHold, () {
+      _holdFired = true;
+      onKey(NgCardKey.menu);
+    });
+    return KeyEventResult.handled;
+  }
+  if (isSelect && event is KeyRepeatEvent) return KeyEventResult.handled;
+  if (isSelect && event is KeyUpEvent) {
+    final pending = _holdTimer?.isActive ?? false;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    if (_holdFired) {
+      _holdFired = false;
+      return KeyEventResult.handled;
+    }
+    if (!pending) return KeyEventResult.ignored;
+    return onKey(NgCardKey.select) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
   if (event is KeyUpEvent) {
     return SelectKeyUpSuppressor.consumeIfSuppressed(event) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
   final mapped = ngCardKeyOf(event);
   if (mapped == null) return KeyEventResult.ignored;
-  if (mapped == NgCardKey.select) SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
   return onKey(mapped) ? KeyEventResult.handled : KeyEventResult.ignored;
 }
 

@@ -112,6 +112,14 @@ void main() {
       expect(find.textContaining('1080p'), findsNothing);
     });
 
+    testWidgets('the name keeps a clear gap from the portrait', (tester) async {
+      await _pumpPerson(tester);
+      final portrait = tester.getRect(find.byKey(const ValueKey('portrait')));
+      final name = tester.getRect(find.byKey(const ValueKey('name')));
+      // The page is drawn at 2x on the board canvas: 20 dp of clear room is 40 px.
+      expect(name.left - portrait.right, greaterThanOrEqualTo(40));
+    });
+
     testWidgets('focus starts on the first poster; Right moves along the row', (tester) async {
       await _pumpPerson(tester);
       final first = FocusManager.instance.primaryFocus;

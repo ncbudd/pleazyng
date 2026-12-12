@@ -276,6 +276,8 @@ class NgExploreScreenState extends State<NgExploreScreen>
           isActive: () {
             if (!_hasFocus || _pickerOpen || _explore.rowHubs.isEmpty) return false;
             final focused = _focus?.focusedKey;
+            // Back from the header pills goes on toward the rail, as on the other pages (not down to a poster).
+            if (focused == NgExploreKeys.sourcePill || focused == NgExploreKeys.searchPill) return false;
             return focused != null && focused != NgExploreKeys.item(0, 0);
           },
           run: () {

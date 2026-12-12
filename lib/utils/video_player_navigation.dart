@@ -699,7 +699,7 @@ int? _versionSizeBytes(MediaVersion? version) {
 /// Returns true when playback navigation started; false when the user
 /// dismissed a picker or the context went away. The returned future completes
 /// after the player route pops, so callers can refresh on return.
-Future<bool> promptAndPlayVersion(BuildContext context, MediaItem item) async {
+Future<bool> promptAndPlayVersion(BuildContext context, MediaItem item, {int? presetVersionIndex}) async {
   final itemServerId = serverIdOrNull(item.serverId);
   final client = context.tryGetMediaClientForServer(itemServerId);
   final itemServerOnline =
@@ -715,7 +715,10 @@ Future<bool> promptAndPlayVersion(BuildContext context, MediaItem item) async {
   if (!context.mounted) return false;
 
   int selectedVersionIndex = 0;
-  if (versions.length > 1) {
+  if (presetVersionIndex != null && presetVersionIndex >= 0 && presetVersionIndex < versions.length) {
+    // The caller (the NG page, which lists every copy) already asked which version.
+    selectedVersionIndex = presetVersionIndex;
+  } else if (versions.length > 1) {
     final picked = await showVersionPickerDialog(context, versions, t.mediaMenu.playVersion);
     if (picked == null || !context.mounted) return false;
     selectedVersionIndex = picked;

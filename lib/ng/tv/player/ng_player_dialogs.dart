@@ -249,6 +249,8 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
               current: i == chosen,
               currentFill: i == chosen,
               focusNode: nodes[i],
+              // Opens on the row that is chosen now (the audio one), never on the footer.
+              autofocus: audio && i == chosen,
               end: i == chosen ? NgRowEnd.check() : null,
               onPressed: () => pick(i),
             ),
@@ -333,7 +335,6 @@ class _NgPrePlayTracksDialogState extends State<NgPrePlayTracksDialog> {
                     focusNode: _confirmNode,
                     label: request.chooseOnly ? t.ng.done : t.common.play,
                     icon: request.chooseOnly ? 'check' : 'play',
-                    autofocus: true,
                     platinum: request.chooseOnly,
                     onPressed: () => request.onPlay(_audio, _subtitle),
                   ),
