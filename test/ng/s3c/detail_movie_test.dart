@@ -150,7 +150,6 @@ void main() {
       expect(find.text(s.sectionManage), findsOneWidget);
       expect(find.text('Mark as Watched'), findsNothing);
       expect(find.text('Play trailer'), findsNothing);
-      expect(find.text('Add to Watchlist'), findsNothing);
       expect(find.text(s.copies(n: 3)), findsWidgets);
       expect(find.text(s.notRated), findsOneWidget);
       expect(
@@ -243,14 +242,11 @@ void main() {
       expect(actions.calls, contains('watched true 3'));
     });
 
-    testWidgets('Watchlist toggles, and goes back when the change fails', (tester) async {
-      final actions = FakeDetailActions()..watchlistResult = false;
-      await _pumpMovie(tester, movieSingle(), actions: actions);
-      await tester.tap(find.text('Watchlist'));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(actions.calls, contains('watchlist true'));
-      expect(find.text('Watchlist'), findsOneWidget);
-      expect(find.text('In watchlist'), findsNothing);
+    testWidgets('Watchlist and Start over live under More, not as pills', (tester) async {
+      await _pumpMovie(tester, movieSingle());
+      expect(find.text('Watchlist'), findsNothing);
+      expect(find.text('Start over'), findsNothing);
+      expect(find.text('More'), findsOneWidget);
     });
 
     testWidgets('a single copy shows no Compare pill and no last-played line', (tester) async {

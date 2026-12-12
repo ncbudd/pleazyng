@@ -75,17 +75,34 @@ class NgSeasonSwitcher extends StatelessWidget {
               ),
             )
           else
-            for (final (i, season) in seasons.indexed) ...[
-              if (i > 0) const SizedBox(width: 16),
-              NgTab(
-                label: ngSeasonLabel(season, i),
-                count: season.leafCount == null ? null : '${season.leafCount}',
-                chosen: i == selected,
-                focusNode: tabNode(season),
-                onSelected: () => onSelected(i),
-                onOpen: onOpen,
+            // Glass tab bar (S4): a dark capsule, 18 px (11 dp) radius, holding the tabs with their counts.
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: const Color(0x8F0A0C10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11.25),
+                  side: const BorderSide(color: Color(0x38FFFFFF)),
+                ),
               ),
-            ],
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: Row(
+                  children: [
+                    for (final (i, season) in seasons.indexed) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      NgTab(
+                        label: ngSeasonLabel(season, i),
+                        count: season.leafCount == null ? null : '${season.leafCount}',
+                        chosen: i == selected,
+                        focusNode: tabNode(season),
+                        onSelected: () => onSelected(i),
+                        onOpen: onOpen,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ...trailing,
         ],
       ),

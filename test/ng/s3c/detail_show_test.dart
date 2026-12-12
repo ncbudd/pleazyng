@@ -85,7 +85,7 @@ void main() {
       expect(find.text('Play S2 E4'), findsOneWidget);
       expect(find.text('Carol of the Bells · 4K'), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-show-play');
-      expect(find.text('Next: 4 · Carol of the Bells'), findsOneWidget);
+      expect(find.text('Next: 4 · Carol of the Bells'), findsNothing);
     });
 
     testWidgets('plain 1080p is silent: no tag in the meta line, the Play tile or the episode cards', (tester) async {

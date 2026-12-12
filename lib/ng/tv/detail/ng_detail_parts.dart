@@ -140,8 +140,8 @@ class NgPersonTile extends StatefulWidget {
   final bool peek;
   final FocusNode? focusNode;
 
-  static const double photo = 52;
-  static const double pitch = 112;
+  static const double photo = 46;
+  static const double pitch = 106;
   static const double textWidth = 96;
 
   @override
@@ -353,44 +353,58 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                   ],
                 ),
               ),
-              if (!widget.peek) ...[
+              if (!widget.peek)
                 Positioned(
                   left: 0,
                   top: NgEpisodeCard.size.height + 8 + (_focused ? growth : 0),
                   width: NgEpisodeCard.size.width,
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(
-                      13,
-                      16,
-                      _focused ? tokens.textPrimary : tokens.textSecondary,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  top: NgEpisodeCard.size.height + 25 + (_focused ? growth : 0),
-                  child: Row(
+                  // S4: the title wraps to two lines and the plot (two lines) opens under the focused card.
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (minutes != null)
-                        Text(
-                          minutes,
-                          style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+                      Text(
+                        name,
+                        maxLines: _focused ? 2 : 1,
+                        softWrap: _focused,
+                        overflow: TextOverflow.ellipsis,
+                        style: NgKit.text(
+                          13,
+                          16,
+                          _focused ? tokens.textPrimary : tokens.textSecondary,
+                          weight: FontWeight.w600,
                         ),
-                      if (res != null) ...[const SizedBox(width: 8), NgTag(res)],
-                      if (e.isWatched) ...[
-                        const SizedBox(width: 8),
-                        Icon(Icons.check_rounded, size: 14, color: tokens.watched),
-                      ],
+                      ),
+                      const SizedBox(height: 1),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (minutes != null)
+                            Text(
+                              minutes,
+                              style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+                            ),
+                          if (res != null) ...[const SizedBox(width: 8), NgTag(res)],
+                          if (e.isWatched) ...[
+                            const SizedBox(width: 8),
+                            Icon(Icons.check_rounded, size: 14, color: tokens.watched),
+                          ],
+                        ],
+                      ),
+                      if (_focused && (e.summary ?? '').isNotEmpty && !ngHideSpoiler(e))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            e.summary!,
+                            key: const ValueKey('ng-episode-plot'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: NgKit.text(11, 15, tokens.textTertiary, weight: FontWeight.w500),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-              ],
             ],
           ),
         ),

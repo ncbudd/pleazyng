@@ -29,6 +29,7 @@ import 'ng_movie_page.dart';
 import 'ng_season_page.dart';
 import 'ng_season_picker.dart';
 import 'ng_tracks_line.dart';
+import '../widgets/ng_surfaces.dart' show NgFormatTag;
 
 /// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
 abstract final class NgShowLayout {
@@ -78,7 +79,6 @@ class _NgShowPageState extends State<NgShowPage> {
   ScrollController? _episodes;
   final ScrollController _castScroll = ScrollController();
   String? _episodesFor;
-  MediaItem? _focusedEpisode;
 
   /// Cast or Extras holds focus: the page moves up so the Extras row shows above the safe line.
   final Set<String> _lowerRows = {};
@@ -257,7 +257,7 @@ class _NgShowPageState extends State<NgShowPage> {
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(_facts(), trailing: [for (final b in _badges(eps)) NgTag(b)]),
+          child: NgFactsLine(_facts(), trailing: [for (final b in _badges(eps)) NgFormatTag(label: b)]),
         ),
       ),
       if ((item.summary ?? '').isNotEmpty)
@@ -274,15 +274,6 @@ class _NgShowPageState extends State<NgShowPage> {
         top: NgShowLayout.tileTop,
         child: _scrim.markAction('actions', _actions(context)),
       ),
-      // The quiet audio and subtitles line for the episode Play starts, just under the Play tile.
-      if (_c.nextEpisode case final next?)
-        Positioned(
-          key: const ValueKey('tracks'),
-          left: NgMovieLayout.left,
-          top: NgShowLayout.tileTop + 58,
-          right: NgMovieLayout.right,
-          child: NgTracksLine(item: next, actions: widget.actions),
-        ),
       if (_c.seasons.isNotEmpty)
         Positioned(
           key: const ValueKey('tabs'),
@@ -303,14 +294,6 @@ class _NgShowPageState extends State<NgShowPage> {
           height: NgEpisodeCard.size.height + 54 + 24,
           child: _scrim.markAction('episodes', _episodeRow(context, season, eps, size)),
         ),
-        if (_described(eps) case final e?)
-          Positioned(
-            key: const ValueKey('description'),
-            left: NgMovieLayout.left,
-            top: NgShowLayout.descriptionTop,
-            width: math.min(NgShowLayout.descriptionWidth, size.width - 2 * NgMovieLayout.left),
-            child: _description(e, tokens),
-          ),
       ],
       if (_castShown(size)) ...[
         Positioned(
@@ -459,7 +442,7 @@ class _NgShowPageState extends State<NgShowPage> {
         if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
       ].join(NgCaptions.separator),
       userRating: item.userRating,
-      onPage: {if (_c.trailer != null) 'play_trailer', if (_c.inWatchlist != null) 'toggle_watchlist'},
+      onPage: {if (_c.trailer != null) 'play_trailer'},
     );
   }
 
@@ -545,7 +528,6 @@ class _NgShowPageState extends State<NgShowPage> {
   Widget _actions(BuildContext context) {
     final s = t.ng.s3c.detail;
     final next = _c.nextEpisode;
-    final inList = _c.inWatchlist;
     final String title;
     final String subtitle;
     if (next == null) {
@@ -601,18 +583,8 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
           const SizedBox(width: ngDetailPillGap),
         ],
-        if (inList != null) ...[
-          NgPill(
-            label: inList ? s.inWatchlist : s.watchlist,
-            icon: inList ? 'check' : 'plus',
-            chosen: inList,
-            underlay: ngDetailUnderlay,
-            onPressed: () async {
-              _c.applyWatchlist(!inList);
-              final changed = await widget.actions.setWatchlist(context, _c.item, !inList);
-              if (!changed && mounted) _c.applyWatchlist(inList);
-            },
-          ),
+        if (next != null) ...[
+          NgAudioSubsPill(item: next, actions: widget.actions, underlay: ngDetailUnderlay),
           const SizedBox(width: ngDetailPillGap),
         ],
         Builder(
@@ -657,9 +629,6 @@ class _NgShowPageState extends State<NgShowPage> {
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
-      onFocusChange: (f) {
-        if (!f) setState(() => _focusedEpisode = null);
-      },
       onKeyEvent: (node, event) {
         // Up from the row goes to the chosen season's tab, wherever the focused card is.
         if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowUp) {
@@ -697,7 +666,6 @@ class _NgShowPageState extends State<NgShowPage> {
                         key: ValueKey('ng-episode-${e.globalKey}'),
                         episode: e,
                         peek: x < NgMovieLayout.left - 1,
-                        onFocused: () => setState(() => _focusedEpisode = e),
                         onPressed: () => unawaited(_openEpisode(e)),
                         onMenu: () => widget.actions.showMenu(cardContext),
                       ),
@@ -724,35 +692,5 @@ class _NgShowPageState extends State<NgShowPage> {
   Future<void> _openEpisode(MediaItem e) async {
     final changed = await widget.actions.openEpisode(context, e);
     if (changed && mounted) await _c.refreshSeason();
-  }
-
-  /// The episode the description is about: the focused card, else the one Play starts.
-  MediaItem? _described(List<MediaItem> eps) {
-    final focused = _focusedEpisode;
-    if (focused != null && eps.any((e) => e.globalKey == focused.globalKey)) return focused;
-    final next = _c.nextEpisode;
-    if (next != null) return next;
-    return eps.isEmpty ? null : eps[_startIndex(eps)];
-  }
-
-  Widget _description(MediaItem e, NgTokens tokens) {
-    final name = [if (e.index != null) '${e.index}', e.title ?? ''].join(NgCaptions.separator);
-    final isNext = _focusedEpisode == null;
-    final head = isNext ? t.ng.s3c.detail.next(title: name) : name;
-    final body = NgKit.text(14, 20, tokens.textBody);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          head,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: body.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w600),
-        ),
-        if ((e.summary ?? '').isNotEmpty && !ngHideSpoiler(e)) NgFitLines(e.summary!, maxLines: 2, style: body),
-      ],
-    );
   }
 }

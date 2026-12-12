@@ -26,6 +26,7 @@ import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
 import 'ng_tracks_line.dart';
+import '../widgets/ng_surfaces.dart' show NgFormatTag;
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 
@@ -114,6 +115,11 @@ class _NgMoviePageState extends State<NgMoviePage> {
   final Set<String> _lowerRows = {};
 
   bool get _relatedFocused => _lowerRows.isNotEmpty;
+
+  /// One copy (or none yet): Play and the pills share one row and everything under them moves up by the pills' row.
+  bool get _merged => _c.options.length <= 1;
+
+  static const double _pillRowLift = NgMovieLayout.pillsTop - NgMovieLayout.tilesTop;
 
   void _lowerFocus(String row, bool focused) =>
       mounted ? setState(() => focused ? _lowerRows.add(row) : _lowerRows.remove(row)) : null;
@@ -304,7 +310,10 @@ class _NgMoviePageState extends State<NgMoviePage> {
         left: NgMovieLayout.left,
         top: NgMovieLayout.metaTop,
         right: NgMovieLayout.right,
-        child: Align(alignment: Alignment.centerLeft, child: NgFactsLine(_facts(context))),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: NgFactsLine(_facts(context), trailing: _badges(start)),
+        ),
       ),
       if ((item.summary ?? '').isNotEmpty)
         Positioned(
@@ -315,27 +324,32 @@ class _NgMoviePageState extends State<NgMoviePage> {
           child: NgFitLines(item.summary!, maxLines: NgMovieLayout.synopsisLines, style: synopsisStyle),
         ),
       if (last != null) Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: lastTop, child: last),
-      // The quiet audio and subtitles line: in the 24 gap under the synopsis, or under the last-played line.
-      if (start != null)
-        Positioned(
-          key: const ValueKey('tracks'),
-          left: NgMovieLayout.left,
-          top: last != null ? lastTop + NgMovieLayout.lastLineHeight + 1 : textBottom + 3,
-          right: NgMovieLayout.right,
-          child: NgTracksLine(item: start.copy, actions: widget.actions, mediaIndex: start.mediaIndex),
-        ),
       Positioned(
         key: const ValueKey('tiles'),
         left: NgMovieLayout.controlLeft,
         top: _tilesTop,
-        child: _scrim.markAction('tiles', _tiles(context, size, options, start)),
+        child: _merged
+            // One copy: the primary pill and the glass pills share a row (S4 movie-detail).
+            ? _scrim.markAction(
+                'tiles',
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _tiles(context, size, options, start),
+                    const SizedBox(width: ngDetailPillGap),
+                    _scrim.markAction('pills', _pills(context)),
+                  ],
+                ),
+              )
+            : _scrim.markAction('tiles', _tiles(context, size, options, start)),
       ),
-      Positioned(
-        key: const ValueKey('pills'),
-        left: NgMovieLayout.controlLeft,
-        top: NgMovieLayout.pillsTop + _below,
-        child: _scrim.markAction('pills', _pills(context)),
-      ),
+      if (!_merged)
+        Positioned(
+          key: const ValueKey('pills'),
+          left: NgMovieLayout.controlLeft,
+          top: NgMovieLayout.pillsTop + _below,
+          child: _scrim.markAction('pills', _pills(context)),
+        ),
       ..._castAndRelated(context, size, tokens),
     ];
   }
@@ -458,7 +472,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _tiles(BuildContext context, Size size, List<NgVersionOption> options, NgVersionOption? start) {
     if (options.isEmpty) {
-      _below = _tilesTop - NgMovieLayout.tilesTop;
+      _below = _tilesTop - NgMovieLayout.tilesTop - _pillRowLift;
       // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
@@ -475,7 +489,14 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final room = size.width - NgMovieLayout.controlLeft - NgMovieLayout.right;
     final labels = [
       for (final o in options)
-        ngTileLabels(o, single: single, resume: o.progress != null, sharedResolution: _sharesResolution(options, o)),
+        () {
+          final l = ngTileLabels(o, single: single, resume: o.progress != null, sharedResolution: _sharesResolution(options, o));
+          // A single resumable copy reads "Resume / 38m left" (S4); its format is in the badges.
+          final left = (o.copy.durationMs ?? 0) - (o.copy.viewOffsetMs ?? 0);
+          return single && o.progress != null && left > 0
+              ? (title: l.title, subtitle: t.ng.s3c.detail.timeLeft(time: ngDuration(left)), tag: l.tag)
+              : l;
+        }(),
     ];
     final more = (
       title: t.ng.s3c.detail.moreCopies(n: options.length),
@@ -502,7 +523,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     }
     final shown = options.take(count).toList();
     final sizes = ngPlayTileSizes([...labels.take(count), if (overflow) more]);
-    _below = _tilesTop - NgMovieLayout.tilesTop + sizes.height - 56;
+    _below = _tilesTop - NgMovieLayout.tilesTop + sizes.height - 56 - (_merged ? _pillRowLift : 0);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -567,35 +588,29 @@ class _NgMoviePageState extends State<NgMoviePage> {
     );
   }
 
+  /// The picture and sound badges after the facts: resolution, range and audio of the copy Play starts.
+  List<Widget> _badges(NgVersionOption? o) {
+    if (o == null) return const [];
+    final audio = o.version == null ? null : ngAudioWords(o.version!);
+    final words = [o.stereo3d ? '3D' : o.quietResolutionWord, ngRangeWord(o.format, o.version), audio];
+    return [
+      for (final w in words)
+        if (w != null && w.isNotEmpty) NgFormatTag(label: w),
+    ];
+  }
+
   Widget _pills(BuildContext context) {
     final s = t.ng.s3c.detail;
     final watched = _c.watched;
-    final inList = _c.inWatchlist;
     final tokens = NgTokens.of(context);
     final resuming = _start();
     final pills = <Widget>[
-      // In progress: Start over comes right after Resume (Down from the tiles lands on it).
-      if (resuming != null && resuming.progress != null)
-        NgPill(
-          label: s.startOver,
-          icon: 'restart',
-          underlay: ngDetailUnderlay,
-          onPressed: () => widget.actions.playFromStart(context, resuming.copy, mediaIndex: resuming.mediaIndex),
-        ),
       if (_c.trailer != null)
         NgPill(
           label: s.trailer,
           icon: 'trailer',
           underlay: ngDetailUnderlay,
           onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
-        ),
-      if (inList != null)
-        NgPill(
-          label: inList ? s.inWatchlist : s.watchlist,
-          icon: inList ? 'check' : 'plus',
-          chosen: inList,
-          underlay: ngDetailUnderlay,
-          onPressed: () => _toggleWatchlist(context, !inList),
         ),
       NgPill(
         label: watched ? s.watched : s.markWatched,
@@ -607,6 +622,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
       ),
       if (_c.options.length >= 2)
         NgPill(label: s.compare, icon: 'layers', underlay: ngDetailUnderlay, onPressed: () => _openCompare(context)),
+      if (resuming != null)
+        NgAudioSubsPill(
+          item: resuming.copy,
+          actions: widget.actions,
+          mediaIndex: resuming.mediaIndex,
+          underlay: ngDetailUnderlay,
+        ),
       Builder(
         builder: (pillContext) => NgPill(
           label: s.more,
@@ -698,7 +720,6 @@ class _NgMoviePageState extends State<NgMoviePage> {
       userRating: item.userRating,
       onPage: {
         if (_c.trailer != null) 'play_trailer',
-        if (_c.inWatchlist != null) 'toggle_watchlist',
         'watch',
         'unwatch',
       },
@@ -709,12 +730,6 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final copies = [for (final c in _c.group.copies) c.item];
     _c.applyWatched(watched);
     await widget.actions.setWatched(context, copies, watched);
-  }
-
-  Future<void> _toggleWatchlist(BuildContext context, bool add) async {
-    _c.applyWatchlist(add);
-    final changed = await widget.actions.setWatchlist(context, _c.item, add);
-    if (!changed && mounted) _c.applyWatchlist(!add);
   }
 
   void _openCompare(BuildContext context) {

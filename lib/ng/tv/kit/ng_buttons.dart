@@ -478,6 +478,7 @@ class NgPlayTileView extends StatelessWidget {
     final s = state;
     final fill = ngControlFill(s, rest: tokens.restFill);
     final focusedScale = s.focused && !s.pressed && !s.disabled;
+    final glass = roomy && !s.focused && !s.disabled && tokens.focus.cardGap > 0;
     final glyph = s.disabled
         ? NgKit.disabledText
         : s.ringed
@@ -497,11 +498,16 @@ class NgPlayTileView extends StatelessWidget {
         width: width,
         height: height,
         decoration: ShapeDecoration(
-          color: underlay == null ? fill : Color.alphaBlend(fill, underlay!),
+          // S4: the primary action is a glass pill, white 18% with a brighter 38% rim.
+          color: glass
+              ? Color.alphaBlend(const Color(0x2EFFFFFF), underlay ?? const Color(0x00000000))
+              : (underlay == null ? fill : Color.alphaBlend(fill, underlay!)),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(glass ? height / 2 : 16),
             side: s.ringed
                 ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
+                : glass
+                ? const BorderSide(color: Color(0x61FFFFFF))
                 : BorderSide(color: s.disabled ? NgKit.disabledLine : tokens.innerLine),
           ),
           shadows: focusedScale ? NgKit.lift : const [],
