@@ -783,6 +783,11 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 onExitRight: () {
                   _focusResultsStart();
                 },
+                // Left from the keyboard's left column reaches the rail, like Back from it.
+                onExitLeft: () {
+                  _remember();
+                  MainScreenFocusScope.focusSidebarOf(context);
+                },
               ),
             ),
             if (_search.total > 0) Positioned(left: _resultsLeft - rail, top: 24, child: _tabs(tokens)),

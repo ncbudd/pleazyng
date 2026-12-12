@@ -226,6 +226,12 @@ class NgHomeScreenState extends State<NgHomeScreen>
   /// Back from playback with the ring on a Keep watching card: the title just played moves to slot 1 when the row
   /// reorders, so the ring goes to slot 1 with it (not on to slot 2 with the same title), and the hero follows.
   String? _keepWatchingFirstBefore;
+
+  /// The Keep watching title the ring was on when Home was left (the player or a page opened over it). The cards
+  /// are index-based, so after the row reorders Flutter hands the ring back to the same slot with ANOTHER title
+  /// (the one just played having moved to slot 1, off the left of a row scrolled to its 4th card). Each feed pass
+  /// until a key is pressed puts the ring back on this title, wherever the row now has it.
+  String? _returnTitle;
   Timer? _rotation;
 
   /// The active profile's binding state, for the feed's one retry after a re-bind settles.
@@ -379,7 +385,12 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       _lastInput = _now();
       _wantsFirstFocus = false;
-      _keepWatchingFirstBefore = null;
+      // Keys pressed in the player over Home (Back, seeking) are not the viewer steering Home: they must not
+      // forget which title to come back to.
+      if (_tabVisible) {
+        _keepWatchingFirstBefore = null;
+        _returnTitle = null;
+      }
     }
     return false;
   }
@@ -416,14 +427,35 @@ class NgHomeScreenState extends State<NgHomeScreen>
     });
     final rows = _rows;
     final before = _keepWatchingFirstBefore;
-    if (before != null && rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching && rows.first.items.isNotEmpty) {
-      if (rows.first.items.first.globalKey != before) {
-        _keepWatchingFirstBefore = null;
+    final keep = rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching && rows.first.items.isNotEmpty
+        ? rows.first
+        : null;
+    final back = _returnTitle;
+    if (back != null && keep != null) {
+      final at = keep.items.indexWhere((item) => item.globalKey == back);
+      if (at >= 0) {
+        // The title just played: the ring goes back to it (slot 1 when the server now lists it first).
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _tabVisible) focusActiveTabIfReady();
+          if (!mounted || !_tabVisible || _returnTitle != back) return;
+          final controller = NgFocusScope.maybeOf(context);
+          final target = NgHomeKeys.item(keep, keep.items[at]);
+          if (controller == null || controller.focusedKey == target) return;
+          _follow.release();
+          if (at == 0) _band.currentState?.jumpTop(rowId: keep.id);
+          controller.focus(target);
         });
         return;
       }
+    }
+    if (keep != null && ((before != null && keep.items.first.globalKey != before) || (back != null))) {
+      // The title is gone from the row (finished, or the server dropped it) or the row's head changed under the
+      // ring: slot 1 takes it, and the hero with it.
+      _keepWatchingFirstBefore = null;
+      _returnTitle = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tabVisible) focusActiveTabIfReady();
+      });
+      return;
     }
     if (hadFocus && !_wantsFirstFocus) {
       // The focused card may be gone (removed from Keep watching): focus must land on a neighbour, never get lost.
@@ -447,20 +479,34 @@ class NgHomeScreenState extends State<NgHomeScreen>
 
   @override
   void refresh() {
-    _rememberKeepWatchingFocus();
+    // Back from a page: focus has usually not come back yet, so what was remembered on leaving stands.
+    _rememberKeepWatchingFocus(keepRemembered: true);
     final discover = _discover;
     if (discover == null) return;
     if (discover.refreshIfStale()) return;
     unawaited(discover.refreshContinueWatching());
   }
 
-  void _rememberKeepWatchingFocus() {
-    _keepWatchingFirstBefore = null;
+  void _rememberKeepWatchingFocus({bool keepRemembered = false}) {
     final focused = NgFocusScope.maybeOf(context)?.focusedKey;
-    if (focused == null || _rows.isEmpty) return;
-    final first = _rows.first;
-    if (first.kind != HomeRowKind.keepWatching || first.items.isEmpty) return;
-    if (focused.isWithin(NgHomeKeys.row(first))) _keepWatchingFirstBefore = first.items.first.globalKey;
+    final first = _rows.isEmpty ? null : _rows.first;
+    final onRow = focused != null &&
+        first != null &&
+        first.kind == HomeRowKind.keepWatching &&
+        first.items.isNotEmpty &&
+        focused.isWithin(NgHomeKeys.row(first));
+    if (!onRow) {
+      if (!keepRemembered) {
+        _keepWatchingFirstBefore = null;
+        _returnTitle = null;
+      }
+      return;
+    }
+    _keepWatchingFirstBefore = first.items.first.globalKey;
+    _returnTitle = null;
+    for (final item in first.items) {
+      if (focused == NgHomeKeys.item(first, item)) _returnTitle = item.globalKey;
+    }
   }
 
   @override
@@ -496,7 +542,11 @@ class NgHomeScreenState extends State<NgHomeScreen>
   }
 
   @override
-  void onTabHidden() => _tabVisible = false;
+  void onTabHidden() {
+    // Leaving Home (the player or a page opens over it): note the card the ring is on, before focus goes.
+    _rememberKeepWatchingFocus();
+    _tabVisible = false;
+  }
 
   /// Back to the top: the first card of the first row (Nick 12-11: Home starts on Keep watching, not the hero's
   /// Play), else the hero's Play while no row has loaded.

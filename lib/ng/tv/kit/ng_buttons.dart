@@ -65,11 +65,15 @@ class NgPillView extends StatelessWidget {
     this.underlay,
     this.trailingIcon,
     this.detail,
+    this.detailMaxWidth,
     this.platinum = false,
   });
 
   /// The primary capsule of a dialog: platinum #F5F7FA with #050608 text, the S4 ring and canvas gap when focused.
   final bool platinum;
+
+  /// Caps the [detail] text's width; a longer value ends in an ellipsis (null: as long as it is).
+  final double? detailMaxWidth;
 
   final String label;
   final NgPartState state;
@@ -164,17 +168,24 @@ class NgPillView extends StatelessWidget {
             ),
             if (detail != null) ...[
               const SizedBox(width: 8),
-              Text(
-                detail!,
-                maxLines: 1,
-                softWrap: false,
-                style: NgKit.text(
-                  fontSize * 0.8,
-                  18,
-                  focusedLook ? const Color(0xFF475569) : tokens.textTertiary,
-                  weight: FontWeight.w500,
+              // A long value ("English · Spanish · Off") ends in an ellipsis inside the pill's own padding, never at
+              // its edge; the pill's width is capped by the caller (NgAudioSubsPill).
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: detailMaxWidth ?? double.infinity),
+                child: Text(
+                  detail!,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: NgKit.text(
+                    fontSize * 0.8,
+                    18,
+                    focusedLook ? const Color(0xFF475569) : tokens.textTertiary,
+                    weight: FontWeight.w500,
+                  ),
                 ),
               ),
+              const SizedBox(width: 4),
             ],
             if (trailingIcon != null) ...[
               const SizedBox(width: 6),
@@ -269,11 +280,15 @@ class NgPill extends StatelessWidget {
     this.trailingIcon,
     this.height,
     this.detail,
+    this.detailMaxWidth,
     this.platinum = false,
   });
 
   /// See [NgPillView.platinum].
   final bool platinum;
+
+  /// See [NgPillView.detailMaxWidth].
+  final double? detailMaxWidth;
 
   /// See [NgPillView.detail].
   final String? detail;
@@ -326,6 +341,7 @@ class NgPill extends StatelessWidget {
       trailingIcon: trailingIcon,
       height: height,
       detail: detail,
+      detailMaxWidth: detailMaxWidth,
       platinum: platinum,
     ),
   );

@@ -34,6 +34,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
 import '../kit/ng_buttons.dart' show NgPill;
+import '../kit/ng_rows.dart' show NgRowEnd;
 import '../../../services/settings_service.dart' show LibraryDensity, ViewMode;
 import 'ng_folder_browser.dart';
 import 'ng_library_view.dart';
@@ -1750,16 +1751,15 @@ class _BodyClip extends CustomClipper<Rect> {
   bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
 }
 
+/// The current value at the right of a popup row: the row end that reads the row's state, so on the white focus row
+/// it draws in ink (it was a fixed light grey that vanished there).
 class _MenuValue extends StatelessWidget {
   const _MenuValue(this.text);
 
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
-    return Text(text, style: tokens.text(13, 16, tokens.textTertiary, weight: FontWeight.w500));
-  }
+  Widget build(BuildContext context) => NgRowEnd.value(text, chevron: false);
 }
 
 class _PlaylistTileBody extends StatelessWidget {

@@ -855,3 +855,39 @@ extension on MediaItem {
   );
   return (item: remux, source: FakeDetailSource(copyList: [web, hd]));
 }
+
+/// Two copies of one film, the one in progress with no resolution on the server (a file Plex never analysed).
+({MediaItem item, FakeDetailSource source}) movieUnknownResolution() {
+  MediaItem copy(String id, String library, MediaVersion v, {int? played}) => boardMovie(
+    id: id,
+    guid: 'plex://movie/unknown-res',
+    title: 'Wildwood',
+    year: 2025,
+    library: library,
+    rating: 'PG',
+    minutes: 130,
+    playedMinutes: played,
+    genres: const ['Animation'],
+    summary: _avatarSummary,
+    backdrop: 'art:kit-avatar-2009-backdrop.jpg',
+    logo: 'art:kit-avatar-2009-logo.png',
+    directors: cameron,
+    roles: avatarCast,
+    version: v,
+  );
+  final main = copy(
+    'uw-a',
+    'Movies',
+    boardVersion(id: 'uw-a-v', height: 0, videoCodec: 'h264', audioCodec: 'eac3', channels: 6, file: 'Wildwood.mkv'),
+    played: 5,
+  );
+  final other = copy(
+    'uw-b',
+    'Movies',
+    boardVersion(id: 'uw-b-v', height: 1080, videoCodec: 'h264', audioCodec: 'eac3', channels: 6, file: 'Wildwood-b.mkv'),
+  );
+  return (
+    item: main,
+    source: FakeDetailSource(copyList: [other], relatedList: boardRelated(), extrasList: [boardTrailer()], watchlist: false),
+  );
+}

@@ -48,6 +48,7 @@ class NgSearchKeyboard extends StatefulWidget {
     required this.onClear,
     required this.onPickRecent,
     required this.onExitRight,
+    this.onExitLeft,
   });
 
   static const String letters = 'abcdefghijklmnopqrstuvwxyz1234567890';
@@ -73,6 +74,10 @@ class NgSearchKeyboard extends StatefulWidget {
 
   /// Right from the right column (keys column 5, Voice, Clear, any recent).
   final VoidCallback onExitRight;
+
+  /// Left from the left edge (keys column 0, Space, Voice, any recent): the page takes it to the rail. Null keeps
+  /// the press on the keyboard.
+  final VoidCallback? onExitLeft;
 
   @override
   State<NgSearchKeyboard> createState() => NgSearchKeyboardState();
@@ -125,7 +130,11 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     final lastRow = (NgSearchKeyboard.letters.length - 1) ~/ columns;
     switch (key) {
       case NgCardKey.left:
-        if (column > 0) _focusKey(_keys.key(index - 1));
+        if (column > 0) {
+          _focusKey(_keys.key(index - 1));
+        } else {
+          widget.onExitLeft?.call();
+        }
         return true;
       case NgCardKey.right:
         if (column < columns - 1) {
@@ -163,7 +172,11 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     final lastRowStart = ((NgSearchKeyboard.letters.length - 1) ~/ columns) * columns;
     switch (key) {
       case NgCardKey.left:
-        if (index > 0) _focusKey(actionKeys[index - 1]);
+        if (index > 0) {
+          _focusKey(actionKeys[index - 1]);
+        } else {
+          widget.onExitLeft?.call();
+        }
         return true;
       case NgCardKey.right:
         if (index < actionKeys.length - 1) {
@@ -226,6 +239,8 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         unawaited(_voice());
         return true;
       case NgCardKey.left:
+        widget.onExitLeft?.call();
+        return true;
       case NgCardKey.up:
       case NgCardKey.play:
       case NgCardKey.menu:
@@ -249,6 +264,8 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         if (index < recents.length) widget.onPickRecent(recents[index]);
         return true;
       case NgCardKey.left:
+        widget.onExitLeft?.call();
+        return true;
       case NgCardKey.play:
       case NgCardKey.menu:
         return true;

@@ -441,6 +441,48 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('Back ladder: the Chapters strip closes first (Keith\'s screen node holding focus), then the OSD, then the player', (
+    tester,
+  ) async {
+    final navigator = await mountRouted(tester);
+    await focusButton(tester, 'ng-player-chapters', LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.select);
+    // The device: the screen node takes the remote back while the strip opens (an autofocus does not beat it).
+    await screenTakesFocus(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgChapterStrip), findsOneWidget);
+    expect(focusLabel(), startsWith('ng-strip-'), reason: 'the strip holds focus itself, so Back is its own');
+
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgChapterStrip), findsNothing, reason: 'one Back closes the strip');
+    expect(navigator.canPop(), isTrue, reason: 'and the player stays');
+    expect(find.byKey(const ValueKey('timeline')), findsOneWidget, reason: 'back on the OSD controls');
+
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('timeline')), findsNothing, reason: 'a second Back hides the OSD');
+    expect(navigator.canPop(), isTrue);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(navigator.canPop(), isFalse, reason: 'only the third Back leaves the player');
+    await unmount(tester);
+  });
+
+  testWidgets('system Back from the Chapters strip opened by key closes only the strip', (tester) async {
+    final navigator = await mountRouted(tester);
+    await focusButton(tester, 'ng-player-chapters', LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.select);
+    await screenTakesFocus(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(NgChapterStrip), findsOneWidget);
+    await systemBack(tester);
+    expect(find.byType(NgChapterStrip), findsNothing);
+    expect(navigator.canPop(), isTrue, reason: 'the player route stays');
+    await unmount(tester);
+  });
+
   testWidgets('system Back closes any kit overlay over the player (timing card, version, subtitle sheets) only', (
     tester,
   ) async {

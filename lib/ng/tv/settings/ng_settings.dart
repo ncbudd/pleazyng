@@ -832,7 +832,7 @@ class _PaneScroll extends StatelessWidget {
     slivers: [
       ...slivers,
       // Clear of the bottom fade and the hint line, so the last row is never cut.
-      const SliverToBoxAdapter(child: SizedBox(height: 44)),
+      const SliverToBoxAdapter(child: SizedBox(height: _FadedScrollState.clearance + 4)),
     ],
   );
 }
@@ -858,14 +858,67 @@ class _FadedScrollState extends State<_FadedScroll> {
   final ScrollController _controller = ScrollController();
   final FocusNode _read = _ReadingNode();
 
+  /// The focused row keeps this far from the bottom edge (past the 40 dp fade) and 36 dp from the top (past its 30).
+  static const double clearance = 52;
+  static const double topClearance = 36;
+
+  bool _waitingForScroll = false;
+
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(_focusMoved);
     if (widget.readable) FocusManager.instance.addListener(_focusChanged);
+  }
+
+  /// Flutter's own scroll-into-view stops with the row's edge on the viewport's edge, which is under the fade: once
+  /// it has settled, move the row clear of it.
+  void _focusMoved() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _keepClear());
+  }
+
+  void _keepClear() {
+    if (!mounted || !_controller.hasClients) return;
+    final position = _controller.position;
+    if (position.isScrollingNotifier.value) {
+      if (_waitingForScroll) return;
+      _waitingForScroll = true;
+      void settled() {
+        if (position.isScrollingNotifier.value) return;
+        position.isScrollingNotifier.removeListener(settled);
+        _waitingForScroll = false;
+        _keepClear();
+      }
+
+      position.isScrollingNotifier.addListener(settled);
+      return;
+    }
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus == null || focus.findAncestorStateOfType<_FadedScrollState>() != this) return;
+    final row = focus.findRenderObject();
+    final view = context.findRenderObject();
+    if (row is! RenderBox || view is! RenderBox || !row.attached || !view.attached || !row.hasSize) return;
+    final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+    final bottom = top + row.size.height;
+    var by = 0.0;
+    if (bottom > view.size.height - clearance) {
+      by = bottom - (view.size.height - clearance);
+    } else if (position.pixels > position.minScrollExtent && top < topClearance) {
+      by = top - topClearance;
+    }
+    final to = (position.pixels + by).clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((to - position.pixels).abs() < 1) return;
+    if (NgKit.debugFreezeMotion) {
+      _controller.jumpTo(to);
+    } else {
+      unawaited(_controller.animateTo(to, duration: const Duration(milliseconds: 120), curve: Curves.easeOutCubic));
+    }
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_focusMoved);
     if (widget.readable) FocusManager.instance.removeListener(_focusChanged);
     _read.dispose();
     _controller.dispose();

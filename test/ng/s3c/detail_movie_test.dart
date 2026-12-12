@@ -9,6 +9,7 @@ import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
+import 'package:plezy/ng/tv/detail/ng_detail_parts.dart' show NgDot;
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/core/detail/ng_versions.dart';
 import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
@@ -403,6 +404,16 @@ void main() {
       expect(xs, orderedEquals([...xs]..sort()));
       final focused = FocusManager.instance.primaryFocus;
       expect(focused?.debugLabel, contains('av-4k'));
+    });
+
+    testWidgets('Last played has no stray separator when the copy has no resolution on the server', (tester) async {
+      await _pumpMovie(tester, movieUnknownResolution());
+      final line = find.textContaining(t.ng.s3c.detail.lastPlayed);
+      expect(line, findsOneWidget);
+      // "Last played:" then the time left, with no dot hanging between them.
+      final row = find.ancestor(of: line, matching: find.byType(Row)).first;
+      expect(find.descendant(of: row, matching: find.byType(NgDot)), findsNothing);
+      expect(find.descendant(of: row, matching: find.textContaining('left')), findsOneWidget);
     });
 
     testWidgets('3D is never where focus starts, even with nothing in progress', (tester) async {

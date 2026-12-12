@@ -152,6 +152,25 @@ void main() {
     });
   });
 
+  group('b36 polish', () {
+    testWidgets('System has no dead "Updates" row where the build cannot check for updates', (tester) async {
+      await _openPage(tester, NgSettingsCategory.system, t.ng.s3.set.system.opensOn, board: false, openRow: false);
+      expect(find.text(t.ng.s3.set.system.backupRestore), findsOneWidget);
+      expect(find.text(t.settings.updates), findsNothing);
+    });
+
+    testWidgets('a long page keeps the focused last row clear of the fade at the foot of the pane', (tester) async {
+      await _openPage(tester, NgSettingsCategory.playback, t.ng.s3.set.advanced, board: false);
+      for (var i = 0; i < 40; i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await tester.pumpAndSettle();
+      final row = FocusManager.instance.primaryFocus!.rect;
+      final pane = tester.getRect(find.byType(CustomScrollView).first);
+      expect(row.bottom, lessThanOrEqualTo(pane.bottom - 40), reason: 'the 40 dp fade ends where the pane does');
+    });
+  });
+
   group('set-29 other players', () {
     Future<void> openPlayers(WidgetTester tester, {bool board = true}) async {
       await SettingsService.instance.write(SettingsService.useExternalPlayer, true);

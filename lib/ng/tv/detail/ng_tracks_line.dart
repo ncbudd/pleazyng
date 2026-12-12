@@ -75,6 +75,9 @@ class NgAudioSubsPill extends StatefulWidget {
   final Color? underlay;
   final double? height;
 
+  /// A long track line ends in an ellipsis after this width, so the pill never runs into More.
+  static const double detailMaxWidth = 150;
+
   @override
   State<NgAudioSubsPill> createState() => _NgAudioSubsPillState();
 }
@@ -118,6 +121,7 @@ class _NgAudioSubsPillState extends State<NgAudioSubsPill> {
       key: const ValueKey('ng-audio-subs'),
       label: NgPlayerStrings.audioAndSubtitles,
       detail: line,
+      detailMaxWidth: NgAudioSubsPill.detailMaxWidth,
       icon: 'sub',
       underlay: widget.underlay,
       height: widget.height,

@@ -74,16 +74,15 @@ class NgSetSystem extends StatelessWidget {
               for (final id in startupSectionTabs) (id, allNavigationTabs.firstWhere((tab) => tab.id == id).getLabel()),
             ],
           ),
-          NgPageRow(
-            label: t.settings.updates,
-            value: UpdateService.isUpdateCheckAvailable
-                ? (SettingsService.instance.read(SettingsService.autoCheckUpdatesOnStartup)
-                      ? t.ng.s3.set.on
-                      : t.ng.s3.set.off)
-                : null,
-            enabled: UpdateService.isUpdateCheckAvailable,
-            page: UpdateService.isUpdateCheckAvailable ? (_) => const _UpdatesPage() : null,
-          ),
+          // A build without the update check has nothing to show here: no dead "Updates" row that reads as a heading.
+          if (UpdateService.isUpdateCheckAvailable)
+            NgPageRow(
+              label: t.settings.updates,
+              value: SettingsService.instance.read(SettingsService.autoCheckUpdatesOnStartup)
+                  ? t.ng.s3.set.on
+                  : t.ng.s3.set.off,
+              page: (_) => const _UpdatesPage(),
+            ),
           NgPageRow(label: s.backupRestore, page: (_) => const _BackupPage()),
           NgPageRow(label: s.savedArtwork, onPressed: () => unawaited(_clearImageCache(context))),
           NgPageRow(label: s.otherPlayers, value: _externalPlayerValue(), page: (_) => const NgSetExternalPlayer()),

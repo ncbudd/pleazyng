@@ -366,7 +366,7 @@ class _ValueEnd extends StatelessWidget {
     final textColor = disabled
         ? NgKit.disabledText
         : onWhite
-        ? const Color(0xFF4B5563)
+        ? const Color(0xD607080B)
         : hot
         ? tokens.textPrimary
         : tokens.textSecondary;

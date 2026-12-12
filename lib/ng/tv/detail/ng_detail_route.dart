@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../media/ids.dart';
+import 'ng_first_focus.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../navigation/ui_hooks.dart';
@@ -84,7 +85,7 @@ PageRoute<bool> ngSeasonRouteFor(NgDetailController controller, NgDetailActions 
     item: controller.item,
     child: NgSurface(
       name: 'detail-season',
-      child: NgSeasonPage(controller: controller, actions: actions),
+      child: NgFirstFocus(child: NgSeasonPage(controller: controller, actions: actions)),
     ),
   ),
 );
@@ -188,7 +189,7 @@ class _NgDetailPageState extends State<NgDetailPage> {
             child: c.isShow
                 ? NgSurface(
                     name: 'detail-show',
-                    child: NgShowPage(controller: c, actions: widget.actions, extras: _extras),
+                    child: NgFirstFocus(child: NgShowPage(controller: c, actions: widget.actions, extras: _extras)),
                   )
                 : NgSurface(
                     name: 'detail-movie',
@@ -325,7 +326,7 @@ class _NgEpisodeRoutePageState extends State<NgEpisodeRoutePage> {
             item: c.item,
             child: NgSurface(
               name: 'detail-episode',
-              child: NgEpisodePage(controller: c, actions: widget.actions),
+              child: NgFirstFocus(child: NgEpisodePage(controller: c, actions: widget.actions)),
             ),
           );
         },
@@ -390,7 +391,7 @@ class _NgSeasonRoutePageState extends State<NgSeasonRoutePage> {
       item: c.item,
       child: NgSurface(
         name: 'detail-season',
-        child: NgSeasonPage(controller: c, actions: widget.actions),
+        child: NgFirstFocus(child: NgSeasonPage(controller: c, actions: widget.actions)),
       ),
     );
   }
@@ -440,6 +441,6 @@ class _NgPersonRoutePageState extends State<NgPersonRoutePage> {
   @override
   Widget build(BuildContext context) => NgSurface(
     name: 'detail-person',
-    child: NgPersonPage(controller: _controller, actions: widget.actions),
+    child: NgFirstFocus(child: NgPersonPage(controller: _controller, actions: widget.actions)),
   );
 }

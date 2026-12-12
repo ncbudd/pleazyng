@@ -724,16 +724,37 @@ class _NgChapterStripState extends State<NgChapterStrip> {
     final at = playing == null ? -1 : s.chapters.indexOf(playing);
     _index[_chaptersTab] = at < 0 ? 0 : at;
     _tab = s.chapters.isEmpty && s.queue.isNotEmpty ? _queueTab : _chaptersTab;
-    if (_count(s, _tab) == 0) {
-      // Nothing to land on in the row: the tab takes focus.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _tabNodes[_tab].requestFocus();
-      });
-    }
+    FocusManager.instance.addListener(_ensureFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
+  }
+
+  bool _ensuring = false;
+
+  bool get _focusInside => _tabNodes.any((n) => n.hasFocus) || _cardNodes.any((m) => m.values.any((n) => n.hasFocus));
+
+  /// A card's autofocus only works when nothing in the scope holds focus; on the device Keith's screen node still
+  /// does while the strip opens, so Back went past the strip and left the player. The strip takes focus onto the
+  /// playing chapter (or its tab when the row is empty) itself, now and whenever nothing inside it has focus.
+  void _ensureFocus() {
+    if (!mounted || _ensuring || _focusInside) return;
+    _ensuring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensuring = false;
+      _takeFocus();
+    });
+  }
+
+  void _takeFocus() {
+    if (!mounted || _focusInside) return;
+    final tab = _shownTab;
+    final count = _count(widget.state.value, tab);
+    final node = count == 0 ? _tabNodes[tab] : _card(tab, _index[tab].clamp(0, count - 1));
+    if (node.context != null) node.requestFocus();
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_ensureFocus);
     for (final n in _tabNodes) {
       n.dispose();
     }

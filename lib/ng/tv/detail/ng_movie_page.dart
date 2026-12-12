@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ng_first_focus.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
@@ -233,7 +234,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
+    return NgFirstFocus(
+      // Whichever way the page was opened (a card menu, a rail, a pop), Play's tile takes focus at once.
+      primary: () {
+        final start = _start();
+        return start == null ? _playNode : _tileNodes[start.key];
+      },
+      child: Focus(
       focusNode: _pageNode,
       skipTraversal: true,
       onKeyEvent: (node, event) {
@@ -253,6 +260,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
           );
         },
       ),
+    ),
     );
   }
 
@@ -474,6 +482,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     if (played == null) return count == null ? null : NgFactsLine([count]);
     final remaining = (played.copy.durationMs ?? 0) - (played.copy.viewOffsetMs ?? 0);
     final tag = shared ? _sourceTag(played.source) : null;
+    final word = played.stereo3d ? '3D' : played.quietResolutionWord ?? '';
     return Builder(
       builder: (context) {
         final tokens = NgTokens.of(context);
@@ -486,13 +495,18 @@ class _NgMoviePageState extends State<NgMoviePage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('${s.lastPlayed} '),
-              Text(
-                played.stereo3d ? '3D' : played.quietResolutionWord ?? '',
-                style: style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700),
-              ),
+              if (word.isNotEmpty)
+                Text(word, style: style.copyWith(color: tokens.textPrimary, fontWeight: FontWeight.w700)),
               if (tag != null) ...[const SizedBox(width: 5), NgTag(tag), const SizedBox(width: 2)],
-              if (remaining > 0) ...[const NgDot(), Text(s.timeLeft(time: ngDuration(remaining)))],
-              if (count != null) ...[const NgDot(), Text(count)],
+              // The dot only separates two things: nothing before the first one (no resolution known).
+              if (remaining > 0) ...[
+                if (word.isNotEmpty || tag != null) const NgDot(),
+                Text(s.timeLeft(time: ngDuration(remaining))),
+              ],
+              if (count != null) ...[
+                if (word.isNotEmpty || tag != null || remaining > 0) const NgDot(),
+                Text(count),
+              ],
             ],
           ),
         );

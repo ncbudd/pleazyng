@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_hub.dart';
 import 'package:plezy/media/media_item.dart';
@@ -175,6 +176,20 @@ Future<_Rig> _pump(WidgetTester tester) async {
   return _Rig(source, binding, feed, home);
 }
 
+/// The shell's side of playback: Home is hidden (the player route pushes), the card loses focus, and on the way back
+/// Home is shown and refreshed before Flutter hands focus back to the same card node.
+Future<void> _playerOverHome(WidgetTester tester, _Rig rig) async {
+  final home = rig.home.currentState!;
+  final card = FocusManager.instance.primaryFocus!;
+  home.onTabHidden();
+  card.unfocus();
+  await tester.pump();
+  home.onTabShown();
+  home.refresh();
+  card.requestFocus();
+  await tester.pump();
+}
+
 void main() {
   testWidgets('one shelf hanging, a binder refresh mid-load: Keep watching renders, the retry brings the other rows', (
     tester,
@@ -277,7 +292,7 @@ void main() {
     await rig.dispose(tester);
   });
 
-  testWidgets('back from playback the Keep watching order changes: the ring goes to slot 1, not on with the title', (
+  testWidgets('back from playback the Keep watching order changes: the ring stays on the title that was played', (
     tester,
   ) async {
     final rig = await _pump(tester);
@@ -287,7 +302,7 @@ void main() {
     await tester.pump();
     final kwRow = rig.feed.model.rows.first;
     expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items.first), reason: 'starts on slot 1');
-    // Playback returns; the title just played (kw3) is now first, the focused one moves to slot 2.
+    // Playback of kw1 returns; another title (kw3) is now listed first and kw1 moves to slot 2.
     rig.home.currentState!.refresh();
     rig.source.landOnDeck([_episode('kw3', 'c'), _episode('kw1', 'a'), _episode('kw2', 'b')]);
     await tester.pump();
@@ -295,6 +310,62 @@ void main() {
     await tester.pump();
     final after = rig.feed.model.rows.first;
     expect(after.items.first.id, 'kw3');
+    expect(focusedNgKey(tester), NgHomeKeys.item(after, after.items[1]), reason: 'the ring follows kw1, the title played');
+    expect(after.items[1].id, 'kw1');
+    await rig.dispose(tester);
+  });
+
+  List<MediaItem> five() => [for (var i = 1; i <= 5; i++) _episode('kw$i', 'show$i')];
+
+  /// The 12-12 device failure: the viewer is on the 4th card, plays it, comes back (the player over Home), and the
+  /// on-deck answer has the title first. The ring stayed on the 4th slot (another title) and the played one was
+  /// off to the left of the row, so it looked dropped.
+  testWidgets('back from playing the 4th Keep watching card: the ring follows the title to slot 1 and the hero with it', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+    rig.source.landHubs(_towerHubs());
+    rig.source.landOnDeck(five());
+    await tester.pump();
+    await tester.pump();
+    final kwRow = rig.feed.model.rows.first;
+    for (var i = 0; i < 3; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusedNgKey(tester), NgHomeKeys.item(kwRow, kwRow.items[3]), reason: 'on the 4th card (kw4)');
+    expect(kwRow.items[3].id, 'kw4');
+
+    await _playerOverHome(tester, rig);
+    // Playback saved progress: kw4 is the most recent, so the server lists it first.
+    rig.source.landOnDeck([five()[3], five()[0], five()[1], five()[2], five()[4]]);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final after = rig.feed.model.rows.first;
+    expect(after.items.map((i) => i.id).take(5), ['kw4', 'kw1', 'kw2', 'kw3', 'kw5']);
+    expect(focusedNgKey(tester), NgHomeKeys.item(after, after.items.first), reason: 'the ring is on the title just played');
+    expect(FocusManager.instance.primaryFocus!.rect.left, lessThan(60), reason: 'and that card sits at the row start');
+    await rig.dispose(tester);
+  });
+
+  testWidgets('back from playing a title the server no longer lists: the ring goes to slot 1 of the new row', (tester) async {
+    final rig = await _pump(tester);
+    rig.source.landHubs(_towerHubs());
+    rig.source.landOnDeck(five());
+    await tester.pump();
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    }
+    await _playerOverHome(tester, rig);
+    // kw4 finished (watched): it is gone from the answer.
+    rig.source.landOnDeck([five()[0], five()[1], five()[2], five()[4]]);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final after = rig.feed.model.rows.first;
+    expect(after.items.any((i) => i.id == 'kw4'), isFalse);
     expect(focusedNgKey(tester), NgHomeKeys.item(after, after.items.first));
     await rig.dispose(tester);
   });
