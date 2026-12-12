@@ -686,13 +686,13 @@ void main() {
       find.descendant(of: find.byKey(ValueKey('ng-grid-${films[i].globalKey}')), matching: find.byType(NgCardFrame)),
     );
     final first = cell(0);
-    near(first.left, 104, 'grid left');
+    near(first.left, 104 + 14, 'grid left');
     near(first.top, 98, 'grid top');
     near(first.width, 115, 'poster width');
     near(first.height, 172, 'poster height');
     near(cell(1).left - first.left, 127, 'column pitch');
     near(cell(8).top - first.top, 222, 'row pitch (172 + title and year)');
-    near(cell(7).left, 104 + 7 * 127, 'eighth column');
+    near(cell(7).left, 104 + 14 + 7 * 127, 'eighth column');
     // A-Z strip 64 to 48 from the canvas's right edge.
     final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));
     near(strip.left, 1200 - 64, 'A-Z left');

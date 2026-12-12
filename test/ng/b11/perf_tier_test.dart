@@ -24,15 +24,15 @@ void main() {
   });
 
   testWidgets('the dark-logo lift draws two glows on a capable device and none on the reduced tier', (tester) async {
-    Widget lift() => const Directionality(
+    Widget lift(Key key) => Directionality(
       textDirection: TextDirection.ltr,
-      child: NgLogoLift(dark: true, child: SizedBox(width: 40, height: 20)),
+      child: NgLogoLift(key: key, dark: true, child: const SizedBox(width: 40, height: 20)),
     );
     NgPerf.debugReduced = false;
-    await tester.pumpWidget(lift());
+    await tester.pumpWidget(lift(const Key('a')));
     expect(find.byType(ImageFiltered), findsNWidgets(2));
     NgPerf.debugReduced = true;
-    await tester.pumpWidget(lift());
+    await tester.pumpWidget(lift(const Key('b')));
     expect(find.byType(ImageFiltered), findsNothing);
   });
 }

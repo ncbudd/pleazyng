@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/parts/ng_art.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
@@ -204,9 +205,9 @@ void main() {
 
     testWidgets('a collection with no art uses the first title\'s art, blurred; one with art does not', (tester) async {
       await _pump(tester, NgListSubject.collection(_collection(art: null)), actions: _Actions());
-      expect(find.byType(ImageFiltered), findsWidgets);
+      expect(find.byType(NgSoftArt), findsWidgets);
       await _pump(tester, NgListSubject.collection(_collection()), actions: _Actions());
-      expect(find.byType(ImageFiltered), findsNothing);
+      expect(find.byType(NgSoftArt), findsNothing);
     });
 
     testWidgets('a collection with no summary pulls the action row up under the facts line (N2)', (tester) async {
