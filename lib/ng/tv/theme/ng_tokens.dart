@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../../services/bundled_fonts.dart';
 import '../../core/prefs/ng_prefs.dart';
 import 'ng_obsidian.dart';
+import 'ng_perf.dart';
 
 /// How focus is drawn, as one swappable set (S2-SPEC §2 "Focus"). The default is "Ember edge": an apricot ring
 /// around the shape on a warm tinted fill, light text, a small scale-up and a black lift. Cards carry the S2
@@ -182,15 +183,15 @@ class NgFocusStyle {
 
   /// The dark drop under a focused card (Obsidian only: the Ember sets drew none).
   List<BoxShadow> get cardLift => cardGap > 0
-      ? [BoxShadow(color: cardLiftColor, blurRadius: cardLiftBlur, offset: Offset(0, cardLiftOffset), spreadRadius: -8)]
+      ? [BoxShadow(color: cardLiftColor, blurRadius: NgPerf.blur(cardLiftBlur), offset: Offset(0, cardLiftOffset), spreadRadius: -8)]
       : const [];
 
   /// The soft glow around a focused card, in the art's [accent] (S4 underglow: 0 0 36 -4 at .48, plus a faint white
   /// core), a few wide gaussians at low alpha so the falloff has no visible steps. The Ember sets keep [cardGlow].
   List<BoxShadow> cardGlowFor(Color accent) => cardGap > 0
       ? [
-          BoxShadow(color: accent.withValues(alpha: 0.62), blurRadius: 38, spreadRadius: -2),
-          BoxShadow(color: accent.withValues(alpha: 0.24), blurRadius: 64, spreadRadius: -2),
+          BoxShadow(color: accent.withValues(alpha: 0.62), blurRadius: NgPerf.blur(38), spreadRadius: -2),
+          if (!NgPerf.reduced) BoxShadow(color: accent.withValues(alpha: 0.24), blurRadius: 64, spreadRadius: -2),
           const BoxShadow(color: Color(0x38FFFFFF), blurRadius: 10, spreadRadius: -2),
         ]
       : cardGlow;

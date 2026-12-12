@@ -5,6 +5,7 @@ import '../../../widgets/app_icon.dart';
 import '../kit/ng_capsule.dart';
 import '../theme/ng_accent.dart';
 import '../theme/ng_obsidian.dart';
+import '../theme/ng_perf.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_ambient.dart';
 
@@ -270,19 +271,22 @@ class NgCardFrame extends StatelessWidget {
                   ),
                 )
               : null,
-          child: ClipPath(
-            clipper: ShapeBorderClipper(shape: shape),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            clipBehavior: NgPerf.reduced ? Clip.hardEdge : Clip.antiAlias,
             child: Stack(
               fit: StackFit.expand,
               children: [
                 child,
                 if (dim > 0)
                   IgnorePointer(
-                    child: AnimatedOpacity(
-                      // Rest look: 82% brightness and ~92% saturation, as one black+grey veil (cheaper than a colour filter per card).
-                      opacity: recede && !focused ? (obsidian ? dim * 1.44 : dim) : 0,
-                      duration: tokens.dim,
-                      child: const ColoredBox(color: Color(0xFF272727)),
+                    // Rest look: 82% brightness and ~92% saturation, as one black+grey veil (cheaper than a colour
+                    // filter per card). A colour with alpha, not an Opacity layer (no offscreen pass per card).
+                    child: AnimatedContainer(
+                      duration: NgPerf.motion(tokens.dim),
+                      color: const Color(0xFF272727).withValues(
+                        alpha: recede && !focused ? (obsidian ? dim * 1.44 : dim).clamp(0.0, 1.0) : 0,
+                      ),
                     ),
                   ),
                 // A 1 dp inner line at 9% white keeps a dark poster's edge on the dark page (R3).
