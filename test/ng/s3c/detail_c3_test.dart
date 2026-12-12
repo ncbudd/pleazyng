@@ -135,6 +135,9 @@ void main() {
         canvas: tvCanvas,
       );
       await tester.pump(const Duration(milliseconds: 300));
+      // The line sits behind the "Audio & subtitles" pill (S4).
+      await tester.tap(find.byKey(const ValueKey('ng-audio-subs')));
+      await tester.pumpAndSettle();
       expect(find.text('Audio English · Atmos 5.1 · Subtitles Off'), findsOneWidget);
     });
   });

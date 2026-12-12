@@ -233,9 +233,7 @@ void main() {
       await settleArt(tester);
       expect(_scrimOpacity(tester), 0);
       final play = FocusManager.instance.primaryFocus;
-      // Down to the pills stays in the action row, Down again is the cast row.
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      expect(_scrimOpacity(tester), 0);
+      // One copy: Play and the pills share one row, so Down is the cast row.
       await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(_scrimOpacity(tester), 1);
       expect(FocusManager.instance.primaryFocus, isNot(play));
@@ -328,10 +326,10 @@ void main() {
       await pumpCanvas(tester, NgDetailPage(item: fixture.item, source: fixture.source, actions: actions));
       await tester.pump();
       await settleArt(tester);
-      expect(find.text('Start over'), findsOneWidget);
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      await _key(tester, LogicalKeyboardKey.select);
-      expect(actions.calls.last, startsWith('start '));
+      // S4: a movie's Start over lives under More (play_from_beginning), not as a pill.
+      expect(find.text('Start over'), findsNothing);
+      expect(find.text('More'), findsOneWidget);
+      expect(actions.calls, isEmpty);
     });
 
     testWidgets('a movie that is not in progress has none', (tester) async {
@@ -386,7 +384,7 @@ void main() {
   group('cast cells', () {
     test('the text column is 96 dp wide', () {
       expect(NgPersonTile.textWidth, 96);
-      expect(NgPersonTile.photo, 52);
+      expect(NgPersonTile.photo, 46);
     });
 
     testWidgets('a person with no photo, or one that does not load, shows initials (one widget on every page)', (
