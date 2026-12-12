@@ -10,7 +10,6 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
-import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
@@ -21,10 +20,11 @@ import '../kit/ng_pressable.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_art.dart';
 import '../parts/ng_fit_lines.dart';
-import '../parts/ng_logo_glow.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_title.dart';
+import '../kit/ng_row_hold.dart';
 import 'ng_detail_scrim.dart';
 import 'ng_detail_states.dart';
 import 'ng_more_panel.dart';
@@ -54,7 +54,7 @@ abstract final class NgSeasonStrings {
 /// from the bottom of the canvas.
 abstract final class NgSeasonLayout {
   static const double logoTop = 27;
-  static const Size logoBox = Size(240, 30);
+  static const Size logoBox = Size(300, 38);
   static const double tabsLeft = NgMovieLayout.left - 6;
   static const double tabsTop = 84;
 
@@ -327,34 +327,24 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
   Widget _logo(BuildContext context) {
     final show = _c.item;
     final title = NgPageTitle(show.displayTitle);
-    final logo = show.clearLogoPath;
-    if (logo == null || logo.isEmpty || !NgDetailPrefs.titleLogos()) return title;
-    final provider = ngArtProvider(
-      context,
-      path: logo,
-      serverId: show.serverId,
-      width: NgSeasonLayout.logoBox.width,
-      height: NgSeasonLayout.logoBox.height,
-      type: ImageType.logo,
-    );
-    if (provider == null) return title;
-    return ConstrainedBox(
-      constraints: BoxConstraints.loose(NgSeasonLayout.logoBox),
-      child: NgLogoGlow(
-        provider: provider,
-        builder: (_) =>
-            Image(image: provider, fit: BoxFit.contain, alignment: Alignment.topLeft, errorBuilder: (_, _, _) => title),
-      ),
+    return NgDetailTitle(
+      item: show,
+      ready: true,
+      text: title,
+      box: NgSeasonLayout.logoBox,
+      alignment: Alignment.topLeft,
     );
   }
 
   Widget _tabs() {
-    return NgSeasonSwitcher(
-      seasons: _c.seasons,
-      selected: _c.seasonIndex,
-      tabNode: _tabNode,
-      pillNode: _seasonPillNode,
-      onSelected: _c.selectSeason,
+    return NgRowHold(
+      child: NgSeasonSwitcher(
+        seasons: _c.seasons,
+        selected: _c.seasonIndex,
+        tabNode: _tabNode,
+        pillNode: _seasonPillNode,
+        onSelected: _c.selectSeason,
+      ),
     );
   }
 

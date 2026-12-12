@@ -52,10 +52,4 @@ abstract final class NgObsidian {
   static const Duration bloomFade = Duration(milliseconds: 450);
   static const Duration accentDebounce = Duration(milliseconds: 120);
   static const Duration heroCrossfade = Duration(milliseconds: 350);
-  static const Duration kenBurns = Duration(seconds: 28);
-  static const double kenBurnsScale = 1.045;
-
-  /// Whether the hero art drifts (Ken Burns). Off by default: a repeating animation keeps the GPU
-  /// re-rastering every layer at 60 fps while the user does nothing (perf audit 2026-12-12, item 1).
-  static bool drift = false;
 }

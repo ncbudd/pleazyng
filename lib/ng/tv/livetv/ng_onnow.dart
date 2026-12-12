@@ -16,6 +16,7 @@ import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
 import '../parts/ng_art.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 
 /// The On now tab of `liv-02`: one row of landscape cards per hub the server offers (Shows on now, Films on now,
@@ -129,6 +130,8 @@ class NgOnNowState extends State<NgOnNow> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
+              // The first card clears the rail (B37 lead inset).
+              padding: const EdgeInsets.only(left: NgObsidian.leadInset),
               itemCount: hub.entries.length,
               separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
               itemBuilder: (context, i) =>

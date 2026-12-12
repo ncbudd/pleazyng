@@ -169,7 +169,8 @@ class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> {
         }
         return true;
       case NgCardKey.right:
-        if (index + 1 < _results.length) _focusCell(index + 1);
+        // The end of a grid row holds: Right never wraps to the first cell of the next row.
+        if (index % columns < columns - 1 && index + 1 < _results.length) _focusCell(index + 1);
         return true;
       case NgCardKey.up:
         if (index - columns >= 0) _focusCell(index - columns);

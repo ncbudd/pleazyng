@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../media/media_item.dart';
@@ -130,12 +132,19 @@ class NgTitleGrid extends StatelessWidget {
     final tokens = NgTokens.of(context);
     final columns = list ? 1 : (this.columns ?? columnsFor(context, scale: scale));
     final rows = _rows(context);
-    return ListView.builder(
+    final pitch = rowPitch(tokens, scale, list: list);
+    // The focused row rests second from the top whichever row it is, the last included: room under the last row
+    // for it to scroll up that far (Nick 12-12).
+    return LayoutBuilder(builder: (context, box) => ListView.builder(
       controller: controller,
       physics: const NeverScrollableScrollPhysics(),
       clipBehavior: Clip.none,
-      padding: EdgeInsets.only(top: topPadding, bottom: 200, left: list ? 0 : NgObsidian.leadInset),
-      itemExtent: rowPitch(tokens, scale, list: list),
+      padding: EdgeInsets.only(
+        top: topPadding,
+        bottom: math.max(200, box.maxHeight - topPadding - 2 * pitch + 40),
+        left: list ? 0 : NgObsidian.leadInset,
+      ),
+      itemExtent: pitch,
       itemCount: rows,
       itemBuilder: (context, row) {
         if (list) {
@@ -156,7 +165,7 @@ class NgTitleGrid extends StatelessWidget {
           ),
         );
       },
-    );
+    ));
   }
 
   Widget _retryTile(BuildContext context, NgTokens tokens, int index, Size size) => NgRetryTile(

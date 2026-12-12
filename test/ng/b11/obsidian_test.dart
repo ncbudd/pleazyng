@@ -159,8 +159,6 @@ void main() {
     expect(NgObsidian.spring, const Cubic(0.22, 1, 0.36, 1));
     expect(NgObsidian.bloomFade, const Duration(milliseconds: 450));
     expect(NgObsidian.heroCrossfade, const Duration(milliseconds: 350));
-    expect(NgObsidian.kenBurns, const Duration(seconds: 28));
-    expect(NgObsidian.kenBurnsScale, 1.045);
   });
 
   test('a focused card (scale + ring + gap) never reaches its neighbour in a row or grid', () {
@@ -171,15 +169,6 @@ void main() {
     double reach(double width, double scale) => width * (scale - 1) / 2 + f.cardGap + f.cardRingWidth;
     expect(reach(landscape, f.landscapeCardScale), lessThan(NgHomeCard.bandGap - 4));
     expect(reach(poster, f.cardScale), lessThan(tokens.cardGap - 4));
-  });
-
-  test('the Ken Burns drift is eased, loops, and only ever scales between 1.0 and 1.045', () {
-    expect(NgKenBurns.at(0).scale, closeTo(1, 1e-9));
-    expect(NgKenBurns.at(0.5).scale, closeTo(1.045, 1e-9));
-    expect(NgKenBurns.at(1).scale, closeTo(1, 1e-9));
-    for (var i = 0; i <= 100; i++) {
-      expect(NgKenBurns.at(i / 100).scale, inInclusiveRange(1, 1.045));
-    }
   });
 
   testWidgets('the card underglow takes the accent; the progress bar fill is the accent only when focused', (

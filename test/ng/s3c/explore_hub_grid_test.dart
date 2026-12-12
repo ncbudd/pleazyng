@@ -192,6 +192,18 @@ void main() {
     expect(find.byType(NgHubGrid), findsNothing);
   });
 
+  testWidgets('Right at the end of a grid row holds: it never wraps to the first card of the next row', (tester) async {
+    await _pump(tester, loadItems: () async => [for (var i = 0; i < 40; i++) _movie(i)], pushed: true);
+    final columns = NgTitleGrid.columnsFor(
+      tester.element(find.byType(NgTitleGrid)),
+      rightInset: NgTokens.of(tester.element(find.byType(NgTitleGrid))).contentRightInset,
+    );
+    for (var i = 0; i < columns + 4; i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusedNgKey(tester), NgHubGridKeys.cell(columns - 1), reason: 'the last card of the first row, not cell $columns');
+  });
+
   testWidgets('focus lands on the first card once a slow load brings the titles, and after a sort', (tester) async {
     final gate = Completer<List<MediaItem>>();
     await _pump(tester, hub: _hub(items: 0), loadItems: () => gate.future, pushed: true);

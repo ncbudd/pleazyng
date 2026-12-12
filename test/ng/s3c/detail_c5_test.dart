@@ -382,9 +382,10 @@ void main() {
   });
 
   group('cast cells', () {
-    test('the text column is 96 dp wide', () {
-      expect(NgPersonTile.textWidth, 96);
-      expect(NgPersonTile.photo, 52);
+    test('the text column is 88 dp wide on a 94 dp pitch, the photo 64 (12-12: bigger and tighter)', () {
+      expect(NgPersonTile.textWidth, 88);
+      expect(NgPersonTile.pitch, 94);
+      expect(NgPersonTile.photo, 64);
     });
 
     testWidgets('a person with no photo, or one that does not load, shows initials (one widget on every page)', (

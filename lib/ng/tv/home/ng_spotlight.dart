@@ -24,7 +24,6 @@ import '../theme/ng_accent.dart';
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_perf.dart';
 import '../theme/ng_tokens.dart';
-import '../widgets/ng_ambient.dart';
 import '../parts/ng_fit_lines.dart';
 import '../kit/ng_kit_theme.dart' show NgKit;
 import '../parts/ng_logo_glow.dart';
@@ -318,8 +317,8 @@ abstract final class NgSpotlightLayout {
   static const double kickerGap = 4;
 
   /// The logo box: up to 420 wide and 100 tall (R9 P4: the kicker above it stays at or below y 30), its bottom at y 150.
-  static const double logoMaxWidth = 420;
-  static const double logoMaxHeight = 52;
+  static const double logoMaxWidth = 525;
+  static const double logoMaxHeight = 65;
   static const double logoBottom = 134;
 
   /// S2 gaps: meta 8 under the logo, synopsis 24 under the meta (two lines, 460 wide), pills 14 under the synopsis.
@@ -425,10 +424,10 @@ class _SpotlightText extends StatelessWidget {
               serverId: item.serverId,
               builder: (context, shape, aspect, dark) {
                 final size = NgSpotlightLayout.logoSize(aspect ?? 0, maxHeight: logoMaxHeight);
-                // Never blank: until the logo's shape is known (or when it failed) the text title is shown; it
-                // cross-fades into the logo, and also stands in while the logo's own image is still loading.
+                // The logo's box is reserved while its shape is learned; the logo fades in (no text first). The text
+                // title appears only when the logo failed.
                 return NgHeroHead(
-                  showText: NgHeroHead.showsText(shape),
+                  state: NgHeroHead.stateOf(shape),
                   text: Stack(clipBehavior: Clip.none, children: [column(textTitle)]),
                   logo: Stack(
                     clipBehavior: Clip.none,
@@ -448,14 +447,7 @@ class _SpotlightText extends StatelessWidget {
                                     alignment: Alignment.bottomLeft,
                                     imageType: ImageType.heroLogo,
                                     // Never a box behind a logo while it loads (R9 P2): nothing, then the logo.
-                                    placeholder: (context, url) => OverflowBox(
-                                      alignment: Alignment.bottomLeft,
-                                      minWidth: 0,
-                                      maxWidth: NgSpotlightLayout.logoMaxWidth,
-                                      minHeight: 0,
-                                      maxHeight: logoMaxHeight,
-                                      child: textTitle,
-                                    ),
+                                    placeholder: (context, url) => const SizedBox.shrink(),
                                     errorWidget: (context, url, error) => textTitle,
                                   ),
                                 ),
@@ -766,10 +758,9 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                               key: ValueKey(shown!.key),
                               child: NgHeroMasked(
                                 kind: NgHeroMaskKind.sharp,
-                                // A slow drift (28 s, 1.0 to 1.045) as one transform; stopped once the page has
-                                // scrolled the hero away.
-                                child: NgKenBurns(
-                                  paused: widget.opacity < 1,
+                                // The art holds still: no Ken Burns drift (Nick 12-12: "the hero image is moving
+                                // around"); the only motion is the cross-fade to the next title's art.
+                                child: RepaintBoundary(
                                   child: Image(
                                     image: shown.provider!,
                                     width: w,
@@ -953,22 +944,37 @@ class _PosterFallback extends StatelessWidget {
   }
 }
 
-/// The hero's title: the text title until a logo is ready, then the logo, cross-fading, so the hero is never without
-/// a title (the logo's shape is learned from a small fetch that can take seconds on a slow server).
-class NgHeroHead extends StatelessWidget {
-  const NgHeroHead({super.key, required this.showText, required this.text, required this.logo});
+/// What the hero's title shows (Nick 12-12: no text that snaps into the logo). The item names a logo, so the title is
+/// that logo: nothing while its shape is being learned (the box is reserved), then the logo fades in; the text title
+/// only stands in when the logo failed.
+enum NgHeroHeadState { pending, text, logo }
 
-  final bool showText;
+/// The hero's title for an item that has a logo (the shape is learned from a small fetch that can take seconds on a
+/// slow server; after 3 s it settles on the logo anyway).
+class NgHeroHead extends StatelessWidget {
+  const NgHeroHead({super.key, required this.state, required this.text, required this.logo});
+
+  final NgHeroHeadState state;
   final Widget text;
   final Widget logo;
 
-  /// Text while the shape is unknown or the logo failed; the logo once its shape is known.
-  static bool showsText(NgLogoShapeKind? shape) => shape == null || shape == NgLogoShapeKind.failed;
+  static NgHeroHeadState stateOf(NgLogoShapeKind? shape) => switch (shape) {
+    null => NgHeroHeadState.pending,
+    NgLogoShapeKind.failed => NgHeroHeadState.text,
+    _ => NgHeroHeadState.logo,
+  };
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 220),
-    child: KeyedSubtree(key: ValueKey<bool>(showText), child: showText ? text : logo),
+    child: KeyedSubtree(
+      key: ValueKey<NgHeroHeadState>(state),
+      child: switch (state) {
+        NgHeroHeadState.pending => const SizedBox.shrink(),
+        NgHeroHeadState.text => text,
+        NgHeroHeadState.logo => logo,
+      },
+    ),
   );
 }
 

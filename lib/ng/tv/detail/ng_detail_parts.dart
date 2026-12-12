@@ -135,7 +135,7 @@ int? ngAudiencePercent(MediaItem item) {
   return (title: title, subtitle: parts.join(NgCaptions.separator), tag: tag);
 }
 
-/// A round cast photo with the name and role under it (S2 cast row): photo 52, text column 96 wide, name 12/15
+/// A round cast photo with the name and role under it (S2 cast row, 12-12: bigger and tighter): photo 64, text column 88 wide, name 12/15
 /// 600 t2 on one line, role 12/15 500 t3 on one line (each ellipsized). Focused: the card ring around the photo, 1.06, the
 /// name t1.
 class NgPersonTile extends StatefulWidget {
@@ -156,9 +156,9 @@ class NgPersonTile extends StatefulWidget {
   final bool peek;
   final FocusNode? focusNode;
 
-  static const double photo = 52;
-  static const double pitch = 106;
-  static const double textWidth = 96;
+  static const double photo = 64;
+  static const double pitch = 94;
+  static const double textWidth = 88;
 
   @override
   State<NgPersonTile> createState() => _NgPersonTileState();

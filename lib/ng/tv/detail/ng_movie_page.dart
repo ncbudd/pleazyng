@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import 'ng_first_focus.dart';
 import '../../../i18n/strings.g.dart';
-import '../../../utils/media_image_helper.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_extras.dart';
 import '../../core/detail/ng_detail_prefs.dart';
@@ -18,14 +17,15 @@ import '../kit/ng_dialogs.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
-import '../parts/ng_art.dart';
 import '../parts/ng_fit_lines.dart';
-import '../parts/ng_logo_glow.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_compare_sheet.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_title.dart';
+import 'ng_synopsis.dart';
+import '../kit/ng_row_hold.dart';
 import 'ng_tracks_line.dart';
 import '../widgets/ng_surfaces.dart' show NgFormatTag;
 import 'ng_detail_scrim.dart';
@@ -44,21 +44,21 @@ abstract final class NgMovieLayout {
   static const double controlLeft = left;
   static const double logoTop = 32;
   static const double logoBottom = 104;
-  static const Size logoBox = Size(300, 48);
+  static const Size logoBox = Size(375, 60);
 
   /// A text title (no logo) wraps in the logo's width, up to two lines.
   static const double titleWidth = 520;
   static const double metaTop = 116;
   static const double synopsisTop = 142;
   static const double synopsisWidth = 500;
-  static const int synopsisLines = 2;
+  static const int synopsisLines = 3;
 
   /// The last-played line sits 12 under the synopsis and 8 above the tiles (its label); without it the tiles sit
   /// 24 under the synopsis. [tilesTop] is the board's place (three synopsis lines and the line).
   static const double lastLineGap = 12;
   static const double lastLineHeight = 18;
   static const double lastLineToTiles = 8;
-  static const double synopsisToTiles = 12;
+  static const double synopsisToTiles = 26;
   static const double tilesTop = 190;
   static const double tileGap = 12;
   static const double pillsTop = 234;
@@ -68,8 +68,8 @@ abstract final class NgMovieLayout {
   static const double subRow = 34;
   static const double castTitleTop = 290;
   static const double castTop = 316;
-  static const double relatedTitleTop = 419;
-  static const double relatedTop = 445;
+  static const double relatedTitleTop = 431;
+  static const double relatedTop = 457;
 
   /// The content clears the safe line by this much on the right.
   static const double right = 48;
@@ -112,6 +112,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     }
     return first;
   }
+  final FocusNode _synopsisNode = FocusNode(debugLabel: 'ng-movie-synopsis');
   final FocusNode _pageNode = FocusNode(debugLabel: 'ng-movie');
   final FocusNode _playNode = FocusNode(debugLabel: 'ng-movie-play');
   late final NgDetailScrimController _scrim = NgDetailScrimController(
@@ -208,6 +209,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     }
     _castScroll.dispose();
     _castNode.dispose();
+    _synopsisNode.dispose();
     _pageNode.dispose();
     _playNode.dispose();
     _scrim.dispose();
@@ -266,12 +268,28 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   /// How far the page moves up while More like this has focus: enough to show the posters and their captions
   /// above the safe line.
-  double _relatedShift(Size size, NgTokens tokens) {
-    final relatedBottom = NgMovieLayout.relatedTop + _below + tokens.posterSize.height + 46 + 8;
-    final extrasBottom = _extrasTitleTop(tokens) + 22 + NgEpisodeCard.size.height + 40;
-    final bottom = _hasExtras ? math.max(relatedBottom, extrasBottom) : relatedBottom;
-    return math.max(0, bottom - (size.height - 27));
-  }
+  /// Where a lower row's title rests while the row holds focus: the middle of the page, where the eyes are (Nick
+  /// 12-12), the same for every row down to the last.
+  static double restY(Size size) => size.height * 0.44;
+
+  double _rowTitleTop(String row, NgTokens tokens) => switch (row) {
+    'cast' => NgMovieLayout.castTitleTop + _below,
+    'related' => NgMovieLayout.relatedTitleTop + _below,
+    _ => _extrasTitleTop(tokens),
+  };
+
+  double _rowShift(String row, Size size, NgTokens tokens) => math.max(0, _rowTitleTop(row, tokens) - restY(size));
+
+  /// How far the page moves up for the row that holds focus now.
+  double _relatedShift(Size size, NgTokens tokens) =>
+      _lowerRows.fold(0.0, (m, r) => math.max(m, _rowShift(r, size, tokens)));
+
+  /// The most the page ever moves (the last row's): the room under the content so that row can rest in the middle.
+  double _maxShift(Size size, NgTokens tokens) => [
+    if (_c.people.isNotEmpty) _rowShift('cast', size, tokens),
+    if (_c.related.isNotEmpty) _rowShift('related', size, tokens),
+    if (_hasExtras) _rowShift('extras', size, tokens),
+  ].fold(0.0, math.max);
 
   Widget _page(BuildContext context, Size size) {
     final tokens = NgTokens.of(context);
@@ -292,7 +310,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
               left: 0,
               top: -shift,
               width: size.width,
-              height: size.height + _relatedShift(size, tokens) + 40,
+              height: size.height + _maxShift(size, tokens) + 40,
               child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
             ),
             NgDetailTopFade(controller: _scrim),
@@ -350,14 +368,6 @@ class _NgMoviePageState extends State<NgMoviePage> {
           ),
         ),
       ),
-      if ((item.summary ?? '').isNotEmpty)
-        Positioned(
-          key: const ValueKey('synopsis'),
-          left: NgMovieLayout.left,
-          top: NgMovieLayout.synopsisTop,
-          width: NgMovieLayout.synopsisWidth,
-          child: NgFitLines(item.summary!, maxLines: NgMovieLayout.synopsisLines, style: synopsisStyle),
-        ),
       if (last != null) Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: lastTop, child: last),
       Positioned(
         key: const ValueKey('tiles'),
@@ -401,6 +411,21 @@ class _NgMoviePageState extends State<NgMoviePage> {
           ),
         ),
       ..._castAndRelated(context, size, tokens),
+      // Last, so its open panel covers whatever lies under it.
+      if (summary.isNotEmpty)
+        Positioned(
+          key: const ValueKey('synopsis'),
+          left: NgMovieLayout.left,
+          top: NgMovieLayout.synopsisTop,
+          width: NgMovieLayout.synopsisWidth,
+          child: NgSynopsis(
+            text: summary,
+            width: NgMovieLayout.synopsisWidth,
+            maxLines: NgMovieLayout.synopsisLines,
+            style: synopsisStyle,
+            focusNode: _synopsisNode,
+          ),
+        ),
     ];
   }
 
@@ -416,29 +441,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       overflow: TextOverflow.ellipsis,
       style: titleStyle,
     );
-    final logo = item.clearLogoPath;
-    if (logo == null || logo.isEmpty || !NgDetailPrefs.titleLogos()) return title;
-    final provider = ngArtProvider(
-      context,
-      path: logo,
-      serverId: item.serverId,
-      width: NgMovieLayout.logoBox.width,
-      height: NgMovieLayout.logoBox.height,
-      type: ImageType.logo,
-    );
-    if (provider == null) return title;
-    return ConstrainedBox(
-      constraints: BoxConstraints.loose(NgMovieLayout.logoBox),
-      child: NgLogoGlow(
-        provider: provider,
-        builder: (_) => Image(
-          image: provider,
-          fit: BoxFit.contain,
-          alignment: Alignment.bottomLeft,
-          errorBuilder: (_, _, _) => title,
-        ),
-      ),
-    );
+    return NgDetailTitle(item: item, ready: _c.loadedFull, text: title, box: NgMovieLayout.logoBox);
   }
 
   List<String> _facts(BuildContext context) {
@@ -830,13 +833,14 @@ class _NgMoviePageState extends State<NgMoviePage> {
             focusNode: _castNode,
             skipTraversal: true,
             canRequestFocus: false,
-            child: NgCastRow(
+            onFocusChange: (f) => _lowerFocus('cast', f),
+            child: NgRowHold(child: NgCastRow(
               people: people,
               serverId: _c.item.serverId,
               controller: _castScroll,
               canvasWidth: size.width,
               onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
-            ),
+            )),
           ),
         ),
       ],
@@ -857,7 +861,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('related', f),
-            child: ListView.separated(
+            child: NgRowHold(child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
@@ -868,7 +872,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
                 index: i,
                 onOpen: () => widget.actions.openItem(context, related[i]),
               ),
-            ),
+            )),
           ),
         ),
       ],
@@ -889,7 +893,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('extras', f),
-            child: ListView.builder(
+            child: NgRowHold(child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
@@ -907,7 +911,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
                   ),
                 );
               },
-            ),
+            )),
           ),
         ),
       ],

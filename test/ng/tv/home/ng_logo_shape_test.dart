@@ -9,37 +9,39 @@ void main() {
     expect(NgLogoShape.kindOf(2.99), NgLogoShapeKind.narrow);
     expect(NgLogoShape.kindOf(3), NgLogoShapeKind.wide);
     expect(NgLogoShape.kindOf(6.5), NgLogoShapeKind.wide);
-    // The logo box: up to 420 x 52, aspect kept.
-    expect(NgSpotlightLayout.logoSize(6), const Size(312, 52));
-    expect(NgSpotlightLayout.logoSize(2), const Size(104, 52));
-    expect(NgSpotlightLayout.logoSize(0), const Size(420, 52));
+    // The logo box (12-12: 25% bigger than 420 x 52): up to 525 x 65, aspect kept.
+    expect(NgSpotlightLayout.logoSize(6), const Size(390, 65));
+    expect(NgSpotlightLayout.logoSize(2), const Size(130, 65));
+    expect(NgSpotlightLayout.logoSize(0), const Size(525, 65));
   });
 
-  test('the hero shows its text title until the logo shape is known, and again if the logo failed', () {
-    expect(NgHeroHead.showsText(null), isTrue, reason: 'unknown shape (slow server): text, never blank');
-    expect(NgHeroHead.showsText(NgLogoShapeKind.failed), isTrue);
-    expect(NgHeroHead.showsText(NgLogoShapeKind.narrow), isFalse);
-    expect(NgHeroHead.showsText(NgLogoShapeKind.wide), isFalse);
+  test('a hero with a logo never shows text first: nothing while the shape is learned, the logo after, text only on failure', () {
+    expect(NgHeroHead.stateOf(null), NgHeroHeadState.pending);
+    expect(NgHeroHead.stateOf(NgLogoShapeKind.failed), NgHeroHeadState.text);
+    expect(NgHeroHead.stateOf(NgLogoShapeKind.narrow), NgHeroHeadState.logo);
+    expect(NgHeroHead.stateOf(NgLogoShapeKind.wide), NgHeroHeadState.logo);
   });
 
-  testWidgets('NgHeroHead is never empty: text first, then the logo takes over', (tester) async {
-    Widget host(bool text) => Directionality(
+  testWidgets('NgHeroHead: the reserved box is empty, then the logo fades in; the title text never appears', (tester) async {
+    Widget host(NgHeroHeadState state) => Directionality(
       textDirection: TextDirection.ltr,
       child: NgHeroHead(
-        showText: text,
+        state: state,
         text: const Text('All Wishes Come True'),
         logo: const SizedBox(key: ValueKey('logo'), width: 100, height: 40),
       ),
     );
-    await tester.pumpWidget(host(true));
-    expect(find.text('All Wishes Come True'), findsOneWidget);
+    await tester.pumpWidget(host(NgHeroHeadState.pending));
+    expect(find.text('All Wishes Come True'), findsNothing, reason: 'no text title while the logo is on its way');
     expect(find.byKey(const ValueKey('logo')), findsNothing);
-    await tester.pumpWidget(host(false));
+    await tester.pumpWidget(host(NgHeroHeadState.logo));
     await tester.pump(const Duration(milliseconds: 100));
-    // Mid cross-fade both are there; nothing is ever missing.
-    expect(find.byKey(const ValueKey('logo')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('All Wishes Come True'), findsNothing);
     expect(find.byKey(const ValueKey('logo')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('logo')), findsOneWidget);
+    await tester.pumpWidget(host(NgHeroHeadState.text));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('All Wishes Come True'), findsOneWidget);
   });
 }

@@ -11,6 +11,7 @@ import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
 import '../parts/ng_art.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -290,7 +291,8 @@ class NgMusicRowViewState extends State<NgMusicRowView> {
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
-              padding: const EdgeInsets.only(top: 6, bottom: 6, right: 60),
+              // The first cover clears the rail (B37 lead inset).
+              padding: const EdgeInsets.only(left: NgObsidian.leadInset, top: 6, bottom: 6, right: 60),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

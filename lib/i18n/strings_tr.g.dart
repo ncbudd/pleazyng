@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 223434664bc2f91424d8c6e7a123cf2c4ccb6c1f5f47711311c7399f50aafac3
+// Packed translations v2; inputs-sha256: e73feb603e343fc43956d10438ccdb4b6b8082b822f8b4e3be82ca34282bdd09
 ///
 /// Generated file. Do not edit.
 ///
@@ -591,13 +591,13 @@ final _plainTextCatalog = PackedTranslationCatalog(
 
 final _templateCatalog = PackedTranslationTemplateCatalog(
   locale: 'tr',
-  entryCount: 663,
-  length: 15569,
-  sha256Digest: '54e6ab0f66d8b03d00aff74664919c878be364d60e7ab250cf3b95fc21b85dcd',
+  entryCount: 664,
+  length: 15574,
+  sha256Digest: '0bdfef347456065f3de2a975f87b326aa21a759cfdadfa4a9caea02dde820c01',
   packedLength: 4428,
-  packedSha256Digest: '3c684d2e7ae829ddaf7f225ce44a6073c47849f44104e5067a971c9f688421d2',
+  packedSha256Digest: '11109266d751a3fd6b6ef2623e85f0bb95e379c69c6e216a3cf6826302cc25f1',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DzQEQpdAC3ghwWDAW1U3FJd5XzOBEYJti9fMJDtLWTVJTUmkvJCZt+FpLLTsXRP1RaV'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4DzVEQpdAC3ghwWDAW1U3FJd5XzOBEYJti9fMJDtLWTVJTUmkvJCZt+FpLLTsXRP1RaV'
     'MHRdwY1CK+actRuIysFor+eBPQEb1jU9DrH0Y7naE4M5p8lSlfFap9JTGdYpkJxosuoVRis3WXUNlSZn4NHQO4hC2vXiYgxpGQfu'
     'XnHkJSOF9D8ygCzhkTcHfH7xSZscLEehlMa8nrDpAQxMmnCTLqDYFbsGrhtxGlYvswBZS9M24slsDrfJS45LHjghwBRBHAQO+/u2'
     'jeRgrT9YElcxgTWL42C1zshCdJ65dxRffliBcU1h+xUGx4qyQpjZemnbz7Ugk+6xvK44BsIPKjF3jt8pgNHSGmLFLsKmnPSRIKRD'
@@ -655,7 +655,7 @@ final _templateCatalog = PackedTranslationTemplateCatalog(
     'PlVovxxSLqwLcQ8kVvMnx3p/nraa5bEtm1LeVCweiK1KvGSTFE8UjySYn7cMWqN9/2qdKAOeHHdn9OES76bZtIwjsCTlfNsvkEas'
     'UtT7RHYaDoVFcHMWEnx2fxspJ+OmLIcVjnHEeGDIQpX3I2LUznn/5YvF2rbX4up9SjUzPbEAt3HagX9UOJ5i41t/fg+AlMWh3AUA'
     'tdSvIsQi7ckaY5OmjzXapDsAmE8BgTIkH7HV8K7C1gHH32MdjWk/NVOoq48YIfAMxlzRy//0JRJ4m9mn2Acl+Ee8yTqBpNqa1wq2'
-    '7O3jxtHKxKrXLJ2XRUnX3tEhbI1UePkjsCq7cFTSaGtDtbUGan09zPJoaAAAAKwglqdKprJMAAGmItF5AABp19lyscRn+wIAAAAA'
+    '7O3jxtHKxKrXLJ2XRUnX3tEhbI1UePkjsCq7cFTSaGtDtbUGa89w8riVnwAAAJTtDsk7qgJiAAGmItZ5AADQ7w7vscRn+wIAAAAA'
     'BFla',
 );
 

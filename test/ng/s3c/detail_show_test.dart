@@ -80,9 +80,9 @@ void main() {
   });
 
   group('show page behaviour', () {
-    testWidgets('opens on Play for the next episode, with its season chosen', (tester) async {
+    testWidgets('opens on Next for the episode after the watched ones, with its season chosen', (tester) async {
       await _pumpShow(tester);
-      expect(find.text('Play S2 E4'), findsOneWidget);
+      expect(find.text('Next S2 E4'), findsOneWidget);
       expect(find.text('Carol of the Bells · 4K'), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-show-play');
       expect(find.text('Next: 4 · Carol of the Bells'), findsNothing);
@@ -177,9 +177,7 @@ void main() {
       expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, isOffline: true)), isNull);
     });
 
-    testWidgets('OK on a season tab opens the season page; OK on an episode card opens the episode page', (
-      tester,
-    ) async {
+    testWidgets('OK on a season tab opens the season page; OK on an episode card plays it', (tester) async {
       final actions = await _pumpShow(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump(const Duration(milliseconds: 300));
@@ -190,7 +188,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(actions.calls.last, startsWith('openEpisode '));
+      expect(actions.calls.last, startsWith('episode '), reason: 'Nick 12-12: OK plays; the page is under hold OK / MENU');
+      expect(actions.calls.where((c) => c.startsWith('openEpisode')), isEmpty);
     });
   });
 }

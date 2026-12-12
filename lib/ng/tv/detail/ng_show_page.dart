@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
-import '../../../utils/media_image_helper.dart';
-import '../../core/detail/ng_detail_prefs.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_extras.dart';
 import '../../core/media/ng_format.dart';
@@ -16,13 +14,14 @@ import '../kit/ng_buttons.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
-import '../parts/ng_art.dart';
-import '../parts/ng_fit_lines.dart';
-import '../parts/ng_logo_glow.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_title.dart';
+import 'ng_first_focus.dart';
+import 'ng_synopsis.dart';
+import '../kit/ng_row_hold.dart';
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 import 'ng_movie_page.dart';
@@ -49,6 +48,14 @@ abstract final class NgShowLayout {
   static const double stripRest = 8 + 33 + 4 + 32;
   static const double stripFocused = stripRest;
   static const double descriptionTop = 458;
+
+  /// The synopsis takes up to three lines; the buttons sit this far under it (Nick 12-12: 14 dp more than the 4 the
+  /// board had, so the row does not crowd the text).
+  static const int synopsisLines = 3;
+  static const double synopsisToTiles = 18;
+
+  /// The season divider in the episode strip: a hairline and the season's name.
+  static const double dividerWidth = 84;
   static const double descriptionWidth = 600;
 
   /// The cast row sits on the bottom edge (its photos end 16 above it); the S2 board's 540 high canvas has no
@@ -84,6 +91,10 @@ class _NgShowPageState extends State<NgShowPage> {
   final FocusNode _playNode = FocusNode(debugLabel: 'ng-show-play');
   final Map<String, FocusNode> _tabNodes = {};
   final FocusNode _seasonPillNode = FocusNode(debugLabel: 'ng-show-season-pill');
+  final FocusNode _synopsisNode = FocusNode(debugLabel: 'ng-show-synopsis');
+
+  /// How far the synopsis (up to three lines, and the room under it) pushes the rows below it down from the S2 board.
+  double _dy = 0;
   late final NgDetailScrimController _scrim = NgDetailScrimController(primary: () => _playNode);
   ScrollController? _episodes;
   final ScrollController _castScroll = ScrollController();
@@ -124,6 +135,7 @@ class _NgShowPageState extends State<NgShowPage> {
     widget.extras?.removeListener(_changed);
     _playNode.dispose();
     _seasonPillNode.dispose();
+    _synopsisNode.dispose();
     _scrim.dispose();
     for (final n in _tabNodes.values) {
       n.dispose();
@@ -141,7 +153,8 @@ class _NgShowPageState extends State<NgShowPage> {
 
   /// The episode list of the current season scrolls so the next episode (or the first unwatched) is first in view.
   ScrollController _episodeScroll(MediaItem season, List<MediaItem> eps) {
-    final key = '${season.globalKey}/${eps.length}';
+    // One controller per season: the next season's episodes arriving later must not move the strip.
+    final key = season.globalKey;
     if (_episodesFor == key && _episodes != null) return _episodes!;
     _episodes?.dispose();
     _episodesFor = key;
@@ -159,10 +172,24 @@ class _NgShowPageState extends State<NgShowPage> {
 
   @override
   Widget build(BuildContext context) {
+    // The Play tile is the first stop whichever way the page was opened (the synopsis above it is a stop too).
+    return NgFirstFocus(primary: () => _playNode, child: _page(context));
+  }
+
+  Widget _page(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
         final tokens = NgTokens.of(context);
+        final lines = NgSynopsis.linesOf(
+          _c.item.summary ?? '',
+          NgKit.text(12.5, 18, tokens.textBody),
+          NgShowLayout.synopsisWidth,
+          NgShowLayout.synopsisLines,
+        );
+        _dy =
+            (math.max(2, lines) - 2) * 18 +
+            (NgShowLayout.synopsisToTiles - (NgShowLayout.tileTop - NgMovieLayout.synopsisTop - 36));
         return widget.actions.decorate(
           context,
           _c.item,
@@ -182,7 +209,7 @@ class _NgShowPageState extends State<NgShowPage> {
                     left: 0,
                     top: _lowerFocused ? -_lowerShift(size, tokens) : 0,
                     width: size.width,
-                    height: size.height + _lowerShift(size, tokens) + 40,
+                    height: size.height + _maxLowerShift(size, tokens) + 40,
                     child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
                   ),
                   NgDetailTopFade(controller: _scrim),
@@ -221,6 +248,7 @@ class _NgShowPageState extends State<NgShowPage> {
     // Right under the episode strip (36 px), not on the bottom edge: no dead space, and the room for the plot is
     // only made while an episode holds focus.
     return NgShowLayout.episodesTop +
+        _dy +
         NgEpisodeCard.size.height +
         (_episodeFocused ? NgShowLayout.stripFocused : NgShowLayout.stripRest) +
         NgShowLayout.belowStrip;
@@ -249,16 +277,31 @@ class _NgShowPageState extends State<NgShowPage> {
   /// How far the page moves up while a row under the episodes has focus: enough for the last row to show above
   /// the safe line.
   double _lowerShift(Size size, NgTokens tokens) {
-    final double bottom;
-    if (_relatedShown(size)) {
-      bottom = _relatedTitleTop(size, tokens) + 30 + tokens.posterSize.height + 46 + 8;
-    } else if (_extrasShown(size)) {
-      bottom = _extrasTitleTop(size) + 22 + NgEpisodeCard.size.height + 40;
-    } else {
-      return 0;
+    var shift = 0.0;
+    for (final row in _lowerRows) {
+      shift = math.max(shift, _rowShift(row, size, tokens));
     }
-    return math.max(0, bottom - (size.height - 27));
+    return shift;
   }
+
+  /// Where a lower row's title rests while the row holds focus: the middle of the page (Nick 12-12), the same for
+  /// every row down to the last.
+  static double restY(Size size) => size.height * 0.44;
+
+  double _rowTitleTop(String row, Size size, NgTokens tokens) => switch (row) {
+    'cast' => _castTitleTop(size),
+    'extras' => _extrasTitleTop(size),
+    _ => _relatedTitleTop(size, tokens),
+  };
+
+  double _rowShift(String row, Size size, NgTokens tokens) => math.max(0, _rowTitleTop(row, size, tokens) - restY(size));
+
+  /// The most the page ever moves (the last row's): the room under the content so that row can rest in the middle.
+  double _maxLowerShift(Size size, NgTokens tokens) => [
+    if (_castShown(size)) _rowShift('cast', size, tokens),
+    if (_extrasShown(size)) _rowShift('extras', size, tokens),
+    if (_relatedShown(size)) _rowShift('related', size, tokens),
+  ].fold(0.0, math.max);
 
   List<Widget> _content(BuildContext context, Size size, NgTokens tokens) {
     final item = _c.item;
@@ -287,18 +330,10 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
         ),
       ),
-      if ((item.summary ?? '').isNotEmpty)
-        Positioned(
-          key: const ValueKey('synopsis'),
-          left: NgMovieLayout.left,
-          top: NgMovieLayout.synopsisTop,
-          width: NgShowLayout.synopsisWidth,
-          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(12.5, 18, tokens.textBody)),
-        ),
       Positioned(
         key: const ValueKey('actions'),
         left: NgMovieLayout.controlLeft,
-        top: NgShowLayout.tileTop,
+        top: NgShowLayout.tileTop + _dy,
         // Down from any action lands on the chosen season's tab (or the season pill), not on whichever tab happens
         // to lie under the action: a tab in focus becomes the chosen season.
         child: _scrim.markAction(
@@ -326,7 +361,7 @@ class _NgShowPageState extends State<NgShowPage> {
           key: const ValueKey('tabs-line'),
           left: NgMovieLayout.left,
           right: NgMovieLayout.right,
-          top: NgShowLayout.tabsTop + 31,
+          top: NgShowLayout.tabsTop + _dy + 31,
           height: 1,
           child: const ColoredBox(color: Color(0x14FFFFFF)),
         ),
@@ -334,7 +369,7 @@ class _NgShowPageState extends State<NgShowPage> {
         Positioned(
           key: const ValueKey('tabs'),
           left: NgShowLayout.tabsLeft,
-          top: NgShowLayout.tabsTop,
+          top: NgShowLayout.tabsTop + _dy,
           right: 300,
           child: _scrim.markAction(
             'tabs',
@@ -345,7 +380,7 @@ class _NgShowPageState extends State<NgShowPage> {
         Positioned(
           key: const ValueKey('episodes'),
           left: 0,
-          top: NgShowLayout.episodesTop - 12,
+          top: NgShowLayout.episodesTop + _dy - 12,
           width: size.width,
           height: NgEpisodeCard.size.height + 54 + 24,
           child: _scrim.markAction('episodes', _episodeRow(context, season, eps, size)),
@@ -372,13 +407,13 @@ class _NgShowPageState extends State<NgShowPage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('cast', f),
-            child: NgCastRow(
+            child: NgRowHold(child: NgCastRow(
               people: _c.people,
               serverId: _c.item.serverId,
               controller: _castScroll,
               canvasWidth: size.width,
               onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
-            ),
+            )),
           ),
         ),
       ],
@@ -403,7 +438,7 @@ class _NgShowPageState extends State<NgShowPage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('extras', f),
-            child: ListView.builder(
+            child: NgRowHold(child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
@@ -421,7 +456,7 @@ class _NgShowPageState extends State<NgShowPage> {
                   ),
                 );
               },
-            ),
+            )),
           ),
         ),
       ],
@@ -446,7 +481,7 @@ class _NgShowPageState extends State<NgShowPage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('related', f),
-            child: ListView.separated(
+            child: NgRowHold(child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
@@ -457,10 +492,25 @@ class _NgShowPageState extends State<NgShowPage> {
                 index: i,
                 onOpen: () => widget.actions.openItem(context, _c.related[i]),
               ),
-            ),
+            )),
           ),
         ),
       ],
+      // Last, so its open panel covers whatever lies under it.
+      if ((item.summary ?? '').isNotEmpty)
+        Positioned(
+          key: const ValueKey('synopsis'),
+          left: NgMovieLayout.left,
+          top: NgMovieLayout.synopsisTop,
+          width: NgShowLayout.synopsisWidth,
+          child: NgSynopsis(
+            text: item.summary!,
+            width: NgShowLayout.synopsisWidth,
+            maxLines: NgShowLayout.synopsisLines,
+            style: NgKit.text(12.5, 18, tokens.textBody),
+            focusNode: _synopsisNode,
+          ),
+        ),
     ];
   }
 
@@ -473,29 +523,7 @@ class _NgShowPageState extends State<NgShowPage> {
       overflow: TextOverflow.ellipsis,
       style: titleStyle,
     );
-    final logo = item.clearLogoPath;
-    if (logo == null || logo.isEmpty || !NgDetailPrefs.titleLogos()) return title;
-    final provider = ngArtProvider(
-      context,
-      path: logo,
-      serverId: item.serverId,
-      width: NgMovieLayout.logoBox.width,
-      height: NgMovieLayout.logoBox.height,
-      type: ImageType.logo,
-    );
-    if (provider == null) return title;
-    return ConstrainedBox(
-      constraints: BoxConstraints.loose(NgMovieLayout.logoBox),
-      child: NgLogoGlow(
-        provider: provider,
-        builder: (_) => Image(
-          image: provider,
-          fit: BoxFit.contain,
-          alignment: Alignment.bottomLeft,
-          errorBuilder: (_, _, _) => title,
-        ),
-      ),
-    );
+    return NgDetailTitle(item: item, ready: _c.loadedFull, text: title, box: NgMovieLayout.logoBox);
   }
 
   /// The More panel's subtitle ("2020–2023 · Show · 4 seasons") and the entries the pills already offer.
@@ -605,20 +633,41 @@ class _NgShowPageState extends State<NgShowPage> {
       final resume = (next.viewOffsetMs ?? 0) > 0 && !next.isWatched;
       final sn = next.parentIndex ?? 1;
       final en = next.index ?? 1;
-      title = resume ? s.resumeEpisode(s: sn, e: en) : s.playEpisode(s: sn, e: en);
+      // With progress the primary picks up where the viewer left off: Resume for an episode in progress, Next for
+      // the one after the last watched; Play only for a show not started.
+      final started =
+          resume ||
+          (_c.item.viewedLeafCount ?? 0) > 0 ||
+          _c.seasons.any((x) => (x.viewedLeafCount ?? 0) > 0) ||
+          (_c.season == null ? false : (_c.episodesOf(_c.season!) ?? const []).any((e) => e.isWatched));
+      title = resume
+          ? s.resumeEpisode(s: sn, e: en)
+          : started
+          ? s.nextEpisode(s: sn, e: en)
+          : s.playEpisode(s: sn, e: en);
       final f = NgTitleFormat.of(next);
       // A long episode name is cut, never the quality that follows it.
       // 1080p stays silent (Nick: only 4K, HD below 1080p, SD and 3D are named).
       final quality = f.resolution == null || f.resolution == NgResolution.fullHd
           ? ''
           : ngResolutionWord(f.resolution!);
-      final room = _playSubtitleChars - (quality.isEmpty ? 0 : NgCaptions.separator.length + quality.length);
-      subtitle = [_fitTitle(next.title ?? '', room), quality].where((x) => x.isNotEmpty).join(NgCaptions.separator);
+      final left = resume ? NgCaptions.remainingMs(next) : null;
+      final leftText = left == null ? '' : t.ng.timeLeft(time: ngDuration(left));
+      final room =
+          _playSubtitleChars -
+          (quality.isEmpty ? 0 : NgCaptions.separator.length + quality.length) -
+          (leftText.isEmpty ? 0 : NgCaptions.separator.length + leftText.length);
+      subtitle = [
+        leftText,
+        _fitTitle(next.title ?? '', math.max(8, room)),
+        quality,
+      ].where((x) => x.isNotEmpty).join(NgCaptions.separator);
     }
     final progress = next == null ? null : NgCaptions.progress(next);
     // As wide as "Play S2 E4" and the episode name need, up to 320 (no sound format to protect here).
     final width = ngPlayTileSizes([(title: title, subtitle: subtitle, tag: null)], maxWidth: 320).widths.first;
-    return Row(
+    return NgRowHold(
+      child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         NgPlayTile(
@@ -674,13 +723,13 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
         ),
       ],
-    );
+    ));
   }
 
   /// The season tabs (or the Season pill when there are many); the season facts follow them on the same line, over
   /// the flat part of the page.
   Widget _tabs(NgTokens tokens, String? facts) {
-    return NgSeasonSwitcher(
+    return NgRowHold(child: NgSeasonSwitcher(
       seasons: _c.seasons,
       selected: _c.seasonIndex,
       tabNode: (season) => _tabNode(season.globalKey),
@@ -699,11 +748,35 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
         ],
       ],
-    );
+    ));
+  }
+
+  /// What the strip lists: the chosen season's episodes, then (once they are in) a divider named for the next season
+  /// and its episodes, so the strip runs on past the end of the season.
+  List<_Slot> _slots(MediaItem season, List<MediaItem> eps) {
+    final out = <_Slot>[for (final e in eps) _Slot.episode(e, season)];
+    final following = _c.nextSeason;
+    final more = following == null ? null : _c.episodesOf(following);
+    if (following != null && more != null && more.isNotEmpty) {
+      final i = _c.seasons.indexOf(following);
+      out.add(_Slot.divider(following, ngSeasonLabel(following, i < 0 ? 0 : i)));
+      out.addAll([for (final e in more) _Slot.episode(e, following)]);
+    }
+    return out;
+  }
+
+  /// The strip offset where slot [i] starts (the divider is narrower than a card slot).
+  static double _slotOffset(List<_Slot> slots, int i) {
+    var x = 0.0;
+    for (var k = 0; k < i && k < slots.length; k++) {
+      x += slots[k].label == null ? NgEpisodeCard.pitch : NgShowLayout.dividerWidth;
+    }
+    return x;
   }
 
   Widget _episodeRow(BuildContext context, MediaItem season, List<MediaItem> eps, Size size) {
     final scroll = _episodeScroll(season, eps);
+    final slots = _slots(season, eps);
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
@@ -721,57 +794,105 @@ class _NgShowPageState extends State<NgShowPage> {
         }
         return KeyEventResult.ignored;
       },
-      child: ListenableBuilder(
-        listenable: scroll,
-        builder: (context, _) {
-          final offset = scroll.hasClients ? scroll.offset : scroll.initialScrollOffset;
-          return ListView.builder(
-            controller: scroll,
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
-            itemExtent: NgEpisodeCard.pitch,
-            itemCount: eps.length,
-            itemBuilder: (context, i) {
-              final x = NgMovieLayout.left + i * NgEpisodeCard.pitch - offset;
-              final e = eps[i];
-              return Align(
-                alignment: Alignment.topLeft,
-                child: Opacity(
-                  opacity: x < NgMovieLayout.left - 1 ? .55 : 1,
-                  child: widget.actions.decorate(
-                    context,
-                    e,
-                    Builder(
-                      builder: (cardContext) => NgEpisodeCard(
-                        key: ValueKey('ng-episode-${e.globalKey}'),
-                        episode: e,
-                        peek: x < NgMovieLayout.left - 1,
-                        onPressed: () => unawaited(_openEpisode(e)),
-                        onMenu: () => widget.actions.showMenu(cardContext),
+      child: NgRowHold(
+        child: ListenableBuilder(
+          listenable: scroll,
+          builder: (context, _) {
+            final offset = scroll.hasClients ? scroll.offset : scroll.initialScrollOffset;
+            return ListView.builder(
+              controller: scroll,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+              itemExtentBuilder: (i, _) =>
+                  slots[i].label == null ? NgEpisodeCard.pitch : NgShowLayout.dividerWidth,
+              itemCount: slots.length,
+              itemBuilder: (context, i) {
+                final slot = slots[i];
+                if (slot.label != null) {
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: _SeasonDivider(key: ValueKey('ng-divider-${slot.season.globalKey}'), label: slot.label!),
+                  );
+                }
+                final x = NgMovieLayout.left + _slotOffset(slots, i) - offset;
+                final e = slot.episode!;
+                final owner = slot.season;
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: Opacity(
+                    opacity: x < NgMovieLayout.left - 1 ? .55 : 1,
+                    child: widget.actions.decorate(
+                      context,
+                      e,
+                      Builder(
+                        builder: (cardContext) => NgEpisodeCard(
+                          key: ValueKey('ng-episode-${e.globalKey}'),
+                          episode: e,
+                          peek: x < NgMovieLayout.left - 1,
+                          // OK plays it (resuming when it is partly watched); hold OK or MENU opens the menu, whose
+                          // Episode details entry opens the episode's page.
+                          onPressed: () => widget.actions.playEpisode(context, e),
+                          onMenu: () => widget.actions.showMenu(cardContext),
+                        ),
+                      ),
+                      more: NgMoreInfo(
+                        subtitle: [
+                          _c.item.displayTitle,
+                          NgSeasonStrings.shortEpisode(e.parentIndex ?? owner.index ?? 1, e.index ?? i + 1),
+                        ].join(NgCaptions.separator),
+                        userRating: e.userRating,
                       ),
                     ),
-                    more: NgMoreInfo(
-                      subtitle: [
-                        _c.item.displayTitle,
-                        NgSeasonStrings.shortEpisode(e.parentIndex ?? season.index ?? 1, e.index ?? i + 1),
-                      ].join(NgCaptions.separator),
-                      userRating: e.userRating,
-                      onPage: const <String>{'details'},
-                    ),
                   ),
-                ),
-              );
-            },
-          );
-        },
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
+}
 
-  /// OK on an episode card opens its page; its watched state may have changed there.
-  Future<void> _openEpisode(MediaItem e) async {
-    final changed = await widget.actions.openEpisode(context, e);
-    if (changed && mounted) await _c.refreshSeason();
+/// One place in the episode strip: an episode, or the divider that names the season that follows.
+class _Slot {
+  const _Slot.episode(MediaItem this.episode, this.season) : label = null;
+  const _Slot.divider(this.season, String this.label) : episode = null;
+
+  final MediaItem? episode;
+  final MediaItem season;
+  final String? label;
+}
+
+/// A hairline with the next season's name, between the last episode of one season and the first of the next.
+class _SeasonDivider extends StatelessWidget {
+  const _SeasonDivider({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return SizedBox(
+      width: NgShowLayout.dividerWidth,
+      height: NgEpisodeCard.size.height,
+      child: Stack(
+        children: [
+          const Positioned(left: 10, top: 0, bottom: 0, width: 1, child: ColoredBox(color: Color(0x2EFFFFFF))),
+          Positioned(
+            left: 20,
+            top: 0,
+            width: NgShowLayout.dividerWidth - 24,
+            child: Text(
+              label,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

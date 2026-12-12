@@ -480,7 +480,8 @@ class _NgHubGridState extends State<NgHubGrid> {
         if (index % columns > 0) _focusCell(index - 1);
         return true;
       case NgCardKey.right:
-        if (index + 1 < _shown) _focusCell(index + 1);
+        // The end of a grid row holds: Right never wraps to the first cell of the next row.
+        if (index % columns < columns - 1 && index + 1 < _shown) _focusCell(index + 1);
         return true;
       case NgCardKey.up:
         if (index - columns >= 0) {

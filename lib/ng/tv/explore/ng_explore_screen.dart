@@ -470,6 +470,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
         unawaited(_explore.load());
         return true;
       case NgCardKey.right:
+        return true;
       case NgCardKey.down:
       case NgCardKey.play:
       case NgCardKey.menu:
@@ -506,6 +507,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
         }
         return true;
       case NgCardKey.right:
+        return true;
       case NgCardKey.play:
       case NgCardKey.menu:
         return false;
@@ -760,11 +762,12 @@ class NgExploreScreenState extends State<NgExploreScreen>
     return NgFocusRegion(
       regionKey: NgExploreKeys.rows,
       initial: hubs.isNotEmpty && hubs.first.hub.items.isNotEmpty ? NgExploreKeys.item(0, 0) : null,
-      child: ListView.builder(
+      child: LayoutBuilder(builder: (context, box) => ListView.builder(
         controller: _rowsScroll,
         physics: const NeverScrollableScrollPhysics(),
         clipBehavior: Clip.hardEdge,
-        padding: const EdgeInsets.only(bottom: 72),
+        // Room under the last row for it to scroll up to the same place as every other (Nick 12-12).
+        padding: EdgeInsets.only(bottom: math.max(72, box.maxHeight - _rowPitch)),
         itemExtent: _rowPitch,
         itemCount: totalCount,
         itemBuilder: (context, index) {
@@ -823,7 +826,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
             ),
           );
         },
-      ),
+      )),
     );
   }
 

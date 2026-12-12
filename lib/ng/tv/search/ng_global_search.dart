@@ -25,6 +25,7 @@ import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_cards.dart';
 import '../library/ng_library_actions.dart';
 import '../library/ng_library_grid.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
@@ -900,6 +901,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(left: NgObsidian.leadInset),
           child: Row(
             children: [
               for (var i = 0; i < 5; i++) ...[
@@ -1001,7 +1003,8 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 scrollDirection: Axis.horizontal,
                 physics: const NeverScrollableScrollPhysics(),
                 clipBehavior: Clip.none,
-                padding: EdgeInsets.only(right: tokens.contentRightInset),
+                // The first card clears the rail: its ring and scale never touch the divider (B37 lead inset).
+                padding: EdgeInsets.only(left: NgObsidian.leadInset, right: tokens.contentRightInset),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

@@ -1606,7 +1606,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 onKey: (_) => false,
                 onStep: (_) {},
                 showActions: false,
-                logoMaxHeight: 52,
+                logoMaxHeight: 65,
                 // K6/G5: the synopsis is top-anchored (y 182 + the shift), so the box height never moved it. The shift
                 // decides: 16 dp clear of the first row's title (y 300); an episode hero adds a title line (20 dp).
                 bandShift: ngLibraryHeroShift(heroItem),

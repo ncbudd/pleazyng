@@ -521,6 +521,7 @@ class NgSliderView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
     final f = fraction.clamp(0.0, 1.0);
     final knob = adjusting ? 16.0 : 12.0;
     return SizedBox(
@@ -532,12 +533,15 @@ class NgSliderView extends StatelessWidget {
         children: [
           Container(
             height: 4,
-            decoration: BoxDecoration(color: const Color(0x3DF5F7FA), borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(
+              color: onWhite ? const Color(0x2E07080B) : const Color(0x3DF5F7FA),
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
           Container(
             width: width * f,
             height: 4,
-            decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: onWhite ? NgCapsule.ink : tokens.accent, borderRadius: BorderRadius.circular(2)),
           ),
           Positioned(
             left: width * f - knob / 2,
@@ -546,10 +550,10 @@ class NgSliderView extends StatelessWidget {
               width: knob,
               height: knob,
               decoration: ShapeDecoration(
-                color: tokens.textPrimary,
+                color: onWhite ? NgCapsule.ink : tokens.textPrimary,
                 shape: CircleBorder(
                   side: adjusting
-                      ? BorderSide(color: tokens.accent, width: 3, strokeAlign: BorderSide.strokeAlignOutside)
+                      ? BorderSide(color: onWhite ? NgCapsule.ink : tokens.accent, width: 3, strokeAlign: BorderSide.strokeAlignOutside)
                       : BorderSide.none,
                 ),
                 shadows: adjusting
@@ -1062,12 +1066,16 @@ class NgSliderEnd extends StatelessWidget {
     final scope = context.dependOnInheritedWidgetOfExactType<_RowEndScope>();
     final hot = (scope?.hot ?? false) || adjusting;
     final disabled = scope?.disabled ?? false;
+    // A focused row is white: the value, the arrows and the slider draw in ink there (Nick 12-12: the subtitle and
+    // audio delay was white on white).
+    final onWhite = scope?.onWhite ?? false;
+    final arrow = onWhite ? NgCapsule.ink : tokens.textPrimary;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (adjusting) ...[NgGlyph('left', size: 14, color: tokens.textPrimary), const SizedBox(width: 6)],
+        if (adjusting) ...[NgGlyph('left', size: 14, color: arrow), const SizedBox(width: 6)],
         NgSliderView(fraction: fraction, adjusting: adjusting),
-        if (adjusting) ...[const SizedBox(width: 6), NgGlyph('chev', size: 14, color: tokens.textPrimary)],
+        if (adjusting) ...[const SizedBox(width: 6), NgGlyph('chev', size: 14, color: arrow)],
         const SizedBox(width: 6),
         SizedBox(
           width: 38,
@@ -1081,6 +1089,8 @@ class NgSliderEnd extends StatelessWidget {
               20,
               disabled
                   ? NgKit.disabledText
+                  : onWhite
+                  ? const Color(0xD607080B)
                   : hot
                   ? tokens.textPrimary
                   : tokens.textSecondary,

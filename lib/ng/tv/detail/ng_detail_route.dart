@@ -189,7 +189,7 @@ class _NgDetailPageState extends State<NgDetailPage> {
             child: c.isShow
                 ? NgSurface(
                     name: 'detail-show',
-                    child: NgFirstFocus(child: NgShowPage(controller: c, actions: widget.actions, extras: _extras)),
+                    child: NgShowPage(controller: c, actions: widget.actions, extras: _extras),
                   )
                 : NgSurface(
                     name: 'detail-movie',

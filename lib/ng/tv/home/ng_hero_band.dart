@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -351,22 +352,31 @@ class NgBandRowsState extends State<NgBandRows> {
       tops.add(acc);
       acc += _rowHeight(r);
     }
-    return ClipRect(
-      clipper: _RowsViewportClip(top: widget.rowsTop - 40),
-      child: SingleChildScrollView(
-        controller: _page,
-        physics: const NeverScrollableScrollPhysics(),
-        clipBehavior: Clip.none,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: widget.rowsTop),
-            ?widget.header,
-            for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens, tops[r]),
-            SizedBox(height: widget.footerHeight),
-          ],
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Room under the last row for it to scroll up to the rest place of every other row (Nick 12-12: "scrolling
+        // to the bottom row should still move up to the middle").
+        final footer = rows.isEmpty
+            ? widget.footerHeight
+            : math.max(widget.footerHeight, box.maxHeight - widget.rowsTop - _rowHeight(rows.last));
+        return ClipRect(
+          clipper: _RowsViewportClip(top: widget.rowsTop - 40),
+          child: SingleChildScrollView(
+            controller: _page,
+            physics: const NeverScrollableScrollPhysics(),
+            clipBehavior: Clip.none,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: widget.rowsTop),
+                ?widget.header,
+                for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens, tops[r]),
+                SizedBox(height: footer),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

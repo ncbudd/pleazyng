@@ -116,6 +116,16 @@ class NgDetailController extends ChangeNotifier {
   List<MediaItem>? episodesOf(MediaItem season) => _episodes[season.globalKey];
   MediaItem? get nextEpisode => _nextEpisode;
 
+  /// The season after the chosen one, when the show has one (the Specials, season 0, are not "next").
+  MediaItem? get nextSeason {
+    for (var i = _seasonIndex + 1; i < _seasons.length; i++) {
+      final s = _seasons[i];
+      if (s.index == 0) continue;
+      return s;
+    }
+    return null;
+  }
+
   /// Cast and crew: directors first ("Director"), then the cast in billing order.
   List<NgPerson> get people {
     final out = <NgPerson>[];
@@ -188,7 +198,8 @@ class NgDetailController extends ChangeNotifier {
   /// Reads every copy again (playback has saved a new position or watched state): Resume, time left and the
   /// watched mark follow. A failed read keeps what the page has.
   Future<void> refreshProgress() async {
-    if (_disposed || _gone || isShow) return;
+    if (_disposed || _gone) return;
+    if (isShow) return refreshShow();
     final fulls = await Future.wait([for (final c in _group.copies) _guard('refresh', () => source.full(c.item))]);
     if (_disposed) return;
     for (final full in fulls) {
@@ -313,6 +324,8 @@ class NgDetailController extends ChangeNotifier {
     _notify();
     final s = season;
     if (s != null) await _loadEpisodes(s);
+    final following = nextSeason;
+    if (following != null) unawaited(_loadEpisodes(following));
     if (_nextEpisode == null && s != null) {
       final eps = episodesOf(s) ?? const [];
       _nextEpisode = eps.firstWhere((e) => !e.isWatched, orElse: () => eps.isEmpty ? s : eps.first);
@@ -329,6 +342,22 @@ class NgDetailController extends ChangeNotifier {
     await _loadEpisodes(s);
   }
 
+  /// A show after playback: the on-deck episode and the chosen and next season's episodes are read again, so Resume
+  /// or Next, the watched marks and the progress bars follow. A failed read keeps what the page has.
+  Future<void> refreshShow() async {
+    if (_disposed || _gone || !isShow || _seasons.isEmpty) return;
+    final deck = await _guard('on deck', () => source.onDeck(_item));
+    if (_disposed) return;
+    if (deck != null) _nextEpisode = deck;
+    for (final s in [season, nextSeason]) {
+      if (s == null) continue;
+      final eps = await _guard('episodes', () => source.children(s));
+      if (_disposed) return;
+      if (eps != null) _episodes[s.globalKey] = eps;
+    }
+    _notify();
+  }
+
   Future<void> _loadEpisodes(MediaItem season) async {
     if (_episodes.containsKey(season.globalKey)) return;
     final eps = await _guard('episodes', () => source.children(season));
@@ -343,6 +372,8 @@ class NgDetailController extends ChangeNotifier {
     _seasonIndex = index;
     _notify();
     unawaited(_loadEpisodes(_seasons[index]));
+    final following = nextSeason;
+    if (following != null) unawaited(_loadEpisodes(following));
   }
 
   /// Marks every copy watched or not, here at once; the server calls are the caller's.

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -176,84 +175,4 @@ class NgCardSheen extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// Drives a slow drift (28 s, scale 1.0 to 1.045 with a slight translation, ease in and out, back and forth) as
-/// one transform. Updates ~12 times a second, not per frame, so the art is not re-rastered at 60 fps; [paused] stops
-/// it (page scrolled away). [NgObsidian.drift] false holds it still.
-class NgKenBurns extends StatefulWidget {
-  const NgKenBurns({super.key, required this.child, this.paused = false});
-
-  final Widget child;
-  final bool paused;
-
-  /// The drift at [t] (0 to 1 of one 28 s cycle): scale and translation as fractions of the box.
-  static ({double scale, double dx, double dy}) at(double t) {
-    final e = 0.5 - 0.5 * math.cos(t * 2 * math.pi); // 0 -> 1 -> 0, eased at both ends
-    return (scale: 1 + (NgObsidian.kenBurnsScale - 1) * e, dx: -0.009 * e, dy: -0.006 * e);
-  }
-
-  @override
-  State<NgKenBurns> createState() => _NgKenBurnsState();
-}
-
-class _NgKenBurnsState extends State<NgKenBurns> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: NgObsidian.kenBurns);
-  final ValueNotifier<double> _t = ValueNotifier(0);
-  int _lastStep = -1;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(() {
-      final step = (_c.value * 336).floor(); // 28 s * 12 per second
-      if (step == _lastStep) return;
-      _lastStep = step;
-      _t.value = _c.value;
-    });
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(NgKenBurns old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  void _sync() {
-    if (NgObsidian.drift && !widget.paused) {
-      if (!_c.isAnimating) _c.repeat();
-    } else {
-      _c.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    _t.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final child = RepaintBoundary(child: widget.child);
-    if (!NgObsidian.drift) return child;
-    return ValueListenableBuilder<double>(
-      valueListenable: _t,
-      child: child,
-      builder: (context, t, child) {
-        final d = NgKenBurns.at(t);
-        return LayoutBuilder(
-          builder: (context, c) => Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..translateByDouble(d.dx * c.maxWidth, d.dy * c.maxHeight, 0, 1)
-              ..scaleByDouble(d.scale, d.scale, 1, 1),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
 }

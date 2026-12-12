@@ -1,15 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/parts/ng_logo_glow.dart';
-import 'package:plezy/ng/tv/theme/ng_obsidian.dart';
 import 'package:plezy/ng/tv/theme/ng_perf.dart';
 import 'package:plezy/ng/tv/widgets/ng_glass.dart';
 
 void main() {
   tearDown(() => NgPerf.debugReduced = null);
 
-  test('Ken Burns is off by default: no idle frame loop', () {
-    expect(NgObsidian.drift, isFalse);
+  test('the hero art never drifts: no Ken Burns code is left in the NG tree', () {
+    // Nick 12-12: "the hero image is moving around on Home, Movies, TV Shows". The drift is removed, not just off.
+    final hits = [
+      for (final f in Directory('lib/ng').listSync(recursive: true))
+        if (f is File && f.path.endsWith('.dart') && f.readAsStringSync().contains(RegExp('KenBurns|kenBurns')))
+          f.path,
+    ];
+    expect(hits, isEmpty);
   });
 
   test('the reduced tier caps blur radii and makes glass flat', () {

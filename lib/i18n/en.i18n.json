@@ -6373,6 +6373,7 @@
         "yearRange": "${from} to ${to}",
         "playEpisode": "Play S${s} E${e}",
         "resumeEpisode": "Resume S${s} E${e}",
+        "nextEpisode": "Next S${s} E${e}",
         "episodeShort": "E${e}",
         "season": "Season ${n}",
         "specials": "Specials",
