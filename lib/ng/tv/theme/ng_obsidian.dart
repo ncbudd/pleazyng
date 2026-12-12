@@ -50,7 +50,6 @@ abstract final class NgObsidian {
   static const Duration heroCrossfade = Duration(milliseconds: 350);
   static const Duration kenBurns = Duration(seconds: 28);
   static const double kenBurnsScale = 1.045;
-  static const double grainOpacity = 0.025;
 
   /// Whether the hero art drifts (Ken Burns). The test config turns it off: a repeating animation never settles.
   static bool drift = true;

@@ -10,7 +10,7 @@ import 'package:plezy/ng/tv/widgets/ng_ambient.dart';
 import 'package:plezy/ng/tv/widgets/ng_surfaces.dart';
 
 /// S4 "Obsidian Cinema and Adaptive Liquid Glass": the accent extraction and its neutral fallback, the focus ring
-/// with its canvas-coloured gap, the tokens, and the grain tile. (The Recommended / Browse header pills are pinned in
+/// with its canvas-coloured gap, the tokens. (The Recommended / Browse header pills are pinned in
 /// test/ng/tv/library/ng_library_screen_test.dart.)
 
 Uint8List _solid(int r, int g, int b, {int count = 64, int a = 255}) =>
@@ -169,13 +169,6 @@ void main() {
     for (var i = 0; i <= 100; i++) {
       expect(NgKenBurns.at(i / 100).scale, inInclusiveRange(1, 1.045));
     }
-  });
-
-  test('the grain tile is a 128 px noise at 2.5% alpha', () {
-    final px = NgGrain.pixels();
-    expect(px.length, 128 * 128 * 4);
-    expect(px[3], (0.025 * 255).round());
-    expect({for (var i = 0; i < 64; i++) px[i * 4]}.length, greaterThan(1), reason: 'it is noise, not a flat tone');
   });
 
   testWidgets('the card underglow takes the accent; the progress bar fill is the accent only when focused', (

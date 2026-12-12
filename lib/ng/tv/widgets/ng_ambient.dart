@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -122,84 +121,6 @@ class NgBloomPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(NgBloomPainter old) => old.fade != fade;
-}
-
-/// The OLED micro-grain (S4: 2.5%) that stops dark gradients banding on a big panel: a 128 px noise tile, built once
-/// with its alpha baked in (no opacity layer), repeated across the screen by an image shader. No per-frame work.
-class NgGrain extends StatefulWidget {
-  const NgGrain({super.key});
-
-  static Future<ui.Image>? _tile;
-
-  /// The noise tile's RGBA pixels: white or black at [NgObsidian.grainOpacity] alpha, hashed from the position.
-  static Uint8List pixels({int size = 128}) {
-    final out = Uint8List(size * size * 4);
-    final alpha = (NgObsidian.grainOpacity * 255).round();
-    var state = 0x9E3779B9;
-    for (var i = 0; i < size * size; i++) {
-      state ^= state << 13;
-      state ^= state >> 17;
-      state ^= state << 5;
-      state &= 0xFFFFFFFF;
-      final light = (state & 0xFF) / 255;
-      // Premultiplied: colour channels are scaled by alpha.
-      final v = (light * alpha).round();
-      out[i * 4] = v;
-      out[i * 4 + 1] = v;
-      out[i * 4 + 2] = v;
-      out[i * 4 + 3] = alpha;
-    }
-    return out;
-  }
-
-  static Future<ui.Image> tile() => _tile ??= () {
-    final done = Completer<ui.Image>();
-    ui.decodeImageFromPixels(pixels(), 128, 128, ui.PixelFormat.rgba8888, done.complete);
-    return done.future;
-  }();
-
-  @override
-  State<NgGrain> createState() => _NgGrainState();
-}
-
-class _NgGrainState extends State<NgGrain> {
-  ui.Image? _image;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(
-      NgGrain.tile().then((image) {
-        if (mounted) setState(() => _image = image);
-      }),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final image = _image;
-    if (image == null) return const SizedBox.shrink();
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: CustomPaint(size: Size.infinite, painter: _GrainPainter(image)),
-      ),
-    );
-  }
-}
-
-class _GrainPainter extends CustomPainter {
-  _GrainPainter(this.image);
-
-  final ui.Image image;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shader = ImageShader(image, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
-  }
-
-  @override
-  bool shouldRepaint(_GrainPainter old) => old.image != image;
 }
 
 /// The focus ring of a card (S4 section D): a [gap] of canvas colour just outside the art, then a [width] ring of

@@ -490,8 +490,6 @@ class NgShellFrameState extends State<NgShellFrame> {
                         child: FocusScope(node: _panelScope, child: _menuPanel(panelItems)),
                       ),
                     ),
-                  // The OLED micro-grain over everything (2.5%): one tiled bitmap, no per-frame work.
-                  const Positioned.fill(child: NgGrain()),
                   ?widget.overlay,
                 ],
               ),
