@@ -96,13 +96,19 @@ class NgMoreSheet extends StatefulWidget {
 
 class _NgMoreSheetState extends State<NgMoreSheet> {
   _MorePage _page = _MorePage.menu;
+
+  /// The list the menu was reached from; Back and a pick land the focus on that list's row.
+  _MorePage? _from;
   late double? _speed = widget.config.speed;
   late double? _zoom = widget.config.zoom;
   late bool? _ambient = widget.config.ambient;
 
   NgMoreConfig get _c => widget.config;
 
-  void _go(_MorePage page) => setState(() => _page = page);
+  void _go(_MorePage page) => setState(() {
+    if (page == _MorePage.menu) _from = _page;
+    _page = page;
+  });
 
   final BackPressGate _backGate = BackPressGate();
 
@@ -145,7 +151,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           label: m.speed,
           icon: 'speed',
           small: true,
-          autofocus: !_c.startOnAdvanced,
+          autofocus: _from == _MorePage.speed || (_from == null && !_c.startOnAdvanced),
           end: NgRowEnd.value(formatPlaybackRate(_speed!, normalAtOne: true)),
           onPressed: () => _go(_MorePage.speed),
         ),
@@ -156,7 +162,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           label: m.sleepTimer,
           icon: 'moon',
           small: true,
-          autofocus: _c.onSpeed == null || _speed == null,
+          autofocus: _from == _MorePage.sleep || (_from == null && (_c.onSpeed == null || _speed == null)),
           end: NgRowEnd.value(_sleepValue()),
           onPressed: () => _go(_MorePage.sleep),
         ),
@@ -182,6 +188,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           label: m.zoom,
           icon: 'expand',
           small: true,
+          autofocus: _from == _MorePage.zoom,
           end: NgRowEnd.value(_percent(_zoom!)),
           onPressed: () => _go(_MorePage.zoom),
         ),
@@ -250,6 +257,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           unawaited(_c.onSpeed!(speed));
           setState(() {
             _speed = speed;
+            _from = _page;
             _page = _MorePage.menu;
           });
         },
@@ -266,6 +274,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
         _c.onZoom!(1.0);
         setState(() {
           _zoom = 1.0;
+          _from = _page;
           _page = _MorePage.menu;
         });
       },
@@ -281,6 +290,7 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
           _c.onZoom!(scale);
           setState(() {
             _zoom = scale;
+            _from = _page;
             _page = _MorePage.menu;
           });
         },
@@ -290,7 +300,10 @@ class _NgMoreSheetState extends State<NgMoreSheet> {
   List<Widget> _sleepList() {
     final timer = _c.sleepTimer;
     final activeMinutes = timer.isActive && !timer.isEndOfVideoMode ? timer.originalDuration?.inMinutes : null;
-    void done() => setState(() => _page = _MorePage.menu);
+    void done() => setState(() {
+      _from = _page;
+      _page = _MorePage.menu;
+    });
     return [
       NgChoiceRow(
         key: const ValueKey('ng-more-sleep-off'),

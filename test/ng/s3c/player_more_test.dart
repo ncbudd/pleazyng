@@ -38,7 +38,7 @@ class _Log {
   final autoPlay = ValueNotifier<bool>(true);
   final sleep = SleepTimerService();
 
-  NgMoreConfig config({bool rate = true, bool zoom = true, bool startOnAdvanced = false}) => NgMoreConfig(
+  NgMoreConfig config({bool rate = true, bool zoom = true, bool startOnAdvanced = false, bool ambient = false}) => NgMoreConfig(
     startOnAdvanced: startOnAdvanced,
     title: 'Avatar',
     speed: rate ? 1.0 : null,
@@ -53,6 +53,8 @@ class _Log {
     sleepTimer: sleep,
     subtitleTiming: '0.0 s',
     openSubtitleTiming: (_) => calls.add('subTiming'),
+    ambient: ambient ? false : null,
+    onAmbient: ambient ? () => calls.add('ambient') : null,
     audioTiming: '0 ms',
     openAudioTiming: (_) => calls.add('audioTiming'),
     openAdvanced: (_) => calls.add('advanced'),
@@ -65,13 +67,14 @@ Future<_Log> _pump(
   bool golden = false,
   bool rate = true,
   bool startOnAdvanced = false,
+  bool ambient = false,
 }) async {
   final log = _Log();
   await BoardArt.prepare(tester, [avatarArt]);
   await pumpCanvas(
     tester,
     _Host(
-      config: log.config(rate: rate, startOnAdvanced: startOnAdvanced),
+      config: log.config(rate: rate, startOnAdvanced: startOnAdvanced, ambient: ambient),
     ),
     canvas: canvas,
     golden: golden,
@@ -86,6 +89,19 @@ Future<_Log> _pump(
 Future<void> _press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
   await tester.pump(const Duration(milliseconds: 200));
+}
+
+/// True when [context] is the row with [key] or sits inside it.
+bool _inside(BuildContext context, String key) {
+  var found = false;
+  context.visitAncestorElements((e) {
+    if (e.widget.key == ValueKey(key)) {
+      found = true;
+      return false;
+    }
+    return true;
+  });
+  return found;
 }
 
 void main() {
@@ -170,6 +186,55 @@ void main() {
       }
       await _press(tester, LogicalKeyboardKey.select);
       expect(log.calls, contains('advanced'));
+    });
+
+    testWidgets('every More item opens what its label says; Back closes it and focus returns to its row', (
+      tester,
+    ) async {
+      final log = await _pump(tester, ambient: true);
+      FocusNode? focusedRow() => FocusManager.instance.primaryFocus;
+      Future<void> focusRow(String key) async {
+        for (var i = 0; i < 12; i++) {
+          final here = focusedRow()?.context;
+          if (here != null && _inside(here, key)) return;
+          await _press(tester, LogicalKeyboardKey.arrowDown);
+        }
+        fail('could not focus $key');
+      }
+
+      // (row key, text the row says, what pressing it shows: a sub-page key, or a call logged)
+      final m = t.ng.s3c.player.more;
+      final rows = <(String, String, String?, String?)>[
+        ('ng-more-speed', m.speed, 'ng-more-speed-1.5', null),
+        ('ng-more-sleep', m.sleepTimer, 'ng-more-sleep-30', null),
+        ('ng-more-autoplay', m.autoPlayNext, null, 'autoplay false'),
+        ('ng-more-zoom', m.zoom, 'ng-more-zoom-reset', null),
+        ('ng-more-ambient', m.ambient, null, 'ambient'),
+        ('ng-more-sub-timing', t.ng.s3c.player.panels.subtitleTiming, null, 'subTiming'),
+        ('ng-more-audio-timing', t.ng.s3c.player.panels.audioTiming, null, 'audioTiming'),
+        ('ng-more-advanced', m.advanced, null, 'advanced'),
+      ];
+      for (final (key, label, page, call) in rows) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+        expect(find.descendant(of: find.byKey(ValueKey(key)), matching: find.text(label)), findsOneWidget, reason: key);
+        await focusRow(key);
+        await _press(tester, LogicalKeyboardKey.select);
+        if (page != null) {
+          expect(find.byKey(ValueKey(page)), findsOneWidget, reason: '$label opens its list');
+          // Nothing but this list: no Audio & subtitles or quality list sneaks in.
+          expect(find.text('Quality'), findsNothing, reason: label);
+          await _press(tester, LogicalKeyboardKey.escape);
+          expect(find.byKey(ValueKey(page)), findsNothing, reason: 'Back leaves $label list');
+          expect(find.byKey(ValueKey(key)), findsOneWidget, reason: 'Back returns to the menu');
+          expect(_inside(focusedRow()!.context!, key), isTrue, reason: 'focus back on $label');
+        } else {
+          expect(log.calls, contains(call), reason: label);
+        }
+      }
+      // Back from the menu closes the sheet.
+      await _press(tester, LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ng-more-speed')), findsNothing);
     });
 
     testWidgets('a live stream has no speed row; the menu opens on Sleep timer', (tester) async {

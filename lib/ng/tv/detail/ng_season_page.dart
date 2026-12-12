@@ -55,7 +55,7 @@ abstract final class NgSeasonStrings {
 abstract final class NgSeasonLayout {
   static const double logoTop = 27;
   static const Size logoBox = Size(240, 30);
-  static const double tabsLeft = 42;
+  static const double tabsLeft = NgMovieLayout.left - 6;
   static const double tabsTop = 84;
 
   /// The tabs scroll in what the pills leave.

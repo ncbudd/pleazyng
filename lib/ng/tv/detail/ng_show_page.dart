@@ -33,12 +33,12 @@ import '../widgets/ng_surfaces.dart' show NgFormatTag;
 
 /// Board positions of the show page (S2 show, 960 x 540 dp) from the left and top.
 abstract final class NgShowLayout {
-  static const double synopsisWidth = 460;
-  static const double tileTop = 194;
-  static const double tabsLeft = 42;
-  static const double tabsTop = 254;
+  static const double synopsisWidth = 500;
+  static const double tileTop = 182;
+  static const double tabsLeft = NgMovieLayout.left - 6;
+  static const double tabsTop = 232;
   static const double factsTop = 262;
-  static const double episodesTop = 298;
+  static const double episodesTop = 272;
 
   /// The main row's capsules are 64 px (40 dp) at 1920.
   static const double mainRow = NgMovieLayout.mainRow;
@@ -293,7 +293,7 @@ class _NgShowPageState extends State<NgShowPage> {
           left: NgMovieLayout.left,
           top: NgMovieLayout.synopsisTop,
           width: NgShowLayout.synopsisWidth,
-          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(14, 20, tokens.textBody)),
+          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(12.5, 18, tokens.textBody)),
         ),
       Positioned(
         key: const ValueKey('actions'),
@@ -321,6 +321,15 @@ class _NgShowPageState extends State<NgShowPage> {
           ),
         ),
       ),
+      if (_c.seasons.isNotEmpty && !NgSeasonSwitcher.picker(_c.seasons))
+        Positioned(
+          key: const ValueKey('tabs-line'),
+          left: NgMovieLayout.left,
+          right: NgMovieLayout.right,
+          top: NgShowLayout.tabsTop + 31,
+          height: 1,
+          child: const ColoredBox(color: Color(0x14FFFFFF)),
+        ),
       if (_c.seasons.isNotEmpty)
         Positioned(
           key: const ValueKey('tabs'),
@@ -457,7 +466,7 @@ class _NgShowPageState extends State<NgShowPage> {
 
   Widget _titleArt(BuildContext context, NgTokens tokens) {
     final item = _c.item;
-    final titleStyle = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(letterSpacing: -0.46);
+    final titleStyle = NgKit.text(34, 38, tokens.textPrimary, weight: FontWeight.w700).copyWith(letterSpacing: -0.34);
     final title = Text(
       ngTitleLines(item.displayTitle, titleStyle, NgMovieLayout.titleWidth),
       maxLines: 2,

@@ -104,7 +104,8 @@ int? ngAudiencePercent(MediaItem item) {
   required bool sharedResolution,
 }) {
   final s = t.ng.s3c.detail;
-  final res = option.quietResolutionWord;
+  // A version button is named by its resolution, 1080p included; the single-copy title just says Play.
+  final res = single ? option.quietResolutionWord : option.resolutionWord;
   final audio = option.version == null ? null : ngAudioWords(option.version!);
   final range = ngRangeWord(option.format, option.version);
   if (option.stereo3d) {
@@ -114,7 +115,9 @@ int? ngAudiencePercent(MediaItem item) {
   if (single || res == null) {
     title = resume ? s.resume : s.play;
   } else {
-    title = resume ? s.resumeRes(res: res) : s.playRes(res: res);
+    // Two copies at one resolution tell apart by range ("Play 4K HDR10" / "Play 4K Dolby Vision").
+    final shown = sharedResolution && range != null && range.toUpperCase() != 'SDR' ? '$res $range' : res;
+    title = resume ? s.resumeRes(res: shown) : s.playRes(res: shown);
   }
   String? tag;
   String? sourceWord;
@@ -126,7 +129,9 @@ int? ngAudiencePercent(MediaItem item) {
     };
     sourceWord = option.source == NgSourceKind.web ? s.streaming : s.discQuality;
   }
-  final parts = <String>[if (single && res != null) res else if (sourceWord != null) sourceWord else ?range, ?audio];
+  // Plain SDR alone says nothing; it only shows next to a sound format.
+  final quietRange = audio == null && range?.toUpperCase() == 'SDR' ? null : range;
+  final parts = <String>[if (single && res != null) res else if (sourceWord != null) sourceWord else ?quietRange, ?audio];
   return (title: title, subtitle: parts.join(NgCaptions.separator), tag: tag);
 }
 
@@ -151,7 +156,7 @@ class NgPersonTile extends StatefulWidget {
   final bool peek;
   final FocusNode? focusNode;
 
-  static const double photo = 46;
+  static const double photo = 52;
   static const double pitch = 106;
   static const double textWidth = 96;
 
@@ -180,8 +185,8 @@ class _NgPersonTileState extends State<NgPersonTile> {
       ),
     );
     final role = p.isDirector ? t.ng.s3c.detail.director : p.role;
-    final textStyle = NgKit.text(12, 15, _focused ? tokens.textPrimary : tokens.textSecondary, weight: FontWeight.w600);
-    final roleStyle = NgKit.text(12, 15, tokens.textTertiary, weight: FontWeight.w500);
+    final textStyle = NgKit.text(11.25, 15, _focused ? tokens.textPrimary : tokens.textSecondary, weight: FontWeight.w600);
+    final roleStyle = NgKit.text(10, 15, tokens.textTertiary, weight: FontWeight.w500);
     return Focus(
       focusNode: widget.focusNode,
       canRequestFocus: widget.onPressed != null,
@@ -290,8 +295,8 @@ class NgEpisodeCard extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
-  static const Size size = Size(176, 99);
-  static const double pitch = 188;
+  static const Size size = Size(185, 104);
+  static const double pitch = 197;
 
   @override
   State<NgEpisodeCard> createState() => _NgEpisodeCardState();
@@ -458,6 +463,7 @@ class NgRelatedPoster extends StatelessWidget {
       item: item,
       shape: HomeCardShape.poster,
       focusKey: NgFocusKey('detail/related/item:${item.globalKey}'),
+      captionAlways: true,
       artwork: NgArt.poster(item, width: size.width, height: size.height, radius: 0),
       onKey: (key) {
         if (key == NgCardKey.select) {

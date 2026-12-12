@@ -9,6 +9,7 @@ import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
+import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
 import 'package:plezy/ng/tv/kit/ng_buttons.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
@@ -161,6 +162,101 @@ void main() {
       expect(actions.calls, contains('menu:play_from_beginning'));
     });
 
+    // What each app-menu value is called in the More panel: the words say what Keith's menu does for it.
+    // 'play_version' opens his version and quality picker, so it must never be named after tracks.
+    final moreWords = <String, String>{
+      'play_from_beginning': t.ng.s3c.detail.playFromStart,
+      'play_version': t.videoControls.versionQualityButton,
+      'play_external': t.ng.s3c.detail.playOtherApp,
+      'rate': t.mediaMenu.rate,
+      'edit_metadata': t.ng.s3c.detail.editDetails,
+      'refresh_metadata': t.ng.s3c.detail.refreshMetadata,
+      'quick_tag': t.ng.s3c.detail.quickTag,
+      'match': 'Fix Match',
+      'show_link': t.ng.s3c.detail.shareLink,
+      'show_watch_link': 'Show watch link',
+      'fileinfo': t.ng.s3c.detail.fileInfo,
+      'download': t.ng.s3c.detail.downloadHere,
+      'toggle_watchlist': 'Add to Watchlist',
+      'add_to': t.ng.s3c.detail.addToList,
+      'delete_media': 'Delete movie from server',
+    };
+
+    testWidgets('every More item says what it opens and hands its own value to the menu', (tester) async {
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, movieVersions(), actions: actions);
+      final values = [for (final c in actions.menuChoices) c.value];
+      for (final value in values) {
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        final row = find.byKey(ValueKey('ng-more-$value'));
+        if (actions.lastMore!.onPage.contains(value)) {
+          expect(row, findsNothing, reason: '$value is a button on the page');
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          continue;
+        }
+        expect(row, findsOneWidget, reason: value);
+        final word = moreWords[value];
+        expect(word, isNotNull, reason: 'no expected label for $value');
+        expect(find.descendant(of: row, matching: find.text(word!)), findsOneWidget, reason: value);
+        // Not named after audio or subtitles: those open from the page's own pill.
+        expect(find.descendant(of: row, matching: find.textContaining(RegExp('subtitle', caseSensitive: false))), findsNothing);
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(actions.calls.last, 'menu:$value');
+        expect(find.byType(NgMorePanel), findsNothing);
+      }
+    });
+
+    testWidgets('Back closes the More panel from every row and focus returns to More', (tester) async {
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, movieVersions(), actions: actions);
+      final values = [for (final c in actions.menuChoices) c.value];
+      bool onKey(String key) {
+        var found = false;
+        FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+          if (e.widget.key == ValueKey(key)) found = true;
+          return !found;
+        });
+        return found;
+      }
+
+      bool onMore() {
+        final focus = FocusManager.instance.primaryFocus;
+        final more = find.text('More');
+        return focus != null && more.evaluate().length == 1 && focus.rect.contains(tester.getCenter(more));
+      }
+
+      // Focus on More (its pill's own node), then OK on the remote opens the panel.
+      Future<void> openMore() async {
+        if (!onMore()) {
+          Focus.of(tester.element(find.text('More'))).requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(onMore(), isTrue, reason: 'focus reaches More');
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
+        expect(find.byType(NgMorePanel), findsOneWidget);
+      }
+
+      await openMore();
+      for (final value in values) {
+        final row = find.byKey(ValueKey('ng-more-$value'));
+        if (row.evaluate().isNotEmpty) {
+          Focus.of(tester.element(find.descendant(of: row, matching: find.byType(Text)).first)).requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(onKey('ng-more-$value'), isTrue, reason: 'focus reaches $value');
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byType(NgMorePanel), findsNothing, reason: 'Back from $value');
+        expect(actions.calls, isNot(contains('menu:$value')), reason: 'Back picked $value');
+        expect(onMore(), isTrue, reason: 'focus back on More after $value');
+        await openMore();
+      }
+    });
+
     testWidgets('When I press Play shows for a copy with several versions and remembers the pick', (tester) async {
       final actions = FakeDetailActions();
       await _pumpMovie(tester, movieTwoVersions(), actions: actions);
@@ -210,7 +306,7 @@ void main() {
 
     testWidgets('one tile per copy, best first, 3D last; focus starts on the copy in progress', (tester) async {
       await _pumpMovie(tester, movieVersions());
-      final tiles = ['Resume 4K', 'Play', 'Play 3D'];
+      final tiles = ['Resume 4K', 'Play 1080p', 'Play 3D'];
       final xs = [for (final t in tiles) tester.getTopLeft(find.text(t)).dx];
       expect(xs, orderedEquals([...xs]..sort()));
       final focused = FocusManager.instance.primaryFocus;

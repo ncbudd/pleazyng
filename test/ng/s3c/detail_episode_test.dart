@@ -88,12 +88,12 @@ void main() {
   });
 
   group('episode page behaviour', () {
-    testWidgets('one Play tile per copy, 4K first; 1080p is silent', (tester) async {
+    testWidgets('one Play tile per copy, named by resolution, 4K first', (tester) async {
       final r = await _pumpEpisode(tester);
       expect(r.controller.options.length, 2);
       expect(find.text('Play 4K'), findsOneWidget);
-      expect(find.text('Play'), findsOneWidget);
-      expect(find.textContaining('1080p'), findsNothing);
+      expect(find.text('Play 1080p'), findsOneWidget);
+      expect(find.text('Play'), findsNothing);
     });
 
     testWidgets('OK plays the focused copy', (tester) async {

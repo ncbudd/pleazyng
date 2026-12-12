@@ -552,7 +552,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
           if (current != null) NgDetailBackdrop(item: _backdropItem(current), size: size),
           Positioned(
             key: const ValueKey('find-next-label'),
-            left: NgMovieLayout.left,
+            left: NgMovieLayout.hubLeft,
             top: NgKit.safeTop,
             right: NgMovieLayout.right + _Layout.headerClockReserve,
             child: Text(
@@ -579,14 +579,14 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
                   fit: StackFit.expand,
                   children: [
                     Positioned(
-                      left: NgMovieLayout.left,
+                      left: NgMovieLayout.hubLeft,
                       top: _Layout.metaTop,
                       right: NgMovieLayout.right,
                       child: Align(alignment: Alignment.topLeft, child: _emptyStateBlock()),
                     ),
                     Positioned(
                       key: const ValueKey('find-next-subpills'),
-                      left: NgMovieLayout.left,
+                      left: NgMovieLayout.hubLeft,
                       top: _Layout.subPillsTop,
                       child: _subPillsRow(savedCount: savedCount, hasDeck: false),
                     ),
@@ -607,7 +607,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
             ),
           Positioned(
             key: const ValueKey('find-next-hints'),
-            left: NgMovieLayout.left,
+            left: NgMovieLayout.hubLeft,
             top: size.height - _Layout.hintBottomOffset,
             child: NgKeyHints([
               (t.ng.findNextHintLeftRight, t.ng.findNextHintTurnDeck),
@@ -632,15 +632,15 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
     return [
       Positioned(
         key: const ValueKey('find-next-title'),
-        left: NgMovieLayout.left,
+        left: NgMovieLayout.hubLeft,
         top: _Layout.titleTop,
         height: _Layout.titleHeight,
-        width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.left),
+        width: math.min(NgMovieLayout.titleWidth, size.width - 2 * NgMovieLayout.hubLeft),
         child: Align(alignment: Alignment.bottomLeft, child: _titleArt(context, tokens, choice)),
       ),
       Positioned(
         key: const ValueKey('find-next-meta'),
-        left: NgMovieLayout.left,
+        left: NgMovieLayout.hubLeft,
         top: _Layout.metaTop,
         right: NgMovieLayout.right,
         child: Align(
@@ -651,7 +651,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       if (summaryText.isNotEmpty)
         Positioned(
           key: const ValueKey('find-next-synopsis'),
-          left: NgMovieLayout.left,
+          left: NgMovieLayout.hubLeft,
           top: _Layout.synopsisTop,
           width: NgMovieLayout.synopsisWidth,
           child: NgFitLines(summaryText, maxLines: _Layout.synopsisLines, style: NgKit.text(14, 20, tokens.textBody)),
@@ -659,7 +659,7 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
       if (reasonText.isNotEmpty)
         Positioned(
           key: const ValueKey('find-next-reason'),
-          left: NgMovieLayout.left,
+          left: NgMovieLayout.hubLeft,
           top: _Layout.reasonTop,
           right: NgMovieLayout.right,
           child: Row(
@@ -680,13 +680,13 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
         ),
       Positioned(
         key: const ValueKey('find-next-actions'),
-        left: NgMovieLayout.left,
+        left: NgMovieLayout.hubLeft,
         top: _Layout.actionsTop,
         child: _actionRow(context, tokens, choice, totalPicks),
       ),
       Positioned(
         key: const ValueKey('find-next-subpills'),
-        left: NgMovieLayout.left,
+        left: NgMovieLayout.hubLeft,
         top: _Layout.subPillsTop,
         child: _subPillsRow(savedCount: savedCount, hasDeck: true),
       ),

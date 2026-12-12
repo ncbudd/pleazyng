@@ -64,7 +64,7 @@ const _order = [
   final s = t.ng.s3c.detail;
   return switch (value) {
     'play_from_beginning' => (section: NgMoreSection.play, label: s.playFromStart, glyph: 'restart'),
-    'play_version' => (section: NgMoreSection.play, label: s.pickVersionFirst, glyph: 'layers'),
+    'play_version' => (section: NgMoreSection.play, label: t.videoControls.versionQualityButton, glyph: 'layers'),
     'play_external' => (section: NgMoreSection.play, label: s.playOtherApp, glyph: 'ext'),
     'play_trailer' => (section: NgMoreSection.play, label: null, glyph: 'trailer'),
     'shuffle_play' || 'show_rotation' => (section: NgMoreSection.play, label: null, glyph: 'shuffle'),

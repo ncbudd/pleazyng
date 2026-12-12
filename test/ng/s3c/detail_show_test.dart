@@ -136,7 +136,7 @@ void main() {
 
     testWidgets('the next episode is first at the content edge, the one before it peeks', (tester) async {
       await _pumpShow(tester);
-      expect(tester.getTopLeft(find.text('4 · Carol of the Bells')).dx / 2, closeTo(48, 0.5));
+      expect(tester.getTopLeft(find.text('4 · Carol of the Bells')).dx / 2, closeTo(92, 0.5));
       final before = find.byWidgetPredicate(
         (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.endsWith('ted-s2e3'),
       );

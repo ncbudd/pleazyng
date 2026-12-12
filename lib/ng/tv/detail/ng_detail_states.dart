@@ -134,8 +134,8 @@ class _StateTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final style = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(
-      letterSpacing: -0.46,
+    final style = NgKit.text(34, 38, tokens.textPrimary, weight: FontWeight.w700).copyWith(
+      letterSpacing: -0.34,
       shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
     );
     return Text(

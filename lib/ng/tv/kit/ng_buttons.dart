@@ -168,9 +168,9 @@ class NgPillView extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 style: NgKit.text(
-                  fontSize - 1,
+                  fontSize * 0.8,
                   18,
-                  focusedLook ? const Color(0xFF475569) : tokens.textSecondary,
+                  focusedLook ? const Color(0xFF475569) : tokens.textTertiary,
                   weight: FontWeight.w500,
                 ),
               ),

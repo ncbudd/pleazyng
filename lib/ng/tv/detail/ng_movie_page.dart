@@ -33,38 +33,41 @@ import 'ng_more_panel.dart';
 /// Board positions of the movie page (S2 movie-*, 960 x 540 dp), measured from the left and top. Right and bottom
 /// edges come from the canvas (any size; 1200 x 675 on TV).
 abstract final class NgMovieLayout {
-  static const double left = 48;
+  static const double left = 92;
+
+  /// Find Next keeps its own, narrower margin.
+  static const double hubLeft = 48;
 
   /// Play tiles and pills rest on the text edge; focus growth goes outward from it.
   static const double controlLeft = left;
   static const double logoTop = 32;
   static const double logoBottom = 104;
-  static const Size logoBox = Size(360, 72);
+  static const Size logoBox = Size(300, 48);
 
   /// A text title (no logo) wraps in the logo's width, up to two lines.
-  static const double titleWidth = 360;
+  static const double titleWidth = 520;
   static const double metaTop = 116;
   static const double synopsisTop = 142;
-  static const double synopsisWidth = 460;
-  static const int synopsisLines = 4;
+  static const double synopsisWidth = 500;
+  static const int synopsisLines = 2;
 
   /// The last-played line sits 12 under the synopsis and 8 above the tiles (its label); without it the tiles sit
   /// 24 under the synopsis. [tilesTop] is the board's place (three synopsis lines and the line).
   static const double lastLineGap = 12;
   static const double lastLineHeight = 18;
   static const double lastLineToTiles = 8;
-  static const double synopsisToTiles = 24;
-  static const double tilesTop = 240;
+  static const double synopsisToTiles = 12;
+  static const double tilesTop = 190;
   static const double tileGap = 12;
-  static const double pillsTop = 308;
+  static const double pillsTop = 234;
 
   /// S4 capsule heights (64 and 54 at 1920 = 40 and 34 dp): the main row, and the second row of a multi-version movie.
-  static const double mainRow = 40;
+  static const double mainRow = 34;
   static const double subRow = 34;
-  static const double castTitleTop = 368;
-  static const double castTop = 394;
-  static const double relatedTitleTop = 516;
-  static const double relatedTop = 546;
+  static const double castTitleTop = 290;
+  static const double castTop = 316;
+  static const double relatedTitleTop = 419;
+  static const double relatedTop = 445;
 
   /// The content clears the safe line by this much on the right.
   static const double right = 48;
@@ -284,7 +287,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final options = _c.options;
     final start = _start();
     // The text column flows: synopsis (up to four lines), the last-played line, then the tiles.
-    final synopsisStyle = NgKit.text(14, 20, tokens.textBody);
+    final synopsisStyle = NgKit.text(12.5, 18, tokens.textBody);
     final summary = item.summary ?? '';
     var textBottom = NgMovieLayout.metaTop + 18;
     if (summary.isNotEmpty) {
@@ -294,7 +297,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
         textDirection: TextDirection.ltr,
         maxLines: NgMovieLayout.synopsisLines,
       )..layout(maxWidth: NgMovieLayout.synopsisWidth);
-      textBottom = NgMovieLayout.synopsisTop + painter.computeLineMetrics().length * 20;
+      textBottom = NgMovieLayout.synopsisTop + painter.computeLineMetrics().length * 18;
       painter.dispose();
     }
     final last = _lastLine(options, start);
@@ -367,8 +370,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _titleArt(BuildContext context, NgTokens tokens) {
     final item = _c.item;
-    final titleStyle = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(
-      letterSpacing: -0.46,
+    final titleStyle = NgKit.text(34, 38, tokens.textPrimary, weight: FontWeight.w700).copyWith(
+      letterSpacing: -0.34,
       shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
     );
     final title = Text(
@@ -483,7 +486,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _tiles(BuildContext context, Size size, List<NgVersionOption> options, NgVersionOption? start) {
     if (options.isEmpty) {
-      _below = _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - 56) - _pillRowLift;
+      _below = _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - NgMovieLayout.subRow) - _pillRowLift;
       // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
@@ -542,8 +545,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final shown = options.take(count).toList();
     final sizes = ngPlayTileSizes([...labels.take(count), if (overflow) more]);
     _below = _merged
-        ? _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - 56) - _pillRowLift
-        : _pillsTop + NgMovieLayout.subRow + 24 - NgMovieLayout.castTitleTop;
+        ? _tilesTop - NgMovieLayout.tilesTop + (NgMovieLayout.mainRow - NgMovieLayout.subRow) - _pillRowLift
+        : _pillsTop + NgMovieLayout.subRow + 22 - NgMovieLayout.castTitleTop;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

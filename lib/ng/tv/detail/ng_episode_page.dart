@@ -310,8 +310,8 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     );
     final pills = _pills(context, tokens, inline ? NgMovieLayout.mainRow : NgMovieLayout.subRow);
     final others = _c.others;
-    final titleStyle = NgKit.text(46, 48, tokens.textPrimary, weight: FontWeight.w700).copyWith(
-      letterSpacing: -0.46,
+    final titleStyle = NgKit.text(34, 38, tokens.textPrimary, weight: FontWeight.w700).copyWith(
+      letterSpacing: -0.34,
       shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
     );
     final titleWidth = math.min(NgEpisodeLayout.titleWidth, size.width - 2 * NgMovieLayout.left);
@@ -352,7 +352,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           left: NgMovieLayout.left,
           top: NgEpisodeLayout.synopsisTop,
           width: NgMovieLayout.synopsisWidth,
-          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(14, 20, tokens.textBody)),
+          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(12.5, 18, tokens.textBody)),
         ),
       // The quiet audio and subtitles line, in the gap under the synopsis (two lines at most).
       Positioned(
