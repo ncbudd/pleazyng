@@ -344,6 +344,13 @@ class NgBandRowsState extends State<NgBandRows> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final rows = widget.rows;
+    // Row tops once per build (prefix sums), not an O(rows) walk per row per scroll frame.
+    final tops = <double>[];
+    var acc = 0.0;
+    for (final r in rows) {
+      tops.add(acc);
+      acc += _rowHeight(r);
+    }
     return ClipRect(
       clipper: _RowsViewportClip(top: widget.rowsTop - 40),
       child: SingleChildScrollView(
@@ -355,7 +362,7 @@ class NgBandRowsState extends State<NgBandRows> {
           children: [
             SizedBox(height: widget.rowsTop),
             ?widget.header,
-            for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens),
+            for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens, tops[r]),
             SizedBox(height: widget.footerHeight),
           ],
         ),
@@ -363,12 +370,12 @@ class NgBandRowsState extends State<NgBandRows> {
     );
   }
 
-  Widget _buildRow(NgBandRow row, int rowIndex, NgTokens tokens) {
+  Widget _buildRow(NgBandRow row, int rowIndex, NgTokens tokens, double top) {
     final size = _sizeOf(row);
     final left = widget.left;
     return _RowAboveFade(
       page: _page,
-      top: _offsetOf(rowIndex),
+      top: top,
       child: SizedBox(
       key: ValueKey('ng-row-${row.id}'),
       height: _rowHeight(row),
@@ -482,38 +489,34 @@ class _RowLeftFade extends StatelessWidget {
       builder: (context, child) {
         final offset = controller.hasClients ? controller.offset : 0.0;
         final k = ((offset - NgObsidian.leadInset) / 24).clamp(0.0, 1.0);
-        // Always a ShaderMask (fully opaque at rest): swapping the tree shape at the first scroll would re-parent the
-        // row and lose its focus.
-        // The mask layer is taller than the row (room above and below) so a focused card's glow is not cut by the
-        // layer's bounds: no visible box around the card, at the first card or in any row.
+        // A plain gradient strip laid over the row's left edge (canvas colour, no offscreen layer): the strip is always
+        // in the tree, transparent at rest, so the row never re-parents and loses its focus (perf audit item 2).
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: -NgGlowRoom.vertical,
-              bottom: -NgGlowRoom.vertical,
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) {
-                  final w = bounds.width <= 0 ? 1.0 : bounds.width;
-                  double a(double f) => 1 - k * (1 - f * f * (3 - 2 * f));
-                  return LinearGradient(
-                    colors: [
-                      for (final f in const [0.0, .33, .66, 1.0]) Color.fromRGBO(0, 0, 0, a(f)),
-                    ],
-                    stops: [
-                      for (final f in const [0.0, .33, .66, 1.0]) (from + width * f) / w,
-                    ],
-                  ).createShader(bounds);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: NgGlowRoom.vertical),
-                  child: child,
+            child!,
+            if (k > 0)
+              Positioned(
+                left: 0,
+                width: from + width,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          for (final f in const [0.0, .33, .66, 1.0])
+                            NgObsidian.canvas.withValues(alpha: k * (1 - f * f * (3 - 2 * f))),
+                        ],
+                        stops: [
+                          for (final f in const [0.0, .33, .66, 1.0]) (from + width * f) / (from + width),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },
