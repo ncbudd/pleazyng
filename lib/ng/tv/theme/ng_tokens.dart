@@ -189,8 +189,8 @@ class NgFocusStyle {
   /// core), a few wide gaussians at low alpha so the falloff has no visible steps. The Ember sets keep [cardGlow].
   List<BoxShadow> cardGlowFor(Color accent) => cardGap > 0
       ? [
-          BoxShadow(color: accent.withValues(alpha: 0.48), blurRadius: 34, spreadRadius: -4),
-          BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 60, spreadRadius: -2),
+          BoxShadow(color: accent.withValues(alpha: 0.62), blurRadius: 38, spreadRadius: -2),
+          BoxShadow(color: accent.withValues(alpha: 0.24), blurRadius: 64, spreadRadius: -2),
           const BoxShadow(color: Color(0x38FFFFFF), blurRadius: 10, spreadRadius: -2),
         ]
       : cardGlow;

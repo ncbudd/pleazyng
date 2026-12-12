@@ -682,7 +682,7 @@ void main() {
     final strip = screen(find.byKey(const ValueKey('ng-alpha-strip')));
     near(strip.left, 1200 - 64, 'A-Z left');
     near(strip.right, 1200 - 48, 'A-Z right');
-    near(screen(find.textContaining(_movies.title, findRichText: true).first).left, 104, 'title left');
+    near(screen(find.textContaining('titles', findRichText: true).first).left, 104, 'count line left');
   });
 
   for (final asEpisode in [true, false]) {

@@ -90,7 +90,7 @@ class NgPillButton extends StatelessWidget {
   Widget _obsidian(NgTokens tokens) {
     final focus = tokens.focus;
     final restFill = Color.alphaBlend(
-      primary ? const Color(0x29FFFFFF) : (overArt ? const Color(0x24FFFFFF) : const Color(0x14FFFFFF)),
+      primary ? const Color(0x2EFFFFFF) : (overArt ? const Color(0x24FFFFFF) : const Color(0x14FFFFFF)),
       solid ? tokens.base : const Color(0x00000000),
     );
     final foreground = focused ? NgObsidian.canvas : tokens.textPrimary;
@@ -112,7 +112,14 @@ class NgPillButton extends StatelessWidget {
                 ]
               : null,
           shape: StadiumBorder(
-            side: BorderSide(color: focused ? const Color(0xFFFFFFFF) : const Color(0x33FFFFFF), width: focused ? 1.5 : 1),
+            side: BorderSide(
+              color: focused
+                  ? const Color(0xFFFFFFFF)
+                  : primary
+                  ? const Color(0x61FFFFFF)
+                  : const Color(0x33FFFFFF),
+              width: focused ? 1.5 : 1,
+            ),
           ),
         ),
         child: Row(

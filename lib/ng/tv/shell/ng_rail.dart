@@ -367,8 +367,8 @@ class _ActivePill extends StatelessWidget {
     valueListenable: NgAccent.color,
     builder: (context, accent, _) => Container(
       key: const ValueKey('ng-rail-active-pill'),
-      width: 4,
-      height: 24,
+      width: 3.5,
+      height: 20,
       decoration: BoxDecoration(
         color: NgObsidian.platinum,
         borderRadius: BorderRadius.circular(2),

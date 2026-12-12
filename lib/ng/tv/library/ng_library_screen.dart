@@ -1185,7 +1185,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
             Positioned(
               left: left,
-              top: 75, // R12 G10: 14 dp clear of the tab pills
+              top: 66, // S4: the count sits directly under the tab bar
               right: tokens.contentRightInset + 96,
               child: recommended ? const SizedBox.shrink() : _head(tokens),
             ),
@@ -1199,7 +1199,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             Positioned(left: left - 6, top: 30, child: _tabBar(tokens)),
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
             Positioned(
-              right: tokens.contentRightInset + 100,
+              right: tokens.contentRightInset + _clockGap,
               top: 28,
               child: _pills(tokens),
             ),
@@ -1277,12 +1277,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: subject.title, style: tokens.pageTitle),
           if (shownCount > 0)
             // 12 dp between the title and the count (R3): two spaces plus letter spacing.
             TextSpan(
               children: [
-                TextSpan(text: '  ', style: const TextStyle(letterSpacing: 2)),
                 TextSpan(text: shownText),
               ],
               style: tokens.text(14, 32, tokens.textTertiary, weight: FontWeight.w500),
@@ -1348,6 +1346,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     final pillsLeft = pageWidth - tokens.contentRightInset - pills - 100;
     return tabsRight + 46 > pillsLeft;
   }
+
+  /// Clock width (about 62 dp) plus 22 px (13.75 dp) between the clock and the buttons.
+  static const double _clockGap = 76;
 
   Widget _pills(NgTokens tokens) {
     final keys = _pillKeys;

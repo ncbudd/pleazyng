@@ -245,8 +245,8 @@ class NgCardSheen extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0x38FFFFFF), Color(0x0AFFFFFF), Color(0x00FFFFFF)],
-          stops: [0, 0.28, 0.56],
+          colors: [Color(0x4DFFFFFF), Color(0x1AFFFFFF), Color(0x00FFFFFF)],
+          stops: [0, 0.26, 0.52],
         ),
       ),
     ),
