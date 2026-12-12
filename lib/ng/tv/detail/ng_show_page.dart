@@ -503,12 +503,16 @@ class _NgShowPageState extends State<NgShowPage> {
           left: NgMovieLayout.left,
           top: NgMovieLayout.synopsisTop,
           width: NgShowLayout.synopsisWidth,
-          child: NgSynopsis(
-            text: item.summary!,
-            width: NgShowLayout.synopsisWidth,
-            maxLines: NgShowLayout.synopsisLines,
-            style: NgKit.text(12.5, 18, tokens.textBody),
-            focusNode: _synopsisNode,
+          // Part of the action area: focus here keeps the backdrop bright, not dimmed as under the lower rows.
+          child: _scrim.markAction(
+            'synopsis',
+            NgSynopsis(
+              text: item.summary!,
+              width: NgShowLayout.synopsisWidth,
+              maxLines: NgShowLayout.synopsisLines,
+              style: NgKit.text(12.5, 18, tokens.textBody),
+              focusNode: _synopsisNode,
+            ),
           ),
         ),
     ];

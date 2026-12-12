@@ -6,6 +6,7 @@ import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_parts.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
+import 'package:plezy/ng/tv/detail/ng_detail_scrim.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -190,6 +191,10 @@ void main() {
       await _key(tester, LogicalKeyboardKey.arrowUp);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-show-synopsis');
       expect(find.byKey(const ValueKey('ng-synopsis-panel')), findsNothing);
+      final scrim = tester.widget<AnimatedOpacity>(
+        find.descendant(of: find.byType(NgDetailScrimLayer), matching: find.byType(AnimatedOpacity)),
+      );
+      expect(scrim.opacity, 0, reason: 'the synopsis is part of the top area: the art is not dimmed');
       await _key(tester, LogicalKeyboardKey.select);
       expect(find.byKey(const ValueKey('ng-synopsis-panel')), findsOneWidget);
       expect(find.textContaining('the captain refuses to speak.'), findsOneWidget, reason: 'the whole text');
