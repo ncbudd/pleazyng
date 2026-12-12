@@ -100,6 +100,10 @@ class _NgShowPageState extends State<NgShowPage> {
   final ScrollController _castScroll = ScrollController();
   String? _episodesFor;
 
+  /// The season of the strip card that has focus (the strip runs on into the next season): the season picker shows
+  /// it while focus is in the strip; null otherwise.
+  int? _stripSeason;
+
   /// Cast or Extras holds focus: the page moves up so the Extras row shows above the safe line.
   final Set<String> _lowerRows = {};
 
@@ -736,6 +740,7 @@ class _NgShowPageState extends State<NgShowPage> {
     return NgRowHold(child: NgSeasonSwitcher(
       seasons: _c.seasons,
       selected: _c.seasonIndex,
+      labelIndex: _stripSeason,
       tabNode: (season) => _tabNode(season.globalKey),
       pillNode: _seasonPillNode,
       onSelected: _c.selectSeason,
@@ -785,7 +790,14 @@ class _NgShowPageState extends State<NgShowPage> {
       skipTraversal: true,
       canRequestFocus: false,
       onFocusChange: (f) {
-        if (mounted && f != _episodeFocused) setState(() => _episodeFocused = f);
+        if (!mounted) return;
+        // Leaving the strip: the season selector shows the chosen season again.
+        if (f != _episodeFocused || (!f && _stripSeason != null)) {
+          setState(() {
+            _episodeFocused = f;
+            if (!f) _stripSeason = null;
+          });
+        }
       },
       onKeyEvent: (node, event) {
         // Up from the row goes to the chosen season's tab, wherever the focused card is.
@@ -804,6 +816,8 @@ class _NgShowPageState extends State<NgShowPage> {
           builder: (context, _) {
             final offset = scroll.hasClients ? scroll.offset : scroll.initialScrollOffset;
             return ListView.builder(
+              // A new season is a new strip: it opens at its own first unwatched episode, not at the old offset.
+              key: ValueKey('ng-strip-${season.globalKey}'),
               controller: scroll,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
@@ -830,14 +844,25 @@ class _NgShowPageState extends State<NgShowPage> {
                       context,
                       e,
                       Builder(
-                        builder: (cardContext) => NgEpisodeCard(
-                          key: ValueKey('ng-episode-${e.globalKey}'),
-                          episode: e,
-                          peek: x < NgMovieLayout.left - 1,
-                          // OK plays it (resuming when it is partly watched); hold OK or MENU opens the menu, whose
-                          // Episode details entry opens the episode's page.
-                          onPressed: () => widget.actions.playEpisode(context, e),
-                          onMenu: () => widget.actions.showMenu(cardContext),
+                        builder: (cardContext) => Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          // The season selector follows the card that has focus (the strip runs on into the next
+                          // season).
+                          onFocusChange: (f) {
+                            if (!f || !mounted) return;
+                            final at = _c.seasons.indexWhere((s) => s.globalKey == owner.globalKey);
+                            if (at >= 0 && at != _stripSeason) setState(() => _stripSeason = at);
+                          },
+                          child: NgEpisodeCard(
+                            key: ValueKey('ng-episode-${e.globalKey}'),
+                            episode: e,
+                            peek: x < NgMovieLayout.left - 1,
+                            // OK plays it (resuming when it is partly watched); hold OK or MENU opens the menu,
+                            // whose Episode details entry opens the episode's page.
+                            onPressed: () => widget.actions.playEpisode(context, e),
+                            onMenu: () => widget.actions.showMenu(cardContext),
+                          ),
                         ),
                       ),
                       more: NgMoreInfo(
@@ -846,6 +871,7 @@ class _NgShowPageState extends State<NgShowPage> {
                           NgSeasonStrings.shortEpisode(e.parentIndex ?? owner.index ?? 1, e.index ?? i + 1),
                         ].join(NgCaptions.separator),
                         userRating: e.userRating,
+                        onEpisodeDetails: () => unawaited(widget.actions.openEpisode(context, e)),
                       ),
                     ),
                   ),

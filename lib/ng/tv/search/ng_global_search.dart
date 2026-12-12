@@ -28,9 +28,11 @@ import '../library/ng_library_grid.dart';
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_frost.dart';
+import '../kit/ng_tab_settle.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_person_card.dart';
 import 'ng_search_keyboard.dart';
+import '../kit/ng_look_ahead.dart';
 
 /// Focus keys of the global search.
 abstract final class NgGlobalSearchKeys {
@@ -153,6 +155,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   @override
   void dispose() {
+    _tabSettle.dispose();
     _remember();
     for (final remove in _removeSteps) {
       remove();
@@ -543,7 +546,19 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   // ---- Tabs ----
 
+  final NgTabSettle _tabSettle = NgTabSettle();
+
+  /// A tab that keeps focus for [ngTabSettle] shows its results; passing over tabs shows nothing.
+  void _focusedTab(NgSearchKind? tab) {
+    if (tab == _tab) return;
+    _tabSettle.focused(
+      stillFocused: () => mounted && _focus?.focusedKey == NgGlobalSearchKeys.tab(tab),
+      select: () => _chooseTab(tab),
+    );
+  }
+
   void _chooseTab(NgSearchKind? tab) {
+    _tabSettle.cancel();
     if (tab == _tab) return;
     setState(() => _tab = tab);
     if (_grid.hasClients) _grid.jumpTo(0);
@@ -838,8 +853,8 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
               key: ValueKey('ng-search-tab-${tabs[i]?.name ?? 'all'}'),
               focusKey: NgGlobalSearchKeys.tab(tabs[i]),
               onKey: (key) => _onTabKey(i, key),
-              // Focusing a tab shows it.
-              onFocused: () => _chooseTab(tabs[i]),
+              // Focusing a tab shows it, after a short pause (ngTabSettle).
+              onFocused: () => _focusedTab(tabs[i]),
               builder: (context, focused) =>
                   NgTab(label: _label(tabs[i]), count: '${_count(tabs[i])}', focused: focused, chosen: tabs[i] == _tab),
             ),
@@ -998,7 +1013,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
           Expanded(
             child: NgDimRow(
               key: ValueKey('ng-search-row-${kind.name}'),
-              child: SingleChildScrollView(
+              child: NgLookAhead(child: SingleChildScrollView(
                 controller: _rows[kind],
                 scrollDirection: Axis.horizontal,
                 physics: const NeverScrollableScrollPhysics(),
@@ -1034,7 +1049,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                     ],
                   ],
                 ),
-              ),
+              )),
             ),
           ),
         ],

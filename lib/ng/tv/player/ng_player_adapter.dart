@@ -54,6 +54,7 @@ import '../home/ng_captions.dart';
 import '../../../focus/back_press.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
+import '../settings/pages/ng_set_subtitle_style.dart';
 import '../parts/ng_art.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_track_dialogs.dart' show ngInkTheme;
@@ -1534,9 +1535,12 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
   @override
   void openSubtitleStyle(BuildContext context) {
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgOverlay<void>(
         context,
-        builder: (_) => InPlayerSubtitleStyleSheet(player: _controls.player),
+        name: 'ng-player-subtitle-style',
+        dim: NgKit.sheetDim,
+        motion: NgOverlayMotion.fromRight,
+        builder: (_) => NgSubtitleStylePanel(child: InPlayerSubtitleStyleSheet(player: _controls.player)),
       ),
     );
   }

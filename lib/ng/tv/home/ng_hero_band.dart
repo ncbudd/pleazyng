@@ -51,13 +51,25 @@ class NgHeroFollow extends ChangeNotifier {
     if (_pending == item) return;
     _pending = item;
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 350), () {
-      final pending = _pending;
-      if (pending == null) return;
-      _item = _withLogo(pending);
-      notifyListeners();
-      unawaited(_fetchLogo(pending));
-    });
+    _timer = Timer(const Duration(milliseconds: 350), () => unawaited(_commit()));
+  }
+
+  /// How long the last hero is kept while the new title's clear logo is looked up (a card without one: a title that
+  /// is not in the library often comes without). Past it the new hero shows with what it has.
+  static const Duration logoWait = Duration(milliseconds: 1500);
+
+  /// Shows the pending title. A title whose logo is still to be found waits for it (up to [logoWait]) with the
+  /// previous hero on screen: no blank hero and no text that snaps into the logo.
+  Future<void> _commit() async {
+    final pending = _pending;
+    if (pending == null) return;
+    if (resolveLogo != null && (pending.clearLogoPath ?? '').isEmpty && !_logos.containsKey(pending.globalKey)) {
+      await _fetchLogo(pending).timeout(logoWait, onTimeout: () {});
+      if (_pending != pending) return;
+    }
+    _item = _withLogo(pending);
+    notifyListeners();
+    unawaited(_fetchLogo(pending));
   }
 
   MediaItem _withLogo(MediaItem item) {
@@ -77,7 +89,7 @@ class NgHeroFollow extends ChangeNotifier {
     }
     if (logo == null || logo.isEmpty) return;
     _logos[item.globalKey] = logo;
-    if (_pending == item && _item != null) {
+    if (_pending == item && _item != null && _item!.globalKey == item.globalKey) {
       _item = _withLogo(item);
       notifyListeners();
     }

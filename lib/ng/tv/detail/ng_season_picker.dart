@@ -29,6 +29,7 @@ class NgSeasonSwitcher extends StatelessWidget {
     super.key,
     required this.seasons,
     required this.selected,
+    this.labelIndex,
     required this.tabNode,
     required this.pillNode,
     required this.onSelected,
@@ -38,6 +39,9 @@ class NgSeasonSwitcher extends StatelessWidget {
 
   final List<MediaItem> seasons;
   final int selected;
+
+  /// The season the picker pill names while it differs from [selected] (the focused strip card's season).
+  final int? labelIndex;
 
   /// The focus node of a season's tab (used in tab mode).
   final FocusNode Function(MediaItem season) tabNode;
@@ -67,7 +71,10 @@ class NgSeasonSwitcher extends StatelessWidget {
               padding: const EdgeInsets.only(left: 6),
               child: NgPill(
                 key: const ValueKey('season-picker'),
-                label: ngSeasonLabel(seasons[selected.clamp(0, seasons.length - 1)], selected),
+                label: ngSeasonLabel(
+                  seasons[(labelIndex ?? selected).clamp(0, seasons.length - 1)],
+                  labelIndex ?? selected,
+                ),
                 trailingIcon: 'down',
                 small: true,
                 focusNode: pillNode,

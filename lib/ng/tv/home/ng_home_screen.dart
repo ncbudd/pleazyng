@@ -657,7 +657,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   }
 
   /// Whether focus is on Home's own page (the hero's Play, Details or a row; not the rail or a panel). At rest the ring
-  /// is on the hero Play (R9 P8), and the picks keep rotating there.
+  /// is on the hero Play (R9 P8). The picks rotate there too, but not while Play or Details itself has focus.
   bool get _focusInRows {
     final focused = NgFocusScope.maybeOf(context)?.focusedKey;
     if (focused == null) return false;
@@ -670,6 +670,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
     if (!ngSpotlightMayAutoSlide(SettingsService.instanceOrNull)) return;
     if (!_focusInRows || _follow.item != null) return;
+    // Play or Details has focus: what the viewer read is what OK starts, so the pick holds still (usability a58).
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    if (focused == NgSpotlightKeys.play || focused == NgSpotlightKeys.details) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
     if (_now().difference(_lastInput) < NgTokens.tv.heroIdle) return;
     _autoSteps++;

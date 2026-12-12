@@ -164,6 +164,15 @@ class NgExploreScreenState extends State<NgExploreScreen>
   final Map<int, ScrollController> _rowScrolls = {};
   final List<VoidCallback> _removeSteps = [];
 
+  /// The source switcher is only worth a button when there is another source to switch to.
+  bool get _canPickSource => _sources.connectedSources.length > 1;
+
+  /// The first header pill: the source switcher, or Search when it is hidden.
+  NgFocusKey get _firstPill => _canPickSource ? NgExploreKeys.sourcePill : NgExploreKeys.searchPill;
+
+  /// The footnote ("a badge means ...") sits at the very end of the list, under the last row, with its own room.
+  static const double _footnoteExtent = 72;
+
   bool _backStepsRegistered = false;
   bool _pickerOpen = false;
   bool _pendingInitialFocus = true;
@@ -336,7 +345,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
 
   // ---- Focus helpers ----
 
-  void _focusSourcePill() => _focus?.focus(NgExploreKeys.sourcePill);
+  void _focusSourcePill() => _focus?.focus(_firstPill);
 
   void _focusFirstContent() {
     final hubs = _explore.rowHubs;
@@ -373,9 +382,12 @@ class NgExploreScreenState extends State<NgExploreScreen>
     _focus?.focus(NgExploreKeys.item(row, index));
   }
 
+  /// The focused row rests mid-screen, as on Home: the first rows sit at the top, deeper rows scroll until their
+  /// row is centred in the page (with the end of the list padded so the last row can rest there too).
   void _scrollRowsTo(int row) {
     if (!_rowsScroll.hasClients) return;
-    final target = (row * _rowPitch).clamp(0.0, _rowsScroll.position.maxScrollExtent);
+    final rest = math.max(0.0, (_rowsScroll.position.viewportDimension - _rowPitch) / 2);
+    final target = math.max(0.0, row * _rowPitch - rest).clamp(0.0, _rowsScroll.position.maxScrollExtent);
     unawaited(_rowsScroll.animateTo(target, duration: NgTokens.of(context).pageScroll, curve: Curves.easeOutCubic));
   }
 
@@ -406,7 +418,11 @@ class NgExploreScreenState extends State<NgExploreScreen>
   bool _onSearchPillKey(NgCardKey key) {
     switch (key) {
       case NgCardKey.left:
-        _focusSourcePill();
+        if (_canPickSource) {
+          _focusSourcePill();
+        } else {
+          MainScreenFocusScope.of(context, listen: false)?.focusSidebar();
+        }
         return true;
       case NgCardKey.down:
         _focusFirstContent();
@@ -610,7 +626,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
     final hubs = _explore.rowHubs;
     final firstKey = hubs.isNotEmpty && hubs.first.hub.items.isNotEmpty
         ? NgExploreKeys.item(0, 0)
-        : (_explore.state == ExploreLoadState.error ? NgExploreKeys.retryPill : NgExploreKeys.sourcePill);
+        : (_explore.state == ExploreLoadState.error ? NgExploreKeys.retryPill : _firstPill);
 
     // ASSUMED: Right inset leaves 78 dp clear of contentRightInset (126 dp from canvas right = board x 834)
     // so the top-right pills never touch SystemClock at contentRightInset.
@@ -626,7 +642,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(top: _rowsTop, bottom: 56, child: _body(tokens, left, sourceName)),
+            Positioned.fill(top: _rowsTop, child: _body(tokens, left, sourceName)),
             Positioned(
               left: left,
               top: 20,
@@ -652,19 +668,6 @@ class NgExploreScreenState extends State<NgExploreScreen>
                       ),
                 ),
               ),
-            Positioned(
-              left: left,
-              right: tokens.contentRightInset,
-              bottom: 24,
-              child: IgnorePointer(
-                child: Text(
-                  t.ng.exploreServerNote,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w500),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -687,21 +690,23 @@ class NgExploreScreenState extends State<NgExploreScreen>
 
   Widget _pills(String sourceName) => NgFocusRegion(
     regionKey: NgExploreKeys.pills,
-    initial: NgExploreKeys.sourcePill,
+    initial: _firstPill,
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        NgFocusableBuilder(
-          focusKey: NgExploreKeys.sourcePill,
-          onKey: _onSourcePillKey,
-          builder: (context, focused) => NgPillView(
-            label: sourceName,
-            icon: 'swap',
-            growFromRight: true,
-            state: focused ? NgPartState.focus : NgPartState.rest,
+        if (_canPickSource) ...[
+          NgFocusableBuilder(
+            focusKey: NgExploreKeys.sourcePill,
+            onKey: _onSourcePillKey,
+            builder: (context, focused) => NgPillView(
+              label: sourceName,
+              icon: 'swap',
+              growFromRight: true,
+              state: focused ? NgPartState.focus : NgPartState.rest,
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
+          const SizedBox(width: 10),
+        ],
         NgFocusableBuilder(
           focusKey: NgExploreKeys.searchPill,
           onKey: _onSearchPillKey,
@@ -768,9 +773,22 @@ class NgExploreScreenState extends State<NgExploreScreen>
         clipBehavior: Clip.hardEdge,
         // Room under the last row for it to scroll up to the same place as every other (Nick 12-12).
         padding: EdgeInsets.only(bottom: math.max(72, box.maxHeight - _rowPitch)),
-        itemExtent: _rowPitch,
-        itemCount: totalCount,
+        itemExtentBuilder: (index, _) => index == totalCount ? _footnoteExtent : _rowPitch,
+        itemCount: totalCount + 1,
         itemBuilder: (context, index) {
+          if (index == totalCount) {
+            // What a badge means, at the end of the list with room of its own (not under the next row's title).
+            return Padding(
+              padding: EdgeInsets.only(left: left + NgObsidian.leadInset, right: tokens.contentRightInset, top: 28),
+              child: Text(
+                t.ng.exploreServerNote,
+                key: const ValueKey('ng-explore-footnote'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.text(12, 16, tokens.textSecondary, weight: FontWeight.w500),
+              ),
+            );
+          }
           if (index >= hubs.length) {
             final failIndex = index - hubs.length;
             return _failedRow(tokens, left, failIndex, failed[failIndex]);

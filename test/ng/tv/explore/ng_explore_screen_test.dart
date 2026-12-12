@@ -134,7 +134,7 @@ class _Rig {
   int Function() exits;
 }
 
-Future<_Rig> _pumpExplore(WidgetTester tester) async {
+Future<_Rig> _pumpExplore(WidgetTester tester, {bool oneSource = false}) async {
   final trakt = _FakeCatalogSource(
     id: CatalogSourceId.trakt,
     displayName: 'Trakt',
@@ -167,7 +167,7 @@ Future<_Rig> _pumpExplore(WidgetTester tester) async {
       CatalogRowId.popularMovies: [_catalogMovie(CatalogSourceId.simkl, 301, 'Simkl Beacon')],
     },
   );
-  final sources = _FakeCatalogSourcesProvider([trakt, simkl]);
+  final sources = _FakeCatalogSourcesProvider(oneSource ? [trakt] : [trakt, simkl]);
   final explore = ExploreProvider(sources);
 
   final actions = _FakeExploreActions();
@@ -236,6 +236,35 @@ void main() {
 
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(rig.actions.opened.map((e) => e.title), ['Solar Horizon']);
+  });
+
+  testWidgets('with one source there is no source button: Up reaches Search, Left goes to the rail', (tester) async {
+    final rig = await _pumpExplore(tester, oneSource: true);
+    expect(find.byKey(const ValueKey('ng-explore-source-pill')), findsNothing);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedNgKey(tester), NgExploreKeys.searchPill);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(rig.railFocusCount(), 1);
+    expect(find.byIcon(Icons.swap_horiz), findsNothing);
+  });
+
+  testWidgets('the footnote is the last thing in the list, with room of its own', (tester) async {
+    await _pumpExplore(tester);
+    final note = find.byKey(const ValueKey('ng-explore-footnote'));
+    expect(note, findsOneWidget);
+    final lastRowTitle = tester.getRect(find.textContaining(t.explore.rows.watchlist));
+    expect(tester.getTopLeft(note).dy, greaterThan(lastRowTitle.bottom + 100), reason: 'under the whole last row, not under its title');
+  });
+
+  testWidgets('the focused row rests mid-screen, not at the top of the page', (tester) async {
+    await _pumpExplore(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), NgExploreKeys.item(1, 0));
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final title = tester.getRect(find.textContaining(t.explore.rows.watchlist));
+    expect(title.top, greaterThan(screen.height * .2), reason: 'a deeper row is not pinned to the top');
+    expect(title.top, lessThan(screen.height * .6));
   });
 
   testWidgets('Up reaches source pill, Right reaches Search pill and invokes search, Left reaches rail', (

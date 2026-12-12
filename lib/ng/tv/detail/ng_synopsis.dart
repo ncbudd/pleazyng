@@ -44,6 +44,10 @@ class NgSynopsis extends StatefulWidget {
     return n;
   }
 
+  /// Whether [text] is longer than [maxLines] lines in [width]: only then there is more to open.
+  static bool isTruncated(String text, TextStyle style, double width, int maxLines) =>
+      text.trim().isNotEmpty && ngFitLines(text, style, width, maxLines) != ngTidyText(text);
+
   @override
   State<NgSynopsis> createState() => _NgSynopsisState();
 }
@@ -111,8 +115,20 @@ class _NgSynopsisState extends State<NgSynopsis> {
     final tokens = NgTokens.of(context);
     final full = ngTidyText(widget.text);
     final collapsed = NgFitLines(widget.text, maxLines: widget.maxLines, style: widget.style);
-    return Focus(
+    // The panel only offers more when there is more: a synopsis that fits is plain text, not a stop.
+    final truncated = NgSynopsis.isTruncated(widget.text, widget.style, widget.width, widget.maxLines);
+    if (!truncated && _open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _setOpen(false);
+      });
+    }
+    return SystemBackHandler(
+      enabled: _open,
+      onBack: () => _setOpen(false),
+      child: Focus(
       focusNode: _node,
+      canRequestFocus: truncated,
+      skipTraversal: !truncated,
       onFocusChange: (f) {
         setState(() => _focused = f);
         if (!f && _open) _setOpen(false);
@@ -172,6 +188,7 @@ class _NgSynopsisState extends State<NgSynopsis> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

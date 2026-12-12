@@ -26,6 +26,7 @@ import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
 import 'ng_version_pick.dart';
 import 'ng_movie_page.dart';
+import '../kit/ng_look_ahead.dart';
 
 /// English strings of the episode page (to be moved to i18n). The Play tiles' own words come from the shared
 /// Strings of this page: ng.s3c.episode in the i18n files (English fallbacks).
@@ -508,7 +509,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       listenable: _moreScroll,
       builder: (context, _) {
         final offset = _moreScroll.hasClients ? _moreScroll.offset : 0.0;
-        return ListView.builder(
+        return NgLookAhead(child: ListView.builder(
           controller: _moreScroll,
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
@@ -532,7 +533,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
               ),
             );
           },
-        );
+        ));
       },
     );
   }

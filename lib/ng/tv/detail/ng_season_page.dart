@@ -428,6 +428,7 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
             ].join(NgCaptions.separator),
             userRating: e.userRating,
             onPage: const <String>{},
+            onEpisodeDetails: () => unawaited(widget.actions.openEpisode(context, e)),
           ),
         );
         return Padding(

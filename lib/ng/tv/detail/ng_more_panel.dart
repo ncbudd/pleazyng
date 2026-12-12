@@ -26,6 +26,7 @@ class NgMoreInfo {
     this.copies = 1,
     this.userRating,
     this.versionPicks = const [],
+    this.onEpisodeDetails,
   });
 
   /// "2009 · Movie · 3 copies · 1h 29m left".
@@ -40,6 +41,14 @@ class NgMoreInfo {
 
   /// The title's copies and versions, when there is more than one: Version & Quality asks which first.
   final List<NgVersionPick> versionPicks;
+
+  /// Opens the episode's own page. Set for an episode that is not itself the page (a card of the strip or a season
+  /// row): the panel then lists "Episode details" first among the Details entries.
+  final VoidCallback? onEpisodeDetails;
+
+  /// The value of the menu entry that opens [onEpisodeDetails] (the app's menu has no details entry outside
+  /// Continue watching, so the actions add it as its first extra entry).
+  static const String episodeDetailsValue = 'extra_0';
 }
 
 enum NgMoreSection { play, library, details, share, manage }
@@ -203,6 +212,7 @@ class NgMorePanel extends StatelessWidget {
     ];
     // The board's order within each section; entries it does not list keep the menu's order after them.
     int rank(MediaMenuChoice c) {
+      if (info.onEpisodeDetails != null && c.value == NgMoreInfo.episodeDetailsValue) return -1;
       final i = _order.indexOf(c.value);
       return i < 0 ? _order.length + choices.indexOf(c) : i;
     }
@@ -225,11 +235,12 @@ class NgMorePanel extends StatelessWidget {
         'fileinfo' when info.copies > 1 => NgRowEnd.value(s.copies(n: info.copies), chevron: false),
         _ => null,
       };
+      final isEpisodeDetails = info.onEpisodeDetails != null && c.value == NgMoreInfo.episodeDetailsValue;
       (bySection[entry.section] ??= []).add(
         NgRow(
           key: ValueKey('ng-more-${c.value}'),
-          label: entry.label ?? (c.label == t.matchScreen.fixMatch ? s.fixMatch : c.label),
-          icon: entry.glyph,
+          label: isEpisodeDetails ? s.moreEpisodeDetails : entry.label ?? (c.label == t.matchScreen.fixMatch ? s.fixMatch : c.label),
+          icon: isEpisodeDetails ? 'info' : entry.glyph,
           end: end,
           small: true,
           destructive: c.destructive,

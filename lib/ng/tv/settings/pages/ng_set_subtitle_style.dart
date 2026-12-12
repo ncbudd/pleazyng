@@ -12,6 +12,8 @@ import '../../../../widgets/settings_builder.dart';
 import '../../../../navigation/tv_screen_hooks.dart';
 import '../../kit/ng_dialogs.dart';
 import '../../kit/ng_kit_theme.dart';
+import '../../kit/ng_overlays.dart';
+import '../../kit/ng_take_focus.dart';
 import '../../theme/ng_tokens.dart';
 import '../../kit/ng_glyph.dart';
 import '../../kit/ng_rows.dart';
@@ -136,7 +138,8 @@ class _NgSubtitleStyleBodyState extends State<NgSubtitleStyleBody> {
     final style = t.subtitlingStyling;
     return Material(
       type: MaterialType.transparency,
-      child: Column(
+      child: NgTakeFocus(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
@@ -197,8 +200,30 @@ class _NgSubtitleStyleBodyState extends State<NgSubtitleStyleBody> {
           ),
         ],
       ),
+      ),
     );
   }
+}
+
+/// The in-player style sheet as a side panel: a real overlay (focus trapped inside, Back closes only it), as tall
+/// as the screen less 14 dp top and bottom, so the list scrolls instead of running off the bottom.
+class NgSubtitleStylePanel extends StatelessWidget {
+  const NgSubtitleStylePanel({super.key, required this.child});
+
+  final Widget child;
+
+  static const double width = 460;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: NgSheetSurface(width: width, height: c.maxHeight - 28, child: child),
+      ),
+    ),
+  );
 }
 
 class _Preview extends StatelessWidget {

@@ -6374,6 +6374,7 @@
         "playEpisode": "Play S${s} E${e}",
         "resumeEpisode": "Resume S${s} E${e}",
         "nextEpisode": "Next S${s} E${e}",
+        "moreEpisodeDetails": "Episode details",
         "episodeShort": "E${e}",
         "season": "Season ${n}",
         "specials": "Specials",

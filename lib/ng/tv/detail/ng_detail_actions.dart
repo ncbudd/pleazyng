@@ -539,6 +539,13 @@ class AppDetailActions implements NgDetailActions {
     item: item,
     onPlayTrailer: onPlayTrailer,
     extraEntries: [
+      // Always first, so its menu value is NgMoreInfo.episodeDetailsValue.
+      if (more?.onEpisodeDetails != null)
+        MediaMenuExtraEntry(
+          icon: Symbols.info_rounded,
+          label: t.ng.s3c.detail.moreEpisodeDetails,
+          onSelected: more!.onEpisodeDetails!,
+        ),
       if (extras != null && extras.previews.isNotEmpty)
         MediaMenuExtraEntry(
           icon: Symbols.theaters_rounded,

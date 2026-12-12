@@ -274,6 +274,19 @@ void main() {
     expect(rig.state.tab, NgSearchKind.movies);
     expect(find.byKey(const ValueKey('ng-search-grid-movies')), findsOneWidget);
 
+    // The tab shows after it keeps focus for 250 ms; a pass over it shows nothing.
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(rig.state.tab, isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(focusedNgKey(tester), NgGlobalSearchKeys.tab(NgSearchKind.movies));
+    expect(rig.state.tab, isNull, reason: 'under the pause');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rig.state.tab, isNull, reason: 'focus left Movies before its pause ended');
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(rig.state.tab, NgSearchKind.movies);
+
     // Down from the Movies tab enters the grid; Left from col 0 returns to the keyboard.
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));

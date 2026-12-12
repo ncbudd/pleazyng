@@ -7,6 +7,7 @@ import 'ng_capsule.dart';
 import 'ng_glyph.dart';
 import 'ng_kit_theme.dart';
 import 'ng_pressable.dart';
+import 'ng_tab_settle.dart';
 
 /// Space between pills in a row (S3-SPEC §1 rule 7).
 const double ngPillGap = 18;
@@ -883,7 +884,7 @@ class NgTabView extends StatelessWidget {
   }
 }
 
-/// A focusable tab: the page follows focus after [settle] (200 ms) without OK.
+/// A focusable tab: the page follows focus after [settle] ([ngTabSettle], 250 ms) without OK.
 class NgTab extends StatefulWidget {
   const NgTab({
     super.key,
@@ -894,7 +895,7 @@ class NgTab extends StatefulWidget {
     this.focusKey,
     this.focusNode,
     this.onOpen,
-    this.settle = const Duration(milliseconds: 200),
+    this.settle = ngTabSettle,
     this.glass = false,
   });
 

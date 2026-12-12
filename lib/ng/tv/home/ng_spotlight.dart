@@ -121,6 +121,12 @@ class _NgSpotlightState extends State<NgSpotlight> {
   /// The item whose text is on screen: the current pick once its art is ready, until then the one before.
   MediaItem? _shown;
 
+  /// The pick whose logo shape is known (so its title block is ready to draw): the text only changes to a pick
+  /// once it is, so the old title is never replaced by an empty box that fills in a moment later.
+  String? _headReadyKey;
+
+  static bool _hasLogo(MediaItem item) => NgPrefs.titleLogos && (item.clearLogoPath ?? '').isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -193,13 +199,16 @@ class _NgSpotlightState extends State<NgSpotlight> {
     if (picks.isEmpty) return const SizedBox.shrink();
     final current = picks[widget.index.clamp(0, picks.length - 1)];
     final shown = _shown;
-    if (shown == null ||
+    final artReady =
+        shown == null ||
         widget.sync == null ||
         widget.sync!.readyKey == current.globalKey ||
-        shown.globalKey == current.globalKey) {
-      _shown = current;
-    }
+        shown.globalKey == current.globalKey;
+    final headReady = shown == null || !_hasLogo(current) || _headReadyKey == current.globalKey;
+    if (artReady && headReady) _shown = current;
     final item = _shown!;
+    // The pick waiting for its art or logo: its logo's shape is learned off screen meanwhile.
+    final waiting = item.globalKey == current.globalKey || !_hasLogo(current) ? null : current;
     final best = NgTitleFormat.of(item).best;
     final playLabel = best?.resolution != null && ngResolutionWord(best!.resolution!) == '4K'
         ? '${t.common.play} 4K'
@@ -213,6 +222,22 @@ class _NgSpotlightState extends State<NgSpotlight> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          if (waiting != null)
+            Offstage(
+              child: NgLogoShape(
+                key: ValueKey('ng-head-${waiting.globalKey}'),
+                path: waiting.clearLogoPath!,
+                serverId: waiting.serverId,
+                builder: (context, shape, aspect, dark) {
+                  if (shape != null && _headReadyKey != waiting.globalKey) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) setState(() => _headReadyKey = waiting.globalKey);
+                    });
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
           Positioned.fill(
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: widget.bandMode || !widget.showActions ? widget.bandShift : 0),

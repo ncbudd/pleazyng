@@ -363,6 +363,28 @@ void main() {
       await dispose(tester, feed);
     });
 
+    testWidgets('the spotlight rotates while idle in the rows but holds still while Play or Details has focus', (
+      tester,
+    ) async {
+      final (home, _, _, feed) = await pump(tester, const {});
+      expect(home.currentState!.autoSteps, 0);
+      now = now.add(const Duration(minutes: 5));
+      await tester.pump(const Duration(seconds: 9));
+      expect(home.currentState!.autoSteps, 1, reason: 'idle in the rows: the picks rotate');
+
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(focusedNgKey(tester), anyOf(NgSpotlightKeys.play, NgSpotlightKeys.details));
+      final steps = home.currentState!.autoSteps;
+      now = now.add(const Duration(minutes: 5));
+      await tester.pump(const Duration(seconds: 9));
+      now = now.add(const Duration(minutes: 5));
+      await tester.pump(const Duration(seconds: 9));
+      expect(home.currentState!.autoSteps, steps, reason: 'Play has focus: the hero does not change under the button');
+
+      await dispose(tester, feed);
+    });
+
     testWidgets('spotlight: follows the focused card in the rows', (tester) async {
       final (home, _, _, feed) = await pump(tester, const {});
       List<MediaItem> picks() => (tester.widget(find.byType(NgSpotlight)) as NgSpotlight).picks;

@@ -47,6 +47,7 @@ import '../shell/ng_menu_panel.dart';
 import '../shell/ng_shell_frame.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
+import '../kit/ng_tab_settle.dart';
 import '../widgets/ng_tab_bar.dart';
 import 'ng_library_actions.dart';
 import 'ng_library_grid.dart';
@@ -271,6 +272,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     unawaited(_loadTab(_tab));
     _follow.release();
     _band.currentState?.jumpTop();
+    _tabSettle.cancel();
+    // Focus that is still on this page (the old tab's content went away) goes to the first tab itself, not back to
+    // the tab it remembered: a focused tab would show its page.
+    if (_hasFocus) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusCurrentTab() : null);
   }
 
   @override
@@ -279,6 +284,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       remove();
     }
     _model.removeListener(_onModel);
+    _tabSettle.dispose();
     _model.dispose();
     _grid.dispose();
     _follow.dispose();
@@ -441,7 +447,19 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   // ---- Tabs ----
 
+  final NgTabSettle _tabSettle = NgTabSettle();
+
+  /// A tab that keeps focus for [ngTabSettle] shows its page (loaded lazily then); passing over it shows nothing.
+  void _focusedTab(LibraryTabType tab) {
+    if (tab == _tab) return;
+    _tabSettle.focused(
+      stillFocused: () => mounted && _focus?.focusedKey == NgLibraryKeys.tab(tab),
+      select: () => unawaited(_chooseTab(tab)),
+    );
+  }
+
   Future<void> _chooseTab(LibraryTabType tab) async {
+    _tabSettle.cancel();
     if (tab == _tab) return;
     setState(() => _tab = tab);
     unawaited(_saveTab(tab));
@@ -1332,6 +1350,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       itemBuilder: (context, i, width) => NgFocusableBuilder(
         focusKey: NgLibraryKeys.tab(_tabs[i]),
         onKey: (key) => _onTabKey(i, key),
+        onFocused: () => _focusedTab(_tabs[i]),
         builder: (context, focused) =>
             NgSegmentLabel(label: _tabLabel(_tabs[i]), width: width, focused: focused, chosen: _tabs[i] == _tab),
       ),

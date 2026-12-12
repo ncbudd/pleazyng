@@ -32,6 +32,7 @@ import '../debug/ng_legacy_detector.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
 import 'ng_movie_page.dart';
+import '../kit/ng_look_ahead.dart';
 
 /// What a collection or playlist page does to the app; tests replace it.
 abstract interface class NgListActions {
@@ -417,7 +418,7 @@ class _NgListPageState extends State<NgListPage> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      child: ListView.separated(
+      child: NgLookAhead(child: ListView.separated(
         key: const ValueKey('ng-list-posters'),
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
@@ -435,7 +436,7 @@ class _NgListPageState extends State<NgListPage> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 

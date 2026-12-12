@@ -14,6 +14,7 @@ import '../kit/ng_pressable.dart';
 import '../kit/ng_rows.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
+import '../kit/ng_look_ahead.dart';
 
 /// A page of the extras flow outside the settings shell: the base colour, a title line and a scrolling body.
 class _Page extends StatelessWidget {
@@ -174,7 +175,7 @@ class _NgExtras extends StatelessWidget {
           ),
           SizedBox(
             height: cardSize.height + 52,
-            child: ListView.separated(
+            child: NgLookAhead(child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               itemCount: group.entries.length,
@@ -188,7 +189,7 @@ class _NgExtras extends StatelessWidget {
                   onMenu: () => unawaited(_menu(context, entry)),
                 );
               },
-            ),
+            )),
           ),
         ],
         if (withPassages.isNotEmpty) ...[

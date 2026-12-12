@@ -21,6 +21,7 @@ import '../widgets/ng_surfaces.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
 import 'ng_movie_page.dart';
+import '../kit/ng_look_ahead.dart';
 
 /// Strings of this page: ng.s3c.person in the i18n files (English fallbacks).
 abstract final class NgPersonStrings {
@@ -468,7 +469,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
         listenable: _scroll,
         builder: (context, _) {
           final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-          return ListView.builder(
+          return NgLookAhead(child: ListView.builder(
             controller: _scroll,
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
@@ -498,7 +499,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
                 ),
               );
             },
-          );
+          ));
         },
       ),
     );

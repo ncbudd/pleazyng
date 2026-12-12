@@ -14,6 +14,7 @@ import '../parts/ng_art.dart';
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
+import '../kit/ng_look_ahead.dart';
 
 /// Board sizes of the Music pages (S3 mus-01 .. mus-05, 960 x 540 dp, which the TV canvas lays out at the same dp).
 abstract final class NgMusicLayout {
@@ -287,7 +288,7 @@ class NgMusicRowViewState extends State<NgMusicRowView> {
           child: SizedBox(
             // Room for the focus ring above and below the covers; the captions sit inside.
             height: NgMusicLayout.card + NgMusicLayout.captionHeight + 12,
-            child: SingleChildScrollView(
+            child: NgLookAhead(child: SingleChildScrollView(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
@@ -321,7 +322,7 @@ class NgMusicRowViewState extends State<NgMusicRowView> {
                     ),
                 ],
               ),
-            ),
+            )),
           ),
         ),
       ],

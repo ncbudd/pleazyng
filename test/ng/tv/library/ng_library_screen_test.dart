@@ -379,16 +379,20 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowUp);
     expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
 
-    // Focus moves along the tabs without switching; past the last tab come the pills.
+    // A fast pass along the tabs (under the 250 ms pause on each) shows none of them; past the last come the pills.
     for (var i = 1; i < tabs.length; i++) {
-      await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 60));
       expect(focusedNgKey(tester), NgLibraryKeys.tab(tabs[i]));
     }
-    expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'tabs choose on OK, not on focus');
+    expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'passing over the tabs shows none of them');
     // S4: Recommended has no Search / Sort & filter / More pills, just the round "..." beside the clock, so Right
     // past the last tab lands on it.
-    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 60));
     expect(focusedNgKey(tester), NgLibraryKeys.more);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'focus left the last tab before its pause ended');
     expect(find.text('Sort & filter'), findsNothing);
     // On Browse they are back, and Right past the last tab walks them.
     await _chooseTab(tester, LibraryTabType.browse);
@@ -438,6 +442,23 @@ void main() {
     expect(find.text('Sort & filter'), findsNothing);
   });
 
+  testWidgets('a tab that keeps focus for 250 ms shows its page (no OK); a pass shorter than that shows nothing', (
+    tester,
+  ) async {
+    final rig = await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs),
+    );
+    expect(rig.state.currentTab, LibraryTabType.recommended);
+    ngTvController.focus(NgLibraryKeys.tab(LibraryTabType.browse));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'not yet: under the pause');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(rig.state.currentTab, LibraryTabType.browse, reason: 'focus alone shows the tab');
+  });
+
   testWidgets('tab rule: a chosen tab stays while the page lives; opening from the rail goes back to Recommended', (
     tester,
   ) async {
@@ -453,8 +474,11 @@ void main() {
     expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 1));
 
     rig.state.openFromRail();
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(rig.state.currentTab, LibraryTabType.recommended);
+    await tester.pumpAndSettle();
+    expect(rig.state.currentTab, LibraryTabType.recommended, reason: 'the old tab is not focused again');
+    expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
   });
 
   testWidgets('an empty Browse grid shows the NG empty state; with filters on it offers a focused Clear filters', (

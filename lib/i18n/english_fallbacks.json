@@ -2411,6 +2411,7 @@
     "ng.s3c.detail.playEpisode",
     "ng.s3c.detail.resumeEpisode",
     "ng.s3c.detail.nextEpisode",
+    "ng.s3c.detail.moreEpisodeDetails",
     "ng.s3c.detail.episodeShort",
     "ng.s3c.detail.season",
     "ng.s3c.detail.specials",

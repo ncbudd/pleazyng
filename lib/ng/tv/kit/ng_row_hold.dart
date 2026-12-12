@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
+import 'ng_look_ahead.dart';
+
 /// Left and Right inside a horizontal strip stay in that strip: at its first or last control the key holds (does
 /// nothing) instead of letting the default traversal pick a control of another row (Nick 12-12: "scrolling to the
 /// very edge takes you down a row"). Where a neighbour exists on the same row the key is left to the default
@@ -34,7 +36,9 @@ class NgRowHold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
+    // Every row that holds at its ends also scrolls with a one-card look-ahead (the focused card is never cut).
+    return NgLookAhead(
+      child: Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) {
@@ -49,6 +53,6 @@ class NgRowHold extends StatelessWidget {
         return KeyEventResult.handled;
       },
       child: child,
-    );
+    ));
   }
 }
