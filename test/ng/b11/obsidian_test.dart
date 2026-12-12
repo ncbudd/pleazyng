@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/ng/tv/home/ng_home_cards.dart';
 import 'package:plezy/ng/tv/theme/ng_accent.dart';
 import 'package:plezy/ng/tv/theme/ng_obsidian.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
@@ -138,11 +139,11 @@ void main() {
       expect(px['beyond'], const Color(0xFF336699));
     });
 
-    test('the Obsidian focus set: ring 2 dp, gap 3 dp, scale 1.06, resting cards at 82% brightness', () {
+    test('the Obsidian focus set: ring 2 dp, gap 3 dp, scale 1.03, resting cards at 82% brightness', () {
       final f = NgTokens.tv.focus;
       expect(f.cardRingWidth, 2);
       expect(f.cardGap, 3);
-      expect(f.cardScale, 1.06);
+      expect(f.cardScale, 1.03);
       expect(f.restBrightness, 0.82);
       expect(f.sheen, isTrue);
       expect(f.ring.a, closeTo(0.92, 0.01));
@@ -160,6 +161,16 @@ void main() {
     expect(NgObsidian.heroCrossfade, const Duration(milliseconds: 350));
     expect(NgObsidian.kenBurns, const Duration(seconds: 28));
     expect(NgObsidian.kenBurnsScale, 1.045);
+  });
+
+  test('a focused card (scale + ring + gap) never reaches its neighbour in a row or grid', () {
+    final f = NgTokens.tv.focus;
+    final tokens = NgTokens.tv;
+    final landscape = tokens.landscapeSize.width;
+    final poster = tokens.gridPosterSize.width;
+    double reach(double width, double scale) => width * (scale - 1) / 2 + f.cardGap + f.cardRingWidth;
+    expect(reach(landscape, f.landscapeCardScale), lessThan(NgHomeCard.bandGap - 4));
+    expect(reach(poster, f.cardScale), lessThan(tokens.cardGap - 4));
   });
 
   test('the Ken Burns drift is eased, loops, and only ever scales between 1.0 and 1.045', () {

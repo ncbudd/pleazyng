@@ -111,7 +111,7 @@ class NgHomeCard extends StatefulWidget {
 
   /// The band's card sizes: the S2 sizes (Nick 12-10: it is a big TV, nothing needs to be giant; the Plex-size
   /// try of R7 R3 was reverted), 12 apart.
-  static const double bandGap = 12;
+  static const double bandGap = 14;
 
   static Size bandSizeOf(HomeCardShape shape, NgTokens tokens) => sizeOf(shape, tokens);
 

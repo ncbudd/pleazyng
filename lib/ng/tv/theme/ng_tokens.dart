@@ -52,7 +52,7 @@ class NgFocusStyle {
     buttonScale: 1.05,
     rowScale: 1,
     cardScale: NgObsidian.focusScale,
-    landscapeCardScale: 1.05,
+    landscapeCardScale: NgObsidian.focusScale,
     liftColor: Color(0x80000000),
     liftBlur: 24,
     liftOffset: 10,

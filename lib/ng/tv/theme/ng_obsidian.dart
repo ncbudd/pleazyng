@@ -39,7 +39,7 @@ abstract final class NgObsidian {
   // --- Focus (S4 section D) ---
   /// An unfocused card gently recedes.
   static const double restBrightness = 0.82;
-  static const double focusScale = 1.06;
+  static const double focusScale = 1.03;
   static const double focusRingWidth = 2;
   static const double focusRingGap = 3;
   static const double focusRingAlpha = 0.92;
