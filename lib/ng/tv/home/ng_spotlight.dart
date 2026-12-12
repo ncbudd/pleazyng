@@ -862,7 +862,8 @@ class NgHeroScrims extends StatelessWidget {
             bottom: 0,
             width: width,
             // Its own bottom dissolves too (the last 40% of the box), so it never ends in a line.
-            child: ShaderMask(
+            child: RepaintBoundary(
+              child: ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (rect) => LinearGradient(
                 begin: Alignment.topCenter,
@@ -886,6 +887,7 @@ class NgHeroScrims extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
             ),
           ),
           if (topHeight > 0)

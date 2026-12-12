@@ -173,16 +173,19 @@ class _NgHeroMaskedState extends State<NgHeroMasked> {
         if (size.isFinite && !size.isEmpty) _ensure(size, ratio);
         final mask = _mask;
         if (mask == null) return const SizedBox.expand();
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => ImageShader(
-            mask,
-            TileMode.clamp,
-            TileMode.clamp,
-            Matrix4.diagonal3Values(rect.width / mask.width, rect.height / mask.height, 1).storage,
-            filterQuality: FilterQuality.none,
+        // Its own layer: the masked art is rastered once and reused while anything around it moves or fades.
+        return RepaintBoundary(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => ImageShader(
+              mask,
+              TileMode.clamp,
+              TileMode.clamp,
+              Matrix4.diagonal3Values(rect.width / mask.width, rect.height / mask.height, 1).storage,
+              filterQuality: FilterQuality.none,
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         );
       },
     );
