@@ -5,6 +5,7 @@ import '../discovery/discovery_choice.dart';
 import '../media/media_backend.dart';
 import '../media/media_item.dart';
 import '../media/media_kind.dart';
+import '../media/media_library.dart';
 import '../profiles/profile.dart';
 import '../services/settings_service.dart';
 import '../widgets/app_menu.dart' show AppMenuEntry;
@@ -71,6 +72,8 @@ class TvScreenHooks {
     this.toast,
     this.stateMessage,
     this.loading,
+    this.manageLibraries,
+    this.catalogDetail,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -184,6 +187,12 @@ class TvScreenHooks {
 
   /// The busy spinner of a page, a row or a dialog at [size] dp (his `AppLoadingIndicator`, `LoadingIndicatorBox`).
   final Widget? Function(BuildContext context, double size)? loading;
+
+  /// Manage Libraries (reorder, visibility toggle, and admin actions like Scan/Refresh/Empty Trash).
+  final Future<void>? Function(BuildContext context, TvManageLibrariesRequest request)? manageLibraries;
+
+  /// Explore / Search "Not in your library" catalog detail page (his `CatalogItemDetailScreen`).
+  final Widget? Function(BuildContext context, TvCatalogDetailRequest request)? catalogDetail;
 
   /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
   final Widget? Function(BuildContext context, String digits)? channelEntry;
@@ -2945,4 +2954,114 @@ class TvRecordOptionsModel {
   final String saveLabel;
   final VoidCallback onSave;
   final VoidCallback onCancel;
+}
+
+@immutable
+class TvLibraryAdminAction {
+  const TvLibraryAdminAction({
+    required this.value,
+    required this.label,
+    this.isDestructive = false,
+  });
+
+  final String value;
+  final String label;
+  final bool isDestructive;
+}
+
+@immutable
+class TvManageLibrariesRequest {
+  const TvManageLibrariesRequest({
+    required this.libraries,
+    required this.hiddenKeys,
+    required this.onReorder,
+    required this.onToggleVisibility,
+    required this.getAdminActions,
+    required this.onAdminAction,
+  });
+
+  final List<MediaLibrary> libraries;
+  final Set<String> hiddenKeys;
+  final void Function(List<MediaLibrary> reordered) onReorder;
+  final Future<void> Function(MediaLibrary library) onToggleVisibility;
+  final List<TvLibraryAdminAction> Function(MediaLibrary library) getAdminActions;
+  final Future<void> Function(String action, MediaLibrary library) onAdminAction;
+}
+
+@immutable
+class TvCatalogAction {
+  const TvCatalogAction({
+    required this.id,
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+    this.primary = false,
+  });
+
+  final String id;
+  final String glyph;
+  final String label;
+  final VoidCallback onPressed;
+  final bool primary;
+}
+
+@immutable
+class TvCatalogPerson {
+  const TvCatalogPerson({
+    required this.name,
+    this.role,
+    this.photoUrl,
+    this.onOpen,
+  });
+
+  final String name;
+  final String? role;
+  final String? photoUrl;
+  final VoidCallback? onOpen;
+}
+
+@immutable
+class TvCatalogCopy {
+  const TvCatalogCopy({
+    required this.title,
+    required this.subtitle,
+    required this.onOpen,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onOpen;
+}
+
+@immutable
+class TvCatalogDetailRequest {
+  const TvCatalogDetailRequest({
+    required this.title,
+    this.tagline,
+    required this.metaLine,
+    this.genres = const [],
+    this.overview,
+    this.backdropUrl,
+    this.posterUrl,
+    this.ratingBadge,
+    this.actions = const [],
+    this.libraryCopies = const [],
+    this.cast = const [],
+    this.facts = const [],
+    required this.onBack,
+  });
+
+  final String title;
+  final String? tagline;
+  final String metaLine;
+  final List<String> genres;
+  final String? overview;
+  final String? backdropUrl;
+  final String? posterUrl;
+  final String? ratingBadge;
+  final List<TvCatalogAction> actions;
+  final List<TvCatalogCopy> libraryCopies;
+  final List<TvCatalogPerson> cast;
+  final List<(String label, String value)> facts;
+  final VoidCallback onBack;
 }

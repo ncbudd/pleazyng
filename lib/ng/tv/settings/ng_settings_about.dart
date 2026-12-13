@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../screens/iptv/iptv_picker_credit.dart';
 import '../../../screens/settings/licenses_screen.dart';
-import '../../../screens/settings/privacy_screen.dart';
+import 'ng_privacy_page.dart';
 import '../../../services/supporter/supporter_mode.dart';
 import '../../../services/supporter/supporter_service.dart';
 import '../../../services/update_service.dart';
@@ -159,9 +159,7 @@ class _NgSettingsAboutState extends State<NgSettingsAbout> {
             const SizedBox(height: 2),
             NgPageRow(
               label: s.privacy,
-              chevron: true,
-              onPressed: () =>
-                  unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()))),
+              page: (_) => const NgPrivacyPage(),
             ),
             const SizedBox(height: 2),
             NgPageRow(
