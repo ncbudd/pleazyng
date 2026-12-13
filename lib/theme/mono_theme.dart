@@ -142,15 +142,17 @@ class MonoPalette {
     accent: Color(0xFF1F6B6B),
   );
 
-  /// Warm graphite with an apricot accent, the TV UI's palette (ARCHITECTURE
-  /// §12.1 #2). Not a stored theme choice: only `UiHooks.palette` paints it.
+  /// S5 Obsidian Cinema palette for the TV UI (canvas #050608, surface #111318,
+  /// platinum accent #F5F7FA). Not a stored theme choice: only `UiHooks.palette`
+  /// paints it so every hosted screen, dialog, error view, and focus ring wears
+  /// the same obsidian/platinum look with zero amber/apricot outlines.
   static const warm = MonoPalette(
-    bg: Color(0xFF121110),
-    surface: Color(0xFF1A1917),
-    outline: Color(0x14F6EFE7),
-    text: Color(0xFFF6EFE7),
-    textMuted: Color(0xFFA9A39A),
-    accent: Color(0xFFF2B48E),
+    bg: Color(0xFF050608),
+    surface: Color(0xFF111318),
+    outline: Color(0x1AF5F7FA),
+    text: Color(0xFFF5F7FA),
+    textMuted: Color(0xFF9CA3AF),
+    accent: Color(0xFFF5F7FA),
   );
 
   Brightness get brightness => ThemeData.estimateBrightnessForColor(bg);
