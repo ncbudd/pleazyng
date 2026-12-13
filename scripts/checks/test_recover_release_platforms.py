@@ -1414,7 +1414,7 @@ class SourceProofTests(unittest.TestCase):
                 with self.assertRaises(recovery.RecoveryError):
                     recovery.compose_proof(proof, **options)
             jobs[0]['conclusion'] = 'failure'
-            with self.assertRaisesRegex(recovery.RecoveryError, 'not uniquely successful'):
+            with self.assertRaisesRegex(recovery.RecoveryError, 'not uniquely available'):
                 recovery.compose_proof(proof, android_run=42, webos_run=42)
 
     def test_frozen_repair_rebuilds_webos_without_aliasing_the_failed_source(self):
@@ -1434,6 +1434,9 @@ class SourceProofTests(unittest.TestCase):
                  'source_sha': 'a' * 40, 'rebuilt_jobs': list(recovery.REBUILT_JOBS),
                  'embedded_ci': {'recoverable_failed_platform_jobs': ['Android release (play)']}}
         jobs = [{'id': 7, 'name': 'build-android', 'status': 'completed', 'conclusion': 'skipped'},
+                *[{'id': i, 'name': name, 'status': 'completed', 'conclusion': 'failure'}
+                  for i, name in enumerate(('Android release (developer)', 'Android release (play)',
+                                            'Android release (automotive)', 'Android release (firetv)'), 10)],
                 {'id': 8, 'name': 'Build WebOS TV package (ARMv7)',
                  'status': 'completed', 'conclusion': 'failure'}]
         with patch.object(recovery, 'collection', return_value=jobs):

@@ -1638,15 +1638,29 @@ def compose_proof(proof, android_run=None, include_webos_build=True, webos_run=N
     if proof.get('recovery_policy') == 'frozen-apple-packaging-v1':
         source_run = proof['source_run_id']
         failed_capture_jobs = set(proof.get('embedded_ci', {}).get('recoverable_failed_platform_jobs', []))
-        failed_android = bool(failed_capture_jobs & {
+        android_variant_names = {
             'Android release (developer)', 'Android release (play)',
             'Android release (automotive)', 'Android release (firetv)',
-        })
+        }
+        failed_android = bool(failed_capture_jobs & android_variant_names)
         if not include_webos_build:
             raise RecoveryError('Frozen product repair must include webOS')
+        jobs = collection(f'repos/{REPOSITORY}/actions/runs/{source_run}/jobs', 'jobs')
+        variant_jobs = [job for job in jobs if job.get('name') in android_variant_names]
+        if len(variant_jobs) == len(android_variant_names):
+            if any(job.get('status') != 'completed' for job in variant_jobs):
+                raise RecoveryError('Original Android variants are incomplete; wait before frozen product repair')
+            failed_android = failed_android or any(
+                job.get('conclusion') in {'failure', 'cancelled', 'timed_out'} for job in variant_jobs)
+        elif variant_jobs:
+            raise RecoveryError('Original Android variants are not uniquely available for frozen product repair')
+        elif not failed_android:
+            aggregate = [job for job in jobs if job.get('name') == 'build-android']
+            if (len(aggregate) != 1 or aggregate[0].get('status') != 'completed'
+                    or aggregate[0].get('conclusion') != 'success'):
+                raise RecoveryError('Original Android variants are not uniquely available for frozen product repair')
         if (failed_android and android_run is not None) or (not failed_android and str(android_run) != str(source_run)):
             raise RecoveryError('Frozen product repair must rebuild failed Android or reuse its successful source')
-        jobs = collection(f'repos/{REPOSITORY}/actions/runs/{source_run}/jobs', 'jobs')
         aliases = {}
         for key, name in (() if failed_android else (('android_source', 'build-android'),)):
             matches = [job for job in jobs if job.get('name') == name]

@@ -10,6 +10,7 @@
 - Recover complete releases after Android or webOS lane failures while reusing verified outputs from passing platform jobs.
 - Rebuild only the failed Android and webOS lanes during captured-release recovery.
 - Rebuild captured Android and webOS failures during frozen Apple packaging recovery.
+- Derive frozen recovery Android rebuild proof from the original package job results.
 - Replace the private macOS PIP.framework integration with public AVKit Picture in Picture and keep subtitles composited in the playback layer.
 - Sync the Apple FFmpeg codec registry lock to the packaged MPV build revision.
 - Exclude Steam and Moonlight receiver and per-view channel identifiers from Apple Store restricted builds.
