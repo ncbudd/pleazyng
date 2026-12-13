@@ -8,6 +8,7 @@
 - Pass the trusted workflow commit explicitly when verifying frozen packaging repairs for release recovery.
 - Keep the Games settings route out of Apple Store builds so excluded Steam and ROMM code is removed from the App Store AOT binary.
 - Track Android and webOS rebuild lanes in recovered release workflow runs.
+- Give hybrid recovery runs that request webOS a broker-recognized tagged release title so private JIT dispatch can start.
 - Recover complete releases after Android or webOS lane failures while reusing verified outputs from passing platform jobs.
 - Rebuild only the failed Android and webOS lanes during captured-release recovery.
 - Rebuild captured Android and webOS failures during frozen Apple packaging recovery.

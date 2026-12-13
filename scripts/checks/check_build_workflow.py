@@ -1966,6 +1966,7 @@ run_name = re.search(r"(?m)^run-name: (.*)$", text)
 run_name_expression = run_name.group(1) if run_name else ""
 require(
     all(field in run_name_expression for field in ("inputs.action", "inputs.runner_pool", "inputs.build_version"))
+    and "inputs.runner_pool == 'hybrid' && inputs.include_webos_build && inputs.reuse_platform_run_id != '' && format('action:release:pool:{0}:tag:v{1}'" in run_name_expression
     and "format('action:{0}:pool:{1}:tag:v{2}'" in run_name_expression
     and "inputs.reuse_repaired_run_id != '' && inputs.rebuild_tvos" in run_name_expression
     and "inputs.reuse_platform_run_id != '' && inputs.rebuild_macos" in run_name_expression
