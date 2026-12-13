@@ -3,7 +3,7 @@
   "repairs": [
     {
       "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
-      "packaging_source_sha": "9ed79a44be4952cd745ad3aaf3d165615a01b8c4",
+      "packaging_source_sha": "bdef185313abbe3dc0e085061b4dae95a979ed4c",
       "files": {
         ".github/release-packaging-repairs.json": "2786543c95b74473f2f71f25ce086f0e8ef6cbf7",
         ".github/workflows/build.yml": "0766c1e14e2b9d721a1df482e57a7d760d1dca2e",
