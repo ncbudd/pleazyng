@@ -102,7 +102,11 @@ def import_published_runtime(destination, archive):
                 relative = Path(name)
                 if relative.is_absolute() or '..' in relative.parts:
                     raise ValueError('Published Samsung runtime receipt contains an unsafe path')
-                data = package.read(RUNTIME_AAB_PREFIX + relative.as_posix())
+                # Android Bundle places native libraries under base/lib while
+                # assets, including their manifest, live under base/assets.
+                member = ('base/lib/' + relative.as_posix() if name in REQUIRED[:2]
+                          else RUNTIME_AAB_PREFIX + relative.as_posix())
+                data = package.read(member)
                 if hashlib.sha256(data).hexdigest() != expected:
                     raise ValueError('Published Samsung runtime file checksum mismatch')
                 output = staged / relative

@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts/motion/prepare_android_samsung_litert_runtime.py'
 SPEC = importlib.util.spec_from_file_location('samsung_runtime', SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 PINS, REQUIRED, cache_valid = MODULE.PINS, MODULE.REQUIRED, MODULE.cache_valid
+import_published_runtime = MODULE.import_published_runtime
 SDK_URL = MODULE.SDK_URL
 
 
@@ -65,6 +67,18 @@ class SamsungPackageTest(unittest.TestCase):
         self.receipt['files']['../outside'] = '0' * 64
         self.save()
         self.assertFalse(cache_valid(self.root))
+
+    def test_published_bundle_reads_native_libraries_from_lib_tree(self):
+        archive = self.root / 'published.aab'
+        with zipfile.ZipFile(archive, 'w') as package:
+            package.writestr('base/assets/litert/samsung/source.json', json.dumps(self.receipt))
+            for name in REQUIRED:
+                member = ('base/lib/' + name if name in REQUIRED[:2]
+                          else 'base/assets/litert/samsung/' + name)
+                package.write(self.root / name, member)
+        imported = self.root / 'imported'
+        import_published_runtime(imported, archive)
+        self.assertTrue(cache_valid(imported))
 
 
 if __name__ == '__main__':

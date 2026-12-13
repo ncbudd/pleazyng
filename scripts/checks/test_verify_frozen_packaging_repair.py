@@ -131,12 +131,20 @@ class FrozenPackagingRepairTests(unittest.TestCase):
     def test_approval_cannot_authorize_product_native_pin_version_or_path_escape(self):
         for path in ('lib/main.dart', 'native/pins.json', 'pubspec.yaml', 'pubspec.lock',
                      'ios/Runner.xcodeproj/project.pbxproj', 'tools/dv-engine/pins.json',
-                     'scripts/../lib/main.dart', 'scripts/apple/other_packaging_tool.py',
-                     repair.APPROVAL_PATH):
+                     'scripts/../lib/main.dart', 'scripts/apple/other_packaging_tool.py'):
             with self.subTest(path=path):
                 self.config['repairs'][0]['files'] = {path: NEW}
                 with self.assertRaisesRegex(repair.FrozenPackagingRepairError, 'unsupported packaging'):
                     self.verify()
+
+    def test_exact_approval_metadata_blob_can_be_pinned(self):
+        path = repair.APPROVAL_PATH
+        self.config['repairs'][0]['files'][path] = NEW
+        self.responses[f'{PREFIX}/compare/{S}...{R}']['files'].append(
+            {'filename': path, 'status': 'modified', 'sha': NEW})
+        self.responses[f'{PREFIX}/git/trees/{RT}?recursive=1']['tree'].append(
+            {'path': path, 'type': 'blob', 'mode': '100644', 'sha': NEW})
+        self.assertEqual(self.verify()['approved_files'], {FILE: NEW, path: NEW})
 
     def test_merge_or_wrong_parent_is_rejected(self):
         for parents in ([], [{'sha': 'f' * 40}], [{'sha': S}, {'sha': W}]):
