@@ -33,6 +33,7 @@ import '../../../utils/formatters.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../utils/resolution_label.dart';
+import 'ng_player_drawer.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../utils/track_label_builder.dart';
 import '../../../utils/quality_preset_labels.dart';
@@ -1499,16 +1500,10 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           openAdvanced: (sheet) => _afterClosing(sheet, () {
             final trackControlsState = _buildTrackControlsState(context);
             // Back from his options returns to the NG More sheet it was opened from.
-            final theme = ngClassicTheme(context);
             unawaited(
-              OverlaySheetController.showAdaptive<void>(
+              showNgPlayerDrawer(
                 context,
-                // The NG frame draws the one surface; the host's own would show as a darker box behind it.
-                backgroundColor: Colors.transparent,
-                builder: (_) => Theme(
-                  data: theme,
-                  child: VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
-                ),
+                builder: (_) => VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
               ).then((_) {
                 if (context.mounted) openMore(context, startOnAdvanced: true);
               }),
@@ -1584,19 +1579,15 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
 
   @override
   void openSubtitleOptions(BuildContext context) {
-    // Keith's own track sheet: its footer holds every subtitle and audio tool the NG sheet does not draw.
+    // Keith's own track sheet in a translucent S5 right-side drawer so video stays visible on the left.
     // Close the NG Audio & subtitles overlay first so two Audio & Subtitles sheets are never stacked.
     final hostContext = _host.context;
     final trackControlsState = _buildTrackControlsState(hostContext);
-    final theme = ngClassicTheme(hostContext);
     Navigator.of(context).maybePop();
     unawaited(
-      OverlaySheetController.showAdaptive<void>(
+      showNgPlayerDrawer(
         hostContext,
-        builder: (_) => Theme(
-          data: theme,
-          child: TrackSheet(player: _controls.player, trackControlsState: trackControlsState),
-        ),
+        builder: (_) => TrackSheet(player: _controls.player, trackControlsState: trackControlsState),
       ),
     );
   }

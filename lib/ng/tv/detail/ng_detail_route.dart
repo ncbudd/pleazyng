@@ -19,6 +19,7 @@ import 'ng_detail_actions.dart';
 import 'ng_detail_states.dart';
 import 'ng_episode_page.dart';
 import 'ng_movie_page.dart';
+import 'ng_offline_detail_page.dart';
 import 'ng_person_page.dart';
 import 'ng_season_page.dart';
 import 'ng_refresh_on_return.dart';
@@ -47,7 +48,10 @@ PageRoute<T> _fade<T>(String name, Widget page) => PageRouteBuilder<T>(
 /// existing screen) for other kinds and for offline (downloaded) items. A show asked for with an episode (the app's
 /// "episode details") opens that episode's page.
 PageRoute<bool>? buildNgDetailRoute(DetailRouteRequest request) {
-  if (request.isOffline || !ngDetailHandles(request.metadata)) return null;
+  if (!ngDetailHandles(request.metadata)) return null;
+  if (request.isOffline) {
+    return _fade<bool>('ng-offline-detail', NgOfflineDetailPage(item: request.metadata));
+  }
   final item = request.metadata;
   final episodeId = request.initialEpisodeId;
   if (item.kind == MediaKind.episode) return ngEpisodeRoute(item);
