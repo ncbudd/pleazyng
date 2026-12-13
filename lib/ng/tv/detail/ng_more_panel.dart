@@ -133,13 +133,21 @@ const _order = [
 MediaMenuPresenter ngItemMenuPresenter(MediaItem item) =>
     (context, _, choices) async {
       // A partly watched film or episode offers Resume before everything else (the app's menu only has Play from the
-      // beginning for it).
+      // beginning for it). Continue-watching episodes also offer Go to series so the user can jump straight to the show.
       final resumable = (item.kind == MediaKind.movie || item.kind == MediaKind.episode) && item.hasActiveProgress;
+      final addSeries =
+          item.kind == MediaKind.episode &&
+          item.grandparentId != null &&
+          !choices.any((c) => c.value == 'series');
       final picked = await showNgMorePanel(
         context,
         title: item.displayTitle,
         info: NgMoreInfo(subtitle: NgCaptions.heroMeta(item, library: true)),
-        choices: [if (resumable) MediaMenuChoice(value: ngResumeValue, label: t.ng.s3c.detail.resume), ...choices],
+        choices: [
+          if (resumable) MediaMenuChoice(value: ngResumeValue, label: t.ng.s3c.detail.resume),
+          ...choices,
+          if (addSeries) MediaMenuChoice(value: 'series', label: t.mediaMenu.goToSeries),
+        ],
       );
       if (picked == ngResumeValue) {
         if (context.mounted) unawaited(navigateToMediaItem(context, item, playDirectly: true, forcePlay: true));

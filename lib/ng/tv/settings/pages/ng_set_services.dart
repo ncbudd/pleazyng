@@ -19,8 +19,8 @@ import '../../../../services/remote_streams/remote_streaming_provider.dart';
 import '../../../../services/trackers/tracker_constants.dart';
 import '../../../../sources/source_controller.dart';
 import '../../../../utils/apple_store_profile.dart';
-import '../../../../utils/dialogs.dart';
-import '../../../../widgets/dialog_action_button.dart';
+import '../../kit/ng_buttons.dart';
+import '../../kit/ng_overlays.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
@@ -38,12 +38,21 @@ class NgSetServices extends StatelessWidget {
     }
     switch (trackerConnectionRequirement(info.service)) {
       case final requirement?:
-        await showScopedDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(info.displayName),
-            content: Text(requirement.message),
-            actions: [DialogActionButton(onPressed: () => Navigator.pop(dialogContext), label: t.common.close)],
+        await showNgOverlay<void>(
+          context,
+          name: 'dlg-tracker-requirement',
+          builder: (dialogContext) => NgCentered(
+            child: NgDialogCard(
+              title: info.displayName,
+              body: requirement.message,
+              actions: [
+                NgPill(
+                  label: t.common.close,
+                  autofocus: true,
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                ),
+              ],
+            ),
           ),
         );
       case null:

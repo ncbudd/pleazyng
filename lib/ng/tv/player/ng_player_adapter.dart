@@ -1499,12 +1499,16 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           openAdvanced: (sheet) => _afterClosing(sheet, () {
             final trackControlsState = _buildTrackControlsState(context);
             // Back from his options returns to the NG More sheet it was opened from.
+            final theme = ngClassicTheme(context);
             unawaited(
               OverlaySheetController.showAdaptive<void>(
                 context,
                 // The NG frame draws the one surface; the host's own would show as a darker box behind it.
                 backgroundColor: Colors.transparent,
-                builder: (_) => VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
+                builder: (_) => Theme(
+                  data: theme,
+                  child: VideoSettingsSheet(player: player, trackControlsState: trackControlsState),
+                ),
               ).then((_) {
                 if (context.mounted) openMore(context, startOnAdvanced: true);
               }),

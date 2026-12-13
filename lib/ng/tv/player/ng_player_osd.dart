@@ -1320,6 +1320,7 @@ underlay: NgPlayerLayout.glass,
     final thumbLeft = (knobX - NgPlayerLayout.thumb.width / 2).clamp(NgPlayerLayout.safeSide, maxLeft).toDouble();
     final scrubFrame = widget.scrubFrameAt?.call(target);
     final provider = scrubFrame == null ? widget.commands.thumbnailAt(target) : null;
+    final hasThumb = scrubFrame != null || provider != null;
     final chapter = state.chapterAt(target);
     final timeStyle = NgKit.text(13.2, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return Stack(
@@ -1332,29 +1333,30 @@ underlay: NgPlayerLayout.glass,
           height: NgPlayerLayout.bottomScrim,
           child: NgFadeScrim(strength: .88, fromTop: false),
         ),
-        // 192 x 108, radius 12, a 2 dp warm-white ring; a dark box when the server has no thumbnail.
-        Positioned(
-          key: const ValueKey('thumb'),
-          left: thumbLeft,
-          top: h - NgPlayerLayout.thumbUp,
-          width: NgPlayerLayout.thumb.width,
-          height: NgPlayerLayout.thumb.height,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: NgKit.playerSurface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(NgPlayerLayout.thumbRadius),
-                side: BorderSide(
-                  color: tokens.textPrimary,
-                  width: NgPlayerLayout.thumbRing,
-                  strokeAlign: BorderSide.strokeAlignOutside,
+        // 192 x 108, radius 12, a 2 dp warm-white ring; hidden when the server has no scrub preview thumbnail.
+        if (hasThumb)
+          Positioned(
+            key: const ValueKey('thumb'),
+            left: thumbLeft,
+            top: h - NgPlayerLayout.thumbUp,
+            width: NgPlayerLayout.thumb.width,
+            height: NgPlayerLayout.thumb.height,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: NgKit.playerSurface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(NgPlayerLayout.thumbRadius),
+                  side: BorderSide(
+                    color: tokens.textPrimary,
+                    width: NgPlayerLayout.thumbRing,
+                    strokeAlign: BorderSide.strokeAlignOutside,
+                  ),
                 ),
+                shadows: NgKit.cardLift,
               ),
-              shadows: NgKit.cardLift,
+              child: _scrubThumb(scrubFrame, provider),
             ),
-            child: _scrubThumb(scrubFrame, provider),
           ),
-        ),
         // Its time (and the chapter there) under it.
         Positioned(
           key: const ValueKey('thumb-time'),

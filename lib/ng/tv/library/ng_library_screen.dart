@@ -1687,7 +1687,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           : _NgGridPlaceholder(left: left);
     }
     if (collections.isEmpty) {
-      return _centeredState(left, icon: 'collection', title: t.hubDetail.noItemsFound);
+      return _centeredState(left, icon: 'layers', title: t.hubDetail.noItemsFound);
     }
     return _tileList(
       tokens,

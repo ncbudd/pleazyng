@@ -46,7 +46,7 @@ class NgQueuePanel extends StatelessWidget {
                 small: true,
                 onPressed: () => service.setRepeatMode(nextRepeatMode(service.repeatMode)),
               ),
-              NgRow(label: t.music.clearQueue, icon: 'close', small: true, onPressed: service.clearUpcoming),
+              NgRow(label: t.music.clearQueue, icon: 'x', small: true, onPressed: service.clearUpcoming),
               for (var i = 0; i < queue.length; i++) _track(queue, i, current),
             ],
           ),

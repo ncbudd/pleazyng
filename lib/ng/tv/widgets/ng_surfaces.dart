@@ -246,7 +246,7 @@ class NgCardFrame extends StatelessWidget {
     // Obsidian: every unfocused card recedes to the rest brightness; the older sets dim only the focused row's mates.
     final dim = (1 - (obsidian ? focus.restBrightness : focus.rowMateBrightness)).clamp(0.0, 1.0);
     final recede = obsidian || dimmed;
-    Widget frame(Color accent) {
+    Widget frame() {
       final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
       return CustomPaint(
         foregroundPainter: focused && obsidian
@@ -323,13 +323,7 @@ class NgCardFrame extends StatelessWidget {
       scale: focused ? (landscape ? focus.landscapeCardScale : focus.cardScale) : 1,
       duration: tokens.rowScroll,
       curve: Curves.easeOutCubic,
-      // Only a focused card listens to the accent; resting cards never rebuild when it changes.
-      child: focused && obsidian
-          ? ValueListenableBuilder<Color>(
-              valueListenable: NgAccent.color,
-              builder: (context, accent, _) => frame(accent),
-            )
-          : frame(NgAccent.color.value),
+      child: frame(),
     );
   }
 }

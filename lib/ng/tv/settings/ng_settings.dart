@@ -1665,6 +1665,29 @@ ThemeData _paneTheme(BuildContext context) {
       cursorColor: NgObsidian.platinum,
       selectionHandleColor: NgObsidian.platinum,
     ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: NgObsidian.platinum,
+        foregroundColor: NgCapsule.ink,
+        iconColor: NgCapsule.ink,
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: NgObsidian.platinum,
+        foregroundColor: NgCapsule.ink,
+        iconColor: NgCapsule.ink,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: NgObsidian.platinum),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: NgObsidian.platinum,
+        side: const BorderSide(color: Color(0x33F5F7FA)),
+      ),
+    ),
     colorScheme: base.colorScheme.copyWith(
       primary: NgObsidian.platinum,
       onPrimary: NgCapsule.ink,

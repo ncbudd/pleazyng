@@ -29,10 +29,12 @@ class NgGlassBackdrop extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
 
+  static final Map<double, ui.ImageFilter> _filters = {};
+
   /// blur, then a saturation boost ([ColorFilter.matrix], luminance weights 0.2126 / 0.7152 / 0.0722).
   static ui.ImageFilter get filter => _filter(NgObsidian.glassBlur);
 
-  static ui.ImageFilter _filter(double blur) {
+  static ui.ImageFilter _filter(double blur) => _filters.putIfAbsent(blur, () {
     const s = NgObsidian.glassSaturation;
     const lr = 0.2126, lg = 0.7152, lb = 0.0722;
     const ir = (1 - s) * lr, ig = (1 - s) * lg, ib = (1 - s) * lb;
@@ -45,7 +47,7 @@ class NgGlassBackdrop extends StatelessWidget {
       ]),
       inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur, tileMode: TileMode.clamp),
     );
-  }
+  });
 
   @override
   Widget build(BuildContext context) {

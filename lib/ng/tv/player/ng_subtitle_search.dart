@@ -79,7 +79,7 @@ class _NgSubtitleSearchBodyState extends State<NgSubtitleSearchBody> {
               NgPill(
                 key: const ValueKey('ng-subsearch-lang-back'),
                 label: t.common.back,
-                icon: 'chevron-left',
+                icon: 'back',
                 small: true,
                 onPressed: widget.request.onBack,
               ),
@@ -120,7 +120,7 @@ class _NgSubtitleSearchBodyState extends State<NgSubtitleSearchBody> {
     if (r.searching) return const Center(child: NgSpinner());
     if (r.error != null) {
       return Center(
-        child: NgStateBlock(icon: 'alert-triangle', title: r.error!, kind: NgStateKind.error, compact: true),
+        child: NgStateBlock(icon: 'alert', title: r.error!, kind: NgStateKind.error, compact: true),
       );
     }
     if (r.results.isEmpty) {
