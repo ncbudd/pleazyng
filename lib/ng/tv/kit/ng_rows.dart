@@ -165,7 +165,7 @@ class NgRowView extends StatelessWidget {
     final body = Row(
       children: [
         if (leading != null) ...[
-          leading!,
+          _RowEndScope(hot: hot, disabled: s.disabled, onWhite: white, child: leading!),
           const SizedBox(width: 10),
         ] else if (icon != null) ...[
           NgGlyph(icon!, size: 16, color: iconColor),

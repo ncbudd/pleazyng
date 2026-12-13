@@ -655,7 +655,9 @@ class _NgMoviePageState extends State<NgMoviePage> {
   List<Widget> _badges(NgVersionOption? o) {
     if (o == null) return const [];
     final audio = o.version == null ? null : ngAudioWords(o.version!);
-    final words = [o.stereo3d ? '3D' : o.quietResolutionWord, ngRangeWord(o.format, o.version), audio];
+    final range = ngRangeWord(o.format, o.version);
+    final quietRange = range?.toUpperCase() == 'SDR' ? null : range;
+    final words = [o.stereo3d ? '3D' : o.quietResolutionWord, quietRange, audio];
     return [
       for (final w in words)
         if (w != null && w.isNotEmpty) NgFormatTag(label: w, accent: w == '4K'),

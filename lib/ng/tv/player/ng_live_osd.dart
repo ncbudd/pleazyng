@@ -269,7 +269,10 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
       return KeyEventResult.handled;
     }
     if (!_shown) {
-      if (first && (select || down || up)) {
+      if (first && select) {
+        widget.commands.playPause();
+        _show();
+      } else if (first && (down || up)) {
         _show();
       } else if (left || right) {
         _step(left ? -10 : 10);
@@ -277,6 +280,10 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
       return KeyEventResult.handled;
     }
     if (!first) return KeyEventResult.handled;
+    if (up) {
+      _hide();
+      return KeyEventResult.handled;
+    }
     final row = _row();
     final focus = FocusManager.instance.primaryFocus;
     final i = focus == null ? -1 : row.indexOf(focus);

@@ -467,9 +467,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     final next = _state;
     final prev = _last;
     _last = next;
-    if (prev.playing != next.playing) {
-      _flash(next.playing ? NgPlayerStrings.playing : NgPlayerStrings.paused, icon: next.playing ? 'play' : 'pause');
-    }
+    // No "Playing" / "Paused" popup at the top of the video on playback state changes (distracting on start/resume;
+    // the play/pause button and video motion already show state). _flash is reserved for seek steps and chapter jumps.
     // Paused or resumed: the controls wait out the right idle time from now.
     if (prev.playing != next.playing && _mode == _Mode.controls) _restartHide();
     final was = _offerVisible(prev);
@@ -725,7 +724,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
       case _Mode.hidden:
         if (horizontal != 0) {
           _seekStep(horizontal, event);
-        } else if (first && (select || down)) {
+        } else if (first && select) {
+          if (!_state.locked) widget.commands.playPause();
+          _showControls();
+        } else if (first && down) {
           _showControls();
         } else if (first && up && _offerVisible(_state)) {
           _focusSkipSoon();
@@ -766,14 +768,22 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
         _seekStep(horizontal, event);
       } else if (first && down) {
         _playNode.requestFocus();
-      } else if (first && up && _offerVisible(_state)) {
-        _skipNode.requestFocus();
+      } else if (first && up) {
+        if (_offerVisible(_state)) {
+          _skipNode.requestFocus();
+        } else {
+          _hideControls();
+        }
       }
       return;
     }
     if (!first) return;
     if (focus == _skipNode) {
-      if (down) _timelineNode.requestFocus();
+      if (down) {
+        _timelineNode.requestFocus();
+      } else if (up) {
+        _hideControls();
+      }
       return;
     }
     final row = _rowNodes();
@@ -1067,7 +1077,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 child: NgPressable(
                   focusNode: _timelineNode,
                   enabled: state.duration > Duration.zero && !state.locked,
-                  onPressed: _poke,
+                  onPressed: () {
+                    if (!_state.locked) widget.commands.playPause();
+                    _poke();
+                  },
                   semanticLabel: NgPlayerStrings.timeline,
                   builder: (context, part) => CustomPaint(
                     size: Size.infinite,
@@ -1438,9 +1451,11 @@ underlay: NgPlayerLayout.glass,
           NgPill(
             label: NgPlayerStrings.skip(offer.kind),
             icon: 'skip',
+            height: 44,
+            labelSize: 15.5,
             focusNode: _skipNode,
             overArt: true,
-underlay: NgPlayerLayout.glass,
+            underlay: NgPlayerLayout.glass,
             growFromRight: true,
             onPressed: () {
               _poke();
@@ -1448,10 +1463,10 @@ underlay: NgPlayerLayout.glass,
             },
           ),
           Positioned(
-            left: 16,
-            right: 16,
-            bottom: 4,
-            child: IgnorePointer(child: NgBar(fraction: left.toDouble(), height: 2)),
+            left: 18,
+            right: 18,
+            bottom: 5,
+            child: IgnorePointer(child: NgBar(fraction: left.toDouble(), height: 2.5)),
           ),
         ],
       ),

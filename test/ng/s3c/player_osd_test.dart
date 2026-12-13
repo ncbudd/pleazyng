@@ -128,7 +128,7 @@ void main() {
 
       testWidgets('player-pause-controls$suffix', (tester) async {
         await _pumpOsd(tester, _osdState(playing: false, summary: _summary), canvas: canvas, golden: true);
-        await _key(tester, LogicalKeyboardKey.select);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
         await expectCanvas('s3c-player-pause-controls$suffix');
       });
 
@@ -320,7 +320,7 @@ void main() {
 
     testWidgets('Back while paused hides the controls and stays paused', (tester) async {
       final (commands, _) = await _pumpOsd(tester, _osdState(playing: false, summary: _summary));
-      await _key(tester, LogicalKeyboardKey.select);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(find.text(NgPlayerStrings.audioAndSubtitles), findsOneWidget);
       await _key(tester, LogicalKeyboardKey.escape);
       await tester.pump(const Duration(milliseconds: 500));

@@ -284,6 +284,7 @@ class NgPill extends StatelessWidget {
     this.onFocusChange,
     this.trailingIcon,
     this.height,
+    this.labelSize,
     this.detail,
     this.detailMaxWidth,
     this.platinum = false,
@@ -300,6 +301,7 @@ class NgPill extends StatelessWidget {
 
   /// Overrides the pill's height (the detail pages' second row is 34).
   final double? height;
+  final double? labelSize;
   final String? trailingIcon;
   final Color? underlay;
   final ValueChanged<bool>? onFocusChange;
@@ -345,6 +347,7 @@ class NgPill extends StatelessWidget {
       underlay: underlay,
       trailingIcon: trailingIcon,
       height: height,
+      labelSize: labelSize,
       detail: detail,
       detailMaxWidth: detailMaxWidth,
       platinum: platinum,

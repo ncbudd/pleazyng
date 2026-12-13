@@ -276,7 +276,7 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
       // The check leads the row (as on the board) because the right end carries the track's detail.
       leading: SizedBox.square(
         dimension: 16,
-        child: selected ? NgGlyph('check', size: 16, color: tokens.accent, strokeWidth: 2.4) : null,
+        child: selected ? Center(child: NgRowEnd.check()) : null,
       ),
       end: detail == null || detail.isEmpty
           ? null

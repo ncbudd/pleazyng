@@ -501,29 +501,37 @@ class _SpotlightText extends StatelessWidget {
         Positioned(
           left: 0,
           top: NgSpotlightLayout.metaTop + shift,
-          child: SizedBox(
-            height: 18,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (meta.isNotEmpty)
-                  Text(
-                    meta,
-                    // An episode's own line ("S1 E5 · Title") is the semibold subtitle of the stack (S4).
-                    style: item.kind == MediaKind.episode && !libraryMeta
-                        ? tokens.text(11, 16, NgObsidian.platinumBright, weight: FontWeight.w600)
-                        : tokens.meta,
-                  ),
-                if (tags.isNotEmpty) const SizedBox(width: 10),
-                for (var i = 0; i < tags.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 5),
-                  NgFormatTag(label: tags[i]),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: NgSpotlightLayout.logoMaxWidth),
+            child: SizedBox(
+              height: 18,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (meta.isNotEmpty)
+                    Flexible(
+                      child: Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        // An episode's own line ("S1 E5 · Title") is the semibold subtitle of the stack (S4).
+                        style: item.kind == MediaKind.episode && !libraryMeta
+                            ? tokens.text(11, 16, NgObsidian.platinumBright, weight: FontWeight.w600)
+                            : tokens.meta,
+                      ),
+                    ),
+                  if (tags.isNotEmpty) const SizedBox(width: 10),
+                  for (var i = 0; i < tags.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    NgFormatTag(label: tags[i]),
+                  ],
+                  if (format.any3D && best?.is3D != true) ...[
+                    const SizedBox(width: 9),
+                    Text(ngThreeDWord, style: tokens.text(13, 18, tokens.textTertiary, weight: FontWeight.w500)),
+                  ],
                 ],
-                if (format.any3D && best?.is3D != true) ...[
-                  const SizedBox(width: 9),
-                  Text(ngThreeDWord, style: tokens.text(13, 18, tokens.textTertiary, weight: FontWeight.w500)),
-                ],
-              ],
+              ),
             ),
           ),
         ),
