@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Replace the private macOS PIP.framework integration with public AVKit Picture in Picture and keep subtitles composited in the playback layer.
 - Sync the Apple FFmpeg codec registry lock to the packaged MPV build revision.
 - Exclude Steam and Moonlight receiver and per-view channel identifiers from Apple Store restricted builds.
 - Keep the Samsung LiteRT runtime required in Android releases while excluding device-runtime staging from JVM and lint validation.

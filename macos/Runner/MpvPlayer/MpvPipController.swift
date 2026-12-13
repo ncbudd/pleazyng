@@ -1,149 +1,213 @@
 import AVFoundation
+import AVKit
 import Cocoa
 import QuartzCore
 
-/// Delegate to notify the plugin of PiP lifecycle events
+/// Delegate to notify the plugin of PiP lifecycle and playback events.
 protocol MpvPipDelegate: AnyObject {
   func pipWillStart()
   func pipDidStart()
-  /// Called when PiP stops. `restored` is true if the user pressed the close button (restore UI).
   func pipDidStop(restored: Bool)
-  /// Forward play/pause commands from PiP overlay to mpv
+  func pipDidFailToStart(error: Error?)
   func pipSetPlaying(_ playing: Bool)
-  /// Query whether mpv is currently playing
+  func pipSkip(byInterval seconds: Double, completion: @escaping () -> Void)
   var isPipPlaying: Bool { get }
+  var pipDuration: Double { get }
+  var pipPosition: Double { get }
 }
 
-/// Encapsulates macOS Picture-in-Picture using the private PIP.framework (PIPViewController).
+/// Encapsulates macOS Picture-in-Picture using Apple's public AVKit API.
 ///
-/// The player lends its display layer and vo_avfoundation's OSD layer to a
-/// view in the PiP window, which keeps them at the window's size; mpv keeps
-/// rendering into them throughout, so there is no VO switch and subtitles come
-/// along. AVKit's sample-buffer PiP is not an option on macOS: it mirrors the
-/// display layer into its window at the layer's size in the player, unscaled,
-/// so a window smaller than the player shows one corner of the picture.
-class MpvPipController: NSObject, PIPViewControllerDelegate {
-
-  // MARK: - Properties
-
-  private lazy var pip: PIPViewController = {
-    let vc = PIPViewController()
-    vc.delegate = self
-    return vc
-  }()
-
-  private var pipVideoVC: NSViewController?
-  private var pipVideoView: MpvPipVideoView?
-
-  weak var delegate: MpvPipDelegate?
-  private(set) var isActive = false
-  var autoPipEnabled = false
-
-  // Keep reference to the window for restore animation
+/// AVKit hosts the existing sample-buffer display layer directly and scales it
+/// to the PiP window. The renderer keeps ownership of the layer throughout the
+/// session; PiP subtitles are composited into its samples while PiP is active.
+final class MpvPipController: NSObject, AVPictureInPictureControllerDelegate,
+  AVPictureInPictureSampleBufferPlaybackDelegate
+{
+  private var pictureInPictureController: AVPictureInPictureController?
+  private weak var sampleBufferDisplayLayer: AVSampleBufferDisplayLayer?
   private weak var sourceWindow: NSWindow?
+  weak var delegate: MpvPipDelegate?
+  private var startRequested = false
+  private var restoreRequested = false
+  private(set) var autoPipEnabled = false
 
-  // MARK: - Public API
+  var isActive: Bool {
+    startRequested || pictureInPictureController?.isPictureInPictureActive == true
+  }
 
-  static var isSupported: Bool { true }
+  init(sampleBufferDisplayLayer: AVSampleBufferDisplayLayer) {
+    self.sampleBufferDisplayLayer = sampleBufferDisplayLayer
+    super.init()
+    if #available(macOS 12.3, *) {
+      let source = AVPictureInPictureController.ContentSource(
+        sampleBufferDisplayLayer: sampleBufferDisplayLayer,
+        playbackDelegate: self
+      )
+      pictureInPictureController = AVPictureInPictureController(contentSource: source)
+      pictureInPictureController?.delegate = self
+    }
+  }
 
-  /// Enter PiP by hosting the player's video layers in the PiP window.
-  func startPip(layers: [CALayer], window: NSWindow, aspectRatio: NSSize) {
-    guard !isActive else { return }
+  static var isSupported: Bool {
+    guard #available(macOS 12.3, *) else { return false }
+    return AVPictureInPictureController.isPictureInPictureSupported()
+  }
 
+  func startPip(window: NSWindow) -> Bool {
+    guard !isActive, pictureInPictureController != nil else { return false }
     sourceWindow = window
+    restoreRequested = false
+    startRequested = true
+    attemptStart(remaining: 40)
+    return true
+  }
 
-    let videoView = MpvPipVideoView(layers: layers, size: window.contentView?.bounds.size ?? aspectRatio)
-    let vc = NSViewController()
-    vc.view = videoView
-
-    pipVideoVC = vc
-    pipVideoView = videoView
-
-    pip.playing = delegate?.isPipPlaying ?? false
-    pip.aspectRatio = aspectRatio
-    pip.replacementWindow = window
-    pip.replacementRect = window.contentView?.frame ?? .zero
-
-    delegate?.pipWillStart()
-
-    pip.presentAsPicture(inPicture: vc)
-    isActive = true
-    delegate?.pipDidStart()
+  private func attemptStart(remaining: Int) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.startRequested, let controller = self.pictureInPictureController else {
+        return
+      }
+      guard controller.isPictureInPicturePossible else {
+        guard remaining > 0 else {
+          self.startRequested = false
+          self.delegate?.pipDidFailToStart(error: nil)
+          return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+          self?.attemptStart(remaining: remaining - 1)
+        }
+        return
+      }
+      controller.startPictureInPicture()
+    }
   }
 
   func stopPip() {
-    guard isActive, let pipVideoVC else { return }
-    pip.dismiss(pipVideoVC)
+    restoreRequested = false
+    if startRequested, pictureInPictureController?.isPictureInPictureActive != true {
+      startRequested = false
+      delegate?.pipDidFailToStart(error: nil)
+      return
+    }
+    pictureInPictureController?.stopPictureInPicture()
   }
 
-  /// Update the play/pause button state in the PiP overlay
-  func setPlaying(_ playing: Bool) {
-    pip.playing = playing
-  }
-
-  /// Update the aspect ratio (e.g., when video track changes)
-  func setAspectRatio(_ size: NSSize) {
-    pip.aspectRatio = size
+  func setPlaying(_: Bool) {
+    pictureInPictureController?.invalidatePlaybackState()
   }
 
   func setAutoStart(_ enabled: Bool) {
     autoPipEnabled = enabled
   }
 
-  /// Clean up after PiP closes: takes the lent layers out of the PiP window's
-  /// view and returns them, for the player to take back.
-  @discardableResult
-  func detachLayers() -> [CALayer] {
-    let layers = pipVideoView?.releaseLayers() ?? []
-    pipVideoView = nil
-    pipVideoVC = nil
-    return layers
+  func invalidatePlaybackState() {
+    pictureInPictureController?.invalidatePlaybackState()
   }
 
-  // MARK: - PIPViewControllerDelegate
+  // MARK: - AVPictureInPictureControllerDelegate
 
-  func pipShouldClose(_ pip: PIPViewController) -> Bool {
-    prepareForClose()
-    return true
+  func pictureInPictureControllerWillStartPictureInPicture(
+    _ pictureInPictureController: AVPictureInPictureController
+  ) {
+    delegate?.pipWillStart()
   }
 
-  func pipWillClose(_ pip: PIPViewController) {
-    prepareForClose()
+  func pictureInPictureControllerDidStartPictureInPicture(
+    _ pictureInPictureController: AVPictureInPictureController
+  ) {
+    startRequested = false
+    delegate?.pipDidStart()
   }
 
-  func pipDidClose(_ pip: PIPViewController) {
-    isActive = false
-    delegate?.pipDidStop(restored: true)
+  func pictureInPictureController(
+    _ pictureInPictureController: AVPictureInPictureController,
+    failedToStartPictureInPictureWithError error: Error
+  ) {
+    startRequested = false
+    delegate?.pipDidFailToStart(error: error)
   }
 
-  func pipActionPlay(_ pip: PIPViewController) {
-    delegate?.pipSetPlaying(true)
+  func pictureInPictureControllerWillStopPictureInPicture(
+    _ pictureInPictureController: AVPictureInPictureController
+  ) {}
+
+  func pictureInPictureControllerDidStopPictureInPicture(
+    _ pictureInPictureController: AVPictureInPictureController
+  ) {
+    startRequested = false
+    delegate?.pipDidStop(restored: restoreRequested)
+    restoreRequested = false
+    sourceWindow = nil
   }
 
-  func pipActionPause(_ pip: PIPViewController) {
-    delegate?.pipSetPlaying(false)
-  }
-
-  func pipActionStop(_ pip: PIPViewController) {
-    delegate?.pipSetPlaying(false)
-  }
-
-  // MARK: - Private
-
-  private func prepareForClose() {
-    guard let window = sourceWindow else { return }
-    pip.replacementWindow = window
-    pip.replacementRect = window.contentView?.frame ?? .zero
-    // Bring the main window forward for the restore animation
+  func pictureInPictureController(
+    _ pictureInPictureController: AVPictureInPictureController,
+    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler:
+      @escaping (Bool) -> Void
+  ) {
+    guard let window = sourceWindow else {
+      completionHandler(false)
+      return
+    }
+    restoreRequested = true
     NSApp.activate(ignoringOtherApps: true)
     window.deminiaturize(nil)
+    completionHandler(true)
+  }
+
+  // MARK: - AVPictureInPictureSampleBufferPlaybackDelegate
+
+  func pictureInPictureController(
+    _ pictureInPictureController: AVPictureInPictureController,
+    setPlaying playing: Bool
+  ) {
+    delegate?.pipSetPlaying(playing)
+  }
+
+  func pictureInPictureControllerTimeRangeForPlayback(
+    _ pictureInPictureController: AVPictureInPictureController
+  ) -> CMTimeRange {
+    guard let timebase = sampleBufferDisplayLayer?.controlTimebase,
+      let delegate, delegate.pipDuration.isFinite, delegate.pipDuration > 0
+    else {
+      return CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+    }
+    let duration = delegate.pipDuration
+    let position = min(max(delegate.pipPosition, 0), duration)
+    let positionTime = CMTime(seconds: position, preferredTimescale: 1_000_000_000)
+    let durationTime = CMTime(seconds: duration, preferredTimescale: 1_000_000_000)
+    let start = CMTimeSubtract(CMTimebaseGetTime(timebase), positionTime)
+    return CMTimeRange(start: start, duration: durationTime)
+  }
+
+  func pictureInPictureControllerIsPlaybackPaused(
+    _ pictureInPictureController: AVPictureInPictureController
+  ) -> Bool {
+    !(delegate?.isPipPlaying ?? false)
+  }
+
+  func pictureInPictureController(
+    _ pictureInPictureController: AVPictureInPictureController,
+    didTransitionToRenderSize newRenderSize: CMVideoDimensions
+  ) {}
+
+  func pictureInPictureController(
+    _ pictureInPictureController: AVPictureInPictureController,
+    skipByInterval skipInterval: CMTime,
+    completion completionHandler: @escaping () -> Void
+  ) {
+    let seconds = CMTimeGetSeconds(skipInterval)
+    guard seconds.isFinite, let delegate else {
+      completionHandler()
+      return
+    }
+    delegate.pipSkip(byInterval: seconds, completion: completionHandler)
   }
 }
 
-/// The PiP window's content: hosts the player's display and OSD layers and
-/// keeps them at the view's size, in bounds and position (the VO tracks the
-/// display layer's bounds and contentsScale to size its output and OSD).
-final class MpvPipVideoView: NSView {
+/// AppKit view that hosts renderer layers in a separate, user-detachable window.
+final class MpvVideoLayerHostView: NSView {
   init(layers: [CALayer], size: NSSize) {
     super.init(frame: NSRect(origin: .zero, size: size))
     wantsLayer = true
@@ -158,8 +222,6 @@ final class MpvPipVideoView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  /// The PiP window's container shows the view at the view's own size: it
-  /// fills the container and follows it.
   override func viewDidMoveToSuperview() {
     super.viewDidMoveToSuperview()
     guard let superview else { return }
@@ -182,7 +244,6 @@ final class MpvPipVideoView: NSView {
     sizeLayers()
   }
 
-  /// Takes the hosted layers out of the view.
   func releaseLayers() -> [CALayer] {
     let layers = layer?.sublayers ?? []
     CATransaction.begin()

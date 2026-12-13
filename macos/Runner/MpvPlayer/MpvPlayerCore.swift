@@ -276,9 +276,9 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     }
   }
 
-  /// Hands the display layer and vo_avfoundation's OSD layer beside it to the
-  /// PiP window, which sizes them from then on. They leave unzoomed: PiP
-  /// shows the whole picture.
+  /// Hands the display layer and vo_avfoundation's OSD layer beside it to a
+  /// detached playback window, which sizes them from then on. They leave
+  /// unzoomed so the window shows the whole picture.
   func lendVideoLayersForPip() -> [CALayer]? {
     guard let containerLayer, let layers = containerLayer.sublayers, !layers.isEmpty else { return nil }
     withoutLayerAnimations {
@@ -289,7 +289,7 @@ class MpvPlayerCore: MpvPlayerCoreBase {
     return layers
   }
 
-  /// PiP closed: the layers it hosted come back into the container at the
+  /// Detached window closed: the layers it hosted come back into the container at the
   /// container's size, with the viewer's zoom. Reconcile visibility here:
   /// occlusion and Flutter visibility changes are ignored while PiP is active.
   func takeBackVideoLayers(_ layers: [CALayer]) {

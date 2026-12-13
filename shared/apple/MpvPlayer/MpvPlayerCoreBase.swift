@@ -1033,11 +1033,10 @@ class MpvPlayerCoreBase: NSObject {
     #endif
   }
 
-  /// iOS PiP presents the AVSampleBufferDisplayLayer directly, so subtitles
-  /// must be composited into the video samples instead of the inline OSD
-  /// layer. macOS PiP hosts the OSD layer itself and never composites.
+  /// AVKit PiP presents the AVSampleBufferDisplayLayer directly on iOS and
+  /// macOS, so subtitles must be composited into its video samples.
   func setPipSubtitleCompositing(_ enabled: Bool) {
-    #if os(iOS)
+    #if os(iOS) || os(macOS)
       let value = enabled ? "yes" : "no"
       setRawStringPropertyAsync("avfoundation-pip-composite-osd", value: value) { result in
         if case .failure(let error) = result {
@@ -1257,9 +1256,8 @@ class MpvPlayerCoreBase: NSObject {
     // and to 0 on stop; on macOS 27 that can leave frames already taken for
     // display stamped ahead of the clock, and WindowServer stops updating the
     // screen until the clock reaches them, or its watchdog panics the Mac
-    // first (#2823). iOS PiP maps the timebase to the playback position
-    // itself (MpvPipController.playbackTimeRange); macOS PiP moves the layers
-    // into PIP.framework's window and never reads it.
+    // first (#2823). AVKit PiP uses the live layer timebase and the playback
+    // delegates provide play/pause and seek controls.
     checkError(mpv_set_option_string(mpv, "avfoundation-presentation", "host"))
     // No per-frame CI composite of the OSD. tvOS HDR is HDMI mode switching,
     // not EDR - an SDR sibling layer doesn't dim the video, so the composite,

@@ -212,9 +212,10 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  private func ensurePipController() -> MpvPipController {
+  private func ensurePipController() -> MpvPipController? {
     if let existing = pipController { return existing }
-    let controller = MpvPipController()
+    guard let layer = playerCore?.videoLayer else { return nil }
+    let controller = MpvPipController(sampleBufferDisplayLayer: layer)
     controller.delegate = self
     pipController = controller
     return controller
@@ -232,8 +233,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     case "setAutoPipReady":
       if let args = call.arguments as? [String: Any], let ready = args["ready"] as? Bool {
         autoPipEnabled = ready
-        let pip = ensurePipController()
-        pip.setAutoStart(ready)
+        ensurePipController()?.setAutoStart(ready)
         if ready {
           NotificationCenter.default.removeObserver(
             self, name: NSApplication.didResignActiveNotification, object: nil)
@@ -258,8 +258,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
     }
   }
 
-  /// Enter PiP by lending the player's video layers to a PiP window.
-  /// No VO switching — mpv keeps rendering into the same layers.
+  /// Enter PiP by presenting the player's sample-buffer layer through AVKit.
   private func enterPip(manual: Bool, result: FlutterResult? = nil) {
     guard let playerCore = playerCore else {
       result?([
@@ -279,27 +278,26 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
       return
     }
 
-    let pip = ensurePipController()
+    guard let pip = ensurePipController() else {
+      result?(["success": false, "errorCode": "failed", "errorMessage": "No video layer"])
+      return
+    }
     guard !pip.isActive && detachedWindow == nil else {
       result?(["success": false, "errorCode": "failed", "errorMessage": "PiP already active"])
       return
     }
 
-    var aspectRatio = NSSize(width: 16, height: 9)
-    if let videoSize = playerCore.videoSize {
-      aspectRatio = NSSize(width: videoSize.width, height: videoSize.height)
-    }
-
-    guard let layers = playerCore.lendVideoLayersForPip() else {
-      result?(["success": false, "errorCode": "failed", "errorMessage": "No video layer"])
-      return
-    }
-
     enteredPipViaAuto = !manual
+    playerCore.setPipSubtitleCompositing(true)
     playerCore.isPipActive = true
 
-    pip.startPip(layers: layers, window: window, aspectRatio: aspectRatio)
-    pipChannel?.invokeMethod("onPipChanged", arguments: true)
+    guard pip.startPip(window: window) else {
+      playerCore.isPipActive = false
+      playerCore.setPipSubtitleCompositing(false)
+      enteredPipViaAuto = false
+      result?(["success": false, "errorCode": "failed", "errorMessage": "PiP could not start"])
+      return
+    }
     result?(["success": true])
   }
 
@@ -374,11 +372,8 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
       self.requestedVisible = false
       if let pip = self.pipController, pip.isActive {
         pip.stopPip()
-        pip.detachLayers()
-        // The controller is released below, before PiP's close callback
-        // (pipDidStop) can arrive, so tell Dart PiP ended here; otherwise
-        // later players stay covered by the PiP placeholder.
         self.playerCore?.isPipActive = false
+        self.playerCore?.setPipSubtitleCompositing(false)
         self.enteredPipViaAuto = false
         self.pipChannel?.invokeMethod("onPipChanged", arguments: false)
       }
@@ -472,7 +467,7 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
 /// Closing it returns those layers; no file or provider session is reopened.
 private final class MpvDetachedVideoWindow: NSObject, NSWindowDelegate {
   private let window: NSWindow
-  private let video: MpvPipVideoView
+  private let video: MpvVideoLayerHostView
   private let onAction: (String) -> Void
   private let onRestore: () -> Void
 
@@ -486,7 +481,7 @@ private final class MpvDetachedVideoWindow: NSObject, NSWindowDelegate {
       contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered, defer: false)
-    video = MpvPipVideoView(layers: layers, size: NSSize(width: 800, height: 450))
+    video = MpvVideoLayerHostView(layers: layers, size: NSSize(width: 800, height: 450))
     super.init()
     window.title = title
     window.isReleasedWhenClosed = false
@@ -546,16 +541,23 @@ extension MpvPlayerPlugin: MpvPipDelegate {
 
   func pipDidStart() {
     MpvLog.debug("[MpvPlayerPlugin] PiP did start")
+    pipChannel?.invokeMethod("onPipChanged", arguments: true)
   }
 
   func pipDidStop(restored: Bool) {
     MpvLog.debug("[MpvPlayerPlugin] PiP did stop (restored: \(restored))")
     playerCore?.isPipActive = false
+    playerCore?.setPipSubtitleCompositing(false)
     enteredPipViaAuto = false
+    pipChannel?.invokeMethod("onPipChanged", arguments: false)
+  }
 
-    let layers = pipController?.detachLayers() ?? []
-    playerCore?.takeBackVideoLayers(layers)
-
+  func pipDidFailToStart(error: Error?) {
+    let description = error?.localizedDescription ?? "unknown error"
+    MpvLog.debug("[MpvPlayerPlugin] PiP failed to start: \(description)")
+    playerCore?.isPipActive = false
+    playerCore?.setPipSubtitleCompositing(false)
+    enteredPipViaAuto = false
     pipChannel?.invokeMethod("onPipChanged", arguments: false)
   }
 
@@ -568,5 +570,21 @@ extension MpvPlayerPlugin: MpvPipDelegate {
     }
   }
 
+  func pipSkip(byInterval seconds: Double, completion: @escaping () -> Void) {
+    guard let playerCore, seconds.isFinite else {
+      completion()
+      return
+    }
+    let newTime = max(0, playerCore.timePos + seconds)
+    playerCore.commandAsync(["seek", String(newTime), "absolute"]) { [weak self] _ in
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        self?.pipController?.invalidatePlaybackState()
+        completion()
+      }
+    }
+  }
+
   var isPipPlaying: Bool { !(playerCore?.isPaused ?? true) }
+  var pipDuration: Double { playerCore?.duration ?? 0 }
+  var pipPosition: Double { playerCore?.timePos ?? 0 }
 }

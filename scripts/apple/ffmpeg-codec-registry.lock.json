@@ -11557,7 +11557,7 @@
       "path": "shared/apple/MpvPlayer/MpvPlayerCoreBase.swift",
       "start_line": "  private func applySharedMpvOptions(mpv: OpaquePointer) {",
       "end_line": "  }",
-      "sha256": "e704d3a326d4e3e59b5be2093f51c5b6be4b66df8876ff941291f91fcf20d353"
+      "sha256": "b7a5ee92660d486863a4bb44df5606e9500baecb50aa314e1ffabd975a594838"
     },
     {
       "path": "ios/Runner/MpvPlayer/MpvPlayerCore.swift",
