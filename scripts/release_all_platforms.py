@@ -77,6 +77,7 @@ RELEASE_TAG_REUSE_ALLOWLIST = frozenset({
     # Recovery proof and the exact webOS bootstrap regression test are
     # release infrastructure, not changes to the frozen application inputs.
     ".github/release-packaging-repairs.json",
+    "scripts/motion/prepare_android_samsung_litert_runtime.py",
     "scripts/checks/test_verify_frozen_packaging_repair.py",
     "scripts/verify_frozen_packaging_repair.py",
     "tools/webos/tests/test_build_release_candidate_dirs.py",
