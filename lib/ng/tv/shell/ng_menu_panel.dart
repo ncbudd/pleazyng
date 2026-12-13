@@ -240,7 +240,7 @@ class _NgMenuRowState extends State<_NgMenuRow> {
                         child: AppIcon(
                           widget.item.icon!,
                           size: 16,
-                          color: _focused ? NgTokens.of(context).accent : NgTokens.of(context).textTertiary,
+                          color: _focused ? NgTokens.of(context).accentInk : NgTokens.of(context).textTertiary,
                         ),
                       ),
                     )),

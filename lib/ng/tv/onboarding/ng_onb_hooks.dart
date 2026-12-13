@@ -42,11 +42,14 @@ Widget buildS3PlexPinWait(BuildContext context, PlexPinWaitRequest request) =>
 bool ngPinForSettings = false;
 
 Future<String?> buildS3PinEntry(BuildContext context, String userName, String? errorMessage) {
-  final parental = userName == t.parentalControls.pinEntryTitle;
-  if (ngPinForSettings && !parental) {
+  final promptTitle =
+      userName == t.parentalControls.pinEntryTitle ||
+      userName == t.profiles.setPinTitle ||
+      userName == t.profiles.confirmPinTitle;
+  if (ngPinForSettings && !promptTitle) {
     return showNgPinEntry(context, userName, error: errorMessage, title: t.ng.s3.set.pinTitle, lock: true);
   }
-  return showNgPinEntry(context, userName, error: errorMessage, title: parental ? userName : null);
+  return showNgPinEntry(context, userName, error: errorMessage, title: promptTitle ? userName : null, lock: promptTitle);
 }
 
 Widget _screenSized(BuildContext context, Widget page) =>

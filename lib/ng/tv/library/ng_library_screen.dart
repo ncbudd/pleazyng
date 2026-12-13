@@ -568,6 +568,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         if (index + 1 < _tabs.length) {
           _focus?.focus(NgLibraryKeys.tab(_tabs[index + 1]));
         } else {
+          _tabSettle.cancel();
           _focus?.focus(_pillKeys.first);
         }
         return true;
@@ -839,8 +840,14 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         MainScreenFocusScope.focusSidebarOf(context);
         return true;
       case NgCardKey.up:
-        // The hero freezes on the last item (never blank); Down returns to the same card.
-        _focusCurrentTab();
+        // On Recommended, Up from the right half of the first row jumps straight to the "..." button in the top-right.
+        if (row == 0 && item >= 3 && _compactHeader) {
+          _tabSettle.cancel();
+          _focus?.focus(NgLibraryKeys.more);
+        } else {
+          // The hero freezes on the last item (never blank); Down returns to the same card.
+          _focusCurrentTab();
+        }
         return true;
       case NgCardKey.select:
         final picked = _enriched(items[item]).watchItem(shared: widget.shareWatched);

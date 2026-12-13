@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../../focus/back_press.dart' show SystemBackHandler;
 import '../../../focus/dpad_navigator.dart';
 import '../../../focus/transport_keys.dart';
+import '../../../services/scrub_preview_source.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
@@ -237,6 +238,7 @@ class NgPlayerOsd extends StatefulWidget {
     this.suspendFocusReclaim = false,
     this.sheetReplacesControls = false,
     this.image,
+    this.scrubFrameAt,
     this.now = _wallClock,
     this.onOpenChapters,
     this.onOpenTracks,
@@ -257,6 +259,9 @@ class NgPlayerOsd extends StatefulWidget {
 
   /// Resolves the clear logo at a server path (max 220 x 40, bottom-left). Null, or no logo: the title in text.
   final Widget Function(BuildContext context, String path)? image;
+
+  /// Optional scrub preview frame provider supporting both Plex [BytesScrubFrame] and Jellyfin/Emby [SheetScrubFrame].
+  final ScrubFrame? Function(Duration at)? scrubFrameAt;
 
   /// The wall clock (tests fix it).
   final DateTime Function() now;
@@ -1313,7 +1318,8 @@ underlay: NgPlayerLayout.glass,
     final knobX = NgPlayerLayout.lineInset + lineWidth * played;
     final maxLeft = math.max(NgPlayerLayout.safeSide, w - NgPlayerLayout.safeSide - NgPlayerLayout.thumb.width);
     final thumbLeft = (knobX - NgPlayerLayout.thumb.width / 2).clamp(NgPlayerLayout.safeSide, maxLeft).toDouble();
-    final provider = widget.commands.thumbnailAt(target);
+    final scrubFrame = widget.scrubFrameAt?.call(target);
+    final provider = scrubFrame == null ? widget.commands.thumbnailAt(target) : null;
     final chapter = state.chapterAt(target);
     final timeStyle = NgKit.text(13.2, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true);
     return Stack(
@@ -1346,17 +1352,7 @@ underlay: NgPlayerLayout.glass,
               ),
               shadows: NgKit.cardLift,
             ),
-            child: provider == null
-                ? const SizedBox.expand()
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(NgPlayerLayout.thumbRadius),
-                    child: Image(
-                      image: provider,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, _, _) => const SizedBox.expand(),
-                    ),
-                  ),
+            child: _scrubThumb(scrubFrame, provider),
           ),
         ),
         // Its time (and the chapter there) under it.
@@ -1440,6 +1436,54 @@ underlay: NgPlayerLayout.glass,
           child: Text(NgPlayerStrings.remaining(ngPlayerTime(state.duration - target, hours: hours)), style: timeStyle),
         ),
       ],
+    );
+  }
+
+  /// Renders a scrub preview frame from either a Jellyfin/Emby [SheetScrubFrame], a Plex [BytesScrubFrame], or an
+  /// [ImageProvider] returned by [NgPlayerCommands.thumbnailAt].
+  Widget _scrubThumb(ScrubFrame? frame, ImageProvider? fallback) {
+    final radius = BorderRadius.circular(NgPlayerLayout.thumbRadius);
+    if (frame is SheetScrubFrame) {
+      return ClipRRect(
+        borderRadius: radius,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final tileW = constraints.maxWidth;
+            final tileH = constraints.maxHeight;
+            final sheetW = tileW * frame.sheetColumns;
+            final sheetH = tileH * frame.sheetRows;
+            return ClipRect(
+              child: OverflowBox(
+                maxWidth: sheetW,
+                maxHeight: sheetH,
+                alignment: Alignment.topLeft,
+                child: Transform.translate(
+                  offset: Offset(-frame.tileColumn * tileW, -frame.tileRow * tileH),
+                  child: Image(
+                    image: frame.sheet,
+                    width: sheetW,
+                    height: sheetH,
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
+    final provider = frame is BytesScrubFrame ? MemoryImage(frame.bytes) : fallback;
+    if (provider == null) return const SizedBox.expand();
+    return ClipRRect(
+      borderRadius: radius,
+      child: Image(
+        image: provider,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.expand(),
+      ),
     );
   }
 

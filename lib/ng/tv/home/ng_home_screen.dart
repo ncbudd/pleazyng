@@ -582,10 +582,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
     }
     // Nothing to land on yet: wait for the first row (or the picks) and take the ring then.
     _wantsFirstFocus = true;
-    if (_spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
+    if (_showHero && _spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
     if (rows.isNotEmpty) {
       controller.focusRegion(NgHomeKeys.row(rows.first));
-    } else if (!controller.focus(NgHomeKeys.state(0))) {
+    } else if (!controller.focus(NgHomeKeys.state(0)) && _showHero) {
       controller.focusRegion(NgSpotlightKeys.region);
     }
   }
@@ -741,7 +741,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
         return true;
       case NgCardKey.up:
         _follow.release();
-        if (_spotlight.isNotEmpty) {
+        if (_showHero && _spotlight.isNotEmpty) {
           _band.currentState?.animateTop();
           controller.focus(NgSpotlightKeys.play);
         }
@@ -776,17 +776,20 @@ class NgHomeScreenState extends State<NgHomeScreen>
     return _visibleCache;
   }
 
+  bool get _showHero => ngShowHomeHero(SettingsService.instanceOrNull);
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final showHero = _showHero;
     // While focus browses the rows, the hero shows the focused card's item (a one-item pick list: no pager).
-    final focusItem = _follow.item;
+    final focusItem = showHero ? _follow.item : null;
     _followingLast = focusItem != null;
     final rows = _visibleRowList();
     // Page content sits right of the rail at rest; x positions in the spec are screen positions.
     final left = tokens.contentLeft - tokens.railRestWidth;
     // +8: a little more air above row 1 (S4 round 2).
-    final rowsTop = _spotlight.isEmpty && focusItem == null ? 56.0 : NgSpotlightLayout.height + 8;
+    final rowsTop = !showHero || (_spotlight.isEmpty && focusItem == null) ? 56.0 : NgSpotlightLayout.height + 8;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -799,7 +802,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
           clipBehavior: Clip.none,
           children: [
             // The hero never goes away while browsing (Nick 12-10): its art stays under the rows.
-            Positioned.fill(
+            if (showHero)
+              Positioned.fill(
               child: ListenableBuilder(
                 listenable: _follow,
                 builder: (context, _) {
@@ -880,7 +884,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                       },
                     ),
                   ),
-                  if (_spotlight.isNotEmpty || focusItem != null)
+                  if (showHero && (_spotlight.isNotEmpty || focusItem != null))
                     Positioned(
                       left: 0,
                       right: 0,

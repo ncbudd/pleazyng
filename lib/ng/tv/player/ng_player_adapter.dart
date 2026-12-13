@@ -52,10 +52,12 @@ import '../../core/media/ng_format.dart';
 import '../../core/player/ng_player_model.dart';
 import '../home/ng_captions.dart';
 import '../../../focus/back_press.dart';
+import '../kit/ng_dialogs.dart' show showNgChoiceSheet;
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../settings/pages/ng_set_subtitle_style.dart';
 import '../parts/ng_art.dart';
+import '../theme/ng_classic_theme.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_track_dialogs.dart' show ngInkTheme;
 import 'ng_live_osd.dart';
@@ -820,6 +822,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       isEpisode: metadata.kind == MediaKind.episode,
       audio: audio,
       subtitles: subtitles,
+      fineTune: _buildFineTune(controls, subtitles),
       skip: activeSkip?.offer,
       summary: ngPauseSummary(metadata, hideSpoilers: settings?.read(SettingsService.hideSpoilers) ?? false),
       promptOpen: controls.playNextFocusNode != null || controls.playbackPromptOpen,
@@ -837,6 +840,35 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       canStop:
           controls.onStop != null &&
           (_settingsService ?? SettingsService.instanceOrNull)?.read(SettingsService.showStopButton) != false,
+    );
+  }
+
+  NgFineTune _buildFineTune(PlexVideoControls controls, List<NgPlayerTrack> subtitles) {
+    final offsets = PlayerSyncOffsets.of(controls.player);
+    var supportsSecondary = false;
+    var canAudioDelay = false;
+    try {
+      supportsSecondary = controls.player.supportsSecondarySubtitles;
+      canAudioDelay = controls.player.canAdjustAudioDelay;
+    } catch (_) {
+      // Minimal test fake players may not implement these optional getters.
+    }
+    String? secondLabel;
+    if (supportsSecondary && subtitles.isNotEmpty) {
+      final sec = controls.player.state.track.secondarySubtitle;
+      if (sec == null || sec.id == 'no') {
+        secondLabel = t.ng.s3c.player.panels.subtitlesOff;
+      } else {
+        final match = subtitles.where((s) => s.id == sec.id).firstOrNull;
+        secondLabel =
+            match?.label ??
+            TrackLabelBuilder.subtitleLabel(title: sec.title, language: sec.language, codec: sec.codec, index: 0).primary;
+      }
+    }
+    return NgFineTune(
+      subtitleTiming: formatSyncOffset(offsets.subtitleMs.toDouble()),
+      audioTiming: canAudioDelay ? formatSyncOffset(offsets.audioMs.toDouble()) : null,
+      secondSubtitle: secondLabel,
     );
   }
 
@@ -956,6 +988,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
                 : NgPlayerOsd(
                     state: _state,
                     commands: _commands,
+                    scrubFrameAt: widget.controls.thumbnailDataBuilder,
                     suspendFocusReclaim: _panel == _NgPlayerPanel.tracks,
                     sheetReplacesControls: true,
                     sheetLayer: _panel == _NgPlayerPanel.chapters
@@ -1548,18 +1581,62 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
   @override
   void openSubtitleOptions(BuildContext context) {
     // Keith's own track sheet: its footer holds every subtitle and audio tool the NG sheet does not draw.
-    final trackControlsState = _buildTrackControlsState(context);
+    // Close the NG Audio & subtitles overlay first so two Audio & Subtitles sheets are never stacked.
+    final hostContext = _host.context;
+    final trackControlsState = _buildTrackControlsState(hostContext);
+    final theme = ngClassicTheme(hostContext);
+    Navigator.of(context).maybePop();
     unawaited(
       OverlaySheetController.showAdaptive<void>(
-        context,
-        builder: (_) => TrackSheet(player: _controls.player, trackControlsState: trackControlsState),
+        hostContext,
+        builder: (_) => Theme(
+          data: theme,
+          child: TrackSheet(player: _controls.player, trackControlsState: trackControlsState),
+        ),
       ),
     );
   }
 
   @override
   void openSecondSubtitle(BuildContext context) {
-    // The second subtitle is chosen in the player's own track sheet; this row stays hidden (NgFineTune.secondSubtitle is null).
+    final player = _controls.player;
+    if (!player.supportsSecondarySubtitles) return;
+    final primaryId = player.state.track.subtitle?.id;
+    final tracks = [
+      for (final tr in player.state.tracks.subtitle)
+        if (tr.id != 'no' && tr.id != 'auto' && tr.id != primaryId) tr,
+    ];
+    final currentId = player.state.track.secondarySubtitle?.id;
+    final current = currentId == null || currentId == 'no' ? '' : currentId;
+    final options = <(String, String)>[
+      ('', t.ng.s3c.player.panels.subtitlesOff),
+      for (var i = 0; i < tracks.length; i++)
+        (
+          tracks[i].id,
+          TrackLabelBuilder.subtitleLabel(
+            title: tracks[i].title,
+            language: tracks[i].language,
+            codec: tracks[i].codec,
+            forced: tracks[i].isForced,
+            index: i,
+          ).primary,
+        ),
+    ];
+    unawaited(() async {
+      final pick = await showNgChoiceSheet<String>(
+        context,
+        title: t.ng.s3c.player.panels.secondSubtitle,
+        current: current,
+        options: options,
+      );
+      if (pick == null) return;
+      final chosen = pick.isEmpty
+          ? SubtitleTrack.off
+          : tracks.where((tr) => tr.id == pick).firstOrNull ?? SubtitleTrack.off;
+      unawaited(player.selectSecondarySubtitleTrack(chosen));
+      _controls.onSecondarySubtitleTrackChanged?.call(chosen);
+      _host._publishState();
+    }());
   }
 
   @override
@@ -1568,14 +1645,18 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
     final ratingKey = _controls.metadata.id;
     if (serverId == null || serverId.isEmpty || ratingKey.isEmpty) return;
 
+    final theme = ngClassicTheme(context);
     unawaited(
       OverlaySheetController.showAdaptive<void>(
         context,
-        builder: (_) => SubtitleSearchSheet(
-          ratingKey: ratingKey,
-          serverId: serverId,
-          mediaIndex: _controls.selectedMediaIndex,
-          mediaTitle: _controls.metadata.title,
+        builder: (_) => Theme(
+          data: theme,
+          child: SubtitleSearchSheet(
+            ratingKey: ratingKey,
+            serverId: serverId,
+            mediaIndex: _controls.selectedMediaIndex,
+            mediaTitle: _controls.metadata.title,
+          ),
         ),
       ),
     );

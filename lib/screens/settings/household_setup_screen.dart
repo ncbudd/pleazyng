@@ -69,7 +69,6 @@ class HouseholdSetupScreen extends StatelessWidget {
                     : '$onlineServers / $expectedServers · $connectionDetail',
               ),
               TvListRow(icon: 'users', label: t.profiles.sectionTitle, caption: profileDetail),
-              TvListRow(icon: 'folder', label: t.fileSources.title, caption: sourceDetail),
             ],
           ),
           TvListSection(

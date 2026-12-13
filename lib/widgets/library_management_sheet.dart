@@ -425,9 +425,11 @@ class _LibraryManagementSheetState extends State<_LibraryManagementSheet>
     if (widget.isDialog) {
       return Dialog(
         child: PopScope(
-          canPop: false, // Prevent system back from double-popping; handled by handleReorderKeyEvent
-          // ignore: no-empty-block - required callback, blocks system back on Android TV
-          onPopInvokedWithResult: (didPop, result) {},
+          canPop: false, // Route system back through handleReorderBack so move mode cancels first
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) return;
+            handleReorderBack();
+          },
           child: Scaffold(
             appBar: AppBar(
               title: Row(

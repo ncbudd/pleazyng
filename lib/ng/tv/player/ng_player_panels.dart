@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
+import '../../../widgets/overlay_sheet.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
@@ -130,11 +131,17 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
 
   bool _ensuring = false;
 
+  bool _isTopOverlay() {
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    if (OverlaySheetController.maybeOf(context)?.isOpen == true) return false;
+    return true;
+  }
+
   /// A row's autofocus only works when nothing in the scope holds focus; on the device Keith's screen node still
   /// does while this panel opens. So the sheet takes focus onto the checked row itself, now and whenever focus is
   /// anywhere but on one of its rows (Back is then still handled by the panel's own node).
   void _ensureFocus() {
-    if (!mounted || _ensuring) return;
+    if (!mounted || _ensuring || !_isTopOverlay()) return;
     final panel = Focus.maybeOf(context);
     final primary = FocusManager.instance.primaryFocus;
     if (panel == null) return;
@@ -144,7 +151,7 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
     _ensuring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ensuring = false;
-      if (!mounted) return;
+      if (!mounted || !_isTopOverlay()) return;
       final now = FocusManager.instance.primaryFocus;
       if (now != null && now != panel && now.ancestors.contains(panel)) return;
       final s = widget.state.value;
@@ -752,6 +759,8 @@ class _NgChapterStripState extends State<NgChapterStrip> {
 
   void _takeFocus() {
     if (!mounted || _focusInside) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    if (OverlaySheetController.maybeOf(context)?.isOpen == true) return;
     final tab = _shownTab;
     final count = _count(widget.state.value, tab);
     final node = count == 0 ? _tabNodes[tab] : _card(tab, _index[tab].clamp(0, count - 1));

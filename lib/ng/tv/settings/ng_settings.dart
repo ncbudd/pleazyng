@@ -31,6 +31,7 @@ import '../../../widgets/setting_tile.dart';
 import '../../../widgets/settings_section.dart';
 import '../focus/ng_back_ladder.dart';
 import '../kit/ng_buttons.dart';
+import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
@@ -40,6 +41,7 @@ import '../kit/ng_rows.dart';
 import '../kit/ng_states.dart';
 import '../onboarding/ng_onb_hooks.dart' show ngPinForSettings;
 import '../onboarding/ng_onb_page.dart';
+import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../../../screens/settings/parental_controls_screen.dart';
 import '../../../screens/settings/services_settings_screen.dart';
@@ -1659,8 +1661,13 @@ ThemeData _paneTheme(BuildContext context) {
       checkColor: WidgetStatePropertyAll(tokens.accentInk),
       side: BorderSide(color: tokens.textTertiary, width: 1.5),
     ),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: NgObsidian.platinum,
+      selectionHandleColor: NgObsidian.platinum,
+    ),
     colorScheme: base.colorScheme.copyWith(
-      primary: tokens.accent,
+      primary: NgObsidian.platinum,
+      onPrimary: NgCapsule.ink,
       onSurface: tokens.textPrimary,
       onSurfaceVariant: tokens.textTertiary,
       surface: Colors.transparent,
