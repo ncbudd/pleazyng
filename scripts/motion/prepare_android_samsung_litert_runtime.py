@@ -23,7 +23,7 @@ ADAPTER_SHA256 = 'c6cc754e1073eb36a8013823bbbb257c499daa0c2df1f7b4ec88b3b75a9b96
 ADAPTER_URL = 'https://github.com/snapetech-org/mpv-build/releases/download/binaries-neural/litert-samsung-android-arm64-c6cc754e1073.zip'
 RUNTIME_AAB_SHA256 = '5e1715ff02dfd34fae55dc22d3efdaff1958d4c97650cd4f0fad84b3efd8ad94'
 RUNTIME_AAB_URL = 'https://github.com/snapetech-org/pleazyng/releases/download/v3.0.55/pleazyng-android-play.aab'
-RUNTIME_AAB_PREFIX = 'base/assets/flutter_assets/assets/litert/samsung/'
+RUNTIME_AAB_PREFIX = 'base/assets/litert/samsung/'
 SOURCE_PATCH = Path(__file__).with_name('android_litert_samsung_flatbuffers.patch')
 PINS = {'litertCommit': SOURCE_COMMIT, 'sdkSha256': SDK_SHA256,
         'adapterSha256': ADAPTER_SHA256,
@@ -88,7 +88,9 @@ def download(url, destination, expected):
 
 
 def import_published_runtime(destination, archive):
-    """Reuse byte-identical, checksummed Samsung runtime already in a public app."""
+    """Reuse Samsung runtime from an exactly pinned published Android bundle."""
+    if sha256(archive) != RUNTIME_AAB_SHA256:
+        raise ValueError('Published Samsung runtime package checksum mismatch')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as package:
         receipt_name = RUNTIME_AAB_PREFIX + 'source.json'
@@ -98,17 +100,36 @@ def import_published_runtime(destination, archive):
         with tempfile.TemporaryDirectory(prefix='.samsung-runtime-import-', dir=destination.parent) as temporary:
             staged = Path(temporary) / 'payload'
             staged.mkdir()
-            for name, expected in receipt['files'].items():
+            source_files = dict(receipt['files'])
+            packaged_files = {}
+            for name, expected in source_files.items():
                 relative = Path(name)
                 if relative.is_absolute() or '..' in relative.parts:
                     raise ValueError('Published Samsung runtime receipt contains an unsafe path')
-                data = package.read(RUNTIME_AAB_PREFIX + relative.as_posix())
-                if hashlib.sha256(data).hexdigest() != expected:
+                # Android Bundle places native libraries under base/lib while
+                # assets, including their manifest, live under base/assets.
+                member = ('base/lib/' + relative.as_posix() if name in REQUIRED[:2]
+                          else RUNTIME_AAB_PREFIX + relative.as_posix())
+                data = package.read(member)
+                digest = hashlib.sha256(data).hexdigest()
+                if digest != expected and name not in REQUIRED[:2]:
                     raise ValueError('Published Samsung runtime file checksum mismatch')
+                if name in REQUIRED[:2] and (
+                        len(data) < 20 or data[:6] != b'\x7fELF\x02\x01' or data[18:20] != b'\xb7\x00'):
+                    raise ValueError('Published Samsung provider is not an Android arm64 ELF library')
                 output = staged / relative
                 output.parent.mkdir(parents=True, exist_ok=True)
                 output.write_bytes(data)
-            (staged / 'source.json').write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n')
+                packaged_files[name] = digest
+            imported_receipt = dict(receipt)
+            imported_receipt['sourceFiles'] = source_files
+            imported_receipt['files'] = packaged_files
+            imported_receipt['importedFrom'] = {
+                'url': RUNTIME_AAB_URL,
+                'sha256': RUNTIME_AAB_SHA256,
+            }
+            (staged / 'source.json').write_text(
+                json.dumps(imported_receipt, indent=2, sort_keys=True) + '\n')
             if not cache_valid(staged):
                 raise ValueError('Published Samsung runtime failed architecture and integrity inspection')
             if destination.exists():

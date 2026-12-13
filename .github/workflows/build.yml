@@ -518,6 +518,7 @@ jobs:
           PACKAGING_SHA: ${{ inputs.recovery_source_sha }}
           PRODUCT_SHA: ${{ inputs.recovery_product_sha }}
           SOURCE_RUN: ${{ inputs.reuse_platform_run_id }}
+          WORKFLOW_SHA: ${{ github.sha }}
           ACTION: ${{ inputs.action }}
           MODE: ${{ inputs.mode }}
           CANDIDATE_REF: ${{ inputs.candidate_ref }}
@@ -533,7 +534,7 @@ jobs:
           def api(path):
               return json.loads(subprocess.check_output(['gh', 'api', path]))
           verify_frozen_packaging_repair(os.environ['PRODUCT_SHA'], os.environ['PACKAGING_SHA'],
-                                        os.environ['GITHUB_SHA'], api)
+                                        os.environ['WORKFLOW_SHA'], api)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('approved=true\n')
           PY

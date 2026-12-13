@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Reuse the exact pinned Play bundle's Samsung LiteRT providers after Android symbol stripping, recording packaged and source hashes separately.
+- Import Samsung adapter libraries from the Android App Bundle native-library tree during offline runtime recovery.
+- Pass the trusted workflow commit explicitly when verifying frozen packaging repairs for release recovery.
 - Keep the Games settings route out of Apple Store builds so excluded Steam and ROMM code is removed from the App Store AOT binary.
 - Track Android and webOS rebuild lanes in recovered release workflow runs.
 - Recover complete releases after Android or webOS lane failures while reusing verified outputs from passing platform jobs.

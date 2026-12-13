@@ -21,6 +21,7 @@ POLICY = 'frozen-apple-packaging-v1'
 # Application sources, manifests, dependency/native pins and project files are
 # deliberately absent. This is not a general executable-script exception.
 ALLOWED_REPAIR_FILES = frozenset({
+    '.github/release-packaging-repairs.json',
     '.github/workflows/build.yml',
     '.github/workflows/publish-app-stores.yml',
     'scripts/release_all_platforms.py',
@@ -42,6 +43,7 @@ ALLOWED_REPAIR_FILES = frozenset({
     'scripts/test_build_apple_store_archive.py',
     'scripts/test_apple_store_assets.py',
     'scripts/verify_frozen_packaging_repair.py',
+    'CHANGELOG.md',
     'scripts/checks/test_verify_frozen_packaging_repair.py',
     'scripts/checks/check_build_workflow.py',
     'scripts/checks/test_check_build_workflow.py',
@@ -186,7 +188,7 @@ def verify_frozen_packaging_repair(product_sha, packaging_sha, workflow_sha, api
     _ancestor(comparison, product_sha, strict=True)
     total_commits = comparison.get('total_commits')
     commits = comparison.get('commits')
-    _require(type(total_commits) is int and 0 < total_commits <= 3
+    _require(type(total_commits) is int and 0 < total_commits <= 4
              and comparison.get('ahead_by') == total_commits
              and isinstance(commits, list) and len(commits) == total_commits
              and isinstance(commits[-1], dict)

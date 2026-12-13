@@ -239,6 +239,13 @@
       "files": {
         "scripts/motion/prepare_android_samsung_litert_runtime.py": "f32494e1d641e43765cc0901d4c5fa1a8fb1f370"
       }
+    },
+    {
+      "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
+      "packaging_source_sha": "7b8c150d22cf41c38f06e875acbb71c4902270b2",
+      "files": {
+        "scripts/motion/prepare_android_samsung_litert_runtime.py": "758e51a8817319e4871ed1d824f37545dd9babf0"
+      }
     }
   ]
 }
