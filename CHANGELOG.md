@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep the Games settings route out of Apple Store builds so excluded Steam and ROMM code is removed from the App Store AOT binary.
 - Track Android and webOS rebuild lanes in recovered release workflow runs.
 - Recover complete releases after Android or webOS lane failures while reusing verified outputs from passing platform jobs.
 - Rebuild only the failed Android and webOS lanes during captured-release recovery.

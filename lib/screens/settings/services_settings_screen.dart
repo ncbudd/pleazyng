@@ -339,6 +339,7 @@ class _ServicesSettingsScreenState extends State<ServicesSettingsScreen> {
   }
 
   Future<void> _openGames(String profileId) async {
+    if (appleStoreRestricted) return;
     final active = context.read<ActiveProfileProvider>();
     if (!PlatformDetector.supportsGameLibrary() || active.activeId != profileId) return;
     await SettingsService.instance.write(SettingsService.showGamesTabForProfile(profileId), true);
