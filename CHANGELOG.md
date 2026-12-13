@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Permit frozen release recovery to replace failed Apple native CI lanes only when their corresponding Apple packages are rebuilt from the same product source.
 - Allow the exact Samsung AAB recovery test blob in frozen packaging approvals.
 - Import Samsung adapter libraries from the Android App Bundle native-library tree during offline runtime recovery.
 - Pass the trusted workflow commit explicitly when verifying frozen packaging repairs for release recovery.

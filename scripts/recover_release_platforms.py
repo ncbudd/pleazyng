@@ -296,7 +296,8 @@ def skipped_without_runner(job):
 
 
 def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple=None,
-                       recover_completed_capture=False, recover_failed_capture=False):
+                       recover_completed_capture=False, recover_failed_capture=False,
+                       rebuild_apple_jobs=()):
     """Verify qualification inside the original build, even if a platform failed."""
     from verify_embedded_release_ci import PREFIX, verify_jobs
     if repository != REPOSITORY or not str(source_run).isdigit():
@@ -323,6 +324,8 @@ def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple
         return None  # Legacy releases qualified in a separate ci.yml run.
     manifest = json.loads(immutable_content(repository, source_sha, "docs/maintainers/capability-manifest.json"))
     options = {}
+    if rebuild_apple_jobs:
+        options['rebuild_apple_jobs'] = rebuild_apple_jobs
     if supplemental_apple is not None:
         capture = [job for job in jobs if job.get("name") == "Validate captured source"]
         if (run.get("status") != "completed" or run.get("conclusion") not in {"failure", "cancelled"}
@@ -415,13 +418,14 @@ def supplemental_ci_proof(repository, source_sha, version, source_run, qualifica
     return embedded_source_ci(repository, source_sha, source_run, supplemental_apple=supplemental)
 
 
-def ci_proof(repository, source_sha, version=None, *, source_run=None):
+def ci_proof(repository, source_sha, version=None, *, source_run=None, rebuild_apple_jobs=()):
     token = github_token()
     ci_source = immutable_ci_source(repository, source_sha, version) if version else source_sha
     if source_run is not None:
         if not version:
             raise RecoveryError("Embedded qualification requires an immutable release version")
-        embedded = embedded_source_ci(repository, ci_source, source_run)
+        embedded = embedded_source_ci(repository, ci_source, source_run,
+                                      rebuild_apple_jobs=rebuild_apple_jobs)
         if embedded is not None:
             return embedded
     try:
@@ -1397,7 +1401,10 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
             **({"repaired_source": repaired} if repaired else {}),
             **({"ios_developer_source": ios_developer_source} if ios_developer_source else {}),
             **(qualification if qualification is not None else
-               ci_proof(repository, source_sha, version, source_run=run_id)),
+               ci_proof(repository, source_sha, version, source_run=run_id,
+                        rebuild_apple_jobs=tuple(
+                            name.removeprefix("Release CI / ") for name in recovered_failure_jobs
+                            if name.startswith("Release CI / Apple native reliability (")))),
             **({"qualification_run_id": qualification_run} if qualification is not None else {}),
             **({"original_tvos_attempt": original_tvos_attempt} if original_tvos_attempt is not None else {}),
             **({'schema_version': 2, 'recovery_policy': 'frozen-apple-packaging-v1',

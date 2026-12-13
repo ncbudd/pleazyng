@@ -57,6 +57,28 @@ class EmbeddedQualificationTests(unittest.TestCase):
             with self.subTest(jobs=jobs[:1]), self.assertRaises(GateError):
                 self.verify(jobs=jobs)
 
+    def test_failed_apple_ci_is_recoverable_only_when_that_platform_is_rebuilt(self):
+        jobs = deepcopy(self.jobs)
+        apple = set(embedded.APPLE_PLATFORM_JOBS)
+        for job in jobs:
+            name = job['name'].removeprefix(embedded.PREFIX)
+            if name in apple:
+                job.update(status='completed', conclusion='failure')
+            elif name == embedded.APPLE_AGGREGATE_JOB:
+                job.update(status='completed', conclusion='failure')
+        with self.assertRaises(GateError):
+            self.verify(jobs=jobs)
+        partial = deepcopy(jobs)
+        with self.assertRaises(GateError):
+            embedded.verify_jobs(self.run, partial, self.sha, 42, 2, self.required,
+                                 rebuild_apple_jobs=(embedded.APPLE_PLATFORM_JOBS[0],))
+        proof = embedded.verify_jobs(self.run, jobs, self.sha, 42, 2, self.required,
+                                     rebuild_apple_jobs=embedded.APPLE_PLATFORM_JOBS)
+        self.assertEqual(proof['recovered_apple_jobs'], list(embedded.APPLE_PLATFORM_JOBS))
+        aggregate = next(item for item in proof['jobs']
+                         if item['name'] == embedded.PREFIX + embedded.APPLE_AGGREGATE_JOB)
+        self.assertEqual(aggregate['derived_conclusion'], 'recovered_by_release_builds')
+
     def test_new_attempt_failure_cannot_be_hidden_by_an_old_success(self):
         jobs = deepcopy(self.jobs)
         jobs[0]['conclusion'] = 'failure'

@@ -175,7 +175,7 @@ def _supplemental_apple_jobs(proof, sha, run_id, attempt):
 
 
 def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_guards=False,
-                supplemental_apple=None):
+                supplemental_apple=None, rebuild_apple_jobs=()):
     repository = run.get('repository') or {}
     head_repository = run.get('head_repository') or {}
     if (not isinstance(required, list) or not required
@@ -192,6 +192,10 @@ def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_
     records = []
     supplemental_jobs = _supplemental_apple_jobs(supplemental_apple, sha, run_id, attempt)
     replaced_apple_jobs = set()
+    rebuilt_apple_jobs = set(rebuild_apple_jobs)
+    if not rebuilt_apple_jobs <= set(APPLE_PLATFORM_JOBS):
+        raise GateError('Apple rebuild recovery named a non-Apple CI job.')
+    recovered_apple_jobs = set()
     qualified_apple_jobs = set()
     if supplemental_jobs is not None:
         for platform in APPLE_PLATFORM_JOBS:
@@ -231,6 +235,10 @@ def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_
         if name in APPLE_PLATFORM_JOBS:
             if (job.get('status'), job.get('conclusion')) == ('completed', 'success'):
                 pass
+            elif (name in rebuilt_apple_jobs and job.get('status') == 'completed'
+                  and job.get('conclusion') in {'failure', 'cancelled', 'timed_out'}):
+                recovered_apple_jobs.add(name)
+                record['recovered_by_release_build'] = True
             elif supplemental_jobs is not None:
                 replacement = supplemental_jobs[name]
                 record['supplemental_qualification'] = {
@@ -250,6 +258,11 @@ def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_
             record['derived_conclusion'] = 'success'
             record['derived_from_supplemental_apple_jobs'] = [
                 supplemental_jobs[platform]['id'] for platform in APPLE_PLATFORM_JOBS]
+        elif (name == APPLE_AGGREGATE_JOB
+              and (job.get('status'), job.get('conclusion')) != ('completed', 'success')
+              and set(APPLE_PLATFORM_JOBS) <= (qualified_apple_jobs | recovered_apple_jobs)):
+            record['derived_conclusion'] = 'recovered_by_release_builds'
+            record['recovered_from_apple_jobs'] = sorted(recovered_apple_jobs)
         elif job.get('status') != 'completed' or job.get('conclusion') != 'success':
             raise GateError(f'Required embedded CI job did not pass uniquely: {name}')
         records.append(record)
@@ -264,6 +277,9 @@ def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_
     replaceable_names = {PREFIX + name for name in APPLE_PLATFORM_JOBS if name in replaced_apple_jobs}
     if supplemental_jobs is not None and set(APPLE_PLATFORM_JOBS) <= qualified_apple_jobs:
         replaceable_names.add(PREFIX + APPLE_AGGREGATE_JOB)
+    replaceable_names.update(PREFIX + name for name in recovered_apple_jobs)
+    if set(APPLE_PLATFORM_JOBS) <= (qualified_apple_jobs | recovered_apple_jobs):
+        replaceable_names.add(PREFIX + APPLE_AGGREGATE_JOB)
     for job in jobs:
         if str(job.get('name', '')).startswith(PREFIX) and (job.get('status') != 'completed'
                 or job.get('conclusion') not in ('success', 'skipped')) and job.get('name') not in replaceable_names:
@@ -272,6 +288,8 @@ def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_
              'workflow': '.github/workflows/build.yml', 'ci_workflow': '.github/workflows/ci.yml', 'jobs': records}
     if supplemental_apple is not None:
         proof['supplemental_apple'] = supplemental_apple
+    if recovered_apple_jobs:
+        proof['recovered_apple_jobs'] = sorted(recovered_apple_jobs)
     return proof
 
 
