@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_hub.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
 import '../../../media/media_server_client.dart';
 import '../../../providers/discover_provider.dart';
 import '../../../screens/hub_detail_screen.dart';
@@ -13,6 +14,7 @@ import '../../../utils/media_navigation_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../../core/home/home_row.dart';
+import '../../core/home/home_row_builders.dart' show isRecentlyAddedHub;
 import '../explore/ng_hub_grid.dart';
 import 'ng_cloud_rail.dart';
 
@@ -28,6 +30,28 @@ class NgHomeViewAll {
     if (row.kind == HomeRowKind.keepWatching) {
       for (final hub in hubs) {
         if (hub.isContinueWatchingHub) return hub;
+      }
+      return null;
+    }
+    if (row.kind == HomeRowKind.justAddedMovies) {
+      for (final hub in hubs) {
+        if (!hub.isContinueWatchingHub &&
+            !hub.isNextUpHub &&
+            isRecentlyAddedHub(hub) &&
+            hub.items.any((i) => i.kind == MediaKind.movie)) {
+          return hub;
+        }
+      }
+      return null;
+    }
+    if (row.kind == HomeRowKind.newEpisodes || row.kind == HomeRowKind.justAddedShows) {
+      for (final hub in hubs) {
+        if (!hub.isContinueWatchingHub &&
+            !hub.isNextUpHub &&
+            isRecentlyAddedHub(hub) &&
+            hub.items.any((i) => i.kind == MediaKind.episode || i.kind == MediaKind.season || i.kind == MediaKind.show)) {
+          return hub;
+        }
       }
       return null;
     }

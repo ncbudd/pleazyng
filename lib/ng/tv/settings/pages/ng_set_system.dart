@@ -14,6 +14,7 @@ import 'ng_set_external_player.dart';
 import '../../../../screens/settings/legacy_link_converter_screen.dart';
 import '../../../../screens/settings/mpv_config_screen.dart';
 import '../../../../screens/settings/settings_utils.dart' show guardSettingsOperation;
+import '../../../../services/file_picker_service.dart';
 import '../../../../services/home_layout_sync_service.dart';
 import '../../../../services/settings_export_service.dart';
 import '../../../../services/settings_mutation_service.dart';
@@ -38,6 +39,12 @@ class NgSetSystem extends StatelessWidget {
     if (!svc.read(SettingsService.useExternalPlayer)) return t.ng.s3.set.off;
     final player = svc.read(SettingsService.selectedExternalPlayer);
     return player.id == 'system_default' ? t.externalPlayer.systemDefault : player.name;
+  }
+
+  Future<void> _chooseSteamFolder(String profileId) async {
+    final path = await FilePickerService.instance.getDirectoryPath(dialogTitle: t.games.steamInstallFolder);
+    if (path == null) return;
+    await SettingsService.instance.write(SettingsService.steamInstallRootForProfile(profileId), path);
   }
 
   Future<void> _clearImageCache(BuildContext context) async {
@@ -90,7 +97,12 @@ class NgSetSystem extends StatelessWidget {
           NgPageRow(
             label: s.games,
             enabled: profileId != null,
-            page: profileId == null ? null : (_) => GameSettingsScreen(profileId: profileId, onChooseFolder: () {}),
+            page: profileId == null
+                ? null
+                : (_) => GameSettingsScreen(
+                      profileId: profileId,
+                      onChooseFolder: () => unawaited(_chooseSteamFolder(profileId)),
+                    ),
           ),
           NgPageRow(label: s.turnOldLink, page: (_) => const LegacyLinkConverterScreen()),
           NgSwitchRow(

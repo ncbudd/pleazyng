@@ -94,6 +94,10 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-player-timeline');
     await _press(tester, LogicalKeyboardKey.arrowUp);
     expect(find.byKey(const ValueKey('timeline')), findsNothing);
+
+    // Waking the OSD again lands on Play/Pause, not back on the timeline (avoids accidental scrubbing).
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-player-play');
   });
 
   testWidgets('Up from the timeline with a Skip offer focuses Skip first, then Up collapses the OSD', (tester) async {

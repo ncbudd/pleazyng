@@ -37,6 +37,9 @@ class FakeSpeakers extends ChangeNotifier implements NgSpeakersSource {
   Future<void> cast(BuildContext context) async => calls.add('cast');
 
   @override
+  Future<void> sync(BuildContext context) async => calls.add('sync');
+
+  @override
   Future<void> advanced(BuildContext context) async => calls.add('advanced');
 }
 

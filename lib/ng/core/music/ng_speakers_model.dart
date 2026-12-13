@@ -41,6 +41,7 @@ class NgSpeakersSnapshot {
     this.error,
     this.reconnecting = false,
     this.canCast = false,
+    this.canSync = false,
     this.canPick = true,
   });
 
@@ -56,6 +57,9 @@ class NgSpeakersSnapshot {
 
   /// The Cast route (Chromecast and the like) is offered.
   final bool canCast;
+
+  /// Multi-room / Caldera speaker sync is offered.
+  final bool canSync;
 
   /// False when nothing is playing (a move needs a track): the list is shown, picking says so.
   final bool canPick;
@@ -75,6 +79,9 @@ abstract interface class NgSpeakersSource implements Listenable {
 
   /// The Cast device picker.
   Future<void> cast(BuildContext context);
+
+  /// Multi-room / Caldera speaker sync.
+  Future<void> sync(BuildContext context);
 
   /// Keith's full picker: manual connection and the "allow playback on this device" settings.
   Future<void> advanced(BuildContext context);

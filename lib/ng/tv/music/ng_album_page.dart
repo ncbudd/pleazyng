@@ -390,7 +390,7 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
                       ],
                     ),
                   ),
-                  Positioned(left: _listLeft, right: tokens.contentRightInset, top: 28, bottom: 40, child: _tracks()),
+                  Positioned(left: _listLeft, right: tokens.contentRightInset, top: 56, bottom: 40, child: _tracks()),
                   if (widget.showClock) const Positioned(right: 48, top: 27, child: NgClock()),
                 ],
               ),

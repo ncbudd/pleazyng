@@ -399,13 +399,19 @@ class _NgTracksSheetState extends State<NgTracksSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: _audioList(s)),
-                const SizedBox(width: 20),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 9.5),
+                  child: SizedBox(width: 1, child: ColoredBox(color: Color(0x10FFFFFF))),
+                ),
                 Expanded(child: _subtitleList(s)),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 10, 24, 10),
+          child: SizedBox(height: 1, child: ColoredBox(color: Color(0x14FFFFFF))),
+        ),
         Padding(padding: const EdgeInsets.only(left: 24), child: NgGroupLabel(NgPanelStrings.fineTune)),
         const SizedBox(height: 8),
         Padding(

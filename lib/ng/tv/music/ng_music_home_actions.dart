@@ -21,6 +21,7 @@ import '../../../widgets/media_context_menu.dart';
 import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../detail/ng_more_panel.dart';
+import '../theme/ng_classic_theme.dart';
 import 'ng_prompt_page.dart';
 import 'ng_sound_page.dart';
 import 'ng_speakers_panel.dart';
@@ -74,17 +75,20 @@ class AppNgMusicHomeActions extends NgMusicHomeActions {
       case NgMusicTool.search:
         await _push(
           context,
-          const NgLegacy(
-            name: 'SearchScreen',
-            child: Scaffold(body: SearchScreen()),
+          ngClassicThemed(
+            context,
+            const NgLegacy(
+              name: 'SearchScreen',
+              child: Scaffold(body: SearchScreen()),
+            ),
           ),
         );
       case NgMusicTool.speakers:
         await showNgSpeakers(context);
       case NgMusicTool.sharedPlaylists:
-        await _push(context, const MusicSharedPlaylistsScreen());
+        await _push(context, ngClassicThemed(context, const MusicSharedPlaylistsScreen()));
       case NgMusicTool.smartPlaylists:
-        await _push(context, const MusicSmartPlaylistScreen());
+        await _push(context, ngClassicThemed(context, const MusicSmartPlaylistScreen()));
       case NgMusicTool.newStation:
         await showNgStation(context);
       case NgMusicTool.prompt:

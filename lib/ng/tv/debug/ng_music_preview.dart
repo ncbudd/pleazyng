@@ -199,6 +199,8 @@ class _PreviewSpeakers extends ChangeNotifier implements NgSpeakersSource {
   @override
   Future<void> cast(BuildContext context) async {}
   @override
+  Future<void> sync(BuildContext context) async {}
+  @override
   Future<void> advanced(BuildContext context) async {}
 }
 

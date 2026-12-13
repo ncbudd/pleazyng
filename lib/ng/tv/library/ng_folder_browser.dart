@@ -150,6 +150,16 @@ class NgFolderBrowserState extends State<NgFolderBrowser> {
     }
   }
 
+  bool _onRowKey(BuildContext itemContext, int index, int count, NgCardKey key) {
+    if (key == NgCardKey.menu) {
+      final items = _items;
+      if (items == null || index >= items.length || items[index].kind == MediaKind.folder) return false;
+      widget.actions.showMenu(itemContext);
+      return true;
+    }
+    return _onKey(index, count, key);
+  }
+
   void _focusRow(int index) {
     final focus = NgFocusScope.maybeOf(context);
     focus?.focus(widget.keyFor(index));
@@ -181,12 +191,17 @@ class NgFolderBrowserState extends State<NgFolderBrowser> {
       clipBehavior: Clip.none,
       itemExtent: 56,
       itemCount: items.length,
-      itemBuilder: (context, index) => _FolderRow(
-        key: ValueKey('ng-folder-${items[index].globalKey}'),
-        item: items[index],
-        focusKey: widget.keyFor(index),
-        onKey: (key) => _onKey(index, items.length, key),
-      ),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        Widget row(BuildContext itemContext) => _FolderRow(
+          key: ValueKey('ng-folder-${item.globalKey}'),
+          item: item,
+          focusKey: widget.keyFor(index),
+          onKey: (key) => _onRowKey(itemContext, index, items.length, key),
+        );
+        if (item.kind == MediaKind.folder) return row(context);
+        return widget.actions.decorate(context, item, Builder(builder: row));
+      },
     );
   }
 }
@@ -216,6 +231,7 @@ class _FolderRowState extends State<_FolderRow> {
       onFocusChange: (focused) => setState(() => _focused = focused),
       child: GestureDetector(
         onTap: () => widget.onKey(NgCardKey.select),
+        onLongPress: folder ? null : () => widget.onKey(NgCardKey.menu),
         child: NgRowView(
           label: year == null || folder ? item.displayTitle : '${item.displayTitle} ($year)',
           state: _focused ? NgPartState.focus : NgPartState.rest,

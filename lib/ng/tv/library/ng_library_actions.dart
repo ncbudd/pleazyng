@@ -13,7 +13,7 @@ import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../media/media_library.dart';
 import '../../../providers/multi_server_provider.dart';
-import '../../../screens/discovery/find_next_screen.dart';
+import '../discovery/ng_find_next_screen.dart';
 import '../../../screens/sources/sources_screen.dart';
 import '../../../services/bulk_watch_actions.dart';
 import '../../../services/media_list_playback_launcher.dart';
@@ -168,7 +168,7 @@ class AppLibraryActions implements NgLibraryActions {
 
   @override
   void findNext(BuildContext context, String libraryGlobalKey) => unawaited(
-    Navigator.push(context, MaterialPageRoute(builder: (_) => FindNextScreen(libraryGlobalKey: libraryGlobalKey))),
+    Navigator.push(context, MaterialPageRoute(builder: (_) => NgFindNextScreen(libraryGlobalKey: libraryGlobalKey))),
   );
 
   @override

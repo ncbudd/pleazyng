@@ -538,7 +538,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   /// send the viewer back to Pause, away from Episodes or More), else Pause.
   FocusNode _wakeTarget() {
     final back = _lastControl;
-    if (back == null || back == _rootNode || back.context == null || !back.canRequestFocus) return _playNode;
+    if (back == null ||
+        back == _rootNode ||
+        back == _timelineNode ||
+        back.context == null ||
+        !back.canRequestFocus) {
+      return _playNode;
+    }
     if (back == _skipNode && !_offerVisible(_state)) return _playNode;
     return back;
   }

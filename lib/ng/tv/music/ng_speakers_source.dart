@@ -17,6 +17,8 @@ import '../../../services/music/music_playback_service.dart';
 import '../../../utils/app_logger.dart';
 import '../../../widgets/companion_remote/remote_pairing_dialog.dart';
 import '../../../widgets/music/music_device_picker.dart';
+import '../../../screens/music/music_group_screen.dart';
+import '../theme/ng_classic_theme.dart';
 import '../../core/music/ng_speakers_model.dart';
 
 /// The Play on data over Keith's device session: the companion remote provider (nearby and remembered devices,
@@ -99,6 +101,7 @@ class AppNgSpeakersSource extends ChangeNotifier implements NgSpeakersSource {
       error: _error,
       reconnecting: active != null && !active.connected,
       canCast: CastMediaService.isSupportedPlatform && _outputs != null,
+      canSync: (companion?.canManageMusicGroups ?? false) && _outputs?.remoteOutputName == null,
       canPick: _music?.currentTrack != null,
       speakers: [
         NgSpeaker(
@@ -220,6 +223,12 @@ class AppNgSpeakersSource extends ChangeNotifier implements NgSpeakersSource {
       throw StateError('Cast receiver unavailable');
     }
   });
+
+  @override
+  Future<void> sync(BuildContext context) async {
+    final themed = ngClassicThemed(context, const MusicGroupScreen());
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => themed));
+  }
 
   @override
   Future<void> advanced(BuildContext context) => showMusicDevicePicker(context);

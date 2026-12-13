@@ -114,6 +114,13 @@ class _NgSpeakersPanelState extends State<NgSpeakersPanel> {
           enabled: !snap.busy && snap.canPick,
           onPressed: () => unawaited(widget.source.cast(context)),
         ),
+      if (snap.canSync)
+        NgRow(
+          key: const ValueKey('ng-speakers-sync'),
+          label: t.homeLayout.sync,
+          icon: 'cast',
+          onPressed: () => unawaited(widget.source.sync(context)),
+        ),
       NgRow(
         key: const ValueKey('ng-speakers-advanced'),
         label: m.speakersAdvanced,
