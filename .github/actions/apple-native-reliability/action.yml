@@ -499,6 +499,17 @@ runs:
           --source-packages-dir "$APPLE_SOURCE_PACKAGES_DIR" \
           --resolved-package tvos/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
+    - name: Install the tvOS simulator runtime matching the selected SDK
+      if: inputs.platform == 'tvOS' && inputs.build-only != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sdk_version="$(xcrun --sdk appletvsimulator --show-sdk-version)"
+        if ! xcrun simctl list -j | python3 -c 'import json, sys; data=json.load(sys.stdin); sys.exit(0 if any(runtime.get("isAvailable") is True and ".tvOS-" in runtime.get("identifier", "") and runtime.get("version") == sys.argv[1] for runtime in data["runtimes"]) else 1)' "$sdk_version"; then
+          xcodebuild -downloadPlatform tvOS -buildVersion "$sdk_version"
+        fi
+        xcrun simctl list runtimes
+
     - name: Select Apple test destination
       if: inputs.build-only != 'true'
       id: destination
