@@ -23,7 +23,7 @@ ADAPTER_SHA256 = 'c6cc754e1073eb36a8013823bbbb257c499daa0c2df1f7b4ec88b3b75a9b96
 ADAPTER_URL = 'https://github.com/snapetech-org/mpv-build/releases/download/binaries-neural/litert-samsung-android-arm64-c6cc754e1073.zip'
 RUNTIME_AAB_SHA256 = '5e1715ff02dfd34fae55dc22d3efdaff1958d4c97650cd4f0fad84b3efd8ad94'
 RUNTIME_AAB_URL = 'https://github.com/snapetech-org/pleazyng/releases/download/v3.0.55/pleazyng-android-play.aab'
-RUNTIME_AAB_PREFIX = 'base/assets/flutter_assets/assets/litert/samsung/'
+RUNTIME_AAB_PREFIX = 'base/assets/litert/samsung/'
 SOURCE_PATCH = Path(__file__).with_name('android_litert_samsung_flatbuffers.patch')
 PINS = {'litertCommit': SOURCE_COMMIT, 'sdkSha256': SDK_SHA256,
         'adapterSha256': ADAPTER_SHA256,
