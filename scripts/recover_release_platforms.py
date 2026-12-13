@@ -408,7 +408,7 @@ def supplemental_ci_proof(repository, source_sha, version, source_run, qualifica
         raise RecoveryError("Stable tag must already bind the qualified frozen source")
     if int(source_run) == qualification_run:
         captured = api(f"repos/{repository}/actions/runs/{source_run}")
-        if captured.get("status") == "completed" and captured.get("conclusion") == "failure" and freeze:
+        if captured.get("status") == "completed" and captured.get("conclusion") == "failure":
             return embedded_source_ci(repository, source_sha, source_run, recover_failed_capture=True)
         return embedded_source_ci(repository, source_sha, source_run, recover_completed_capture=True)
     supplemental = verify_supplemental_apple_ci(repository, source_sha, int(source_run), qualification_run, token)
