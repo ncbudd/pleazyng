@@ -187,7 +187,10 @@ def verify_runtime(binary: Path, consumers: list[Path], *, release: bool) -> dic
         raise ValueError("Apple DV implementation is not a dynamic framework")
     slices = []
     available = {}
-    for measured, abi in zip(footprint["slices"], abi_slices, strict=True):
+    measured_slices = footprint["slices"]
+    if len(measured_slices) != len(abi_slices):
+        raise ValueError("Apple DV runtime slice measurements do not match Mach-O slices")
+    for measured, abi in zip(measured_slices, abi_slices):
         names = set(abi["exports"])
         if not required <= names:
             raise ValueError("Apple DV runtime is missing a required C entry point")
