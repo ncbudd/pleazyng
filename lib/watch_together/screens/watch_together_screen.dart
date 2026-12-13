@@ -9,6 +9,7 @@ import '../../focus/focusable_text_field.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_icon.dart';
@@ -77,6 +78,75 @@ class _WatchTogetherScreenState extends State<WatchTogetherScreen> with MountedS
         owp.Connection.idle || owp.Connection.ended => _View.lobby,
       },
     );
+    final tvWt = UiHooks.tvScreens?.watchTogether;
+    if (tvWt != null) {
+      final (hasMedia, isHost) = context.select<WatchTogetherProvider, (bool, bool)>(
+        (provider) => (provider.hasMedia, provider.isHost),
+      );
+      final theme = Theme.of(context);
+      final built = tvWt(
+        context,
+        TvWatchTogetherRequest(
+          view: switch (view) {
+            _View.lobby => TvWatchTogetherView.lobby,
+            _View.connecting => TvWatchTogetherView.connecting,
+            _View.room => TvWatchTogetherView.room,
+          },
+          error: _error,
+          attempt: _attempt,
+          onCreate: () => unawaited(_create()),
+          onJoin: () => unawaited(_openJoinDialog()),
+          onCancelConnect: () => context.read<WatchTogetherProvider>().leave(),
+          lobbyRecentWidget: _LobbyView(
+            busyCode: _attempt,
+            error: null,
+            onCreate: _create,
+            onJoin: _openJoinDialog,
+            onJoinRecent: _joinRecent,
+          ),
+          roomLeftWidgets: [
+            const WatchReconnectingBanner(),
+            const WatchRoomHeader(autofocus: true),
+            const SizedBox(height: 16),
+            const WatchMediaSection(),
+            if (hasMedia) ...[const SizedBox(height: 16), const WatchOffsetSection()],
+          ],
+          roomRightWidgets: [
+            Text(t.watchTogether.participants, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            const WatchParticipantsSection(),
+            if (isHost) ...[
+              const SizedBox(height: 20),
+              Text(t.watchTogether.roomSettings, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              const WatchHostSettingsSection(),
+            ],
+            const SizedBox(height: 20),
+            WatchButtonRow(
+              alignment: WrapAlignment.start,
+              children: [
+                WatchButton(
+                  label: t.watchTogether.leaveRoom,
+                  icon: Symbols.logout_rounded,
+                  onPressed: () => unawaited(confirmLeaveRoom(context)),
+                ),
+                if (isHost)
+                  WatchButton(
+                    label: t.watchTogether.endRoom,
+                    icon: Symbols.cancel_rounded,
+                    style: WatchButtonStyle.tonal,
+                    onPressed: () => unawaited(confirmEndRoom(context)),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+      if (built != null) {
+        return OverlaySheetHost(canPop: true, child: built);
+      }
+    }
+
     final Widget body = switch (view) {
       _View.lobby => _LobbyView(
         busyCode: _attempt,

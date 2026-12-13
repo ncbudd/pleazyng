@@ -74,6 +74,8 @@ class TvScreenHooks {
     this.loading,
     this.manageLibraries,
     this.catalogDetail,
+    this.photoAlbum,
+    this.watchTogether,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -193,6 +195,12 @@ class TvScreenHooks {
 
   /// Explore / Search "Not in your library" catalog detail page (his `CatalogItemDetailScreen`).
   final Widget? Function(BuildContext context, TvCatalogDetailRequest request)? catalogDetail;
+
+  /// Photos & Home Videos album grid (his `PhotoAlbumScreen`).
+  final Widget? Function(BuildContext context, TvPhotoAlbumRequest request)? photoAlbum;
+
+  /// Watch Together lobby & room screen (his `WatchTogetherScreen`).
+  final Widget? Function(BuildContext context, TvWatchTogetherRequest request)? watchTogether;
 
   /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
   final Widget? Function(BuildContext context, String digits)? channelEntry;
@@ -3064,4 +3072,56 @@ class TvCatalogDetailRequest {
   final List<TvCatalogPerson> cast;
   final List<(String label, String value)> facts;
   final VoidCallback onBack;
+}
+
+@immutable
+class TvPhotoAlbumRequest {
+  const TvPhotoAlbumRequest({
+    required this.title,
+    required this.totalCount,
+    required this.itemAt,
+    required this.loading,
+    this.error,
+    required this.onEnsureLoaded,
+    required this.onOpenItem,
+    required this.onStartSlideshow,
+    required this.onBack,
+  });
+
+  final String title;
+  final int totalCount;
+  final MediaItem? Function(int index) itemAt;
+  final bool loading;
+  final String? error;
+  final void Function(int index) onEnsureLoaded;
+  final void Function(MediaItem item) onOpenItem;
+  final VoidCallback? onStartSlideshow;
+  final VoidCallback onBack;
+}
+
+enum TvWatchTogetherView { lobby, connecting, room }
+
+@immutable
+class TvWatchTogetherRequest {
+  const TvWatchTogetherRequest({
+    required this.view,
+    this.error,
+    this.attempt,
+    required this.onCreate,
+    required this.onJoin,
+    required this.onCancelConnect,
+    required this.lobbyRecentWidget,
+    required this.roomLeftWidgets,
+    required this.roomRightWidgets,
+  });
+
+  final TvWatchTogetherView view;
+  final String? error;
+  final String? attempt;
+  final VoidCallback onCreate;
+  final VoidCallback onJoin;
+  final VoidCallback onCancelConnect;
+  final Widget lobbyRecentWidget;
+  final List<Widget> roomLeftWidgets;
+  final List<Widget> roomRightWidgets;
 }

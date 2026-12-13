@@ -1,4 +1,5 @@
 import 'ng_more_panel.dart' show ngItemMenuPresenter;
+import '../music/ng_music_playlist_page.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart' show MaterialPageRoute;
@@ -98,8 +99,23 @@ PageRoute<bool>? buildNgCollectionRoute(MediaItem collection) => ngListRoute(NgL
 
 /// Video playlists only: music and photo playlists keep the music and photo screens' own page (their queue and
 /// viewer behaviour live there).
-PageRoute<bool>? buildNgPlaylistRoute(MediaPlaylist playlist) =>
-    playlist.playlistType == 'video' ? ngListRoute(NgListSubject.playlist(playlist)) : null;
+PageRoute<bool>? buildNgPlaylistRoute(MediaPlaylist playlist) {
+  if (playlist.playlistType == 'video') return ngListRoute(NgListSubject.playlist(playlist));
+  if (playlist.playlistType == 'audio') {
+    return PageRouteBuilder<bool>(
+      opaque: true,
+      settings: const RouteSettings(name: 'ng-music-playlist'),
+      pageBuilder: (_, _, _) => NgMusicPlaylistPage(playlist: playlist),
+      transitionsBuilder: (_, animation, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+        child: child,
+      ),
+      transitionDuration: const Duration(milliseconds: 260),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+    );
+  }
+  return null;
+}
 
 /// Strings of these pages: ng.s3c.list in the i18n files.
 abstract final class NgListStrings {

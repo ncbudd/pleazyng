@@ -51,6 +51,8 @@ import '../requests/ng_requests.dart';
 import '../kit/ng_app_menu.dart';
 import '../detail/ng_catalog_detail_page.dart';
 import '../library/ng_manage_libraries_panel.dart';
+import '../library/ng_photo_album_page.dart';
+import '../watch_together/ng_watch_together_page.dart';
 import '../livetv/ng_record_options.dart';
 
 /// The S3 pages behind Keith's server, profile and start-up screens on TV (see [TvScreenHooks]).
@@ -111,6 +113,8 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   checklist: ngChecklist,
   manageLibraries: ngManageLibraries,
   catalogDetail: ngCatalogDetail,
+  photoAlbum: ngPhotoAlbum,
+  watchTogether: ngWatchTogether,
 );
 
 Widget? ngTrackerLibraryFilter(BuildContext context, TvLibraryFilter filter) => NgSetLibraryFilter(filter: filter);
