@@ -13,6 +13,7 @@ import tarfile
 import zipfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 SOURCE_COMMIT = '4352e261d3f1b3cda00345db5dbd75859d3bf0d3'
@@ -20,6 +21,9 @@ SDK_SHA256 = 'a107f154bfa9bfafa0e26789919d89aa4062dd22e24292c66fd4f912d9a3498f'
 SDK_URL = 'https://soc-developer.semiconductor.samsung.com/api/v1/resource/download-file/1.2.0/ai-litecore-ubuntu2404-v1.2.0.tar.gz'
 ADAPTER_SHA256 = 'c6cc754e1073eb36a8013823bbbb257c499daa0c2df1f7b4ec88b3b75a9b9662'
 ADAPTER_URL = 'https://github.com/snapetech-org/mpv-build/releases/download/binaries-neural/litert-samsung-android-arm64-c6cc754e1073.zip'
+RUNTIME_AAB_SHA256 = '5e1715ff02dfd34fae55dc22d3efdaff1958d4c97650cd4f0fad84b3efd8ad94'
+RUNTIME_AAB_URL = 'https://github.com/snapetech-org/pleazyng/releases/download/v3.0.55/pleazyng-android-play.aab'
+RUNTIME_AAB_PREFIX = 'base/assets/flutter_assets/assets/litert/samsung/'
 SOURCE_PATCH = Path(__file__).with_name('android_litert_samsung_flatbuffers.patch')
 PINS = {'litertCommit': SOURCE_COMMIT, 'sdkSha256': SDK_SHA256,
         'adapterSha256': ADAPTER_SHA256,
@@ -83,13 +87,52 @@ def download(url, destination, expected):
             partial.unlink(missing_ok=True)
 
 
+def import_published_runtime(destination, archive):
+    """Reuse byte-identical, checksummed Samsung runtime already in a public app."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as package:
+        receipt_name = RUNTIME_AAB_PREFIX + 'source.json'
+        receipt = json.loads(package.read(receipt_name))
+        if receipt.get('inputs') != PINS or not receipt.get('files'):
+            raise ValueError('Published Samsung runtime provenance does not match the pinned source')
+        with tempfile.TemporaryDirectory(prefix='.samsung-runtime-import-', dir=destination.parent) as temporary:
+            staged = Path(temporary) / 'payload'
+            staged.mkdir()
+            for name, expected in receipt['files'].items():
+                relative = Path(name)
+                if relative.is_absolute() or '..' in relative.parts:
+                    raise ValueError('Published Samsung runtime receipt contains an unsafe path')
+                data = package.read(RUNTIME_AAB_PREFIX + relative.as_posix())
+                if hashlib.sha256(data).hexdigest() != expected:
+                    raise ValueError('Published Samsung runtime file checksum mismatch')
+                output = staged / relative
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(data)
+            (staged / 'source.json').write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n')
+            if not cache_valid(staged):
+                raise ValueError('Published Samsung runtime failed architecture and integrity inspection')
+            if destination.exists():
+                destination.rename(destination.with_name(destination.name + f'.retained-{time.time_ns()}'))
+            staged.rename(destination)
+
+
 def prepare(output, cache):
     if cache_valid(output):
         return
     cache.mkdir(parents=True, exist_ok=True, mode=0o700)
     sdk_archive = cache / 'samsung-ai-litecore-1.2.0.tar.gz'
     adapter_archive = cache / 'litert-samsung-android-arm64-c6cc754e1073.zip'
-    download(SDK_URL, sdk_archive, SDK_SHA256)
+    try:
+        download(SDK_URL, sdk_archive, SDK_SHA256)
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        # Samsung's endpoint can deny otherwise valid public CI requests. Reuse
+        # only the exact same pinned runtime bytes from our immutable public app
+        # package; never weaken checksum or source-receipt validation.
+        print(f'Samsung LiteCore download unavailable ({error}); checking the published runtime package.')
+        runtime_archive = cache / 'pleazyng-v3.0.55-android-play.aab'
+        download(RUNTIME_AAB_URL, runtime_archive, RUNTIME_AAB_SHA256)
+        import_published_runtime(output, runtime_archive)
+        return
     download(ADAPTER_URL, adapter_archive, ADAPTER_SHA256)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.samsung-runtime-', dir=output.parent) as temporary:
