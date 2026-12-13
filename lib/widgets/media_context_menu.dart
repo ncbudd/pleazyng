@@ -1278,7 +1278,10 @@ class MediaContextMenuState extends State<MediaContextMenu> {
           metadata: target.metadata,
           initialSeasonIndex: target.initialSeasonIndex,
           initialSeasonId: target.initialSeasonId,
-          initialEpisodeId: target.initialEpisodeId,
+          // NG TV UI splits Show and Episode into separate routes and opens an
+          // episode page whenever initialEpisodeId is set. "Go to series" must
+          // land on the Show page itself.
+          initialEpisodeId: UiHooks.detailRoute != null ? null : target.initialEpisodeId,
         ),
       );
     },
