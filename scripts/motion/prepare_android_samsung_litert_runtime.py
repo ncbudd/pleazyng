@@ -88,7 +88,9 @@ def download(url, destination, expected):
 
 
 def import_published_runtime(destination, archive):
-    """Reuse byte-identical, checksummed Samsung runtime already in a public app."""
+    """Reuse Samsung runtime from an exactly pinned published Android bundle."""
+    if sha256(archive) != RUNTIME_AAB_SHA256:
+        raise ValueError('Published Samsung runtime package checksum mismatch')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as package:
         receipt_name = RUNTIME_AAB_PREFIX + 'source.json'
@@ -98,7 +100,9 @@ def import_published_runtime(destination, archive):
         with tempfile.TemporaryDirectory(prefix='.samsung-runtime-import-', dir=destination.parent) as temporary:
             staged = Path(temporary) / 'payload'
             staged.mkdir()
-            for name, expected in receipt['files'].items():
+            source_files = dict(receipt['files'])
+            packaged_files = {}
+            for name, expected in source_files.items():
                 relative = Path(name)
                 if relative.is_absolute() or '..' in relative.parts:
                     raise ValueError('Published Samsung runtime receipt contains an unsafe path')
@@ -107,12 +111,25 @@ def import_published_runtime(destination, archive):
                 member = ('base/lib/' + relative.as_posix() if name in REQUIRED[:2]
                           else RUNTIME_AAB_PREFIX + relative.as_posix())
                 data = package.read(member)
-                if hashlib.sha256(data).hexdigest() != expected:
+                digest = hashlib.sha256(data).hexdigest()
+                if digest != expected and name not in REQUIRED[:2]:
                     raise ValueError('Published Samsung runtime file checksum mismatch')
+                if name in REQUIRED[:2] and (
+                        len(data) < 20 or data[:6] != b'\x7fELF\x02\x01' or data[18:20] != b'\xb7\x00'):
+                    raise ValueError('Published Samsung provider is not an Android arm64 ELF library')
                 output = staged / relative
                 output.parent.mkdir(parents=True, exist_ok=True)
                 output.write_bytes(data)
-            (staged / 'source.json').write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n')
+                packaged_files[name] = digest
+            imported_receipt = dict(receipt)
+            imported_receipt['sourceFiles'] = source_files
+            imported_receipt['files'] = packaged_files
+            imported_receipt['importedFrom'] = {
+                'url': RUNTIME_AAB_URL,
+                'sha256': RUNTIME_AAB_SHA256,
+            }
+            (staged / 'source.json').write_text(
+                json.dumps(imported_receipt, indent=2, sort_keys=True) + '\n')
             if not cache_valid(staged):
                 raise ValueError('Published Samsung runtime failed architecture and integrity inspection')
             if destination.exists():

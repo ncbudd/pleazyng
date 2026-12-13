@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts/motion/prepare_android_samsung_litert_runtime.py'
 SPEC = importlib.util.spec_from_file_location('samsung_runtime', SCRIPT)
@@ -75,10 +76,33 @@ class SamsungPackageTest(unittest.TestCase):
             for name in REQUIRED:
                 member = ('base/lib/' + name if name in REQUIRED[:2]
                           else 'base/assets/litert/samsung/' + name)
-                package.write(self.root / name, member)
+                data = (self.root / name).read_bytes()
+                if name in REQUIRED[:2]:
+                    # Play release processing strips symbols from JNI libraries.
+                    data += b'packaged-release-library'
+                package.writestr(member, data)
         imported = self.root / 'imported'
-        import_published_runtime(imported, archive)
+        with patch.object(MODULE, 'RUNTIME_AAB_SHA256', MODULE.sha256(archive)):
+            import_published_runtime(imported, archive)
         self.assertTrue(cache_valid(imported))
+        receipt = json.loads((imported / 'source.json').read_text())
+        self.assertEqual(receipt['sourceFiles'], self.receipt['files'])
+        self.assertNotEqual(receipt['files'][REQUIRED[0]], receipt['sourceFiles'][REQUIRED[0]])
+
+    def test_published_bundle_rejects_changed_litecore_asset(self):
+        archive = self.root / 'published.aab'
+        with zipfile.ZipFile(archive, 'w') as package:
+            package.writestr('base/assets/litert/samsung/source.json', json.dumps(self.receipt))
+            for name in REQUIRED:
+                member = ('base/lib/' + name if name in REQUIRED[:2]
+                          else 'base/assets/litert/samsung/' + name)
+                data = (self.root / name).read_bytes()
+                if name == REQUIRED[2]:
+                    data = b'changed licensing asset'
+                package.writestr(member, data)
+        with patch.object(MODULE, 'RUNTIME_AAB_SHA256', MODULE.sha256(archive)):
+            with self.assertRaisesRegex(ValueError, 'file checksum mismatch'):
+                import_published_runtime(self.root / 'imported', archive)
 
 
 if __name__ == '__main__':
