@@ -232,6 +232,13 @@
         "scripts/build_macos_app_store_signed.py": "20b7963e4d5f908a97f47e7d9d0cdbf75736473e",
         "scripts/test_apple_store_assets.py": "a5842590c9f6e8643032c71dbb5cdcfc7c5e2fac"
       }
+    },
+    {
+      "product_source_sha": "8fee425b587c9acaa28571e242a901ac798c9cb2",
+      "packaging_source_sha": "276c9b9e4e4d9216c12fefb9311516e94a8de3ca",
+      "files": {
+        "scripts/motion/prepare_android_samsung_litert_runtime.py": "f32494e1d641e43765cc0901d4c5fa1a8fb1f370"
+      }
     }
   ]
 }

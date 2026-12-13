@@ -30,6 +30,7 @@ ALLOWED_REPAIR_FILES = frozenset({
     'scripts/apple_store_assets.py',
     'scripts/build_macos_app_store_candidate.py',
     'scripts/build_macos_app_store_signed.py',
+    'scripts/motion/prepare_android_samsung_litert_runtime.py',
     'tvos/scripts/wire_plugins.rb',
     'test/native/tvos_plugin_wiring_test.rb',
     'scripts/verify_apple_macho_dependencies.py',
