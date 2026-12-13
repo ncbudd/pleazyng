@@ -1886,6 +1886,7 @@ def ensure_release(
     prepare_homebrew_cask: bool = False,
     reuse_platform_run_id: int | None = None,
     reuse_android_run_id: int | None = None,
+    rebuild_android: bool = False,
     reuse_macos_run_id: int | None = None,
     include_webos_build: bool = True,
     rebuild_linux: bool = False,
@@ -1915,7 +1916,7 @@ def ensure_release(
     qualification_assembly_run = supplemental_assembly_run_id(reuse_repaired_run_id)
     if rebuild_tizen and not reuse_platform_run_id:
         raise ReleaseError("Tizen rebuilding requires ordinary verified platform recovery.")
-    if reuse_platform_run_id and reuse_android_run_id is None:
+    if reuse_platform_run_id and reuse_android_run_id is None and not rebuild_android:
         # A platform recovery reuses Android from the same verified source run
         # unless a caller explicitly selects a different verified Android run.
         reuse_android_run_id = reuse_platform_run_id
@@ -1951,6 +1952,8 @@ def ensure_release(
         macos_runner_pool = "private"
     if reuse_android_run_id and not reuse_platform_run_id:
         raise ReleaseError("Android reuse requires a verified platform source run.")
+    if rebuild_android and (not reuse_platform_run_id or not qualification_run or reuse_android_run_id):
+        raise ReleaseError("Android rebuild is limited to verified failed-capture recovery.")
     if not include_webos_release or (not include_webos_build and not reuse_webos_run_id):
         raise ReleaseError("Every versioned release requires its successful webOS build and public artifact.")
     if candidate_ref:
@@ -1972,22 +1975,31 @@ def ensure_release(
     release_runner_pool = "hybrid" if requires_private_capacity else "public"
     run_title = run_title.replace("pool:hybrid", f"pool:{release_runner_pool}")
     if qualification_run:
-        if (not reuse_platform_run_id or reuse_android_run_id != reuse_platform_run_id
-                or reuse_webos_run_id != reuse_platform_run_id or repair or candidate_ref
+        failed_android_rebuild = rebuild_android
+        failed_webos_rebuild = rebuild_webos
+        expected_android_run = None if failed_android_rebuild else reuse_platform_run_id
+        expected_webos_run = None if failed_webos_rebuild else reuse_platform_run_id
+        if (not reuse_platform_run_id or reuse_android_run_id != expected_android_run
+                or reuse_webos_run_id != expected_webos_run or repair or candidate_ref
                 or not include_webos_build or include_apple_store_build or prepare_homebrew_cask
                 or any((rebuild_ios, rebuild_macos, rebuild_linux, rebuild_tizen,
-                        rebuild_webos, reuse_macos_run_id, reuse_tvos_run_id, reuse_ios_run_id,
+                        reuse_macos_run_id, reuse_tvos_run_id, reuse_ios_run_id,
                         reuse_ios_developer_run_id, private_apple_signing_unavailable))
                 or (qualification_assembly_run and (rebuild_tvos
                     or qualification_assembly_run in {reuse_platform_run_id, qualification_run}))
                 or (rebuild_tvos and (not reuse_platform_run_id
+                                      or rebuild_android or rebuild_webos
                                       or reuse_android_run_id != reuse_platform_run_id
                                       or reuse_webos_run_id != reuse_platform_run_id))):
             raise ReleaseError(
-                "Supplemental qualification requires original unsigned artifacts and only permits "
-                "a verified tvOS acquisition rebuild or a prior assembly continuation."
+                "Supplemental qualification requires original outputs and only permits a verified "
+                "tvOS acquisition rebuild or explicitly proven failed Android/webOS rebuilds."
             )
         run_title += f":assembly:source:{reuse_platform_run_id}:qualification:{qualification_run}"
+        if failed_android_rebuild:
+            run_title += ":rebuild-android"
+        if failed_webos_rebuild:
+            run_title += ":rebuild-webos"
         if rebuild_tvos:
             run_title += ":rebuild-tvos"
             tvos_runner_pool = macos_runner_pool = ios_runner_pool = "hosted"
@@ -3752,6 +3764,7 @@ def main() -> int:
             pin_sha = commit_and_push_native_pin(
                 worktree, native_repo, native_sha, ffmpeg_version, ffmpeg_sha256
             )
+        rebuild_failed_android = False
         if args.reuse_platform_run:
             repair_options = {}
             if packaging_repair:
@@ -3791,8 +3804,10 @@ def main() -> int:
                 "Android release (automotive)", "Android release (firetv)",
             }:
                 args.reuse_android_run = None
+                rebuild_failed_android = True
             if "Build WebOS TV package (ARMv7)" in failed_capture_jobs:
                 args.reuse_webos_run = None
+                args.rebuild_webos = True
             if packaging_repair:
                 validate_packaging_repair_proof(proof, tag, pin_sha, workflow_sha)
                 product_sha = proof["product_source_sha"]
@@ -3934,6 +3949,7 @@ def main() -> int:
             allow_private_apple_retry=False,
             **({"rebuild_linux": True} if args.rebuild_linux else {}),
             **({"rebuild_webos": True} if args.rebuild_webos else {}),
+            **({"rebuild_android": True} if rebuild_failed_android else {}),
             **({"rebuild_macos": True} if args.rebuild_macos else {}),
             **({"rebuild_tvos": True} if args.rebuild_tvos else {}),
             **({"rebuild_tizen": True} if args.rebuild_tizen else {}),

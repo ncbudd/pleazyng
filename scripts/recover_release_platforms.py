@@ -1596,8 +1596,8 @@ def compose_proof(proof, android_run=None, include_webos_build=True, webos_run=N
             'Android release (automotive)', 'Android release (firetv)',
         })
         failed_webos = 'Build WebOS TV package (ARMv7)' in failed_capture_jobs
-        android_valid = android_run in (None, source_run) if failed_android else str(android_run) == str(source_run)
-        webos_valid = webos_run in (None, source_run) if failed_webos else str(webos_run) == str(source_run)
+        android_valid = (android_run is None or str(android_run) == str(source_run)) if failed_android else str(android_run) == str(source_run)
+        webos_valid = (webos_run is None or str(webos_run) == str(source_run)) if failed_webos else str(webos_run) == str(source_run)
         if not android_valid or not webos_valid or not include_webos_build:
             raise RecoveryError('Supplemental qualification requires every package from the original release run')
         jobs = collection(f'repos/{REPOSITORY}/actions/runs/{source_run}/jobs', 'jobs')
