@@ -80,6 +80,11 @@ RECOVERY_FILES = frozenset({
     "scripts/checks/test_macos_validation_request.py", "scripts/checks/test_macos_packaging_recovery.py",
 })
 REBUILT_JOBS = frozenset({"build-android", "Build WebOS TV package (ARMv7)"})
+RECOVERABLE_CAPTURE_FAILURES = frozenset({
+    "Android release (developer)", "Android release (play)",
+    "Android release (automotive)", "Android release (firetv)",
+    "Build WebOS TV package (ARMv7)",
+})
 TIZEN_PACKAGE_JOB = "Build Samsung Tizen TV package (ARM) / package"
 REQUIRED_JOBS = (
     "Validate release request",
@@ -290,7 +295,8 @@ def skipped_without_runner(job):
             and job.get("steps") == [])
 
 
-def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple=None, recover_completed_capture=False):
+def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple=None,
+                       recover_completed_capture=False, recover_failed_capture=False):
     """Verify qualification inside the original build, even if a platform failed."""
     from verify_embedded_release_ci import PREFIX, verify_jobs
     if repository != REPOSITORY or not str(source_run).isdigit():
@@ -309,7 +315,10 @@ def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple
         jobs = latest_attempt_jobs(history)
     except GateError as error:
         raise RecoveryError(f"Embedded CI attempt history is invalid: {error}") from error
-    if (supplemental_apple is None and not recover_completed_capture
+    if (recover_completed_capture and recover_failed_capture
+            or supplemental_apple is not None and (recover_completed_capture or recover_failed_capture)):
+        raise RecoveryError("Captured-release recovery modes cannot be combined")
+    if (supplemental_apple is None and not recover_completed_capture and not recover_failed_capture
             and not any(str(job.get("name", "")).startswith(PREFIX) for job in jobs)):
         return None  # Legacy releases qualified in a separate ci.yml run.
     manifest = json.loads(immutable_content(repository, source_sha, "docs/maintainers/capability-manifest.json"))
@@ -338,9 +347,34 @@ def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple
                for page in history for job in page):
             raise RecoveryError("An earlier attempt executed release assembly")
         options["require_candidate_guards"] = True
+    if recover_failed_capture:
+        if run.get("status") != "completed" or run.get("conclusion") != "failure":
+            raise RecoveryError("Failed-capture recovery requires a completed failed platform capture")
+        by_name = {job["name"]: job for job in jobs}
+        capture = by_name.get("Validate captured source", {})
+        if (capture.get("status"), capture.get("conclusion")) != ("completed", "success"):
+            raise RecoveryError("Failed-capture recovery requires successful captured-source validation")
+        skipped = {}
+        for name in ("Record qualified source", "Freeze qualified source", "create-release"):
+            job = by_name.get(name, {})
+            if not skipped_without_runner(job) or type(job.get("id")) is not int:
+                raise RecoveryError(f"Failed-capture recovery requires an unexecuted {name} job")
+            skipped[name] = job["id"]
+        if any(job.get("name") == "create-release" and not skipped_without_runner(job)
+               for page in history for job in page):
+            raise RecoveryError("An earlier attempt executed release assembly")
+        failures = {job.get("name") for job in jobs
+                    if job.get("status") == "completed"
+                    and job.get("conclusion") in {"failure", "cancelled", "timed_out"}}
+        if not failures or not failures <= RECOVERABLE_CAPTURE_FAILURES:
+            raise RecoveryError("Failed-capture recovery permits only Android and webOS jobs that will be rebuilt")
+        options["require_candidate_guards"] = True
     proof = verify_jobs(run, jobs, source_sha, int(source_run), attempt,
                         manifest["release"]["releaseGate"]["requiredJobs"], **options)
     if recover_completed_capture:
+        proof["skipped_assembly_jobs"] = skipped
+    elif recover_failed_capture:
+        proof["recoverable_failed_platform_jobs"] = sorted(failures)
         proof["skipped_assembly_jobs"] = skipped
     else:
         freeze = [job for job in jobs if job.get("name") == "Freeze qualified source"]
@@ -373,6 +407,9 @@ def supplemental_ci_proof(repository, source_sha, version, source_run, qualifica
     if not freeze and resolve_ref(tag, token) != source_sha:
         raise RecoveryError("Stable tag must already bind the qualified frozen source")
     if int(source_run) == qualification_run:
+        captured = api(f"repos/{repository}/actions/runs/{source_run}")
+        if captured.get("status") == "completed" and captured.get("conclusion") == "failure" and freeze:
+            return embedded_source_ci(repository, source_sha, source_run, recover_failed_capture=True)
         return embedded_source_ci(repository, source_sha, source_run, recover_completed_capture=True)
     supplemental = verify_supplemental_apple_ci(repository, source_sha, int(source_run), qualification_run, token)
     return embedded_source_ci(repository, source_sha, source_run, supplemental_apple=supplemental)
@@ -1553,11 +1590,21 @@ def verify_android_run(run_id, head_sha, version, repository=REPOSITORY, *, allo
 def compose_proof(proof, android_run=None, include_webos_build=True, webos_run=None, ios_developer_run=None):
     if proof.get('qualification_run_id'):
         source_run = proof['source_run_id']
-        if str(android_run) != str(source_run) or str(webos_run) != str(source_run) or not include_webos_build:
+        failed_capture_jobs = set(proof.get('embedded_ci', {}).get('recoverable_failed_platform_jobs', []))
+        failed_android = bool(failed_capture_jobs & {
+            'Android release (developer)', 'Android release (play)',
+            'Android release (automotive)', 'Android release (firetv)',
+        })
+        failed_webos = 'Build WebOS TV package (ARMv7)' in failed_capture_jobs
+        android_valid = android_run in (None, source_run) if failed_android else str(android_run) == str(source_run)
+        webos_valid = webos_run in (None, source_run) if failed_webos else str(webos_run) == str(source_run)
+        if not android_valid or not webos_valid or not include_webos_build:
             raise RecoveryError('Supplemental qualification requires every package from the original release run')
         jobs = collection(f'repos/{REPOSITORY}/actions/runs/{source_run}/jobs', 'jobs')
         aliases = {}
         for key, name in (('android_source', 'build-android'), ('webos_source', 'Build WebOS TV package (ARMv7)')):
+            if (key == 'android_source' and failed_android) or (key == 'webos_source' and failed_webos):
+                continue
             matches = [job for job in jobs if job.get('name') == name]
             if (len(matches) != 1 or matches[0].get('status') != 'completed'
                     or matches[0].get('conclusion') != 'success'):
@@ -1565,7 +1612,17 @@ def compose_proof(proof, android_run=None, include_webos_build=True, webos_run=N
             aliases[key] = {'source_run_id': source_run, 'source_sha': proof['source_sha'],
                             'job_id': matches[0]['id'], 'platforms_complete': True}
         rebuilt = set(proof.get('rebuilt_jobs', [])) - {'build-android', 'Build WebOS TV package (ARMv7)'}
-        expected_rebuilt = {'Build tvOS developer package (arm64)'} if proof.get('rebuild_tvos') else set()
+        if failed_android:
+            rebuilt.add('build-android')
+        if failed_webos:
+            rebuilt.add('Build WebOS TV package (ARMv7)')
+        expected_rebuilt = set()
+        if failed_android:
+            expected_rebuilt.add('build-android')
+        if failed_webos:
+            expected_rebuilt.add('Build WebOS TV package (ARMv7)')
+        if proof.get('rebuild_tvos'):
+            expected_rebuilt.add('Build tvOS developer package (arm64)')
         if rebuilt != expected_rebuilt:
             raise RecoveryError('Supplemental qualification contains an unexpected package rebuild')
         return {**proof, **aliases, 'rebuilt_jobs': sorted(rebuilt), 'excluded_optional_jobs': []}

@@ -114,6 +114,16 @@ equivalence checks; do not dispatch another complete build for a delivery error.
 
 ## Retrying a captured candidate
 
+When a captured release failed before source freeze only because Android
+release variants or the webOS build failed, use the original run as both the
+platform source and `qualification:<RUN_ID>` input. The guarded verifier
+accepts that path only when captured-source validation passed, every embedded
+CI job passed, all failed jobs are among the Android/webOS jobs being rebuilt,
+the other reusable platform jobs passed, and no prior release assembly ran.
+It preflights the reusable artifacts before creating the stable tag; the
+recovery build then rebuilds Android and webOS and verifies the complete
+artifact set before publication.
+
 Run `python3 scripts/resume_release.py RUN_ID --plan` to see successful jobs,
 failed jobs and missing or expired outputs. For a missing output, the plan
 prints the producing job and its GitHub rerun command. Once the required

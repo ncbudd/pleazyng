@@ -453,13 +453,14 @@ jobs:
             echo "Supplemental qualification requires a typed qualification run identity." >&2
             exit 1
           fi
-          if [[ "$ANDROID_RUN" != "$SOURCE_RUN" || "$WEBOS_RUN" != "$SOURCE_RUN" ]]; then
-            echo "Supplemental tvOS rebuild must retain Android and webOS from the exact original release run." >&2
+          if [[ ( -n "$ANDROID_RUN" && "$ANDROID_RUN" != "$SOURCE_RUN" ) || ( -n "$WEBOS_RUN" && "$WEBOS_RUN" != "$SOURCE_RUN" ) ]]; then
+            echo "Supplemental recovery may reuse only Android and webOS from the exact original release run." >&2
             exit 1
           fi
           source_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .head_sha)
-          options=(--version "$VERSION" --qualification-run "$qualification_run" --freeze-qualified-release \
-            --android-run "$ANDROID_RUN" --webos-run "$WEBOS_RUN")
+          options=(--version "$VERSION" --qualification-run "$qualification_run" --freeze-qualified-release)
+          if [[ -n "$ANDROID_RUN" ]]; then options+=(--android-run "$ANDROID_RUN"); fi
+          if [[ -n "$WEBOS_RUN" ]]; then options+=(--webos-run "$WEBOS_RUN"); fi
           if [[ -n "$qualification_assembly_run" ]]; then
             options+=(--qualification-assembly-run "$qualification_assembly_run")
           fi

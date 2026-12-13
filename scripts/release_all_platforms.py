@@ -3785,6 +3785,14 @@ def main() -> int:
                 wait_complete=bool(args.reuse_webos_run or (args.reuse_android_run and args.skip_webos_build)),
                 **repair_options,
             )
+            failed_capture_jobs = set(proof.get("embedded_ci", {}).get("recoverable_failed_platform_jobs", []))
+            if failed_capture_jobs & {
+                "Android release (developer)", "Android release (play)",
+                "Android release (automotive)", "Android release (firetv)",
+            }:
+                args.reuse_android_run = None
+            if "Build WebOS TV package (ARMv7)" in failed_capture_jobs:
+                args.reuse_webos_run = None
             if packaging_repair:
                 validate_packaging_repair_proof(proof, tag, pin_sha, workflow_sha)
                 product_sha = proof["product_source_sha"]
