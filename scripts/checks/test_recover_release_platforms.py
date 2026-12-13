@@ -656,6 +656,40 @@ class SkippedAssemblyTests(unittest.TestCase):
                 self.prove(**options)
 
 
+class RebuiltAppleSourceProofTests(unittest.TestCase):
+    def test_rebuilt_apple_lanes_allow_the_original_freeze_to_be_skipped(self):
+        sha = 'a' * 40
+        rebuilt = ('Apple native reliability (iOS)',
+                   'Apple native reliability (macOS)',
+                   'Apple native reliability (tvOS)')
+        run = {'id': 42, 'run_attempt': 1, 'status': 'completed',
+               'event': 'workflow_dispatch', 'head_branch': 'main', 'head_sha': sha,
+               'html_url': 'https://example.invalid/source',
+               'path': '.github/workflows/build.yml',
+               'repository': {'id': 1433487464}, 'head_repository': {'id': 1433487464}}
+        jobs = [{'id': index + 1, 'run_attempt': 1,
+                 'name': 'Release CI / ' + name,
+                 'status': 'completed', 'conclusion': 'success'}
+                for index, name in enumerate(recovery.REQUIRED_JOBS)]
+        for job in jobs:
+            if job['name'].removeprefix('Release CI / ') in rebuilt:
+                job['conclusion'] = 'failure'
+        jobs.append({'id': len(jobs) + 1, 'run_attempt': 1,
+                     'name': 'Freeze qualified source',
+                     'status': 'completed', 'conclusion': 'skipped'})
+        ancestry = {'status': 'ahead', 'base_commit': {'sha': sha}}
+        manifest = json.dumps({'release': {'releaseGate': {'requiredJobs': ['Server checks']}}})
+        proof = {'recovered_apple_jobs': list(rebuilt)}
+        with patch.object(recovery, 'api', side_effect=[run, ancestry]), \
+                patch.object(recovery, 'collection', return_value=jobs), \
+                patch.object(recovery, 'immutable_content', return_value=manifest), \
+                patch('verify_embedded_release_ci.verify_jobs', return_value=proof) as verify:
+            result = recovery.embedded_source_ci(
+                recovery.REPOSITORY, sha, 42, rebuild_apple_jobs=rebuilt)
+        self.assertEqual(verify.call_args.kwargs['rebuild_apple_jobs'], rebuilt)
+        self.assertEqual(result['embedded_ci'], proof)
+
+
 class SourceProofTests(unittest.TestCase):
     def setUp(self):
         self.source = {

@@ -381,8 +381,10 @@ def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple
         proof["skipped_assembly_jobs"] = skipped
     else:
         freeze = [job for job in jobs if job.get("name") == "Freeze qualified source"]
+        recovered_apple = bool(proof.get("recovered_apple_jobs"))
+        expected_freeze = "skipped" if supplemental_apple is not None or recovered_apple else "success"
         if (len(freeze) != 1 or freeze[0].get("status") != "completed"
-                or freeze[0].get("conclusion") != ("skipped" if supplemental_apple is not None else "success")):
+                or freeze[0].get("conclusion") != expected_freeze):
             raise RecoveryError("Original source was not frozen after successful embedded CI")
     ancestry = api(f"repos/{repository}/compare/{source_sha}...main")
     if ancestry.get("status") not in ("ahead", "identical") or ancestry.get("base_commit", {}).get("sha") != source_sha:
