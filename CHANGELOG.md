@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Track Android and webOS rebuild lanes in recovered release workflow runs.
 - Recover complete releases after Android or webOS lane failures while reusing verified outputs from passing platform jobs.
 - Rebuild only the failed Android and webOS lanes during captured-release recovery.
 - Replace the private macOS PIP.framework integration with public AVKit Picture in Picture and keep subtitles composited in the playback layer.
