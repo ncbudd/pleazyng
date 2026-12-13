@@ -1637,11 +1637,18 @@ def compose_proof(proof, android_run=None, include_webos_build=True, webos_run=N
         return {**proof, **aliases, 'rebuilt_jobs': sorted(rebuilt), 'excluded_optional_jobs': []}
     if proof.get('recovery_policy') == 'frozen-apple-packaging-v1':
         source_run = proof['source_run_id']
-        if str(android_run) != str(source_run) or not include_webos_build:
-            raise RecoveryError('Frozen product repair must reuse Android and include webOS')
+        failed_capture_jobs = set(proof.get('embedded_ci', {}).get('recoverable_failed_platform_jobs', []))
+        failed_android = bool(failed_capture_jobs & {
+            'Android release (developer)', 'Android release (play)',
+            'Android release (automotive)', 'Android release (firetv)',
+        })
+        if not include_webos_build:
+            raise RecoveryError('Frozen product repair must include webOS')
+        if (failed_android and android_run is not None) or (not failed_android and str(android_run) != str(source_run)):
+            raise RecoveryError('Frozen product repair must rebuild failed Android or reuse its successful source')
         jobs = collection(f'repos/{REPOSITORY}/actions/runs/{source_run}/jobs', 'jobs')
         aliases = {}
-        for key, name in (('android_source', 'build-android'),):
+        for key, name in (() if failed_android else (('android_source', 'build-android'),)):
             matches = [job for job in jobs if job.get('name') == name]
             if (len(matches) != 1 or matches[0].get('status') != 'completed'
                     or matches[0].get('conclusion') != 'success'):
@@ -1649,6 +1656,10 @@ def compose_proof(proof, android_run=None, include_webos_build=True, webos_run=N
             aliases[key] = {'source_run_id': source_run, 'source_sha': proof['source_sha'],
                             'job_id': matches[0]['id'], 'platforms_complete': True}
         rebuilt = set(proof['rebuilt_jobs']) - {'build-android'}
+        if failed_android:
+            rebuilt.add('build-android')
+        else:
+            rebuilt.discard('build-android')
         if str(webos_run) == str(source_run):
             matches = [job for job in jobs if job.get('name') == 'Build WebOS TV package (ARMv7)']
             if (len(matches) != 1 or matches[0].get('status') != 'completed'

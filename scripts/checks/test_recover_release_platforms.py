@@ -1429,6 +1429,19 @@ class SourceProofTests(unittest.TestCase):
         self.assertNotIn('webos_source', result)
         self.assertIn('Build WebOS TV package (ARMv7)', result['rebuilt_jobs'])
 
+    def test_frozen_repair_rebuilds_android_after_captured_android_failures(self):
+        proof = {'recovery_policy': 'frozen-apple-packaging-v1', 'source_run_id': 42,
+                 'source_sha': 'a' * 40, 'rebuilt_jobs': list(recovery.REBUILT_JOBS),
+                 'embedded_ci': {'recoverable_failed_platform_jobs': ['Android release (play)']}}
+        jobs = [{'id': 7, 'name': 'build-android', 'status': 'completed', 'conclusion': 'skipped'},
+                {'id': 8, 'name': 'Build WebOS TV package (ARMv7)',
+                 'status': 'completed', 'conclusion': 'failure'}]
+        with patch.object(recovery, 'collection', return_value=jobs):
+            result = recovery.compose_proof(proof, android_run=None, webos_run=None)
+        self.assertNotIn('android_source', result)
+        self.assertIn('build-android', result['rebuilt_jobs'])
+        self.assertIn('Build WebOS TV package (ARMv7)', result['rebuilt_jobs'])
+
     def test_tv_sibling_reuse_replaces_original_failed_tv_without_rebuilding_it(self):
         tv = {'source_run_id': 84, 'source_sha': 'd' * 40, 'workflow_source_sha': 'e' * 40}
         with patch('verify_frozen_packaging_repair.verify_frozen_packaging_repair', return_value={'approved': True}), \

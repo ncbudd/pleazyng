@@ -1952,8 +1952,8 @@ def ensure_release(
         macos_runner_pool = "private"
     if reuse_android_run_id and not reuse_platform_run_id:
         raise ReleaseError("Android reuse requires a verified platform source run.")
-    if rebuild_android and (not reuse_platform_run_id or not qualification_run or reuse_android_run_id):
-        raise ReleaseError("Android rebuild is limited to verified failed-capture recovery.")
+    if rebuild_android and (not reuse_platform_run_id or not (qualification_run or repair) or reuse_android_run_id):
+        raise ReleaseError("Android rebuild is limited to verified failed-capture or frozen packaging recovery.")
     if not include_webos_release or (not include_webos_build and not reuse_webos_run_id):
         raise ReleaseError("Every versioned release requires its successful webOS build and public artifact.")
     if candidate_ref:
