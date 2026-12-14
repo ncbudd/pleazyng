@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Keep release recovery dispatch within GitHub’s 25-input limit by selecting the Windows rebuild through the existing recovery marker.
+- Allow frozen Apple store recovery to rebuild missing Linux and Windows outputs from the pinned product source.
 - Rebuild missing Windows x64 and ARM64 release outputs from the approved frozen packaging source during resumable recovery.
 - Remove excluded Games routes and Steam game adapters from Apple Store build inputs before AOT verification.
 - Allow Tizen to rebuild alongside approved Apple Store packaging recovery when its original artifact receipt cannot be verified.

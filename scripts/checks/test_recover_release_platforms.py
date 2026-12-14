@@ -692,6 +692,12 @@ class RebuiltAppleSourceProofTests(unittest.TestCase):
 
 class SourceProofTests(unittest.TestCase):
     def setUp(self):
+        tag_commit = patch.object(
+            recovery, "versioned_release_tag_commit",
+            side_effect=lambda _repository, _version: self.source["head_sha"],
+        )
+        tag_commit.start()
+        self.addCleanup(tag_commit.stop)
         self.source = {
             "head_sha": "a" * 40, "status": "completed", "event": "workflow_dispatch",
             "head_branch": "main", "head_repository": {"full_name": recovery.REPOSITORY},
@@ -699,6 +705,7 @@ class SourceProofTests(unittest.TestCase):
             "display_title": "action:release:pool:private:tag:v3.0.0",
         }
         self.compare = {"status": "ahead", "merge_base_commit": {"sha": "a" * 40},
+                        "behind_by": 0,
                         "files": [{"filename": "scripts/prepare_gradle_repositories.py"}]}
         self.jobs = [{"name": name, "status": "completed", "conclusion": "success"}
                      for name in recovery.REQUIRED_JOBS]
@@ -738,8 +745,14 @@ class SourceProofTests(unittest.TestCase):
         self.assertTrue(paths <= controller.RELEASE_TAG_REUSE_ALLOWLIST)
 
     def prove(self, *, run_id=42, head_sha="b" * 40, version="3.0.0", **options):
-        tag = {"object": {"type": "commit", "sha": self.source["head_sha"]}}
-        with patch.object(recovery, "api", side_effect=[self.source, self.compare, tag]), \
+        responses = [self.source]
+        if options.get("packaging_source_sha") or options.get("workflow_source_sha"):
+            responses.append({
+                "status": "identical", "merge_base_commit": {"sha": self.source["head_sha"]},
+                "behind_by": 0, "files": [],
+            })
+        responses.append(self.compare)
+        with patch.object(recovery, "api", side_effect=responses), \
              patch.object(recovery, "collection", return_value=self.jobs), \
              patch.object(recovery, "ci_proof", return_value={"ci_run_id": 23}):
             return recovery.verify_source_run(run_id, head_sha, version, **options)
@@ -925,7 +938,8 @@ class SourceProofTests(unittest.TestCase):
             conclusion="failure",
             display_title="action:release:pool:public:tag:v3.0.36",
         )
-        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha}, "files": []}
+        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha},
+                        "behind_by": 0, "files": []}
         self.jobs = [
             {"name": name, "status": "completed",
              "conclusion": "failure" if name == "build-macos" else "success"}
@@ -954,7 +968,8 @@ class SourceProofTests(unittest.TestCase):
             id=43826939425, head_sha=source_sha, status="completed", conclusion="failure",
             display_title="action:release:pool:public:tag:v3.0.36",
         )
-        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha}, "files": []}
+        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha},
+                        "behind_by": 0, "files": []}
         self.jobs = [
             {"name": name, "status": "completed",
              "conclusion": "failure" if name == "build-macos" else "success"}
@@ -997,7 +1012,8 @@ class SourceProofTests(unittest.TestCase):
             id=43826939425, head_sha=source_sha, status="completed", conclusion="failure",
             display_title="action:release:pool:public:tag:v3.0.36",
         )
-        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha}, "files": []}
+        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha},
+                        "behind_by": 0, "files": []}
         self.jobs = [
             {"name": name, "status": "completed",
              "conclusion": "failure" if name in {"build-macos", "Build Linux (x64)"} else "success"}
@@ -1160,7 +1176,7 @@ class SourceProofTests(unittest.TestCase):
 
         verify.assert_called_once_with(
             "44907167387", "a" * 40, "3.0.46", allow_pending=True,
-            rebuild_linux=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False,
+            rebuild_linux=False, rebuild_windows=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False,
             rebuild_tizen=True, repaired_run=None, require_homebrew_cask=True,
             include_apple_store_build=True, ios_developer_run=None,
         )
@@ -1396,8 +1412,11 @@ class SourceProofTests(unittest.TestCase):
             proof = self.frozen()
             self.assertTrue(proof['include_apple_store_build'])
             self.assertTrue(proof['runtime_dependency_receipt_required'])
-            with self.assertRaisesRegex(recovery.RecoveryError, 'full signed Apple builds'):
-                self.frozen(rebuild_linux=True)
+            proof = self.frozen(rebuild_linux=True, rebuild_windows=True)
+            self.assertTrue(proof['rebuild_linux'])
+            self.assertTrue(proof['rebuild_windows'])
+            self.assertIn('Build Linux (x64)', proof['rebuilt_jobs'])
+            self.assertIn('Build Windows (arm64)', proof['rebuilt_jobs'])
 
     def test_frozen_aliases_keep_original_successful_android_and_webos_only(self):
         proof = {'recovery_policy': 'frozen-apple-packaging-v1', 'source_run_id': 42,
@@ -2800,7 +2819,8 @@ class AndroidSourceTests(unittest.TestCase):
                        "head_repository": {"full_name": recovery.REPOSITORY},
                        "path": ".github/workflows/build.yml", "head_sha": "a" * 40,
                        "display_title": "action:release:pool:private:tag:v3.0.0"}
-        self.compare = {"status": "ahead", "merge_base_commit": {"sha": "a" * 40}, "files": []}
+        self.compare = {"status": "ahead", "merge_base_commit": {"sha": "a" * 40},
+                        "behind_by": 0, "files": []}
         self.jobs = [{"id": 71, "name": "build-android", "status": "completed", "conclusion": "success"},
                      {"name": "create-release", "conclusion": "skipped"}]
 
@@ -2816,7 +2836,8 @@ class AndroidSourceTests(unittest.TestCase):
             head_sha=source_sha,
             display_title="action:release:pool:public:tag:v3.0.36",
         )
-        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha}, "files": []}
+        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha},
+                        "behind_by": 0, "files": []}
 
         proof = self.prove(run_id=43826939425, head_sha=source_sha, version="3.0.36")
 
@@ -2916,7 +2937,8 @@ class RepairedSourceTests(unittest.TestCase):
         self.run = {"status": "completed", "event": "workflow_dispatch", "head_branch": "main",
                     "head_repository": {"full_name": recovery.REPOSITORY}, "head_sha": "a" * 40,
                     "path": ".github/workflows/build.yml", "display_title": "action:release:pool:private:tag:v3.0.7"}
-        self.compare = {"status": "ahead", "merge_base_commit": {"sha": "a" * 40}, "files": []}
+        self.compare = {"status": "ahead", "merge_base_commit": {"sha": "a" * 40},
+                        "behind_by": 0, "files": []}
         self.jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in
                      ("Validate release request", "Build Linux (x64)", "Build Linux (arm64)", "build-macos")]
         self.jobs[-1]["steps"] = [{"name": name, "status": "completed", "conclusion": "success"} for name in
@@ -2971,7 +2993,8 @@ class RepairedSourceTests(unittest.TestCase):
             conclusion="failure",
             display_title="action:release:pool:public:tag:v3.0.36",
         )
-        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha}, "files": []}
+        self.compare = {"status": "identical", "merge_base_commit": {"sha": source_sha},
+                        "behind_by": 0, "files": []}
         self.jobs = [self.jobs[0], {"name": "Build WebOS TV package (ARMv7)", "status": "completed", "conclusion": "success"},
                      {"name": "create-release", "status": "completed", "conclusion": "failure",
                       "steps": [{"name": "Create Release", "conclusion": "skipped"}]}]
