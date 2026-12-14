@@ -288,10 +288,10 @@
     },
     {
       "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
-      "packaging_source_sha": "f32074545f275fe94be7088ecac2be57bd0190fb",
+      "packaging_source_sha": "8a9d2a9107246fa4f22af2ab74fb03b187a5f002",
       "files": {
         ".github/release-packaging-repairs.json": "322abde9d07ed2b8bd3a0870731d86708032dcc2",
-        ".github/workflows/build.yml": "7f99cd271bfce9a9122a0cbf752c9d01899520d3",
+        ".github/workflows/build.yml": "b7af23842bf1bcbd3c1cc2ce9695fef48f602933",
         "CHANGELOG.md": "a3f22e88c2fc935d06c69ed7c77044e53efaa36e",
         "scripts/apple/optimize_ios_bundle.py": "32242f55cb39608c8a3f1f93d3ab2de5ced7f57d",
         "scripts/checks/check_build_workflow.py": "c87e387a18c00119a0460311057aa06a461c6ffa",
