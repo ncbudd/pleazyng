@@ -102,10 +102,11 @@ class NgRail extends StatelessWidget {
     final left = open ? tokens.railSheetLeft : 0.0;
     // At rest no fill, no strip, no hairline: icons sit on the page. Open, a floating rounded sheet (S1 5.1).
     // S2 rail icons are line glyphs (fill 0, light weight), not the app's default solid bold set.
-    return AppIconStyle(
-      fill: 0,
-      weight: 400,
-      child: AnimatedContainer(
+    return RepaintBoundary(
+      child: AppIconStyle(
+        fill: 0,
+        weight: 400,
+        child: AnimatedContainer(
         duration: tokens.railToggle,
         curve: Curves.easeOut,
         width: (open ? tokens.railOpenWidth : tokens.railRestWidth) + left,
@@ -203,6 +204,7 @@ class NgRail extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

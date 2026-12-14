@@ -53,12 +53,14 @@ class _NgClockState extends State<NgClock> {
     final text = MaterialLocalizations.of(
       context,
     ).formatTimeOfDay(now, alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false);
-    return Text(
-      text,
-      maxLines: 1,
-      softWrap: false,
-      style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true).copyWith(
-        shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+    return RepaintBoundary(
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600, tabular: true).copyWith(
+          shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+        ),
       ),
     );
   }

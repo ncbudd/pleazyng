@@ -344,9 +344,11 @@ class _MiniToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final trackColor = inverted
-        ? (on ? tokens.accentInk : tokens.accentInk.withValues(alpha: 0.28))
+        ? (on ? tokens.accentInk : tokens.accentInk.withValues(alpha: 0.22))
         : (on ? tokens.accent : tokens.innerLine);
-    final thumbColor = inverted ? tokens.accent : (on ? tokens.accentInk : tokens.textSecondary);
+    final thumbColor = inverted
+        ? (on ? tokens.accent : tokens.accentInk.withValues(alpha: 0.72))
+        : (on ? tokens.accentInk : tokens.textSecondary);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       width: 34,

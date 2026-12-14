@@ -1696,6 +1696,15 @@ class _StepGlyphPainter extends CustomPainter {
 /// The timeline: a rounded line cut by [gap] at every chapter start, apricot up to [played], a warm-white knob
 /// (with an apricot ring when [ring]). While seeking, [origin] is where playback still is: a warm-white tick,
 /// and the stretch between it and the knob in a lighter tone.
+final Paint _knobShadowPaint = Paint()
+  ..color = const Color(0x66000000)
+  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+
+final Paint _knobRingGapPaint = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 2
+  ..color = const Color(0xFF07080B);
+
 class _TimelinePainter extends CustomPainter {
   _TimelinePainter({
     required this.played,
@@ -1766,24 +1775,11 @@ class _TimelinePainter extends CustomPainter {
       );
     }
     final centre = Offset(px, cy);
-    canvas.drawCircle(
-      centre.translate(0, 1),
-      knob / 2 + 1,
-      Paint()
-        ..color = const Color(0x66000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-    );
+    canvas.drawCircle(centre.translate(0, 1), knob / 2 + 1, _knobShadowPaint);
     canvas.drawCircle(centre, knob / 2, Paint()..color = knobColor);
     if (ring) {
       // S5: a dark gap, then a thin white ring (no apricot).
-      canvas.drawCircle(
-        centre,
-        knob / 2 + 1.2,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = const Color(0xFF07080B),
-      );
+      canvas.drawCircle(centre, knob / 2 + 1.2, _knobRingGapPaint);
       canvas.drawCircle(
         centre,
         knob / 2 + 3,

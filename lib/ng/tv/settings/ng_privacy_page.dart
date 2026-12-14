@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
+import 'package:flutter/services.dart' show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey, rootBundle;
 
 import '../../../i18n/strings.g.dart';
 import '../kit/ng_kit_theme.dart';
@@ -65,9 +65,11 @@ class _NgPrivacyPageState extends State<NgPrivacyPage> {
               );
             }
             final blocks = parseNgMarkdownBlocks(raw);
+            final maxHeight = (MediaQuery.sizeOf(context).height - 150).clamp(360.0, 900.0);
             return Focus(
               autofocus: true,
               onKeyEvent: (_, event) {
+                if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
                 if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
                   _step(110);
                   return KeyEventResult.handled;
@@ -87,7 +89,7 @@ class _NgPrivacyPageState extends State<NgPrivacyPage> {
                 return KeyEventResult.ignored;
               },
               child: Container(
-                constraints: const BoxConstraints(maxHeight: 520),
+                constraints: BoxConstraints(maxHeight: maxHeight),
                 decoration: BoxDecoration(
                   color: tokens.panelSurface,
                   borderRadius: BorderRadius.circular(14),

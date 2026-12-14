@@ -120,7 +120,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
               left: 0,
               right: 0,
               height: size.height * 0.72,
-              child: Image.file(File(artPath), fit: BoxFit.cover),
+              child: Image.file(File(artPath), fit: BoxFit.cover, cacheWidth: 1280),
             ),
           Positioned.fill(
             child: DecoratedBox(
@@ -412,7 +412,7 @@ class _OfflineEpisodeCardState extends State<_OfflineEpisodeCard> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: widget.artPath != null && File(widget.artPath!).existsSync()
-                      ? Image.file(File(widget.artPath!), fit: BoxFit.cover)
+                      ? Image.file(File(widget.artPath!), fit: BoxFit.cover, cacheWidth: 420)
                       : ColoredBox(
                           color: tokens.panelSurface,
                           child: Center(child: NgGlyph('film', size: 26, color: tokens.textTertiary)),

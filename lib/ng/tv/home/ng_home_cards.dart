@@ -602,6 +602,7 @@ class NgCardArt extends StatelessWidget {
         imagePath: item.posterThumb(),
         width: size.width,
         height: size.height,
+        fadeInDuration: const Duration(milliseconds: 60),
       );
     }
     // Landscape: an episode still, else the title's backdrop.
@@ -614,6 +615,7 @@ class NgCardArt extends StatelessWidget {
       width: size.width,
       height: size.height,
       fit: BoxFit.cover,
+      fadeInDuration: const Duration(milliseconds: 60),
       imageType: item.kind == MediaKind.episode ? ImageType.thumb : ImageType.art,
     );
   }

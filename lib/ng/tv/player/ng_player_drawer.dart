@@ -15,6 +15,7 @@ import '../widgets/ng_glass.dart';
 Future<void> showNgPlayerDrawer(
   BuildContext hostContext, {
   required WidgetBuilder builder,
+  double width = 600,
 }) {
   final theme = ngClassicTheme(hostContext);
   return showNgOverlay<void>(
@@ -27,7 +28,7 @@ Future<void> showNgPlayerDrawer(
       return Align(
         alignment: Alignment.centerRight,
         child: SizedBox(
-          width: 520,
+          width: width,
           height: double.infinity,
           child: NgGlassBackdrop(
             blur: 18,

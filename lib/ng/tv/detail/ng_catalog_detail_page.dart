@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
-import '../../../widgets/optimized_media_image.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
@@ -48,12 +47,13 @@ class _NgCatalogDetailPageState extends State<_NgCatalogDetailPage> {
               left: 0,
               right: 0,
               height: size.height * 0.72,
-              child: OptimizedMediaImage.thumb(
-                imagePath: req.backdropUrl!,
+              child: Image.network(
+                req.backdropUrl!,
                 width: size.width,
                 height: size.height * 0.72,
                 fit: BoxFit.cover,
-                fallbackIcon: null,
+                cacheWidth: 1280,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
           // S5 Obsidian directional scrim: left-to-right and bottom-to-top
@@ -429,11 +429,16 @@ class _CatalogPersonTileState extends State<_CatalogPersonTile> {
                     width: 88,
                     height: 88,
                     child: widget.person.photoUrl != null && widget.person.photoUrl!.isNotEmpty
-                        ? OptimizedMediaImage.thumb(
-                            imagePath: widget.person.photoUrl!,
+                        ? Image.network(
+                            widget.person.photoUrl!,
                             width: 88,
                             height: 88,
                             fit: BoxFit.cover,
+                            cacheWidth: 176,
+                            errorBuilder: (_, _, _) => ColoredBox(
+                              color: tokens.panelSurface,
+                              child: Center(child: NgGlyph('person', size: 28, color: tokens.textTertiary)),
+                            ),
                           )
                         : ColoredBox(
                             color: tokens.panelSurface,

@@ -7,7 +7,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../widgets/app_icon.dart';
-import '../theme/ng_tokens.dart';
 import '../../../services/watch_actions.dart';
 import '../../core/library/ng_copy_watch_sync.dart';
 import '../../core/library/ng_library_prefs.dart';
@@ -929,13 +928,13 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(t.ng.s3.srv.pin, style: NgTokens.of(context).text(12, 16, NgTokens.of(context).textTertiary)),
+                    Text(t.ng.s3.srv.pin, style: const TextStyle(fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w500)),
                     const SizedBox(width: 6),
                     const AppIcon(Symbols.lock_rounded, size: 14, fill: 1),
                   ],
                 )
               : p.id == active?.id
-              ? AppIcon(Symbols.check_rounded, size: 16, color: NgTokens.of(context).accent)
+              ? const AppIcon(Symbols.check_rounded, size: 16)
               : null,
           onSelect: p.id == active?.id ? () {} : () => unawaited(switchProfileFromUi(context, p)),
         ),

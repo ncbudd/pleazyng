@@ -244,7 +244,21 @@ class _NgMenuRowState extends State<_NgMenuRow> {
                         ),
                       ),
                     )),
-          end: widget.item.checked != null ? NgSwitchView(on: widget.item.checked!) : widget.item.trailing,
+          end: widget.item.checked != null
+              ? NgSwitchView(on: widget.item.checked!)
+              : widget.item.trailing == null
+              ? null
+              : IconTheme(
+                  data: IconThemeData(
+                    color: _focused ? NgTokens.of(context).accentInk : NgTokens.of(context).textTertiary,
+                  ),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(
+                      color: _focused ? NgTokens.of(context).accentInk : NgTokens.of(context).textTertiary,
+                    ),
+                    child: widget.item.trailing!,
+                  ),
+                ),
         ),
       ),
     );
