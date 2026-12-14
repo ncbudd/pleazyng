@@ -453,7 +453,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       return Scaffold(backgroundColor: tk.bg, body: const SizedBox.expand());
     }
 
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(track.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(track.serverId));
     final isTV = PlatformDetector.isTV();
 
     Widget content = Stack(

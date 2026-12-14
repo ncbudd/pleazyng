@@ -207,6 +207,24 @@ void main() {
     for (final k in kk)
       testMediaItem(id: k.name, kind: k, title: 'Signal ${k.name}', serverId: 'one', libraryId: 'abc'),
   ];
+  testWidgets('new query immediately invalidates an old result', (tester) async {
+    final later = Completer<List<MediaItem>>();
+    final rig = await _pump(
+      tester,
+      _FakeSearchSource((q) async => q == 'Alien' ? [_movie('x', 'Alien')] : later.future),
+    );
+    rig.state.searchFor('Alien');
+    await tester.pumpAndSettle();
+    rig.state.searchFor('Arrival');
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(rig.state.search.total, 0);
+    expect(find.byKey(const ValueKey('ng-search-row-movies')), findsNothing);
+    expect(ngTvController.nodeFor(NgGlobalSearchKeys.result(NgSearchKind.movies, 0)), isNull);
+    expect(rig.actions.opened, isEmpty);
+    later.complete([_movie('y', 'Arrival')]);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('All count given eleven unique kinds', (tester) async {
     final rig = await _pump(tester, _FakeSearchSource((_) async => makeItems(kinds)));
     rig.state.searchFor('signal');

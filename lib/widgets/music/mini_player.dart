@@ -306,7 +306,7 @@ class _MiniPlayerCardState extends State<_MiniPlayerCard> with ContextMenuTapMix
     final tk = tokens(context);
     final service = context.read<MusicPlaybackService>();
     final isPlaying = context.select<MusicPlaybackService, bool>((s) => s.isPlaying);
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(widget.track.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.track.serverId));
     final artist = widget.track.trackArtistTitle;
     final companion = context.watch<CompanionRemoteProvider?>();
     final device = companion?.musicDevices?.active?.name;

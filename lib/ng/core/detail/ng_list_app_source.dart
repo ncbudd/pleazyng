@@ -21,7 +21,8 @@ class AppListSource implements NgListSource {
 
   MediaServerClient _client(NgListSubject subject) {
     final id = serverIdOrNull(subject.serverId);
-    return context.getMediaClientWithFallback(id);
+    if (id == null) throw StateError('Missing list owner');
+    return context.getMediaClientForServer(id);
   }
 
   @override
@@ -50,6 +51,7 @@ class AppListSource implements NgListSource {
 
   @override
   Future<void> play(NgListSubject subject, {required bool shuffle, MediaItem? start}) async {
+    _client(subject);
     final launcher = MediaListPlaybackLauncher.forItem(context, subject.record);
     await launcher.launchFromCollectionOrPlaylist(item: subject.record, shuffle: shuffle, startItem: start);
   }

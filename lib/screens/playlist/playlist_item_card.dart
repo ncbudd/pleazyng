@@ -211,7 +211,7 @@ class PlaylistItemCardState extends State<PlaylistItemCard> with ContextMenuTapM
                 child: OptimizedMediaImage(
                   // Backend-neutral lookup so Jellyfin items render via their own
                   // image transcoder; null falls through to the placeholder below.
-                  client: context.tryGetMediaClientWithFallback(serverIdOrNull(item.serverId)),
+                  client: context.tryGetMediaClientForServer(serverIdOrNull(item.serverId)),
                   imagePath: posterUrl,
                   width: imageSize.width,
                   height: imageSize.height,

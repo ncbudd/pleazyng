@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/ids.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_backend.dart';
+
+import 'package:plezy/media/media_playlist.dart';
+import 'package:plezy/media/library_query.dart';
+import 'package:plezy/media/media_server_client.dart';
+import 'package:plezy/ng/core/detail/ng_list_app_source.dart';
+import 'package:plezy/ng/core/detail/ng_list_controller.dart';
+
+import 'package:plezy/providers/multi_server_provider.dart';
+import 'package:plezy/utils/media_server_http_client.dart' show AbortController;
+import 'package:provider/provider.dart';
+import '../../../test_helpers/media_items.dart';
+
+class _Servers extends ChangeNotifier implements MultiServerProvider {
+  final client = _Client();
+  @override
+  List<String> get onlineServerIds => ['B'];
+  @override
+  MediaServerClient? getClientForServer(ServerId id) => id == 'B' ? client : null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Client extends Fake implements MediaServerClient {
+  final calls = <String>[];
+  @override
+  Future<LibraryPage<MediaItem>> fetchCollectionPage(
+    String id, {
+    int? start,
+    int? size,
+    AbortController? abort,
+    String? libraryId,
+    String? libraryTitle,
+  }) async {
+    calls.add('B list $id from $start');
+    return LibraryPage(
+      items: [testMediaItem(id: 'other', title: 'from server B', serverId: 'B')],
+      totalCount: 1,
+    );
+  }
+
+  @override
+  Future<LibraryPage<MediaItem>> fetchCollectionsPage(
+    String id, {
+    int? start,
+    int? size,
+    AbortController? abort,
+  }) async {
+    calls.add('collection index $start $size');
+    return LibraryPage(
+      items: [
+        for (var i = start!; i < start + size! && i < 231; i++)
+          testMediaItem(id: i.toString(), title: 'Series $i', kind: MediaKind.collection, serverId: 'B'),
+      ],
+      totalCount: 231,
+      offset: start,
+    );
+  }
+
+  @override
+  Future<LibraryPage<MediaPlaylist>> fetchPlaylistsPage({
+    String playlistType = 'video',
+    bool? smart,
+    int? start,
+    int? size,
+    AbortController? abort,
+  }) async {
+    calls.add('playlist index $start $size');
+    return LibraryPage(
+      items: [
+        for (var i = start!; i < start + size! && i < 231; i++)
+          MediaPlaylist(
+            id: i.toString(),
+            title: 'List $i',
+            playlistType: 'video',
+            backend: MediaBackend.plex,
+            serverId: 'B',
+          ),
+      ],
+      totalCount: 231,
+      offset: start,
+    );
+  }
+}
+
+void main() {
+  testWidgets('list owner missing', (tester) async {
+    final servers = _Servers();
+    late BuildContext ctx;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MultiServerProvider>.value(
+        value: servers,
+        child: Builder(
+          builder: (c) {
+            ctx = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    final subject = NgListSubject.collection(
+      testMediaItem(id: '42', title: 'A collection', serverId: 'A', kind: MediaKind.collection),
+    );
+    final source = AppListSource(ctx);
+    await expectLater(source.items(subject), throwsA(anything));
+    await expectLater(source.play(subject, shuffle: false), throwsA(anything));
+    expect(servers.client.calls, isEmpty);
+  });
+}

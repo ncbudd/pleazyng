@@ -49,7 +49,7 @@ class AppNgArtistSource extends ChangeNotifier implements NgArtistSource {
     _data = NgArtistData(artist: _data.artist, groups: _data.groups, loading: true);
     notifyListeners();
     try {
-      final client = context.tryGetMediaClientWithFallback(serverIdOrNull(_data.artist.serverId));
+      final client = context.tryGetMediaClientForServer(serverIdOrNull(_data.artist.serverId));
       if (client == null) throw StateError('No server for this artist');
       final groups = await client.fetchArtistDiscography(_data.artist);
       if (_disposed || revision != _revision) return;
@@ -81,7 +81,7 @@ class AppNgArtistActions extends NgArtistActions {
   /// Plays the artist's full track list, paged from the server like Keith's artist screen does.
   @override
   Future<void> play(BuildContext context, MediaItem artist, {bool shuffle = false}) async {
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(artist.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(artist.serverId));
     if (client == null) return;
     MusicReadScope? scope;
     var preparing = true;
@@ -115,7 +115,7 @@ class AppNgArtistActions extends NgArtistActions {
 
   @override
   bool canInstantMix(BuildContext context, MediaItem artist) =>
-      context.tryGetMediaClientWithFallback(serverIdOrNull(artist.serverId))?.capabilities.instantMix ?? false;
+      context.tryGetMediaClientForServer(serverIdOrNull(artist.serverId))?.capabilities.instantMix ?? false;
 
   @override
   Future<void> instantMix(BuildContext context, MediaItem artist) => playInstantMix(context, artist);

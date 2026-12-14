@@ -58,6 +58,10 @@ class NgLibrarySearch extends ChangeNotifier {
 
   /// Sets the typed text; searches after [debounce] (at once with [immediate]).
   void setQuery(String text, {bool immediate = false}) {
+    if (text.trim() != _query.trim()) {
+      _failed = false;
+      _results = const [];
+    }
     _query = text;
     _timer?.cancel();
     final epoch = ++_epoch;

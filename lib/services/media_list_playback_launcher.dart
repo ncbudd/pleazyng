@@ -106,7 +106,7 @@ abstract class MediaListPlaybackLauncher {
   }
 
   /// Shuffle every video in [library] through the launcher of the server that
-  /// owns it. Unlike [forItem] there is no fallback to another Plex server: a
+  /// owns it. As with [forItem] there is no fallback to another Plex server: a
   /// section id only means something on its own server.
   static Future<PlayQueueResult> shuffleLibrary(BuildContext context, MediaLibrary library) {
     final MediaListPlaybackLauncher launcher;

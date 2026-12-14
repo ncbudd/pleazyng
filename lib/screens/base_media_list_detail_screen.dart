@@ -5,7 +5,7 @@ import '../media/media_item.dart';
 import '../media/media_playlist.dart';
 import '../media/media_server_client.dart';
 import '../providers/download_provider.dart';
-import '../providers/multi_server_provider.dart';
+
 import '../utils/provider_extensions.dart';
 import '../services/media_list_playback_launcher.dart';
 import '../widgets/loading_indicator_box.dart';
@@ -64,19 +64,12 @@ abstract class BaseMediaListDetailScreen<T extends StatefulWidget> extends State
     );
   }
 
-  String? _resolveMediaItemServerId() {
-    final serverId = _mediaItemServerId;
-    if (serverId != null) return serverId;
-    final multiServerProvider = Provider.of<MultiServerProvider>(context, listen: false);
-    return multiServerProvider.onlineServerIds.firstOrNull;
-  }
-
   MediaServerClient _getMediaClientForMediaItem() {
-    final serverId = _resolveMediaItemServerId();
+    final serverId = _mediaItemServerId;
     if (serverId == null) {
       throw Exception(t.errors.noClientAvailable);
     }
-    return context.getMediaClientWithFallback(ServerId(serverId));
+    return context.getMediaClientForServer(ServerId(serverId));
   }
 
   @override

@@ -1,3 +1,7 @@
+import 'package:plezy/providers/offline_watch_provider.dart';
+import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/utils/media_navigation_helper.dart';
+import '../../../test_helpers/prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
@@ -57,7 +61,68 @@ Future<void> _open(WidgetTester tester, _Downloads downloads, MediaItem item) as
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+class _Recorder extends ChangeNotifier implements OfflineWatchProvider {
+  final calls = <String>[];
+  @override
+  Future<void> markAsWatched({required ServerId serverId, required String itemId}) async {
+    calls.add('mark $serverId/$itemId');
+  }
+
+  @override
+  Future<void> markAsUnwatched({required ServerId serverId, required String itemId}) async {
+    calls.add('clear $serverId/$itemId');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  setUp(resetSharedPreferencesForTest);
+  testWidgets('episode target via offline show route', (tester) async {
+    final show = _episode(
+      'Finale',
+      index: 2,
+    ).copyWith(durationMs: 3000000, viewOffsetMs: 44000, grandparentTitle: 'Show');
+    final target = mediaDetailNavigationTargetFor(show);
+    final downloads = _Downloads()..available.addAll([_episode('Pilot').copyWith(viewCount: 1), show]);
+    final recorder = _Recorder();
+    await pumpNgTv(
+      tester,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<DownloadProvider>.value(value: downloads),
+          ChangeNotifierProvider<OfflineWatchProvider>.value(value: recorder),
+        ],
+        child: NgOfflineDetailPage(
+          item: target.metadata,
+          initialSeasonId: target.initialSeasonId,
+          initialEpisodeId: target.initialEpisodeId,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('S1 E2 Finale'), findsOneWidget);
+    await tester.tap(find.text(t.tooltips.markAsWatched));
+    await tester.pump();
+    expect(recorder.calls, ['mark a/episode-2']);
+    await tester.pump(const Duration(seconds: 8));
+  });
+  testWidgets('direct offline detail plot vs setting', (tester) async {
+    final prefs = await SettingsService.getInstance();
+    await prefs.write(SettingsService.hideSpoilers, true);
+    final unwatched = testMediaItem(
+      kind: MediaKind.episode,
+      id: 'standalone',
+      title: 'Loose episode',
+      serverId: 'a',
+      summary: 'SPOILER_SUMMARY',
+      viewCount: 0,
+    );
+    final target = mediaDetailNavigationTargetFor(unwatched);
+    await _open(tester, _Downloads(), target.metadata);
+    expect(find.text('SPOILER_SUMMARY'), findsNothing);
+  });
   testWidgets('offline series use completed, owned downloads for this server and sort them by episode', (tester) async {
     final show = testMediaItem(kind: MediaKind.show, serverId: 'a', id: 'series', title: 'Example');
     final downloads = _Downloads()..available.addAll([_episode('Finale', index: 2), _episode('Pilot')]);

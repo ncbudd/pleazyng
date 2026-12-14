@@ -72,16 +72,7 @@ class PlexPlayQueueLauncher extends MediaListPlaybackLauncher {
       // Plex-only: server-side `/playQueues` resource has no Jellyfin equivalent.
       plexClient = provider.getPlexClientForServer(ServerId(itemServerId));
     }
-    if (plexClient == null) {
-      // Fall back to the first online Plex client.
-      for (final id in provider.onlineServerIds) {
-        final c = provider.getPlexClientForServer(ServerId(id));
-        if (c != null) {
-          plexClient = c;
-          break;
-        }
-      }
-    }
+    // Queue keys are only meaningful on their owning server.
     if (plexClient == null) {
       throw Exception(t.errors.noClientAvailable);
     }

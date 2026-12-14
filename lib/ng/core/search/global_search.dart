@@ -156,6 +156,11 @@ class NgGlobalSearch extends ChangeNotifier {
   /// Sets the typed text; searches after [debounce] (at once with [immediate]).
   void setQuery(String text, {bool immediate = false}) {
     _cancel();
+    if (text.trim() != _query.trim()) {
+      _failed = false;
+      _byKind = const {};
+      _batch = const NgSearchBatch();
+    }
     _query = text;
     _timer?.cancel();
     final epoch = ++_epoch;

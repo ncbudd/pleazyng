@@ -126,7 +126,7 @@ class _ArtistDetailScreenState extends BaseMediaListDetailScreen<ArtistDetailScr
 
   @override
   List<FocusableAction> getAppBarActions() {
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(widget.artist.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.artist.serverId));
     return buildMusicActions(
       onPin: canPinMusicHomeItem(context, widget.artist)
           ? () => unawaited(saveMusicHomePin(context, widget.artist))
@@ -143,7 +143,7 @@ class _ArtistDetailScreenState extends BaseMediaListDetailScreen<ArtistDetailScr
   Widget _buildHeader() {
     final tk = tokens(context);
     final textTheme = Theme.of(context).textTheme;
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(widget.artist.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.artist.serverId));
     final genres = widget.artist.genres ?? const [];
     final summary = widget.artist.summary;
 

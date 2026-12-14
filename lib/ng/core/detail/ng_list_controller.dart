@@ -102,6 +102,7 @@ class NgListController extends ChangeNotifier {
       _items = list;
     } catch (_) {
       if (_disposed) return;
+      _items = const [];
       _failed = true;
     }
     _loading = false;

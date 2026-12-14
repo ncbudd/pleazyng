@@ -257,7 +257,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     }
   }
 
+  int _subjectEpoch = 0;
   void _resetForSubject() {
+    _subjectEpoch++;
+    _tabSettle.cancel();
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _hubs = null;
@@ -494,6 +497,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   Future<void> _loadTab(LibraryTabType tab, {bool force = false}) async {
     if (_loading.contains(tab)) return;
+    final epoch = _subjectEpoch;
+    bool current() => mounted && epoch == _subjectEpoch;
     final loaded = switch (tab) {
       LibraryTabType.recommended => _hubs != null,
       LibraryTabType.browse => true,
@@ -514,12 +519,14 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       switch (tab) {
         case LibraryTabType.recommended:
           final hubs = await widget.data.hubs(subject.primary);
+          if (!current()) return;
           _hubs = ngPrepareHubs(hubs);
         case LibraryTabType.collections:
           final lists = await Future.wait([
             for (final library in subject.members)
               widget.data.collections(library).catchError((Object _) => const <MediaItem>[]),
           ]);
+          if (!current()) return;
           final seen = <String>{};
           _collections = [
             for (final list in lists)
@@ -527,19 +534,25 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 if (seen.add('${(item.title ?? '').toLowerCase()}|${item.serverId}')) TitleGroup.single(item),
           ];
         case LibraryTabType.playlists:
-          _playlists = await widget.data.playlists(subject.primary);
+          final playlists = await widget.data.playlists(subject.primary);
+          if (current()) _playlists = playlists;
         case LibraryTabType.genres:
-          _genres = await widget.data.genres(subject.primary);
+          final genres = await widget.data.genres(subject.primary);
+          if (current()) _genres = genres;
         case LibraryTabType.browse:
           break;
       }
     } catch (error) {
+      if (!current()) return;
       appLogger.w('NG library: ${tab.name} failed', error: error);
       _failed.add(tab);
     } finally {
-      _loading.remove(tab);
-      if (mounted) setState(() {});
-      if (_wantFirstCard && tab == LibraryTabType.recommended && mounted && (_hubs?.isNotEmpty ?? false)) {
+      if (current()) setState(() => _loading.remove(tab));
+      if (current() &&
+          _wantFirstCard &&
+          _tab == tab &&
+          tab == LibraryTabType.recommended &&
+          (_hubs?.isNotEmpty ?? false)) {
         if (!_focusIn(NgLibraryKeys.pills) && !_focusIn(NgLibraryKeys.body)) {
           _focusFirstCard();
         } else {

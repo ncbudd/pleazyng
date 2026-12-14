@@ -351,6 +351,39 @@ void main() {
   setUpAll(loadNgFonts);
   setUp(resetSharedPreferencesForTest);
 
+  testWidgets('late hubs after library switch', (tester) async {
+    final data = _Changing();
+    final screen = GlobalKey<NgLibraryScreenState>();
+    final actions = _Actions();
+    final subject = ValueNotifier(NgLibrarySubject.single(_movies));
+    final ladder = NgBackLadder(onExit: () {});
+    await pumpNgTv(
+      tester,
+      NgBackLadderScope(
+        ladder: ladder,
+        child: ValueListenableBuilder<NgLibrarySubject>(
+          valueListenable: subject,
+          builder: (_, value, child) =>
+              NgLibraryScreen(key: screen, subject: value, data: data, actions: actions, store: _MemoryStore()),
+        ),
+      ),
+    );
+    subject.value = NgLibrarySubject.single(_jellyMovies);
+    await tester.pumpAndSettle();
+    screen.currentState!.focusFirst();
+    await tester.pumpAndSettle();
+    final current = screen.currentState!.subject.primary.title;
+    expect(current, _jellyMovies.title);
+    expect(find.textContaining('Newest shelf'), findsWidgets);
+    data.old.complete([_hub(_movies, 'First shelf')]);
+    await tester.pumpAndSettle();
+    ngTvController.focus(NgLibraryKeys.rowItem(0, 0));
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(find.textContaining('First shelf'), findsNothing);
+    expect((actions.opened.single as MediaItem).serverId, _jellyMovies.serverId);
+  });
+
   final hubs = [
     MediaHub(
       id: 'recent',
@@ -1059,4 +1092,17 @@ void main() {
       expect(focusedNgKey(tester), NgLibraryKeys.search);
     });
   });
+}
+
+MediaHub _hub(MediaLibrary lib, String title) =>
+    MediaHub(id: lib.globalKey, title: title, type: 'movie', serverId: lib.serverId, items: _alphabet(lib, 8));
+
+class _Changing extends _FakeData {
+  _Changing() : super({});
+  final old = Completer<List<MediaHub>>();
+  @override
+  Future<List<MediaHub>> hubs(MediaLibrary library) async {
+    if (library == _movies) return old.future;
+    return [_hub(library, 'Newest shelf')];
+  }
 }

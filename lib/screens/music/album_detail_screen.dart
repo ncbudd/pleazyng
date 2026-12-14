@@ -145,7 +145,7 @@ class _AlbumDetailScreenState extends BaseMediaListDetailScreen<AlbumDetailScree
     final parentId = widget.album.parentId;
     if (parentId == null) return;
     // Offline (or a vanished server) there is no client to resolve the artist.
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(widget.album.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.album.serverId));
     if (client == null) return;
     await openArtistById(context, client, parentId);
   }
@@ -279,7 +279,7 @@ class _AlbumDetailScreenState extends BaseMediaListDetailScreen<AlbumDetailScree
 
   @override
   List<FocusableAction> getAppBarActions() {
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(widget.album.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.album.serverId));
     return buildMusicActions(
       onPin: canPinMusicHomeItem(context, widget.album)
           ? () => unawaited(saveMusicHomePin(context, widget.album))
@@ -300,7 +300,7 @@ class _AlbumDetailScreenState extends BaseMediaListDetailScreen<AlbumDetailScree
   Widget _buildHeader() {
     final tk = tokens(context);
     final textTheme = Theme.of(context).textTheme;
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(widget.album.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(widget.album.serverId));
     final artistName = widget.album.albumArtistTitle;
 
     final metaParts = <String>[

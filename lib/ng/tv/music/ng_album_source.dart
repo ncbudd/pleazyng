@@ -135,7 +135,7 @@ class AppNgAlbumSource extends ChangeNotifier implements NgAlbumSource {
     String? depth;
     if (!offline) {
       try {
-        final client = context.tryGetMediaClientWithFallback(serverIdOrNull(first.serverId));
+        final client = context.tryGetMediaClientForServer(serverIdOrNull(first.serverId));
         final info = await client?.getFileInfo(first);
         final stream = info?.versions.firstOrNull?.parts.firstOrNull?.streamsOfKind(MediaStreamKind.audio).firstOrNull;
         sampleRate = stream?.sampleRateFormatted;
@@ -150,7 +150,7 @@ class AppNgAlbumSource extends ChangeNotifier implements NgAlbumSource {
   Future<List<MediaItem>> _fetch() async {
     final album = _data.album;
     if (offline) return List.of(context.read<DownloadProvider>().getDownloadedTracksForAlbum(album.globalKey));
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(album.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(album.serverId));
     if (client == null) throw StateError('No server for this album');
     final scope = await MusicReadScope.forItem(context, album, selectedClient: client);
     if (scope == null) return const [];
@@ -222,7 +222,7 @@ class AppNgAlbumActions extends NgAlbumActions {
       return;
     }
     if (!await confirmBackgroundDownloadRestrictions(context) || !context.mounted) return;
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(album.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(album.serverId));
     if (client == null) return;
     try {
       final count = await provider.queueDownload(album, client);
@@ -241,7 +241,7 @@ class AppNgAlbumActions extends NgAlbumActions {
 
   @override
   bool canInstantMix(BuildContext context, MediaItem album) =>
-      context.tryGetMediaClientWithFallback(serverIdOrNull(album.serverId))?.capabilities.instantMix ?? false;
+      context.tryGetMediaClientForServer(serverIdOrNull(album.serverId))?.capabilities.instantMix ?? false;
 
   @override
   Future<void> instantMix(BuildContext context, MediaItem album) => playInstantMix(context, album);
@@ -259,7 +259,7 @@ class AppNgAlbumActions extends NgAlbumActions {
   Future<void> Function()? openArtist(BuildContext context, MediaItem album) {
     final parentId = album.parentId;
     if (parentId == null) return null;
-    final client = context.tryGetMediaClientWithFallback(serverIdOrNull(album.serverId));
+    final client = context.tryGetMediaClientForServer(serverIdOrNull(album.serverId));
     if (client == null) return null;
     return () => openArtistById(context, client, parentId);
   }

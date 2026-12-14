@@ -193,7 +193,7 @@ class _NgListPageState extends State<NgListPage> {
   /// Play is disabled until the list has loaded, so it takes the first focus once it has (an autofocus would have
   /// been spent on the disabled tile).
   void _focusPlayOnce() {
-    if (_focused || _c.isLoading || _c.items.isEmpty) return;
+    if (_focused || _c.isLoading || (!_c.failed && _c.items.isEmpty)) return;
     _focused = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _playNode.requestFocus();
@@ -207,8 +207,21 @@ class _NgListPageState extends State<NgListPage> {
     super.dispose();
   }
 
-  void _play({required bool shuffle, MediaItem? start}) =>
-      unawaited(_c.source.play(widget.subject, shuffle: shuffle, start: start));
+  void _playOrRetry() {
+    if (_c.failed) {
+      unawaited(_c.load());
+    } else {
+      _play(shuffle: false);
+    }
+  }
+
+  void _play({required bool shuffle, MediaItem? start}) async {
+    try {
+      await _c.source.play(widget.subject, shuffle: shuffle, start: start);
+    } catch (_) {
+      if (mounted) await _c.load();
+    }
+  }
 
   Future<void> _more(BuildContext context) async {
     await showNgOverlay<void>(
@@ -371,16 +384,18 @@ class _NgListPageState extends State<NgListPage> {
                   children: [
                     NgPlayTile(
                       key: const ValueKey('ng-list-play'),
-                      title: NgListStrings.playInOrder,
-                      subtitle: first == null || first == 0
+                      title: _c.failed ? t.common.retry : NgListStrings.playInOrder,
+                      subtitle: _c.failed
+                          ? (s.serverName ?? s.serverId ?? s.title)
+                          : first == null || first == 0
                           ? NgListStrings.startsWithFirst
                           : NgListStrings.firstUnwatched(first + 1),
                       focusNode: _playNode,
                       autofocus: true,
                       underlay: ngDetailUnderlay,
                       roomy: true,
-                      enabled: ready,
-                      onPressed: () => _play(shuffle: false),
+                      enabled: ready || _c.failed,
+                      onPressed: _playOrRetry,
                     ),
                     const SizedBox(width: ngDetailPillGap),
                     NgPill(
@@ -552,12 +567,12 @@ class _NgListPageState extends State<NgListPage> {
                     children: [
                       NgPill(
                         key: const ValueKey('ng-list-play'),
-                        label: NgListStrings.play,
-                        icon: 'play',
+                        label: _c.failed ? t.common.retry : NgListStrings.play,
+                        icon: _c.failed ? 'refresh' : 'play',
                         focusNode: _playNode,
                         autofocus: true,
-                        enabled: ready,
-                        onPressed: () => _play(shuffle: false),
+                        enabled: ready || _c.failed,
+                        onPressed: _playOrRetry,
                       ),
                       const SizedBox(height: 8),
                       NgPill(
@@ -636,7 +651,7 @@ class _NgListPageState extends State<NgListPage> {
                       style: NgKit.text(14, 18, tokens.textSecondary, weight: FontWeight.w500),
                     ),
                   ),
-                  onPressed: () => unawaited(_c.source.play(widget.subject, shuffle: false, start: item)),
+                  onPressed: () => _play(shuffle: false, start: item),
                   onMenu: () => widget.actions.showMenu(cell),
                 ),
               ),

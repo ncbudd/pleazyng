@@ -4,6 +4,7 @@ import '../../../utils/snackbar_helper.dart';
 import '../../../utils/error_message_utils.dart';
 import '../../../media/episode_collection.dart';
 import 'dart:async';
+import 'ng_detail_parts.dart' show ngHideSpoiler;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -123,9 +124,10 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final downloads = context.watch<DownloadProvider>();
-    final item = context.watch<WatchStateStore?>()?.apply(widget.item) ?? widget.item;
+    final store = context.watch<WatchStateStore?>();
+    final item = store?.apply(widget.item) ?? widget.item;
     final size = MediaQuery.sizeOf(context);
-    final episodes = _downloadedEpisodes(downloads);
+    final episodes = [for (final e in _downloadedEpisodes(downloads)) store?.apply(e) ?? e];
     final isContainer = item.kind == MediaKind.show || item.kind == MediaKind.season;
     // DownloadProvider applies local watch patches, including unsynced progress.
     final primaryPlay = isContainer
@@ -137,7 +139,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
         : sizes[item.globalKey];
     final sizeLabel = _formatBytes(bytes);
 
-    final artPath = item.serverId != null
+    final artPath = !ngHideSpoiler(item) && item.serverId != null
         ? downloads.getArtworkLocalPath(ServerId(item.serverId!), item.artPath ?? item.thumbPath)
         : null;
     final hasOffset = (primaryPlay?.viewOffsetMs ?? 0) > 0 && !primaryPlay!.isWatched;
@@ -147,6 +149,12 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
       if (item.durationMs != null && item.durationMs! > 0) formatDurationTextual(item.durationMs!),
       if (item.contentRating != null && item.contentRating!.isNotEmpty) item.contentRating!,
       if (isContainer && episodes.isNotEmpty) '${t.downloads.title} · ${episodes.length}',
+      if (isContainer && primaryPlay != null)
+        [
+          if (primaryPlay.parentIndex != null) 'S${primaryPlay.parentIndex}',
+          if (primaryPlay.index != null) 'E${primaryPlay.index}',
+          primaryPlay.title ?? primaryPlay.displayTitle,
+        ].join(' '),
     ];
 
     return Scaffold(
@@ -237,7 +245,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                       ),
                   ],
                 ),
-                if (item.summary != null && item.summary!.trim().isNotEmpty) ...[
+                if (!ngHideSpoiler(item) && item.summary != null && item.summary!.trim().isNotEmpty) ...[
                   const SizedBox(height: 14),
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: size.width * 0.54),
@@ -270,11 +278,11 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                         label: t.ng.s3c.detail.startOver,
                         onPressed: () => unawaited(_play(primaryPlay, fromStart: true)),
                       ),
-                    if (primaryPlay != null && item.serverId != null)
+                    if (primaryPlay != null && primaryPlay.serverId != null)
                       _OfflinePill(
                         glyph: 'check',
-                        label: item.isWatched ? t.tooltips.markAsUnwatched : t.tooltips.markAsWatched,
-                        onPressed: () => unawaited(_toggleWatched(item)),
+                        label: primaryPlay.isWatched ? t.tooltips.markAsUnwatched : t.tooltips.markAsWatched,
+                        onPressed: () => unawaited(_toggleWatched(primaryPlay)),
                       ),
                     if (!isContainer)
                       _OfflinePill(
@@ -288,7 +296,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                 if (episodes.isNotEmpty) ...[
                   const SizedBox(height: 36),
                   Text(
-                    primaryPlay == null ? t.downloads.title : [t.downloads.title, primaryPlay.displayTitle].join(' · '),
+                    t.downloads.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: NgKit.text(16, 22, tokens.textPrimary, weight: FontWeight.w600),
@@ -302,7 +310,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                       separatorBuilder: (_, _) => const SizedBox(width: 14),
                       itemBuilder: (context, i) {
                         final ep = episodes[i];
-                        final epArt = ep.serverId != null
+                        final epArt = !ngHideSpoiler(ep) && ep.serverId != null
                             ? downloads.getArtworkLocalPath(ServerId(ep.serverId!), ep.thumbPath)
                             : null;
                         final epSize = _formatBytes(sizes[ep.globalKey]);
