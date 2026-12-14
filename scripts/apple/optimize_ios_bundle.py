@@ -18,6 +18,7 @@ import math
 import os
 from pathlib import Path
 import plistlib
+import re
 import shlex
 import shutil
 import struct
@@ -291,6 +292,23 @@ def _entitlements(framework: Path) -> dict:
     return value
 
 
+def _signature_identifier(framework: Path) -> str | None:
+    result = subprocess.run(
+        ["codesign", "--display", "--verbose=4", str(framework)],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        if "not signed at all" in result.stderr:
+            return None
+        raise subprocess.CalledProcessError(
+            result.returncode, result.args, result.stdout, result.stderr,
+        )
+    match = re.search(r"(?m)^Identifier=(.+)$", result.stderr)
+    if not match:
+        raise BundleSizeError(f"Framework signature has no identifier: {framework.name}")
+    return match.group(1)
+
+
 def _bundle_bytes(path: Path) -> int:
     return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
 
@@ -306,12 +324,16 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
     _check_paths(framework)
     info = plistlib.loads((framework / "Info.plist").read_bytes())
     executable = info.get("CFBundleExecutable")
+    bundle_identifier = info.get("CFBundleIdentifier")
     if not isinstance(executable, str) or not executable or Path(executable).name != executable:
         raise BundleSizeError(f"Invalid framework executable: {framework.name}")
+    if not isinstance(bundle_identifier, str) or not bundle_identifier:
+        raise BundleSizeError(f"Invalid framework bundle identifier: {framework.name}")
     binary = framework / executable
     original = symbol_inventory(binary)
     edits, removed = asset_changes(framework / "flutter_assets") if framework.name == "App.framework" else ({}, [])
-    if not original["local_count"] and not edits and not removed:
+    identifier_mismatch = _signature_identifier(framework) != bundle_identifier
+    if not original["local_count"] and not edits and not removed and not identifier_mismatch:
         return None
     before = _bundle_bytes(framework)
     entitlements = _entitlements(framework)
@@ -333,7 +355,8 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             # The linker may retain local symbols required by relocations. If
             # strip leaves the bytes unchanged, avoid pointless re-signing on
             # an incremental build while still applying any resource edits.
-            if stripped.read_bytes() == staged_binary.read_bytes() and not edits and not removed:
+            if (stripped.read_bytes() == staged_binary.read_bytes() and not edits and not removed
+                    and not identifier_mismatch):
                 return None
             stripped.replace(staged_binary)
         assets = staged / "flutter_assets"
@@ -341,8 +364,9 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             (assets / name).write_bytes(contents)
         for name in removed:
             (assets / name).unlink()
-        sign = ["codesign", "--force", "--sign", identity, "--timestamp=none",
-                "--preserve-metadata=identifier,flags,requirements", "--generate-entitlement-der"]
+        sign = ["codesign", "--force", "--sign", identity, "--identifier", bundle_identifier,
+                "--timestamp=none", "--preserve-metadata=flags",
+                "--generate-entitlement-der"]
         if keychain:
             sign += ["--keychain", keychain]
         if entitlements:
@@ -351,6 +375,8 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             sign += ["--entitlements", str(entitlement_file)]
         _run([*sign, str(staged)])
         _run(["codesign", "--verify", "--strict", str(staged)])
+        if _signature_identifier(staged) != bundle_identifier:
+            raise BundleSizeError(f"Re-signing did not restore the framework bundle identifier: {framework.name}")
         if _entitlements(staged) != entitlements:
             raise BundleSizeError(f"Re-signing changed framework entitlements: {framework.name}")
         signed = symbol_inventory(staged_binary)
@@ -369,6 +395,7 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
     return {"framework": framework.name, "bytes_before": before, "bytes_after": after,
             "raw_bytes_removed": before - after, "local_symbols_removed": removed_symbols,
             "removed_assets": removed, "rewritten_manifests": sorted(edits),
+            "signature_identifier_repaired": identifier_mismatch,
             "exports_preserved": True, "uuid_preserved": True, "signature_verified": True}
 
 
