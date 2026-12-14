@@ -2205,6 +2205,7 @@ require(
     and "inputs.reuse_repaired_run_id == 'tizen-rebuild'" in release_condition
     and "needs.validate-trusted-ref.outputs.repackage_windows == 'true'" in release_condition
     and "inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success'" in release_condition
+    and "inputs.reuse_repaired_run_id != 'windows-rebuild' && needs.build-windows.result == 'skipped'" in release_condition
     and "(inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'windows-rebuild')" in job("build-windows")
     and "--rebuild-windows" in named_step(job("create-release"), "Recover verified platform artifacts")
     and "inputs.reuse_repaired_run_id == 'windows-rebuild'" in named_step(release, "Download Windows x64 artifact")
