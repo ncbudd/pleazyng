@@ -1,3 +1,5 @@
+import '../../../widgets/media_context_menu.dart';
+import '../detail/ng_more_panel.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -928,7 +930,16 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         return true;
       case NgCardKey.play:
       case NgCardKey.menu:
-        return false;
+        if (tab != LibraryTabType.collections && tab != LibraryTabType.playlists) return false;
+        final target = _focus?.nodeFor(cell(index))?.context;
+        if (target == null) return false;
+        if (key == NgCardKey.play) {
+          final menu = target.findAncestorStateOfType<MediaContextMenuState>();
+          if (menu != null) unawaited(menu.playList(target));
+        } else {
+          widget.actions.showMenu(target);
+        }
+        return true;
     }
   }
 
@@ -1763,6 +1774,42 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   /// Wide art tiles across the whole page, [tileColumns] to a row (collections, playlists, genres): 16:9 each, so
   /// the page has no empty half.
+  Widget _listTile(
+    LibraryTabType tab,
+    int index,
+    int count,
+    int columns,
+    Size size,
+    void Function(int) open,
+    Widget Function(int, Size) body,
+  ) {
+    final tile = NgLabelTile(
+      focusKey: NgLibraryKeys.cell(tab, index),
+      size: size,
+      onKey: (key) => _onTileKey(tab, index, count, columns, key, () => open(index)),
+      child: body(index, size),
+    );
+    final item = switch (tab) {
+      LibraryTabType.collections => _collections![index].display,
+      LibraryTabType.playlists => _playlists![index],
+      _ => null,
+    };
+    if (item == null) return tile;
+    void refresh() => unawaited(_loadTab(tab, force: true));
+    return MediaContextMenu(
+      item: item,
+      onListRefresh: refresh,
+      onRefresh: (_) => refresh(),
+      presenter: (context, title, choices) => showNgMorePanel(
+        context,
+        info: const NgMoreInfo(subtitle: ''),
+        title: title ?? (item is MediaPlaylist ? item.title : (item as MediaItem).displayTitle),
+        choices: choices,
+      ),
+      child: tile,
+    );
+  }
+
   Widget _tileList(
     NgTokens tokens,
     double left,
@@ -1790,14 +1837,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           for (var column = 0; column < columns; column++) ...[
             if (column > 0) SizedBox(width: tokens.cardGap),
             if (row * columns + column < count)
-              NgLabelTile(
-                focusKey: NgLibraryKeys.cell(tab, row * columns + column),
-                size: size,
-                onKey: (key) => _onTileKey(tab, row * columns + column, count, columns, key, () {
-                  open(row * columns + column);
-                }),
-                child: body(row * columns + column, size),
-              ),
+              _listTile(tab, row * columns + column, count, columns, size, open, body),
           ],
         ],
       ),

@@ -85,7 +85,14 @@ abstract class NgFindNextDelegate extends ChangeNotifier {
 
 /// NG TV Find Your Next screen (`_ref/hb-01-find-next.png`, `_ref/S3-SPEC.md` §7.2 `hb-01`).
 class NgFindNextScreen extends StatefulWidget {
-  const NgFindNextScreen({super.key, this.libraryGlobalKey, this.includeCatalog = false, this.delegate});
+  final bool openSavedPicksOnStart;
+  const NgFindNextScreen({
+    super.key,
+    this.openSavedPicksOnStart = false,
+    this.libraryGlobalKey,
+    this.includeCatalog = false,
+    this.delegate,
+  });
 
   final String? libraryGlobalKey;
   final bool includeCatalog;
@@ -136,6 +143,8 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
 
   @override
   bool get sessionIncludeCatalog => widget.includeCatalog;
+  @override
+  bool get sessionOpenSavedPicksOnStart => widget.openSavedPicksOnStart;
 
   @override
   bool get sessionAutoLoad => widget.delegate == null;

@@ -272,6 +272,51 @@ void main() {
   });
 
   group('MediaContextMenu presenter', () {
+    testWidgets('TV with local storage offers downloads on eligible titles', (tester) async {
+      final harness = await _pumpSiblingMusicMenu(
+        tester,
+        item: testMediaItem(
+          id: 'movie',
+          backend: MediaBackend.jellyfin,
+          kind: MediaKind.movie,
+          title: 'Movie',
+          serverId: 'srv-1',
+        ),
+        relatedItems: const [],
+      );
+      final shortcuts = await harness.menuKey.currentState!.titleShortcuts();
+      expect(shortcuts.map((a) => a.value), contains('download'));
+    });
+
+    testWidgets('TV shortcuts use item capabilities and omit destructive actions', (tester) async {
+      var probes = 0;
+      final key = await _pumpJellyfinItemMenu(
+        tester,
+        isAdministrator: true,
+        handler: (_) async {
+          probes++;
+          return _canDeleteResponse('movie-1', true);
+        },
+        item: testMediaItem(
+          id: 'movie-1',
+          backend: MediaBackend.jellyfin,
+          kind: MediaKind.movie,
+          title: 'Movie',
+          serverId: 'srv-1',
+        ),
+      );
+      final before = probes;
+      final actions = await key.currentState!.titleShortcuts();
+      expect(actions.map((a) => a.value), contains('add_to'));
+      expect(
+        actions.map((a) => a.value),
+        isNot(contains('download')),
+        reason: 'the TV fixture emulates Apple TV without file storage',
+      );
+      expect(actions.any((a) => a.destructive || a.value == 'seerr_request' || a.value == 'shuffle_play'), isFalse);
+      expect(probes, before, reason: 'no permission probe for server deletion when building visible actions');
+    });
+
     testWidgets('a presenter shows the entries in place of the default list', (tester) async {
       List<MediaMenuChoice>? seen;
       String? seenTitle;
@@ -2566,7 +2611,7 @@ Future<_SiblingMusicMenuHarness> _pumpSiblingMusicMenu(
   LocaleSettings.setLocaleSync(AppLocale.en);
 
   final db = AppDatabase.forTesting(NativeDatabase.memory());
-  JellyfinApiCache.initialize(db);
+  if (item.kind.isMusic) JellyfinApiCache.initialize(db);
   final downloadManager = DownloadManagerService(
     database: db,
     storageService: DownloadStorageService.instance,

@@ -1,3 +1,6 @@
+import '../../../screens/sources/source_navigation.dart';
+import '../../../screens/settings/services_settings_screen.dart';
+import '../../../sources/publication_shelf.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -153,6 +156,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   bool _isReconnecting = false;
   bool _railOpen = false;
   bool _showHiddenLibraries = false;
+  final _collapsedServers = <String>{};
+  Listenable? _railPreferences;
+  void _rebuildRail() {
+    if (mounted) setState(() {});
+  }
+
   bool _isOverlaySheetOpen = false;
   bool _routeIsCurrent = true;
 
@@ -214,6 +223,15 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       _lastHasExplore = context.read<CatalogSourcesProvider>().hasAnySource && _showExploreTabSetting;
     } catch (_) {
       _lastHasExplore = false;
+    }
+    final railSettings = SettingsService.instanceOrNull;
+    if (railSettings != null) {
+      _railPreferences = Listenable.merge([
+        railSettings.listenable(SettingsService.alwaysKeepSidebarOpen),
+        railSettings.listenable(SettingsService.librariesSectionExpanded),
+        railSettings.listenable(SettingsService.groupLibrariesByServer),
+        railSettings.listenable(SettingsService.hideEmptyLibraries),
+      ])..addListener(_rebuildRail);
     }
     _showExploreTabListenable = SettingsService.instanceOrNull?.listenable(SettingsService.showExploreTab);
     _showExploreTabListenable?.addListener(_handleCatalogSourcesChanged);
@@ -369,6 +387,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     _multiServerProvider?.removeListener(_handleLiveTvChanged);
     _catalogSourcesProvider?.removeListener(_handleCatalogSourcesChanged);
     _requestsAccount?.removeListener(_handleRequestsChanged);
+    _railPreferences?.removeListener(_rebuildRail);
     _showExploreTabListenable?.removeListener(_handleCatalogSourcesChanged);
     _gamesTabListenable?.removeListener(_handleTabAvailabilityChanged);
     _profileShowExploreTabListenable?.removeListener(_handleCatalogSourcesChanged);
@@ -852,8 +871,32 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       case NgRailAction.hiddenLibraries:
         setState(() => _showHiddenLibraries = !_showHiddenLibraries);
       case NgRailAction.profile:
-      case NgRailAction.serverHeader:
         break;
+      case NgRailAction.connectors:
+        unawaited(
+          Navigator.of(
+            context,
+          ).push<void>(MaterialPageRoute(builder: (_) => const ServicesSettingsScreen(connectorsOnly: true))),
+        );
+      case NgRailAction.savedPicks:
+        unawaited(
+          Navigator.of(
+            context,
+          ).push<void>(MaterialPageRoute(builder: (_) => const NgFindNextScreen(openSavedPicksOnStart: true))),
+        );
+      case NgRailAction.librariesHeader:
+        final settings = SettingsService.instance;
+        unawaited(
+          settings.write(
+            SettingsService.librariesSectionExpanded,
+            !settings.read(SettingsService.librariesSectionExpanded),
+          ),
+        );
+      case NgRailAction.serverHeader:
+        final id = entry.id.substring('server:'.length);
+        setState(() {
+          if (!_collapsedServers.add(id)) _collapsedServers.remove(id);
+        });
     }
   }
 
@@ -878,7 +921,32 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     // Only whether a track is loaded matters here: select, so playback ticks never rebuild the shell.
     final hasTrack = context.select<MusicPlaybackService?, bool>((m) => m?.currentTrack != null);
     _libraryGroups = _libraryPrefs.groupsFor(visible);
+    final sources = context.watch<SourceController?>();
     return buildNgRailEntries(
+      librariesLabel: t.navigation.libraries,
+      expanded: settings?.read(SettingsService.librariesSectionExpanded) ?? true,
+      collapsedServers: _collapsedServers,
+      connectorsLabel: t.connectorBrowser.title,
+      savedPicksLabel: t.discover.findNext.saved,
+      sources: [
+        if (sources?.blocked != true) ...[
+          NgRailEntry(
+            id: 'source:files',
+            action: NgRailAction.library,
+            label: t.fileSources.title,
+            libraryKey: 'source:files',
+            icon: Symbols.folder_open_rounded,
+          ),
+          for (final shelf in sources?.shelves ?? const <PublicationShelf>{})
+            NgRailEntry(
+              id: 'source:${shelf.name}',
+              action: NgRailAction.library,
+              label: shelfLabel(shelf),
+              icon: shelfIcon(shelf),
+              libraryKey: 'source:${shelf.name}',
+            ),
+        ],
+      ],
       groups: _libraryGroups,
       visibleTabs: _visibleTabs(_isOffline),
       libraries: visible,
@@ -1305,6 +1373,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
                         memory: _focusMemory,
                         child: NgShellFrame(
                           key: _frame,
+                          pinned: SettingsService.instanceOrNull?.read(SettingsService.alwaysKeepSidebarOpen) ?? false,
                           entries: entries,
                           currentEntryId: _musicShown
                               ? 'music'

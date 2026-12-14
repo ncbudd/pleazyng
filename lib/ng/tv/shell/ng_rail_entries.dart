@@ -1,14 +1,26 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../../media/media_kind.dart';
 import '../../../media/media_library.dart';
 import '../../../navigation/navigation_tabs.dart';
 import '../../../utils/library_grouping.dart';
 import '../../core/titles/library_roles.dart';
 
 /// What a rail entry does when chosen.
-enum NgRailAction { tab, library, hiddenLibraries, music, findNext, nowPlaying, reconnect, profile, serverHeader }
+enum NgRailAction {
+  tab,
+  library,
+  hiddenLibraries,
+  music,
+  findNext,
+  savedPicks,
+  connectors,
+  librariesHeader,
+  nowPlaying,
+  reconnect,
+  profile,
+  serverHeader,
+}
 
 /// One entry of the TV rail.
 @immutable
@@ -34,7 +46,7 @@ class NgRailEntry {
   /// Pinned to the bottom group (Settings, profile).
   final bool bottom;
 
-  bool get focusable => action != NgRailAction.serverHeader;
+  bool get focusable => action != NgRailAction.serverHeader || icon != null;
 
   @override
   bool operator ==(Object other) =>
@@ -100,6 +112,12 @@ List<NgRailEntry> buildNgRailEntries({
   required bool isOffline,
   required bool hasNowPlaying,
   required NgRailVocabulary words,
+  String? librariesLabel,
+  bool expanded = true,
+  Set<String> collapsedServers = const {},
+  List<NgRailEntry> sources = const [],
+  String? connectorsLabel,
+  String? savedPicksLabel,
   List<NgLibraryGroup> groups = const [],
 }) {
   // Copy libraries of one title set show as one entry (the group, at its primary's place); the others go.
@@ -143,49 +161,77 @@ List<NgRailEntry> buildNgRailEntries({
   ];
 
   if (visible.contains(NavigationTabId.libraries)) {
-    final serverIds = {for (final lib in libraries) lib.serverId ?? ''};
-    if (groupByServer && serverIds.length > 1) {
-      final grouped = groupLibrariesByFirstAppearance(libraries);
-      for (final serverKey in grouped.serverOrder) {
-        final bucket = grouped.byServer[serverKey]!;
-        if (serverKey.isNotEmpty) {
-          entries.add(
-            NgRailEntry(
-              id: 'server:$serverKey',
-              action: NgRailAction.serverHeader,
-              label: bucket.first.serverName ?? serverKey,
-            ),
-          );
-        }
-        entries.addAll(bucket.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
-      }
-    } else {
-      entries.addAll(libraries.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
-    }
-    // Hidden libraries stay reachable (parity 2.07): one expander row, the libraries under it when open.
-    if (hiddenLibraries.isNotEmpty && hiddenLibrariesLabel != null) {
+    if (librariesLabel != null) {
       entries.add(
         NgRailEntry(
-          id: 'hidden-libraries',
-          action: NgRailAction.hiddenLibraries,
-          label: hiddenLibrariesLabel(hiddenLibraries.length),
-          icon: hiddenLibrariesIcon,
+          id: 'libraries',
+          action: NgRailAction.librariesHeader,
+          label: librariesLabel,
+          icon: expanded ? Symbols.expand_more_rounded : Symbols.chevron_right_rounded,
         ),
       );
-      if (showHiddenLibraries) entries.addAll(hiddenLibraries.map((lib) => _library(lib, words)));
+    }
+    if (expanded) {
+      final serverIds = {for (final lib in libraries) lib.serverId ?? ''};
+      if (groupByServer && serverIds.length > 1) {
+        final grouped = groupLibrariesByFirstAppearance(libraries);
+        for (final serverKey in grouped.serverOrder) {
+          final bucket = grouped.byServer[serverKey]!;
+          if (serverKey.isNotEmpty) {
+            entries.add(
+              NgRailEntry(
+                id: 'server:$serverKey',
+                action: NgRailAction.serverHeader,
+                label: bucket.first.serverName ?? serverKey,
+                icon: collapsedServers.contains(serverKey)
+                    ? Symbols.chevron_right_rounded
+                    : Symbols.expand_more_rounded,
+              ),
+            );
+          }
+          if (collapsedServers.contains(serverKey)) continue;
+          entries.addAll(bucket.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
+        }
+      } else {
+        entries.addAll(libraries.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
+      }
+      entries.addAll(sources);
+      // Hidden libraries stay reachable (parity 2.07): one expander row, the libraries under it when open.
+      if (hiddenLibraries.isNotEmpty && hiddenLibrariesLabel != null) {
+        entries.add(
+          NgRailEntry(
+            id: 'hidden-libraries',
+            action: NgRailAction.hiddenLibraries,
+            label: hiddenLibrariesLabel(hiddenLibraries.length),
+            icon: hiddenLibrariesIcon,
+          ),
+        );
+        if (showHiddenLibraries) entries.addAll(hiddenLibraries.map((lib) => _library(lib, words)));
+      }
     }
   }
-
   final online = !isOffline;
-  final hasMusicLibrary = libraries.any((lib) => lib.kind == MediaKind.artist);
   entries.addAll([
-    if (online && hasMusicLibrary)
-      NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
+    if (online) NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
     if (visible.contains(NavigationTabId.liveTv)) tab(NavigationTabId.liveTv),
     if (visible.contains(NavigationTabId.explore)) tab(NavigationTabId.explore),
     if (online && visible.contains(NavigationTabId.discover))
       NgRailEntry(id: 'find-next', action: NgRailAction.findNext, label: words.findNext, icon: words.findNextIcon),
+    if (online && visible.contains(NavigationTabId.discover) && savedPicksLabel != null)
+      NgRailEntry(
+        id: 'saved-picks',
+        action: NgRailAction.savedPicks,
+        label: savedPicksLabel,
+        icon: Symbols.bookmarks_rounded,
+      ),
     if (visible.contains(NavigationTabId.requests)) tab(NavigationTabId.requests),
+    if (connectorsLabel != null)
+      NgRailEntry(
+        id: 'connectors',
+        action: NgRailAction.connectors,
+        label: connectorsLabel,
+        icon: Symbols.grid_view_rounded,
+      ),
     if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
     if (visible.contains(NavigationTabId.downloads)) tab(NavigationTabId.downloads),
     if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
@@ -279,6 +325,10 @@ String? currentNgRailEntryId(
   if (tab == NavigationTabId.libraries) {
     for (final entry in entries) {
       if (entry.action == NgRailAction.library && entry.libraryKey == libraryKey) return entry.id;
+    }
+    if (!entries.any((e) => e.action == NgRailAction.library) &&
+        entries.any((e) => e.action == NgRailAction.librariesHeader)) {
+      return 'libraries';
     }
     // A single library of a merged group (opened from its long-press menu) lights the group's entry.
     final groupKey = libraryKey == null ? null : groupKeyOf?.call(libraryKey);

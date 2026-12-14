@@ -44,6 +44,7 @@ class NgShellFrame extends StatefulWidget {
     this.openDownloads,
     this.reconnect,
     this.overlay,
+    this.pinned = false,
   });
 
   final List<NgRailEntry> entries;
@@ -54,6 +55,7 @@ class NgShellFrame extends StatefulWidget {
 
   /// The page area (an IndexedStack of the pages).
   final Widget content;
+  final bool pinned;
 
   /// Runs a rail entry (select the page, push a screen, reconnect). The frame then closes the rail as fits.
   final ValueChanged<NgRailEntry> onChoose;
@@ -255,6 +257,8 @@ class NgShellFrameState extends State<NgShellFrame> {
   void _choose(NgRailEntry entry) {
     switch (entry.action) {
       case NgRailAction.serverHeader:
+      case NgRailAction.librariesHeader:
+        widget.onChoose(entry);
         return;
       case NgRailAction.profile:
         _openPanel();
@@ -271,6 +275,8 @@ class NgShellFrameState extends State<NgShellFrame> {
         return;
       case NgRailAction.music:
       case NgRailAction.findNext:
+      case NgRailAction.savedPicks:
+      case NgRailAction.connectors:
       case NgRailAction.nowPlaying:
         closeRail();
         widget.onChoose(entry);
@@ -393,7 +399,13 @@ class NgShellFrameState extends State<NgShellFrame> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final viewport = constraints.maxWidth;
-          final contentLeft = tokens.railRestWidth;
+          final contentLeft = widget.pinned ? tokens.railSheetLeft + tokens.railOpenWidth : tokens.railRestWidth;
+          // TV layouts use the same virtual canvas as their art and grid metrics.
+          // Scale that canvas into the remaining width so the pinned sheet never
+          // covers a card or clips the last column. Keep its focus tree stable.
+          final naturalWidth = viewport - tokens.railRestWidth;
+          final scale = widget.pinned && viewport > contentLeft ? (viewport - contentLeft) / naturalWidth : 1.0;
+          final height = constraints.maxHeight / scale;
           return MainScreenFocusScope(
             focusSidebar: openRail,
             sideNavigationWidth: contentLeft,
@@ -418,7 +430,20 @@ class NgShellFrameState extends State<NgShellFrame> {
                     bottom: 0,
                     left: contentLeft,
                     right: 0,
-                    child: FocusScope(node: _contentScope, child: widget.content),
+                    child: FocusScope(
+                      node: _contentScope,
+                      child: FittedBox(
+                        fit: BoxFit.fill,
+                        child: SizedBox(
+                          width: naturalWidth,
+                          height: height,
+                          child: MediaQuery(
+                            data: MediaQuery.of(context).copyWith(size: Size(viewport, height)),
+                            child: widget.content,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                   // The rail's gutter is opaque page colour: whatever the page draws past its left edge (a row's focus
                   // glow room, a card scrolled out) never shows beside the rail.
@@ -475,7 +500,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                         child: NgRail(
                           entries: widget.entries,
                           currentId: widget.currentEntryId,
-                          open: _railOpen,
+                          open: _railOpen || widget.pinned,
                           onChoose: _choose,
                           onClose: () => closeRail(),
                           onMenu: widget.libraryMenu == null ? null : _onRailMenu,

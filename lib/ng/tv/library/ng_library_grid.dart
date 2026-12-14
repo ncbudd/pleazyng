@@ -465,6 +465,8 @@ class _NgLabelTileState extends State<NgLabelTile> {
       },
       child: GestureDetector(
         onTap: () => widget.onKey(NgCardKey.select),
+        onLongPress: () => widget.onKey(NgCardKey.menu),
+        onSecondaryTap: () => widget.onKey(NgCardKey.menu),
         child: AnimatedScale(
           scale: _focused ? focus.buttonScale : 1,
           duration: tokens.focusMove,

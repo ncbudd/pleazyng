@@ -137,13 +137,14 @@ void main() {
         'tab:search',
         'tab:discover',
         'library:s1:m1',
+        'music',
         'find-next',
         'tab:downloads',
         'tab:settings',
       ]);
     });
 
-    test('omits music entry when no artist library is present', () {
+    test('keeps Music Home for local and connected services without a server music library', () {
       final visibleTabs = NavigationTab.getVisibleTabs(isOffline: false);
       final libraries = [
         _library(id: 'm1', title: 'Movies', kind: MediaKind.movie, serverId: 's1'),
@@ -159,10 +160,34 @@ void main() {
         words: _testVocabulary(),
       );
 
-      expect(entries.any((e) => e.action == NgRailAction.music), isFalse);
-      expect(entries.any((e) => e.id == 'music'), isFalse);
+      expect(entries.any((e) => e.action == NgRailAction.music), isTrue);
+      expect(entries.any((e) => e.id == 'music'), isTrue);
     });
 
+    for (final offline in [false, true]) {
+      test('Files and shelves without a server, offline=$offline', () {
+        List<NgRailEntry> entries(bool expanded) => buildNgRailEntries(
+          visibleTabs: NavigationTab.getVisibleTabs(isOffline: offline, hasFileSources: true),
+          isOffline: offline,
+          groupByServer: false,
+          hasNowPlaying: false,
+          words: _testVocabulary(),
+          libraries: const [],
+          sources: [
+            for (final key in ['source:files', 'source:ebooks'])
+              NgRailEntry(id: key, libraryKey: key, action: NgRailAction.library, label: key),
+          ],
+          expanded: expanded,
+          librariesLabel: 'Libraries',
+          connectorsLabel: 'Connectors',
+          savedPicksLabel: 'Saved picks',
+        );
+        final ids = entries(true).map((e) => e.id);
+        expect(ids, containsAll(['libraries', 'source:files', 'source:ebooks', 'connectors']));
+        expect(ids.contains('saved-picks'), !offline);
+        expect(entries(false).map((e) => e.id), isNot(contains('source:files')));
+      });
+    }
     test('places reconnect first and omits music and find-next when offline', () {
       final visibleTabs = NavigationTab.getVisibleTabs(isOffline: true);
       final libraries = [
@@ -188,7 +213,7 @@ void main() {
       expect(entries.map((e) => e.id).toList(), ['profile', 'reconnect', 'tab:downloads', 'tab:settings']);
     });
 
-    test('inserts non-focusable server headers only when grouping multiple servers', () {
+    test('inserts focusable server headers only when grouping multiple servers', () {
       final visibleTabs = NavigationTab.getVisibleTabs(isOffline: false);
       final multiServerLibraries = [
         _library(id: 'm1', title: 'Movies', kind: MediaKind.movie, serverId: 'srv-1', serverName: 'Alpha'),
@@ -207,7 +232,7 @@ void main() {
 
       final headers = grouped.where((e) => e.action == NgRailAction.serverHeader).toList();
       expect(headers, hasLength(2));
-      expect(headers.every((e) => !e.focusable), isTrue);
+      expect(headers.every((e) => e.focusable), isTrue);
       expect(headers.map((e) => (id: e.id, label: e.label, tab: e.tab)).toList(), [
         (id: 'server:srv-1', label: 'Alpha', tab: null),
         (id: 'server:srv-2', label: 'Beta', tab: null),

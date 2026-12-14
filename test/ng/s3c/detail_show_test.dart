@@ -109,7 +109,7 @@ void main() {
       final extras = _Extras([testMediaItem(id: 'extra:1', kind: MediaKind.clip, title: 'Behind the scenes')]);
       await _pumpShow(tester, canvas: tvCanvas, extras: extras);
       expect(find.byKey(const ValueKey('extras')), findsOneWidget);
-      expect(find.text('Extras'), findsOneWidget);
+      expect(find.text('Extras'), findsNWidgets(2), reason: 'direct action and row heading');
       // Rest: the row is below the canvas (the 675 dp canvas draws at 2x).
       expect(tester.getTopLeft(find.byKey(const ValueKey('extras-title'))).dy / 2, greaterThan(675 - 30));
       // Down from the actions walks to the tabs, the episodes, then the cast row; one more Down is the extras.

@@ -1,3 +1,4 @@
+import 'ng_title_shortcuts.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -340,6 +341,7 @@ class _NgShowPageState extends State<NgShowPage> {
       ),
       Positioned(
         key: const ValueKey('actions'),
+        right: NgMovieLayout.right,
         left: NgMovieLayout.controlLeft,
         top: NgShowLayout.tileTop + _dy,
         // Down from any action lands on the chosen season's tab (or the season pill), not on whichever tab happens
@@ -729,38 +731,45 @@ class _NgShowPageState extends State<NgShowPage> {
         ),
         const SizedBox(height: NgShowLayout.rowGap),
         NgRowHold(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_c.trailer != null) ...[
-                NgPill(
-                  label: s.trailer,
-                  icon: 'trailer',
-                  underlay: ngDetailUnderlay,
+          child: NgTitleActionStrip(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_c.trailer != null) ...[
+                  NgPill(
+                    label: s.trailer,
+                    icon: 'trailer',
+                    underlay: ngDetailUnderlay,
+                    height: NgShowLayout.mainRow,
+                    onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
+                  ),
+                  const SizedBox(width: ngDetailPillGap),
+                ],
+                if (next != null) ...[
+                  NgAudioSubsPill(
+                    item: next,
+                    actions: widget.actions,
+                    underlay: ngDetailUnderlay,
+                    height: NgShowLayout.mainRow,
+                  ),
+                  const SizedBox(width: ngDetailPillGap),
+                ],
+                NgTitleShortcuts(
+                  item: _c.item,
                   height: NgShowLayout.mainRow,
-                  onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
+                  bonus: widget.extras?.previews.isNotEmpty == true ? () => widget.extras!.browse(context) : null,
                 ),
-                const SizedBox(width: ngDetailPillGap),
+                Builder(
+                  builder: (pillContext) => NgPill(
+                    label: s.more,
+                    icon: 'more',
+                    underlay: ngDetailUnderlay,
+                    height: NgShowLayout.mainRow,
+                    onPressed: () => widget.actions.showMenu(pillContext),
+                  ),
+                ),
               ],
-              if (next != null) ...[
-                NgAudioSubsPill(
-                  item: next,
-                  actions: widget.actions,
-                  underlay: ngDetailUnderlay,
-                  height: NgShowLayout.mainRow,
-                ),
-                const SizedBox(width: ngDetailPillGap),
-              ],
-              Builder(
-                builder: (pillContext) => NgPill(
-                  label: s.more,
-                  icon: 'more',
-                  underlay: ngDetailUnderlay,
-                  height: NgShowLayout.mainRow,
-                  onPressed: () => widget.actions.showMenu(pillContext),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],

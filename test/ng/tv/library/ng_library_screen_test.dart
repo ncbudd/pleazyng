@@ -1,3 +1,4 @@
+import 'package:plezy/widgets/media_context_menu.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -506,6 +507,10 @@ void main() {
       await open(tester, LibraryTabType.playlists, some);
       expect(find.text('Friday night'), findsOneWidget);
       expect(find.text('12 items'), findsOneWidget);
+      final menu = tester.widget<MediaContextMenu>(
+        find.ancestor(of: find.text('Friday night'), matching: find.byType(MediaContextMenu)),
+      );
+      expect((menu.item as MediaPlaylist).id, 'p1');
     });
 
     testWidgets('an empty Playlists tab is centred on the page', (tester) async {
@@ -526,6 +531,10 @@ void main() {
         ],
       );
       await open(tester, LibraryTabType.collections, data);
+      final menu = tester.widget<MediaContextMenu>(
+        find.ancestor(of: find.text('Trilogies'), matching: find.byType(MediaContextMenu)),
+      );
+      expect(menu.item, same(c1));
       final a = tester.getRect(find.text('Trilogies'));
       expect(find.text('Holiday'), findsOneWidget);
       final tile = tester.getRect(find.byKey(ValueKey('ng-art-tile-${c1.globalKey}')));

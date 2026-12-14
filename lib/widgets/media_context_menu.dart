@@ -364,7 +364,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         _tapPosition = Offset(topLeft.dx + size.width / 2, topLeft.dy + size.height / 2);
       }
     }
-    _showContextMenu(menuContext);
+    unawaited(_showContextMenu(menuContext));
   }
 
   String? get _itemServerId => switch (widget.item) {
@@ -441,14 +441,42 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     }
   }
 
-  void _showContextMenu(BuildContext context) async {
+  /// List tiles use the same video queue and audio playlist selection as Play.
+  Future<void> playList(BuildContext context) => _launchCollectionOrPlaylist(context, shuffle: false);
+
+  /// Visible title actions are a subset of the menu, with the same gates.
+  /// The item may change while the account providers are resolving.
+  Future<List<MediaMenuChoice>> titleShortcuts() async {
+    final item = widget.item;
+    final menu = await _resolveMenuContext(context, shortcut: true);
+    if (!mounted || !identical(item, widget.item)) return const [];
+    const allowed = {
+      'download',
+      'manage_sync',
+      'toggle_watchlist',
+      'shuffle_play',
+      'seerr_request',
+      'seerr_availability_alert',
+      'add_to',
+    };
+    return [
+      for (final action in _buildItemMenuActions(context, menu))
+        if (!action.destructive && allowed.contains(action.value))
+          MediaMenuChoice(value: action.value, label: action.label),
+    ];
+  }
+
+  Future<void> activateShortcut(MediaMenuChoice action) => _showContextMenu(context, shortcut: action);
+
+  Future<void> _showContextMenu(BuildContext context, {MediaMenuChoice? shortcut}) async {
     if (_isContextMenuOpen) return;
     _isContextMenuOpen = true;
 
     final previousFocus = FocusManager.instance.primaryFocus;
 
-    final menu = await _resolveMenuContext(context);
-    if (!mounted || !context.mounted) {
+    final item = widget.item;
+    final menu = await _resolveMenuContext(context, shortcut: shortcut != null);
+    if (!mounted || !context.mounted || !identical(item, widget.item)) {
       // The awaited probe outlived the widget; the try/finally that normally
       // clears this flag only starts once the menu is on screen.
       _isContextMenuOpen = false;
@@ -487,7 +515,14 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     // screen context from ABOVE its host (which would skip the host and
     // fall back to a hostless modal sheet).
     final presenter = widget.presenter;
-    final selected = presenter != null
+    // Resolve the action again at press time. Never silently invert a watchlist
+    // action or run a stale request after a permission or account change.
+    final selected = shortcut != null
+        ? menuActions
+              .where((a) => !a.destructive && a.value == shortcut.value && a.label == shortcut.label)
+              .firstOrNull
+              ?.value
+        : presenter != null
         ? await presenter(this.context, _itemMenuTitle(), [
             for (final a in menuActions) MediaMenuChoice(value: a.value, label: a.label, destructive: a.destructive),
           ])
@@ -529,7 +564,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
 
   /// Resolve everything the entry list depends on. The deletion probe is the
   /// one awaited step, so callers re-check `mounted` on return.
-  Future<_MenuContext> _resolveMenuContext(BuildContext context) async {
+  Future<_MenuContext> _resolveMenuContext(BuildContext context, {bool shortcut = false}) async {
     final mediaItem = _mediaItem;
     final playlist = _playlist;
     final mediaKind = mediaItem?.kind;
@@ -654,6 +689,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         mediaKind == MediaKind.show ||
         mediaKind == MediaKind.season;
     final canDeleteFromServer =
+        !shortcut &&
         isDeletableKind &&
         (itemBackend != MediaBackend.plex || isAdmin) &&
         isMediaDeletionAllowed(

@@ -1,3 +1,4 @@
+import 'ng_title_shortcuts.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -375,6 +376,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       ),
       Positioned(
         key: const ValueKey('tiles'),
+        right: NgMovieLayout.right,
         left: NgMovieLayout.controlLeft,
         top: NgEpisodeLayout.tilesTop + dy,
         child: _scrim.markAction(
@@ -383,7 +385,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               tiles,
-              if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), pills],
+              if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), Flexible(child: pills)],
             ],
           ),
         ),
@@ -391,6 +393,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       if (!inline)
         Positioned(
           key: const ValueKey('pills'),
+          right: NgMovieLayout.right,
           left: NgMovieLayout.controlLeft,
           top: NgEpisodeLayout.tilesTop + dy + NgMovieLayout.mainRow + ngDetailPillGap,
           child: _scrim.markAction('pills', pills),
@@ -552,21 +555,29 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           underlay: ngDetailUnderlay,
           height: height,
         ),
-      Builder(
-        builder: (pillContext) => NgPill(
-          label: NgEpisodeStrings.more,
-          icon: 'more',
-          underlay: ngDetailUnderlay,
-          height: height,
-          onPressed: () => widget.actions.showMenu(pillContext),
-        ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NgTitleShortcuts(item: _c.item, height: height),
+          Builder(
+            builder: (pillContext) => NgPill(
+              label: NgEpisodeStrings.more,
+              icon: 'more',
+              underlay: ngDetailUnderlay,
+              height: height,
+              onPressed: () => widget.actions.showMenu(pillContext),
+            ),
+          ),
+        ],
       ),
     ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngDetailPillGap), p],
-      ],
+    return NgTitleActionStrip(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngDetailPillGap), p],
+        ],
+      ),
     );
   }
 

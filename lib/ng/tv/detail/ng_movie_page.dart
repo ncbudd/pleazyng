@@ -1,3 +1,4 @@
+import 'ng_title_shortcuts.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -373,6 +374,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       if (last != null) Positioned(key: const ValueKey('last'), left: NgMovieLayout.left, top: lastTop, child: last),
       Positioned(
         key: const ValueKey('tiles'),
+        right: NgMovieLayout.right,
         left: NgMovieLayout.controlLeft,
         top: _tilesTop,
         child: _merged
@@ -384,7 +386,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
                   children: [
                     _tiles(context, size, options, start),
                     const SizedBox(width: ngDetailPillGap),
-                    _scrim.markAction('pills', _pills(context, NgMovieLayout.mainRow)),
+                    Flexible(child: _scrim.markAction('pills', _pills(context, NgMovieLayout.mainRow))),
                   ],
                 ),
                 clampSides: true,
@@ -405,6 +407,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       if (!_merged)
         Positioned(
           key: const ValueKey('pills'),
+          right: NgMovieLayout.right,
           left: NgMovieLayout.controlLeft,
           top: _pillsTop,
           child: _scrim.markAction('pills', _pills(context, NgMovieLayout.subRow), clampSides: true, down: _firstCast),
@@ -701,21 +704,33 @@ class _NgMoviePageState extends State<NgMoviePage> {
           underlay: ngDetailUnderlay,
           height: height,
         ),
-      Builder(
-        builder: (pillContext) => NgPill(
-          label: s.more,
-          icon: 'more',
-          underlay: ngDetailUnderlay,
-          height: height,
-          onPressed: () => widget.actions.showMenu(pillContext),
-        ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NgTitleShortcuts(
+            item: _c.item,
+            height: height,
+            bonus: widget.extras?.previews.isNotEmpty == true ? () => widget.extras!.browse(context) : null,
+          ),
+          Builder(
+            builder: (pillContext) => NgPill(
+              label: s.more,
+              icon: 'more',
+              underlay: ngDetailUnderlay,
+              height: height,
+              onPressed: () => widget.actions.showMenu(pillContext),
+            ),
+          ),
+        ],
       ),
     ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngDetailPillGap), p],
-      ],
+    return NgTitleActionStrip(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: ngDetailPillGap), p],
+        ],
+      ),
     );
   }
 
