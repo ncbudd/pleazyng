@@ -739,7 +739,8 @@ class SourceProofTests(unittest.TestCase):
 
     def prove(self, *, run_id=42, head_sha="b" * 40, version="3.0.0", **options):
         tag = {"object": {"type": "commit", "sha": self.source["head_sha"]}}
-        with patch.object(recovery, "api", side_effect=[self.source, self.compare, tag]), \
+        with patch.object(recovery, "versioned_release_tag_commit", return_value=self.source["head_sha"]), \
+             patch.object(recovery, "api", side_effect=[self.source, self.compare, self.compare]), \
              patch.object(recovery, "collection", return_value=self.jobs), \
              patch.object(recovery, "ci_proof", return_value={"ci_run_id": 23}):
             return recovery.verify_source_run(run_id, head_sha, version, **options)
@@ -804,6 +805,7 @@ class SourceProofTests(unittest.TestCase):
                'digest': 'sha256:' + '9' * 64,
                'workflow_run': {'id': 42, 'head_sha': sha}}
         with patch.object(recovery, 'api', side_effect=[self.source, self.compare, raw]), \
+                patch.object(recovery, 'versioned_release_tag_commit', return_value=self.source['head_sha']), \
                 patch.object(recovery, 'collection', side_effect=[self.jobs, [raw]]), \
                 patch.object(recovery, 'supplemental_ci_proof', return_value={'ci_run_id': 84}):
             proof = recovery.verify_source_run(42, sha, '3.0.0', qualification_run=84)
@@ -1160,7 +1162,7 @@ class SourceProofTests(unittest.TestCase):
 
         verify.assert_called_once_with(
             "44907167387", "a" * 40, "3.0.46", allow_pending=True,
-            rebuild_linux=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False,
+            rebuild_linux=False, rebuild_windows=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False,
             rebuild_tizen=True, repaired_run=None, require_homebrew_cask=True,
             include_apple_store_build=True, ios_developer_run=None,
         )
