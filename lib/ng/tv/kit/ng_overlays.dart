@@ -62,7 +62,9 @@ class NgSurfaceBox extends StatelessWidget {
         height: height,
         padding: padding,
         decoration: ShapeDecoration(
-          color: NgGlassBackdrop.flat ? const Color(0xFF0E1118) : const Color(0xE00E1118),
+          color: NgTokens.of(
+            context,
+          ).surfaceFor(NgGlassBackdrop.flat ? const Color(0xFF0E1118) : const Color(0xE00E1118)),
           shape: RoundedRectangleBorder(borderRadius: radius),
           shadows: NgKit.surfaceShadow,
         ),
@@ -83,7 +85,7 @@ class NgSurfaceBox extends StatelessWidget {
       height: height,
       padding: padding,
       decoration: ShapeDecoration(
-        color: color ?? ngSurfaceColor(over),
+        color: color ?? NgTokens.of(context).surfaceFor(ngSurfaceColor(over)),
         // A lift of white 6% at the top fading out, over the obsidian fill (S4 glass fill, no live blur needed
         // under an opaque surface).
         shape: RoundedRectangleBorder(borderRadius: radius),
@@ -114,7 +116,7 @@ class NgSheetSurface extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     key: const ValueKey('ng-sheet-surface'),
     decoration: BoxDecoration(
-      color: const Color(0xF20F1218),
+      color: NgTokens.of(context).surfaceFor(const Color(0xF20F1218)),
       borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
       boxShadow: [
         BoxShadow(
@@ -446,7 +448,13 @@ class _NgSheetListState extends State<NgSheetList> {
                 ),
               ),
               if (overflow && offset < max - 1)
-                Positioned(left: -12, right: -12, bottom: 0, height: 40, child: NgEdgeFade(color: widget.fadeColor)),
+                Positioned(
+                  left: -12,
+                  right: -12,
+                  bottom: 0,
+                  height: 40,
+                  child: NgEdgeFade(color: NgTokens.of(context).surfaceFor(widget.fadeColor)),
+                ),
               if (overflow)
                 Positioned(
                   right: -8,

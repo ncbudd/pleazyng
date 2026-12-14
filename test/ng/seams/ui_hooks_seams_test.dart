@@ -1,3 +1,5 @@
+import 'package:plezy/ng/tv/kit/ng_capsule.dart';
+import 'package:plezy/ng/tv/kit/ng_overlays.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -297,7 +299,10 @@ void main() {
             child: Builder(
               builder: (c) {
                 tokens = NgTokens.of(c);
-                return const SizedBox.shrink();
+                return const Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: NgSheetSurface(child: NgCapsule(height: 32, focused: true, child: SizedBox.shrink())),
+                );
               },
             ),
           ),
@@ -305,6 +310,21 @@ void main() {
         expect(tokens.base, palette.bg);
         expect(tokens.textPrimary, palette.text);
         expect(tokens.focus.ring, palette.accent);
+        final sheet = tester.widget<DecoratedBox>(find.byKey(const ValueKey('ng-sheet-surface')));
+        final fill = (sheet.decoration as BoxDecoration).color!;
+        expect(fill, tokens.panelSurface);
+        final luminance = [
+          Color.alphaBlend(fill, tokens.base).computeLuminance(),
+          tokens.textPrimary.computeLuminance(),
+        ]..sort();
+        expect((luminance.last + 0.05) / (luminance.first + 0.05), greaterThanOrEqualTo(4.5));
+        if (palette.brightness == Brightness.light) {
+          final capsule = tester.widget<Container>(
+            find.descendant(of: find.byType(NgCapsule), matching: find.byType(Container)),
+          );
+          final border = (capsule.foregroundDecoration! as BoxDecoration).border!;
+          expect(border.top.color, palette.accent);
+        }
       }
     });
 

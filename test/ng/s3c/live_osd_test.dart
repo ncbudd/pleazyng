@@ -51,6 +51,8 @@ void main() {
   var picked = 0;
   var jumped = 0;
   var recorded = 0;
+  var extended = 0;
+  var scheduled = false;
   var withGuide = true;
   var timeshift = true;
 
@@ -75,7 +77,8 @@ void main() {
     UiHooks.playerControls = ngPlayerControlsBuilder;
     steps.clear();
     seeks.clear();
-    picked = jumped = recorded = 0;
+    picked = jumped = recorded = extended = 0;
+    scheduled = false;
     withGuide = true;
     timeshift = true;
   });
@@ -147,6 +150,14 @@ void main() {
             }
           : null,
       onJumpToLive: timeshift ? () => jumped++ : null,
+      scheduledRecordingControl: scheduled
+          ? (fallback, {focusNode}) => IconButton(
+              focusNode: focusNode,
+              tooltip: t.viewing.extendRecording,
+              icon: const Icon(Icons.more_time),
+              onPressed: () => extended++,
+            )
+          : null,
       onToggleLiveRecording: () => recorded++,
       onPlayPauseRequested: (_) async {},
     ),
@@ -231,6 +242,25 @@ void main() {
     await tester.tap(find.text(t.ng.s3c.player.live.record));
     await tester.pump();
     expect(recorded, 1);
+    await unmount(tester);
+  });
+
+  testWidgets('the live remote reaches Extend after Record without toggling the manual recording', (tester) async {
+    scheduled = true;
+    await mount(tester);
+    await screenTakesFocus(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    for (var i = 0; i < 4; i++) {
+      await press(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusLabel(), 'ng-live-record');
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusLabel(), 'ng-live-extend');
+    await press(tester, LogicalKeyboardKey.select);
+    expect(extended, 1);
+    expect(recorded, 0);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusLabel(), 'ng-live-more');
     await unmount(tester);
   });
 

@@ -291,6 +291,12 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
       _hide();
       return KeyEventResult.handled;
     }
+    // The scheduled control is a Material IconButton, unlike the TV pills
+    // beside it. This row handles Select before the app shortcuts see it.
+    if (select && _extendNode.hasPrimaryFocus) {
+      Actions.maybeInvoke(_extendNode.context!, const ActivateIntent());
+      return KeyEventResult.handled;
+    }
     final row = _row();
     final focus = FocusManager.instance.primaryFocus;
     final i = focus == null ? -1 : row.indexOf(focus);

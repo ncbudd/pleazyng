@@ -200,8 +200,7 @@ class NgPartState {
 
 /// The fill of a control in [state] over [rest]: the apricot tint (focused) or the deeper pressed tint laid over
 /// the rest fill, the chosen fill, the disabled fill, or [rest].
-Color ngControlFill(NgPartState state, {required Color rest, Color? chosen}) {
-  final tokens = NgTokens.tv;
+Color ngControlFill(NgPartState state, {required NgTokens tokens, required Color rest, Color? chosen}) {
   if (state.disabled) return NgKit.disabledFill;
   final base = state.chosen ? (chosen ?? tokens.chosenFill) : rest;
   if (state.pressed) return Color.alphaBlend(NgKit.pressedTint, base);

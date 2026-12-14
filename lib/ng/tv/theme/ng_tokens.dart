@@ -276,6 +276,7 @@ enum NgPosterQualityMode {
 @immutable
 class NgTokens {
   const NgTokens({
+    this.light = false,
     required this.base,
     required this.placeholder,
     required Color panelSurface,
@@ -405,6 +406,7 @@ class NgTokens {
     final muted = p.textMuted;
     Color fill(double alpha) => p.text.withValues(alpha: alpha);
     return NgTokens(
+      light: light,
       base: p.bg,
       placeholder: p.surface,
       panelSurface: p.surface.withValues(alpha: 0.97),
@@ -433,7 +435,13 @@ class NgTokens {
     );
   }
 
-  /// Page background, the colour art fades into. Never bare: the warm vignette sits on it.
+  final bool light;
+
+  /// A sheet and its text must be painted from the same palette, even
+  /// when the sheet floats over artwork or another page.
+  Color surfaceFor(Color defaultSurface) => identical(this, tv) ? defaultSurface : panelSurface;
+
+  /// Page background, the colour art fades into.
   final Color base;
 
   /// Static stand-in for art that has not loaded; never a shimmer.

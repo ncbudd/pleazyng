@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/ng_tokens.dart';
+
 /// The S5 button surface: a rounded rectangle of [height] whose [child] is drawn by the caller. At rest it is a
 /// quiet surface (white 8.5% over whatever is behind, a 1 px white-7% border, 10 px radius = 6.25 dp). Focus alone
 /// turns it white (#F5F7FA, text #07080B): the caller draws its text in [NgCapsule.ink] when [focused]. No ring,
@@ -56,16 +58,24 @@ class NgCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
     final borderRadius = BorderRadius.circular(radius ?? restRadius);
     Widget body = Container(
       width: width,
       height: height,
       padding: padding,
+      // The white focus fill needs an outline on a light canvas.
+      foregroundDecoration: focused && tokens.light
+          ? BoxDecoration(
+              borderRadius: borderRadius,
+              border: Border.all(color: tokens.focus.ring, width: 2),
+            )
+          : null,
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        color: focused ? focusFill : (gradient == null ? (color ?? restFill) : null),
+        color: focused ? focusFill : (gradient == null ? (color ?? (tokens.light ? tokens.restFill : restFill)) : null),
         gradient: focused ? null : gradient,
-        border: focused ? null : Border.all(color: border ?? restBorder),
+        border: focused ? null : Border.all(color: border ?? (tokens.light ? tokens.innerLine : restBorder)),
         boxShadow: focused && glow
             ? const [BoxShadow(color: Color(0x94000000), blurRadius: 18, offset: Offset(0, 8), spreadRadius: -2)]
             : null,

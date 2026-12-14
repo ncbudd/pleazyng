@@ -117,7 +117,7 @@ class NgStreamPage extends StatelessWidget {
     final waiting = r.rows.length - ready;
     final subtitle = r.partial ? t.streaming.streamLookupPartial : '';
     return Scaffold(
-      backgroundColor: NgTokens.tv.base,
+      backgroundColor: NgTokens.of(context).base,
       body: r.loading || r.failed || r.rows.isEmpty
           ? _state(context)
           : NgStreamPicker(

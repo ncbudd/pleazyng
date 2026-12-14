@@ -47,7 +47,7 @@ class _NgSpinnerState extends State<NgSpinner> with SingleTickerProviderStateMix
         animation: _turn,
         builder: (context, _) => CustomPaint(
           painter: NgArcPainter(
-            color: NgTokens.tv.accent,
+            color: NgTokens.of(context).accent,
             stroke: stroke,
             turn: reduce || widget.frozen || NgKit.debugFreezeMotion ? 0 : _turn.value,
             opacity: reduce && !widget.frozen && !NgKit.debugFreezeMotion

@@ -165,6 +165,7 @@ class _Harness {
   int goHome = 0;
   int exitBacks = 0;
   int extraMenuRows = 0;
+  bool pinned = false;
   bool merge = true;
   late StateSetter rebuild;
 
@@ -172,6 +173,7 @@ class _Harness {
     builder: (context, setState) {
       rebuild = setState;
       return NgShellFrame(
+        pinned: pinned,
         key: frame,
         entries: const [_profile, _search, _home, _movies, _settings],
         currentEntryId: current,
@@ -250,6 +252,28 @@ void main() {
     expect(gutterAt, greaterThan(at((w) => w is Positioned && w.child is FocusScope)), reason: 'above the page');
     expect(h.frameState.isRailOpen, isFalse);
   });
+  testWidgets('pinning reserves the expanded gutter without taking focus from Home', (tester) async {
+    final h = await _pump(tester);
+    final gutter = find.byKey(const ValueKey('ng-rail-gutter'));
+    final tokens = NgTokens.of(tester.element(gutter));
+    h.rebuild(() => h.pinned = true);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(gutter).width, tokens.railSheetLeft + tokens.railOpenWidth);
+    expect(h.frameState.isRailOpen, isFalse);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), h.card(0, 1));
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(h.frameState.isRailOpen, isTrue);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(focusedNgKey(tester), h.card(0, 0));
+    expect(tester.getSize(gutter).width, tokens.railSheetLeft + tokens.railOpenWidth);
+    h.rebuild(() => h.pinned = false);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(gutter).width, tokens.railRestWidth);
+  });
+
   testWidgets('Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub', (
     tester,
   ) async {

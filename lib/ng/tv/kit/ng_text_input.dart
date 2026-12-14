@@ -258,7 +258,7 @@ class NgKeyView extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = state;
-    final fill = ngControlFill(s, rest: tokens.restFill);
+    final fill = ngControlFill(s, tokens: tokens, rest: tokens.restFill);
     final color = s.disabled ? NgKit.disabledText : tokens.textPrimary;
     return Container(
       width: size.width,
@@ -692,7 +692,7 @@ class NgKeyboardPanel extends StatelessWidget {
     width: width,
     padding: const EdgeInsets.all(18),
     decoration: ShapeDecoration(
-      color: NgKit.dialogSurface,
+      color: NgTokens.of(context).surfaceFor(NgKit.dialogSurface),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: const BorderSide(color: NgKit.surfaceLine),

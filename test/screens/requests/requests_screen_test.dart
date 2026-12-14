@@ -87,6 +87,27 @@ void main() {
   });
   setUp(() => LocaleSettings.setLocaleSync(AppLocale.en));
 
+  testWidgets('TV search opens Requests with the original query and never submits it', (tester) async {
+    final searches = <String>[];
+    final writes = <String>[];
+    final account = _Account(
+      _client((request) async {
+        if (request.method != 'GET') writes.add(request.method);
+        if (request.url.path.endsWith('/search')) {
+          searches.add(request.url.queryParameters['query']!);
+        }
+        return _json({'results': [], 'totalPages': 1});
+      }),
+    );
+    await _pump(tester, account);
+    final state = tester.state<RequestsScreenState>(find.byType(RequestsScreen));
+    state.searchForRequest('  WALL·E & I  ');
+    await tester.pumpAndSettle();
+    expect(searches, ['WALL·E & I']);
+    expect(find.text('WALL·E & I'), findsOneWidget);
+    expect(writes, isEmpty);
+  });
+
   testWidgets('native ebook request stays minimal and hides profile data after unlink', (tester) async {
     Map<String, dynamic>? payload;
     final client = _client((request) async {

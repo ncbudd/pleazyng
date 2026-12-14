@@ -320,7 +320,7 @@ class _NgTimingBarState extends State<NgTimingBar> {
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             alignment: Alignment.center,
                             decoration: ShapeDecoration(
-                              color: ngControlFill(state, rest: tokens.restFill),
+                              color: ngControlFill(state, tokens: tokens, rest: tokens.restFill),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 side: state.ringed
@@ -963,7 +963,7 @@ class _MiniRoundButton extends StatelessWidget {
           dimension: size,
           child: DecoratedBox(
             decoration: ShapeDecoration(
-              color: ngControlFill(state, rest: tokens.restFill),
+              color: ngControlFill(state, tokens: tokens, rest: tokens.restFill),
               shape: CircleBorder(
                 side: state.ringed
                     ? BorderSide(color: tokens.accent, width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)

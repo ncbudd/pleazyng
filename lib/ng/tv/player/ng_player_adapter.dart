@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../theme/mono_theme.dart' show MonoPalette, monoTheme;
 import '../../../database/app_database.dart';
 import '../../../focus/transport_keys.dart';
 import '../../../i18n/strings.g.dart';
@@ -1025,6 +1026,12 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   @override
   Widget build(BuildContext context) {
+    // Video has its own dark scrim, independent of the browser canvas.
+    final controls = _buildControls();
+    return NgTokens.of(context).light ? Theme(data: monoTheme(MonoPalette.dark), child: controls) : controls;
+  }
+
+  Widget _buildControls() {
     return LayoutBuilder(
       builder: (context, constraints) => Stack(
         fit: StackFit.expand,

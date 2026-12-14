@@ -218,7 +218,7 @@ class NgSpinnerMark extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
     child: CustomPaint(
-      painter: NgArcPainter(color: color ?? NgTokens.tv.accent, turn: turn, stroke: size >= 28 ? 3 : 2.5),
+      painter: NgArcPainter(color: color ?? NgTokens.of(context).accent, turn: turn, stroke: size >= 28 ? 3 : 2.5),
     ),
   );
 }
@@ -547,7 +547,7 @@ class NgPlayTileView extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = state;
-    final fill = ngControlFill(s, rest: tokens.restFill);
+    final fill = ngControlFill(s, tokens: tokens, rest: tokens.restFill);
     final focusedScale = s.focused && !s.pressed && !s.disabled;
     final glass = roomy && !s.focused && !s.disabled && tokens.focus.cardGap > 0;
     final glyph = s.disabled
@@ -1071,7 +1071,7 @@ class NgChipView extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final s = state;
-    final fill = ngControlFill(s, rest: tokens.restFill);
+    final fill = ngControlFill(s, tokens: tokens, rest: tokens.restFill);
     final text = s.disabled
         ? NgKit.disabledText
         : s.ringed || s.chosen
