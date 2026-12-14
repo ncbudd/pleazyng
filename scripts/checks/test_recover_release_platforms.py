@@ -692,6 +692,12 @@ class RebuiltAppleSourceProofTests(unittest.TestCase):
 
 class SourceProofTests(unittest.TestCase):
     def setUp(self):
+        tag_commit = patch.object(
+            recovery, "versioned_release_tag_commit",
+            side_effect=lambda _repository, _version: self.source["head_sha"],
+        )
+        tag_commit.start()
+        self.addCleanup(tag_commit.stop)
         self.source = {
             "head_sha": "a" * 40, "status": "completed", "event": "workflow_dispatch",
             "head_branch": "main", "head_repository": {"full_name": recovery.REPOSITORY},
@@ -738,9 +744,7 @@ class SourceProofTests(unittest.TestCase):
         self.assertTrue(paths <= controller.RELEASE_TAG_REUSE_ALLOWLIST)
 
     def prove(self, *, run_id=42, head_sha="b" * 40, version="3.0.0", **options):
-        tag = {"object": {"type": "commit", "sha": self.source["head_sha"]}}
-        with patch.object(recovery, "versioned_release_tag_commit", return_value=self.source["head_sha"]), \
-             patch.object(recovery, "api", side_effect=[self.source, self.compare, self.compare]), \
+        with patch.object(recovery, "api", side_effect=[self.source, self.compare, self.compare]), \
              patch.object(recovery, "collection", return_value=self.jobs), \
              patch.object(recovery, "ci_proof", return_value={"ci_run_id": 23}):
             return recovery.verify_source_run(run_id, head_sha, version, **options)
@@ -805,7 +809,6 @@ class SourceProofTests(unittest.TestCase):
                'digest': 'sha256:' + '9' * 64,
                'workflow_run': {'id': 42, 'head_sha': sha}}
         with patch.object(recovery, 'api', side_effect=[self.source, self.compare, raw]), \
-                patch.object(recovery, 'versioned_release_tag_commit', return_value=self.source['head_sha']), \
                 patch.object(recovery, 'collection', side_effect=[self.jobs, [raw]]), \
                 patch.object(recovery, 'supplemental_ci_proof', return_value={'ci_run_id': 84}):
             proof = recovery.verify_source_run(42, sha, '3.0.0', qualification_run=84)
