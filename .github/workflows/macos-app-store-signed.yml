@@ -1,5 +1,5 @@
 name: Signed macOS App Store release
-run-name: action:${{ inputs.action_tag }}:pool:${{ inputs.runner_pool }}
+run-name: macos-app-store:signed-upload:${{ inputs.release_tag }}
 
 on:
   workflow_dispatch:
