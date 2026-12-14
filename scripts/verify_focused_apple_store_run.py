@@ -31,8 +31,10 @@ def verify_run(run_id, repository, tag, platform, api):
     sha = run.get("head_sha", "")
     display_titles = {
         f"action:release:pool:public:mode:{platform}-store:tag:{tag}",
+        f"action:release:pool:hybrid:mode:{platform}-store:tag:{tag}",
         # Focused release dispatches currently use the generic release title.
         f"action:release:pool:public:tag:{tag}",
+        f"action:release:pool:hybrid:tag:{tag}",
     }
     if (run.get("id") != int(run_id)
             or run.get("repository", {}).get("id") != REPOSITORY_ID

@@ -150,6 +150,10 @@ class FocusedAppleStoreRunTest(unittest.TestCase):
         self.run["display_title"] = "action:release:pool:public:tag:v3.0.50"
         self.assertEqual(self.source(), (2, self.sha))
 
+    def test_accepts_hybrid_pool_for_focused_signing_run(self):
+        self.run["display_title"] = "action:release:pool:hybrid:tag:v3.0.50"
+        self.assertEqual(self.source(), (2, self.sha))
+
     def test_rejects_a_run_for_the_other_platform(self):
         with self.assertRaisesRegex(ValueError, "this platform and release"):
             self.source("tvos")
