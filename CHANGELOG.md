@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Rebuild missing Windows x64 and ARM64 release outputs from the approved frozen packaging source during resumable recovery.
 - Remove excluded Games routes and Steam game adapters from Apple Store build inputs before AOT verification.
 - Allow Tizen to rebuild alongside approved Apple Store packaging recovery when its original artifact receipt cannot be verified.
 - Verify original platform artifact receipts against the frozen release run identity during Apple packaging recovery.
