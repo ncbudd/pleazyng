@@ -705,6 +705,7 @@ class SourceProofTests(unittest.TestCase):
             "display_title": "action:release:pool:private:tag:v3.0.0",
         }
         self.compare = {"status": "ahead", "merge_base_commit": {"sha": "a" * 40},
+                        "behind_by": 0,
                         "files": [{"filename": "scripts/prepare_gradle_repositories.py"}]}
         self.jobs = [{"name": name, "status": "completed", "conclusion": "success"}
                      for name in recovery.REQUIRED_JOBS]
@@ -744,7 +745,14 @@ class SourceProofTests(unittest.TestCase):
         self.assertTrue(paths <= controller.RELEASE_TAG_REUSE_ALLOWLIST)
 
     def prove(self, *, run_id=42, head_sha="b" * 40, version="3.0.0", **options):
-        with patch.object(recovery, "api", side_effect=[self.source, self.compare, self.compare]), \
+        responses = [self.source]
+        if options.get("packaging_source_sha") or options.get("workflow_source_sha"):
+            responses.append({
+                "status": "identical", "merge_base_commit": {"sha": self.source["head_sha"]},
+                "behind_by": 0, "files": [],
+            })
+        responses.append(self.compare)
+        with patch.object(recovery, "api", side_effect=responses), \
              patch.object(recovery, "collection", return_value=self.jobs), \
              patch.object(recovery, "ci_proof", return_value={"ci_run_id": 23}):
             return recovery.verify_source_run(run_id, head_sha, version, **options)
