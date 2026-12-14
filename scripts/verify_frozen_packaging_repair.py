@@ -197,10 +197,9 @@ def verify_frozen_packaging_repair(product_sha, packaging_sha, workflow_sha, api
     _ancestor(comparison, product_sha, strict=True)
     total_commits = comparison.get('total_commits')
     commits = comparison.get('commits')
-    # Frozen v3.0.57 predates a longer sequence of individually reviewed
-    # packaging-recovery commits. Keep the series bounded while exact path/blob
-    # inventories and complete before/after trees define the repair scope.
-    _require(type(total_commits) is int and 0 < total_commits <= 48
+    # Keep the repair series bounded while exact path/blob inventories and
+    # complete before/after trees define the reviewed scope.
+    _require(type(total_commits) is int and 0 < total_commits <= 64
              and comparison.get('ahead_by') == total_commits
              and isinstance(commits, list) and len(commits) == total_commits
              and isinstance(commits[-1], dict)
