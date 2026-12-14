@@ -3459,6 +3459,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--freeze-release", action=argparse.BooleanOptionalAction, default=True,
                         help="Capture one main source for reusable CI and builds; create its stable tag only after qualification.")
     parser.add_argument("--source-commit", help="Resume a selected 40-character canonical-main ancestor without incorporating later development.")
+    parser.add_argument("--packaging-source-commit",
+                        help="Use this approved canonical-main packaging revision with --source-commit during frozen Apple packaging recovery.")
     parser.add_argument(
         "--apple-arm-runner-pool", "--macos-runner-pool", dest="macos_runner_pool",
         choices=("auto", "hosted", "private"), default="auto",
@@ -3594,6 +3596,10 @@ def main() -> int:
         args.reuse_android_run = args.reuse_webos_run = args.reuse_platform_run
     packaging_repair = bool(args.reuse_platform_run and getattr(args, "source_commit", None)
                             and qualification_run is None)
+    if args.packaging_source_commit:
+        if not packaging_repair:
+            raise ReleaseError("A packaging source is valid only for an approved frozen packaging recovery.")
+        ensure_main_ancestor(args.packaging_source_commit)
     ordinary_unsigned_channel_recovery = (
         args.publish and not packaging_repair
         and not args.include_apple_store_build and not args.prepare_homebrew_cask
@@ -3732,9 +3738,14 @@ def main() -> int:
             progress["immutable_tag_reused"] = True
             print(f"Resuming frozen {tag} at {pin_sha}; later main changes do not alter this release.")
         elif selected_commit:
-            pin_sha = main_commit
+            pin_sha = args.packaging_source_commit or main_commit
             ci_source = pin_sha
             progress["selected_source_commit"] = pin_sha
+            if args.packaging_source_commit:
+                if pin_sha == main_commit:
+                    raise ReleaseError("The frozen product and packaging sources must be distinct commits.")
+                progress["selected_source_commit"] = main_commit
+                progress["packaging_source_commit"] = pin_sha
         elif tag_reused:
             ci_source = release_ci_source(worktree, tag, main_commit, existing_tag_commit)
             pin_sha = main_commit

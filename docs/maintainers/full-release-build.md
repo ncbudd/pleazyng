@@ -991,6 +991,11 @@ commit into main, then record its exact changed Git blob inventory in
 `.github/release-packaging-repairs.json` on main. Application sources, dependency
 pins, native binaries and version numbers cannot change in this exception.
 
+When resuming through `release_all_platforms.py`, pass the frozen product with
+`--source-commit PRODUCT_SHA` and the reviewed packaging revision separately
+with `--packaging-source-commit PACKAGING_SHA`. The current canonical `main`
+revision remains the workflow source and must contain the exact approval record.
+
 The trusted main workflow independently verifies the approval, complete Git trees,
 and ancestry before checking out the packaging revision. `GIT_COMMIT` retains the
 qualified product identity. Build-source copying uses the packaging identity;
