@@ -1,8 +1,5 @@
-import 'package:plezy/providers/offline_watch_provider.dart';
-import 'package:plezy/services/settings_service.dart';
-import 'package:plezy/utils/media_navigation_helper.dart';
-import '../../../test_helpers/prefs.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/ids.dart';
@@ -10,9 +7,13 @@ import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/tv/detail/ng_offline_detail_page.dart';
 import 'package:plezy/providers/download_provider.dart';
+import 'package:plezy/providers/offline_watch_provider.dart';
+import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/utils/media_navigation_helper.dart';
 import 'package:provider/provider.dart';
 
 import '../../../test_helpers/media_items.dart';
+import '../../../test_helpers/prefs.dart';
 import '../../harness/ng_tv_harness.dart';
 
 class _Downloads extends ChangeNotifier implements DownloadProvider {
@@ -87,6 +88,8 @@ void main() {
     final target = mediaDetailNavigationTargetFor(show);
     final downloads = _Downloads()..available.addAll([_episode('Pilot').copyWith(viewCount: 1), show]);
     final recorder = _Recorder();
+    addTearDown(recorder.dispose);
+    addTearDown(downloads.dispose);
     await pumpNgTv(
       tester,
       MultiProvider(
@@ -108,6 +111,48 @@ void main() {
     expect(recorder.calls, ['mark a/episode-2']);
     await tester.pump(const Duration(seconds: 8));
   });
+
+  for (final kind in [MediaKind.show, MediaKind.season]) {
+    testWidgets('All episodes requires a deliberate choice for the selected ${kind.name}', (tester) async {
+      final isShow = kind == MediaKind.show;
+      final parent = isShow
+          ? mediaDetailNavigationTargetFor(_episode('Pilot').copyWith(grandparentTitle: 'Series')).metadata
+          : testMediaItem(kind: kind, serverId: 'a', id: 'season1', title: 'Season one');
+      final recorder = _Recorder();
+      final downloads = _Downloads()..available.add(_episode('Pilot').copyWith(viewCount: 1));
+      addTearDown(recorder.dispose);
+      addTearDown(downloads.dispose);
+      await pumpNgTv(
+        tester,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<DownloadProvider>.value(value: downloads),
+            ChangeNotifierProvider<OfflineWatchProvider>.value(value: recorder),
+          ],
+          child: NgOfflineDetailPage(item: parent),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(t.tooltips.markAsUnwatched), findsOneWidget);
+      Future<void> openAll() async {
+        await tester.tap(find.text(t.downloads.allEpisodes));
+        await tester.pumpAndSettle();
+        expect(find.text('${t.downloads.allEpisodes} · ${kind.label} · ${parent.displayTitle}'), findsOneWidget);
+      }
+
+      await openAll();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(recorder.calls, isEmpty);
+      expect(find.text(t.common.cancel), findsNothing);
+      await openAll();
+      await tester.tap(find.text(isShow ? t.tooltips.markAsWatched : t.tooltips.markAsUnwatched).last);
+      await tester.pumpAndSettle();
+      expect(recorder.calls, [isShow ? 'mark a/series' : 'clear a/season1']);
+      await tester.pump(const Duration(seconds: 8));
+    });
+  }
+
   testWidgets('direct offline detail plot vs setting', (tester) async {
     final prefs = await SettingsService.getInstance();
     await prefs.write(SettingsService.hideSpoilers, true);
@@ -154,6 +199,7 @@ void main() {
       ..available.addAll([_episode('Different server', server: 'b'), _episode('Next season', season: 'season2')]);
     await _open(tester, downloads, season);
     expect(find.text(t.downloads.noDownloads), findsOneWidget);
+    expect(find.text(t.downloads.allEpisodes), findsNothing);
     expect(find.text(t.ng.s3c.detail.play), findsNothing);
     expect(find.text(t.downloads.deleteDownload), findsNothing);
   });

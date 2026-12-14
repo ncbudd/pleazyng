@@ -1,10 +1,4 @@
-import '../../../providers/watch_state_store.dart';
-import '../../../services/watch_actions.dart';
-import '../../../utils/snackbar_helper.dart';
-import '../../../utils/error_message_utils.dart';
-import '../../../media/episode_collection.dart';
 import 'dart:async';
-import 'ng_detail_parts.dart' show ngHideSpoiler;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,18 +6,26 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../media/episode_collection.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../providers/download_provider.dart';
+import '../../../providers/offline_watch_provider.dart';
+import '../../../providers/watch_state_store.dart';
+import '../../../services/watch_actions.dart';
 import '../../../utils/download_deletion_confirmation.dart';
+import '../../../utils/error_message_utils.dart';
 import '../../../utils/formatters.dart';
+import '../../../utils/snackbar_helper.dart';
 import '../../../utils/video_player_navigation.dart';
+
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_detail_parts.dart' show ngHideSpoiler;
 
 /// Only choose among this profile's completed downloads from the selected server.
 MediaItem? ngOfflineTarget(List<MediaItem> episodes, {String? episodeId, String? seasonId}) {
@@ -48,6 +50,8 @@ class NgOfflineDetailPage extends StatefulWidget {
   @override
   State<NgOfflineDetailPage> createState() => _NgOfflineDetailPageState();
 }
+
+enum _AllEpisodesAction { cancel, watched, unwatched }
 
 class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
   String _formatBytes(int? bytes) {
@@ -74,17 +78,33 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
 
   bool _updating = false;
 
-  Future<void> _toggleWatched(MediaItem item) async {
+  Future<void> _confirmAllEpisodes(MediaItem item) async {
+    if (_updating) return;
+    // A parent built from a downloaded episode may lack the series aggregate.
+    // Ask for an explicit state, with Cancel focused, rather than inferring it.
+    final owner = context.read<OfflineWatchProvider>();
+    final action = await showNgChoiceDialog<_AllEpisodesAction>(
+      context,
+      title: '${t.downloads.allEpisodes} · ${item.kind.label} · ${item.displayTitle}',
+      options: [
+        (_AllEpisodesAction.cancel, t.common.cancel),
+        (_AllEpisodesAction.watched, t.tooltips.markAsWatched),
+        (_AllEpisodesAction.unwatched, t.tooltips.markAsUnwatched),
+      ],
+    );
+    if (!mounted || action == null || action == _AllEpisodesAction.cancel) return;
+    if (widget.item.globalKey != item.globalKey || !identical(owner, context.read<OfflineWatchProvider?>())) return;
+    await _setWatched(item, watched: action == _AllEpisodesAction.watched);
+  }
+
+  Future<void> _setWatched(MediaItem item, {required bool watched}) async {
     if (_updating) return;
     _updating = true;
     try {
-      await WatchActions.setWatched(context, item, watched: !item.isWatched, offline: true);
+      await WatchActions.setWatched(context, item, watched: watched, offline: true);
       if (!mounted) return;
       setState(() {});
-      showSuccessSnackBar(
-        context,
-        item.isWatched ? t.messages.markedAsUnwatchedOffline : t.messages.markedAsWatchedOffline,
-      );
+      showSuccessSnackBar(context, watched ? t.messages.markedAsWatchedOffline : t.messages.markedAsUnwatchedOffline);
     } catch (error) {
       if (mounted) showErrorSnackBar(context, t.messages.errorLoading(error: localizedErrorReason(error)));
     } finally {
@@ -282,7 +302,13 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                       _OfflinePill(
                         glyph: 'check',
                         label: primaryPlay.isWatched ? t.tooltips.markAsUnwatched : t.tooltips.markAsWatched,
-                        onPressed: () => unawaited(_toggleWatched(primaryPlay)),
+                        onPressed: () => unawaited(_setWatched(primaryPlay, watched: !primaryPlay.isWatched)),
+                      ),
+                    if (isContainer && primaryPlay != null && item.serverId != null)
+                      _OfflinePill(
+                        glyph: 'check',
+                        label: t.downloads.allEpisodes,
+                        onPressed: () => unawaited(_confirmAllEpisodes(item)),
                       ),
                     if (!isContainer)
                       _OfflinePill(
