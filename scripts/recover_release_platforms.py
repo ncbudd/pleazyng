@@ -1105,14 +1105,14 @@ def original_tvos_execution_attempt(repository, run_id, job):
     return original_attempt
 
 
-def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow_pending=False, rebuild_linux=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False, rebuild_tizen=False, repaired_run=None, require_homebrew_cask=False, packaging_source_sha=None, workflow_source_sha=None, include_apple_store_build=False, tvos_run=None, ios_run=None, ios_developer_run=None, built_tvos_run=None, append_apple_only=False, qualification_run=None, qualification_assembly_run=None, current_main_sha=None, freeze=False):
+def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow_pending=False, rebuild_linux=False, rebuild_windows=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False, rebuild_tizen=False, repaired_run=None, require_homebrew_cask=False, packaging_source_sha=None, workflow_source_sha=None, include_apple_store_build=False, tvos_run=None, ios_run=None, ios_developer_run=None, built_tvos_run=None, append_apple_only=False, qualification_run=None, qualification_assembly_run=None, current_main_sha=None, freeze=False):
     if qualification_run is not None and any((
-            rebuild_linux, rebuild_macos, rebuild_ios, rebuild_tizen, repaired_run,
+            rebuild_linux, rebuild_windows, rebuild_macos, rebuild_ios, rebuild_tizen, repaired_run,
             require_homebrew_cask, packaging_source_sha, workflow_source_sha, include_apple_store_build,
             tvos_run, ios_run, ios_developer_run, built_tvos_run, append_apple_only)):
         raise RecoveryError("Supplemental qualification requires assembly of the original unsigned release assets except the guarded tvOS acquisition rebuild")
     if qualification_assembly_run is not None and (
-            qualification_run is None or rebuild_tvos or rebuild_linux or rebuild_macos or rebuild_ios
+            qualification_run is None or rebuild_tvos or rebuild_linux or rebuild_windows or rebuild_macos or rebuild_ios
             or rebuild_tizen or repaired_run or require_homebrew_cask or packaging_source_sha
             or workflow_source_sha or include_apple_store_build or tvos_run or ios_run
             or ios_developer_run or built_tvos_run or append_apple_only):
@@ -1123,9 +1123,9 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
         raise RecoveryError('Signed iOS sibling reuse requires a distinct signed TV sibling')
     if built_tvos_run is not None:
         if (not packaging_source_sha or not workflow_source_sha or not include_apple_store_build
-                or rebuild_tvos or rebuild_ios or repaired_run):
+                or rebuild_tvos or rebuild_windows or rebuild_ios or repaired_run):
             raise RecoveryError('Built tvOS reuse requires frozen signed Apple packaging without another platform rebuild')
-        if tvos_run or ios_run or append_apple_only or rebuild_linux or rebuild_macos:
+        if tvos_run or ios_run or append_apple_only or rebuild_linux or rebuild_windows or rebuild_macos:
             raise RecoveryError('Built tvOS reuse cannot be mixed with sibling, append-only, or non-Apple recovery modes')
         proof = verify_source_run(
             run_id, head_sha, version, repository, allow_pending=allow_pending,
@@ -1137,12 +1137,12 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                 'rebuilt_jobs': sorted(set(proof['rebuilt_jobs']) - {tv_job}),
                 'reused_jobs': [*proof['reused_jobs'], tv_job]}
     if append_apple_only and (not packaging_source_sha or not workflow_source_sha
-                              or not include_apple_store_build or rebuild_linux or rebuild_macos
+                              or not include_apple_store_build or rebuild_linux or rebuild_windows or rebuild_macos
                               or repaired_run):
         raise RecoveryError('Append-only Apple recovery requires the exact frozen packaging and signed Apple sources')
     if tvos_run and ios_run:
         if (not packaging_source_sha or not workflow_source_sha or not include_apple_store_build
-                or rebuild_ios or rebuild_tvos or repaired_run or rebuild_linux or rebuild_macos):
+                or rebuild_ios or rebuild_tvos or repaired_run or rebuild_linux or rebuild_windows or rebuild_macos):
             raise RecoveryError('Dual signed Apple reuse requires approved assembly-only recovery')
         proof = verify_source_run(run_id, head_sha, version, repository, allow_pending=allow_pending,
                                  rebuild_ios=True, rebuild_tvos=True,
@@ -1162,7 +1162,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                 'reused_jobs': [*proof['reused_jobs'], 'Build tvOS developer package (arm64)', 'build-ios']}
     if tvos_run:
         if (not packaging_source_sha or not workflow_source_sha or not include_apple_store_build
-                or rebuild_tvos or repaired_run or rebuild_linux or rebuild_macos or not rebuild_ios):
+                or rebuild_tvos or repaired_run or rebuild_linux or rebuild_windows or rebuild_macos or not rebuild_ios):
             raise RecoveryError('Signed TV reuse is limited to approved iOS-only sibling packaging recovery')
         proof = verify_source_run(run_id, head_sha, version, repository, allow_pending=allow_pending,
                                  rebuild_ios=True, rebuild_tvos=True, require_homebrew_cask=require_homebrew_cask,
@@ -1257,7 +1257,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
     jobs = collection(f"repos/{repository}/actions/runs/{run_id}/jobs", "jobs")
     windows_repackaging = None
     package_jobs = [job for job in jobs if job.get("name") == "package-windows"]
-    if qualification_run is not None and len(package_jobs) == 1 and package_jobs[0].get("conclusion") == "skipped":
+    if not rebuild_windows and qualification_run is not None and len(package_jobs) == 1 and package_jobs[0].get("conclusion") == "skipped":
         windows_repackaging = verify_skipped_windows_packaging(source, jobs, repository)
     pending_jobs = []
     ios_developer_source = (verify_unsigned_ios_run(ios_developer_run, head_sha, version, repository)
@@ -1268,6 +1268,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                           and not ((rebuild_tvos or qualification_assembly_run is not None)
                                    and name == "Build tvOS developer package (arm64)")
                           and not ((rebuild_ios or ios_developer_source) and name == "build-ios")
+                          and not (rebuild_windows and (name.startswith("Build Windows (") or name == "package-windows"))
                           and not (windows_repackaging and name == "package-windows")
                           and not (rebuild_tizen and name == TIZEN_PACKAGE_JOB))
     if append_apple_only:
@@ -1275,7 +1276,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
         if (len(macos_jobs) != 1 or macos_jobs[0].get('status') != 'completed'
                 or macos_jobs[0].get('conclusion') not in {'success', 'failure'}):
             raise RecoveryError('Append-only Apple recovery requires a completed original Mac job')
-    rebuilt_jobs = set(REBUILT_JOBS) | ({"Build Linux (x64)", "Build Linux (arm64)"} if rebuild_linux else set()) | ({"build-macos"} if rebuild_macos else set()) | ({"Build tvOS developer package (arm64)"} if rebuild_tvos else set()) | ({"build-ios"} if rebuild_ios else set()) | ({TIZEN_PACKAGE_JOB} if rebuild_tizen else set())
+    rebuilt_jobs = set(REBUILT_JOBS) | ({"Build Linux (x64)", "Build Linux (arm64)"} if rebuild_linux else set()) | ({"Build Windows (x64)", "Build Windows (arm64)", "package-windows"} if rebuild_windows else set()) | ({"build-macos"} if rebuild_macos else set()) | ({"Build tvOS developer package (arm64)"} if rebuild_tvos else set()) | ({"build-ios"} if rebuild_ios else set()) | ({TIZEN_PACKAGE_JOB} if rebuild_tizen else set())
     if qualification_run is not None and (rebuild_tvos or qualification_assembly_run is not None):
         tvos_jobs = [job for job in jobs if job.get("name") == "Build tvOS developer package (arm64)"]
         if len(tvos_jobs) != 1:
@@ -1437,7 +1438,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                 "qualification_assembly_source": qualified_assembly['qualification_assembly_source'],
                 "tvos_source": qualified_assembly['tvos_source']}
                if qualified_assembly else {}),
-            "rebuilt_jobs": sorted(rebuilt_jobs), "rebuild_linux": rebuild_linux, "rebuild_macos": rebuild_macos, "rebuild_tvos": rebuild_tvos, "rebuild_ios": rebuild_ios, "rebuild_tizen": rebuild_tizen,
+            "rebuilt_jobs": sorted(rebuilt_jobs), "rebuild_linux": rebuild_linux, "rebuild_windows": rebuild_windows, "rebuild_macos": rebuild_macos, "rebuild_tvos": rebuild_tvos, "rebuild_ios": rebuild_ios, "rebuild_tizen": rebuild_tizen,
             "macos_cask_qualified": repaired["macos_cask_qualified"] if repaired else cask_qualified,
             "webos_link_compatibility_repaired": any(entry.get("filename") == "webos/CMakeLists.txt" for entry in changed),
             "platforms_complete": source.get("status") == "completed" and (not repaired or repaired["platforms_complete"]),
@@ -2249,7 +2250,8 @@ def preflight_platform_artifacts(proof, repository=REPOSITORY):
                     or proof.get('rebuild_ios') and name == 'ios-ipa'
                     or proof.get('rebuild_tizen') and name == 'pleazyng-tizen-arm-experimental'
                     or proof.get('ios_developer_source') and name == 'ios-ipa'
-                    or proof.get('repackage_windows') and name in WINDOWS_REPACKAGED_ARTIFACTS):
+                    or proof.get('repackage_windows') and name in WINDOWS_REPACKAGED_ARTIFACTS
+                    or proof.get('rebuild_windows') and name in WINDOWS_REPACKAGED_ARTIFACTS | {'windows-arm64-build'}):
                 continue
             wanted[name] = proof
         if proof.get('profile') == 'macos-packaging':
@@ -2638,8 +2640,10 @@ def download_platforms(proof, destination, repository=REPOSITORY):
                   and not (proof.get("rebuild_ios") and name == "ios-ipa")
                   and not (proof.get("rebuild_tizen") and name == "pleazyng-tizen-arm-experimental")
                   and not (proof.get("repackage_windows") and name in WINDOWS_REPACKAGED_ARTIFACTS)
+                  and not (proof.get("rebuild_windows") and name in WINDOWS_REPACKAGED_ARTIFACTS | {'windows-arm64-build'})
                   and not (proof.get("ios_developer_source") and name == "ios-ipa")}
-        if any(item.get("name") == "windows-msix" for item in inventory):
+        if (not proof.get("rebuild_windows")
+                and any(item.get("name") == "windows-msix" for item in inventory)):
             wanted["windows-msix"] = "windows-msix"
         inventories = {run_id: inventory}
         if proof.get('tvos_source'):
@@ -2818,6 +2822,7 @@ def main():
                         help="Download the exact original x64 checkpoint for a verified qualified release assembly")
     parser.add_argument("--macos-run", help="Reuse a qualified signing-only Mac recovery after every original platform succeeds.")
     parser.add_argument("--rebuild-linux", action="store_true", help="Rebuild both Linux architectures instead of reusing their artifacts")
+    parser.add_argument("--rebuild-windows", action="store_true", help="Rebuild Windows x64 and ARM64 instead of reusing their artifacts")
     parser.add_argument("--rebuild-ios", action="store_true", help="Rebuild the iOS developer package instead of reusing its original artifact")
     parser.add_argument("--rebuild-tvos", action="store_true", help="Rebuild tvOS instead of reusing its original artifact")
     parser.add_argument("--rebuild-tizen", action="store_true", help="Rebuild Tizen instead of reusing its original artifact")
@@ -2842,16 +2847,16 @@ def main():
     if args.qualification_run is not None and (args.qualification_run < 1 or args.macos_run):
         parser.error('Supplemental qualification requires one valid Apple qualification run and no signing-only recovery')
     if args.qualification_assembly_run is not None and (
-            args.qualification_assembly_run < 1 or args.qualification_run is None or args.rebuild_tvos):
+            args.qualification_assembly_run < 1 or args.qualification_run is None or args.rebuild_tvos or args.rebuild_windows):
         parser.error('Prior qualified assembly reuse requires a supplemental qualification and cannot rebuild tvOS')
     if args.freeze_qualified_release and (
             args.qualification_run is None or args.download or args.wait_for_source
             or os.environ.get('GITHUB_REPOSITORY') != REPOSITORY
             or os.environ.get('GITHUB_REF') != 'refs/heads/main'):
         parser.error('Freezing an assembled candidate requires the canonical main qualification preflight')
-    if args.macos_run and (args.rebuild_macos or args.rebuild_linux or args.rebuild_tvos or args.rebuild_ios):
+    if args.macos_run and (args.rebuild_macos or args.rebuild_linux or args.rebuild_windows or args.rebuild_tvos or args.rebuild_ios):
         parser.error("Signing-only Mac recovery cannot be combined with fresh platform rebuilding")
-    if args.repaired_run and (args.macos_run or args.rebuild_macos or args.rebuild_linux or args.rebuild_tvos or args.rebuild_ios):
+    if args.repaired_run and (args.macos_run or args.rebuild_macos or args.rebuild_linux or args.rebuild_windows or args.rebuild_tvos or args.rebuild_ios):
         parser.error("Repaired Linux/Mac reuse cannot be combined with rebuilding or signing-only recovery")
     if args.webos_run and (args.macos_run or args.skip_webos_build):
         parser.error("WebOS reuse must remain included and cannot substitute signing-only recovery")
@@ -2872,21 +2877,21 @@ def main():
     apple_packaging_repair = bool(
         args.packaging_source_sha and args.workflow_source_sha and args.include_apple_store_build
     )
-    if args.rebuild_tizen and (args.macos_run or args.repaired_run or args.rebuild_linux
+    if args.rebuild_tizen and (args.macos_run or args.repaired_run or args.rebuild_linux or args.rebuild_windows
                                or (not apple_packaging_repair and
                                    (args.packaging_source_sha or args.rebuild_macos
                                     or args.rebuild_tvos or args.rebuild_ios))):
         parser.error('Tizen recovery may accompany only a verified Apple Store packaging repair')
-    if args.tvos_run and (not args.packaging_source_sha or args.repaired_run or args.macos_run or args.rebuild_tvos):
+    if args.tvos_run and (not args.packaging_source_sha or args.repaired_run or args.macos_run or args.rebuild_tvos or args.rebuild_windows):
         parser.error('TV reuse requires approved frozen iOS-only packaging recovery')
-    if args.ios_run and (not args.tvos_run or args.rebuild_ios or args.rebuild_tvos):
+    if args.ios_run and (not args.tvos_run or args.rebuild_ios or args.rebuild_tvos or args.rebuild_windows):
         parser.error('iOS reuse requires both independently approved signed Apple sibling runs')
     if args.ios_developer_run and (args.packaging_source_sha or args.include_apple_store_build
                                    or args.rebuild_ios or args.ios_run or args.tvos_run or args.macos_run):
         parser.error('Unsigned iOS reuse is limited to ordinary recovery without Apple signing')
     if args.built_tvos_run is not None and (
             args.built_tvos_run < 1 or not args.packaging_source_sha or not args.workflow_source_sha
-            or not args.include_apple_store_build or args.rebuild_ios or args.rebuild_tvos
+            or not args.include_apple_store_build or args.rebuild_ios or args.rebuild_tvos or args.rebuild_windows
             or args.tvos_run or args.ios_run):
         parser.error('built tvOS reuse requires approved frozen Apple packaging and cannot rebuild or append siblings')
     frozen_options = {'include_apple_store_build': args.include_apple_store_build}
@@ -2905,9 +2910,9 @@ def main():
         frozen_options['ios_run'] = args.ios_run
     proof = (verify_macos_packaging_recovery(args.source_run, args.macos_run, args.head_sha, args.version)
              if args.macos_run else
-             wait_for_source_run(args.source_run, args.head_sha, args.version, args.wait_for_source, rebuild_linux=args.rebuild_linux, rebuild_macos=args.rebuild_macos, rebuild_tvos=args.rebuild_tvos, rebuild_ios=args.rebuild_ios, rebuild_tizen=args.rebuild_tizen, repaired_run=args.repaired_run, require_homebrew_cask=args.require_homebrew_cask, **frozen_options)
+             wait_for_source_run(args.source_run, args.head_sha, args.version, args.wait_for_source, rebuild_linux=args.rebuild_linux, rebuild_windows=args.rebuild_windows, rebuild_macos=args.rebuild_macos, rebuild_tvos=args.rebuild_tvos, rebuild_ios=args.rebuild_ios, rebuild_tizen=args.rebuild_tizen, repaired_run=args.repaired_run, require_homebrew_cask=args.require_homebrew_cask, **frozen_options)
              if args.wait_for_source else
-             verify_source_run(args.source_run, args.head_sha, args.version, allow_pending=args.allow_building, rebuild_linux=args.rebuild_linux, rebuild_macos=args.rebuild_macos, rebuild_tvos=args.rebuild_tvos, rebuild_ios=args.rebuild_ios, rebuild_tizen=args.rebuild_tizen, repaired_run=args.repaired_run, require_homebrew_cask=args.require_homebrew_cask, ios_developer_run=args.ios_developer_run, **frozen_options))
+             verify_source_run(args.source_run, args.head_sha, args.version, allow_pending=args.allow_building, rebuild_linux=args.rebuild_linux, rebuild_windows=args.rebuild_windows, rebuild_macos=args.rebuild_macos, rebuild_tvos=args.rebuild_tvos, rebuild_ios=args.rebuild_ios, rebuild_tizen=args.rebuild_tizen, repaired_run=args.repaired_run, require_homebrew_cask=args.require_homebrew_cask, ios_developer_run=args.ios_developer_run, **frozen_options))
     proof = compose_proof(proof, args.android_run, not args.skip_webos_build, args.webos_run,
                           args.ios_developer_run)
     if args.download_windows_build:
