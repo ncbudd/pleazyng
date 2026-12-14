@@ -179,6 +179,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   // Lazily loaded tabs.
   List<MediaHub>? _hubs;
   List<TitleGroup>? _collections;
+  final _missingCollections = <String>{};
+  final _ambiguousTitles = <String>{};
+  final _collectionLabels = <String, String>{};
   List<MediaPlaylist>? _playlists;
   List<LibraryGenre>? _genres;
   final Set<LibraryTabType> _loading = {};
@@ -260,6 +263,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   int _subjectEpoch = 0;
   void _resetForSubject() {
     _subjectEpoch++;
+    _fullCount = null;
+    _missingCollections.clear();
+    _ambiguousTitles.clear();
+    _collectionLabels.clear();
     _tabSettle.cancel();
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
@@ -324,7 +331,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       final at = _indexOfTitleKey(key);
       if (at >= 0 && at != _gridIndex) {
         _gridIndex = at;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _focusCell(at, animate: false));
+        final epoch = _subjectEpoch;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && epoch == _subjectEpoch && _tab == LibraryTabType.browse && _gridTitleKey == key)
+            _focusCell(at, animate: false);
+        });
       }
     }
     setState(() {});
@@ -332,6 +343,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   int _indexOfTitleKey(String key) {
     final limit = _model.count;
+    if (subject.isMerged && _model.typeParam == null) {
+      for (var i = 0; i < limit; i++) {
+        if (_model.titleAt(i)?.copies.any((copy) => copy.item.globalKey == key) ?? false) return i;
+      }
+      return -1;
+    }
     for (var i = (_gridIndex - 30).clamp(0, limit); i < limit && i < _gridIndex + 400; i++) {
       final title = _model.titleAt(i);
       if (title != null && title.key == key) return i;
@@ -522,17 +539,50 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           if (!current()) return;
           _hubs = ngPrepareHubs(hubs);
         case LibraryTabType.collections:
-          final lists = await Future.wait([
-            for (final library in subject.members)
-              widget.data.collections(library).catchError((Object _) => const <MediaItem>[]),
-          ]);
+          final missing = <String>{};
+          final members = subject.members;
+          final lists = await Future.wait(
+            members.map((library) async {
+              try {
+                return await widget.data.collections(library).timeout(const Duration(seconds: 30));
+              } catch (error) {
+                missing.add(library.globalKey);
+                return const <MediaItem>[];
+              }
+            }),
+          );
           if (!current()) return;
-          final seen = <String>{};
-          _collections = [
-            for (final list in lists)
-              for (final item in list)
-                if (seen.add('${(item.title ?? '').toLowerCase()}|${item.serverId}')) TitleGroup.single(item),
-          ];
+          _missingCollections
+            ..clear()
+            ..addAll(missing);
+          if (missing.length == members.length) throw StateError('Collections unavailable');
+          final seen = <Record>{};
+          final titles = <String>{};
+          _ambiguousTitles.clear();
+          _collectionLabels.clear();
+          final groups = <TitleGroup>[];
+          for (var i = 0; i < lists.length; i++) {
+            final lib = members[i];
+            for (final item in lists[i]) {
+              final server = item.serverId ?? lib.serverId;
+              if (!seen.add((item.backend, server, item.id))) continue;
+              final title = item.displayTitle.toLowerCase();
+              if (!titles.add(title)) _ambiguousTitles.add(title);
+              _collectionLabels[item.globalKey] = item.libraryTitle ?? lib.title;
+              groups.add(
+                TitleGroup.single(
+                  item.serverId != null
+                      ? item
+                      : item.copyWith(
+                          serverId: server,
+                          libraryTitle: item.libraryTitle ?? lib.title,
+                          libraryId: item.libraryId ?? lib.id,
+                        ),
+                ),
+              );
+            }
+          }
+          _collections = groups;
         case LibraryTabType.playlists:
           final playlists = await widget.data.playlists(subject.primary);
           if (current()) _playlists = playlists;
@@ -658,9 +708,36 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   // ---- Body focus ----
 
+  bool get _hasError =>
+      _tab == LibraryTabType.browse ? _model.error != null && _model.count == 0 : _failed.contains(_tab);
+  Iterable<String> get _missing => switch (_tab) {
+    LibraryTabType.browse => _model.unavailable.map((lib) => lib.title),
+    LibraryTabType.collections =>
+      subject.members.where((l) => _missingCollections.contains(l.globalKey)).map((l) => l.title),
+    _ => const [],
+  };
+
+  Future<void> _retryTab() async {
+    final epoch = _subjectEpoch;
+    final tab = _tab;
+    if (tab == LibraryTabType.browse && _model.unavailable.isNotEmpty) {
+      await _model.retryUnavailable();
+    } else {
+      await _loadTab(tab, force: true);
+    }
+    if (!mounted || epoch != _subjectEpoch || _tab != tab) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && epoch == _subjectEpoch && _tab == tab && !_hasError) _focusBody();
+    });
+  }
+
   void _focusBody() {
     final focus = _focus;
     if (focus == null) return;
+    if (_hasError) {
+      focus.focus(NgLibraryKeys.region(_tab).child('retry'));
+      return;
+    }
     switch (_tab) {
       case LibraryTabType.browse:
         if (_foldersMode) {
@@ -1099,7 +1176,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       selected: _model.filters,
       serverId: serverId,
       libraryKey: subject.primary.globalKey,
-      loadFilterValues: (_) async => const [],
+      loadFilterValues: (filter) async {
+        final client = context.tryGetPlexClientForServer(ServerId(serverId));
+        if (client == null) return const [];
+        return client.getFilterValues(filter.key);
+      },
       cachedValues: defs.cachedValues.isEmpty ? null : defs.cachedValues,
       onFiltersChanged: (filters) => pending = filters,
     ).then((_) {
@@ -1162,9 +1243,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       ),
       NgMenuItem(
         id: 'refresh',
-        label: t.common.refresh,
+        label: _missing.isEmpty ? t.common.refresh : '${t.common.retry} · ${_missing.join(", ")}',
         icon: Symbols.refresh_rounded,
-        onSelect: () => unawaited(refresh()),
+        onSelect: () => unawaited(_missing.isEmpty ? refresh() : _retryTab()),
       ),
       if (widget.onOpenClassic != null)
         NgMenuItem(
@@ -1201,7 +1282,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _collections = null;
     _playlists = null;
     _genres = null;
-    await Future.wait([_model.reload(), _loadTab(_tab, force: true)]);
+    _subjectEpoch++;
+    _loading.clear();
+    _failed.clear();
+    _missingCollections.clear();
+    await Future.wait([_model.reload(), if (_tab != LibraryTabType.browse) _loadTab(_tab, force: true)]);
   }
 
   // ---- Selection ----
@@ -1304,6 +1389,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               Positioned.fill(
                 child: NgLibrarySearchPanel(
                   key: _searchKey,
+                  definitions: _model.filterDefinitions,
                   subject: subject,
                   data: widget.data,
                   actions: widget.actions,
@@ -1327,7 +1413,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     // count until every copy is in. Remember the finished, unfiltered count and show it meanwhile, so any sort
     // names the same number of titles as Browse (Audience Rating showed 1,200 of 1,681 mid-load).
     if (!filtered && _model.count > 0 && _model.isComplete) _fullCount = _model.count;
-    final count = !filtered && !_model.isComplete && _fullCount != null ? _fullCount! : _model.count;
+    final count = !filtered && _model.unavailable.isEmpty && !_model.isComplete && _fullCount != null
+        ? _fullCount!
+        : _model.count;
     final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
     // The title count remembered with no filter first (merged copies count once); the libraries' raw item totals
     // (2,021 for 1,681 titles) only when it was never seen.
@@ -1361,6 +1449,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             TextSpan(
               children: [TextSpan(text: shownText)],
               style: tokens.text(11, 18, const Color(0xFF7C8696), weight: FontWeight.w500),
+            ),
+          if (_missing.isNotEmpty)
+            TextSpan(
+              text: '  ·  ${t.ng.loadFailed} · ${_missing.join(", ")} · ${t.common.retry} (…) ',
+              style: tokens.text(11, 18, tokens.textPrimary),
             ),
           if (sort != null)
             TextSpan(
@@ -1498,6 +1591,27 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     return _tab == LibraryTabType.recommended ? focusRegion : ClipRect(clipper: const _BodyClip(), child: focusRegion);
   }
 
+  Widget _failure(double left) => Padding(
+    padding: EdgeInsets.only(left: left, top: 24),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: NgStateBlock(
+        icon: 'refresh',
+        title: t.ng.loadFailed,
+        body: _missing.isEmpty ? subject.title : _missing.join(', '),
+        actions: [
+          NgPill(
+            label: t.common.retry,
+            icon: 'refresh',
+            autofocus: true,
+            focusKey: NgLibraryKeys.region(_tab).child('retry'),
+            onPressed: () => unawaited(_retryTab()),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _message(NgTokens tokens, double left, String text) => Padding(
     padding: EdgeInsets.only(left: left, top: 24),
     child: Text(text, style: tokens.body),
@@ -1559,7 +1673,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   Widget _browse(NgTokens tokens, double left) {
     if (_foldersMode) return _folderBody(left);
     if (_model.isLoading && _model.count == 0) return _NgGridPlaceholder(left: left);
-    if (_model.error != null && _model.count == 0) return _message(tokens, left, t.ng.loadFailed);
+    if (_model.error != null && _model.count == 0) return _failure(left);
     if (_model.count == 0) return _emptyBrowse(left);
     return Padding(
       padding: EdgeInsets.only(left: left),
@@ -1592,9 +1706,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   Widget _recommended(NgTokens tokens, double left) {
     final hubs = _hubs;
     if (hubs == null) {
-      return _failed.contains(LibraryTabType.recommended)
-          ? _message(tokens, left, t.ng.loadFailed)
-          : _NgGridPlaceholder(left: left);
+      return _failed.contains(LibraryTabType.recommended) ? _failure(left) : _NgGridPlaceholder(left: left);
     }
     if (hubs.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
     final rows = [
@@ -1704,9 +1816,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   Widget _collectionsBody(NgTokens tokens, double left) {
     final collections = _collections;
     if (collections == null) {
-      return _failed.contains(LibraryTabType.collections)
-          ? _message(tokens, left, t.ng.loadFailed)
-          : _NgGridPlaceholder(left: left);
+      return _failed.contains(LibraryTabType.collections) ? _failure(left) : _NgGridPlaceholder(left: left);
     }
     if (collections.isEmpty) {
       return _centeredState(left, icon: 'layers', title: t.hubDetail.noItemsFound);
@@ -1714,7 +1824,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     return _tileList(tokens, left, LibraryTabType.collections, collections.length, (index, size) {
       final item = collections[index].display;
       return _ArtTileBody(
-        title: item.displayTitle,
+        title: _ambiguousTitles.contains(item.displayTitle.toLowerCase())
+            ? '${item.displayTitle} · ${_collectionLabels[item.globalKey] ?? item.libraryTitle ?? item.id} · ${item.id}'
+            : item.displayTitle,
         subtitle: item.leafCount == null ? null : t.playlists.itemCount(count: item.leafCount!),
         art: (item.artPath ?? '').isNotEmpty
             ? _tileArt(item.artPath, item.serverId, size)
@@ -1742,9 +1854,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   Widget _playlistsBody(NgTokens tokens, double left) {
     final playlists = _playlists;
     if (playlists == null) {
-      return _failed.contains(LibraryTabType.playlists)
-          ? _message(tokens, left, t.ng.loadFailed)
-          : _NgGridPlaceholder(left: left);
+      return _failed.contains(LibraryTabType.playlists) ? _failure(left) : _NgGridPlaceholder(left: left);
     }
     if (playlists.isEmpty) {
       // K3: the NG empty state (st board), in the middle of the page.
@@ -1773,9 +1883,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   Widget _genresBody(NgTokens tokens, double left) {
     final genres = _genres;
     if (genres == null) {
-      return _failed.contains(LibraryTabType.genres)
-          ? _message(tokens, left, t.ng.loadFailed)
-          : _NgGridPlaceholder(left: left);
+      return _failed.contains(LibraryTabType.genres) ? _failure(left) : _NgGridPlaceholder(left: left);
     }
     if (genres.isEmpty) return _centeredState(left, icon: 'grid', title: t.hubDetail.noItemsFound);
     return _tileList(

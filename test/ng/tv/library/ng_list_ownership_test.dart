@@ -1,3 +1,5 @@
+import 'package:plezy/media/media_library.dart';
+import 'package:plezy/ng/core/library/ng_library_data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/ids.dart';
@@ -89,6 +91,24 @@ class _Client extends Fake implements MediaServerClient {
 }
 
 void main() {
+  test('indexes with 231', () async {
+    final servers = _Servers();
+    const lib = MediaLibrary(
+      id: 'movies',
+      title: 'Movies',
+      backend: MediaBackend.plex,
+      kind: MediaKind.movie,
+      serverId: 'B',
+    );
+    final data = AppLibraryData(servers);
+    final a = await data.collections(lib);
+    final b = await data.playlists(lib);
+    expect(a.length, 231);
+    expect(b.length, 231);
+    expect(a.last.id, '230');
+    expect(b.last.id, '230');
+    expect(servers.client.calls, containsAll(['collection index 200 200', 'playlist index 200 200']));
+  });
   testWidgets('list owner missing', (tester) async {
     final servers = _Servers();
     late BuildContext ctx;

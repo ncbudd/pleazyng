@@ -113,7 +113,7 @@ class AppBrowseStore implements NgBrowseStore {
 /// A single library pages on demand (sparse pages, so an A-Z jump loads only around the letter). A merged group
 /// loads every member in the background and merges client-side ([MergedLibraryIndex]): the primary in server
 /// order, copies attached to their title, titles only in a 4K or 3D library added once the primary is complete.
-/// A group over [mergeLimit] titles is not merged: the primary shows alone ([mergeTooLarge]).
+/// Requests are bounded per member. A failed member does not invalidate its siblings.
 ///
 /// The A-Z strip shows for the title sort only, with at least [alphaMinItems] titles and [alphaMinLetters]
 /// letters (P4). Plex jumps to the letter's position; Jellyfin and Emby filter by first letter
@@ -125,7 +125,6 @@ class NgBrowseModel extends ChangeNotifier {
     this.store = const AppBrowseStore(),
     this.pageSize = 60,
     this.mergedPageSize = 200,
-    this.mergeLimit = 6000,
   });
 
   final NgLibraryData data;
@@ -133,7 +132,6 @@ class NgBrowseModel extends ChangeNotifier {
   final NgBrowseStore store;
   final int pageSize;
   final int mergedPageSize;
-  final int mergeLimit;
 
   static const int alphaMinItems = 80;
   static const int alphaMinLetters = 6;
@@ -154,7 +152,8 @@ class NgBrowseModel extends ChangeNotifier {
   bool _loading = true;
   Object? _error;
   bool _disposed = false;
-  bool _mergeTooLarge = false;
+  final _unavailable = <String, MediaLibrary>{};
+  Iterable<MediaLibrary> get unavailable => _unavailable.values;
   String? _typeParam;
 
   // Single library: sparse pages.
@@ -183,9 +182,7 @@ class NgBrowseModel extends ChangeNotifier {
   bool get isLoading => _loading;
   Object? get error => _error;
 
-  /// The group was too big to merge; only its primary library shows.
-  bool get mergeTooLarge => _mergeTooLarge;
-  bool get _merged => subject.isMerged && !_mergeTooLarge && _typeParam == null;
+  bool get _merged => subject.isMerged && _typeParam == null;
 
   /// The Plex metadata type a typed grouping browses (Seasons, Episodes, Albums, Tracks), or null for the library's
   /// own titles.
@@ -210,7 +207,7 @@ class NgBrowseModel extends ChangeNotifier {
   }
 
   /// Whether every member has finished loading (always true for a single library once the first page is in).
-  bool get isComplete => _merged ? (_index?.isComplete ?? false) : !_loading;
+  bool get isComplete => _merged ? (_index?.isComplete ?? false) && _unavailable.isEmpty : !_loading;
 
   int get count => _merged ? (_index?.count ?? 0) : _total;
 
@@ -303,7 +300,7 @@ class NgBrowseModel extends ChangeNotifier {
     _unfilteredLoading = true;
     try {
       var total = 0;
-      final members = subject.isMerged && !_mergeTooLarge ? subject.members : [subject.primary];
+      final members = _merged ? subject.members : [subject.primary];
       for (final library in members) {
         final base = libraryQueryFromSelection(
           clauses: const [],
@@ -332,6 +329,7 @@ class NgBrowseModel extends ChangeNotifier {
     final epoch = ++_epoch;
     _loading = true;
     _error = null;
+    _unavailable.clear();
     _pages.clear();
     _loadingPages.clear();
     _failedPages.clear();
@@ -341,7 +339,7 @@ class NgBrowseModel extends ChangeNotifier {
     _mergedLetters = const [];
     _mergedLetterIndex = const {};
     _notify();
-    if (subject.isMerged && !_mergeTooLarge) {
+    if (_merged) {
       await _loadMerged(epoch);
     } else {
       await _loadPage(0, epoch);
@@ -390,80 +388,81 @@ class NgBrowseModel extends ChangeNotifier {
   // ---- Merged group ----
 
   Future<void> _loadMerged(int epoch) async {
-    final group = subject.group!;
-    final index = MergedLibraryIndex(group: group, sort: librarySort);
-    _index = index;
-    final primary = subject.primary;
+    _index = MergedLibraryIndex(group: subject.group!, sort: librarySort);
+    await _loadMembers(epoch, subject.members);
+  }
 
-    // First pages of every member: totals decide whether the group is small enough to merge.
-    final firsts = <String, LibraryPage<MediaItem>>{};
+  bool _retrying = false;
+  Future<void> retryUnavailable() async {
+    if (_retrying || _unavailable.isEmpty) return;
+    _retrying = true;
     try {
-      final results = await Future.wait([
-        for (final library in subject.members) data.page(library, _query(library, offset: 0, limit: mergedPageSize)),
-      ]);
-      if (epoch != _epoch) return;
-      for (var i = 0; i < subject.members.length; i++) {
-        firsts[subject.members[i].globalKey] = results[i];
-      }
-    } catch (error) {
-      if (epoch != _epoch) return;
-      appLogger.w('NG library: merged first pages failed', error: error);
-      _error = error;
-      _loading = false;
-      _notify();
-      return;
+      await _loadMembers(_epoch, _unavailable.values.toList());
+    } finally {
+      _retrying = false;
     }
-    final total = firsts.values.fold<int>(0, (sum, page) => sum + page.totalCount);
-    if (total > mergeLimit) {
-      appLogger.i('NG library: ${group.key} has $total titles, over $mergeLimit; showing ${primary.title} alone');
-      _mergeTooLarge = true;
-      await _reload();
-      return;
-    }
+  }
 
-    Future<void> loadAll(MediaLibrary library, void Function(List<MediaItem> items, bool complete) emit) async {
-      final first = firsts[library.globalKey]!;
-      final items = [...first.items];
-      var complete = items.length >= first.totalCount || first.items.isEmpty;
-      emit(items, complete);
-      while (!complete) {
-        final next = await data.page(library, _query(library, offset: items.length, limit: mergedPageSize));
+  Future<void> _loadMembers(int epoch, List<MediaLibrary> members) async {
+    final index = _index!;
+    Future<void> load(MediaLibrary library) async {
+      final key = library.globalKey;
+      final primary = key == subject.primary.globalKey;
+      final items = <MediaItem>[];
+      final retry = _unavailable.containsKey(key);
+      int nextPreview = mergedPageSize;
+      try {
+        while (epoch == _epoch) {
+          final page = await data
+              .page(library, _query(library, offset: items.length, limit: mergedPageSize))
+              .timeout(const Duration(seconds: 30));
+          if (epoch != _epoch) return;
+          if (page.items.isEmpty) break;
+          if (page.offset != items.length && items.isNotEmpty && page.items.first.globalKey == items.first.globalKey) {
+            throw const FormatException('Repeated library page');
+          }
+          items.addAll(page.items);
+          if (items.length >= page.totalCount) break;
+          // Rebuilding the merged index on every page becomes quadratic for
+          // large servers. Publish the first page, then double the preview.
+          if (primary && !retry && items.length >= nextPreview) {
+            index.setPrimary(items, complete: false);
+            nextPreview = items.length * 2;
+            _loading = false;
+            _afterMergedChange(epoch);
+          }
+        }
+        _unavailable.remove(key);
+      } catch (error) {
         if (epoch != _epoch) return;
-        items.addAll(next.items);
-        complete = next.items.isEmpty || items.length >= next.totalCount;
-        emit(items, complete);
+        appLogger.w('NG library member failed', error: error);
+        _unavailable[key] = library;
+        if (retry) return; // Keep the previous snapshot on a failed retry.
       }
+      if (epoch != _epoch) return;
+      if (primary) {
+        index.setPrimary(items, complete: true);
+      } else {
+        index.setMember(key, items);
+      }
+      if (index.count > 0) _loading = false;
+      _afterMergedChange(epoch);
     }
 
-    try {
-      await Future.wait([
-        loadAll(primary, (items, complete) {
-          index.setPrimary(items, complete: complete);
-          if (_loading) _loading = false;
-          _afterMergedChange(epoch);
-        }),
-        for (final library in subject.secondaries)
-          loadAll(library, (items, complete) {
-            if (complete) {
-              index.setMember(library.globalKey, items);
-              _afterMergedChange(epoch);
-            }
-          }),
-      ]);
-    } catch (error) {
-      if (epoch != _epoch) return;
-      appLogger.w('NG library: merged load failed', error: error);
-      _error ??= index.count == 0 ? error : null;
-      _loading = false;
-      _notify();
-    }
+    await Future.wait(members.map(load));
+    if (epoch != _epoch) return;
+    _error = _unavailable.length == subject.members.length && index.count == 0
+        ? StateError('No library responded')
+        : null;
+    _loading = false;
+    _notify();
   }
 
   void _afterMergedChange(int epoch) {
     if (epoch != _epoch) return;
     final index = _index;
     // Copies of one film, for shared watched state once everything is in.
-    if (index != null && index.isComplete) NgCopyRegistry.instance.addAll(index.titles);
+    if (index != null && isComplete) NgCopyRegistry.instance.addAll(index.titles);
     if (index != null && index.isComplete && _titleSort) _buildMergedLetters(index.titles);
     _notify();
   }

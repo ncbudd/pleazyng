@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../services/library_query_translator.dart';
+import '../../../media/media_library.dart';
 import '../../../media/library_query.dart';
 import '../../../media/media_item.dart';
 import '../../../utils/app_logger.dart';
@@ -31,6 +33,27 @@ class NgLibrarySearch extends ChangeNotifier {
 
   String _query = '';
   List<TitleGroup> _results = const [];
+  List<LibraryFilter> _filters = const [];
+  List<LibraryFilter> get filters => _filters;
+  final _byMember = <String, List<MediaItem>>{};
+  final _unavailable = <String, MediaLibrary>{};
+  Iterable<MediaLibrary> get unavailable => _unavailable.values;
+
+  void applyFilters(List<LibraryFilter> filters) {
+    _filters = List.unmodifiable(filters);
+    _byMember.clear();
+    _results = const [];
+    _unavailable.clear();
+    setQuery(_query, immediate: true);
+  }
+
+  void retry() {
+    if (_searching || _unavailable.isEmpty) return;
+    _searching = true;
+    _notify();
+    unawaited(_run(++_epoch, retry: true));
+  }
+
   bool _searching = false;
   bool _failed = false;
   Timer? _timer;
@@ -59,6 +82,8 @@ class NgLibrarySearch extends ChangeNotifier {
   /// Sets the typed text; searches after [debounce] (at once with [immediate]).
   void setQuery(String text, {bool immediate = false}) {
     if (text.trim() != _query.trim()) {
+      _unavailable.clear();
+      _byMember.clear();
       _failed = false;
       _results = const [];
     }
@@ -81,25 +106,48 @@ class NgLibrarySearch extends ChangeNotifier {
     }
   }
 
-  Future<void> _run(int epoch) async {
+  Future<void> _run(int epoch, {bool retry = false}) async {
     final term = _query.trim();
-    try {
-      final pages = await Future.wait([
-        for (final library in subject.members)
-          data.page(library, LibraryQuery(kind: library.kind, search: term, limit: limit)),
-      ]);
-      if (epoch != _epoch || _disposed) return;
-      final items = <MediaItem>[for (final page in pages) ...page.items];
-      _results = subject.isMerged
-          ? groupTitles(items, roles: subject.roles)
-          : [for (final item in items) TitleGroup.single(item, role: subject.roleOf(subject.primary))];
-      _failed = false;
-    } catch (error) {
-      if (epoch != _epoch || _disposed) return;
-      appLogger.w('NG library search failed', error: error);
-      _results = const [];
-      _failed = true;
+    final members = retry ? _unavailable.values.toList() : subject.members;
+    bool current() => epoch == _epoch && !_disposed;
+    Future<void> load(MediaLibrary library) async {
+      final items = <MediaItem>[];
+      final key = library.globalKey;
+      try {
+        while (current()) {
+          final query = libraryQueryFromSelection(
+            clauses: _filters,
+            libraryKind: library.kind,
+            search: term,
+            offset: items.length,
+            limit: limit,
+          );
+          final page = await data.page(library, query).timeout(const Duration(seconds: 30));
+          if (!current()) return;
+          if (page.items.isEmpty) break;
+          if (items.isNotEmpty && page.offset != items.length && items.first.globalKey == page.items.first.globalKey) {
+            throw const FormatException('Repeated search page');
+          }
+          items.addAll(page.items);
+          if (items.length >= page.totalCount) break;
+        }
+        _unavailable.remove(key);
+        _byMember[key] = items;
+      } catch (error) {
+        if (!current()) return;
+        appLogger.w('NG library search failed', error: error);
+        _unavailable[key] = library;
+        if (items.length > (_byMember[key]?.length ?? 0)) _byMember[key] = items;
+      }
     }
+
+    await Future.wait(members.map(load));
+    if (!current()) return;
+    final all = <MediaItem>[for (final l in subject.members) ...?_byMember[l.globalKey]];
+    _results = subject.isMerged
+        ? groupTitles(all, roles: subject.roles)
+        : [for (final item in all) TitleGroup.single(item, role: subject.roleOf(subject.primary))];
+    _failed = _unavailable.length == subject.members.length && all.isEmpty;
     _searching = false;
     _notify();
   }

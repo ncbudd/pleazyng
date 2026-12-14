@@ -1,6 +1,8 @@
 import 'package:plezy/widgets/media_context_menu.dart';
 import 'dart:async';
 
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/ng/core/search/library_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -351,6 +353,93 @@ void main() {
   setUpAll(loadNgFonts);
   setUp(resetSharedPreferencesForTest);
 
+  test('merged 6001, narrowing to secondary two only', () async {
+    final model = NgBrowseModel(
+      data: _Grouped(),
+      subject: NgLibrarySubject.merged(buildLibraryGroups([_movies, _movies4k]).single),
+      store: _MemoryStore(),
+    );
+    await model.start();
+    expect(model.count, 6001);
+    expect(model.isComplete, isTrue);
+    await model.applyGenre('SF');
+    expect(model.count, 2);
+    expect(model.titleAt(1)?.display.libraryId, _movies4k.id);
+    model.dispose();
+  });
+  test('member error in Browse', () async {
+    final data = _Grouped(fail: true);
+    final model = NgBrowseModel(
+      data: data,
+      subject: NgLibrarySubject.merged(buildLibraryGroups([_movies, _movies4k]).single),
+      store: _MemoryStore(),
+    );
+    await model.start();
+    expect(model.count, 5999);
+    expect(model.unavailable.single, _movies4k);
+    expect(model.error, isNull);
+    data.fail = false;
+    await model.retryUnavailable();
+    expect(model.count, 6001);
+    expect(model.unavailable, isEmpty);
+    model.dispose();
+  });
+  testWidgets('collections failed', (tester) async {
+    await _pump(tester, NgLibrarySubject.single(_movies), _Broken());
+    await _chooseTab(tester, LibraryTabType.collections);
+    await tester.pumpAndSettle();
+    expect(find.text(t.ng.loadFailed), findsOneWidget);
+    expect(find.text(t.common.retry), findsOneWidget);
+    expect(find.text(t.hubDetail.noItemsFound), findsNothing);
+  });
+  testWidgets('collections with equal names use server IDs for identity', (tester) async {
+    final lists = [
+      for (final id in ['1', '2', '2']) _film(_movies, id, 'Favourites').copyWith(kind: MediaKind.collection),
+    ];
+    final rig = await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({}, collectionList: lists));
+    await _chooseTab(tester, LibraryTabType.collections);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Favourites'), findsNWidgets(2));
+    ngTvController.focus(NgLibraryKeys.cell(LibraryTabType.collections, 1));
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect((rig.actions.opened.single as MediaItem).id, '2');
+  });
+  testWidgets('merged search failure', (tester) async {
+    final subject = NgLibrarySubject.merged(buildLibraryGroups([_movies, _movies4k]).single);
+    final data = _Broken();
+    final search = NgLibrarySearch(data: data, subject: subject);
+    search.setQuery('honey', immediate: true);
+    await tester.pumpAndSettle();
+    expect(search.results.single.display.title, 'Honey');
+    expect(search.unavailable.single, _movies4k);
+    expect(search.failed, isFalse);
+    search.dispose();
+  });
+  testWidgets('library search pages every match and names the available sort options', (tester) async {
+    final data = _FakeData({_movies.globalKey: _alphabet(_movies, 115)});
+    await _pump(tester, NgLibrarySubject.single(_movies), data);
+    await _chooseTab(tester, LibraryTabType.browse);
+    ngTvController.focus(NgLibraryKeys.search);
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    final inner = tester.state<NgLibrarySearchPanelState>(find.byType(NgLibrarySearchPanel));
+    inner.search.setQuery('film', immediate: true);
+    await tester.pumpAndSettle();
+    expect(inner.search.results.length, 115);
+    expect(data.queries.where((q) => q.search == 'film').map((q) => q.offset), [0, 60]);
+    ngTvController.focus(NgSearchKeys.sort);
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text(t.metadataEdit.newestFirst), findsWidgets);
+    await tester.tap(find.text(t.metadataEdit.newestFirst).first);
+    await tester.pumpAndSettle();
+    expect(find.text(t.metadataEdit.newestFirst), findsOneWidget);
+    inner.search.setQuery('unrelated');
+    expect(inner.search.results, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+  });
   testWidgets('late hubs after library switch', (tester) async {
     final data = _Changing();
     final screen = GlobalKey<NgLibraryScreenState>();
@@ -1105,4 +1194,41 @@ class _Changing extends _FakeData {
     if (library == _movies) return old.future;
     return [_hub(library, 'Newest shelf')];
   }
+}
+
+class _Grouped extends _FakeData {
+  _Grouped({this.fail = false}) : super({});
+  bool fail;
+  @override
+  Future<LibraryPage<MediaItem>> page(MediaLibrary library, LibraryQuery query) async {
+    final primary = library == _movies;
+    if (fail && !primary) throw StateError('partial outage');
+    final n = !query.filters.any((f) => f.field.startsWith('genre')) ? (primary ? 5999 : 2) : (primary ? 0 : 2);
+    final list = [
+      for (int i = query.offset; i < n && i < query.offset + query.limit; i++)
+        _film(library, '${library.id}-$i', '${primary ? 'A' : 'B'}$i'),
+    ];
+    return LibraryPage(items: list, totalCount: n, offset: query.offset);
+  }
+}
+
+class _Broken extends _FakeData {
+  _Broken()
+    : super({
+        _movies.globalKey: [_film(_movies, 'x', 'Honey')],
+      });
+  final calls = <String>[];
+  @override
+  Future<LibraryPage<MediaItem>> page(MediaLibrary library, LibraryQuery query) async {
+    if (library == _movies4k) {
+      calls.add('failed');
+      throw StateError('source gone');
+    }
+    final a = await super.page(library, query);
+    calls.add('answered ' + a.items.length.toString());
+    return a;
+  }
+
+  @override
+  Future<List<MediaItem>> collections(MediaLibrary library, {int size = 200}) async => throw StateError('unavailable');
 }

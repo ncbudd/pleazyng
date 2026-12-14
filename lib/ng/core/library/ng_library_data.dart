@@ -72,12 +72,16 @@ class AppLibraryData implements NgLibraryData, NgFolderData {
       _client(library).fetchLibraryHubs(library.id, libraryName: library.title, libraryKind: library.kind);
 
   @override
-  Future<List<MediaItem>> collections(MediaLibrary library, {int size = 200}) async =>
-      (await _client(library).fetchCollectionsPage(library.id, start: 0, size: size)).items;
+  Future<List<MediaItem>> collections(MediaLibrary library, {int size = 200}) => drainPages(
+    (start, limit) => _client(library).fetchCollectionsPage(library.id, start: start, size: limit),
+    pageSize: size,
+  );
 
   @override
-  Future<List<MediaPlaylist>> playlists(MediaLibrary library, {int size = 200}) async =>
-      (await _client(library).fetchPlaylistsPage(playlistType: 'video', start: 0, size: size)).items;
+  Future<List<MediaPlaylist>> playlists(MediaLibrary library, {int size = 200}) => drainPages(
+    (start, limit) => _client(library).fetchPlaylistsPage(playlistType: 'video', start: start, size: limit),
+    pageSize: size,
+  );
 
   @override
   Future<List<LibraryGenre>> genres(MediaLibrary library) async {

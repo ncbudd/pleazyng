@@ -1,3 +1,9 @@
+import '../../../media/library_filter_result.dart';
+import '../../../media/ids.dart';
+import '../../../utils/provider_extensions.dart';
+import '../kit/ng_overlays.dart';
+import '../kit/ng_rows.dart';
+import 'ng_filters_panel.dart';
 import '../search/ng_search_history.dart';
 import 'dart:async';
 
@@ -60,6 +66,7 @@ class NgLibrarySearchPanel extends StatefulWidget {
     required this.actions,
     required this.onClose,
     this.shareWatched = true,
+    this.definitions = LibraryFilterResult.empty,
     this.onSearchEverywhere,
     this.debounce = const Duration(milliseconds: 500),
   });
@@ -69,6 +76,7 @@ class NgLibrarySearchPanel extends StatefulWidget {
   final NgLibraryActions actions;
   final VoidCallback onClose;
   final bool shareWatched;
+  final LibraryFilterResult definitions;
   final ValueChanged<String>? onSearchEverywhere;
   final Duration debounce;
 
@@ -88,7 +96,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearc
   )..addListener(_onSearch);
   final ScrollController _results = ScrollController();
 
-  /// Result order: 0 relevance, 1 title A to Z, 2 newest first (the Sort & filter pill cycles it).
+  /// Server order, alphabetical or newest year first.
   int _sort = 0;
 
   /// As many poster columns as fit between the results' left edge (x 422) and the right safe line (S3 search).
@@ -194,8 +202,78 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearc
     }
   }
 
+  bool get _hasFilters => widget.definitions.filters.isNotEmpty && widget.subject.primary.serverId != null;
+  List<String> get _labels => [t.appIcon.defaultIcon, '${t.ng.sortFieldTitle} A–Z', t.metadataEdit.newestFirst];
+
+  Future<void> _options() async {
+    final labels = _labels;
+    final choice = await showNgOverlay<int>(
+      context,
+      name: 'ng-search-sort',
+      motion: NgOverlayMotion.fromRight,
+      builder: (sheet) => NgSheetFrame(
+        title: _hasFilters ? t.ng.sortAndFilter : t.libraries.sort,
+        child: NgSheetList(
+          children: [
+            if (_search.unavailable.isNotEmpty)
+              NgRow(
+                label: t.common.retry,
+                caption: _search.unavailable.map((e) => e.title).join(', '),
+                autofocus: true,
+                onPressed: () => Navigator.of(sheet).pop(5),
+              ),
+            for (var i = 0; i < labels.length; i++)
+              NgRow(
+                label: labels[i],
+                current: _sort == i,
+                autofocus: _sort == i && _search.unavailable.isEmpty,
+                onPressed: () => Navigator.of(sheet).pop(i),
+              ),
+            if (_hasFilters)
+              NgRow(label: t.libraries.filters, icon: 'filter', onPressed: () => Navigator.of(sheet).pop(3)),
+            if (_search.filters.isNotEmpty || _sort != 0)
+              NgRow(label: t.common.reset, onPressed: () => Navigator.of(sheet).pop(4)),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 5) {
+      _search.retry();
+    } else if (choice == 3) {
+      final defs = widget.definitions;
+      final library = widget.subject.primary;
+      var pending = _search.filters;
+      await showNgFiltersPanel(
+        context,
+        filters: defs.filters,
+        selected: pending,
+        serverId: library.serverId!,
+        libraryKey: library.globalKey,
+        loadFilterValues: (filter) async {
+          final client = context.tryGetPlexClientForServer(serverIdOrNull(library.serverId));
+          if (client == null) return const [];
+          return client.getFilterValues(filter.key);
+        },
+        cachedValues: defs.cachedValues,
+        onFiltersChanged: (filters) => pending = filters,
+      );
+      if (!mounted) return;
+      if (pending != _search.filters) _search.applyFilters(pending);
+    } else if (choice != null) {
+      setState(() => _sort = choice == 4 ? 0 : choice);
+      if (choice == 4 && _search.filters.isNotEmpty) _search.applyFilters(const []);
+    }
+    if (choice != null && choice != 5 && _results.hasClients) _results.jumpTo(0);
+    _focus?.focus(NgSearchKeys.sort);
+  }
+
   void _focusResultsStart() {
     final results = _sorted;
+    if (results.isEmpty && _search.unavailable.isNotEmpty) {
+      _focus?.focus(NgSearchKeys.sort);
+      return;
+    }
     if (results.isNotEmpty) {
       _focusResult(0);
     } else if (_search.hasQuery && widget.onSearchEverywhere != null) {
@@ -230,8 +308,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearc
         if (index == 1) {
           _searchEverywhere();
         } else if (index == 2) {
-          setState(() => _sort = (_sort + 1) % 3);
-          if (_results.hasClients) _results.jumpTo(0);
+          unawaited(_options());
         }
         return true;
       case NgCardKey.up:
@@ -429,13 +506,19 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearc
               builder: (context, focused) => NgTab(label: t.ng.everywhere, focused: focused, chosen: false),
             ),
           ],
-          // Sort & filter: OK cycles relevance, title A to Z, newest first; the pill says so when it is not relevance.
+
           const Spacer(),
           NgFocusableBuilder(
             focusKey: NgSearchKeys.sort,
             onKey: (key) => _onTabKey(2, key),
             builder: (context, focused) => NgPillButton(
-              label: _sort == 0 ? t.ng.sortAndFilter : '${t.ng.sortAndFilter} · $_sort',
+              label: _search.unavailable.isNotEmpty
+                  ? t.common.retry
+                  : _search.filters.isNotEmpty
+                  ? t.libraries.filtersWithCount(count: _search.filters.length)
+                  : _sort == 0
+                  ? (_hasFilters ? t.ng.sortAndFilter : t.libraries.sort)
+                  : _labels[_sort],
               focused: focused,
               icon: Symbols.tune_rounded,
               iconFill: 0,
@@ -449,20 +532,33 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearc
 
   Widget _resultsBody(NgTokens tokens) {
     final results = _sorted;
+    final missing = _search.unavailable.map((e) => e.title).join(', ');
     final message = !_search.hasQuery
         ? t.ng.typeToSearch
         : _search.failed
-        ? t.ng.loadFailed
+        ? '${t.ng.loadFailed} · $missing'
+        : missing.isNotEmpty
+        ? '${t.messages.searchPartialResults} · $missing'
         : (results.isEmpty && !_search.isSearching ? t.ng.noResults : null);
     return NgFocusRegion(
       regionKey: NgSearchKeys.results,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          if (message != null && results.isEmpty) Positioned(left: 0, top: 6, child: Text(message, style: tokens.body)),
+          if (message != null)
+            Positioned(
+              left: 0,
+              right: tokens.contentRightInset,
+              top: 6,
+              child: Text(message, style: tokens.body, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
           if (results.isNotEmpty || _hasEverythingTile)
             Positioned.fill(
-              top: message != null && results.isEmpty ? 34 : 0,
+              top: message == null
+                  ? 0
+                  : missing.isEmpty
+                  ? 34
+                  : 54,
               child: NgTitleGrid(
                 key: const ValueKey('ng-search-results'),
                 decorate: (context, item, card) => widget.actions.decorate(context, item, card),
