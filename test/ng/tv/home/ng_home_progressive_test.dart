@@ -1,3 +1,6 @@
+import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/ng/core/home/home_engine.dart';
+import '../../../test_helpers/prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,6 +194,66 @@ Future<void> _playerOverHome(WidgetTester tester, _Rig rig) async {
 }
 
 void main() {
+  test('all twelve configured shelves keep their order including music and photos', () {
+    final hubs = [
+      for (int j = 0; j < 10; j++)
+        MediaHub(
+          id: 'custom$j',
+          identifier: 'custom$j',
+          title: 'Row $j',
+          type: 'movie',
+          serverId: 'tower',
+          items: [for (int i = 0; i < 10; i++) _movie('hub$j-v$i')],
+        ),
+      for (final k in [MediaKind.album, MediaKind.photo])
+        MediaHub(
+          id: k.name,
+          identifier: 'custom-${k.name}',
+          title: k.name,
+          type: k.name,
+          serverId: 'tower',
+          items: [
+            for (int i = 0; i < 10; i++)
+              testMediaItem(id: '${k.name}$i', serverId: 'tower', kind: k, title: '${k.name} $i'),
+          ],
+        ),
+    ];
+    final ctx = HomeContext(
+      HomeInputs(onDeck: [], hubs: hubs.reversed.toList(), titles: _titles, day: DateTime(2026, 12, 14), seed: 'one'),
+    );
+    final rows = const ServerHubsSource().build(ctx);
+    expect(rows.length, 12);
+    expect(rows.any((r) => r.title == 'photo' || r.title == 'album'), true);
+    expect(configuredHomeRows(hubs).map((r) => r.title), hubs.map((h) => h.title));
+  });
+
+  testWidgets('Home hides spoilers independently of the backdrop and viewing rows', (tester) async {
+    resetSharedPreferencesForTest();
+    SettingsService.resetForTesting();
+    addTearDown(SettingsService.resetForTesting);
+    final settings = await SettingsService.getInstance();
+    await settings.write(SettingsService.hideSpoilers, true);
+    await settings.write(SettingsService.showHomeBackdrop, false);
+    final rig = await _pump(tester);
+    rig.source.landOnDeck(_keepWatching());
+    rig.source.landHubs([]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Keep watching'), findsOneWidget);
+    expect(find.byType(NgSpotlight), findsOneWidget);
+    expect(find.textContaining('long enough synopsis', findRichText: true), findsNothing);
+    expect(find.byType(NgSpotlightBackdrop), findsNothing);
+    await settings.write(SettingsService.hideSpoilers, false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('long enough synopsis', findRichText: true), findsWidgets);
+    await settings.write(SettingsService.continueWatchingOnHome, false);
+    await settings.write(SettingsService.nextUpOnHome, false);
+    await tester.pump();
+    expect(find.text('Keep watching'), findsNothing);
+    await rig.dispose(tester);
+  });
   testWidgets('one shelf hanging, a binder refresh mid-load: Keep watching renders, the retry brings the other rows', (
     tester,
   ) async {

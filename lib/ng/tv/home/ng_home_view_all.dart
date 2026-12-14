@@ -27,6 +27,11 @@ class NgHomeViewAll {
   /// The server hub a Home row was built from: server hub rows carry `hub:<server>:<identifier or id>`, Keep
   /// watching comes from the Continue Watching hub.
   static MediaHub? hubFor(HomeRow row, List<MediaHub> hubs) {
+    if (row.id.startsWith('hub:')) {
+      for (final hub in hubs) {
+        if (row.id == 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}') return hub;
+      }
+    }
     if (row.kind == HomeRowKind.keepWatching) {
       for (final hub in hubs) {
         if (hub.isContinueWatchingHub) return hub;

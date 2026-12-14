@@ -81,7 +81,7 @@ class FileHomeCacheStore implements HomeCacheStore {
 /// Versioned snapshot of the TV Home screen state for fast startup caching.
 @immutable
 class HomeSnapshot {
-  static const int currentVersion = 1;
+  static const int currentVersion = 2;
 
   final DateTime savedAt;
   final List<MediaItem> spotlight;

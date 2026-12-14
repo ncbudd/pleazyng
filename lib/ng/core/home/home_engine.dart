@@ -57,37 +57,8 @@ class HomeContext {
     watchedShowKeys: watchedShows,
   );
 
-  /// Keep watching: on deck first, then (12-10, a short row left half the screen empty) topped up to
-  /// [keepWatchingMin] cards with new episodes of the user's shows, else recently added movies, else the other hubs (7: five whole cards
-  /// and a peek on the 1200 canvas).
-  static const int keepWatchingMin = 7;
-
-  late final List<MediaItem> keepWatching = () {
-    final base = buildKeepWatching(inputs.onDeck);
-    if (base.isEmpty || base.length >= keepWatchingMin) return base;
-    final seen = {for (final item in base) homeTitleKey(item)};
-    final result = [...base];
-    // New episodes first, then recently added movies, then anything the server's other hubs offer: Keep watching
-    // never leaves the row mostly empty (Nick 12-10, two cards on a 1200 dp row).
-    final pools = <Iterable<MediaItem>>[
-      newEpisodes.items,
-      buildJustAddedMovies(inputs.hubs),
-      for (final hub in passThroughHubs(inputs.hubs)) hub.items,
-    ];
-    for (final pool in pools) {
-      for (final item in pool) {
-        if (result.length >= keepWatchingMin) break;
-        if (item.kind == MediaKind.collection || item.kind == MediaKind.playlist) continue;
-        if (seen.add(homeTitleKey(item))) result.add(item);
-      }
-    }
-    return result;
-  }();
-
-  /// The cards Keep watching borrowed from the new episodes, so that row does not repeat them.
-  late final Set<String> keepWatchingKeys = {
-    for (final item in keepWatching.skip(buildKeepWatching(inputs.onDeck).length)) homeTitleKey(item),
-  };
+  /// Recommendations are separate from the profile's viewing history.
+  late final List<MediaItem> keepWatching = buildKeepWatching(inputs.onDeck);
 }
 
 /// One kind of Home row. R1 ships Keep watching, Just added movies, New episodes and the server's own hubs;
@@ -137,12 +108,7 @@ class NewEpisodesSource implements HomeRowSource {
   @override
   List<HomeRow> build(HomeContext context) {
     final result = context.newEpisodes;
-    final rest = [
-      for (final item in result.items)
-        if (!context.keepWatchingKeys.contains(homeTitleKey(item))) item,
-    ];
-    // The cards Keep watching borrowed leave this row, unless that would leave it too short to show.
-    final items = rest.length >= 6 ? rest : result.items;
+    final items = result.items;
     return [
       HomeRow(
         id: result.personal ? 'new-episodes' : 'just-added-shows',
@@ -157,13 +123,17 @@ class NewEpisodesSource implements HomeRowSource {
 
 /// The server's own hubs (Plex "Top in Movies", "More in Drama"…) that Home does not already build.
 class ServerHubsSource implements HomeRowSource {
-  const ServerHubsSource({this.max = 8});
+  const ServerHubsSource({this.max});
 
-  final int max;
+  final int? max;
+  Iterable<MediaHub> _hubs(List<MediaHub> all) {
+    final rows = passThroughHubs(all);
+    return max == null ? rows : rows.take(max!);
+  }
 
   @override
   List<HomeRow> build(HomeContext context) => [
-    for (final hub in passThroughHubs(context.inputs.hubs).take(max))
+    for (final hub in _hubs(context.inputs.hubs))
       HomeRow(
         id: 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}',
         kind: HomeRowKind.serverHub,
@@ -172,6 +142,34 @@ class ServerHubsSource implements HomeRowSource {
         items: hub.items,
       ),
   ];
+}
+
+/// Discover already resolved the Organizer, custom collections, server
+/// filters and viewing rows. Preserve its order even for a single-item shelf
+/// or a repeated title. Only generated recommendations have a row budget.
+List<HomeRow> configuredHomeRows(List<MediaHub> hubs) {
+  final counts = <String, int>{};
+  final rows = <HomeRow>[];
+  for (final hub in hubs) {
+    if (hub.items.isEmpty) continue;
+    final base = 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}';
+    final instance = counts.update(base, (i) => i + 1, ifAbsent: () => 0);
+    final viewing = hub.isContinueWatchingHub || hub.isNextUpHub;
+    rows.add(
+      HomeRow(
+        id: instance == 0 ? base : '$base#$instance',
+        kind: viewing ? HomeRowKind.keepWatching : HomeRowKind.serverHub,
+        title: hub.title,
+        shape: viewing ? HomeCardShape.landscape : shapeForHub(hub),
+        items: hub.items,
+        minItemsOverride: 1,
+        serverName: hub.serverName,
+        hero: hub.heroStyle,
+        nextUp: hub.isNextUpHub,
+      ),
+    );
+  }
+  return rows;
 }
 
 /// The R1 row order: slots 1-3 fixed, then the server hubs.

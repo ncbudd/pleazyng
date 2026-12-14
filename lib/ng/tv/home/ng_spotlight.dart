@@ -1,3 +1,4 @@
+import '../detail/ng_detail_parts.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -544,7 +545,7 @@ class _SpotlightText extends StatelessWidget {
           top: NgSpotlightLayout.synopsisTop + shift,
           width: NgSpotlightLayout.synopsisWidth,
           child: NgFitLines(
-            item.summary?.trim() ?? '',
+            ngHideSpoiler(item) ? '' : item.summary?.trim() ?? '',
             maxLines: NgSpotlightLayout.synopsisLines,
             style: tokens.body.copyWith(
               color: const Color(0xFFCFD7E3),
@@ -636,6 +637,12 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
   }
 
   List<String> _candidates(MediaItem item, double w, double h) {
+    if (ngHideSpoiler(item)) {
+      return [
+        for (final path in [item.grandparentArtPath, item.grandparentThumbPath, item.parentThumbPath])
+          if (path != null && path.isNotEmpty) path,
+      ];
+    }
     final c = item.heroArtCandidates(containerAspectRatio: w / h);
     return c.isEmpty && item.artPath != null && item.artPath!.isNotEmpty ? [item.artPath!] : c;
   }
@@ -762,7 +769,7 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                       final w = constraints.maxWidth;
                       final h = constraints.maxHeight;
                       Widget? child;
-                      if (widget.art != null) {
+                      if (widget.art != null && (item == null || !ngHideSpoiler(item))) {
                         if (item != null) {
                           _publish(item.globalKey);
                           child = KeyedSubtree(
@@ -772,19 +779,20 @@ class _NgSpotlightBackdropState extends State<NgSpotlightBackdrop> {
                         }
                       } else if (item != null) {
                         if (_candidates(item, w, h).isEmpty) {
-                          // No art of its own or inherited: the poster on a blurred fill (never a glyph).
                           _publish(item.globalKey);
-                          child = KeyedSubtree(
-                            key: ValueKey('${item.globalKey}/poster'),
-                            child: NgHeroMasked(
-                              kind: NgHeroMaskKind.sharp,
-                              child: _PosterFallback(item: item, height: h),
-                            ),
-                          );
+                          if (!ngHideSpoiler(item)) {
+                            child = KeyedSubtree(
+                              key: ValueKey('${item.globalKey}/poster'),
+                              child: NgHeroMasked(
+                                kind: NgHeroMaskKind.sharp,
+                                child: _PosterFallback(item: item, height: h),
+                              ),
+                            );
+                          }
                         } else {
                           _want(item, w, h);
                           _warm(w, h);
-                          final shown = _shown;
+                          final shown = ngHideSpoiler(item) && _shown?.key != item.globalKey ? null : _shown;
                           if (shown?.provider != null) {
                             child = KeyedSubtree(
                               key: ValueKey(shown!.key),

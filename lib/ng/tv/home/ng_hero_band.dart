@@ -1,3 +1,4 @@
+import '../../../services/settings_service.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -145,9 +146,17 @@ class NgHeroFollow extends ChangeNotifier {
 
 /// One row of the band.
 class NgBandRow {
-  const NgBandRow({required this.id, required this.title, required this.shape, required this.items, this.onViewAll});
+  const NgBandRow({
+    required this.id,
+    required this.title,
+    required this.shape,
+    required this.items,
+    this.showCaptions = false,
+    this.onViewAll,
+  });
 
   final String id;
+  final bool showCaptions;
   final String title;
   final HomeCardShape shape;
   final List<MediaItem> items;
@@ -249,9 +258,25 @@ class NgBandRowsState extends State<NgBandRows> {
   /// The focus key of a row's "View all" tile.
   static NgFocusKey viewAllKey(NgFocusKey rowKey) => rowKey.child('view-all');
 
-  Size _sizeOf(NgBandRow row) => NgHomeCard.bandSizeOf(row.shape, NgTokens.tv);
+  bool get _fullCard => SettingsService.instanceOrNull?.read(SettingsService.tvFullCardLayout) ?? false;
+  double get _gap {
+    final spacing = SettingsService.instanceOrNull?.read(SettingsService.gridSpacing) ?? GridSpacing.normal;
+    return NgHomeCard.bandGap + (spacing.gridGap - GridSpacing.normal.gridGap) * 0.65;
+  }
 
-  double _blockHeight(NgBandRow row) => _sizeOf(row).height + NgHomeCard.bandCaptionSlot(row.shape);
+  Size _sizeOf(NgBandRow row) {
+    final density = SettingsService.instanceOrNull?.read(SettingsService.libraryDensity) ?? LibraryDensity.defaultValue;
+    final scale = 1 + (LibraryDensity.factor(density) - 0.5) * 0.4;
+    return NgHomeCard.bandSizeOf(row.shape, NgTokens.tv) * scale;
+  }
+
+  double _blockHeight(NgBandRow row) =>
+      _sizeOf(row).height +
+      (_fullCard
+          ? 12
+          : row.showCaptions
+          ? NgHomeCard.captionSlot(row.shape)
+          : NgHomeCard.bandCaptionSlot(row.shape));
 
   double _rowHeight(NgBandRow row) =>
       NgRowPitch.titleHeight + NgRowPitch.titleGap + _blockHeight(row) + NgRowPitch.gapAfter;
@@ -282,10 +307,10 @@ class NgBandRowsState extends State<NgBandRows> {
     final controller = _rowScroll[row.id];
     if (controller == null || !controller.hasClients) return;
     final tokens = NgTokens.tv;
-    final pitch = _sizeOf(row).width + NgHomeCard.bandGap;
+    final pitch = _sizeOf(row).width + _gap;
     // The row stops when the rest fits: its last card ends at the right safe edge (R6 H3), never a void after it.
     final left = widget.left + NgObsidian.leadInset;
-    final contentEnd = left + _cardCount(row) * pitch - NgHomeCard.bandGap;
+    final contentEnd = left + _cardCount(row) * pitch - _gap;
     final lastStop = contentEnd - (controller.position.viewportDimension - tokens.contentRightInset);
     // Whole cards only at the left edge (Nick 12-11, HM3): the last stop is rounded up to the next card, never a card
     // cut in half beside the rail; the rest of the row then ends a little short of the right edge.
@@ -465,7 +490,7 @@ class NgBandRowsState extends State<NgBandRows> {
                           right: tokens.contentRightInset + size.width,
                         ),
                         itemCount: _cardCount(row),
-                        separatorBuilder: (context, index) => const SizedBox(width: NgHomeCard.bandGap),
+                        separatorBuilder: (context, index) => SizedBox(width: _gap),
                         itemBuilder: (context, i) => i >= row.items.length
                             ? _viewAllTile(row, rowIndex, size)
                             : widget.cardBuilder(

@@ -1,3 +1,6 @@
+import '../../../services/settings_service.dart';
+import '../../../widgets/watched_indicator.dart';
+import '../detail/ng_detail_parts.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,6 +67,7 @@ class NgHomeCard extends StatefulWidget {
     this.alignCaptionEnd = false,
     this.captionOnFocus = true,
     this.captionAlways = false,
+    this.fullCard = false,
   });
 
   final MediaItem item;
@@ -91,6 +95,7 @@ class NgHomeCard extends StatefulWidget {
 
   /// S5 Browse grid: every poster carries its title and year, not only the focused one.
   final bool captionAlways;
+  final bool fullCard;
 
   /// The captions under a grid poster (Nick 12-12, usability a58: too small at 10 ft): the title and the year,
   /// 15% above the rows' captions.
@@ -252,7 +257,49 @@ class _NgHomeCardState extends State<NgHomeCard> {
 
   NgTitleFormat get _format => widget.format ?? NgTitleFormat.of(widget.item);
 
-  Widget _art(Size size) => widget.artwork ?? NgCardArt(item: widget.item, shape: widget.shape, size: size);
+  Widget _art(Size size) {
+    final item = widget.item;
+    final fallback = NgCardArt(item: item, shape: widget.shape, size: size);
+    final image = ngHideSpoiler(item) ? fallback : widget.artwork ?? fallback;
+    if (!widget.fullCard) return image;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        image,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(8, 20, 8, 9),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Color(0xF0000000)],
+              ),
+            ),
+            child: Text(
+              item.displayTitle,
+              style: NgTokens.of(context).captionTitle(Colors.white),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _indicator() => Positioned(
+    top: 0,
+    left: 0,
+    width: 31,
+    height: 31,
+    child: IgnorePointer(
+      child: WatchedIndicator(item: widget.item, showProgress: false, size: WatchedIndicatorSize.compact),
+    ),
+  );
 
   Widget _poster(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
     final mode = NgPosterQualityScope.of(context);
@@ -283,6 +330,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             fit: StackFit.expand,
             children: [
               _art(size),
+              if (SettingsService.instanceOrNull != null) _indicator(),
               if (progress != null)
                 Align(
                   alignment: Alignment.bottomCenter,
@@ -294,14 +342,14 @@ class _NgHomeCardState extends State<NgHomeCard> {
             ],
           ),
         ),
-        if (!_focused && !edge && mode == NgPosterQualityMode.line && resting.isNotEmpty)
+        if (!widget.fullCard && !_focused && !edge && mode == NgPosterQualityMode.line && resting.isNotEmpty)
           Positioned(
             left: 0,
             top: size.height + tokens.captionGap,
             width: size.width,
             child: NgFitText(resting, style: tokens.qualityLine(tokens.textSecondary)),
           ),
-        if (widget.captionOnFocus && (_focused || (widget.captionAlways && !edge))) ...[
+        if (!widget.fullCard && widget.captionOnFocus && (_focused || (widget.captionAlways && !edge))) ...[
           if (focusedQualityLine && _focused)
             Positioned(
               left: 0,
@@ -383,6 +431,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             fit: StackFit.expand,
             children: [
               _art(size),
+              if (SettingsService.instanceOrNull != null) _indicator(),
               // An internal bottom scrim, so the progress bar and the play badge read on a bright frame (S4).
               const IgnorePointer(
                 child: DecoratedBox(
@@ -405,7 +454,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             ],
           ),
         ),
-        if (!edge) ...[
+        if (!edge && !widget.fullCard) ...[
           Positioned(
             left: 0,
             top: size.height + 8 + shift,
@@ -600,17 +649,29 @@ class NgCardArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final client = context.watchArtworkClient(serverIdOrNull(item.serverId));
+    final hidden = ngHideSpoiler(item);
+    final mode =
+        SettingsService.instanceOrNull?.read(SettingsService.episodePosterMode) ?? EpisodePosterMode.seriesPoster;
     if (shape != HomeCardShape.landscape) {
       return OptimizedMediaImage.poster(
         client: client,
-        imagePath: item.posterThumb(),
+        imagePath: hidden
+            ? (mode == EpisodePosterMode.seasonPoster ? item.parentThumbPath : null) ??
+                  item.grandparentThumbPath ??
+                  item.parentThumbPath ??
+                  item.grandparentArtPath
+            : item.posterThumb(
+                mode: mode == EpisodePosterMode.episodeThumbnail ? EpisodePosterMode.seriesPoster : mode,
+              ),
         width: size.width,
         height: size.height,
         fadeInDuration: const Duration(milliseconds: 60),
       );
     }
     // Landscape: an episode still, else the title's backdrop.
-    final path = item.thumbPath != null && item.kind == MediaKind.episode
+    final path = hidden
+        ? item.grandparentArtPath ?? item.grandparentThumbPath ?? item.parentThumbPath
+        : item.thumbPath != null && item.kind == MediaKind.episode
         ? item.thumbPath
         : (item.artPath ?? item.thumbPath);
     return OptimizedMediaImage(

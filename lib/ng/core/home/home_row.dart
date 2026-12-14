@@ -32,6 +32,8 @@ class HomeRow {
   final String id;
   final HomeRowKind kind;
   final String title;
+  final String? serverName;
+  final bool hero, nextUp;
   final HomeCardShape shape;
   final List<MediaItem> items;
 
@@ -45,18 +47,24 @@ class HomeRow {
     required this.shape,
     required this.items,
     this.minItemsOverride,
+    this.serverName,
+    this.hero = false,
+    this.nextUp = false,
   });
 
   /// Minimum item count required for this row to remain visible after de-duplication.
   int get minItems => minItemsOverride ?? (kind == HomeRowKind.keepWatching ? 1 : 6);
 
   /// Returns a copy of this row with updated [items] and/or [title].
-  HomeRow copyWith({List<MediaItem>? items, String? title}) {
+  HomeRow copyWith({List<MediaItem>? items, String? title, HomeCardShape? shape}) {
     return HomeRow(
       id: id,
       kind: kind,
       title: title ?? this.title,
-      shape: shape,
+      shape: shape ?? this.shape,
+      serverName: serverName,
+      hero: hero,
+      nextUp: nextUp,
       items: items ?? this.items,
       minItemsOverride: minItemsOverride,
     );
@@ -67,6 +75,9 @@ class HomeRow {
     'id': id,
     'kind': kind.name,
     'title': title,
+    if (serverName != null) 'serverName': serverName,
+    if (hero) 'hero': true,
+    if (nextUp) 'nextUp': true,
     'shape': shape.name,
     if (minItemsOverride != null) 'minItems': minItemsOverride,
     'items': [for (final item in items) item.copyWith(raw: null).toJson()],
@@ -93,6 +104,9 @@ class HomeRow {
       id: id,
       kind: _parseEnum(HomeRowKind.values, json['kind'], 'kind'),
       title: title,
+      serverName: json['serverName'] as String?,
+      hero: json['hero'] == true,
+      nextUp: json['nextUp'] == true,
       shape: _parseEnum(HomeCardShape.values, json['shape'], 'shape'),
       items: items,
       minItemsOverride: json['minItems'] is int ? json['minItems'] as int : null,
@@ -103,7 +117,13 @@ class HomeRow {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! HomeRow) return false;
-    if (id != other.id || kind != other.kind || title != other.title || shape != other.shape) {
+    if (id != other.id ||
+        kind != other.kind ||
+        title != other.title ||
+        serverName != other.serverName ||
+        nextUp != other.nextUp ||
+        hero != other.hero ||
+        shape != other.shape) {
       return false;
     }
     if (items.length != other.items.length) return false;
@@ -114,7 +134,16 @@ class HomeRow {
   }
 
   @override
-  int get hashCode => Object.hash(id, kind, title, shape, Object.hashAll(items.map((item) => item.globalKey)));
+  int get hashCode => Object.hash(
+    id,
+    kind,
+    title,
+    shape,
+    serverName,
+    hero,
+    nextUp,
+    Object.hashAll(items.map((item) => item.globalKey)),
+  );
 
   static T _parseEnum<T extends Enum>(List<T> values, Object? raw, String field) {
     if (raw is! String) {

@@ -153,7 +153,7 @@ void main() {
   });
 
   group('passThroughHubs, isBrowsableVideoHub, and shapeForHub', () {
-    test('drops continue watching, next up, recently added, empty, and music/photo hubs', () {
+    test('keeps music and photos while skipping dedicated video and empty hubs', () {
       final cw = MediaHub(
         id: 'cw',
         identifier: 'home.continue',
@@ -219,7 +219,7 @@ void main() {
       expect(isBrowsableVideoHub(validMovies), isTrue);
 
       final passed = passThroughHubs([cw, nextUp, recent, music, photo, empty, validMovies, validEpisodes]);
-      expect(passed.map((h) => h.id).toList(), ['top-m', 'top-e']);
+      expect(passed.map((h) => h.id).toList(), ['mus', 'pho', 'top-m', 'top-e']);
 
       expect(shapeForHub(validMovies), HomeCardShape.poster);
       expect(shapeForHub(validEpisodes), HomeCardShape.landscape);

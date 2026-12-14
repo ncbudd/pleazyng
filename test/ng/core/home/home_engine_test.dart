@@ -194,14 +194,12 @@ void main() {
       );
 
       expect(model.rows.map((row) => row.kind).toList(), [HomeRowKind.keepWatching, HomeRowKind.justAddedShows]);
-      // Keep watching (3 shows) tops up to 7 with recently added episodes; they stay in the shows row too, since
-      // taking them out would leave it under its 6.
-      expect(model.rows[0].items, hasLength(7));
+      expect(model.rows[0].items.map((item) => item.id), ['prog-1a', 'prog-2', 'next-up']);
       expect(model.rows[1].title, _titles.justAddedShows);
       expect(model.rows[1].items, hasLength(8));
     });
 
-    test('keepWatching with two cards and no new episodes tops up from the other hubs, never a short row', () {
+    test('keepWatching never borrows unrelated recommendations', () {
       final onDeck = [
         _episode('prog-1', grandparentId: 'watched-1', durationMs: 1000, viewOffsetMs: 250),
         _episode('next-up', grandparentId: 'watched-2'),
@@ -223,7 +221,7 @@ void main() {
       );
 
       expect(model.rows.first.kind, HomeRowKind.keepWatching);
-      expect(model.rows.first.items, hasLength(HomeContext.keepWatchingMin));
+      expect(model.rows.first.items, hasLength(2));
     });
 
     test('picks at most 6 deterministic spotlight items excluded from non-keepWatching rows', () {

@@ -39,7 +39,7 @@ import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
 import '../kit/ng_buttons.dart' show NgPill;
 import '../kit/ng_rows.dart' show NgRowEnd;
-import '../../../services/settings_service.dart' show LibraryDensity, ViewMode;
+import '../../../services/settings_service.dart' show LibraryDensity, ViewMode, SettingsService, EpisodePosterMode;
 import 'ng_folder_browser.dart';
 import 'ng_library_view.dart';
 import '../kit/ng_states.dart';
@@ -1590,7 +1590,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         NgBandRow(
           id: hub.id,
           title: ngHubTitle(hub.title),
-          shape: _isContinueHubId(hub.id) ? HomeCardShape.landscape : HomeCardShape.poster,
+          shape:
+              _isContinueHubId(hub.id) &&
+                  (SettingsService.instanceOrNull?.read(SettingsService.episodePosterMode) ??
+                          EpisodePosterMode.episodeThumbnail) ==
+                      EpisodePosterMode.episodeThumbnail
+              ? HomeCardShape.landscape
+              : HomeCardShape.poster,
           items: hub.items,
         ),
     ];
@@ -1610,6 +1616,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       clipBehavior: Clip.none,
       children: [
         NgSpotlightBackdrop(
+          key: ValueKey(SettingsService.instanceOrNull?.read(SettingsService.hideSpoilers)),
           item: heroItem,
           left: -tokens.railRestWidth,
           height: NgSpotlightBackdrop.boxHeight,
@@ -1643,6 +1650,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                   format: title.format,
                   focusKey: card.focusKey,
                   artwork: widget.actions.artworkFor(item),
+                  fullCard: SettingsService.instanceOrNull?.read(SettingsService.tvFullCardLayout) ?? false,
                   captionOnFocus: false,
                   onFocused: card.onFocused,
                   onKey: card.onKey,

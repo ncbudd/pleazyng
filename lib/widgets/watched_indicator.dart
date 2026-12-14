@@ -66,12 +66,14 @@ class WatchedIndicator extends StatelessWidget {
   /// the caller already watches [SettingsService.showUnwatchedCount] so pill
   /// visibility updates reactively with the caller's rebuilds.
   final bool? showUnwatchedCount;
+  final bool showProgress;
 
   const WatchedIndicator({
     super.key,
     required this.item,
     this.size = WatchedIndicatorSize.standard,
     this.showUnwatchedCount,
+    this.showProgress = true,
   });
 
   @override
@@ -114,7 +116,7 @@ class WatchedIndicator extends StatelessWidget {
             child: UnwatchedCountBadge(count: unwatched, size: size.badgeSize, fontSize: size.badgeFontSize),
           ),
         // Progress bar for partially watched content (episodes/movies)
-        if (hasActiveProgress)
+        if (showProgress && hasActiveProgress)
           Positioned(
             bottom: 0,
             left: 0,
@@ -129,7 +131,7 @@ class WatchedIndicator extends StatelessWidget {
             ),
           ),
         // Progress bar for seasons (viewed leaves / total leaves).
-        if (item.isSeason && item.isPartiallyWatched)
+        if (showProgress && item.isSeason && item.isPartiallyWatched)
           Positioned(
             bottom: 0,
             left: 0,

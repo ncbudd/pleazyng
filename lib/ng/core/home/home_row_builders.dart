@@ -96,11 +96,15 @@ bool isBrowsableVideoHub(MediaHub hub) {
   return nonVideoCount * 2 <= hub.items.length;
 }
 
-/// Filters [hubs] to browsable video hubs excluding Continue Watching, Next Up, and recently-added hubs.
+/// Keep all populated shelves except viewing rows and video rows already built separately.
 List<MediaHub> passThroughHubs(List<MediaHub> hubs) {
   return [
     for (final hub in hubs)
-      if (!hub.isContinueWatchingHub && !hub.isNextUpHub && !isRecentlyAddedHub(hub) && isBrowsableVideoHub(hub)) hub,
+      if (!hub.isContinueWatchingHub &&
+          !hub.isNextUpHub &&
+          hub.items.isNotEmpty &&
+          (!isRecentlyAddedHub(hub) || !isBrowsableVideoHub(hub)))
+        hub,
   ];
 }
 

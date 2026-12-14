@@ -30,7 +30,6 @@ import '../../core/home/home_deduper.dart';
 import '../../core/home/home_extras.dart';
 import '../../core/home/home_feed.dart';
 import '../../core/home/home_row.dart';
-import '../../core/home/home_engine.dart' show HomeContext;
 import '../../core/home/home_title_key.dart';
 import '../../core/home/spotlight_picker.dart';
 import '../../core/library/ng_library_prefs.dart';
@@ -133,7 +132,7 @@ class NgHomeScreen extends StatefulWidget {
 
   static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
     if (extras.isEmpty) return base;
-    base = _topUpKeepWatching(base, extras);
+
     final ordered = <(int, int, HomeRow)>[];
     var hub = 0;
     for (var i = 0; i < base.length; i++) {
@@ -153,32 +152,6 @@ class NgHomeScreen extends StatefulWidget {
     );
   }
 
-  /// A Keep watching row shorter than [HomeContext.keepWatchingMin] (a profile with little history and thin hubs)
-  /// borrows titles from the LAST extra rows first (so the rows right under it keep theirs), then from the new episodes
-  /// and recently added rows. [dedupeHomeRows] then removes whatever it
-  /// borrowed from the rows below, so no title shows twice on one screen (R6 H1).
-  static List<HomeRow> _topUpKeepWatching(List<HomeRow> base, List<HomeExtraRow> extras) {
-    final index = base.indexWhere((row) => row.kind == HomeRowKind.keepWatching);
-    if (index < 0 || base[index].items.length >= HomeContext.keepWatchingMin) return base;
-    final row = base[index];
-    final items = [...row.items];
-    final seen = {for (final item in items) homeTitleKey(item)};
-    const recent = {HomeRowKind.newEpisodes, HomeRowKind.justAddedShows, HomeRowKind.justAddedMovies};
-    final pools = <List<MediaItem>>[
-      for (final extra in extras.reversed) extra.row.items,
-      for (final r in base)
-        if (recent.contains(r.kind)) r.items,
-    ];
-    for (final pool in pools) {
-      for (final item in pool) {
-        if (items.length >= HomeContext.keepWatchingMin) break;
-        if (item.kind != MediaKind.movie && item.kind != MediaKind.show && item.kind != MediaKind.episode) continue;
-        if (seen.add(homeTitleKey(item))) items.add(item);
-      }
-    }
-    return [...base]..[index] = row.copyWith(items: items);
-  }
-
   @override
   State<NgHomeScreen> createState() => NgHomeScreenState();
 }
@@ -186,6 +159,13 @@ class NgHomeScreen extends StatefulWidget {
 class NgHomeScreenState extends State<NgHomeScreen>
     with Refreshable, ManualRefreshable, FullRefreshable, TabVisibilityAware, FocusableTab {
   late final HomeFeed _feed;
+  Listenable? _homeSettings;
+  void _preferencesChanged() {
+    if (!mounted) return;
+    _follow.release();
+    setState(_compose);
+  }
+
   late final bool _ownsFeed;
   HomeExtras? _extras;
 
@@ -264,6 +244,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _seed = profileId;
       _feed = HomeFeed(
         binding: _binding,
+        configured: true,
         source: DiscoverShelfSource(discover),
         cache: const FileHomeCacheStore(),
         profileKey: profileId,
@@ -280,6 +261,25 @@ class NgHomeScreenState extends State<NgHomeScreen>
     }
     _extras ??= widget.extras;
     _extras?.addListener(_onExtras);
+    final settings = SettingsService.instanceOrNull;
+    if (settings != null) {
+      _homeSettings = Listenable.merge([
+        settings.listenable(SettingsService.showHomeBackdrop),
+        settings.listenable(SettingsService.showHeroSection),
+        settings.listenable(SettingsService.tvCornerSpotlightBackdrop),
+        settings.listenable(SettingsService.heroCardTapAction),
+        settings.listenable(SettingsService.continueWatchingOnHome),
+        settings.listenable(SettingsService.nextUpOnHome),
+        settings.listenable(SettingsService.showServerNameOnHubs),
+        settings.listenable(SettingsService.hideSpoilers),
+        settings.listenable(SettingsService.tvFullCardLayout),
+        settings.listenable(SettingsService.libraryDensity),
+        settings.listenable(SettingsService.episodePosterMode),
+        settings.listenable(SettingsService.gridSpacing),
+        settings.listenable(SettingsService.showWatchedIndicators),
+        settings.listenable(SettingsService.showUnwatchedCount),
+      ])..addListener(_preferencesChanged);
+    }
     _feed.addListener(_onFeed);
     unawaited(_feed.start());
     _compose();
@@ -339,7 +339,17 @@ class NgHomeScreenState extends State<NgHomeScreen>
     final extraRows = _extras?.rows ?? const <HomeExtraRow>[];
     // The feed's picks, topped up to six from the library-wide extra rows (a profile with thin hubs still gets the
     // S2 pager: one lone pick left the hero without its dots).
-    final picks = [...model.spotlight];
+    final settings = SettingsService.instanceOrNull;
+    final continuing = settings?.read(SettingsService.continueWatchingOnHome) ?? true;
+    final nextUp = settings?.read(SettingsService.nextUpOnHome) ?? true;
+    final hiddenDeck = {
+      for (final item in _feed.source.onDeck)
+        if (!(item.hasActiveProgress ? continuing : nextUp)) item.globalKey,
+    };
+    final picks = [
+      for (final item in model.spotlight)
+        if (!hiddenDeck.contains(item.globalKey)) item,
+    ];
     if (picks.length < 6) {
       final have = {for (final item in picks) homeTitleKey(item)};
       final more = pickSpotlight(
@@ -356,7 +366,30 @@ class NgHomeScreenState extends State<NgHomeScreen>
       picks.addAll(more);
     }
     _spotlight = picks;
-    _rows = NgHomeScreen.compose(model.rows, extraRows, spotlight: _spotlight);
+    final posterMode = settings?.read(SettingsService.episodePosterMode) ?? EpisodePosterMode.episodeThumbnail;
+    final base = <HomeRow>[];
+    for (var row in model.rows) {
+      if (row.kind == HomeRowKind.keepWatching) {
+        final items = row.items.where((item) => item.hasActiveProgress ? continuing : nextUp).toList();
+        if (items.isEmpty) continue;
+        row = row.copyWith(items: items);
+      }
+      if (posterMode != EpisodePosterMode.episodeThumbnail && row.items.any((item) => item.kind == MediaKind.episode)) {
+        row = row.copyWith(shape: HomeCardShape.poster);
+      }
+      base.add(row);
+    }
+    if (_feed.configured) {
+      final reserved = {
+        for (final row in base)
+          for (final item in row.items) homeTitleKey(item),
+        for (final item in _spotlight) homeTitleKey(item),
+      };
+      final recommendations = dedupeHomeRows([for (final extra in extraRows) extra.row], heroKeys: reserved);
+      _rows = [...base, ...recommendations];
+    } else {
+      _rows = NgHomeScreen.compose(base, extraRows, spotlight: _spotlight);
+    }
     _rows = _cloud?.insertInto(_rows) ?? _rows;
     final signature = _spotlight.map((item) => item.globalKey).join('|');
     if (signature != _spotlightSignature) {
@@ -411,6 +444,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     _follow.dispose();
     _heroSync.dispose();
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    _homeSettings?.removeListener(_preferencesChanged);
     _feed.removeListener(_onFeed);
     if (_ownsFeed) _feed.dispose();
     _extras?.removeListener(_onExtras);
@@ -748,7 +782,15 @@ class NgHomeScreenState extends State<NgHomeScreen>
         }
         return true;
       case NgCardKey.select:
-        _actions.open(context, item, keepWatching: row.kind == HomeRowKind.keepWatching);
+        if (row.hero) {
+          if (SettingsService.instanceOrNull?.read(SettingsService.heroCardTapAction) == HeroCardTapAction.play) {
+            _actions.play(context, item);
+          } else {
+            _actions.details(context, item);
+          }
+        } else {
+          _actions.open(context, item, keepWatching: row.kind == HomeRowKind.keepWatching);
+        }
         return true;
       case NgCardKey.play:
         _actions.play(context, item);
@@ -783,6 +825,17 @@ class NgHomeScreenState extends State<NgHomeScreen>
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final showHero = _showHero;
+    final settings = SettingsService.instanceOrNull;
+    final backdrop = settings?.read(SettingsService.showHomeBackdrop) ?? true;
+    final corner = settings?.read(SettingsService.tvCornerSpotlightBackdrop) ?? false;
+    final attribution = settings?.read(SettingsService.showServerNameOnHubs) ?? false;
+    String rowTitle(HomeRow row) {
+      final name = row.serverName ?? row.items.firstOrNull?.serverName;
+      if (name == null || name.isEmpty || row.kind != HomeRowKind.serverHub) return row.title;
+      final duplicate = _rows.any((other) => other.id != row.id && other.title == row.title);
+      return attribution || duplicate ? '${row.title} · $name' : row.title;
+    }
+
     // While focus browses the rows, the hero shows the focused card's item (a one-item pick list: no pager).
     final focusItem = showHero ? _follow.item : null;
     _followingLast = focusItem != null;
@@ -803,7 +856,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
           clipBehavior: Clip.none,
           children: [
             // The hero never goes away while browsing (Nick 12-10): its art stays under the rows.
-            if (showHero)
+            if (showHero && backdrop)
               Positioned.fill(
                 child: ListenableBuilder(
                   listenable: _follow,
@@ -816,9 +869,10 @@ class NgHomeScreenState extends State<NgHomeScreen>
                       clipBehavior: Clip.none,
                       children: [
                         NgSpotlightBackdrop(
+                          key: ValueKey(settings?.read(SettingsService.hideSpoilers)),
                           item: heroItem,
-                          left: -tokens.railRestWidth,
-                          height: NgSpotlightBackdrop.boxHeight,
+                          left: corner ? MediaQuery.sizeOf(context).width * 0.34 : -tokens.railRestWidth,
+                          height: corner ? NgSpotlightLayout.height : NgSpotlightBackdrop.boxHeight,
                           neighbors: _follow.neighbors,
                           sync: _heroSync,
                           art: heroItem == null ? null : _actions.artworkFor(heroItem),
@@ -842,7 +896,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
                         for (final r in rows)
                           NgBandRow(
                             id: r.id,
-                            title: r.title,
+                            title: rowTitle(r),
+                            showCaptions: !showHero,
                             shape: r.shape,
                             items: r.items,
                             onViewAll: NgHomeViewAll.actionFor(context, r, _discover),
@@ -877,7 +932,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
                             size: card.size,
                             focusKey: card.focusKey,
                             onKey: card.onKey,
-                            captionOnFocus: false,
+                            fullCard: settings?.read(SettingsService.tvFullCardLayout) ?? false,
+                            captionOnFocus: !showHero,
+                            captionAlways: !showHero,
                             onFocused: card.onFocused,
                             artwork: _actions.artworkFor(item),
                           ),
@@ -910,7 +967,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                                 onKey: _onSpotlightKey,
                                 onStep: _step,
                                 actionsVisible: focused == null,
-                                sync: _heroSync,
+                                sync: backdrop ? _heroSync : null,
                                 bandMode: focused != null,
                               );
                             },

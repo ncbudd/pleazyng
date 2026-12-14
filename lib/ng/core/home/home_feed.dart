@@ -61,12 +61,14 @@ class HomeFeed extends ChangeNotifier {
     required this.titles,
     DateTime Function()? clock,
     this.sources = defaultHomeSources,
+    this.configured = false,
     this.binding,
     this.partTimeout = const Duration(seconds: 8),
     this.spotlightFallbackDelay = const Duration(seconds: 3),
   }) : _clock = clock ?? DateTime.now;
 
   final HomeShelfSource source;
+  final bool configured;
   final HomeCacheStore cache;
   final String profileKey;
   final HomeRowTitles titles;
@@ -249,8 +251,9 @@ class HomeFeed extends ChangeNotifier {
     );
 
     // Rows: live where the shelf is in; the snapshot's rows of that kind stand in for a shelf still out.
-    var rows = built.rows;
-    final standIns = snapshot == null
+    final useHubs = configured && hubsIn;
+    var rows = useHubs ? configuredHomeRows(hubs) : built.rows;
+    final standIns = snapshot == null || useHubs
         ? const <HomeRow>[]
         : [
             if (!onDeckIn) ...snapshot.rows.where((row) => row.kind == HomeRowKind.keepWatching),
@@ -276,7 +279,7 @@ class HomeFeed extends ChangeNotifier {
       }
     }
 
-    if (standIns.isNotEmpty || !identical(spotlight, built.spotlight)) {
+    if (!useHubs && (standIns.isNotEmpty || !identical(spotlight, built.spotlight))) {
       final keepWatching = [...rows, ...standIns].where((row) => row.kind == HomeRowKind.keepWatching).take(1);
       final others = [
         ...rows.where((row) => row.kind != HomeRowKind.keepWatching),
