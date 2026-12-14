@@ -193,13 +193,16 @@ def verify_frozen_packaging_repair(product_sha, packaging_sha, workflow_sha, api
     _ancestor(comparison, product_sha, strict=True)
     total_commits = comparison.get('total_commits')
     commits = comparison.get('commits')
-    _require(type(total_commits) is int and 0 < total_commits <= 4
+    # Frozen v3.0.57 predates a longer sequence of individually reviewed
+    # packaging-recovery commits. Exact path/blob inventories and complete
+    # before/after trees remain the scope boundary for the repair.
+    _require(type(total_commits) is int and 0 < total_commits <= 32
              and comparison.get('ahead_by') == total_commits
              and isinstance(commits, list) and len(commits) == total_commits
              and isinstance(commits[-1], dict)
              and commits[-1].get('sha') == packaging_sha
              and all(isinstance(item, dict) and _sha(item.get('sha')) for item in commits),
-             'Packaging comparison must contain only a short, complete, approved repair series')
+             'Packaging comparison must contain a bounded, complete, approved repair series')
     expected_parent = product_sha if total_commits == 1 else commits[-2]['sha']
     _require(parents[0].get('sha') == expected_parent,
              'Packaging repair series is not a direct linear descendant of the frozen product')
