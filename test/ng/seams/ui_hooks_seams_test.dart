@@ -1,3 +1,4 @@
+import 'package:plezy/ng/tv/theme/ng_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/navigation/settings_shortcut.dart';
@@ -54,6 +55,8 @@ Future<void> _forceTv(bool tv) async {
     PlatformDetector.debugSetIsDesktopOSOverride(null);
   });
 }
+
+MonoPalette? _testPalette(MonoPalette? chosen) => MonoPalette.warm;
 
 void main() {
   setUp(UiHooks.reset);
@@ -224,9 +227,9 @@ void main() {
   });
 
   group('ngBootstrap', () {
-    test('R1 ships the TV shell and the bridge palette', () {
+    test('TV installs the shell without overriding the selected theme', () {
       expect(ngShippedHooks.tvShell, equals(buildNgTvShell));
-      expect(ngShippedHooks.palette, equals(ngWarmPalette));
+      expect(ngShippedHooks.palette, isNull);
       expect(ngShippedHooks.detailRoute, equals(buildNgDetailRoute));
       expect(ngShippedHooks.playerControls, isNotNull);
       expect(ngShippedHooks.playNextPrompt, equals(ngPlayNextPromptBuilder));
@@ -258,20 +261,51 @@ void main() {
       expect(UiHooks.settingsScreen, isNull);
     });
 
-    test('on TV the shipped palette paints every stored theme warm; off TV nothing changes', () async {
+    test('TV preserves system brightness, OLED, dark and light palettes', () async {
       await _forceTv(false);
       expect(ngInstallLook(), isFalse);
       expect(ThemeProvider.resolve(settings.ThemeMode.oled, null, unlocked: true).palette, MonoPalette.oled);
 
       await _forceTv(true);
       expect(ngInstallLook(), isTrue);
-      for (final mode in [settings.ThemeMode.system, settings.ThemeMode.light, settings.ThemeMode.oled]) {
+      for (final mode in [
+        settings.ThemeMode.system,
+        settings.ThemeMode.light,
+        settings.ThemeMode.dark,
+        settings.ThemeMode.oled,
+      ]) {
         final choice = ThemeProvider.resolve(mode, null, unlocked: true);
-        expect(choice.palette, MonoPalette.warm, reason: mode.name);
-        expect(choice.mode, mode, reason: 'the stored choice is kept, only the paint changes');
+        expect(choice.palette, ThemeProvider.paletteFor(mode), reason: mode.name);
+        expect(choice.mode, mode);
       }
       UiHooks.reset();
       expect(ThemeProvider.resolve(settings.ThemeMode.oled, null, unlocked: true).palette, MonoPalette.oled);
+    });
+
+    testWidgets('the TV backdrop, text and focus follow the applied theme', (tester) async {
+      for (final palette in [
+        MonoPalette.light,
+        MonoPalette.dark,
+        MonoPalette.oled,
+        MonoPalette.ember,
+        MonoPalette.glacier,
+      ]) {
+        late NgTokens tokens;
+        await tester.pumpWidget(
+          Theme(
+            data: monoTheme(palette),
+            child: Builder(
+              builder: (c) {
+                tokens = NgTokens.of(c);
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+        expect(tokens.base, palette.bg);
+        expect(tokens.textPrimary, palette.text);
+        expect(tokens.focus.ring, palette.accent);
+      }
     });
 
     test('the warm palette names the bundled UI font; no other palette does', () {
@@ -290,7 +324,7 @@ void main() {
           detailRoute: detail,
           playerControls: controls,
           settingsScreen: settingsScreen,
-          palette: ngWarmPalette,
+          palette: _testPalette,
           tvScreens: ngTvScreens,
           tvSettings: ngTvSettings,
         ),
@@ -299,7 +333,7 @@ void main() {
       expect(UiHooks.detailRoute, equals(detail));
       expect(UiHooks.playerControls, equals(controls));
       expect(UiHooks.settingsScreen, equals(settingsScreen));
-      expect(UiHooks.palette, equals(ngWarmPalette));
+      expect(UiHooks.palette, equals(_testPalette));
       expect(UiHooks.tvScreens, same(ngTvScreens));
       expect(UiHooks.tvSettings, same(ngTvSettings));
       installNgHooks(NgHookSet.none);

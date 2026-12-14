@@ -11,6 +11,7 @@ import 'ng_tokens.dart';
 ThemeData ngClassicTheme(BuildContext context) {
   final tokens = NgTokens.of(context);
   final base = Theme.of(context);
+  if (!identical(tokens, NgTokens.tv)) return base;
   const fill = Color(0xFF1A1D23);
   final scheme = base.colorScheme.copyWith(
     brightness: Brightness.dark,

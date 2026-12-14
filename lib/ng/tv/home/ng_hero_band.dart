@@ -588,7 +588,7 @@ class _RowLeftFade extends StatelessWidget {
                       gradient: LinearGradient(
                         colors: [
                           for (final f in const [0.0, .33, .66, 1.0])
-                            NgObsidian.canvas.withValues(alpha: k * (1 - f * f * (3 - 2 * f))),
+                            NgTokens.of(context).base.withValues(alpha: k * (1 - f * f * (3 - 2 * f))),
                         ],
                         stops: [
                           for (final f in const [0.0, .33, .66, 1.0]) (from + width * f) / (from + width),

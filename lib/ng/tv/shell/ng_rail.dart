@@ -142,7 +142,9 @@ class NgRail extends StatelessWidget {
                     colors: NgGlassBackdrop.flat
                         ? [_sheetSurface(tokens), _sheetSurface(tokens)]
                         : open
-                        ? [const Color(0xF50B0D11), const Color(0xE60A0C10)]
+                        ? identical(tokens, NgTokens.tv)
+                              ? [const Color(0xF50B0D11), const Color(0xE60A0C10)]
+                              : [tokens.panelSurface, tokens.panelSurface]
                         : [tokens.base.withValues(alpha: 0.90), tokens.base.withValues(alpha: 0.48)],
                   ),
                 ),

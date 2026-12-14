@@ -861,7 +861,7 @@ class _PaneScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _FadedScroll(
-    fade: NgKit.settingsPaneInk,
+    fade: identical(NgTokens.of(context), NgTokens.tv) ? NgKit.settingsPaneInk : NgTokens.of(context).panelSurface,
     readable: true,
     slivers: [
       ...slivers,
@@ -1243,7 +1243,9 @@ class _NgSettingsLockedState extends State<NgSettingsLocked> {
             bottom: 14,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: NgKit.settingsPane.withValues(alpha: 0.45),
+                color: identical(tokens, NgTokens.tv)
+                    ? NgKit.settingsPane.withValues(alpha: 0.45)
+                    : tokens.panelSurface,
                 borderRadius: BorderRadius.circular(20),
               ),
             ),

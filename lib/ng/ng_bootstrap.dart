@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../navigation/ui_hooks.dart';
 import 'tv/kit/ng_transient.dart';
 import '../services/bundled_fonts.dart';
-import '../theme/mono_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
 import 'tv/debug/ng_legacy_detector.dart';
@@ -111,18 +110,13 @@ class NgHookSet {
       musicScreens == null;
 }
 
-/// The warm TV palette, whatever the stored theme resolves to.
-MonoPalette? ngWarmPalette(MonoPalette? chosen) => MonoPalette.warm;
-
-/// The hooks each build phase has made live. Phases add their builder here as they ship (R1 the shell and
-/// the bridge palette, R3 the detail route, R4 the player controls, R6 settings).
+/// Retain the theme selected by the profile, including custom packages.
 const NgHookSet ngShippedHooks = NgHookSet(
   tvShell: buildNgTvShell,
   detailRoute: buildNgDetailRoute,
   personRoute: buildNgPersonRoute,
   collectionRoute: buildNgCollectionRoute,
   playlistRoute: buildNgPlaylistRoute,
-  palette: ngWarmPalette,
   tvAuthFrame: buildS3TvAuthFrame,
   tvAuthChoices: buildS3TvAuthChoices,
   plexPinWait: buildS3PlexPinWait,
@@ -142,10 +136,9 @@ const NgHookSet ngShippedHooks = NgHookSet(
 /// Whether the new TV UI runs on this device: TV home layout, and not compiled out.
 bool get ngTvUiActive => ngTvUiEnabled && PlatformDetector.usesTvHomeLayout();
 
-/// Installs only the palette of [hooks], synchronously, on a TV device. The startup theme frame calls this
-/// before it resolves its theme so the first frame already paints the TV palette. Returns whether it did.
+/// Install the TV canvas and any explicitly supplied palette before the first frame.
 bool ngInstallLook({NgHookSet hooks = ngShippedHooks}) {
-  if (!ngTvUiActive || hooks.palette == null) return false;
+  if (!ngTvUiActive) return false;
   UiHooks.palette = hooks.palette;
   UiHooks.appWrapper = ngAppWrapper;
   return true;

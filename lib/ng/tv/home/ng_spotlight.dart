@@ -500,7 +500,12 @@ class _SpotlightText extends StatelessWidget {
               episodeTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tokens.text(12, 16, NgObsidian.platinumBright, weight: FontWeight.w600),
+              style: tokens.text(
+                12,
+                16,
+                identical(tokens, NgTokens.tv) ? NgObsidian.platinumBright : tokens.textPrimary,
+                weight: FontWeight.w600,
+              ),
             ),
           ),
         Positioned(
@@ -522,7 +527,12 @@ class _SpotlightText extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         // An episode's own line ("S1 E5 · Title") is the semibold subtitle of the stack (S4).
                         style: item.kind == MediaKind.episode && !libraryMeta
-                            ? tokens.text(11, 16, NgObsidian.platinumBright, weight: FontWeight.w600)
+                            ? tokens.text(
+                                11,
+                                16,
+                                identical(tokens, NgTokens.tv) ? NgObsidian.platinumBright : tokens.textPrimary,
+                                weight: FontWeight.w600,
+                              )
                             : tokens.meta,
                       ),
                     ),
@@ -548,7 +558,7 @@ class _SpotlightText extends StatelessWidget {
             ngHideSpoiler(item) ? '' : item.summary?.trim() ?? '',
             maxLines: NgSpotlightLayout.synopsisLines,
             style: tokens.body.copyWith(
-              color: const Color(0xFFCFD7E3),
+              color: identical(tokens, NgTokens.tv) ? const Color(0xFFCFD7E3) : tokens.textBody,
               shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 14, offset: Offset(0, 2))],
             ),
           ),
