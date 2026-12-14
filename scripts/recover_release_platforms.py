@@ -2260,7 +2260,9 @@ def preflight_platform_artifacts(proof, repository=REPOSITORY):
         if source is None:
             raise RecoveryError(f'Reusable artifact has no verified source record: {name}')
         source_run = source['source_run_id']
-        expected_sha = source.get('workflow_source_sha') or source['source_sha']
+        expected_sha = (source['source_sha'] if source is proof
+                        and source.get('recovery_policy') == 'frozen-apple-packaging-v1'
+                        else source.get('workflow_source_sha') or source['source_sha'])
         artifact = verified_run_artifact(inventories[source_run], name, source_run, expected_sha, repository)
         if source is proof.get('qualification_assembly_source'):
             expected = (proof.get('windows_repackaging') or {}).get('assembly_artifacts', {}).get(name, {})
