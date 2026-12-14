@@ -196,6 +196,11 @@ class FocusedAppleStoreRunTest(unittest.TestCase):
         self.assertIn('"$ADD_FOR_REVIEW" != true && "$SUBMIT_FOR_REVIEW" != true &&', validation)
         self.assertIn('exact processed Apple build and source-tag checks below', validation)
 
+    def test_mac_review_preparation_accepts_signed_workflow_run_title(self):
+        workflow = (ROOT / ".github/workflows/prepare-apple-review.yml").read_text()
+        self.assertIn('workflow=macos-app-store-signed.yml', workflow)
+        self.assertIn('title="action:build:pool:private:tag:$RELEASE_TAG"', workflow)
+
 
 if __name__ == '__main__':
     unittest.main()

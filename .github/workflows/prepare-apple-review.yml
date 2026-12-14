@@ -160,22 +160,25 @@ jobs:
           case "$PLATFORM" in
             MAC_OS)
               workflow=macos-app-store-signed.yml
-              title="macos-app-store:signed-upload:$RELEASE_TAG"
+              title="action:build:pool:private:tag:$RELEASE_TAG"
+              legacy_title="macos-app-store:signed-upload:$RELEASE_TAG"
               ;;
             IOS|TV_OS)
               workflow=publish-app-stores.yml
               channel=app-store-ios
               if [[ "$PLATFORM" == TV_OS ]]; then channel=app-store-tvos; fi
               title="action:publish-app-stores:pool:public:tag:$RELEASE_TAG:channel:$channel"
+              legacy_title=''
               ;;
             *) exit 1 ;;
           esac
           run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROCESSING_RUN")"
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg title "$title" --arg path ".github/workflows/$workflow" \
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg title "$title" --arg legacy_title "$legacy_title" --arg path ".github/workflows/$workflow" \
             --arg platform "$PLATFORM" '.path == $path and .head_branch == "main" and
                .repository.full_name == $repo and .head_repository.full_name == $repo and
                .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success" and
-               (.display_title == $title or ($platform == "MAC_OS" and .display_title == "action:build:pool:private"))' \
+               (.display_title == $title or .display_title == $legacy_title or
+                ($platform == "MAC_OS" and .display_title == "action:build:pool:private"))' \
             <<< "$run" >/dev/null
           if [[ "$PLATFORM" == MAC_OS ]]; then
             attempt="$(jq -er .run_attempt <<< "$run")"
