@@ -89,7 +89,10 @@ def ensure_stage(inventory, workflow, title, *, retry=False, **fields):
 
 def processing_run(inventory, platform, tag, assets):
     if platform == 'MAC_OS':
-        return ensure_stage(inventory, MAC_STORE, f'macos-app-store:signed-upload:{tag}', release_tag=tag)
+        return ensure_stage(
+            inventory, MAC_STORE, f'macos-app-store:signed-upload:{tag}',
+            action_tag='build', runner_pool='private', release_tag=tag,
+        )
     channel = CHANNELS[platform]
     title = f'action:publish-app-stores:pool:public:tag:{tag}:channel:{channel}'
     state, run = inventory.find(STORE, title)

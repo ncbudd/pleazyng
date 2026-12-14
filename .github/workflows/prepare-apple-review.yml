@@ -170,11 +170,26 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROCESSING_RUN" |
-            jq -e --arg repo "$GITHUB_REPOSITORY" --arg title "$title" --arg path ".github/workflows/$workflow" \
-              '.display_title == $title and .path == $path and .head_branch == "main" and
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROCESSING_RUN")"
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg title "$title" --arg path ".github/workflows/$workflow" \
+            --arg platform "$PLATFORM" '.path == $path and .head_branch == "main" and
                .repository.full_name == $repo and .head_repository.full_name == $repo and
-               .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"' >/dev/null
+               .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success" and
+               (.display_title == $title or ($platform == "MAC_OS" and .display_title == "action:build:pool:private"))' \
+            <<< "$run" >/dev/null
+          if [[ "$PLATFORM" == MAC_OS ]]; then
+            attempt="$(jq -er .run_attempt <<< "$run")"
+            job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROCESSING_RUN/attempts/$attempt/jobs" |
+              jq -er '[.jobs[] | select(.name == "Build and upload signed Mac App Store package" and
+                .status == "completed" and .conclusion == "success")] | select(length == 1) | .[0]')"
+            artifact_name="pleazyng-macos-signed-checkpoint-$RELEASE_TAG-$PROCESSING_RUN"
+            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROCESSING_RUN/artifacts?name=$artifact_name" |
+              jq -er --arg name "$artifact_name" --argjson job "$job" '[.artifacts[] |
+                select(.name == $name and .expired == false and
+                  .created_at >= $job.started_at and .created_at <= $job.completed_at)] |
+                select(length == 1) | .[0]')"
+            test -n "$artifact"
+          fi
           release_json=''
           # Screenshot changes and Apple review actions are authorized by the
           # exact processed Apple build and source-tag checks below. They must
