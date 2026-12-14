@@ -84,6 +84,11 @@ on:
         type: boolean
         required: false
         default: false
+      rebuild_windows:
+        description: Rebuild Windows x64 and ARM64 during verified platform recovery
+        type: boolean
+        required: false
+        default: false
       reuse_webos_run_id:
         description: Reuse a successful verified webOS package for assembly without rebuilding it
         required: false
@@ -955,6 +960,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REBUILD_LINUX: ${{ inputs.rebuild_linux }}
+          REBUILD_WINDOWS: ${{ inputs.rebuild_windows }}
           REBUILD_MACOS: ${{ inputs.rebuild_macos }}
           REBUILD_TVOS: ${{ inputs.rebuild_tvos }}
           REBUILD_TIZEN: ${{ inputs.reuse_repaired_run_id == 'tizen-rebuild' }}
@@ -987,6 +993,7 @@ jobs:
           if [[ -n "$PACKAGING_SHA" ]]; then options+=(--packaging-source-sha "$PACKAGING_SHA" --workflow-source-sha "$WORKFLOW_SHA"); fi
           if [[ "$APPLE_STORE" == true ]]; then options+=(--include-apple-store-build); fi
           if [[ "$REBUILD_LINUX" == true ]]; then options+=(--rebuild-linux); fi
+          if [[ "$REBUILD_WINDOWS" == true ]]; then options+=(--rebuild-windows); fi
           if [[ "$REBUILD_MACOS" == true ]]; then options+=(--rebuild-macos); fi
           if [[ "$REBUILD_TVOS" == true ]]; then options+=(--rebuild-tvos); fi
           if [[ "$REBUILD_TIZEN" == true ]]; then options+=(--rebuild-tizen); fi
@@ -3626,7 +3633,7 @@ jobs:
             macos-compilation-recovery.json
 
   build-windows:
-    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && inputs.reuse_platform_run_id == '' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' }}
+    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows) && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' }}
     needs: [validate-trusted-ref, select-runners]
     name: Build Windows (${{ matrix.arch }})
     timeout-minutes: 180
@@ -3972,7 +3979,7 @@ jobs:
           if-no-files-found: error
 
   windows-store-native:
-    if: ${{ vars.MSSTORE_PACKAGE_NAME != '' && vars.MSSTORE_PUBLISHER != '' && vars.MSSTORE_PUBLISHER_DISPLAY_NAME != '' && vars.MSSTORE_LIFETIME_PRODUCT_ID != '' && always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && inputs.reuse_platform_run_id == '' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' }}
+    if: ${{ vars.MSSTORE_PACKAGE_NAME != '' && vars.MSSTORE_PUBLISHER != '' && vars.MSSTORE_PUBLISHER_DISPLAY_NAME != '' && vars.MSSTORE_LIFETIME_PRODUCT_ID != '' && always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows) && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' }}
     needs: [validate-trusted-ref, select-runners]
     name: Build Windows Store (${{ matrix.arch }})
     timeout-minutes: 180
@@ -3989,7 +3996,7 @@ jobs:
     steps: *windows-build-steps
 
   package-windows:
-    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' && ((inputs.reuse_platform_run_id == '' && needs.build-windows.result == 'success') || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.build-windows.result == 'skipped')) }}
+    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' && ((inputs.reuse_platform_run_id == '' && needs.build-windows.result == 'success') || (inputs.reuse_platform_run_id != '' && inputs.rebuild_windows && needs.build-windows.result == 'success') || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.build-windows.result == 'skipped')) }}
     needs: [validate-trusted-ref, build-windows, select-runners]
     timeout-minutes: 60
     runs-on: windows-2025
@@ -4263,7 +4270,7 @@ jobs:
   windows-chocolatey:
     name: Package Windows Chocolatey
     continue-on-error: ${{ needs.validate-trusted-ref.outputs.repackage_windows != 'true' }}
-    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && needs.package-windows.result == 'success' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' && (inputs.reuse_platform_run_id == '' || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
+    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && needs.package-windows.result == 'success' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
     needs: [validate-trusted-ref, package-windows, select-runners]
     timeout-minutes: 30
     runs-on: windows-2025
@@ -4994,7 +5001,7 @@ jobs:
 
   create-release:
     needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]
-    if: ${{ always() && (needs.freeze-qualified-source.result == 'success' || (inputs.candidate_ref == '' && inputs.reuse_platform_run_id == '' && needs.freeze-qualified-source.result == 'skipped' && needs.validate-trusted-ref.outputs.qualified_tag_commit != '' && needs.validate-trusted-ref.outputs.qualified_tag_commit == needs.validate-trusted-ref.outputs.release_commit) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped')) && inputs.runner_pool != '' && inputs.action == 'release' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && needs.validate-trusted-ref.outputs.action == 'release' && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.result == 'success' && (needs.build-android.result == 'success' || (inputs.reuse_android_run_id != '' && needs.validate-trusted-ref.outputs.android_source_sha != '' && needs.build-android.result == 'skipped')) && ((inputs.reuse_platform_run_id == '' && needs.build-ios.result == 'success' && needs.build-tvos.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.build-webos.result == 'success' || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && (needs.build-tizen.result == 'success' || (needs.validate-trusted-ref.outputs.include_tizen_build != 'true' && needs.build-tizen.result == 'skipped'))) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && ((inputs.rebuild_ios && needs.build-ios.result == 'success') || (!inputs.rebuild_ios && needs.build-ios.result == 'skipped')) && ((inputs.rebuild_tvos && needs.build-tvos.result == 'success') || (!inputs.rebuild_tvos && needs.build-tvos.result == 'skipped')) && ((inputs.rebuild_macos && needs.build-macos.result == 'success') || (!inputs.rebuild_macos && needs.build-macos.result == 'skipped')) && needs.build-windows.result == 'skipped' && ((needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (needs.validate-trusted-ref.outputs.repackage_windows != 'true' && needs.package-windows.result == 'skipped' && needs.windows-chocolatey.result == 'skipped')) && ((inputs.rebuild_linux && needs.build-linux.result == 'success') || (!inputs.rebuild_linux && needs.build-linux.result == 'skipped')) && (needs.build-webos.result == 'success' || (inputs.reuse_webos_run_id != '' && needs.validate-trusted-ref.outputs.webos_source_sha != '' && needs.build-webos.result == 'skipped') || (inputs.reuse_macos_package_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.build-webos.result == 'skipped') || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && ((inputs.reuse_repaired_run_id == 'tizen-rebuild' && needs.build-tizen.result == 'success') || (inputs.reuse_repaired_run_id != 'tizen-rebuild' && needs.build-tizen.result == 'skipped')))) && (needs.build-macos.result == 'skipped' || needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' || needs.finish-notarization.result == 'success') && needs.assemble-linux-arm64.result == needs.build-linux.result && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ always() && (needs.freeze-qualified-source.result == 'success' || (inputs.candidate_ref == '' && inputs.reuse_platform_run_id == '' && needs.freeze-qualified-source.result == 'skipped' && needs.validate-trusted-ref.outputs.qualified_tag_commit != '' && needs.validate-trusted-ref.outputs.qualified_tag_commit == needs.validate-trusted-ref.outputs.release_commit) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped')) && inputs.runner_pool != '' && inputs.action == 'release' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && needs.validate-trusted-ref.outputs.action == 'release' && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.result == 'success' && (needs.build-android.result == 'success' || (inputs.reuse_android_run_id != '' && needs.validate-trusted-ref.outputs.android_source_sha != '' && needs.build-android.result == 'skipped')) && ((inputs.reuse_platform_run_id == '' && needs.build-ios.result == 'success' && needs.build-tvos.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.build-webos.result == 'success' || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && (needs.build-tizen.result == 'success' || (needs.validate-trusted-ref.outputs.include_tizen_build != 'true' && needs.build-tizen.result == 'skipped'))) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && ((inputs.rebuild_ios && needs.build-ios.result == 'success') || (!inputs.rebuild_ios && needs.build-ios.result == 'skipped')) && ((inputs.rebuild_tvos && needs.build-tvos.result == 'success') || (!inputs.rebuild_tvos && needs.build-tvos.result == 'skipped')) && ((inputs.rebuild_macos && needs.build-macos.result == 'success') || (!inputs.rebuild_macos && needs.build-macos.result == 'skipped')) && ((inputs.rebuild_windows && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (!inputs.rebuild_windows && needs.build-windows.result == 'skipped' && ((needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (needs.validate-trusted-ref.outputs.repackage_windows != 'true' && needs.package-windows.result == 'skipped' && needs.windows-chocolatey.result == 'skipped')))) && ((inputs.rebuild_linux && needs.build-linux.result == 'success') || (!inputs.rebuild_linux && needs.build-linux.result == 'skipped')) && (needs.build-webos.result == 'success' || (inputs.reuse_webos_run_id != '' && needs.validate-trusted-ref.outputs.webos_source_sha != '' && needs.build-webos.result == 'skipped') || (inputs.reuse_macos_package_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.build-webos.result == 'skipped') || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && ((inputs.reuse_repaired_run_id == 'tizen-rebuild' && needs.build-tizen.result == 'success') || (inputs.reuse_repaired_run_id != 'tizen-rebuild' && needs.build-tizen.result == 'skipped')))) && (needs.build-macos.result == 'skipped' || needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' || needs.finish-notarization.result == 'success') && needs.assemble-linux-arm64.result == needs.build-linux.result && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     timeout-minutes: 75
     runs-on: ubuntu-24.04
     permissions:
@@ -5190,6 +5197,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REBUILD_LINUX: ${{ inputs.rebuild_linux }}
+          REBUILD_WINDOWS: ${{ inputs.rebuild_windows }}
           REBUILD_MACOS: ${{ inputs.rebuild_macos }}
           REBUILD_TVOS: ${{ inputs.rebuild_tvos }}
           REBUILD_TIZEN: ${{ inputs.reuse_repaired_run_id == 'tizen-rebuild' }}
@@ -5211,6 +5219,7 @@ jobs:
           if [[ -n "$PACKAGING_SHA" ]]; then options+=(--packaging-source-sha "$PACKAGING_SHA" --workflow-source-sha "$WORKFLOW_SHA"); fi
           if [[ "$APPLE_STORE" == true ]]; then options+=(--include-apple-store-build); fi
           if [[ "$REBUILD_LINUX" == true ]]; then options+=(--rebuild-linux); fi
+          if [[ "$REBUILD_WINDOWS" == true ]]; then options+=(--rebuild-windows); fi
           if [[ "$REBUILD_MACOS" == true ]]; then options+=(--rebuild-macos); fi
           if [[ "$REBUILD_TVOS" == true ]]; then options+=(--rebuild-tvos); fi
           if [[ "$REBUILD_TIZEN" == true ]]; then options+=(--rebuild-tizen); fi
@@ -5373,14 +5382,14 @@ jobs:
           path: artifacts/macos-dmg
 
       - name: Download Windows x64 artifact
-        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
+        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-x64-portable
           path: artifacts/windows-x64-portable
 
       - name: Download native Windows ARM64 build
-        if: ${{ steps.release-mode.outputs.append_only != 'true' && inputs.reuse_platform_run_id == '' && needs.validate-trusted-ref.outputs.execution_profile == 'hybrid' }}
+        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows) && needs.validate-trusted-ref.outputs.execution_profile == 'hybrid' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-arm64-build
@@ -5407,14 +5416,14 @@ jobs:
           subject-path: artifacts/windows-arm64-portable/pleazyng-windows-arm64-portable.zip
 
       - name: Download Windows installer artifact
-        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
+        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-installer
           path: artifacts/windows-installer
 
       - name: Download Microsoft Store bundle
-        if: ${{ steps.release-mode.outputs.append_only != 'true' && inputs.reuse_platform_run_id == '' && vars.MSSTORE_PACKAGE_NAME != '' && vars.MSSTORE_PUBLISHER != '' && vars.MSSTORE_PUBLISHER_DISPLAY_NAME != '' && vars.MSSTORE_LIFETIME_PRODUCT_ID != '' }}
+        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows) && vars.MSSTORE_PACKAGE_NAME != '' && vars.MSSTORE_PUBLISHER != '' && vars.MSSTORE_PUBLISHER_DISPLAY_NAME != '' && vars.MSSTORE_LIFETIME_PRODUCT_ID != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-msix
@@ -5422,7 +5431,7 @@ jobs:
 
       - name: Download Chocolatey package
         continue-on-error: ${{ needs.validate-trusted-ref.outputs.repackage_windows != 'true' }}
-        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
+        if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_windows || needs.validate-trusted-ref.outputs.repackage_windows == 'true') }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-chocolatey
