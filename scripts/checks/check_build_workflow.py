@@ -2204,10 +2204,10 @@ require(
     and "needs.build-tizen.result == 'skipped'" in release_condition
     and "inputs.reuse_repaired_run_id == 'tizen-rebuild'" in release_condition
     and "needs.validate-trusted-ref.outputs.repackage_windows == 'true'" in release_condition
-    and "inputs.rebuild_windows && needs.build-windows.result == 'success'" in release_condition
-    and "(inputs.reuse_platform_run_id == '' || inputs.rebuild_windows)" in job("build-windows")
+    and "inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success'" in release_condition
+    and "(inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'windows-rebuild')" in job("build-windows")
     and "--rebuild-windows" in named_step(job("create-release"), "Recover verified platform artifacts")
-    and "inputs.rebuild_windows" in named_step(release, "Download Windows x64 artifact")
+    and "inputs.reuse_repaired_run_id == 'windows-rebuild'" in named_step(release, "Download Windows x64 artifact")
     and "needs.package-windows.result == 'success'" in release_condition
     and "needs.windows-chocolatey.result == 'success'" in release_condition
     and "contains(needs.*.result, 'failure')" in release_condition
