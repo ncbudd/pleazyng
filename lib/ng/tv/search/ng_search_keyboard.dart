@@ -1,6 +1,7 @@
 import '../kit/ng_dialogs.dart';
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -502,4 +503,23 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
       ),
     );
   }
+}
+
+/// Typing on a hardware keyboard or a remote with letters.
+KeyEventResult ngSearchInput(KeyEvent event, {required ValueChanged<String> onType, required VoidCallback onDelete}) {
+  if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+  if (event.logicalKey == LogicalKeyboardKey.backspace) {
+    onDelete();
+    return KeyEventResult.handled;
+  }
+  final character = event.character;
+  if (character != null &&
+      character.isNotEmpty &&
+      !HardwareKeyboard.instance.isControlPressed &&
+      !HardwareKeyboard.instance.isMetaPressed &&
+      !RegExp(r'[\x00-\x1f\x7f]').hasMatch(character)) {
+    onType(character.toLowerCase());
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
 }

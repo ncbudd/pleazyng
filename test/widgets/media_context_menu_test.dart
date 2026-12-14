@@ -1,3 +1,5 @@
+import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/utils/media_navigation_helper.dart';
 import '../test_helpers/paged_fakes.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1257,123 +1259,147 @@ void main() {
   });
 
   group('MediaContextMenu actions', () {
-    testWidgets('audio playlist play and shuffle actions use music playback', (tester) async {
-      LocaleSettings.setLocaleSync(AppLocale.en);
-      TvDetectionService.debugSetAppleTVOverride(true);
-      addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
+    for (final fromSearch in [false, true]) {
+      testWidgets('audio playlist play and shuffle use music playback (search: $fromSearch)', (tester) async {
+        LocaleSettings.setLocaleSync(AppLocale.en);
+        TvDetectionService.debugSetAppleTVOverride(true);
+        addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
 
-      final tracks = [
-        testMediaItem(
-          id: 'track-1',
+        final tracks = [
+          testMediaItem(
+            id: 'track-1',
+            backend: MediaBackend.jellyfin,
+            kind: MediaKind.track,
+            title: 'Track One',
+            serverId: 'srv-1',
+          ),
+          testMediaItem(
+            id: 'track-2',
+            backend: MediaBackend.jellyfin,
+            kind: MediaKind.track,
+            title: 'Track Two',
+            serverId: 'srv-1',
+          ),
+        ];
+        final client = _AudioPlaylistClient(tracks);
+        final music = _RecordingMusicPlaybackService();
+        final manager = MultiServerManager()..debugRegisterClientForTesting(client);
+        final multiServerProvider = testMultiServerProvider(manager);
+        resetSharedPreferencesForTest();
+        final stack = (await tester.runAsync(() async {
+          final stack = await ProfileStack.create();
+          final actor = Profile.local(id: 'listener', displayName: 'Listener', createdAt: DateTime.utc(2024));
+          await stack.profiles.upsert(actor);
+          expect(await stack.active.activate(actor), isTrue);
+          return stack;
+        }))!;
+        addTearDown(() async {
+          await stack.dispose();
+          music.dispose();
+          multiServerProvider.dispose();
+          manager.dispose();
+        });
+
+        final menuKey = GlobalKey<MediaContextMenuState>();
+        const playlist = MediaPlaylist(
+          id: 'playlist-1',
           backend: MediaBackend.jellyfin,
-          kind: MediaKind.track,
-          title: 'Track One',
+          title: 'Road Trip',
+          playlistType: 'audio',
           serverId: 'srv-1',
-        ),
-        testMediaItem(
-          id: 'track-2',
-          backend: MediaBackend.jellyfin,
-          kind: MediaKind.track,
-          title: 'Track Two',
-          serverId: 'srv-1',
-        ),
-      ];
-      final client = _AudioPlaylistClient(tracks);
-      final music = _RecordingMusicPlaybackService();
-      final manager = MultiServerManager()..debugRegisterClientForTesting(client);
-      final multiServerProvider = testMultiServerProvider(manager);
-      resetSharedPreferencesForTest();
-      final stack = (await tester.runAsync(() async {
-        final stack = await ProfileStack.create();
-        final actor = Profile.local(id: 'listener', displayName: 'Listener', createdAt: DateTime.utc(2024));
-        await stack.profiles.upsert(actor);
-        expect(await stack.active.activate(actor), isTrue);
-        return stack;
-      }))!;
-      addTearDown(() async {
-        await stack.dispose();
-        music.dispose();
-        multiServerProvider.dispose();
-        manager.dispose();
-      });
+        );
 
-      final menuKey = GlobalKey<MediaContextMenuState>();
-      const playlist = MediaPlaylist(
-        id: 'playlist-1',
-        backend: MediaBackend.jellyfin,
-        title: 'Road Trip',
-        playlistType: 'audio',
-        serverId: 'srv-1',
-      );
-
-      await tester.pumpWidget(
-        TranslationProvider(
-          child: MultiProvider(
-            providers: [
-              ChangeNotifierProvider<MultiServerProvider>.value(value: multiServerProvider),
-              ChangeNotifierProvider<ActiveProfileProvider>.value(value: stack.active),
-              ChangeNotifierProvider<MusicPlaybackService>.value(value: music),
-            ],
-            child: MaterialApp(
-              theme: monoTheme(MonoPalette.dark),
-              home: Scaffold(
-                body: Center(
-                  child: MediaContextMenu(
-                    key: menuKey,
-                    item: playlist,
-                    child: const SizedBox(width: 120, height: 80, child: Text('audio target')),
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MultiProvider(
+              providers: [
+                ChangeNotifierProvider<MultiServerProvider>.value(value: multiServerProvider),
+                ChangeNotifierProvider<ActiveProfileProvider>.value(value: stack.active),
+                ChangeNotifierProvider<MusicPlaybackService>.value(value: music),
+              ],
+              child: MaterialApp(
+                theme: monoTheme(MonoPalette.dark),
+                home: Scaffold(
+                  body: Center(
+                    child: MediaContextMenu(
+                      key: menuKey,
+                      item: fromSearch
+                          ? testMediaItem(
+                              id: playlist.id,
+                              backend: playlist.backend,
+                              kind: MediaKind.playlist,
+                              title: playlist.title,
+                              serverId: playlist.serverId,
+                            )
+                          : playlist,
+                      child: const SizedBox(width: 120, height: 80, child: Text('audio target')),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      menuKey.currentState!.showContextMenu(tester.element(find.text('audio target')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(t.common.play));
-      await tester.pumpAndSettle();
+        if (fromSearch) {
+          final saved = UiHooks.playlistRoute;
+          addTearDown(() => UiHooks.playlistRoute = saved);
+          UiHooks.playlistRoute = (list) =>
+              MaterialPageRoute<bool>(builder: (_) => Text('Opened: ${list.title} (${list.playlistType})'));
+          final target = tester.element(find.text('audio target'));
+          final navigation = navigateToMediaItem(target, (menuKey.currentWidget! as MediaContextMenu).item);
+          await tester.pumpAndSettle();
+          expect(find.text('Opened: Road Trip (audio)'), findsOneWidget);
+          Navigator.of(target).pop();
+          await tester.pumpAndSettle();
+          expect(await navigation, MediaNavigationResult.navigated);
+        }
 
-      expect(music.playedTracks, tracks);
-      expect(music.playedContext?.title, playlist.title);
-      expect(music.playedContext?.kind, MusicPlayContextKind.playlist);
-      expect(music.shuffle, isFalse);
+        menuKey.currentState!.showContextMenu(tester.element(find.text('audio target')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(t.common.play));
+        await tester.pumpAndSettle();
 
-      menuKey.currentState!.showContextMenu(tester.element(find.text('audio target')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(t.mediaMenu.shufflePlay));
-      await tester.pumpAndSettle();
+        expect(music.playedTracks, tracks);
+        expect(music.playedContext?.title, playlist.title);
+        expect(music.playedContext?.kind, MusicPlayContextKind.playlist);
+        expect(music.shuffle, isFalse);
 
-      expect(music.callCount, 2);
-      expect(music.playedTracks, tracks);
-      expect(music.shuffle, isTrue);
+        menuKey.currentState!.showContextMenu(tester.element(find.text('audio target')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(t.mediaMenu.shufflePlay));
+        await tester.pumpAndSettle();
 
-      final staleFetchGate = Completer<void>();
-      client.fetchGate = staleFetchGate;
-      menuKey.currentState!.showContextMenu(tester.element(find.text('audio target')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(t.common.play));
-      await tester.pump();
+        expect(music.callCount, 2);
+        expect(music.playedTracks, tracks);
+        expect(music.shuffle, isTrue);
 
-      final newerTrack = testMediaItem(
-        id: 'newer-track',
-        backend: MediaBackend.jellyfin,
-        kind: MediaKind.track,
-        title: 'Newer Track',
-        serverId: 'srv-1',
-      );
-      await music.playFromList(
-        tracks: [newerTrack],
-        playContext: const MusicPlayContext(title: 'Newer Queue', kind: MusicPlayContextKind.tracks),
-      );
-      staleFetchGate.complete();
-      await tester.pumpAndSettle();
+        final staleFetchGate = Completer<void>();
+        client.fetchGate = staleFetchGate;
+        menuKey.currentState!.showContextMenu(tester.element(find.text('audio target')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(t.common.play));
+        await tester.pump();
 
-      expect(music.callCount, 3, reason: 'the stale playlist fetch must not start a fourth queue');
-      expect(music.playedTracks, [newerTrack]);
-      expect(tester.takeException(), isNull);
-    });
+        final newerTrack = testMediaItem(
+          id: 'newer-track',
+          backend: MediaBackend.jellyfin,
+          kind: MediaKind.track,
+          title: 'Newer Track',
+          serverId: 'srv-1',
+        );
+        await music.playFromList(
+          tracks: [newerTrack],
+          playContext: const MusicPlayContext(title: 'Newer Queue', kind: MusicPlayContextKind.tracks),
+        );
+        staleFetchGate.complete();
+        await tester.pumpAndSettle();
+
+        expect(music.callCount, 3, reason: 'the stale playlist fetch must not start a fourth queue');
+        expect(music.playedTracks, [newerTrack]);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('Jellyfin video playlist context Play exposes cancellable loading', (tester) async {
       LocaleSettings.setLocaleSync(AppLocale.en);
@@ -2466,6 +2492,10 @@ class _AudioPlaylistClient implements MediaServerClient {
   Completer<void>? fetchGate;
   bool blockWithAbort = false;
   AbortController? activeAbort;
+
+  @override
+  Future<MediaPlaylist?> fetchPlaylistMetadata(String id) async =>
+      MediaPlaylist(id: id, title: 'Road Trip', backend: backend, serverId: 'srv-1', playlistType: 'audio');
 
   _AudioPlaylistClient(this.tracks);
 

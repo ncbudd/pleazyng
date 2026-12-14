@@ -1,3 +1,4 @@
+import 'package:plezy/ng/tv/kit/ng_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -164,7 +165,15 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('extras')), findsOneWidget);
-      expect(find.text('Extras'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('extras-title')), matching: find.text('Extras')),
+        findsOneWidget,
+      );
+      final shortcut = find.widgetWithText(NgPill, 'Extras');
+      expect(shortcut, findsOneWidget);
+      tester.widget<NgPill>(shortcut).onPressed!();
+      tester.widget<NgEpisodeCard>(find.byKey(const ValueKey('ng-extra-extra:1'))).onPressed();
+      expect(extras.played, ['browse', 'extra:1']);
     });
   });
 }

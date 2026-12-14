@@ -27,6 +27,9 @@ import '../screens/media_detail_screen.dart';
 import '../screens/photo_album_screen.dart';
 import '../screens/photo_viewer_screen.dart';
 import '../screens/playlist/playlist_detail_screen.dart';
+import '../services/media_list_playback_launcher.dart';
+import 'app_logger.dart';
+import 'error_message_utils.dart';
 import '../services/settings_service.dart';
 import '../sources/source_controller.dart';
 import '../utils/global_key_utils.dart';
@@ -168,6 +171,62 @@ Future<MediaItem?> _pickContinueWatchingCopy(BuildContext context, List<MediaIte
   );
 }
 
+/// Search and discovery can return playlists as generic media. Ask the
+/// owning server for the actual playlist type before choosing a player or
+/// offering list actions. Never resolve a numeric ID against another server.
+Future<MediaPlaylist?> resolveMediaPlaylist(BuildContext context, MediaItem item) async {
+  final server = serverIdOrNull(item.serverId);
+  final client = context.tryGetMediaClientForServer(server);
+  final route = ModalRoute.of(context);
+  if (client != null && client.backend == item.backend) {
+    final session = client.authenticationSessionId;
+    try {
+      final playlist = await client.fetchPlaylistMetadata(item.id).timeout(const Duration(seconds: 10));
+      if (!context.mounted ||
+          route?.isCurrent == false ||
+          !identical(context.tryGetMediaClientForServer(server), client) ||
+          session != client.authenticationSessionId) {
+        return null;
+      }
+      if (playlist != null &&
+          playlist.id == item.id &&
+          playlist.backend == item.backend &&
+          playlist.serverId == item.serverId) {
+        return playlist;
+      }
+    } catch (error, stack) {
+      appLogger.w('Unable to resolve playlist', error: error, stackTrace: stack);
+    }
+  }
+  if (context.mounted && route?.isCurrent != false) showErrorSnackBar(context, t.playlists.errorLoading);
+  return null;
+}
+
+/// Shared by Play on a result and Play/Shuffle from the list menu.
+Future<void> playMediaList(BuildContext context, Object item, {required bool shuffle, required bool isOffline}) async {
+  if (item is MediaPlaylist && item.playlistType == 'audio') {
+    final server = serverIdOrNull(item.serverId);
+    final client = server != null ? context.getMediaClientForServer(server) : context.getMediaClientWithFallback(null);
+    await playAudioPlaylist(
+      context,
+      client: client,
+      playlist: item,
+      shuffle: shuffle,
+      isOffline: isOffline,
+      onError: (e, st) {
+        appLogger.w('Failed to play audio playlist', error: e, stackTrace: st);
+        if (context.mounted) showErrorSnackBar(context, t.messages.errorLoading(error: localizedErrorReason(e)));
+      },
+      onEmpty: () {
+        if (context.mounted) showErrorSnackBar(context, t.messages.failedToCreatePlayQueueNoItems);
+      },
+    );
+    return;
+  }
+  final launcher = MediaListPlaybackLauncher.forItem(context, item);
+  await launcher.launchFromCollectionOrPlaylist(item: item, shuffle: shuffle);
+}
+
 /// Navigates to the appropriate screen based on the item type.
 ///
 /// Accepts a [MediaItem] or a [MediaPlaylist] (typed as [Object] because Dart
@@ -208,6 +267,16 @@ Future<MediaNavigationResult> navigateToMediaItem(
   bool playDirectly = false,
   bool forcePlay = false,
 }) async {
+  if (item is MediaItem && item.kind == MediaKind.playlist && !item.isCatalogItem) {
+    final playlist = await resolveMediaPlaylist(context, item);
+    if (playlist == null || !context.mounted) return MediaNavigationResult.unsupported;
+    return navigateToMediaItem(context, playlist, isOffline: isOffline, forcePlay: forcePlay);
+  }
+  if (forcePlay &&
+      (item is MediaPlaylist || (item is MediaItem && item.kind == MediaKind.collection && !item.isCatalogItem))) {
+    await playMediaList(context, item, shuffle: false, isOffline: isOffline);
+    return MediaNavigationResult.navigated;
+  }
   if (item is MediaPlaylist) {
     var changed = false;
     final result = await FoldBrowserScope.detailNavigator(context).push<bool>(

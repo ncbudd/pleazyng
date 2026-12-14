@@ -16,6 +16,7 @@ import '../home/ng_home_cards.dart' show NgCardKey;
 import '../kit/ng_states.dart';
 import '../library/ng_library_grid.dart';
 import '../onboarding/ng_onb_page.dart' show NgClock;
+import '../search/ng_search_history.dart';
 import '../search/ng_search_keyboard.dart';
 import '../theme/ng_tokens.dart';
 
@@ -47,9 +48,7 @@ class NgCatalogSearchScreen extends StatefulWidget {
   State<NgCatalogSearchScreen> createState() => _NgCatalogSearchScreenState();
 }
 
-final List<String> _recents = [];
-
-class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> {
+class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> with NgSearchHistory<NgCatalogSearchScreen> {
   final GlobalKey<NgSearchKeyboardState> _keyboard = GlobalKey<NgSearchKeyboardState>();
   final ScrollController _grid = ScrollController();
   final NgRouteMemory _memory = NgRouteMemory();
@@ -90,19 +89,36 @@ class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> {
     super.dispose();
   }
 
-  void _setText(String text, {bool immediate = false}) {
-    setState(() => _text = text);
+  @override
+  void resetSearchProfile() {
     _timer?.cancel();
-    if (text.trim().isEmpty) {
-      _generation++;
-      setState(() {
-        _results = const [];
-        _searching = false;
-        _searched = false;
-        _failed = false;
-      });
-      return;
-    }
+    _generation++;
+    _text = '';
+    _lastQuery = '';
+    _results = const [];
+    _searching = false;
+    _searched = false;
+    _failed = false;
+  }
+
+  void _type(String character) => _setText(_text + character);
+
+  void _delete() {
+    if (_text.isNotEmpty) _setText(_text.characters.skipLast(1).toString());
+  }
+
+  void _setText(String text, {bool immediate = false}) {
+    _timer?.cancel();
+    _generation++;
+    searchTextChanged(text);
+    setState(() {
+      _text = text;
+      _results = const [];
+      _searching = text.trim().isNotEmpty;
+      _searched = false;
+      _failed = false;
+    });
+    if (!_searching) return;
     if (immediate) {
       unawaited(_run(text.trim()));
     } else {
@@ -119,12 +135,7 @@ class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> {
     try {
       final found = await widget.search(query);
       if (!mounted || generation != _generation) return;
-      _recents
-        ..remove(query)
-        ..insert(0, query);
-      if (_recents.length > NgSearchKeyboard.maxRecents) {
-        _recents.removeRange(NgSearchKeyboard.maxRecents, _recents.length);
-      }
+      rememberSearch(query);
       setState(() {
         _results = found;
         _searching = false;
@@ -192,6 +203,8 @@ class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> {
   }
 
   KeyEventResult _onPageKey(FocusNode node, KeyEvent event) {
+    final result = ngSearchInput(event, onType: _type, onDelete: _delete);
+    if (result == KeyEventResult.handled) return result;
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key != LogicalKeyboardKey.escape && key != LogicalKeyboardKey.goBack) return KeyEventResult.ignored;
@@ -265,9 +278,10 @@ class _NgCatalogSearchScreenState extends State<NgCatalogSearchScreen> {
                   keys: NgCatalogSearchKeys.keyboard,
                   title: t.explore.searchHint(source: widget.sourceName),
                   text: _text,
-                  recents: List<String>.of(_recents),
-                  onType: (c) => _setText(_text + c),
-                  onDelete: () => _text.isEmpty ? null : _setText(_text.substring(0, _text.length - 1)),
+                  recents: recentQueries,
+                  onType: _type,
+                  onDelete: _delete,
+                  onManageHistory: () => unawaited(manageSearchHistory((q) => _setText(q, immediate: true))),
                   onClear: () => _setText(''),
                   onPickRecent: (query) => _setText(query, immediate: true),
                   onExitRight: () {

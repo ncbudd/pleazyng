@@ -8,7 +8,6 @@ import 'ng_search_history.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
@@ -364,24 +363,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     if (catalog != null) unawaited(showCatalogItemMenu(context, catalog));
   }
 
-  /// Typing on a hardware keyboard or a remote with letters.
-  KeyEventResult _onRawKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.backspace) {
-      _delete();
-      return KeyEventResult.handled;
-    }
-    final character = event.character;
-    if (character != null &&
-        character.isNotEmpty &&
-        !HardwareKeyboard.instance.isControlPressed &&
-        !HardwareKeyboard.instance.isMetaPressed &&
-        !RegExp(r'[\x00-\x1f\x7f]').hasMatch(character)) {
-      _type(character.toLowerCase());
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+  KeyEventResult _onRawKey(FocusNode node, KeyEvent event) => ngSearchInput(event, onType: _type, onDelete: _delete);
 
   // ---- What is shown ----
 

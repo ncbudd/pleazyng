@@ -342,11 +342,22 @@ class MediaContextMenuState extends State<MediaContextMenu> {
   /// Returns `null` for playlists.
   MediaItem? get _mediaItem {
     final item = widget.item;
-    return item is MediaItem ? context.readFreshWatchState(item) : null;
+    return item is MediaItem && item.kind != MediaKind.playlist ? context.readFreshWatchState(item) : null;
   }
 
-  /// The widget's [item] cast as a [MediaPlaylist]. Returns `null` for media items.
-  MediaPlaylist? get _playlist => widget.item is MediaPlaylist ? widget.item as MediaPlaylist : null;
+  MediaPlaylist? _resolvedPlaylist;
+  MediaPlaylist? get _playlist {
+    final item = widget.item;
+    if (item is MediaPlaylist) return item;
+    if (item is MediaItem &&
+        item.kind == MediaKind.playlist &&
+        item.id == _resolvedPlaylist?.id &&
+        item.serverId == _resolvedPlaylist?.serverId &&
+        item.backend == _resolvedPlaylist?.backend) {
+      return _resolvedPlaylist;
+    }
+    return null;
+  }
 
   /// Show the context menu programmatically.
   /// Used for keyboard/gamepad long-press activation.
@@ -475,6 +486,14 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     final previousFocus = FocusManager.instance.primaryFocus;
 
     final item = widget.item;
+    if (item is MediaItem && item.kind == MediaKind.playlist) {
+      final playlist = await resolveMediaPlaylist(context, item);
+      if (!mounted || !context.mounted || !identical(item, widget.item) || playlist == null) {
+        _isContextMenuOpen = false;
+        return;
+      }
+      _resolvedPlaylist = playlist;
+    }
     final menu = await _resolveMenuContext(context, shortcut: shortcut != null);
     if (!mounted || !context.mounted || !identical(item, widget.item)) {
       // The awaited probe outlived the widget; the try/finally that normally
@@ -2027,26 +2046,13 @@ class MediaContextMenuState extends State<MediaContextMenu> {
   /// backend — Plex uses server-side `/playQueues`, Jellyfin builds an
   /// in-memory queue locally.
   Future<void> _launchCollectionOrPlaylist(BuildContext context, {required bool shuffle}) async {
-    final playlist = _playlist;
-    if (playlist != null && playlist.playlistType == 'audio') {
-      await playAudioPlaylist(
-        context,
-        client: _getMediaClientForItem(),
-        playlist: playlist,
-        shuffle: shuffle,
-        isOffline: widget.isOffline,
-        onError: (e, st) {
-          appLogger.w('Failed to fetch audio playlist ${playlist.id}', error: e, stackTrace: st);
-          showErrorSnackBar(context, t.messages.errorLoading(error: localizedErrorReason(e)));
-        },
-        onEmpty: () => showErrorSnackBar(context, t.messages.failedToCreatePlayQueueNoItems),
-      );
-      return;
+    final item = widget.item;
+    if (item is MediaItem && item.kind == MediaKind.playlist && _playlist == null) {
+      final playlist = await resolveMediaPlaylist(context, item);
+      if (!mounted || !context.mounted || !identical(item, widget.item) || playlist == null) return;
+      _resolvedPlaylist = playlist;
     }
-
-    // Launcher accepts both MediaItem (for collections) and MediaPlaylist.
-    final launcher = MediaListPlaybackLauncher.forItem(context, widget.item);
-    await launcher.launchFromCollectionOrPlaylist(item: widget.item, shuffle: shuffle);
+    await playMediaList(context, _playlist ?? item, shuffle: shuffle, isOffline: widget.isOffline);
   }
 
   /// Handle delete action for collections and playlists

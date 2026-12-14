@@ -9,7 +9,7 @@ import '../../../services/music/music_search_history.dart';
 import '../../../utils/app_logger.dart';
 import '../kit/ng_dialogs.dart';
 
-/// Both TV keyboards share the classic search history of the signed-in
+/// All TV search screens share the classic search history of the signed-in
 /// profile. While the store is unavailable, retain queries only on this page.
 mixin NgSearchHistory<T extends StatefulWidget> on State<T> {
   MusicSearchHistory? _history;

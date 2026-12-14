@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:plezy/ng/tv/search/ng_search_keyboard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +79,41 @@ void main() {
     expect(log.last, 'open:Title 00');
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(ngTvController.focusedKey.toString(), contains('keyboard'));
+  });
+
+  testWidgets('a pending result cannot replace newer text, and a new session starts without leaked history', (
+    tester,
+  ) async {
+    final previous = Completer<List<MediaItem>>();
+    await pumpNgTv(
+      tester,
+      NgCatalogSearchScreen(
+        sourceName: 'Trakt',
+        debounce: const Duration(milliseconds: 100),
+        search: (q) => q == 'a' ? previous.future : Future.value([_movie(3)]),
+        onOpen: (_, _) {},
+      ),
+    );
+    NgSearchKeyboard keyboard() => tester.widget<NgSearchKeyboard>(find.byType(NgSearchKeyboard));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+    previous.complete([_movie(1)]);
+    await tester.pump();
+    expect(keyboard().text, 'a?');
+    expect(keyboard().recents, isEmpty);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pumpAndSettle();
+    expect(keyboard().recents, ['a?']);
+    expect(keyboard().onManageHistory, isNotNull);
+    keyboard().onType('🇨🇦');
+    await tester.pump();
+    keyboard().onDelete();
+    await tester.pump();
+    expect(keyboard().text, 'a?');
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(keyboard().recents, isEmpty);
   });
 
   testWidgets('no results and a failing source say so plainly', (tester) async {
