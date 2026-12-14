@@ -738,7 +738,8 @@ class SourceProofTests(unittest.TestCase):
         self.assertTrue(paths <= controller.RELEASE_TAG_REUSE_ALLOWLIST)
 
     def prove(self, *, run_id=42, head_sha="b" * 40, version="3.0.0", **options):
-        with patch.object(recovery, "api", side_effect=[self.source, self.compare]), \
+        tag = {"object": {"type": "commit", "sha": self.source["head_sha"]}}
+        with patch.object(recovery, "api", side_effect=[self.source, self.compare, tag]), \
              patch.object(recovery, "collection", return_value=self.jobs), \
              patch.object(recovery, "ci_proof", return_value={"ci_run_id": 23}):
             return recovery.verify_source_run(run_id, head_sha, version, **options)

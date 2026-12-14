@@ -253,6 +253,20 @@ def trusted_versioned_release_title(run, version):
     return run.get("display_title") in titles
 
 
+def versioned_release_tag_commit(repository, version):
+    """Resolve the immutable product commit behind a versioned release tag."""
+    if repository != REPOSITORY or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(version)):
+        raise RecoveryError("Invalid versioned release tag identity")
+    reference = api(f"repos/{repository}/git/ref/tags/v{version}")
+    target = reference.get("object", {})
+    if target.get("type") == "tag":
+        target = api(f"repos/{repository}/git/tags/{target.get('sha')}").get("object", {})
+    source_sha = target.get("sha")
+    if target.get("type") != "commit" or not re.fullmatch(r"[0-9a-f]{40}", str(source_sha)):
+        raise RecoveryError("Versioned release tag does not resolve to an immutable commit")
+    return source_sha
+
+
 def immutable_ci_source(repository, source_sha, version):
     """Resolve exact app CI from its stable tag or exact captured candidate tag."""
     if repository != REPOSITORY or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
@@ -1192,13 +1206,17 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
         or not isinstance(changed, list) or len(changed) >= 300):
         raise RecoveryError("Cannot prove that the source release is an ancestor with complete file evidence.")
     frozen_repair = None
+    product_source_sha = source_sha
     if packaging_source_sha or workflow_source_sha:
         if (packaging_source_sha != head_sha or not workflow_source_sha
                 or not include_apple_store_build or rebuild_linux or repaired_run):
             raise RecoveryError("Frozen Apple packaging requires approved source identities and full signed Apple builds")
         from verify_frozen_packaging_repair import verify_frozen_packaging_repair
         try:
-            frozen_repair = verify_frozen_packaging_repair(source_sha, head_sha, workflow_source_sha, api, repository=repository)
+            product_source_sha = versioned_release_tag_commit(repository, version)
+            frozen_repair = verify_frozen_packaging_repair(
+                product_source_sha, head_sha, workflow_source_sha, api, repository=repository,
+            )
         except (ValueError, RuntimeError) as error:
             raise RecoveryError(f"Frozen packaging approval failed: {error}") from error
     # Exact-source retries use the original frozen packaging and need no repair
@@ -1413,7 +1431,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
             **({"qualification_run_id": qualification_run} if qualification is not None else {}),
             **({"original_tvos_attempt": original_tvos_attempt} if original_tvos_attempt is not None else {}),
             **({'schema_version': 2, 'recovery_policy': 'frozen-apple-packaging-v1',
-                'product_source_sha': source_sha, 'packaging_source_sha': head_sha,
+                'product_source_sha': product_source_sha, 'packaging_source_sha': head_sha,
                 'workflow_source_sha': workflow_source_sha, 'packaging_approval': frozen_repair,
                 'include_apple_store_build': True} if frozen_repair is not None else {}),
             **({'runtime_dependency_receipt_required': True, 'original_tvos_has_store': original_tvos_has_store}
