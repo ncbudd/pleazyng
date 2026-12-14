@@ -90,8 +90,10 @@ def apply_apple_store_source_filter(root: Path) -> tuple[dict[Path, bytes], dict
         "lib/product/runtime_product_capabilities.dart": (
             ("import '../games/game_models.dart';\n", "", "runtime GameProtocol import"),
             ("import '../games/game_streaming_client.dart';\n", "", "runtime GameStreamingClient import"),
+            ("import '../utils/apple_store_profile.dart';\n", "", "Apple Store profile import"),
             (
                 """  static Future<void> probeReceivers(ProductEdition edition, {NativeGameStreamingClient? client}) async {
+    if (appleStoreRestricted) return;
     final receiver = client ?? NativeGameStreamingClient();
     await Future.wait([
       for (final pair in const [
