@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../providers/companion_remote_provider.dart';
 import '../../services/companion_remote/companion_remote_host_controller.dart';
 import '../../services/companion_remote/remote_pairing_store.dart';
@@ -22,11 +23,16 @@ class RemoteSessionDialog extends StatefulWidget {
   State<RemoteSessionDialog> createState() => _RemoteSessionDialogState();
 
   static Future<void> show(BuildContext context) {
-    return showScopedDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const RemoteSessionDialog(),
-    );
+    return UiHooks.tvScreens?.sideDrawer?.call<void>(
+          context,
+          (_) => const RemoteSessionDialog(),
+          width: 540,
+        ) ??
+        showScopedDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => const RemoteSessionDialog(),
+        );
   }
 }
 

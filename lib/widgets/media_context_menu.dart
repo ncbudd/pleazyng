@@ -1024,7 +1024,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     switch (selected) {
       case 'show_rotation':
         outcome.didNavigate = true;
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => ShowRotationScreen(show: mediaItem)));
+        await (UiHooks.tvScreens?.sideDrawer?.call<void>(context, (_) => ShowRotationScreen(show: mediaItem)) ??
+            Navigator.push(context, MaterialPageRoute(builder: (_) => ShowRotationScreen(show: mediaItem))));
         break;
       case 'play_from_beginning':
         outcome.didNavigate = true;
@@ -1250,18 +1251,17 @@ class MediaContextMenuState extends State<MediaContextMenu> {
   Future<void> _editCollectionMetadata(BuildContext context, _MenuContext menu) async {
     final scope = menu.collectionScope;
     if (scope == null || !scope.current || !context.mounted) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => MetadataEditScreen(metadata: scope.item, collectionScope: scope),
-      ),
-    );
+    final editor = MetadataEditScreen(metadata: scope.item, collectionScope: scope);
+    await (UiHooks.tvScreens?.sideDrawer?.call<bool>(context, (_) => editor) ??
+        Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => editor)));
     if (!context.mounted || !scope.current) return;
     _notifyRefresh(scope.item);
     LibraryRefreshNotifier().notifyCollectionsChanged();
   }
 
   Future<void> _pushAndRefresh(BuildContext context, MediaItem item, Widget screen) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    await (UiHooks.tvScreens?.sideDrawer?.call<void>(context, (_) => screen) ??
+        Navigator.push(context, MaterialPageRoute(builder: (_) => screen)));
     _notifyRefresh(item);
   }
 

@@ -38,7 +38,6 @@ import '../../../providers/multi_server_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
 import '../../../providers/seerr_account_provider.dart';
 import '../../../screens/companion_remote/mobile_remote_screen.dart';
-import '../../../screens/games/games_screen.dart';
 import '../../../screens/profile/profile_switch_screen.dart';
 import '../../../screens/profile/profile_teardown.dart';
 import '../../../screens/requests/requests_screen.dart';
@@ -66,6 +65,7 @@ import '../../../widgets/tv_virtual_keyboard.dart';
 import '../../core/memory/ng_memory_store.dart';
 import '../discovery/ng_find_next_screen.dart';
 import '../explore/ng_explore_screen.dart';
+import '../games/ng_games_host.dart';
 import '../downloads/ng_downloads_screen.dart';
 import '../music/ng_music_home.dart';
 import '../livetv/ng_livetv_screen.dart';
@@ -1179,12 +1179,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
               child: SettingsScreen(key: key),
             ),
       NavigationTabId.games =>
-        appleStoreRestricted
-            ? const SizedBox.shrink()
-            : NgLegacy(
-                name: 'GamesScreen',
-                child: GamesScreen(key: key),
-              ),
+        appleStoreRestricted ? const SizedBox.shrink() : NgGamesHost(gamesKey: key),
       NavigationTabId.requests =>
         UiHooks.tvScreens?.requests != null
             ? RequestsScreen(key: key)

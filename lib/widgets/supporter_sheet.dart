@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../focus/focusable_button.dart';
 import '../focus/input_mode_tracker.dart';
 import '../i18n/strings.g.dart';
+import '../navigation/ui_hooks.dart';
 import '../services/supporter/supporter_mode.dart';
 import '../services/supporter/supporter_service.dart';
 import 'app_icon.dart';
@@ -29,12 +30,13 @@ Future<void> showSupporterSheet(BuildContext context) async {
   if (supporter.availability != SupporterAvailability.purchasable) return;
   supporter.clearError();
   unawaited(supporter.loadProduct());
-  await OverlaySheetController.showAdaptive<void>(
-    context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => SupporterSheet(supporter: supporter),
-  );
+  await (UiHooks.tvScreens?.sideDrawer?.call<void>(context, (_) => SupporterSheet(supporter: supporter)) ??
+      OverlaySheetController.showAdaptive<void>(
+        context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => SupporterSheet(supporter: supporter),
+      ));
 }
 
 class SupporterSheet extends StatefulWidget {

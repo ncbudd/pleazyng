@@ -76,6 +76,8 @@ class TvScreenHooks {
     this.catalogDetail,
     this.photoAlbum,
     this.watchTogether,
+    this.sideDrawer,
+    this.iptvVodDetail,
   });
 
   final Widget? Function(BuildContext context, TvProfilePickerRequest request)? profilePicker;
@@ -201,6 +203,12 @@ class TvScreenHooks {
 
   /// Watch Together lobby & room screen (his `WatchTogetherScreen`).
   final Widget? Function(BuildContext context, TvWatchTogetherRequest request)? watchTogether;
+
+  /// Presents a secondary TV editor/tool screen inside a translucent S5 right-side glass drawer.
+  final Future<T?>? Function<T>(BuildContext context, WidgetBuilder builder, {double width})? sideDrawer;
+
+  /// Full-bleed S5 IPTV VOD movie/series detail page (his `IptvVodDetailsScreen`).
+  final Widget? Function(BuildContext context, TvIptvVodDetailRequest request)? iptvVodDetail;
 
   /// The small pill that shows the digits typed on the remote in the Live TV player ("Channel 12_").
   final Widget? Function(BuildContext context, String digits)? channelEntry;
@@ -3124,4 +3132,52 @@ class TvWatchTogetherRequest {
   final Widget lobbyRecentWidget;
   final List<Widget> roomLeftWidgets;
   final List<Widget> roomRightWidgets;
+}
+
+@immutable
+class TvIptvVodEpisode {
+  const TvIptvVodEpisode({
+    required this.title,
+    required this.subtitle,
+    this.thumbUrl,
+    required this.onPlay,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? thumbUrl;
+  final VoidCallback onPlay;
+}
+
+@immutable
+class TvIptvVodDetailRequest {
+  const TvIptvVodDetailRequest({
+    required this.title,
+    required this.metaLine,
+    this.plot,
+    this.backdropUrl,
+    this.posterUrl,
+    this.codecBadge,
+    this.playing = false,
+    this.loading = false,
+    this.onPlayMovie,
+    this.seasons = const [],
+    this.selectedSeason,
+    this.onSelectSeason,
+    this.episodes = const [],
+  });
+
+  final String title;
+  final String metaLine;
+  final String? plot;
+  final String? backdropUrl;
+  final String? posterUrl;
+  final String? codecBadge;
+  final bool playing;
+  final bool loading;
+  final VoidCallback? onPlayMovie;
+  final List<int> seasons;
+  final int? selectedSeason;
+  final ValueChanged<int>? onSelectSeason;
+  final List<TvIptvVodEpisode> episodes;
 }

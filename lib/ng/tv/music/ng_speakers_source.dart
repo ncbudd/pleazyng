@@ -18,7 +18,7 @@ import '../../../utils/app_logger.dart';
 import '../../../widgets/companion_remote/remote_pairing_dialog.dart';
 import '../../../widgets/music/music_device_picker.dart';
 import '../../../screens/music/music_group_screen.dart';
-import '../theme/ng_classic_theme.dart';
+import '../kit/ng_side_drawer.dart';
 import '../../core/music/ng_speakers_model.dart';
 
 /// The Play on data over Keith's device session: the companion remote provider (nearby and remembered devices,
@@ -226,8 +226,7 @@ class AppNgSpeakersSource extends ChangeNotifier implements NgSpeakersSource {
 
   @override
   Future<void> sync(BuildContext context) async {
-    final themed = ngClassicThemed(context, const MusicGroupScreen());
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => themed));
+    await ngSideDrawer<void>(context, (_) => const MusicGroupScreen());
   }
 
   @override

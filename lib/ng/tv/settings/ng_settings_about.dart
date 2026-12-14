@@ -151,9 +151,7 @@ class _NgSettingsAboutState extends State<NgSettingsAbout> {
               builder: (context, count) => NgPageRow(
                 label: s.licences,
                 value: count.data?.toString(),
-                chevron: true,
-                onPressed: () =>
-                    unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LicensesScreen()))),
+                page: (_) => const LicensesScreen(),
               ),
             ),
             const SizedBox(height: 2),
