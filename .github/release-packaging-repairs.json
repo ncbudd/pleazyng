@@ -288,7 +288,7 @@
     },
     {
       "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
-      "packaging_source_sha": "a74443c92245c64767c35ece255f4d2f75c9e32f",
+      "packaging_source_sha": "d0a163a60e5e0350345c85320cb28a4d1575964f",
       "files": {
         ".github/release-packaging-repairs.json": "322abde9d07ed2b8bd3a0870731d86708032dcc2",
         ".github/workflows/build.yml": "ed8df592496cb1aa4862b32e9878fbef080e5c99",
@@ -303,7 +303,7 @@
         "scripts/recover_release_platforms.py": "d3202284a9b395df58d8996919ab7d77c0c8d1e0",
         "scripts/release_all_platforms.py": "b5f04c3a3efdf9b3b421828b6d8431136f2a1188",
         "scripts/verify_embedded_release_ci.py": "3d2b0aec6eadc300ef723561af8a12bffde8dc01",
-        "scripts/verify_frozen_packaging_repair.py": "99bc7c9a9cc4d7bc6c69fc80e4ca21945b549e9c"
+        "scripts/verify_frozen_packaging_repair.py": "cb4fb109282bad54c41d5f7728a6a8c3f1c4ea85"
       }
     }
   ]
