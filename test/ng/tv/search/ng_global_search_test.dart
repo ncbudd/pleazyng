@@ -225,6 +225,33 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('fast source is selectable until the next source replies', (tester) async {
+    final src = _Slow();
+    final rig = await _pump(tester, src);
+    rig.state.searchFor('Avatar');
+    await tester.pumpAndSettle();
+    ngTvController.focus(NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    final old = focusedNgKey(tester);
+    src.release.complete();
+    await tester.pumpAndSettle();
+    final now = focusedNgKey(tester);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(now, old);
+    expect((rig.actions.opened.single as MediaItem).title, 'Avatar Two');
+  });
+  testWidgets('partial no results', (tester) async {
+    final src = _Slow(empty: true);
+    final rig = await _pump(tester, src);
+    rig.state.searchFor('Ocean');
+    src.release.complete();
+    await tester.pumpAndSettle();
+    expect(rig.state.search.batch.partial, isTrue);
+    expect(find.textContaining(t.messages.searchPartialResults), findsOneWidget);
+    expect(find.text(t.common.retry), findsOneWidget);
+  });
+
   testWidgets('All count given eleven unique kinds', (tester) async {
     final rig = await _pump(tester, _FakeSearchSource((_) async => makeItems(kinds)));
     rig.state.searchFor('signal');
@@ -525,5 +552,20 @@ class _FailingMedia implements NgSearchSource, NgSearchExtras {
   Future<List<MediaItem>?> requestable(String query) async {
     requestCount++;
     return [_movie('m1', 'Available from Seerr')];
+  }
+}
+
+class _Slow extends _FakeSearchSource implements NgProfileSearchSource {
+  _Slow({this.empty = false}) : super((_) async => []);
+  final bool empty;
+  final release = Completer<void>();
+  @override
+  void cancel({bool resetSources = false}) {}
+  @override
+  Future<void> run(String query, ValueChanged<NgSearchBatch> publish) async {
+    final first = [_movie('m1', 'Avatar'), _movie('m2', 'Avatar Two')];
+    if (!empty) publish(NgSearchBatch(items: first));
+    await release.future;
+    publish(empty ? const NgSearchBatch(partial: true) : NgSearchBatch(items: [...first, _show('s', 'Avatar Air')]));
   }
 }

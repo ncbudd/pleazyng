@@ -46,6 +46,7 @@ abstract final class NgGlobalSearchKeys {
   static final NgSearchKeyboardKeys keyboard = NgSearchKeyboardKeys(root.child('keyboard'));
 
   static final NgFocusKey tabs = root.child('tabs');
+  static final NgFocusKey retry = tabs.child('retry');
 
   /// The tab of one kind; null is "All".
   static NgFocusKey tab(NgSearchKind? kind) => tabs.child(kind?.name ?? 'all');
@@ -189,8 +190,22 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   bool get _hasFocus => _pageFocus.hasFocus;
 
+  // Remember the identities behind the rendered slots. A later batch can
+  // change both the order and the display copy of a merged title.
+  final _slots = <NgFocusKey, (NgSearchKind, int, Set<Object>)>{};
+  int _revision = 0;
+  Set<Object> _ids(NgSearchKind kind, int i) => switch (kind) {
+    NgSearchKind.people => {_search.people[i].globalKey},
+    NgSearchKind.files => {(_search.batch.files[i].sourceId, _search.batch.files[i].id)},
+    NgSearchKind.vod => {(_search.batch.vod[i].sourceId, _search.batch.vod[i].id)},
+    _ => {for (final copy in _search.of(kind)[i].copies) copy.item.globalKey},
+  };
+
   void _onSearch() {
     if (!mounted) return;
+    final revision = ++_revision;
+    final focused = _focus?.focusedKey;
+    final old = _slots[focused];
     final inResults = _focusIn(NgGlobalSearchKeys.results);
     final inTabs = _focusIn(NgGlobalSearchKeys.tabs);
     setState(() {
@@ -198,17 +213,58 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       if (tab != null && _search.count(tab) == 0) _tab = null;
     });
     if (!_search.isSearching && _search.hasQuery && !_search.failed) _remember();
-    if (_search.isSearching || !(inResults || inTabs)) return;
-    // New results arrived under the focus (typing on a hardware keyboard): the focused card may be gone.
+    if (!(inResults || inTabs)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
+      final now = _focus?.focusedKey;
+      if (now != null && now != focused && !_focusIn(NgGlobalSearchKeys.results)) return;
+      if (old != null && _search.count(old.$1) > 0) {
+        final (kind, index, ids) = old;
+        final count = _search.count(kind);
+        var next = index.clamp(0, count - 1);
+        for (var i = 0; i < count; i++) {
+          if (_ids(kind, i).any(ids.contains)) {
+            next = i;
+            break;
+          }
+        }
+        if (_tab != null && !kind.rowOnly) {
+          _focusGrid(kind, next);
+        } else {
+          _focusSlot(kind, next);
+          _reveal(kind, next);
+        }
+        return;
+      }
+      if (focused == NgGlobalSearchKeys.request && _hasRequestTile) return;
       if (inTabs && _search.total > 0) {
+        if (focused != null && _focus?.nodeFor(focused) != null) return;
         _focus?.focus(NgGlobalSearchKeys.tab(_tab));
       } else if (!_focusResultsStart()) {
         _focusKeyboard();
       }
     });
   }
+
+  bool get _canRetry => !_search.isSearching && (_search.failed || _search.batch.partial);
+  Widget _retry() => NgFocusableBuilder(
+    focusKey: NgGlobalSearchKeys.retry,
+    onKey: (key) {
+      if (key == NgCardKey.select) {
+        refresh();
+      } else if (key == NgCardKey.right && _search.total > 0) {
+        _focus?.focus(NgGlobalSearchKeys.tab(null));
+      } else if (key == NgCardKey.down && _hasRequestTile && _search.total == 0) {
+        _focus?.focus(NgGlobalSearchKeys.request);
+      } else if (key == NgCardKey.left) {
+        _focusKeyboard();
+      } else if (key == NgCardKey.down) {
+        _focusResultsStart();
+      }
+      return true;
+    },
+    builder: (context, focused) => NgTab(label: t.common.retry, focused: focused, chosen: false),
+  );
 
   // ---- Back ----
 
@@ -504,6 +560,10 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       _focus?.focus(NgGlobalSearchKeys.result(sections.first, 0));
       return true;
     }
+    if (_canRetry) {
+      _focus?.focus(NgGlobalSearchKeys.retry);
+      return true;
+    }
     if (_hasRequestTile) {
       _focus?.focus(NgGlobalSearchKeys.request);
       return true;
@@ -587,7 +647,9 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     if (index >= tabs.length) return true;
     switch (key) {
       case NgCardKey.left:
-        if (index == 0) {
+        if (index == 0 && _canRetry) {
+          _focus?.focus(NgGlobalSearchKeys.retry);
+        } else if (index == 0) {
           _focusKeyboard();
         } else {
           _focus?.focus(NgGlobalSearchKeys.tab(tabs[index - 1]));
@@ -619,6 +681,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     final person = kind == NgSearchKind.people && slot < _search.people.length ? _search.people[slot] : null;
     final sections = _sections;
     final row = sections.indexOf(kind);
+    if (row < 0 || slot >= _slotCount(kind)) return true;
     switch (key) {
       case NgCardKey.left:
         if (slot == 0) {
@@ -672,6 +735,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     final columns = _gridColumns(NgTokens.of(context));
     final titles = _search.of(kind);
     final count = titles.length;
+    if (index >= count) return true;
     final column = index % columns;
     final title = index < count ? titles[index] : null;
     final requestIndex = NgTitleGrid.trailingIndexOf(count, columns);
@@ -758,6 +822,10 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   /// The request tile on its own (no results).
   bool _onLoneRequestKey(NgCardKey key) {
+    if (_canRetry && key == NgCardKey.up) {
+      _focus?.focus(NgGlobalSearchKeys.retry);
+      return true;
+    }
     switch (key) {
       case NgCardKey.left:
         _focusKeyboard();
@@ -779,6 +847,12 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    _slots.clear();
+    for (final kind in _sections) {
+      for (var i = 0; i < _search.count(kind); i++) {
+        _slots[NgGlobalSearchKeys.result(kind, i)] = (kind, i, _ids(kind, i));
+      }
+    }
     final rail = tokens.railRestWidth;
     return Focus(
       focusNode: _pageFocus,
@@ -883,6 +957,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         key: const ValueKey('ng-search-tabs'),
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (_canRetry) ...[_retry(), const SizedBox(width: 16)],
           for (var i = 0; i < tabs.length; i++) ...[
             if (i > 0) const SizedBox(width: 16),
             NgFocusableBuilder(
@@ -906,7 +981,9 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         ? t.ng.typeToSearch
         : _search.failed
         ? t.ng.loadFailed
-        : (total == 0 && !_search.isSearching ? t.ng.noResults : null);
+        : (total == 0 && !_search.isSearching
+              ? (_search.batch.partial ? t.messages.searchPartialResults : t.ng.noResults)
+              : null);
     final tab = _tab;
     final Widget child;
     if (total == 0) {
@@ -928,10 +1005,11 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         top: 6,
         child: Text(message, key: const ValueKey('ng-search-message'), style: tokens.body),
       ),
+      if (_canRetry) Positioned(left: 0, top: 48, child: _retry()),
       if (_hasRequestTile)
         Positioned(
           left: 0,
-          top: 40,
+          top: _canRetry ? 94 : 40,
           child: _requestTile(tokens, prompt: t.explore.notInLibrary, onKey: _onLoneRequestKey),
         ),
     ],

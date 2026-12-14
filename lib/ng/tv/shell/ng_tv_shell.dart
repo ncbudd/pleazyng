@@ -420,6 +420,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       wasBindingPreviously: _wasBindingPrev,
       isBindingNow: isBindingNow,
     );
+    if (id != _lastSeenProfileId || invalidate) _selectionRevision++;
     _lastSeenProfileId = id;
     _wasBindingPrev = isBindingNow;
 
@@ -686,7 +687,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     return true;
   }
 
-  void _selectTab(NavigationTabId tab, {bool focusSearchInput = true}) {
+  int _selectionRevision = 0;
+
+  void _selectTab(NavigationTabId tab, {bool focusSearchInput = true, String? requestQuery}) {
+    final revision = ++_selectionRevision;
     if (tab != _currentTab) _foldBrowser.currentState?.clearDetail();
     if (!_visibleTabs(_isOffline).any((t) => t.id == tab)) return;
 
@@ -696,7 +700,16 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         activeProfile is LocalProfile &&
         activeProfile.isPinProtected &&
         _explorePinApprovedProfileId != activeProfile.id) {
-      if (!_checkingExplorePin) unawaited(_unlockExploreAndSelect(activeProfile.id, focusSearchInput, tab: tab));
+      if (!_checkingExplorePin)
+        unawaited(
+          _unlockExploreAndSelect(
+            activeProfile.id,
+            focusSearchInput,
+            tab: tab,
+            requestQuery: requestQuery,
+            revision: revision,
+          ),
+        );
       return;
     }
 
@@ -719,6 +732,12 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     if (previousTab != tab) _onScreen<TabVisibilityAware>(previousTab, (screen) => screen.onTabHidden());
 
     void notifySelectedScreen() {
+      if (requestQuery != null &&
+          tab == NavigationTabId.requests &&
+          revision == _selectionRevision &&
+          context.read<ActiveProfileProvider>().activeId == activeProfile?.id) {
+        _onScreen<RequestsScreenState>(tab, (screen) => screen.searchForRequest(requestQuery));
+      }
       if (previousTab != tab) {
         _onScreen<TabVisibilityAware>(tab, (screen) => screen.onTabShown());
         if (!_railOpen && (tab != NavigationTabId.search || focusSearchInput)) {
@@ -747,15 +766,21 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   Future<void> _unlockExploreAndSelect(
     String profileId,
     bool focusSearchInput, {
-    NavigationTabId tab = NavigationTabId.explore,
+    required NavigationTabId tab,
+    required int revision,
+    String? requestQuery,
   }) async {
     _checkingExplorePin = true;
     final allowed = await requestActiveProfileActionPin(context);
     if (!mounted) return;
     _checkingExplorePin = false;
-    if (!allowed || context.read<ActiveProfileProvider>().activeId != profileId) return;
+    if (!allowed || revision != _selectionRevision || context.read<ActiveProfileProvider>().activeId != profileId)
+      return;
+    if (requestQuery != null &&
+        (_screenKeys[NavigationTabId.search]?.currentState as NgGlobalSearchScreenState?)?.text.trim() != requestQuery)
+      return;
     _explorePinApprovedProfileId = profileId;
-    _selectTab(tab, focusSearchInput: focusSearchInput);
+    _selectTab(tab, focusSearchInput: focusSearchInput, requestQuery: requestQuery);
   }
 
   bool _isMusicLibrary(String key) => context.read<LibrariesProvider>().libraries.any(
@@ -1248,14 +1273,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         source: _appSearch,
         shareWatched: _libraryPrefs.shareWatched,
         canRequest: _hasRequests,
-        onRequest: (query) {
-          _selectTab(NavigationTabId.requests);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _currentTab == NavigationTabId.requests) {
-              _onScreen<RequestsScreenState>(NavigationTabId.requests, (screen) => screen.searchForRequest(query));
-            }
-          });
-        },
+        onRequest: (query) => _selectTab(NavigationTabId.requests, requestQuery: query),
       ),
       NavigationTabId.downloads => NgDownloadsScreen(key: key),
       NavigationTabId.settings =>
