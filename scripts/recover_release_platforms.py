@@ -1203,21 +1203,38 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                                               freeze=freeze)
         qualified_apple_jobs = {"Release CI / Apple native reliability"}
         qualified_apple_jobs.update(f"Release CI / Apple native reliability ({os})" for os in ("iOS", "macOS", "tvOS"))
-    comparison = api(f"repos/{repository}/compare/{source_sha}...{head_sha}")
+    frozen_repair_requested = bool(packaging_source_sha or workflow_source_sha)
+    product_source_sha = source_sha
+    comparison_base_sha = source_sha
+    if frozen_repair_requested:
+        if (not packaging_source_sha or not workflow_source_sha
+                or not include_apple_store_build or rebuild_linux or repaired_run):
+            raise RecoveryError("Frozen Apple packaging requires approved source identities and full signed Apple builds")
+        product_source_sha = versioned_release_tag_commit(repository, version)
+        source_lineage = api(f"repos/{repository}/compare/{product_source_sha}...{source_sha}")
+        source_files = source_lineage.get("files")
+        if (source_lineage.get("status") not in {"ahead", "identical"}
+                or source_lineage.get("merge_base_commit", {}).get("sha") != product_source_sha
+                or source_lineage.get("behind_by") != 0
+                or not isinstance(source_files, list) or len(source_files) >= 300):
+            raise RecoveryError("The source release is not descended from the tagged product source.")
+        # A frozen packaging repair and its release run may be sibling commits
+        # rooted at the same tagged product. The exact product-to-package
+        # changes are verified by the frozen-repair approval below.
+        comparison_base_sha = product_source_sha
+    comparison = api(f"repos/{repository}/compare/{comparison_base_sha}...{head_sha}")
     changed = comparison.get("files")
     if (comparison.get("status") not in {"ahead", "identical"}
-        or comparison.get("merge_base_commit", {}).get("sha") != source_sha
+        or comparison.get("merge_base_commit", {}).get("sha") != comparison_base_sha
+        or comparison.get("behind_by") != 0
         or not isinstance(changed, list) or len(changed) >= 300):
-        raise RecoveryError("Cannot prove that the source release is an ancestor with complete file evidence.")
+        raise RecoveryError("Cannot prove that the tagged product source is an ancestor with complete file evidence.")
     frozen_repair = None
-    product_source_sha = source_sha
-    if packaging_source_sha or workflow_source_sha:
-        if (packaging_source_sha != head_sha or not workflow_source_sha
-                or not include_apple_store_build or rebuild_linux or repaired_run):
+    if frozen_repair_requested:
+        if packaging_source_sha != head_sha:
             raise RecoveryError("Frozen Apple packaging requires approved source identities and full signed Apple builds")
         from verify_frozen_packaging_repair import verify_frozen_packaging_repair
         try:
-            product_source_sha = versioned_release_tag_commit(repository, version)
             frozen_repair = verify_frozen_packaging_repair(
                 product_source_sha, head_sha, workflow_source_sha, api, repository=repository,
             )
