@@ -285,6 +285,15 @@
       "files": {
         "scripts/motion/prepare_android_samsung_litert_runtime.py": "758e51a8817319e4871ed1d824f37545dd9babf0"
       }
+    },
+    {
+      "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
+      "packaging_source_sha": "a28d1bb6a40d2a0c03796c78853ee0facce4271f",
+      "files": {
+        "scripts/apple/optimize_ios_bundle.py": "32242f55cb39608c8a3f1f93d3ab2de5ced7f57d",
+        "scripts/recover_release_platforms.py": "67088bdddf65abafef2493383c1ad61d9bda54ee",
+        "scripts/verify_frozen_packaging_repair.py": "73b32db512301214ce89ca0ff6766443fb8b4d10"
+      }
     }
   ]
 }
