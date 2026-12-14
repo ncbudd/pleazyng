@@ -1,3 +1,6 @@
+import 'package:plezy/focus/back_press.dart';
+import 'package:plezy/services/settings_service.dart';
+import '../../test_helpers/prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +88,55 @@ void main() {
   setUpAll(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
     await loadNgFonts();
+  });
+
+  for (final system in [true, false]) {
+    testWidgets('Back declines a focused skip before leaving playback, system=$system', (tester) async {
+      final (commands, _) = await _pumpOsd(
+        tester,
+        _osdState(
+          position: const Duration(minutes: 1),
+          skip: const NgSkipOffer(
+            kind: NgSkipKind.intro,
+            end: Duration(minutes: 2),
+            shownFrom: Duration(seconds: 50),
+            shownUntil: Duration(minutes: 1, seconds: 50),
+          ),
+        ),
+      );
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'ng-player-skip');
+      Future<void> back() async {
+        if (system) {
+          expect(SystemBackIntent.dispatch(), true);
+        } else {
+          await tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+        }
+        await tester.pump();
+      }
+
+      await back();
+      expect(commands.calls, isEmpty);
+      await back();
+      expect(commands.calls, ['exit']);
+    });
+  }
+  testWidgets('display settings hide the finish time and timeline marks', (tester) async {
+    resetSharedPreferencesForTest();
+    final service = await SettingsService.getInstance();
+    await service.write(SettingsService.showFinishTime, false);
+    await service.write(SettingsService.showChapterMarkersOnTimeline, false);
+    await _pumpOsd(tester, _osdState());
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(find.textContaining('Ends'), findsNothing);
+    expect(
+      tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<NgTimelinePainter>()
+          .single
+          .marks,
+      isEmpty,
+    );
   });
 
   group('player overlay goldens', () {

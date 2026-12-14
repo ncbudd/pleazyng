@@ -1,3 +1,4 @@
+import '../../../services/settings_service.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -241,12 +242,16 @@ class NgPlayerOsd extends StatefulWidget {
     this.image,
     this.scrubFrameAt,
     this.now = _wallClock,
+    this.onDismissSkip,
+    this.statistics,
     this.onOpenChapters,
     this.onOpenTracks,
   });
 
   final ValueListenable<NgPlayerState> state;
   final NgPlayerCommands commands;
+  final VoidCallback? onDismissSkip;
+  final Widget Function(bool controlsVisible)? statistics;
 
   /// A panel drawn over the overlay (chapters strip, Audio & subtitles). While it is non-null the overlay takes
   /// no focus; when it goes away focus returns to the pill that opened it.
@@ -447,6 +452,23 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     _skipShown = true;
     _skipTimer?.cancel();
     _skipTimer = Timer(NgPlayerLayout.skipFadeAfter, _fadeSkip);
+  }
+
+  void _back() {
+    switch (_mode) {
+      case _Mode.seeking:
+        _endSeek();
+      case _Mode.controls:
+        _hideControls();
+      case _Mode.hidden:
+        if (_skipShown && _offerVisible(_state) && !_state.locked) {
+          _skipTimer?.cancel();
+          _fadeSkip();
+          widget.onDismissSkip?.call();
+          return;
+        }
+        widget.commands.exit();
+    }
   }
 
   void _fadeSkip() {
@@ -691,16 +713,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     _poke();
 
     if (back) {
-      if (first) {
-        switch (_mode) {
-          case _Mode.seeking:
-            _endSeek();
-          case _Mode.controls:
-            _hideControls();
-          case _Mode.hidden:
-            widget.commands.exit();
-        }
-      }
+      if (first) _back();
       return KeyEventResult.handled;
     }
 
@@ -825,17 +838,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           // A sheet, panel or the chapter strip above the player owns this Back: the handler steps aside.
           enabled:
               widget.sheetLayer == null && !widget.suspendFocusReclaim && ModalRoute.of(context)?.isCurrent != false,
-          // The remote's Back arrives as the system's own: end a seek, hide the controls, then leave.
-          onBack: () {
-            switch (_mode) {
-              case _Mode.seeking:
-                _endSeek();
-              case _Mode.controls:
-                _hideControls();
-              case _Mode.hidden:
-                widget.commands.exit();
-            }
-          },
+          onBack: _back,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -883,6 +886,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                           ),
                         ),
                       // ply-01 top right: a warning that stays until it clears.
+                      if (widget.statistics case final stats?) stats(controlsMounted),
                       if (notice != null && notice.isNotEmpty)
                         Positioned(
                           key: const ValueKey('notice'),
@@ -998,7 +1002,10 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
   static double _fraction(Duration at, Duration total) =>
       total <= Duration.zero ? 0 : (at.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
 
-  List<double> _marks(NgPlayerState state) => [for (final c in state.chapters) _fraction(c.start, state.duration)];
+  List<double> _marks(NgPlayerState state) =>
+      !(SettingsService.instanceOrNull?.read(SettingsService.showChapterMarkersOnTimeline) ?? true)
+      ? const []
+      : [for (final c in state.chapters) _fraction(c.start, state.duration)];
 
   /// The controls: scrims, logo and facts, clock, chapter name, timeline and times, the button row.
   Widget _controls(Size size, NgPlayerState state, NgTokens tokens) {
@@ -1050,7 +1057,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(ngPlayerClock(now, is24Hour: is24Hour), style: timeStyle),
-                  if (state.duration > Duration.zero)
+                  if (state.duration > Duration.zero &&
+                      (SettingsService.instanceOrNull?.read(SettingsService.showFinishTime) ?? true))
                     Text(
                       ngPlayerEnds(now, remaining, is24Hour: is24Hour),
                       style: NgKit.text(
@@ -1102,7 +1110,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   semanticLabel: NgPlayerStrings.timeline,
                   builder: (context, part) => CustomPaint(
                     size: Size.infinite,
-                    painter: _TimelinePainter(
+                    painter: NgTimelinePainter(
                       played: _fraction(state.position, state.duration),
                       marks: _marks(state),
                       lineHeight: part.ringed ? NgPlayerLayout.focusedLineHeight : NgPlayerLayout.lineHeight,
@@ -1416,7 +1424,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           height: 24,
           child: CustomPaint(
             size: Size.infinite,
-            painter: _TimelinePainter(
+            painter: NgTimelinePainter(
               played: played,
               origin: _fraction(_seekFrom, state.duration),
               marks: _marks(state),
@@ -1717,8 +1725,8 @@ final Paint _knobRingGapPaint = Paint()
   ..strokeWidth = 2
   ..color = const Color(0xFF07080B);
 
-class _TimelinePainter extends CustomPainter {
-  _TimelinePainter({
+class NgTimelinePainter extends CustomPainter {
+  NgTimelinePainter({
     required this.played,
     required this.marks,
     required this.lineHeight,
@@ -1804,7 +1812,7 @@ class _TimelinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TimelinePainter old) =>
+  bool shouldRepaint(NgTimelinePainter old) =>
       old.played != played ||
       old.origin != origin ||
       old.lineHeight != lineHeight ||

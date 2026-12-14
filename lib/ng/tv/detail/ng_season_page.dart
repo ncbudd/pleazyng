@@ -128,7 +128,7 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
 
   /// Seasons marked watched or unwatched here, shown at once (the server call is the actions').
   final Map<String, bool> _marked = {};
-  final math.Random _random = math.Random();
+
   ScrollController? _scroll;
   String? _scrollFor;
 
@@ -370,7 +370,7 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
           enabled: has,
           growFromRight: true,
           underlay: ngDetailUnderlay,
-          onPressed: has ? () => widget.actions.playEpisode(context, eps[_random.nextInt(eps.length)]) : null,
+          onPressed: has ? () => unawaited(widget.actions.shuffleSeason(context, season)) : null,
         ),
         const SizedBox(width: ngDetailPillGap),
         NgPill(

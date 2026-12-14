@@ -1,3 +1,4 @@
+import '../../../widgets/video_controls/widgets/performance_overlay/performance_overlay.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -469,6 +470,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   Timer? _autoSkipTimer;
   MediaMarker? _autoSkipMarker;
+  MediaMarker? _declinedMarker;
   bool _autoSkipScheduled = false;
 
   SettingsService? _settingsService;
@@ -541,6 +543,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       _cancelAutoSkip();
       _chapters = const [];
       _markers = const [];
+      _declinedMarker = null;
       _unclippedChapters = _chapters;
       unawaited(_loadPlaybackExtras());
     }
@@ -586,6 +589,10 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       SettingsService.skipCreditsMode,
       SettingsService.skipAdsMode,
       SettingsService.autoSkipDelay,
+      SettingsService.showFinishTime,
+      SettingsService.showChapterMarkersOnTimeline,
+      SettingsService.showPerformanceOverlay,
+      SettingsService.autoHidePerformanceOverlay,
     ]);
     _skipSettingsListenable = listenable;
     listenable.addListener(_onSettingsChanged);
@@ -635,7 +642,39 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
     });
   }
 
-  void _onSettingsChanged() => _publishState();
+  void _onSettingsChanged() {
+    if (!mounted) return;
+    _publishState();
+    setState(() {});
+  }
+
+  Widget _statistics(bool visible) {
+    final settings = _settingsService;
+    if (settings == null ||
+        !settings.read(SettingsService.showPerformanceOverlay) ||
+        (!visible && settings.read(SettingsService.autoHidePerformanceOverlay))) {
+      return const SizedBox.shrink();
+    }
+    final c = widget.controls;
+    return Positioned(
+      top: visible ? 86 : 16,
+      left: 16,
+      right: 16,
+      bottom: visible ? 120 : 16,
+      child: IgnorePointer(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: PlayerPerformanceOverlay(
+            player: c.player,
+            active: true,
+            isLive: c.isLive,
+            sourceDisplayCriteria: c.sourceDisplayCriteria,
+            isTranscoding: c.isLive || c.isOfflinePlayback ? null : c.isTranscoding,
+          ),
+        ),
+      ),
+    );
+  }
 
   void _onPlaybackStateChanged() => _publishState();
 
@@ -702,13 +741,22 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
     final hasFirstFrame = widget.controls.hasFirstFrame?.value ?? true;
     if (!hasFirstFrame || _markers.isEmpty) return null;
     final playerState = widget.controls.player.state;
-    return ngResolveActiveSkipOffer(
+    final current = ngResolveActiveSkipOffer(
       markers: _markers,
       position: playerState.position,
       duration: playerState.duration,
       modeForMarker: _skipModeFor,
       hasCompletionTarget: _hasCompletionTarget,
     );
+    if (_declinedMarker != null && current?.marker == _declinedMarker) return null;
+    _declinedMarker = null;
+    return current;
+  }
+
+  void _declineSkip() {
+    _declinedMarker = _resolveCurrentSkip()?.marker;
+    _cancelAutoSkip();
+    _publishState();
   }
 
   void _syncAutoSkip(({MediaMarker marker, NgSkipOffer offer})? active) {
@@ -985,6 +1033,8 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
             excluding: _panel == _NgPlayerPanel.tracks,
             child: widget.controls.isLive
                 ? NgLiveOsd(
+                    statistics: _statistics,
+                    scheduledRecordingControl: widget.controls.scheduledRecordingControl,
                     state: _state,
                     commands: _commands,
                     live: _AdapterLiveCommands(this),
@@ -992,6 +1042,8 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
                     onOpenTracks: _openTracks,
                   )
                 : NgPlayerOsd(
+                    statistics: _statistics,
+                    onDismissSkip: _declineSkip,
                     state: _state,
                     commands: _commands,
                     scrubFrameAt: widget.controls.thumbnailDataBuilder,
@@ -1359,6 +1411,8 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
       onRateRequested: _controls.onRateRequested,
       serverId: _controls.metadata.serverId,
       metadata: _controls.metadata,
+      isAmbientLightingEnabled: _controls.isAmbientLightingEnabled,
+      onToggleAmbientLighting: _controls.onToggleAmbientLighting,
       shaderService: _controls.shaderService,
       onShaderChanged: _controls.onShaderChanged,
       onMotionClarityChanged: _host._publishState,
@@ -1476,6 +1530,8 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
                   await ScopedPlayerPrefs.write(ScopedPlayerPrefs.playbackSpeed, controls.metadata, rate);
                 }
               : null,
+          ambient: controls.onToggleAmbientLighting == null ? null : controls.isAmbientLightingEnabled,
+          onAmbient: controls.onToggleAmbientLighting,
           zoom: controls.onVideoZoomChanged != null ? controls.videoZoomScale : null,
           onZoom: controls.onVideoZoomChanged == null
               ? null

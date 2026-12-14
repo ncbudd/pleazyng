@@ -239,6 +239,8 @@ class FakeDetailActions implements NgDetailActions {
   void play(BuildContext context, NgVersionOption option) => calls.add('play ${option.key}');
 
   @override
+  Future<void> shuffleSeason(BuildContext context, MediaItem season) async => calls.add('shuffle ${season.id}');
+  @override
   void playEpisode(BuildContext context, MediaItem episode) => calls.add('episode ${episode.id}');
 
   @override

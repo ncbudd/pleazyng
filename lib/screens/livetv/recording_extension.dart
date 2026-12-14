@@ -31,9 +31,11 @@ class LiveRecordingExtension extends StatelessWidget {
     required this.source,
     required this.channel,
     this.fallback,
+    this.focusNode,
   });
   final String? profile, source, channel;
   final Widget? fallback;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -46,18 +48,22 @@ class LiveRecordingExtension extends StatelessWidget {
         if (schedules.isEmpty) return fallback ?? const SizedBox.shrink();
         final extension = schedules.length == 1
             ? IconButton(
+                focusNode: focusNode,
                 tooltip: t.viewing.extendRecording,
                 icon: const AppIcon(Symbols.more_time_rounded, color: Colors.white),
                 onPressed: () => extendIptvRecording(context, schedules.single),
               )
-            : PopupMenuButton<IptvLocalRecordingSchedule>(
-                tooltip: t.viewing.extendRecording,
-                icon: const AppIcon(Symbols.more_time_rounded, color: Colors.white),
-                onSelected: (schedule) => extendIptvRecording(context, schedule),
-                itemBuilder: (_) => [
+            : MenuAnchor(
+                builder: (context, controller, child) => IconButton(
+                  onPressed: controller.open,
+                  focusNode: focusNode,
+                  tooltip: t.viewing.extendRecording,
+                  icon: const AppIcon(Symbols.more_time_rounded, color: Colors.white),
+                ),
+                menuChildren: [
                   for (final s in schedules)
-                    PopupMenuItem(
-                      value: s,
+                    MenuItemButton(
+                      onPressed: () => extendIptvRecording(context, s),
                       child: Text('${t.viewing.extendRecording} · ${s.programmeTitle ?? s.title}'),
                     ),
                 ],

@@ -64,10 +64,23 @@ void main() {
     await _open(tester, downloads, show);
     expect(downloads.requestedShow, show.globalKey);
     expect(
-      tester.getTopLeft(find.textContaining('Pilot')).dx,
+      tester.getTopLeft(find.text('S1 E1 · Pilot')).dx,
       lessThan(tester.getTopLeft(find.textContaining('Finale')).dx),
     );
     expect(find.text(t.ng.s3c.detail.play), findsOneWidget);
+  });
+
+  testWidgets('a completed pilot never takes precedence over offline progress', (tester) async {
+    final first = _episode('Pilot').copyWith(viewCount: 1);
+    final second = _episode('Finale', index: 2).copyWith(durationMs: 3000000, viewOffsetMs: 800000);
+    final downloads = _Downloads()..available.addAll([first, second]);
+    await _open(tester, downloads, testMediaItem(kind: MediaKind.show, serverId: 'a', id: 'series', title: 'Series'));
+    expect(find.text(t.ng.s3c.detail.resume), findsOneWidget);
+    expect(find.text(t.ng.s3c.detail.startOver), findsOneWidget);
+    expect(find.text(t.tooltips.markAsWatched), findsOneWidget);
+    expect(ngOfflineTarget([first, second]), second);
+    expect(ngOfflineTarget([first, second], episodeId: first.id), first);
+    expect(ngOfflineTarget([first, second], episodeId: 'unavailable'), second);
   });
 
   testWidgets('an offline season cannot play a different season or another server with the same id', (tester) async {

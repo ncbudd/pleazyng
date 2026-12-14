@@ -1,3 +1,4 @@
+import '../../../services/media_list_playback_launcher.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart' show MaterialPageRoute;
@@ -82,6 +83,7 @@ abstract interface class NgDetailActions {
   /// Saves [rule] for the title; null removes it.
   Future<void> setPlayRule(MediaItem item, NgPlayRule? rule);
 
+  Future<void> shuffleSeason(BuildContext context, MediaItem season);
   void playEpisode(BuildContext context, MediaItem episode);
 
   /// Plays [item] from the beginning although it is in progress (the item menu's "Play from beginning"), on
@@ -310,6 +312,11 @@ class AppDetailActions implements NgDetailActions {
       rules[ngPlayRuleKey(item)] = rule.encoded;
     }
     await settings.write(ngPlayRulesPref, rules);
+  }
+
+  @override
+  Future<void> shuffleSeason(BuildContext context, MediaItem season) async {
+    await MediaListPlaybackLauncher.forItem(context, season).launchShuffledShow(metadata: season);
   }
 
   @override

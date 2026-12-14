@@ -81,6 +81,12 @@ void main() {
       expect(find.textContaining('1080p'), findsNothing);
     });
 
+    testWidgets('shuffle sends the selected season to the queue launcher', (tester) async {
+      final actions = await _pumpSeason(tester);
+      await tester.tap(find.text(NgSeasonStrings.shuffle));
+      await tester.pump();
+      expect(actions.calls.single, startsWith('shuffle '));
+    });
     testWidgets('focus starts on the next episode and Down moves to the one after', (tester) async {
       await _pumpSeason(tester);
       final first = FocusManager.instance.primaryFocus?.debugLabel;

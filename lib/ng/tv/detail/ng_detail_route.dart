@@ -50,7 +50,14 @@ PageRoute<T> _fade<T>(String name, Widget page) => PageRouteBuilder<T>(
 PageRoute<bool>? buildNgDetailRoute(DetailRouteRequest request) {
   if (!ngDetailHandles(request.metadata)) return null;
   if (request.isOffline) {
-    return _fade<bool>('ng-offline-detail', NgOfflineDetailPage(item: request.metadata));
+    return _fade<bool>(
+      'ng-offline-detail',
+      NgOfflineDetailPage(
+        item: request.metadata,
+        initialEpisodeId: request.initialEpisodeId,
+        initialSeasonId: request.initialSeasonId,
+      ),
+    );
   }
   final item = request.metadata;
   final episodeId = request.initialEpisodeId;

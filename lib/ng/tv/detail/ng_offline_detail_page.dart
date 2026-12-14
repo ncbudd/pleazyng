@@ -1,3 +1,8 @@
+import '../../../providers/watch_state_store.dart';
+import '../../../services/watch_actions.dart';
+import '../../../utils/snackbar_helper.dart';
+import '../../../utils/error_message_utils.dart';
+import '../../../media/episode_collection.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -19,12 +24,25 @@ import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
 
+/// Only choose among this profile's completed downloads from the selected server.
+MediaItem? ngOfflineTarget(List<MediaItem> episodes, {String? episodeId, String? seasonId}) {
+  final requested = episodeId == null ? null : episodes.where((e) => e.id == episodeId).firstOrNull;
+  if (requested != null) return requested;
+  final season = seasonId == null ? const <MediaItem>[] : episodes.where((e) => e.parentId == seasonId).toList();
+  final pool = season.isNotEmpty ? season : episodes;
+  return pool.where((e) => !e.isWatched && (e.viewOffsetMs ?? 0) > 0).firstOrNull ??
+      pool.where((e) => !e.isWatched).firstOrNull ??
+      pool.firstOrNull;
+}
+
 /// Native S5 Obsidian Cinema detail page for Offline / Downloaded movies,
 /// shows, and episodes (replaces stock MediaDetailScreen fallback on TV).
 class NgOfflineDetailPage extends StatefulWidget {
-  const NgOfflineDetailPage({super.key, required this.item});
+  const NgOfflineDetailPage({super.key, required this.item, this.initialEpisodeId, this.initialSeasonId});
 
   final MediaItem item;
+  final String? initialEpisodeId;
+  final String? initialSeasonId;
 
   @override
   State<NgOfflineDetailPage> createState() => _NgOfflineDetailPageState();
@@ -49,13 +67,28 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
       _ => const <MediaItem>[],
     };
     if (eps.isEmpty) return eps;
-    eps.sort((a, b) {
-      final sa = a.parentIndex ?? 0;
-      final sb = b.parentIndex ?? 0;
-      if (sa != sb) return sa.compareTo(sb);
-      return (a.index ?? 0).compareTo(b.index ?? 0);
-    });
+    sortEpisodesByWatchOrder(eps);
     return eps;
+  }
+
+  bool _updating = false;
+
+  Future<void> _toggleWatched(MediaItem item) async {
+    if (_updating) return;
+    _updating = true;
+    try {
+      await WatchActions.setWatched(context, item, watched: !item.isWatched, offline: true);
+      if (!mounted) return;
+      setState(() {});
+      showSuccessSnackBar(
+        context,
+        item.isWatched ? t.messages.markedAsUnwatchedOffline : t.messages.markedAsWatchedOffline,
+      );
+    } catch (error) {
+      if (mounted) showErrorSnackBar(context, t.messages.errorLoading(error: localizedErrorReason(error)));
+    } finally {
+      _updating = false;
+    }
   }
 
   Future<void> _play(MediaItem target, {bool fromStart = false}) async {
@@ -63,7 +96,9 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
       context,
       metadata: fromStart ? target.copyWith(viewOffsetMs: 0) : target,
       isOffline: true,
+      resolveWatchState: !fromStart,
     );
+    if (mounted) setState(() {});
   }
 
   Future<void> _deleteDownload(DownloadProvider downloads, MediaItem target, {bool popAfter = true}) async {
@@ -88,11 +123,14 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
     final downloads = context.watch<DownloadProvider>();
-    final item = widget.item;
+    final item = context.watch<WatchStateStore?>()?.apply(widget.item) ?? widget.item;
     final size = MediaQuery.sizeOf(context);
     final episodes = _downloadedEpisodes(downloads);
     final isContainer = item.kind == MediaKind.show || item.kind == MediaKind.season;
-    final primaryPlay = isContainer ? episodes.firstOrNull : item;
+    // DownloadProvider applies local watch patches, including unsynced progress.
+    final primaryPlay = isContainer
+        ? ngOfflineTarget(episodes, episodeId: widget.initialEpisodeId, seasonId: widget.initialSeasonId)
+        : item;
     final sizes = downloads.downloadSizes;
     final bytes = isContainer
         ? episodes.fold<int>(0, (acc, ep) => acc + (sizes[ep.globalKey] ?? 0))
@@ -102,7 +140,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
     final artPath = item.serverId != null
         ? downloads.getArtworkLocalPath(ServerId(item.serverId!), item.artPath ?? item.thumbPath)
         : null;
-    final hasOffset = (primaryPlay?.viewOffsetMs ?? 0) > 0;
+    final hasOffset = (primaryPlay?.viewOffsetMs ?? 0) > 0 && !primaryPlay!.isWatched;
 
     final metaParts = <String>[
       if (item.year != null) '${item.year}',
@@ -232,6 +270,12 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                         label: t.ng.s3c.detail.startOver,
                         onPressed: () => unawaited(_play(primaryPlay, fromStart: true)),
                       ),
+                    if (primaryPlay != null && item.serverId != null)
+                      _OfflinePill(
+                        glyph: 'check',
+                        label: item.isWatched ? t.tooltips.markAsUnwatched : t.tooltips.markAsWatched,
+                        onPressed: () => unawaited(_toggleWatched(item)),
+                      ),
                     if (!isContainer)
                       _OfflinePill(
                         glyph: 'trash',
@@ -243,7 +287,12 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                 ),
                 if (episodes.isNotEmpty) ...[
                   const SizedBox(height: 36),
-                  Text(t.downloads.title, style: NgKit.text(16, 22, tokens.textPrimary, weight: FontWeight.w600)),
+                  Text(
+                    primaryPlay == null ? t.downloads.title : [t.downloads.title, primaryPlay.displayTitle].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: NgKit.text(16, 22, tokens.textPrimary, weight: FontWeight.w600),
+                  ),
                   const SizedBox(height: 14),
                   SizedBox(
                     height: 176,

@@ -41,6 +41,8 @@ class NgLiveOsd extends StatefulWidget {
     required this.commands,
     required this.live,
     this.onOpenTracks,
+    this.statistics,
+    this.scheduledRecordingControl,
     this.now = _wallClock,
     this.suspendFocusReclaim = false,
   });
@@ -48,6 +50,8 @@ class NgLiveOsd extends StatefulWidget {
   final ValueListenable<NgPlayerState> state;
   final NgPlayerCommands commands;
   final NgLiveCommands live;
+  final Widget Function(bool controlsVisible)? statistics;
+  final Widget Function(Widget?, {FocusNode? focusNode})? scheduledRecordingControl;
   final VoidCallback? onOpenTracks;
   final DateTime Function() now;
 
@@ -72,6 +76,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
   final FocusNode _tracksNode = FocusNode(debugLabel: 'ng-live-tracks');
   final FocusNode _channelsNode = FocusNode(debugLabel: 'ng-live-channels');
   final FocusNode _goLiveNode = FocusNode(debugLabel: 'ng-live-golive');
+  final FocusNode _extendNode = FocusNode(debugLabel: 'ng-live-extend');
   final FocusNode _recordNode = FocusNode(debugLabel: 'ng-live-record');
   final FocusNode _moreNode = FocusNode(debugLabel: 'ng-live-more');
 
@@ -157,6 +162,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
       _channelsNode,
       _goLiveNode,
       _recordNode,
+      _extendNode,
       _moreNode,
     ]) {
       n.dispose();
@@ -226,6 +232,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
       if (info?.canZap ?? false) _nextNode,
       if (info?.canJumpToLive ?? false) _goLiveNode,
       if (info?.canRecord ?? false) _recordNode,
+      if (_extendNode.context != null && _extendNode.canRequestFocus) _extendNode,
       _moreNode,
     ];
   }
@@ -331,6 +338,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
               fit: StackFit.expand,
               children: [
                 if (_shown && info != null) Positioned.fill(child: _controls(size, state, info, tokens)),
+                if (widget.statistics case final stats?) stats(_shown),
                 if (state.notice != null && state.notice!.isNotEmpty)
                   Positioned(
                     right: NgPlayerLayout.noticeRight,
@@ -617,6 +625,8 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
                               ),
                               const SizedBox(width: 12),
                             ],
+                            if (widget.scheduledRecordingControl case final control?)
+                              control(null, focusNode: _extendNode),
                             Builder(
                               builder: (pillContext) => NgPill(
                                 label: NgPlayerStrings.more,

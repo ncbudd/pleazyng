@@ -713,7 +713,7 @@ class PlexVideoControls extends StatefulWidget {
 
   /// Optional local MPV capture control for direct IPTV live streams.
   final bool isRecordingLiveStream;
-  final Widget Function(Widget?)? scheduledRecordingControl;
+  final Widget Function(Widget?, {FocusNode? focusNode})? scheduledRecordingControl;
   final VoidCallback? onToggleLiveRecording;
   final VoidCallback? onOpenLiveChannelPicker;
 

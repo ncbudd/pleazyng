@@ -465,7 +465,8 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
                                         liveChannel?.iptvChannelId != null &&
                                             _live.session is IptvLiveTvPlaybackSession &&
                                             !(_live.session as IptvLiveTvPlaybackSession).isCatchup
-                                        ? (fallback) => LiveRecordingExtension(
+                                        ? (fallback, {focusNode}) => LiveRecordingExtension(
+                                            focusNode: focusNode,
                                             profile: context.read<ActiveProfileProvider>().activeId,
                                             source: liveChannel?.iptvSourceId,
                                             channel: liveChannel?.iptvChannelId,
