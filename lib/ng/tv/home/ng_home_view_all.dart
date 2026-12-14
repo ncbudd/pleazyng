@@ -1,4 +1,3 @@
-import '../detail/ng_more_panel.dart' show ngItemMenuPresenter;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,6 +14,7 @@ import '../../../utils/provider_extensions.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../../core/home/home_row.dart';
 import '../../core/home/home_row_builders.dart' show isRecentlyAddedHub;
+import '../detail/ng_more_panel.dart' show ngItemMenuPresenter;
 import '../explore/ng_hub_grid.dart';
 import 'ng_cloud_rail.dart';
 
@@ -24,25 +24,28 @@ import 'ng_cloud_rail.dart';
 class NgHomeViewAll {
   const NgHomeViewAll._();
 
-  /// The server hub a Home row was built from: server hub rows carry `hub:<server>:<identifier or id>`, Keep
-  /// watching comes from the Continue Watching hub.
+  /// Prefer the original server, library and hub even after reordering or loading the Home cache.
   static MediaHub? hubFor(HomeRow row, List<MediaHub> hubs) {
+    if (row.sourceHubId != null) {
+      return hubs
+          .where(
+            (hub) =>
+                hub.id == row.sourceHubId && hub.serverId == row.sourceServerId && hub.libraryId == row.sourceLibraryId,
+          )
+          .firstOrNull;
+    }
+    // Older caches and unconfigured server rows only carry a display key.
     if (row.id.startsWith('hub:')) {
-      // Match the exact occurrence, including older cached rows without a source id.
       MediaHub? empty;
       final counts = <String, int>{};
       for (final hub in hubs) {
         final base = 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}';
-        if (hub.items.isEmpty && row.sourceHubId == null) {
+        if (hub.items.isEmpty) {
           if (row.id == base) empty ??= hub;
           continue;
         }
         final instance = counts.update(base, (i) => i + 1, ifAbsent: () => 0);
-        if (row.sourceHubId != null) {
-          if (hub.id == row.sourceHubId && (row.id == base || row.id.startsWith('$base#'))) return hub;
-        } else if (row.id == (instance == 0 ? base : '$base#$instance')) {
-          return hub;
-        }
+        if (row.id == (instance == 0 ? base : '$base#$instance')) return hub;
       }
       return empty;
     }
@@ -95,11 +98,21 @@ class NgHomeViewAll {
   /// demand; others load a first page, then the rest (a Plex hub that cannot continue is replaced by its whole list).
   /// Null when there is no client for the hub's server.
   static NgHubPager? pagerFor(MediaHub hub, MediaServerClient? client) {
-    if (client == null) return null;
-    final sectionFilter = int.tryParse(hub.libraryId ?? '');
-    List<MediaItem> filtered(List<MediaItem> items) => sectionFilter == null
-        ? items
-        : items.where((item) => int.tryParse(item.libraryId ?? '') == sectionFilter).toList();
+    if (client == null || (hub.serverId != null && hub.serverId != client.serverId)) return null;
+    final section = hub.libraryId;
+    // MediaBrowser scopes library.* requests by ParentId. It can omit
+    // libraryId on returned episodes. Explicit conflicting IDs never belong.
+    final scoped =
+        section != null &&
+        client.backend.usesMediaBrowserApi &&
+        hub.id.startsWith('library.$section.') &&
+        hub.id.lastIndexOf('.') == 'library.$section'.length;
+    List<MediaItem> filtered(List<MediaItem> items) => [
+      for (final item in items)
+        if ((item.serverId == null || item.serverId == client.serverId) &&
+            (section == null || item.libraryId == section || (scoped && item.libraryId == null)))
+          if (scoped && item.libraryId == null) item.copyWith(libraryId: section) else item,
+    ];
     final onDemand = client.backend.usesMediaBrowserApi && hub.id.endsWith('.recent');
     var consumed = 0;
     var replace = false;
@@ -130,7 +143,10 @@ class NgHomeViewAll {
 
   /// Opens [hub]'s grid.
   static void open(BuildContext context, MediaHub hub, DiscoverProvider? discover, {VoidCallback? refresh}) {
-    final loader = hub.isContinueWatchingHub
+    // A profile-wide viewing loader cannot serve a library-specific shelf.
+    final loader = hub.libraryId != null
+        ? null
+        : hub.isContinueWatchingHub
         ? discover?.loadAllContinueWatching
         : hub.isNextUpHub
         ? discover?.loadAllNextUp

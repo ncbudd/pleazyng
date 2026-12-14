@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/ng/core/search/library_search.dart';
 import 'package:plezy/ng/core/home/home_engine.dart';
+import 'package:plezy/ng/core/home/home_row.dart';
 import 'package:plezy/ng/tv/home/ng_home_view_all.dart';
 import 'package:plezy/ng/tv/home/ng_hero_band.dart';
 import 'package:plezy/services/storage_service.dart';
@@ -471,6 +472,29 @@ void main() {
     expect(rows[3].canRemoveFromWatching, isFalse);
     expect(rows.map((row) => NgHomeViewAll.hubFor(row, hubs)?.id), hubs.map((h) => h.id));
   });
+  test('View all keeps split shelves scoped to their library and server across refresh and cache reload', () {
+    final hubs = [
+      for (final lib in [_movies, _movies4k, _jellyMovies])
+        MediaHub(
+          id: 'shared',
+          identifier: 'custom.repeated',
+          title: 'Favorites',
+          type: 'movie',
+          serverId: lib.serverId,
+          libraryId: lib.id,
+          items: [_film(lib, 'a', 'A')],
+          more: true,
+        ),
+    ];
+    final rows = configuredHomeRows(hubs);
+    for (final (index, row) in rows.indexed) {
+      final cached = HomeRow.fromJson(row.copyWith().toJson());
+      expect(cached, row);
+      expect(NgHomeViewAll.hubFor(cached, hubs.reversed.toList()), same(hubs[index]));
+      expect(NgHomeViewAll.hubFor(cached, [...hubs]..removeAt(index)), isNull);
+    }
+  });
+
   testWidgets('library viewing action and live visibility follow settings', (tester) async {
     final settings = await SettingsService.getInstance();
     await settings.write(SettingsService.continueWatchingAction, ContinueWatchingAction.play);

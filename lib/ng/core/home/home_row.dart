@@ -34,7 +34,9 @@ class HomeRow {
   final String title;
   final String? serverName;
   final bool hero, nextUp, heroAutoSlide;
-  final String? sourceHubId;
+  // Keep the backend identity separate from the display key, whose suffix
+  // changes when two shelves with the same identifier trade places.
+  final String? sourceHubId, sourceServerId, sourceLibraryId;
   final bool? removable;
   bool get canRemoveFromWatching => removable ?? (kind == HomeRowKind.keepWatching && !nextUp);
   final HomeCardShape shape;
@@ -54,6 +56,8 @@ class HomeRow {
     this.hero = false,
     this.heroAutoSlide = true,
     this.sourceHubId,
+    this.sourceServerId,
+    this.sourceLibraryId,
     this.removable,
     this.nextUp = false,
   });
@@ -72,6 +76,8 @@ class HomeRow {
       hero: hero,
       heroAutoSlide: heroAutoSlide,
       sourceHubId: sourceHubId,
+      sourceServerId: sourceServerId,
+      sourceLibraryId: sourceLibraryId,
       removable: removable,
       nextUp: nextUp,
       items: items ?? this.items,
@@ -88,6 +94,8 @@ class HomeRow {
     if (hero) 'hero': true,
     if (!heroAutoSlide) 'heroAutoSlide': false,
     if (sourceHubId != null) 'sourceHubId': sourceHubId,
+    if (sourceServerId != null) 'sourceServerId': sourceServerId,
+    if (sourceLibraryId != null) 'sourceLibraryId': sourceLibraryId,
     if (removable != null) 'removable': removable,
     if (nextUp) 'nextUp': true,
     'shape': shape.name,
@@ -120,6 +128,8 @@ class HomeRow {
       hero: json['hero'] == true,
       heroAutoSlide: json['heroAutoSlide'] != false,
       sourceHubId: json['sourceHubId'] as String?,
+      sourceServerId: json['sourceServerId'] as String?,
+      sourceLibraryId: json['sourceLibraryId'] as String?,
       removable: json['removable'] as bool?,
       nextUp: json['nextUp'] == true,
       shape: _parseEnum(HomeCardShape.values, json['shape'], 'shape'),
@@ -140,6 +150,8 @@ class HomeRow {
         hero != other.hero ||
         heroAutoSlide != other.heroAutoSlide ||
         sourceHubId != other.sourceHubId ||
+        sourceServerId != other.sourceServerId ||
+        sourceLibraryId != other.sourceLibraryId ||
         canRemoveFromWatching != other.canRemoveFromWatching ||
         shape != other.shape) {
       return false;
@@ -161,6 +173,8 @@ class HomeRow {
     hero,
     heroAutoSlide,
     sourceHubId,
+    sourceServerId,
+    sourceLibraryId,
     canRemoveFromWatching,
     nextUp,
     Object.hashAll(items.map((item) => item.globalKey)),

@@ -1,3 +1,5 @@
+import 'package:plezy/media/media_hub.dart';
+import 'package:plezy/ng/tv/home/ng_home_view_all.dart';
 import 'package:plezy/media/media_library.dart';
 import 'package:plezy/ng/core/library/ng_library_data.dart';
 import 'package:flutter/material.dart';
@@ -102,7 +104,60 @@ class _Client extends Fake implements MediaServerClient {
   }
 }
 
+class _HubClient extends Fake implements MediaServerClient {
+  @override
+  ServerId get serverId => ServerId('B');
+  @override
+  MediaBackend get backend => MediaBackend.jellyfin;
+  final starts = <int>[];
+
+  @override
+  Future<LibraryPage<MediaItem>> fetchMoreHubItemsPage(
+    String hubId, {
+    int? start,
+    int? size,
+    AbortController? abort,
+  }) async {
+    starts.add(start!);
+    return LibraryPage(
+      items: [
+        if (start == 0) ...[
+          testMediaItem(id: 'other', serverId: 'B', libraryId: 'other'),
+          testMediaItem(id: 'another-server', serverId: 'A', libraryId: 'films'),
+          testMediaItem(id: 'scoped', serverId: 'B'),
+        ] else
+          testMediaItem(id: 'last', serverId: 'B', libraryId: 'films'),
+      ],
+      totalCount: 4,
+      offset: start,
+    );
+  }
+}
+
 void main() {
+  test('View all checks server and library and advances by the unfiltered page size', () async {
+    final client = _HubClient();
+    const hub = MediaHub(
+      id: 'library.films.recent',
+      title: 'Recent',
+      type: 'movie',
+      more: true,
+      serverId: 'B',
+      libraryId: 'films',
+      items: [],
+    );
+    expect(NgHomeViewAll.pagerFor(hub.copyWith(serverId: 'A'), client), isNull);
+    final pager = NgHomeViewAll.pagerFor(hub, client)!;
+    final first = await pager.first();
+    expect(first.items.single.id, 'scoped');
+    expect(first.items.single.libraryId, 'films');
+    expect(first.hasMore, isTrue);
+    final next = await pager.next();
+    expect(next.items.single.id, 'last');
+    expect(next.hasMore, isFalse);
+    expect(client.starts, [0, 3]);
+  });
+
   test('indexes with 231', () async {
     final servers = _Servers();
     const lib = MediaLibrary(

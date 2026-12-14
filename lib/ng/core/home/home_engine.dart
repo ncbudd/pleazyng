@@ -165,6 +165,8 @@ List<HomeRow> configuredHomeRows(List<MediaHub> hubs) {
         minItemsOverride: 1,
         serverName: hub.serverName,
         sourceHubId: hub.id,
+        sourceServerId: hub.serverId,
+        sourceLibraryId: hub.libraryId,
         removable: hub.isContinueWatchingHub,
         hero: hub.heroStyle,
         heroAutoSlide: hub.heroAutoSlide,
