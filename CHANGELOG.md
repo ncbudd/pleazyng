@@ -5,6 +5,7 @@
 - Verify original platform artifact receipts against the frozen release run identity during Apple packaging recovery.
 - Rebuild failed Android and webOS outputs discovered from platform jobs during frozen release recovery.
 - Bound exact frozen-repair ancestry checks to the expanded reviewed release-recovery series.
+- Initialize frozen-repair mode before composing Android and Tizen recovery flags.
 - Sign embedded iOS frameworks with their declared bundle identifiers so App Store validation accepts the IPA.
 - Permit frozen release recovery to replace failed Apple native CI lanes only when their corresponding Apple packages are rebuilt from the same product source.
 - Allow the exact Samsung AAB recovery test blob in frozen packaging approvals.

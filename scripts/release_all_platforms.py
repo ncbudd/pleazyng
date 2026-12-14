@@ -1914,6 +1914,7 @@ def ensure_release(
     reuse_repaired_run_id = parse_repaired_run_reference(reuse_repaired_run_id)
     qualification_run = supplemental_qualification_run_id(reuse_repaired_run_id)
     qualification_assembly_run = supplemental_assembly_run_id(reuse_repaired_run_id)
+    repair = packaging_source_sha is not None
     if rebuild_tizen and not reuse_platform_run_id:
         raise ReleaseError("Tizen rebuilding requires ordinary verified platform recovery.")
     if reuse_platform_run_id and reuse_android_run_id is None and not rebuild_android:
@@ -1963,7 +1964,6 @@ def ensure_release(
     run_title = f"action:release:pool:hybrid:tag:{tag}"
     if private_apple_signing_unavailable:
         run_title = f"apple-signing-unavailable:{run_title}"
-    repair = packaging_source_sha is not None
     # Use private capacity only when this dispatch actually builds webOS or an
     # explicitly selected private Apple lane. Artifact reuse and hosted-only
     # Apple recovery stay on the public runner identity.
