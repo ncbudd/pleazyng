@@ -527,10 +527,16 @@ jobs:
           import json, os, subprocess, sys
           sys.path.insert(0, 'scripts')
           from verify_frozen_packaging_repair import verify_frozen_packaging_repair
-          if (os.environ['GITHUB_REF'] != 'refs/heads/main' or os.environ['ACTION'] != 'release'
-              or os.environ['MODE'] != 'release' or not os.environ['SOURCE_RUN'].isdigit()
+          source_run_mode = (
+              os.environ['ACTION'] == 'release' and os.environ['MODE'] == 'release'
+              and os.environ['SOURCE_RUN'].isdigit()
+          ) or (
+              os.environ['ACTION'] == 'release' and os.environ['MODE'] == 'ios-store'
+              and not os.environ['SOURCE_RUN']
+          )
+          if (os.environ['GITHUB_REF'] != 'refs/heads/main' or not source_run_mode
               or os.environ['CANDIDATE_REF']):
-              raise SystemExit('Frozen packaging repair requires an explicit trusted-main release recovery')
+              raise SystemExit('Frozen packaging repair requires a trusted-main release recovery')
           def api(path):
               return json.loads(subprocess.check_output(['gh', 'api', path]))
           verify_frozen_packaging_repair(os.environ['PRODUCT_SHA'], os.environ['PACKAGING_SHA'],
@@ -1810,7 +1816,7 @@ jobs:
     env:
       PUB_CACHE: ${{ github.workspace }}/.cache/plezy-pub-cache
       LANG: en_US.UTF-8
-      COMPILE_SOURCE_SHA: ${{ needs.validate-trusted-ref.outputs.mode == 'ios-store' && needs.validate-trusted-ref.outputs.release_commit || inputs.recovery_source_sha || github.sha }}
+      COMPILE_SOURCE_SHA: ${{ inputs.recovery_source_sha || (needs.validate-trusted-ref.outputs.mode == 'ios-store' && needs.validate-trusted-ref.outputs.release_commit) || github.sha }}
       RELEASE_DART_DEFINES: >-
         --dart-define=GIT_COMMIT=${{ needs.validate-trusted-ref.outputs.mode == 'ios-store' && needs.validate-trusted-ref.outputs.release_commit || inputs.recovery_product_sha || github.sha }}
         --dart-define=PLEAZYNG_DISCORD_APPLICATION_ID=${{ vars.PLEAZYNG_DISCORD_APPLICATION_ID }}
