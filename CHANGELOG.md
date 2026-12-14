@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Prepare the 3.0.58 release from current main, preserving all unreleased fixes and platform changes.
 - Bring [@ncbudd](https://github.com/ncbudd)’s [TV redesign](https://github.com/ncbudd/pleazyng/commit/d1050bcd5955cb1df70625a5ffbd88dbb1e91285) to Pleazyng, including remote navigation, sign-in, browsing, Live TV, playback controls and Settings. Keep direct setup for independent sources and Settings search available on TV.
 - Run the App Store entitlement preflight on the hosted macOS 26 Intel runner pool.
 - Keep release recovery dispatch within GitHub’s 25-input limit by selecting the Windows rebuild through the existing recovery marker.
