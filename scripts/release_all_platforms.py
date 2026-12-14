@@ -2415,9 +2415,13 @@ def verify_platform_recovery(run_id: int, commit_sha: str, version: str, *,
 
     if (rebuild_tvos or rebuild_ios or rebuild_tizen) and (macos_run or repaired_run):
         raise ReleaseError("Platform rebuilding requires ordinary verified platform recovery")
-    if rebuild_tizen and (rebuild_linux or rebuild_macos or rebuild_tvos or rebuild_ios
-                          or packaging_source_sha or workflow_source_sha):
-        raise ReleaseError("Tizen recovery cannot be combined with frozen packaging or unrelated rebuild modes")
+    apple_packaging_repair = bool(
+        packaging_source_sha and workflow_source_sha and include_apple_store_build
+    )
+    if rebuild_tizen and (rebuild_linux or (not apple_packaging_repair and
+                          (rebuild_macos or rebuild_tvos or rebuild_ios
+                           or packaging_source_sha or workflow_source_sha))):
+        raise ReleaseError("Tizen recovery may accompany only a verified Apple Store packaging repair")
     if built_tvos_run is not None:
         if (not packaging_source_sha or not workflow_source_sha or not include_apple_store_build
                 or rebuild_tvos or rebuild_ios or rebuild_linux or rebuild_macos

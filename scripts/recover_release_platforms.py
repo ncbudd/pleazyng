@@ -2846,10 +2846,14 @@ def main():
         parser.error('Frozen packaging requires both packaging and workflow identities')
     if args.packaging_source_sha and (args.macos_run or args.repaired_run):
         parser.error('Frozen packaging cannot substitute unrelated signing or repair runs')
-    if args.rebuild_tizen and (
-            args.packaging_source_sha or args.macos_run or args.repaired_run or args.rebuild_linux
-            or args.rebuild_macos or args.rebuild_tvos or args.rebuild_ios):
-        parser.error('Tizen recovery cannot be combined with frozen packaging or unrelated rebuild modes')
+    apple_packaging_repair = bool(
+        args.packaging_source_sha and args.workflow_source_sha and args.include_apple_store_build
+    )
+    if args.rebuild_tizen and (args.macos_run or args.repaired_run or args.rebuild_linux
+                               or (not apple_packaging_repair and
+                                   (args.packaging_source_sha or args.rebuild_macos
+                                    or args.rebuild_tvos or args.rebuild_ios))):
+        parser.error('Tizen recovery may accompany only a verified Apple Store packaging repair')
     if args.tvos_run and (not args.packaging_source_sha or args.repaired_run or args.macos_run or args.rebuild_tvos):
         parser.error('TV reuse requires approved frozen iOS-only packaging recovery')
     if args.ios_run and (not args.tvos_run or args.rebuild_ios or args.rebuild_tvos):
