@@ -368,6 +368,29 @@
         "scripts/verify_embedded_release_ci.py": "3d2b0aec6eadc300ef723561af8a12bffde8dc01",
         "scripts/verify_frozen_packaging_repair.py": "dde00df1119ec24492b207ce501b888bfda66272"
       }
+    },
+    {
+      "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
+      "packaging_source_sha": "84770c5586723ee68e2d82e20cc71e1487abb267",
+      "files": {
+        ".github/release-packaging-repairs.json": "007f84d65ea658fc7977a726d2231194eb556231",
+        ".github/workflows/build.yml": "1d3ab9c9461c386fbf00e2f8bd77ed92f375ee23",
+        "CHANGELOG.md": "ff7cfea774e1821c8e5230941bc4b45d1f0b89e7",
+        "lib/product/runtime_product_capabilities.dart": "1d7ce3fbfe2c03eddc454bcc7997902dd6da66f3",
+        "lib/screens/auth_screen.dart": "007271c6eda41f85d986bfe4bc808d58244c0208",
+        "lib/screens/settings/services_settings_screen.dart": "b7d9b8f7840427821ccbabf44fe81281c9fb65f4",
+        "scripts/apple/optimize_ios_bundle.py": "32242f55cb39608c8a3f1f93d3ab2de5ced7f57d",
+        "scripts/checks/check_build_workflow.py": "c87e387a18c00119a0460311057aa06a461c6ffa",
+        "scripts/checks/test_embedded_release_ci.py": "b2cfd922fade9cb11a98b6bf150af859f6d6fe18",
+        "scripts/checks/test_prepare_android_samsung_litert_runtime.py": "25a763349b969bd5344634adfe20f44a9d772066",
+        "scripts/checks/test_recover_release_platforms.py": "2cc65eed902bb3b4b5eecfb6c220bb880c087375",
+        "scripts/checks/test_verify_frozen_packaging_repair.py": "d7eef6a1eba15b10e27bbff30da52a74951f2de9",
+        "scripts/motion/prepare_android_samsung_litert_runtime.py": "ae19c063e63a0ab8cb09e1a447119fea8f96bcee",
+        "scripts/recover_release_platforms.py": "9e48423b03c0554351bdc45e1ff89cf6abc7d953",
+        "scripts/release_all_platforms.py": "edb00afbaca7a7409d94b0f6c0b024376886ce28",
+        "scripts/verify_embedded_release_ci.py": "3d2b0aec6eadc300ef723561af8a12bffde8dc01",
+        "scripts/verify_frozen_packaging_repair.py": "dde00df1119ec24492b207ce501b888bfda66272"
+      }
     }
   ]
 }
