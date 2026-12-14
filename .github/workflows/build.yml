@@ -3128,7 +3128,24 @@ jobs:
       - name: Refresh pinned mpv Swift packages
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
-        run: scripts/refresh_apple_spm.sh macos
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=$(mktemp "$RUNNER_TEMP/macos-swiftpm.XXXXXXXX")
+          trap 'rm -f "$log"' EXIT
+          for attempt in 1 2 3; do
+            if scripts/refresh_apple_spm.sh macos > "$log" 2>&1; then
+              cat "$log"
+              exit 0
+            fi
+            cat "$log" >&2
+            if [[ "$attempt" == 3 ]] || ! grep -Eq \
+                'failed downloading .*downloadError\("(Could not connect to the server\.|The request timed out\.|The network connection was lost\.)' "$log"; then
+              exit 1
+            fi
+            echo "Retrying macOS SwiftPM binary download transport failure ($attempt/3)." >&2
+            sleep "$((attempt * 5))"
+          done
 
       - name: Configure repository updater trust root
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}
