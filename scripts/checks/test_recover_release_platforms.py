@@ -1401,8 +1401,11 @@ class SourceProofTests(unittest.TestCase):
             proof = self.frozen()
             self.assertTrue(proof['include_apple_store_build'])
             self.assertTrue(proof['runtime_dependency_receipt_required'])
-            with self.assertRaisesRegex(recovery.RecoveryError, 'full signed Apple builds'):
-                self.frozen(rebuild_linux=True)
+            proof = self.frozen(rebuild_linux=True, rebuild_windows=True)
+            self.assertTrue(proof['rebuild_linux'])
+            self.assertTrue(proof['rebuild_windows'])
+            self.assertIn('Build Linux (x64)', proof['rebuilt_jobs'])
+            self.assertIn('Build Windows (arm64)', proof['rebuilt_jobs'])
 
     def test_frozen_aliases_keep_original_successful_android_and_webos_only(self):
         proof = {'recovery_policy': 'frozen-apple-packaging-v1', 'source_run_id': 42,

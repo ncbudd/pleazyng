@@ -1208,7 +1208,7 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
     comparison_base_sha = source_sha
     if frozen_repair_requested:
         if (not packaging_source_sha or not workflow_source_sha
-                or not include_apple_store_build or rebuild_linux or repaired_run):
+                or not include_apple_store_build or repaired_run):
             raise RecoveryError("Frozen Apple packaging requires approved source identities and full signed Apple builds")
         product_source_sha = versioned_release_tag_commit(repository, version)
         source_lineage = api(f"repos/{repository}/compare/{product_source_sha}...{source_sha}")
