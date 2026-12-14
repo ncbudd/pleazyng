@@ -1,3 +1,4 @@
+import '../search/ng_search_history.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -76,10 +77,7 @@ class NgLibrarySearchPanel extends StatefulWidget {
   State<NgLibrarySearchPanel> createState() => NgLibrarySearchPanelState();
 }
 
-/// Recent searches per library for this run of the app (kept in memory until Settings has a search history).
-final Map<String, List<String>> _recents = {};
-
-class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
+class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearchHistory {
   static const String keys = NgSearchKeyboard.letters;
   static const int keyColumns = NgSearchKeyboard.columns;
   static const int maxRecents = NgSearchKeyboard.maxRecents;
@@ -118,7 +116,6 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
 
   String get text => _text;
   NgLibrarySearch get search => _search;
-  List<String> get _recentList => _recents[widget.subject.key] ?? const [];
 
   @override
   void initState() {
@@ -158,6 +155,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
   // ---- Text ----
 
   void _setText(String value, {bool immediate = false}) {
+    searchTextChanged(value);
     setState(() => _text = value);
     _search.setQuery(value, immediate: immediate);
     if (_results.hasClients) _results.jumpTo(0);
@@ -167,14 +165,15 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
 
   void _delete() {
     if (_text.isEmpty) return;
-    _setText(_text.substring(0, _text.length - 1));
+    _setText(_text.characters.skipLast(1).toString());
   }
 
-  void _remember() {
-    final query = _text.trim();
-    if (query.length < _search.minChars) return;
-    final list = [query, ..._recentList.where((q) => q.toLowerCase() != query.toLowerCase())];
-    _recents[widget.subject.key] = list.take(maxRecents).toList();
+  void _remember() => rememberSearch(_text);
+
+  @override
+  void resetSearchProfile() {
+    _text = '';
+    _search.setQuery('');
   }
 
   void _searchEverywhere() {
@@ -190,7 +189,11 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
       return KeyEventResult.handled;
     }
     final character = event.character;
-    if (character != null && character.length == 1 && RegExp(r'[\p{L}\p{N} ]', unicode: true).hasMatch(character)) {
+    if (character != null &&
+        character.isNotEmpty &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        !RegExp(r'[\x00-\x1f\x7f]').hasMatch(character)) {
       _type(character.toLowerCase());
       return KeyEventResult.handled;
     }
@@ -390,10 +393,11 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> {
                 keys: NgSearchKeys.keyboardKeys,
                 title: title,
                 text: _text,
-                recents: _recentList,
+                recents: recentQueries,
                 onType: _type,
                 onDelete: _delete,
                 onClear: () => _setText(''),
+                onManageHistory: () => unawaited(manageSearchHistory((q) => _setText(q, immediate: true))),
                 onPickRecent: (query) => _setText(query, immediate: true),
                 onExitRight: _focusResultsStart,
               ),

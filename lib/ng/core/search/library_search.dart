@@ -19,7 +19,7 @@ class NgLibrarySearch extends ChangeNotifier {
     required this.data,
     required this.subject,
     this.debounce = const Duration(milliseconds: 500),
-    this.minChars = 2,
+    this.minChars = 1,
     this.limit = 60,
   });
 

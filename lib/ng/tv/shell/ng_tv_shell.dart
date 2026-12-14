@@ -135,6 +135,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   /// The merged groups of the visible libraries, as the rail shows them.
   List<NgLibraryGroup> _libraryGroups = const [];
 
+  late final _appSearch = NgAppSearchSource.of(context);
   NavigationTabId _currentTab = NavigationTabId.discover;
   String? _selectedLibraryGlobalKey;
   final Set<NavigationTabId> _mountedTabs = {};
@@ -1176,10 +1177,17 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       NavigationTabId.liveTv => NgLiveTvScreen(key: key),
       NavigationTabId.search => NgGlobalSearchScreen(
         key: key,
-        source: NgAppSearchSource.of(context),
+        source: _appSearch,
         shareWatched: _libraryPrefs.shareWatched,
         canRequest: _hasRequests,
-        onRequest: (_) => _selectTab(NavigationTabId.requests),
+        onRequest: (query) {
+          _selectTab(NavigationTabId.requests);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _currentTab == NavigationTabId.requests) {
+              _onScreen<RequestsScreenState>(NavigationTabId.requests, (screen) => screen.searchForRequest(query));
+            }
+          });
+        },
       ),
       NavigationTabId.downloads => NgDownloadsScreen(key: key),
       NavigationTabId.settings =>

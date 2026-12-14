@@ -1,3 +1,5 @@
+import '../../../iptv/iptv_models.dart';
+import '../../../sources/source_models.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -23,14 +25,56 @@ abstract interface class NgSearchExtras {
   Future<List<MediaItem>?> requestable(String query);
 }
 
-/// The kinds the global search shows (S2 search-global.png: Movies, TV shows, Collections, in this order), then
-/// People and the titles that are not in the library yet (Seerr) when the source has them.
+/// Independent legs of a profile search. A snapshot replaces the previous
+/// one as results arrive, including any subsequent cross-source de-duplication.
+class NgSearchBatch {
+  const NgSearchBatch({
+    this.items = const [],
+    this.people = const [],
+    this.requestable = const [],
+    this.catalogs = const [],
+    this.files = const [],
+    this.vod = const [],
+    this.vodProfile,
+    this.partial = false,
+  });
+  final List<MediaItem> items, requestable, catalogs;
+  final List<MediaPerson> people;
+  final List<SourceEntry> files;
+  final List<IptvVodItem> vod;
+  final String? vodProfile;
+  final bool partial;
+}
+
+abstract interface class NgProfileSearchSource implements NgSearchSource {
+  Future<void> run(String query, ValueChanged<NgSearchBatch> publish);
+  void cancel({bool resetSources = false});
+}
+
 enum NgSearchKind {
   movies(MediaKind.movie),
   shows(MediaKind.show),
   collections(MediaKind.collection),
   people(null),
-  requestable(null);
+  requestable(null),
+  seasons(MediaKind.season),
+  episodes(MediaKind.episode),
+  artists(MediaKind.artist),
+  albums(MediaKind.album),
+  tracks(MediaKind.track),
+  playlists(MediaKind.playlist),
+  clips(MediaKind.clip),
+  photos(MediaKind.photo),
+  photoAlbums(MediaKind.photoAlbum),
+  folders(MediaKind.folder),
+  other(MediaKind.unknown),
+  files(null),
+  vod(null),
+  catalogs(null);
+
+  bool get isCatalog => this == requestable || this == catalogs;
+  bool get isTile => this == files || this == vod;
+  bool get rowOnly => isTile || this == people;
 
   const NgSearchKind(this.mediaKind);
 
@@ -43,7 +87,7 @@ enum NgSearchKind {
 /// or libraries are joined into one result, and results are split by kind, each kind in the order the source
 /// returned it.
 class NgGlobalSearch extends ChangeNotifier {
-  NgGlobalSearch({required this.source, this.debounce = const Duration(milliseconds: 500), this.minChars = 2});
+  NgGlobalSearch({required this.source, this.debounce = const Duration(milliseconds: 500), this.minChars = 1});
 
   /// Replaceable, so the screen can hand over a source built from newer providers.
   NgSearchSource source;
@@ -52,7 +96,8 @@ class NgGlobalSearch extends ChangeNotifier {
 
   String _query = '';
   Map<NgSearchKind, List<TitleGroup>> _byKind = const {};
-  List<MediaPerson> _people = const [];
+  NgSearchBatch _batch = const NgSearchBatch();
+  NgSearchBatch get batch => _batch;
   bool _searching = false;
   bool _failed = false;
   Timer? _timer;
@@ -70,10 +115,15 @@ class NgGlobalSearch extends ChangeNotifier {
   List<TitleGroup> of(NgSearchKind kind) => _byKind[kind] ?? const [];
 
   /// The people found on the servers, best match first.
-  List<MediaPerson> get people => _people;
+  List<MediaPerson> get people => _batch.people;
 
   /// How many results [kind] has, people included.
-  int count(NgSearchKind kind) => kind == NgSearchKind.people ? _people.length : of(kind).length;
+  int count(NgSearchKind kind) => switch (kind) {
+    NgSearchKind.people => people.length,
+    NgSearchKind.files => _batch.files.length,
+    NgSearchKind.vod => _batch.vod.length,
+    _ => of(kind).length,
+  };
 
   List<TitleGroup> get movies => of(NgSearchKind.movies);
   List<TitleGroup> get shows => of(NgSearchKind.shows);
@@ -94,6 +144,7 @@ class NgGlobalSearch extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancel(resetSources: true);
     _timer?.cancel();
     super.dispose();
   }
@@ -104,12 +155,13 @@ class NgGlobalSearch extends ChangeNotifier {
 
   /// Sets the typed text; searches after [debounce] (at once with [immediate]).
   void setQuery(String text, {bool immediate = false}) {
+    _cancel();
     _query = text;
     _timer?.cancel();
     final epoch = ++_epoch;
     if (!hasQuery) {
       _byKind = const {};
-      _people = const [];
+      _batch = const NgSearchBatch();
       _searching = false;
       _failed = false;
       _notify();
@@ -125,56 +177,79 @@ class NgGlobalSearch extends ChangeNotifier {
     }
   }
 
+  void _cancel({bool resetSources = false}) {
+    final asked = source;
+    if (asked is NgProfileSearchSource) asked.cancel(resetSources: resetSources);
+  }
+
+  void resetScope() {
+    _cancel(resetSources: true);
+    setQuery('');
+  }
+
   Future<void> _run(int epoch) async {
     final term = _query.trim();
-    // One source for the whole run: the screen may hand over a newer one meanwhile, and the people come from the
-    // answer of the source that was asked for the titles.
     final asked = source;
-    try {
-      final items = await asked.search(term);
-      if (epoch != _epoch || _disposed) return;
-      // Split by kind first, then join copies, so a group never mixes kinds.
+    bool current() => epoch == _epoch && !_disposed;
+    void apply(NgSearchBatch batch) {
+      if (!current()) return;
+      _batch = batch;
       _byKind = {
         for (final kind in NgSearchKind.values)
           if (kind.mediaKind != null)
             kind: _group([
-              for (final item in items)
+              for (final item in batch.items)
                 if (item.kind == kind.mediaKind) item,
             ]),
+        NgSearchKind.requestable: _group(batch.requestable),
+        NgSearchKind.catalogs: _group(batch.catalogs),
       };
-      _people = const [];
       _failed = false;
+      _notify();
+    }
+
+    try {
+      if (asked is NgProfileSearchSource) {
+        await asked.run(term, apply);
+        return;
+      }
+      final extras = asked is NgSearchExtras ? asked as NgSearchExtras : null;
+      List<MediaItem> items = const [], more = const [];
+      List<MediaPerson> people = const [];
+      bool failed = false;
+      void update() => apply(NgSearchBatch(items: items, people: people, requestable: more, partial: failed));
+      await Future.wait<void>([
+        () async {
+          try {
+            items = await asked.search(term);
+            if (!current()) return;
+            update();
+            if (extras != null) people = await _best(() => extras.people(term), const <MediaPerson>[]);
+          } catch (error) {
+            appLogger.w('NG server search failed', error: error);
+            failed = true;
+          }
+          update();
+        }(),
+        if (extras != null)
+          () async {
+            more = await _best<List<MediaItem>?>(() => extras.requestable(term), null) ?? const [];
+            update();
+          }(),
+      ]);
+      if (current()) _failed = failed && total == 0;
     } catch (error) {
-      if (epoch != _epoch || _disposed) return;
+      if (!current()) return;
       appLogger.w('NG global search failed', error: error);
       _byKind = const {};
-      _people = const [];
+      _batch = const NgSearchBatch();
       _failed = true;
-      _searching = false;
-      _notify();
-      return;
+    } finally {
+      if (current()) {
+        _searching = false;
+        _notify();
+      }
     }
-    if (asked is! NgSearchExtras) {
-      _searching = false;
-      _notify();
-      return;
-    }
-    final NgSearchExtras extras = asked as NgSearchExtras;
-    // The titles show at once; people and requestable titles join them when they arrive.
-    _notify();
-    final people = _best(() => extras.people(term), const <MediaPerson>[]);
-    final requestable = _best<List<MediaItem>?>(() => extras.requestable(term), null);
-    final found = await people;
-    if (epoch != _epoch || _disposed) return;
-    _people = found;
-    _notify();
-    final more = await requestable;
-    if (epoch != _epoch || _disposed) return;
-    if (more != null && more.isNotEmpty) {
-      _byKind = {..._byKind, NgSearchKind.requestable: _group(more)};
-    }
-    _searching = false;
-    _notify();
   }
 
   /// [run]'s answer, or [fallback] when it fails: an extra never fails the search.

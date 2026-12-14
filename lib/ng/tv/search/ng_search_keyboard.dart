@@ -1,3 +1,4 @@
+import '../kit/ng_dialogs.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -22,6 +23,8 @@ class NgSearchKeyboardKeys {
   NgSearchKeyboardKeys(this.keyboard);
 
   final NgFocusKey keyboard;
+  late final NgFocusKey field = keyboard.child('field');
+  late final NgFocusKey history = keyboard.child('history');
   late final NgFocusKey voice = keyboard.child('voice');
   late final NgFocusKey space = keyboard.child('space');
   late final NgFocusKey delete = keyboard.child('delete');
@@ -49,6 +52,7 @@ class NgSearchKeyboard extends StatefulWidget {
     required this.onPickRecent,
     required this.onExitRight,
     this.onExitLeft,
+    this.onManageHistory,
   });
 
   static const String letters = 'abcdefghijklmnopqrstuvwxyz1234567890';
@@ -70,6 +74,7 @@ class NgSearchKeyboard extends StatefulWidget {
   final ValueChanged<String> onType;
   final VoidCallback onDelete;
   final VoidCallback onClear;
+  final VoidCallback? onManageHistory;
   final ValueChanged<String> onPickRecent;
 
   /// Right from the right column (keys column 5, Voice, Clear, any recent).
@@ -145,7 +150,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         return true;
       case NgCardKey.up:
         if (row == 0) {
-          _focusKey(_keys.voice);
+          _focusKey(column < 4 ? _keys.field : _keys.voice);
         } else {
           _focusKey(_keys.key(index - columns));
         }
@@ -189,7 +194,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         _focusKey(_keys.key(lastRowStart + index * 2));
         return true;
       case NgCardKey.down:
-        if (_recents.isNotEmpty) _focusKey(_keys.recent(0));
+        if (_recents.isNotEmpty) _focusKey(widget.onManageHistory == null ? _keys.recent(0) : _keys.history);
         return true;
       case NgCardKey.select:
         switch (index) {
@@ -239,7 +244,7 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         unawaited(_voice());
         return true;
       case NgCardKey.left:
-        widget.onExitLeft?.call();
+        _focusKey(_keys.field);
         return true;
       case NgCardKey.up:
       case NgCardKey.play:
@@ -252,7 +257,9 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     final recents = _recents;
     switch (key) {
       case NgCardKey.up:
-        _focusKey(index == 0 ? _keys.space : _keys.recent(index - 1));
+        _focusKey(
+          index == 0 ? (widget.onManageHistory == null ? _keys.space : _keys.history) : _keys.recent(index - 1),
+        );
         return true;
       case NgCardKey.down:
         if (index + 1 < recents.length) _focusKey(_keys.recent(index + 1));
@@ -308,7 +315,30 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(left: 12, top: 20, child: _field(tokens)),
+            Positioned(
+              left: 12,
+              top: 20,
+              child: NgFocusableBuilder(
+                focusKey: _keys.field,
+                onFocused: () => _lastKey = _keys.field,
+                onKey: (key) {
+                  switch (key) {
+                    case NgCardKey.select:
+                      unawaited(_edit());
+                    case NgCardKey.down:
+                      _focusKey(_keys.key(0));
+                    case NgCardKey.right:
+                      _focusKey(_keys.voice);
+                    case NgCardKey.left:
+                      widget.onExitLeft?.call();
+                    default:
+                      break;
+                  }
+                  return true;
+                },
+                builder: (_, focused) => _field(tokens, focused),
+              ),
+            ),
             Positioned(
               left: 216,
               top: 20,
@@ -369,7 +399,41 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
               ),
             // R13: nothing to show before the first search, so no label and no "No recent searches" line.
             if (recents.isNotEmpty) ...[
-              Positioned(left: 12, top: 352, child: NgGroupLabel(t.ng.recentSearches)),
+              Positioned(
+                left: 12,
+                top: 348,
+                width: 294,
+                child: widget.onManageHistory == null
+                    ? NgGroupLabel(t.ng.recentSearches)
+                    : NgFocusableBuilder(
+                        focusKey: _keys.history,
+                        onFocused: () => _lastKey = _keys.history,
+                        onKey: (key) {
+                          switch (key) {
+                            case NgCardKey.up:
+                              _focusKey(_keys.space);
+                            case NgCardKey.down:
+                              _focusKey(_keys.recent(0));
+                            case NgCardKey.right:
+                              widget.onExitRight();
+                            case NgCardKey.left:
+                              widget.onExitLeft?.call();
+                            case NgCardKey.select || NgCardKey.menu:
+                              _focusKey(_keys.space);
+                              widget.onManageHistory?.call();
+                            default:
+                              break;
+                          }
+                          return true;
+                        },
+                        builder: (_, focused) => NgListRow(
+                          focused: focused,
+                          label: [t.ng.recentSearches, t.common.edit].join(' · '),
+                          icon: Symbols.history_rounded,
+                          height: 24,
+                        ),
+                      ),
+              ),
               for (var i = 0; i < recents.length; i++)
                 Positioned(
                   left: 12,
@@ -390,7 +454,18 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
     );
   }
 
-  Widget _field(NgTokens tokens) {
+  Future<void> _edit() async {
+    final value = await showNgInputDialog(
+      context,
+      title: widget.title,
+      initial: widget.text,
+      required: false,
+      saveLabel: t.common.search,
+    );
+    if (mounted && value != null) widget.onPickRecent(value);
+  }
+
+  Widget _field(NgTokens tokens, bool focused) {
     final empty = widget.text.isEmpty;
     return Container(
       key: const ValueKey('ng-search-field'),
@@ -401,11 +476,17 @@ class NgSearchKeyboardState extends State<NgSearchKeyboard> {
       decoration: BoxDecoration(
         color: tokens.restFill,
         borderRadius: BorderRadius.circular(tokens.keyRadius),
-        border: Border.all(color: tokens.innerLine),
+        border: Border.all(color: focused ? tokens.textPrimary : tokens.innerLine),
       ),
       child: Row(
         children: [
-          Icon(Symbols.search_rounded, size: 18, weight: 400, fill: 0, color: tokens.textSecondary),
+          Icon(
+            focused ? Symbols.keyboard_rounded : Symbols.search_rounded,
+            size: 18,
+            weight: 400,
+            fill: 0,
+            color: tokens.textSecondary,
+          ),
           const SizedBox(width: 8),
           Flexible(
             child: Text(

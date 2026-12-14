@@ -1,3 +1,4 @@
+import 'package:plezy/media/media_person.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -177,9 +178,80 @@ Future<void> _typeAv(WidgetTester tester) async {
 void main() {
   setUp(() {
     resetSharedPreferencesForTest();
-    ngResetGlobalSearchRecents();
   });
 
+  const kinds = [
+    MediaKind.movie,
+    MediaKind.show,
+    MediaKind.collection,
+    MediaKind.season,
+    MediaKind.episode,
+    MediaKind.artist,
+    MediaKind.album,
+    MediaKind.track,
+    MediaKind.playlist,
+    MediaKind.clip,
+    MediaKind.photo,
+  ];
+  List<MediaItem> makeItems(Iterable<MediaKind> kk) => [
+    for (final k in kk)
+      testMediaItem(id: k.name, kind: k, title: 'Signal ${k.name}', serverId: 'one', libraryId: 'abc'),
+  ];
+  testWidgets('All count given eleven unique kinds', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => makeItems(kinds)));
+    rig.state.searchFor('signal');
+    await tester.pumpAndSettle();
+    expect(rig.source.queries, ['signal']);
+    final tab = find.byKey(const ValueKey('ng-search-tab-all'));
+    expect(find.descendant(of: tab, matching: find.textContaining('11', findRichText: true)), findsOneWidget);
+    for (final k in [
+      'movies',
+      'shows',
+      'collections',
+      'episodes',
+      'tracks',
+      'seasons',
+      'artists',
+      'albums',
+      'playlists',
+      'clips',
+      'photos',
+    ]) {
+      expect(find.byKey(ValueKey('ng-search-tab-$k')), findsOneWidget);
+    }
+  });
+  testWidgets('One-character title and punctuation', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => [_movie('m', 'M')]));
+    rig.state.searchFor('M');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.source.queries, ['M']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.minus, character: '-');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.source.queries, ['M', 'M-']);
+  });
+  testWidgets('Recents across independent screens and sources', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => [_movie('m', 'Profile A')]));
+    rig.state.searchFor('first profile query');
+    await tester.pumpAndSettle();
+    ngTvController.focus(NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(tester, _FakeSearchSource((_) async => []));
+    expect(find.text('first profile query'), findsNothing);
+  });
+  test('Seerr survives a server failure', () async {
+    final fake = _FailingMedia();
+    final model = NgGlobalSearch(source: fake);
+    addTearDown(model.dispose);
+    model.setQuery('query', immediate: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(model.failed, false);
+    expect(model.count(NgSearchKind.requestable), 1);
+    expect(fake.requestCount, 1);
+  });
   testWidgets('opens on keyboard key a and preserves panel/tab geometry on 1200x675 canvas', (tester) async {
     final source = _FakeSearchSource((_) async => [_movie('m1', 'Avatar')]);
     final rig = await _pump(tester, source);
@@ -410,4 +482,17 @@ void main() {
     expect(find.text(t.ng.loadFailed), findsOneWidget);
     expect(find.byKey(const ValueKey('ng-search-request')), findsNothing);
   });
+}
+
+class _FailingMedia implements NgSearchSource, NgSearchExtras {
+  int requestCount = 0;
+  @override
+  Future<List<MediaItem>> search(String query) async => throw StateError('test only: all media servers unresponsive');
+  @override
+  Future<List<MediaPerson>> people(String query) async => [];
+  @override
+  Future<List<MediaItem>?> requestable(String query) async {
+    requestCount++;
+    return [_movie('m1', 'Available from Seerr')];
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -57,10 +58,10 @@ String _requestItemStatusLabel(SeerrRequestItem item, SeerrClient client) {
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key});
   @override
-  State<RequestsScreen> createState() => _RequestsScreenState();
+  State<RequestsScreen> createState() => RequestsScreenState();
 }
 
-class _RequestsScreenState extends State<RequestsScreen> with FocusableTab, Refreshable, ManualRefreshable {
+class RequestsScreenState extends State<RequestsScreen> with FocusableTab, Refreshable, ManualRefreshable {
   final _discoverFocus = FocusNode(debugLabel: "requests_discover");
 
   @override
@@ -110,6 +111,12 @@ class _RequestsScreenState extends State<RequestsScreen> with FocusableTab, Refr
     _search.dispose();
     _discoverFocus.dispose();
     super.dispose();
+  }
+
+  void searchForRequest(String query) {
+    _discover = true;
+    _search.text = query.trim();
+    unawaited(_load());
   }
 
   Future<void> _load({bool more = false}) async {

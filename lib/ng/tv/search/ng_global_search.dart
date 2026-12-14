@@ -1,3 +1,10 @@
+import 'package:provider/provider.dart';
+import '../../../screens/sources/source_detail_screen.dart';
+import '../../../screens/iptv/iptv_vod_screen.dart';
+import '../../../providers/hidden_libraries_provider.dart';
+import '../../../providers/catalog_sources_provider.dart';
+import '../../../sources/source_controller.dart';
+import 'ng_search_history.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -48,13 +55,6 @@ abstract final class NgGlobalSearchKeys {
   static NgFocusKey result(NgSearchKind kind, int index) => results.child('${kind.name}-$index');
   static final NgFocusKey request = results.child('request');
 }
-
-/// Recent global searches for this run of the app (kept in memory until Settings has a search history).
-final List<String> _globalRecents = [];
-
-/// Forgets the recent global searches (tests).
-@visibleForTesting
-void ngResetGlobalSearchRecents() => _globalRecents.clear();
 
 /// The global search (S2 search-global.png): the same left panel as the scoped search ("Search everything", the
 /// typed text, Voice, the a-z 1-0 keyboard, Space / Delete / Clear, recent searches) and, on the right, tabs with
@@ -108,7 +108,7 @@ class NgGlobalSearchScreen extends StatefulWidget {
 }
 
 class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
-    with FocusableTab, SearchInputFocusable, Refreshable {
+    with NgSearchHistory, FocusableTab, SearchInputFocusable, Refreshable {
   static const int maxRecents = NgSearchKeyboard.maxRecents;
   static const Size requestTileSize = Size(190, 135);
 
@@ -127,6 +127,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   final ScrollController _grid = ScrollController();
   final Map<NgSearchKind, ScrollController> _rows = {for (final kind in NgSearchKind.values) kind: ScrollController()};
   final List<VoidCallback> _removeSteps = [];
+  Record? _scope;
   bool _stepsRegistered = false;
 
   String _text = '';
@@ -141,6 +142,18 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final hidden = context.watch<HiddenLibrariesProvider?>()?.hiddenLibraryKeys.toList()?..sort();
+    final scope = (
+      context.watch<SourceController?>()?.generation,
+      context.watch<CatalogSourcesProvider?>()?.connectedSources.map(identityHashCode).join('|'),
+      hidden?.join('|'),
+    );
+    if (_scope != null && scope != _scope) {
+      final query = _text;
+      _search.resetScope();
+      if (query.isNotEmpty) _search.setQuery(query);
+    }
+    _scope = scope;
     if (!_stepsRegistered) {
       _stepsRegistered = true;
       _registerBackSteps();
@@ -156,7 +169,6 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   @override
   void dispose() {
     _tabSettle.dispose();
-    _remember();
     for (final remove in _removeSteps) {
       remove();
     }
@@ -186,6 +198,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       final tab = _tab;
       if (tab != null && _search.count(tab) == 0) _tab = null;
     });
+    if (!_search.isSearching && _search.hasQuery && !_search.failed) _remember();
     if (_search.isSearching || !(inResults || inTabs)) return;
     // New results arrived under the focus (typing on a hardware keyboard): the focused card may be gone.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -266,6 +279,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   // ---- Text ----
 
   void _setText(String value, {bool immediate = false}) {
+    searchTextChanged(value);
     setState(() => _text = value);
     _search.setQuery(value, immediate: immediate);
     for (final controller in [_page, _grid, ..._rows.values]) {
@@ -277,16 +291,15 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   void _delete() {
     if (_text.isEmpty) return;
-    _setText(_text.substring(0, _text.length - 1));
+    _setText(_text.characters.skipLast(1).toString());
   }
 
-  void _remember() {
-    final query = _text.trim();
-    if (query.length < _search.minChars) return;
-    final next = [query, ..._globalRecents.where((q) => q.toLowerCase() != query.toLowerCase())];
-    _globalRecents
-      ..clear()
-      ..addAll(next.take(maxRecents));
+  void _remember() => rememberSearch(_text);
+
+  @override
+  void resetSearchProfile() {
+    _text = '';
+    _search.resetScope();
   }
 
   void _request() {
@@ -300,6 +313,17 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     _remember();
     setState(() {});
     widget.actions.open(context, title.watchItem(shared: widget.shareWatched));
+  }
+
+  void _openTile(NgSearchKind kind, int index) {
+    final batch = _search.batch;
+    final profile = batch.vodProfile;
+    if (kind == NgSearchKind.vod && profile == null) return;
+    final page = kind == NgSearchKind.files
+        ? SourceDetailScreen(entry: batch.files[index])
+        : IptvVodDetailsScreen(profileId: profile!, item: batch.vod[index]);
+    _remember();
+    unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
   }
 
   void _openPerson(MediaPerson person) {
@@ -326,7 +350,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   /// Hold OK on a card: the title's menu; for a title that is not in the library yet, the catalog menu (Request,
   /// Notify me, trailer, links).
   void _menuOf(NgSearchKind kind, TitleGroup title) {
-    if (kind != NgSearchKind.requestable) {
+    if (!kind.isCatalog) {
       _showMenu();
       return;
     }
@@ -348,7 +372,11 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       return KeyEventResult.handled;
     }
     final character = event.character;
-    if (character != null && character.length == 1 && RegExp(r'[\p{L}\p{N} ]', unicode: true).hasMatch(character)) {
+    if (character != null &&
+        character.isNotEmpty &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        !RegExp(r'[\x00-\x1f\x7f]').hasMatch(character)) {
       _type(character.toLowerCase());
       return KeyEventResult.handled;
     }
@@ -386,6 +414,10 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     NgSearchKind.collections => t.ng.collections,
     NgSearchKind.people => t.search.people,
     NgSearchKind.requestable => t.explore.notInLibrary,
+    NgSearchKind.files => t.fileSources.title,
+    NgSearchKind.vod => t.iptv.iptvSearchResults,
+    NgSearchKind.catalogs => t.settings.services,
+    _ => kind.mediaKind!.label,
   };
 
   int _count(NgSearchKind? kind) => kind == null ? _search.total : _search.count(kind);
@@ -401,14 +433,14 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   // ---- Row geometry ("All") ----
 
   double _cardWidth(NgTokens tokens, NgSearchKind kind) => switch (kind) {
-    NgSearchKind.collections => tokens.collectionTileSize.width,
+    NgSearchKind.collections || NgSearchKind.files || NgSearchKind.vod => tokens.collectionTileSize.width,
     NgSearchKind.people => NgPersonCard.width,
     _ => tokens.posterSize.width,
   };
 
   double _rowHeight(NgTokens tokens, NgSearchKind kind, {required bool first}) {
     final card = switch (kind) {
-      NgSearchKind.collections => tokens.collectionTileSize.height + 20,
+      NgSearchKind.collections || NgSearchKind.files || NgSearchKind.vod => tokens.collectionTileSize.height + 20,
       NgSearchKind.people => NgPersonCard.height + 16,
       _ => tokens.posterSize.height + _captionRoom,
     };
@@ -443,7 +475,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   /// Scrolls the page to the focused row and the row to the focused card.
   void _reveal(NgSearchKind kind, int slot) {
     // A tab with a poster grid scrolls the grid; the people tab is one row.
-    if (_tab != null && kind != NgSearchKind.people) return;
+    if (_tab != null && !kind.rowOnly) return;
     final tokens = NgTokens.of(context);
     final sections = _sections;
     final row = sections.indexOf(kind);
@@ -477,7 +509,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   /// The first result of the current tab; false when there is nothing to focus.
   bool _focusResultsStart() {
     final tab = _tab;
-    if (tab == NgSearchKind.people && _search.count(tab!) > 0) {
+    if (tab != null && tab.rowOnly && _search.count(tab) > 0) {
       _focus?.focus(NgGlobalSearchKeys.result(tab, 0));
       return true;
     }
@@ -550,6 +582,10 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   /// A tab that keeps focus for [ngTabSettle] shows its results; passing over tabs shows nothing.
   void _focusedTab(NgSearchKind? tab) {
+    final target = _focus?.nodeFor(NgGlobalSearchKeys.tab(tab))?.context;
+    if (target != null) {
+      unawaited(Scrollable.ensureVisible(target, alignment: 0.5, duration: NgTokens.of(context).focusMove));
+    }
     if (tab == _tab) return;
     _tabSettle.focused(
       stillFocused: () => mounted && _focus?.focusedKey == NgGlobalSearchKeys.tab(tab),
@@ -627,7 +663,9 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         }
         return true;
       case NgCardKey.select:
-        if (person != null) {
+        if (kind.isTile && slot < _search.count(kind)) {
+          _openTile(kind, slot);
+        } else if (person != null) {
           _openPerson(person);
         } else if (title == null) {
           _request();
@@ -636,7 +674,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         }
         return true;
       case NgCardKey.play:
-        if (title != null && kind != NgSearchKind.requestable) {
+        if (title != null && !kind.isCatalog) {
           widget.actions.play(context, title.watchItem(shared: widget.shareWatched));
         }
         return true;
@@ -696,7 +734,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         if (title != null) _open(title);
         return true;
       case NgCardKey.play:
-        if (title != null && kind != NgSearchKind.requestable) {
+        if (title != null && !kind.isCatalog) {
           widget.actions.play(context, title.watchItem(shared: widget.shareWatched));
         }
         return true;
@@ -791,10 +829,11 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 keys: NgGlobalSearchKeys.keyboard,
                 title: t.ng.searchEverything,
                 text: _text,
-                recents: List<String>.of(_globalRecents),
+                recents: recentQueries,
                 onType: _type,
                 onDelete: _delete,
                 onClear: () => _setText(''),
+                onManageHistory: () => unawaited(manageSearchHistory((q) => _setText(q, immediate: true))),
                 onPickRecent: (query) => _setText(query, immediate: true),
                 onExitRight: () {
                   _focusResultsStart();
@@ -806,14 +845,29 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 },
               ),
             ),
-            if (_search.total > 0) Positioned(left: _resultsLeft - rail, top: 24, child: _tabs(tokens)),
+            if (_search.total > 0)
+              Positioned(
+                left: _resultsLeft - rail,
+                right: tokens.contentRightInset + (widget.showClock ? 90 : 0),
+                top: 24,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.hardEdge,
+                  child: _tabs(tokens),
+                ),
+              ),
             // "22 results . \"star\"" under the tabs (search-1080).
             if (_search.total > 0 && _search.hasQuery)
               Positioned(
                 left: _resultsLeft - rail,
                 top: 62,
+                right: tokens.contentRightInset,
                 child: Text(
-                  [t.explore.totalResults(n: _search.total), '\u201c$_text\u201d'].join(NgCaptions.separator),
+                  [
+                    if (_search.batch.partial) t.messages.searchPartialResults,
+                    t.explore.totalResults(n: _search.total),
+                    '\u201c$_text\u201d',
+                  ].join(NgCaptions.separator),
                   key: const ValueKey('ng-search-count'),
                   maxLines: 1,
                   style: tokens.text(11, 14, tokens.textTertiary, weight: FontWeight.w500),
@@ -875,7 +929,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     final Widget child;
     if (total == 0) {
       child = message == null ? _loading(tokens) : _empty(tokens, message);
-    } else if (tab == null || tab == NgSearchKind.people) {
+    } else if (tab == null || tab.rowOnly) {
       child = _allBody(tokens);
     } else {
       child = _gridBody(tokens, tab);
@@ -961,7 +1015,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   Widget _allBody(NgTokens tokens) {
     // The People tab is the People row alone.
-    final sections = _tab == null ? _sections : [NgSearchKind.people];
+    final sections = _tab == null ? _sections : [_tab!];
     return ClipRect(
       clipper: const _NgResultsClip(),
       child: SingleChildScrollView(
@@ -981,7 +1035,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   Widget _section(NgTokens tokens, NgSearchKind kind, {required bool first}) {
     final titles = _search.of(kind);
     final people = kind == NgSearchKind.people ? _search.people : const <MediaPerson>[];
-    final request = first && _hasRequestTile;
+    final request = first && _hasRequestTile && (_tab == null || _requestIn(kind));
     final count = _search.count(kind);
     return SizedBox(
       key: ValueKey('ng-search-section-${kind.name}'),
@@ -1024,6 +1078,37 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (kind.isTile)
+                        for (var i = 0; i < count; i++) ...[
+                          if (i > 0) SizedBox(width: tokens.cardGap),
+                          NgLabelTile(
+                            focusKey: NgGlobalSearchKeys.result(kind, i),
+                            size: tokens.collectionTileSize,
+                            onKey: (key) => _onRowKey(kind, i, key),
+                            onFocused: () => _reveal(kind, i),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    kind == NgSearchKind.files ? Symbols.folder_rounded : Symbols.live_tv_rounded,
+                                    color: tokens.textPrimary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      kind == NgSearchKind.files
+                                          ? _search.batch.files[i].displayTitle
+                                          : _search.batch.vod[i].title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       for (var i = 0; i < people.length; i++) ...[
                         if (i > 0) SizedBox(width: tokens.cardGap),
                         NgPersonCard(
@@ -1078,7 +1163,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       onFocused: () => _reveal(kind, index),
     );
     // A title that is not in the library has no server menu: Hold OK opens the catalog menu instead.
-    return kind == NgSearchKind.requestable ? card : widget.actions.decorate(context, item, card);
+    return kind.isCatalog ? card : widget.actions.decorate(context, item, card);
   }
 
   /// A collection as a wide label tile (268 x 86): frosted background, poster at the left, title and count.

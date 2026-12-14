@@ -207,7 +207,6 @@ void main() {
   setUpAll(loadNgFonts);
   setUp(() {
     resetSharedPreferencesForTest();
-    ngResetGlobalSearchRecents();
   });
 
   testWidgets('people join the results: a People row of round photos with the credit, and a People tab', (
