@@ -571,7 +571,7 @@ jobs:
           INCLUDE_WEBOS_BUILD_INPUT: ${{ inputs.include_webos_build }}
           INCLUDE_APPLE_STORE_BUILD_INPUT: ${{ inputs.include_apple_store_build }}
           APPLE_STORE_IDENTITY_INPUT: ${{ inputs.apple_store_identity }}
-          APPLE_STORE_CONFLICTING_INPUTS: ${{ inputs.candidate_ref != '' || inputs.reuse_platform_run_id != '' || inputs.recovery_source_sha != '' || inputs.recovery_product_sha != '' }}
+          APPLE_STORE_CONFLICTING_INPUTS: ${{ inputs.candidate_ref != '' || inputs.reuse_platform_run_id != '' || ((inputs.recovery_source_sha != '' || inputs.recovery_product_sha != '') && steps.frozen-repair.outputs.approved != 'true') }}
           PREPARE_HOMEBREW_CASK_INPUT: ${{ inputs.prepare_homebrew_cask }}
           PRIVATE_APPLE_SIGNING_UNAVAILABLE_INPUT: ${{ inputs.private_apple_signing_unavailable }}
           SUBTITLE_GPU_BACKEND_INPUT: ${{ inputs.subtitle_gpu_backend }}
