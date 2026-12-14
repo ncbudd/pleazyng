@@ -121,6 +121,15 @@ def import_published_runtime(destination, archive):
                 output.parent.mkdir(parents=True, exist_ok=True)
                 output.write_bytes(data)
                 packaged_files[name] = digest
+            # Android Bundle processing may strip symbols from the two
+            # Samsung LiteRT providers. Keep Gradle's strict checksum check
+            # aligned with those verified packaged bytes.
+            if 'SHA256SUMS' in packaged_files:
+                manifest = ''.join(
+                    f'{packaged_files[name]}  ./{name}\n'
+                    for name in sorted(packaged_files) if name.endswith('.so'))
+                (staged / 'SHA256SUMS').write_text(manifest)
+                packaged_files['SHA256SUMS'] = sha256(staged / 'SHA256SUMS')
             imported_receipt = dict(receipt)
             imported_receipt['sourceFiles'] = source_files
             imported_receipt['files'] = packaged_files

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 - Reuse the exact pinned Play bundle's Samsung LiteRT providers after Android symbol stripping, recording packaged and source hashes separately.
+- Regenerate the Samsung provider checksum manifest from verified packaged libraries so Gradle accepts the pinned AAB's Android-stripped ARM64 providers.
 - Import Samsung adapter libraries from the Android App Bundle native-library tree during offline runtime recovery.
 - Pass the trusted workflow commit explicitly when verifying frozen packaging repairs for release recovery.
 - Keep the Games settings route out of Apple Store builds so excluded Steam and ROMM code is removed from the App Store AOT binary.
