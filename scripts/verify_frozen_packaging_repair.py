@@ -18,10 +18,14 @@ REPOSITORY_ID = 1433487464
 APPROVAL_PATH = '.github/release-packaging-repairs.json'
 POLICY = 'frozen-apple-packaging-v1'
 # Each allowed path still requires the exact reviewed repair commit and blob.
-# Application sources, manifests, dependency/native pins and project files are
-# deliberately absent. The iOS bundle signing helper is packaging-only: it
-# changes signatures and preserves framework code and exports.
+# Application sources remain disallowed except for these narrow Apple Store
+# compile-profile gates: they hide restricted entry points and prevent runtime
+# receiver probes from retaining excluded game code in Store AOT. Manifests,
+# dependency/native pins and Apple project files remain disallowed.
 ALLOWED_REPAIR_FILES = frozenset({
+    'lib/product/runtime_product_capabilities.dart',
+    'lib/screens/auth_screen.dart',
+    'lib/screens/settings/services_settings_screen.dart',
     '.github/release-packaging-repairs.json',
     '.github/workflows/build.yml',
     '.github/workflows/publish-app-stores.yml',

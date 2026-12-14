@@ -24,6 +24,7 @@ import '../services/storage_service.dart';
 import '../providers/account_preferences_controller.dart';
 import '../i18n/strings.g.dart';
 import '../utils/app_logger.dart';
+import '../utils/apple_store_profile.dart';
 import '../utils/dialogs.dart';
 import '../utils/error_message_utils.dart';
 import '../utils/platform_detector.dart';
@@ -661,7 +662,7 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ],
-        if (PlatformDetector.supportsGameLibrary()) ...[
+        if (!appleStoreRestricted && PlatformDetector.supportsGameLibrary()) ...[
           SizedBox(height: gap),
           FocusableButton(
             onPressed: busy ? null : () => unawaited(sourceAction(context, _connectToGames)),

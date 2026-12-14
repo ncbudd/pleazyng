@@ -1,5 +1,6 @@
 import '../games/game_models.dart';
 import '../games/game_streaming_client.dart';
+import '../utils/apple_store_profile.dart';
 import 'product_capabilities.dart';
 
 /// Only installation-level probes live here. Never retain account/profile
@@ -19,6 +20,7 @@ abstract final class RuntimeProductCapabilities {
   /// This checks installed receivers. It does not open a host, request pairing,
   /// start playback, or infer a decoder's resolution/HDR/output performance.
   static Future<void> probeReceivers(ProductEdition edition, {NativeGameStreamingClient? client}) async {
+    if (appleStoreRestricted) return;
     final receiver = client ?? NativeGameStreamingClient();
     await Future.wait([
       for (final pair in const [

@@ -236,7 +236,7 @@ class _ServicesSettingsScreenState extends State<ServicesSettingsScreen> {
           ),
         ],
       ),
-      if (profileId != null && PlatformDetector.supportsGameLibrary())
+      if (!appleStoreRestricted && profileId != null && PlatformDetector.supportsGameLibrary())
         ConnectorGroup(
           id: 'gaming',
           title: t.games.title,
