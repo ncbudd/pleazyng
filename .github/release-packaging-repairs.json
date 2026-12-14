@@ -305,6 +305,26 @@
         "scripts/verify_embedded_release_ci.py": "3d2b0aec6eadc300ef723561af8a12bffde8dc01",
         "scripts/verify_frozen_packaging_repair.py": "cb4fb109282bad54c41d5f7728a6a8c3f1c4ea85"
       }
+    },
+    {
+      "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
+      "packaging_source_sha": "9a668391ebe50fe79de6feef87947c598c7bc1af",
+      "files": {
+        ".github/release-packaging-repairs.json": "37a8071d0126f6ce30c4f615fb62c4ba9d4cd7b3",
+        ".github/workflows/build.yml": "da46a20aca3515701bbe1d108923a7d9ee835682",
+        "CHANGELOG.md": "a3f22e88c2fc935d06c69ed7c77044e53efaa36e",
+        "scripts/apple/optimize_ios_bundle.py": "32242f55cb39608c8a3f1f93d3ab2de5ced7f57d",
+        "scripts/checks/check_build_workflow.py": "c87e387a18c00119a0460311057aa06a461c6ffa",
+        "scripts/checks/test_embedded_release_ci.py": "b2cfd922fade9cb11a98b6bf150af859f6d6fe18",
+        "scripts/checks/test_prepare_android_samsung_litert_runtime.py": "25a763349b969bd5344634adfe20f44a9d772066",
+        "scripts/checks/test_recover_release_platforms.py": "2cc65eed902bb3b4b5eecfb6c220bb880c087375",
+        "scripts/checks/test_verify_frozen_packaging_repair.py": "d7eef6a1eba15b10e27bbff30da52a74951f2de9",
+        "scripts/motion/prepare_android_samsung_litert_runtime.py": "ae19c063e63a0ab8cb09e1a447119fea8f96bcee",
+        "scripts/recover_release_platforms.py": "21b4c921773ac0b43786fdd7b721b2ee0d93a560",
+        "scripts/release_all_platforms.py": "b5f04c3a3efdf9b3b421828b6d8431136f2a1188",
+        "scripts/verify_embedded_release_ci.py": "3d2b0aec6eadc300ef723561af8a12bffde8dc01",
+        "scripts/verify_frozen_packaging_repair.py": "cb4fb109282bad54c41d5f7728a6a8c3f1c4ea85"
+      }
     }
   ]
 }
