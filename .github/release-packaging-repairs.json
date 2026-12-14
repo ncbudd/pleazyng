@@ -3,6 +3,19 @@
   "repairs": [
     {
       "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
+      "packaging_source_sha": "df0f8220007379c8dc19254a76dff9c3924aa8ec",
+      "files": {
+        ".github/release-packaging-repairs.json": "2786543c95b74473f2f71f25ce086f0e8ef6cbf7",
+        ".github/workflows/build.yml": "0766c1e14e2b9d721a1df482e57a7d760d1dca2e",
+        "CHANGELOG.md": "0211326943c9a7b1ea6000f3bc43e8db0ece4f2c",
+        "scripts/checks/test_prepare_android_samsung_litert_runtime.py": "25a763349b969bd5344634adfe20f44a9d772066",
+        "scripts/checks/test_verify_frozen_packaging_repair.py": "d7eef6a1eba15b10e27bbff30da52a74951f2de9",
+        "scripts/motion/prepare_android_samsung_litert_runtime.py": "ae19c063e63a0ab8cb09e1a447119fea8f96bcee",
+        "scripts/verify_frozen_packaging_repair.py": "592af38708c1b6ba811dacbb616f657f9e3d011e"
+      }
+    },
+    {
+      "product_source_sha": "da4e48565cad328affa26896815c9f478dab448b",
       "packaging_source_sha": "bdef185313abbe3dc0e085061b4dae95a979ed4c",
       "files": {
         ".github/release-packaging-repairs.json": "2786543c95b74473f2f71f25ce086f0e8ef6cbf7",
