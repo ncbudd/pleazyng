@@ -35,6 +35,7 @@ RECOVERY_FILES = frozenset({
     "scripts/checks/test_apple_jit_process_tree.py",
     "scripts/checks/test_verify_frozen_packaging_repair.py",
     "scripts/verify_frozen_packaging_repair.py",
+    "scripts/apple/optimize_ios_bundle.py",
     "scripts/motion/prepare_android_samsung_litert_runtime.py",
     "tools/webos/tests/test_build_release_candidate_dirs.py",
     "content/visualizer-catalog.json",
