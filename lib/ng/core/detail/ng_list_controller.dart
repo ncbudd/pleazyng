@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../media/library_query.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_playlist.dart';
 
@@ -75,6 +76,11 @@ abstract interface class NgListSource {
   Future<void> play(NgListSubject subject, {required bool shuffle, MediaItem? start});
 }
 
+/// Loads only the pages a viewer reaches in a long collection or playlist.
+abstract interface class NgPagedListSource implements NgListSource {
+  Future<LibraryPage<MediaItem>> page(NgListSubject subject, int offset);
+}
+
 /// Loads a collection's or playlist's items and answers the facts the two pages show.
 class NgListController extends ChangeNotifier {
   NgListController({required this.subject, required this.source});
@@ -90,22 +96,74 @@ class NgListController extends ChangeNotifier {
   List<MediaItem> get items => _items;
   bool get isLoading => _loading;
   bool get failed => _failed;
-  int get count => _loading ? (subject.countHint ?? 0) : _items.length;
+  int _epoch = 0;
+  int _total = 0;
+  bool _estimated = false;
+  bool _loadingMore = false;
+  bool _moreFailed = false;
+  int get count => _loading
+      ? (subject.countHint ?? 0)
+      : _estimated
+      ? _items.length
+      : _total;
+  bool get hasMore => _items.length < _total;
+  bool get moreFailed => _moreFailed;
+
+  void _append(LibraryPage<MediaItem> page) {
+    if (page.offset != _items.length) throw const FormatException('Unexpected list offset');
+    if (page.items.isEmpty && !_estimated && page.totalCount > _items.length)
+      throw const FormatException('Incomplete list');
+    _items.addAll(page.items);
+    _estimated = page.hasEstimatedTotal;
+    _total = page.items.isEmpty || page.totalCount < _items.length ? _items.length : page.totalCount;
+  }
 
   Future<void> load() async {
+    final epoch = ++_epoch;
     _loading = true;
     _failed = false;
+    _loadingMore = false;
+    _moreFailed = false;
+    _total = 0;
+    _estimated = false;
+    _items = [];
     _notify();
     try {
-      final list = await source.items(subject);
-      if (_disposed) return;
-      _items = list;
+      final reader = source;
+      if (reader is NgPagedListSource) {
+        final page = await reader.page(subject, 0);
+        if (_disposed || epoch != _epoch) return;
+        _append(page);
+      } else {
+        final list = await reader.items(subject);
+        if (_disposed || epoch != _epoch) return;
+        _items = list;
+        _total = list.length;
+      }
     } catch (_) {
-      if (_disposed) return;
-      _items = const [];
+      if (_disposed || epoch != _epoch) return;
       _failed = true;
     }
     _loading = false;
+    _notify();
+  }
+
+  Future<void> loadMore({bool retry = false}) async {
+    final reader = source;
+    if (_disposed || !hasMore || _loading || _loadingMore || (_moreFailed && !retry) || reader is! NgPagedListSource)
+      return;
+    _loadingMore = true;
+    final epoch = _epoch;
+    try {
+      final page = await reader.page(subject, _items.length);
+      if (_disposed || epoch != _epoch) return;
+      _append(page);
+      _moreFailed = false;
+    } catch (_) {
+      if (_disposed || epoch != _epoch) return;
+      _moreFailed = true;
+    }
+    _loadingMore = false;
     _notify();
   }
 
@@ -136,6 +194,7 @@ class NgListController extends ChangeNotifier {
   /// The total running time, from the playlist record or the items.
   int? get totalDurationMs {
     if (subject.durationMs != null && subject.durationMs! > 0) return subject.durationMs;
+    if (hasMore) return null;
     var sum = 0;
     for (final i in _items) {
       sum += i.durationMs ?? 0;

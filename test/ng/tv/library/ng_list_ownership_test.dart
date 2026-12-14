@@ -30,6 +30,17 @@ class _Servers extends ChangeNotifier implements MultiServerProvider {
 
 class _Client extends Fake implements MediaServerClient {
   final calls = <String>[];
+  LibraryPage<MediaItem> _big(int start, int size) => LibraryPage(
+    items: [
+      for (int i = start; i < start + size && i < 2001; i++) testMediaItem(id: '$i', title: 'Item $i', serverId: 'B'),
+    ],
+    totalCount: 2001,
+    offset: start,
+  );
+  @override
+  Future<LibraryPage<MediaItem>> fetchPlaylistPage(String id, {int? start, int? size, AbortController? abort}) async =>
+      _big(start!, size!);
+
   @override
   Future<LibraryPage<MediaItem>> fetchCollectionPage(
     String id, {
@@ -39,6 +50,7 @@ class _Client extends Fake implements MediaServerClient {
     String? libraryId,
     String? libraryTitle,
   }) async {
+    if (id == 'big') return _big(start!, size!);
     calls.add('B list $id from $start');
     return LibraryPage(
       items: [testMediaItem(id: 'other', title: 'from server B', serverId: 'B')],
@@ -108,6 +120,44 @@ void main() {
     expect(a.last.id, '230');
     expect(b.last.id, '230');
     expect(servers.client.calls, containsAll(['collection index 200 200', 'playlist index 200 200']));
+  });
+  testWidgets('detail pages continue past 2,000 on the same server', (tester) async {
+    final servers = _Servers();
+    late BuildContext ctx;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MultiServerProvider>.value(
+        value: servers,
+        child: Builder(
+          builder: (c) {
+            ctx = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    for (final subject in [
+      NgListSubject.collection(
+        testMediaItem(id: 'big', title: 'Collection', serverId: 'B', kind: MediaKind.collection),
+      ),
+      NgListSubject.playlist(
+        const MediaPlaylist(
+          id: 'big',
+          title: 'Queue',
+          playlistType: 'video',
+          backend: MediaBackend.plex,
+          serverId: 'B',
+        ),
+      ),
+    ]) {
+      final controller = NgListController(subject: subject, source: AppListSource(ctx));
+      await controller.load();
+      expect(controller.count, 2001);
+      expect(controller.items.length, 200);
+      for (var i = 0; i < 10; i++) await controller.loadMore();
+      expect(controller.items.last.id, '2000');
+      expect(controller.hasMore, isFalse);
+      controller.dispose();
+    }
   });
   testWidgets('list owner missing', (tester) async {
     final servers = _Servers();

@@ -290,8 +290,10 @@ class _NgListPageState extends State<NgListPage> {
     final parts = <String>[
       NgListStrings.collection,
       if (_c.count > 0) NgListStrings.titles(_c.count),
-      if (_c.years case final y?) NgListStrings.years(y.from, y.to),
-      if (!_c.isLoading && _c.items.isNotEmpty && _c.unwatched > 0) NgListStrings.unwatched(_c.unwatched),
+      if (!_c.hasMore)
+        if (_c.years case final y?) NgListStrings.years(y.from, y.to),
+      if (!_c.hasMore && !_c.isLoading && _c.items.isNotEmpty && _c.unwatched > 0)
+        NgListStrings.unwatched(_c.unwatched),
     ];
     return parts.join(' · ');
   }
@@ -456,19 +458,22 @@ class _NgListPageState extends State<NgListPage> {
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
           padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
-          itemCount: items.length,
+          itemCount: items.length + (_c.hasMore ? 1 : 0),
           separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
-          itemBuilder: (context, i) => widget.actions.decorate(
-            context,
-            items[i],
-            Builder(
-              builder: (cell) => NgListPoster(
-                item: items[i],
-                onOpen: () => widget.actions.openItem(context, items[i]),
-                onMenu: () => widget.actions.showMenu(cell),
-              ),
-            ),
-          ),
+          itemBuilder: (context, i) => i == items.length
+              ? _nextPage()
+              : widget.actions.decorate(
+                  context,
+                  items[i],
+                  Builder(
+                    builder: (cell) => NgListPoster(
+                      item: items[i],
+                      onFocused: () => _approaching(i),
+                      onOpen: () => widget.actions.openItem(context, items[i]),
+                      onMenu: () => widget.actions.showMenu(cell),
+                    ),
+                  ),
+                ),
         ),
       ),
     );
@@ -619,6 +624,18 @@ class _NgListPageState extends State<NgListPage> {
     );
   }
 
+  void _approaching(int index) {
+    if (index + 12 >= _c.items.length) unawaited(_c.loadMore());
+  }
+
+  Widget _nextPage() => Align(
+    alignment: Alignment.centerLeft,
+    child: NgPill(
+      label: _c.moreFailed ? t.common.retry : t.fileSources.loadMore,
+      onPressed: () => unawaited(_c.loadMore(retry: true)),
+    ),
+  );
+
   Widget _playlistRows(BuildContext context) {
     final tokens = NgTokens.of(context);
     if (_c.isLoading) return const SizedBox.shrink();
@@ -635,13 +652,16 @@ class _NgListPageState extends State<NgListPage> {
         key: const ValueKey('ng-list-rows'),
         fadeColor: tokens.base,
         children: [
-          for (final item in _c.items)
+          for (final (index, item) in _c.items.indexed)
             widget.actions.decorate(
               context,
               item,
               Builder(
                 builder: (cell) => NgRow(
-                  key: ValueKey('ng-list-row-${item.globalKey}'),
+                  key: ValueKey('ng-list-row-${item.globalKey}-$index'),
+                  onFocusChange: (focused) {
+                    if (focused) _approaching(index);
+                  },
                   label: item.displayTitle,
                   caption: _subtitle(item),
                   leading: NgArt.poster(item, width: 40, height: 40, radius: 6),
@@ -656,6 +676,7 @@ class _NgListPageState extends State<NgListPage> {
                 ),
               ),
             ),
+          if (_c.hasMore) _nextPage(),
         ],
       ),
     );
@@ -675,7 +696,8 @@ class _NgListPageState extends State<NgListPage> {
 /// A poster of the collection page (det-04): 110 x 165 with the quality badges (4K, 3D) on the art and a caption
 /// that is always there, the title and "year · Watched". Select opens the title, the menu key its menu.
 class NgListPoster extends StatefulWidget {
-  const NgListPoster({super.key, required this.item, required this.onOpen, this.onMenu});
+  const NgListPoster({super.key, required this.item, required this.onOpen, this.onMenu, this.onFocused});
+  final VoidCallback? onFocused;
 
   final MediaItem item;
   final VoidCallback onOpen;
@@ -702,7 +724,10 @@ class _NgListPosterState extends State<NgListPoster> {
     final sub = [?NgCaptions.year(item), if (item.isWatched) NgListStrings.watched].join(' · ');
     return NgFocusTarget(
       focusKey: NgFocusKey('list/item:${item.globalKey}'),
-      onFocusChange: (focused) => setState(() => _focused = focused),
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) widget.onFocused?.call();
+      },
       onKeyEvent: (node, event) => ngHandleCardKey(event, (key) {
         if (key == NgCardKey.select) {
           widget.onOpen();

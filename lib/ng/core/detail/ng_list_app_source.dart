@@ -5,19 +5,18 @@ import '../../../media/library_query.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_server_client.dart';
 import '../../../services/media_list_playback_launcher.dart';
-import '../../../services/playlist_items_loader.dart';
+
 import '../../../utils/provider_extensions.dart';
 import 'ng_list_controller.dart';
 
 /// [NgListSource] on the app's media client for the subject's server, and the app's own playback launcher (a
 /// Plex play queue, or the local queue on Jellyfin and Emby).
-class AppListSource implements NgListSource {
+class AppListSource implements NgPagedListSource {
   AppListSource(this.context);
 
   final BuildContext context;
 
-  /// The most items one page lists.
-  static const int maxItems = 2000;
+  static const int _pageSize = 200;
 
   MediaServerClient _client(NgListSubject subject) {
     final id = serverIdOrNull(subject.serverId);
@@ -26,28 +25,30 @@ class AppListSource implements NgListSource {
   }
 
   @override
-  Future<List<MediaItem>> items(NgListSubject subject) async {
+  Future<LibraryPage<MediaItem>> page(NgListSubject subject, int offset) async {
     final client = _client(subject);
-    if (subject.isPlaylist) {
-      final all = await fetchAllPlaylistItems(client, subject.id);
-      return all.length > maxItems ? all.sublist(0, maxItems) : all;
+    final page =
+        await (subject.isPlaylist
+                ? client.fetchPlaylistPage(subject.id, start: offset, size: _pageSize)
+                : client.fetchCollectionPage(
+                    subject.id,
+                    start: offset,
+                    size: _pageSize,
+                    libraryId: subject.collection?.libraryId,
+                    libraryTitle: subject.collection?.libraryTitle,
+                  ))
+            .timeout(const Duration(seconds: 30));
+    if (!context.mounted ||
+        !identical(client, _client(subject)) ||
+        page.items.any((item) => item.serverId != null && item.serverId != subject.serverId)) {
+      throw StateError('List source changed');
     }
-    final collection = subject.collection!;
-    final out = <MediaItem>[];
-    const pageSize = 200;
-    while (out.length < maxItems) {
-      final LibraryPage<MediaItem> page = await client.fetchCollectionPage(
-        collection.id,
-        start: out.length,
-        size: pageSize,
-        libraryId: collection.libraryId,
-        libraryTitle: collection.libraryTitle,
-      );
-      out.addAll(page.items);
-      if (page.items.length < pageSize || out.length >= page.totalCount) break;
-    }
-    return out;
+    return page;
   }
+
+  @override
+  Future<List<MediaItem>> items(NgListSubject subject) =>
+      drainPages((offset, _) => page(subject, offset), pageSize: _pageSize);
 
   @override
   Future<void> play(NgListSubject subject, {required bool shuffle, MediaItem? start}) async {
