@@ -10,6 +10,16 @@ Future<bool> confirmInsecureConnection(BuildContext context, String url) async {
   final uri = Uri.parse(url);
   if (uri.scheme == 'https') return true;
   if (uri.scheme != 'http') return false;
+  final tv = await showTvNotice(
+    context,
+    t.addServer.insecureTitle,
+    t.addServer.insecureDescription(
+      url: uri.replace(userInfo: '', query: '', fragment: '').toString(),
+    ),
+    [t.common.cancel, t.addServer.allowHttp],
+  );
+  if (tv != null) return tv == 1;
+  if (!context.mounted) return false;
   return await showScopedDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../services/file_picker_service.dart';
 import '../../iptv/iptv_models.dart';
 import '../../iptv/iptv_source_repository.dart';
@@ -421,10 +423,94 @@ class _IptvChannelsSettingsScreenState extends State<IptvChannelsSettingsScreen>
     guideId.dispose();
   }
 
+  List<(String, String)> get _lineupMenu => [
+    ('group-new', '${t.profiles.add} · ${t.iptv.channelGroup}'),
+    if (_groups.isNotEmpty) ...[
+      ('group-add', '${t.profiles.add} · ${t.liveTv.channelsSection} → ${t.iptv.channelGroup}'),
+      ('group-remove', '${t.watchTogether.remove} · ${t.liveTv.channelsSection}'),
+    ],
+    if (_currentGroup != null) ...[
+      ('group-rename', '${t.iptv.edit} · ${_currentGroup!.name}'),
+      ('group-delete', '${t.common.delete} · ${_currentGroup!.name}'),
+    ],
+    ('order', t.iptv.lineupOrder),
+    ('show', t.iptv.showMatches),
+    ('hide', t.iptv.hideMatches),
+    ('m3u', '${t.subtitleAiUi.export} M3U'),
+    ('xml', '${t.subtitleAiUi.export} XMLTV'),
+  ];
+
+  TvSettingsIptvChannelsRequest _tvRequest(List<IptvEditableChannel> channels) {
+    IptvEditableChannel? byId(String id) => _channels.where((c) => c.id == id).firstOrNull;
+    final providerGroups = _channels.map((c) => c.displayGroup).whereType<String>().toSet().toList()..sort();
+    return TvSettingsIptvChannelsRequest(
+      channels: [
+        for (final c in channels)
+          TvSettingsIptvChannel(
+            id: c.id,
+            title: c.displayTitle,
+            number: c.number,
+            group: c.displayGroup,
+            hidden: c.hidden,
+            locked: c.parentalLocked || _lockedGroups.contains(iptvGroupLockKey(c.displayGroup)),
+          ),
+      ],
+      totalCount: _channels.length,
+      shownCount: _channels.where((c) => !c.hidden).length,
+      loading: _loading,
+      busy: _savingChannelId != null,
+      search: _search.text,
+      onSearch: (text) => setState(() => _search.text = text),
+      groupOptions: [
+        ('all', t.libraries.all),
+        for (final g in _groups) ('saved:${g.id}', g.name),
+        for (final name in providerGroups) ('provider:$name', name),
+      ],
+      groupValue: _currentGroup != null
+          ? 'saved:${_currentGroup!.id}'
+          : _providerGroup != null
+          ? 'provider:$_providerGroup'
+          : 'all',
+      onGroup: (value) => setState(() {
+        _providerGroup = value.startsWith('provider:') ? value.substring(9) : null;
+        _selectedGroup = value.startsWith('saved:') ? value.substring(6) : null;
+      }),
+      hasLowBandwidth: _channels.any((c) => c.groupTitle?.trim().toUpperCase() == 'LOW BANDWIDTH'),
+      hideLowBandwidth: _hideLowBandwidth,
+      onHideLowBandwidth: (v) => setState(() => _hideLowBandwidth = v),
+      actions: !_loading && _savingChannelId == null && _channels.isNotEmpty ? _lineupMenu : null,
+      onAction: (action) => unawaited(_lineupAction(action)),
+      onRefresh: () {
+        if (!_loading && _savingChannelId == null) unawaited(_load());
+      },
+      onToggle: (id) {
+        final c = byId(id);
+        if (c == null || _savingChannelId != null) return;
+        unawaited(
+          _save(
+            c,
+            hidden: !c.hidden,
+            title: c.customTitle,
+            group: c.groupOverride,
+            guideId: c.guideIdOverride,
+            parentalLocked: c.parentalLocked,
+          ),
+        );
+      },
+      onEdit: (id) {
+        final c = byId(id);
+        if (c != null && _savingChannelId == null) unawaited(_edit(c));
+      },
+      credit: const IptvPickerCredit(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final channels = _filteredChannels;
+    final hooked = UiHooks.tvSettings?.iptvChannels?.call(context, _tvRequest(channels));
+    if (hooked != null) return hooked;
     return FocusedScrollScaffold(
       title: Text(t.iptv.manageChannels),
       actions: [

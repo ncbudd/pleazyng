@@ -9,6 +9,7 @@ import '../../focus/back_press.dart';
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/controller_disposer_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/plex_home_switch.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
@@ -723,6 +724,8 @@ class _PinKey {
 Future<String?> showPinEntryDialog(BuildContext context, String userName, {String? errorMessage}) {
   // PIN entry guards root-owned profile activation and must survive disposal of
   // the active profile session while the binder switches users.
+  final hooked = UiHooks.pinEntry?.call(context, userName, errorMessage);
+  if (hooked != null) return hooked;
   return showDialog<String>(
     context: context,
     useRootNavigator: true,

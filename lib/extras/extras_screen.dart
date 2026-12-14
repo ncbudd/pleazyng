@@ -14,6 +14,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../i18n/strings.g.dart';
+import '../navigation/ui_hooks.dart';
 import '../services/subtitle_retimer.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/focusable_list_tile.dart';
@@ -24,6 +25,8 @@ import 'extras_playback.dart';
 import 'extras_policy.dart';
 import 'extras_repository.dart';
 import 'extras_session.dart';
+import 'extras_widgets.dart' show extraImage;
+import '../utils/snackbar_helper.dart';
 
 Future<void> openExtras(BuildContext context, ExtrasSession session) async {
   if (!session.active || !context.mounted) return;
@@ -104,53 +107,81 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
     }
   }
 
+  /// The TV front end's way to add a link: the title, then the address, each in the keyboard dialog.
+  Future<bool?> _askLink(
+    Future<String?>? Function(BuildContext context, TvTextInputRequest request) ask,
+    TextEditingController title,
+    TextEditingController url,
+  ) async {
+    final name = await ask(
+      context,
+      TvTextInputRequest(title: t.bonusExtras.addLink, label: t.bonusExtras.linkTitle, initial: title.text),
+    );
+    if (name == null || !mounted) return false;
+    title.text = name.trim().length > 200 ? name.trim().substring(0, 200) : name.trim();
+    final address = await ask(
+      context,
+      TvTextInputRequest(title: t.bonusExtras.addLink, label: t.bonusExtras.linkUrl, initial: url.text),
+    );
+    if (address == null || !mounted) return false;
+    url.text = address.trim().length > 2000 ? address.trim().substring(0, 2000) : address.trim();
+    if (title.text.trim().isEmpty || canonicalExtraUrl(Uri.tryParse(url.text.trim())) == null) {
+      showSnackBar(context, t.bonusExtras.invalidLink);
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _add() async {
     final title = TextEditingController(), url = TextEditingController();
     String? error;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: Text(t.bonusExtras.addLink),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: title,
-                    autofocus: true,
-                    maxLength: 200,
-                    decoration: InputDecoration(labelText: t.bonusExtras.linkTitle),
+    final ask = UiHooks.tvScreens?.textInput;
+    final bool? accepted = ask != null
+        ? await _askLink(ask, title, url)
+        : await showDialog<bool>(
+            context: context,
+            builder: (context) => StatefulBuilder(
+              builder: (context, update) => AlertDialog(
+                title: Text(t.bonusExtras.addLink),
+                content: SizedBox(
+                  width: 440,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: title,
+                          autofocus: true,
+                          maxLength: 200,
+                          decoration: InputDecoration(labelText: t.bonusExtras.linkTitle),
+                        ),
+                        TextField(
+                          controller: url,
+                          maxLength: 2000,
+                          keyboardType: TextInputType.url,
+                          decoration: InputDecoration(labelText: t.bonusExtras.linkUrl),
+                        ),
+                        if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                      ],
+                    ),
                   ),
-                  TextField(
-                    controller: url,
-                    maxLength: 2000,
-                    keyboardType: TextInputType.url,
-                    decoration: InputDecoration(labelText: t.bonusExtras.linkUrl),
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.bonusExtras.cancel)),
+                  FilledButton(
+                    onPressed: () {
+                      if (title.text.trim().isEmpty || canonicalExtraUrl(Uri.tryParse(url.text.trim())) == null) {
+                        update(() => error = t.bonusExtras.invalidLink);
+                        return;
+                      }
+                      Navigator.pop(context, true);
+                    },
+                    child: Text(t.bonusExtras.save),
                   ),
-                  if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ],
               ),
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.bonusExtras.cancel)),
-            FilledButton(
-              onPressed: () {
-                if (title.text.trim().isEmpty || canonicalExtraUrl(Uri.tryParse(url.text.trim())) == null) {
-                  update(() => error = t.bonusExtras.invalidLink);
-                  return;
-                }
-                Navigator.pop(context, true);
-              },
-              child: Text(t.bonusExtras.save),
-            ),
-          ],
-        ),
-      ),
-    );
+          );
     try {
       if (accepted == true && session.active) {
         final uri = canonicalExtraUrl(Uri.parse(url.text.trim()))!;
@@ -167,7 +198,7 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
         await session.refresh();
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.bonusExtras.failed)));
+      if (mounted) showSnackBar(context, t.bonusExtras.failed);
     } finally {
       title.dispose();
       url.dispose();
@@ -207,26 +238,116 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
       }
       await session.refresh();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.bonusExtras.failed)));
+      if (mounted) showSnackBar(context, t.bonusExtras.failed);
     }
   }
 
-  List<PopupMenuEntry<String>> _menu(ExtraEntry entry) => [
+  List<(String, String)> _menuOptions(ExtraEntry entry) => [
     if (entry.isLibrary &&
         context.read<DownloadProvider?>()?.syncRulesSupported == true &&
         session.nativeItem(entry) != null)
       if (context.read<DownloadProvider>().isDownloaded(session.nativeItem(entry)!.globalKey))
-        PopupMenuItem(value: 'deleteDownload', child: Text(t.downloads.deleteDownload))
+        ('deleteDownload', t.downloads.deleteDownload)
       else if (!session.subject.offline)
-        PopupMenuItem(value: 'download', child: Text(t.downloads.downloadNow)),
-    PopupMenuItem(value: 'hide', child: Text(t.bonusExtras.hide)),
-    PopupMenuItem(value: 'wrong', child: Text(t.bonusExtras.wrongTitle)),
-    if (entry.publisherId.isNotEmpty && !entry.isLibrary)
-      PopupMenuItem(value: 'publisher', child: Text(t.bonusExtras.hidePublisher)),
-    if (entry.origin == ExtraOrigin.user) PopupMenuItem(value: 'remove', child: Text(t.bonusExtras.remove)),
-    PopupMenuItem(value: 'transcript', child: Text(t.bonusExtras.transcript)),
-    PopupMenuItem(value: 'completed', child: Text(t.bonusExtras.markCompleted)),
+        ('download', t.downloads.downloadNow),
+    ('hide', t.bonusExtras.hide),
+    ('wrong', t.bonusExtras.wrongTitle),
+    if (entry.publisherId.isNotEmpty && !entry.isLibrary) ('publisher', t.bonusExtras.hidePublisher),
+    if (entry.origin == ExtraOrigin.user) ('remove', t.bonusExtras.remove),
+    ('transcript', t.bonusExtras.transcript),
+    ('completed', t.bonusExtras.markCompleted),
   ];
+  List<PopupMenuEntry<String>> _menu(ExtraEntry entry) => [
+    for (final (value, label) in _menuOptions(entry)) PopupMenuItem(value: value, child: Text(label)),
+  ];
+
+  Future<String?> _progressText(ExtraEntry entry) async {
+    final progress = await session.store.progress(entry.id);
+    if (progress['opened'] == null) return null;
+    final seconds = progress['seconds'] is int ? progress['seconds'] as int : 0;
+    return progress['completed'] == true
+        ? t.bonusExtras.completed
+        : seconds > 0
+        ? '${t.bonusExtras.resume} · ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}'
+        : t.bonusExtras.opened;
+  }
+
+  /// The TV front end's page for the same state, when it draws one.
+  Widget? _tvPage(BuildContext context, List<ExtraEntry> filtered, bool discoveryConfigured) {
+    final hook = UiHooks.tvScreens?.extrasPage;
+    if (hook == null) return null;
+    String time(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+    TvExtrasEntry map(ExtraEntry entry) => TvExtrasEntry(
+      id: entry.id,
+      title: entry.title,
+      caption: [
+        extraSourceLabel(entry),
+        extraKindLabel(entry.kind),
+        if (entry.scopeLabel.isNotEmpty) entry.scopeLabel,
+        if (entry.durationSeconds != null) time(entry.durationSeconds!),
+        entry.language.isEmpty ? t.bonusExtras.unknownLanguage : entry.language,
+      ].join(' · '),
+      thumbnail: (context, w, h) => extraImage(context, session, entry, w, h),
+      progress: () => _progressText(entry),
+      passages: [
+        for (final p in _answer.passages[entry.id] ?? const <ExtraPassage>[])
+          TvExtrasPassage(
+            time: time(p.startSeconds),
+            text: p.text,
+            onTap: () => unawaited(playExtra(context, session, entry, seconds: p.startSeconds)),
+          ),
+      ],
+      menu: _menuOptions(entry),
+      onPlay: () async {
+        await playExtra(context, session, entry);
+        if (mounted) setState(() {});
+      },
+      onMenu: (value) => unawaited(_action(entry, value)),
+    );
+    return hook(
+      context,
+      TvExtrasPage(
+        title: session.subject.title,
+        groups: [
+          for (final kind in ExtraKind.values)
+            if (filtered.any((e) => e.kind == kind))
+              TvExtrasGroup(
+                label: extraKindLabel(kind),
+                entries: [for (final e in filtered.where((e) => e.kind == kind)) map(e)],
+              ),
+        ],
+        notices: [
+          if (session.unavailable) t.bonusExtras.partial,
+          if (!session.profilePermitted) t.bonusExtras.restricted,
+          if (!session.subject.watched && !session.preferences.showSpoilers) t.bonusExtras.spoilerHint,
+        ],
+        emptyText: session.externalPermitted && !discoveryConfigured ? t.bonusExtras.setupHint : t.bonusExtras.empty,
+        loading: session.loading || _searching,
+        query: _query.text,
+        onSearch: (q) {
+          _query.text = q;
+          setState(() {
+            _generation++;
+            _answer = const ExtrasAiResult();
+            _searching = false;
+          });
+          if (q.trim().isNotEmpty) unawaited(_search());
+        },
+        actions: [
+          if (session.externalPermitted && discoveryConfigured)
+            TvExtrasAction(
+              label: t.bonusExtras.findMore,
+              enabled: !session.loading,
+              onTap: () => session.refresh(findMore: true, query: _query.text),
+            ),
+          if (session.profilePermitted && session.preferences.externalEnabled)
+            TvExtrasAction(label: t.bonusExtras.addLink, onTap: () => unawaited(_add())),
+          TvExtrasAction(label: t.bonusExtras.settings, onTap: () => unawaited(_settings())),
+        ],
+      ),
+    );
+  }
+
   Future<void> _longPress(ExtraEntry entry) async {
     final result = await showDialog<String>(
       context: context,
@@ -270,6 +391,8 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
                     _answer.passages.containsKey(entry.id)),
           )
           .toList();
+      final tv = _tvPage(context, filtered, discoveryConfigured);
+      if (tv != null) return tv;
       return Scaffold(
         appBar: AppBar(
           title: Text(t.bonusExtras.title),
@@ -501,8 +624,92 @@ class _ExtrasSettingsScreenState extends State<ExtrasSettingsScreen> {
     }
   }
 
+  Widget? _tvPage(BuildContext context) {
+    final hook = UiHooks.tvScreens?.extrasSettings;
+    if (hook == null) return null;
+    final permitted = widget.session.profilePermitted;
+    return hook(
+      context,
+      TvExtrasSettings(
+        title: t.bonusExtras.settings,
+        switches: [
+          TvExtrasSwitch(
+            label: t.bonusExtras.externalEnabled,
+            value: _prefs.externalEnabled,
+            enabled: permitted,
+            onChanged: (v) => setState(() => _prefs = _prefs.copyWith(externalEnabled: v)),
+          ),
+          TvExtrasSwitch(
+            label: t.bonusExtras.includeAnalysis,
+            value: _prefs.includeAnalysis,
+            onChanged: (v) => setState(() => _prefs = _prefs.copyWith(includeAnalysis: v)),
+          ),
+          TvExtrasSwitch(
+            label: t.bonusExtras.spoilers,
+            caption: t.bonusExtras.spoilerHint,
+            value: _prefs.showSpoilers,
+            onChanged: (v) => setState(() => _prefs = _prefs.copyWith(showSpoilers: v)),
+          ),
+        ],
+        discovery: [
+          TvExtrasField(
+            label: t.bonusExtras.serviceUrl,
+            value: _service.text,
+            onChanged: (v) => setState(() => _service.text = v),
+          ),
+          TvExtrasField(
+            label: t.bonusExtras.serviceToken,
+            value: _discoveryToken.text,
+            obscure: true,
+            onChanged: (v) => setState(() => _discoveryToken.text = v),
+          ),
+        ],
+        aiLabel: t.bonusExtras.aiMode,
+        aiOptions: [for (final mode in ExtrasAiMode.values) extrasAiLabel(mode)],
+        aiCurrent: ExtrasAiMode.values.indexOf(_prefs.aiMode),
+        aiEnabled: permitted,
+        aiNotices: [t.bonusExtras.aiNotice, if (_prefs.aiMode == ExtrasAiMode.device) t.bonusExtras.deviceNotice],
+        aiFields: [
+          if (_prefs.aiMode != ExtrasAiMode.off) ...[
+            TvExtrasField(
+              label: t.bonusExtras.aiUrl,
+              value: _aiUrl.text,
+              onChanged: (v) => setState(() => _aiUrl.text = v),
+            ),
+            TvExtrasField(
+              label: t.bonusExtras.aiModel,
+              value: _model.text,
+              onChanged: (v) => setState(() => _model.text = v),
+            ),
+            TvExtrasField(
+              label: t.bonusExtras.aiToken,
+              value: _aiToken.text,
+              obscure: true,
+              onChanged: (v) => setState(() => _aiToken.text = v),
+            ),
+          ],
+        ],
+        onAiChanged: (i) => setState(() => _prefs = _prefs.copyWith(aiMode: ExtrasAiMode.values[i])),
+        actions: [
+          TvExtrasAction(
+            label: t.bonusExtras.showHidden,
+            onTap: () =>
+                setState(() => _prefs = _prefs.copyWith(hiddenIds: {}, hiddenPublishers: {}, wrongMatches: {})),
+          ),
+          TvExtrasAction(label: t.bonusExtras.clearCache, onTap: () => widget.session.store.clearCache()),
+        ],
+        error: _error,
+        saveLabel: t.bonusExtras.save,
+        canSave: !_saving && _secretsLoaded,
+        onSave: () => unawaited(_save()),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _tvPage(context) ?? _keithPage(context);
+
+  Widget _keithPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(t.bonusExtras.settings)),
     body: SafeArea(
       child: Center(
@@ -698,8 +905,46 @@ class _ExtraTranscriptScreenState extends State<ExtraTranscriptScreen> {
     }
   }
 
+  Widget? _tvPage(BuildContext context) {
+    final hook = UiHooks.tvScreens?.extrasTranscript;
+    if (hook == null) return null;
+    return hook(
+      context,
+      TvExtrasTranscript(
+        title: t.bonusExtras.transcript,
+        heading: _entry.title,
+        query: _query.text,
+        busy: _busy,
+        notice: _notice,
+        passages: [
+          for (final p in _matches)
+            TvExtrasPassage(
+              time: '${p.startSeconds ~/ 60}:${(p.startSeconds % 60).toString().padLeft(2, '0')}',
+              text: p.text,
+              onTap: () => unawaited(playExtra(context, widget.session, _entry, seconds: p.startSeconds)),
+            ),
+        ],
+        emptyText: _entry.passages.isEmpty ? t.bonusExtras.noTranscript : null,
+        hint: t.bonusExtras.transcriptHint,
+        importLabel: t.bonusExtras.importTranscript,
+        onSearch: (q) {
+          _query.text = q;
+          setState(() {
+            _generation++;
+            _busy = false;
+            _matches = searchExtraPassages(_entry, q);
+          });
+          if (q.trim().isNotEmpty) unawaited(_search());
+        },
+        onImport: () => unawaited(_import()),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _tvPage(context) ?? _keithPage(context);
+
+  Widget _keithPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(t.bonusExtras.transcript)),
     body: SafeArea(
       child: ListView(

@@ -12,7 +12,9 @@ import '../media/media_backend.dart';
 import '../media/media_playlist.dart';
 import '../media/media_server_client.dart';
 import '../utils/media_server_http_client.dart';
+import '../navigation/ui_hooks.dart';
 import 'app_icon.dart';
+import '../utils/dialogs.dart' show showScopedDialog;
 import 'dialog_action_button.dart';
 import 'focusable_list_tile.dart';
 import 'pill_input_decoration.dart';
@@ -262,6 +264,9 @@ class CollectionSelectionDialog extends StatelessWidget {
 
   const CollectionSelectionDialog({super.key, required this.client, required this.libraryId, this.memberKind});
 
+  /// Whether [item] may be chosen (shared with the TV front end's picker).
+  bool accepts(MediaItem item) => _accepts(item);
+
   bool _accepts(MediaItem item) {
     if (memberKind == null) return true;
     return item.backend == client.backend &&
@@ -288,4 +293,70 @@ class CollectionSelectionDialog extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Asks which playlist to add to: the TV front end's picker when it takes the question, else his dialog. The answer is
+/// a playlist id, `_create_new`, or null when cancelled.
+Future<String?> pickPlaylist(BuildContext context, MediaServerClient client) {
+  final tv = UiHooks.tvScreens?.containerPicker;
+  if (tv != null) {
+    final asked = tv(
+      context,
+      TvContainerPickerRequest(
+        title: t.playlists.selectPlaylist,
+        searchHint: t.playlists.searchPlaylists,
+        emptyMessage: t.playlists.noPlaylists,
+        collection: false,
+        loadPage: (start, size) async {
+          final page = await client.fetchPlaylistsPage(playlistType: 'video', smart: false, start: start, size: size);
+          return TvContainerPage(
+            entries: [
+              for (final p in page.items)
+                TvContainerEntry(id: p.id, title: p.title, itemCount: p.leafCount, smart: p.smart, enabled: !p.smart),
+            ],
+            totalCount: page.totalCount,
+          );
+        },
+      ),
+    );
+    if (asked != null) return asked;
+  }
+  return showScopedDialog<String>(
+    context: context,
+    builder: (context) => PlaylistSelectionDialog(client: client),
+  );
+}
+
+/// Asks which collection to add to (see [pickPlaylist]).
+Future<String?> pickCollection(
+  BuildContext context,
+  MediaServerClient client, {
+  required String libraryId,
+  MediaKind? memberKind,
+}) {
+  final dialog = CollectionSelectionDialog(client: client, libraryId: libraryId, memberKind: memberKind);
+  final tv = UiHooks.tvScreens?.containerPicker;
+  if (tv != null) {
+    final asked = tv(
+      context,
+      TvContainerPickerRequest(
+        title: t.collections.selectCollection,
+        searchHint: t.collections.searchCollections,
+        emptyMessage: t.libraries.noCollections,
+        collection: true,
+        loadPage: (start, size) async {
+          final page = await client.fetchCollectionsPage(libraryId, start: start, size: size);
+          return TvContainerPage(
+            entries: [
+              for (final c in page.items)
+                TvContainerEntry(id: c.id, title: c.title ?? '', itemCount: c.childCount, enabled: dialog.accepts(c)),
+            ],
+            totalCount: page.totalCount,
+          );
+        },
+      ),
+    );
+    if (asked != null) return asked;
+  }
+  return showScopedDialog<String>(context: context, builder: (context) => dialog);
 }

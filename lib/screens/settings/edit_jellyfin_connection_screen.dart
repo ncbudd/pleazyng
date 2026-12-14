@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../../navigation/ui_hooks.dart';
 import '../../utils/insecure_connection_consent.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -21,7 +24,10 @@ import 'async_form_state_mixin.dart';
 class EditJellyfinConnectionScreen extends StatefulWidget {
   final JellyfinConnection connection;
 
-  const EditJellyfinConnectionScreen({super.key, required this.connection});
+  /// Removes this connection (the profile screen's own flow); null when the screen was opened without a profile.
+  final Future<void> Function()? onRemove;
+
+  const EditJellyfinConnectionScreen({super.key, required this.connection, this.onRemove});
 
   @override
   State<EditJellyfinConnectionScreen> createState() => _EditJellyfinConnectionScreenState();
@@ -66,6 +72,21 @@ class _EditJellyfinConnectionScreenState extends State<EditJellyfinConnectionScr
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final onRemove = widget.onRemove;
+    final hooked = UiHooks.tvSettings?.editConnection?.call(
+      context,
+      TvSettingsEditConnectionRequest(
+        serverName: widget.connection.serverName,
+        product: widget.connection.dialect.productName,
+        controller: _urlsController,
+        busy: busy,
+        error: errorText,
+        onSave: () => unawaited(_save()),
+        onCancel: () => Navigator.of(context).maybePop(),
+        onRemove: onRemove == null ? null : () => unawaited(onRemove()),
+      ),
+    );
+    if (hooked != null) return hooked;
     return FocusedScrollScaffold(
       title: Text(t.connections.editMediaBrowserTitle(product: widget.connection.dialect.productName)),
       slivers: [

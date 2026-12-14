@@ -12,6 +12,7 @@ import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/companion_remote/discovery_view.dart';
 import '../../widgets/companion_remote/remote_pairing_dialog.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_provider.dart';
 import 'caldera_group_screen.dart';
 import '../../services/music/caldera_audio_sink.dart';
@@ -80,12 +81,111 @@ class _MusicGroupScreenState extends State<MusicGroupScreen> {
     super.dispose();
   }
 
+  void _openCaldera(BuildContext context) {
+    final active = context.read<ActiveProfileProvider>();
+    final profile = active.activeId;
+    final music = context.read<MusicPlaybackService>();
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CalderaGroupScreen(
+            current: () => profile != null && active.activeId == profile,
+            audio: music is NativeMusicGroupControls ? music as NativeMusicGroupControls : null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _togglePrimary(CompanionRemoteProvider remote) async {
+    if (remote.primaryMusicGroupActive) {
+      remote.leavePrimaryMusicGroup();
+      return;
+    }
+    setState(() => _primaryBusy = true);
+    try {
+      final joined = await remote.startMusicGroup();
+      if (mounted && !joined) showErrorSnackBar(context, t.musicExperience.error);
+    } finally {
+      if (mounted) setState(() => _primaryBusy = false);
+    }
+  }
+
+  /// The same group controls as rows of the TV front end's list page (his state and calls stay here).
+  TvListPageRequest _tvPage(
+    BuildContext context,
+    CompanionRemoteProvider remote,
+    List<DiscoveredHost> endpoints,
+    Iterable<DiscoveredHost> available,
+  ) {
+    final availableList = available.toList();
+    return TvListPageRequest(
+      name: 'music-group',
+      title: t.homeLayout.sync,
+      sections: [
+        TvListSection(
+          rows: [
+            TvListRow(
+              icon: 'vol',
+              label: 'Caldera / Plexamp',
+              caption: t.homeLayout.sync,
+              onPressed: () => _openCaldera(context),
+            ),
+            if (remote.supportsMusicGroup)
+              TvListRow(
+                icon: 'vol',
+                label: remote.connectedDevice?.name ?? t.companionRemote.unknownDevice,
+                caption: remote.primaryMusicGroupActive
+                    ? t.watchTogether.connected
+                    : t.companionRemote.pairing.availableDevices,
+                onPressed: _primaryBusy ? null : () => unawaited(_togglePrimary(remote)),
+              ),
+            if (remote.musicGroupActive)
+              TvListRow(icon: 'x', label: t.common.cancel, onPressed: remote.leaveMusicGroup),
+          ],
+        ),
+        if (endpoints.isNotEmpty)
+          TvListSection(
+            rows: [
+              for (final host in endpoints)
+                TvListRow(
+                  icon: 'vol',
+                  label: host.name,
+                  caption: remote.musicGroupEndpointJoined(host)
+                      ? t.watchTogether.connected
+                      : t.companionRemote.pairing.connecting,
+                  value: t.common.cancel,
+                  onPressed: () => remote.removeMusicGroupEndpoint(host),
+                ),
+            ],
+          ),
+        TvListSection(
+          label: t.companionRemote.pairing.availableDevices,
+          rows: [
+            if (availableList.isEmpty) TvListRow(icon: 'vol', label: t.companionRemote.pairing.noDevicesFound),
+            for (final host in availableList)
+              TvListRow(
+                icon: 'plus',
+                label: host.name,
+                caption: host.platform,
+                onPressed: remote.canManageMusicGroups && !_busy.contains(_key(host))
+                    ? () => unawaited(_add(host))
+                    : null,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final remote = context.watch<CompanionRemoteProvider>();
     final endpoints = remote.musicGroupEndpoints;
     final selected = endpoints.map(_key).toSet();
     final available = _hosts.where((host) => !selected.contains(_key(host)) && !remote.isOwnMusicEndpoint(host));
+    final ng = UiHooks.tvScreens?.listPage?.call(context, _tvPage(context, remote, endpoints, available));
+    if (ng != null) return ng;
     return Scaffold(
       appBar: AppBar(
         title: Text(t.homeLayout.sync),

@@ -69,27 +69,32 @@ mixin DpadReorderListMixin<E, W extends StatefulWidget> on State<W> {
     scrollIndexIntoView(scrollController, focusedIndex, alignment: _revealAlignment);
   }
 
+  /// Cancels an active move (restoring the pre-move order) or dismisses the
+  /// hosting sheet/dialog. Wired from both [handleReorderKeyEvent] and the
+  /// TV dialog's [PopScope] so Android TV system Back always works.
+  void handleReorderBack() {
+    if (movingIndex != null) {
+      setState(() {
+        final originalOrder = _originalOrder;
+        if (originalOrder != null) {
+          reorderItems = List<E>.from(originalOrder);
+        }
+        focusedIndex = _originalIndex ?? 0;
+        movingIndex = null;
+        _originalIndex = null;
+        _originalOrder = null;
+      });
+    } else {
+      OverlaySheetController.popAdaptive(context);
+    }
+  }
+
   KeyEventResult handleReorderKeyEvent(FocusNode _, KeyEvent event) {
     final key = event.logicalKey;
 
     // The gate ignores a Back release whose press landed elsewhere (focus was
     // on a sheet during KeyDown and returned here before KeyUp).
-    final backResult = _backGate.handle(event, () {
-      if (movingIndex != null) {
-        setState(() {
-          final originalOrder = _originalOrder;
-          if (originalOrder != null) {
-            reorderItems = List<E>.from(originalOrder);
-          }
-          focusedIndex = _originalIndex ?? 0;
-          movingIndex = null;
-          _originalIndex = null;
-          _originalOrder = null;
-        });
-      } else {
-        OverlaySheetController.popAdaptive(context);
-      }
-    });
+    final backResult = _backGate.handle(event, handleReorderBack);
     if (backResult != KeyEventResult.ignored) {
       return backResult;
     }

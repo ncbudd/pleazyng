@@ -8,6 +8,7 @@ import '../../discovery/discovery_choice.dart';
 import '../../discovery/discovery_store.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../utils/formatters.dart';
 import '../../utils/snackbar_helper.dart';
@@ -91,6 +92,15 @@ class _DiscoveryHistoryScreenState extends State<DiscoveryHistoryScreen> {
     DiscoveryChoiceType.liveProgram => Symbols.live_tv_rounded,
   };
 
+  String _glyphFor(DiscoveryChoice choice) => switch (choice.type) {
+    DiscoveryChoiceType.video || DiscoveryChoiceType.sourceVideo => 'film',
+    DiscoveryChoiceType.music => 'music',
+    DiscoveryChoiceType.audiobook => 'audio',
+    DiscoveryChoiceType.ebook => 'book',
+    DiscoveryChoiceType.comic => 'cards',
+    DiscoveryChoiceType.liveProgram => 'live',
+  };
+
   Future<void> _restoreToDeck(DiscoveryChoice choice) async {
     if (_restoring.contains(choice.id) || context.read<ActiveProfileProvider>().active?.id != widget.profileId) {
       return;
@@ -112,6 +122,48 @@ class _DiscoveryHistoryScreenState extends State<DiscoveryHistoryScreen> {
         .reversed
         .toList(growable: false);
 
+    final hooked = UiHooks.tvScreens?.discoveryList?.call(
+      context,
+      TvDiscoveryListRequest(
+        title: t.fileSources.history,
+        loading: _loading,
+        emptyText: profileChanged ? null : t.ng.s3c.discovery.noHistory,
+        actions: const [],
+        rows: profileChanged
+            ? const []
+            : [
+                for (final decision in recent)
+                  TvDiscoveryRow(
+                    id: '${decision.choice.id}:${decision.createdAtMs}',
+                    title: isolateDisplayText(decision.choice.title),
+                    subtitle: [
+                      _actionLabel(decision),
+                      _choiceType(decision.choice),
+                      if ((decision.createdAtMs ?? 0) > 0)
+                        formatDateTime(DateTime.fromMillisecondsSinceEpoch(decision.createdAtMs!)),
+                    ].where((value) => value.isNotEmpty).join(' · '),
+                    glyph: _glyphFor(decision.choice),
+                    art: tvChoiceArt(decision.choice),
+                    onOpen: () => widget.onDetails(decision.choice),
+                    menu: [
+                      TvListAction(
+                        label: t.discover.findNext.details,
+                        icon: 'info',
+                        onPressed: () => widget.onDetails(decision.choice),
+                      ),
+                      TvListAction(
+                        label: t.common.retry,
+                        icon: 'restart',
+                        onPressed: _restoring.contains(decision.choice.id)
+                            ? null
+                            : () => unawaited(_restoreToDeck(decision.choice)),
+                      ),
+                    ],
+                  ),
+              ],
+      ),
+    );
+    if (hooked != null) return hooked;
     return Scaffold(
       appBar: AppBar(title: Text(t.fileSources.history)),
       body: profileChanged

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:plezy/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -6,6 +8,7 @@ import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
 import '../../media/media_backend.dart';
 import '../../media/media_browser_dialect.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../theme/mono_tokens.dart';
 import '../../profiles/profile.dart';
 import '../../widgets/backend_badge.dart';
@@ -90,6 +93,36 @@ class AddConnectionScreen extends StatelessWidget {
           builder: (_) => BorrowConnectionScreen(targetProfile: targetProfile!),
         ),
     ].where((option) => backend == null || option.backend == backend).toList(growable: false);
+    Future<void> open(WidgetBuilder builder) async {
+      final added = await Navigator.push<bool>(context, MaterialPageRoute(builder: builder));
+      if (added == true && context.mounted) Navigator.of(context).pop(true);
+    }
+
+    final ng = UiHooks.tvScreens?.addConnection?.call(
+      context,
+      TvAddConnectionRequest(
+        title: scoped
+            ? t.addServer.addConnectionTitleScoped(name: targetProfile!.displayName)
+            : t.addServer.addConnectionTitle,
+        profileName: targetProfile?.displayName,
+        options: [
+          for (final o in options)
+            TvConnectionOption(
+              kind: switch (o.backend) {
+                MediaBackend.plex when o.title == t.addServer.connectDirectPlexCard => TvConnectionKind.plexAddress,
+                MediaBackend.plex => TvConnectionKind.plexAccount,
+                MediaBackend.jellyfin => TvConnectionKind.jellyfin,
+                MediaBackend.emby => TvConnectionKind.emby,
+                _ => o.leadingIcon != null ? TvConnectionKind.liveTv : TvConnectionKind.borrow,
+              },
+              title: o.title,
+              subtitle: o.subtitle,
+              open: () => unawaited(open(o.builder)),
+            ),
+        ],
+      ),
+    );
+    if (ng != null) return ng;
     final tokensRef = tokens(context);
     return FocusedScrollScaffold(
       title: Text(

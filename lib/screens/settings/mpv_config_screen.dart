@@ -11,6 +11,7 @@ import '../../focus/focusable_text_field.dart';
 import '../../focus/input_mode_tracker.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/controller_disposer_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../models/mpv_config_models.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/app_logger.dart';
@@ -211,12 +212,14 @@ class _MpvConfigScreenState extends State<MpvConfigScreen> with ListenableBindin
     if (mounted && saved) showAppSnackBar(context, t.mpvConfig.presetLoaded);
   }
 
-  Future<void> _deletePreset(MpvPreset preset) async {
-    final confirmed = await showDeleteConfirmation(
-      context,
-      title: t.mpvConfig.deletePreset,
-      message: t.mpvConfig.confirmDeletePreset,
-    );
+  Future<void> _deletePreset(MpvPreset preset, {bool confirm = true}) async {
+    final confirmed =
+        !confirm ||
+        await showDeleteConfirmation(
+          context,
+          title: t.mpvConfig.deletePreset,
+          message: t.mpvConfig.confirmDeletePreset,
+        );
     if (!confirmed) return;
     await _settingsService.deleteMpvPreset(preset.name);
     if (mounted) showSuccessSnackBar(context, t.mpvConfig.presetDeleted);
@@ -247,40 +250,64 @@ class _MpvConfigScreenState extends State<MpvConfigScreen> with ListenableBindin
               unawaited(_flushAndPop());
             }
           },
-          child: FocusedScrollScaffold(
-            title: Text(t.screens.mpvConfig),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.all(16),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: SettingsHelpHint(text: t.mpvConfig.description),
-                    ),
-                    _buildConfigEditor(),
-                    if (Platform.isLinux) ...[
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          t.mpvConfig.embeddedVoHint,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          child:
+              _tvPage() ??
+              FocusedScrollScaffold(
+                title: Text(t.screens.mpvConfig),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.all(16),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: SettingsHelpHint(text: t.mpvConfig.description),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    _buildPresetsCard(),
-                    const SizedBox(height: 24),
-                  ]),
-                ),
+                        _buildConfigEditor(),
+                        if (Platform.isLinux) ...[
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              t.mpvConfig.embeddedVoHint,
+                              style: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        _buildPresetsCard(),
+                        const SizedBox(height: 24),
+                      ]),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
         );
       },
+    );
+  }
+
+  /// The TV front end's page, when it draws one: its own rows for the lines and the presets.
+  Widget? _tvPage() {
+    final hook = UiHooks.tvScreens?.mpvConfig;
+    if (hook == null) return null;
+    return SettingValueBuilder<List<MpvPreset>>(
+      pref: SettingsService.mpvPresets,
+      builder: (context, presets, _) =>
+          hook(
+            context,
+            TvMpvConfig(
+              text: _textController.text,
+              onChanged: _handleLineEditorChanged,
+              presets: [for (final p in presets) TvMpvPreset(name: p.name, text: p.text)],
+              onSavePreset: _showSavePresetDialog,
+              onLoadPreset: (i) => _loadPreset(presets[i]),
+              onDeletePreset: (i) => _deletePreset(presets[i], confirm: false),
+            ),
+          ) ??
+          const SizedBox.shrink(),
     );
   }
 

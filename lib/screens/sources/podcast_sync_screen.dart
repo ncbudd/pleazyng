@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../utils/dialogs.dart';
 import '../../sources/gpodder_client.dart';
 import '../../sources/podcast_sync.dart';
 import '../../sources/source_controller.dart';
@@ -119,21 +120,32 @@ class _PodcastSyncScreenState extends State<PodcastSyncScreen> {
         return;
       }
       final remote = PublicationProgress.fromJson(sourceMap(conflict['remote']));
-      final useRemote = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(entry?.displayTitle ?? t.podcasts.title),
-          content: Text(
-            '${t.fileSources.conflict}\n\n${t.fileSources.useLocal}: ${Duration(milliseconds: current.positionMs).toString().split('.').first}\n'
-            '${t.fileSources.useRemote}: ${Duration(milliseconds: remote.positionMs).toString().split('.').first}',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.fileSources.useLocal)),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(t.fileSources.useRemote)),
-          ],
-        ),
+      final localText = Duration(milliseconds: current.positionMs).toString().split('.').first;
+      final remoteText = Duration(milliseconds: remote.positionMs).toString().split('.').first;
+      final tvPick = await showTvNotice(
+        context,
+        entry?.displayTitle ?? t.podcasts.title,
+        '${t.fileSources.conflict}\n\n${t.fileSources.useLocal}: $localText\n${t.fileSources.useRemote}: $remoteText',
+        [t.common.cancel, t.fileSources.useLocal, t.fileSources.useRemote],
       );
+      if (tvPick == 0 || !mounted) return;
+      final bool? useRemote = tvPick != null
+          ? tvPick == 2
+          : await showScopedDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text(entry?.displayTitle ?? t.podcasts.title),
+                content: Text(
+                  '${t.fileSources.conflict}\n\n${t.fileSources.useLocal}: ${Duration(milliseconds: current.positionMs).toString().split('.').first}\n'
+                  '${t.fileSources.useRemote}: ${Duration(milliseconds: remote.positionMs).toString().split('.').first}',
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.fileSources.useLocal)),
+                  FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(t.fileSources.useRemote)),
+                ],
+              ),
+            );
       if (useRemote == null || !mounted) {
         return;
       }

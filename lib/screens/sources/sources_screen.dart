@@ -19,6 +19,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../focus/focusable_button.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../i18n/strings.g.dart';
 import '../../i18n/presentation_formats.dart';
@@ -795,6 +796,493 @@ class _SourcesScreenState extends State<SourcesScreen> {
     return null;
   }
 
+  Future<void> _groupAudio(SourceController sources) => sourceAction(context, () async {
+    final epoch = sources.generation;
+    final (previous: previous, draft: draft) = await sources.reviewAudioGroup(widget.folder!);
+    if (!mounted || !sources.current(epoch)) return;
+    final order = await reviewSourceAudioOrder(context, draft.audio);
+    if (order == null || !mounted) return;
+    sources.requireSession(epoch);
+    final book = draft.copyWith(files: [...order, ...draft.ebooks]);
+    await sources.saveAudioGroup(book, previous: previous);
+    if (mounted && sources.current(epoch)) await _open(book);
+  });
+
+  Future<void> _pushThenLoad(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    if (mounted) await _load();
+  }
+
+  static TvSourcesGlyph _glyphFor(SourceItemKind kind) => switch (kind) {
+    SourceItemKind.comic => TvSourcesGlyph.comic,
+    SourceItemKind.folder => TvSourcesGlyph.folder,
+    SourceItemKind.ebook => TvSourcesGlyph.book,
+    SourceItemKind.audiobook => TvSourcesGlyph.audio,
+    SourceItemKind.music => TvSourcesGlyph.music,
+    SourceItemKind.video => TvSourcesGlyph.video,
+    SourceItemKind.unknown => TvSourcesGlyph.file,
+  };
+
+  TvSourcesRow _entryRow(SourceEntry e, {PublicationProgress? progress}) => TvSourcesRow(
+    title: e.displayTitle,
+    subtitle: [
+      e.author,
+      e.series,
+      ?e.periodical?.label,
+      ?_offlineLabel(e),
+      if ((_canonicalCards[e.key]?.copies.length ?? 0) > 1)
+        t.streaming.availableCopiesCount(count: _canonicalCards[e.key]!.copies.length),
+    ].where((s) => s.isNotEmpty).join(' · '),
+    glyph: _glyphFor(e.kind),
+    progress: progress?.fraction,
+    onTap: () => _open(e),
+  );
+
+  TvSourcesRow _jobRow(SourceController sources, Map<String, dynamic> job) {
+    final state = job['state'];
+    final retryable = state == 'failed' || state == 'paused';
+    final actionLabel = retryable ? t.common.retry : t.common.cancel;
+    final statusLabel = switch (state) {
+      'running' => t.fileSources.downloadRunning,
+      'queued' => t.fileSources.downloadQueued,
+      'paused' => t.fileSources.downloadPaused,
+      'failed' => t.fileSources.downloadFailed,
+      'importing' => t.fileSources.importing,
+      'orphaned' => t.fileSources.importInterrupted,
+      _ => t.fileSources.downloadQueued,
+    };
+    final label = (job['label'] as String?)?.trim() ?? '';
+    final key = job['key'] as String;
+    final action = _loading || state == 'orphaned'
+        ? null
+        : () => sourceAction(context, () async {
+            if (retryable) {
+              await sources.retryDownload(key);
+            } else {
+              await sources.cancelDownload(key);
+            }
+            if (mounted) await _load();
+          });
+    return TvSourcesRow(
+      title: label.isEmpty ? t.fileSources.offline : isolateDisplayText(label),
+      subtitle: state == 'orphaned' ? statusLabel : '$statusLabel · $actionLabel',
+      glyph: TvSourcesGlyph.download,
+      onTap: action,
+      menu: [
+        if (state != 'orphaned' && action != null) TvSourcesMenuItem(label: actionLabel, onTap: action),
+        TvSourcesMenuItem(
+          label: t.fileSources.removeDownloadJob,
+          destructive: true,
+          enabled: !_loading,
+          onTap: () => sourceAction(context, () async {
+            if (!await showConfirmDialog(
+              context,
+              title: t.fileSources.removeDownloadJob,
+              message: t.fileSources.confirmRemoveDownloadJob,
+              confirmText: t.fileSources.removeDownloadJob,
+              isDestructive: true,
+            )) {
+              return;
+            }
+            try {
+              await sources.removeDownloadJob(key);
+            } on SourceException catch (error) {
+              if (error.reason != SourceFailure.conflict) rethrow;
+              if (!mounted) return;
+              showSnackBar(context, t.fileSources.downloadAlreadyComplete);
+            }
+            if (mounted) await _load();
+          }),
+        ),
+      ],
+    );
+  }
+
+  TvSourcesRow _retiredRow(SourceController sources, String profile, Map<String, dynamic> copy) {
+    final key = copy['key'] as String;
+    final fingerprint = copy['fingerprint'] as String;
+    final label = (copy['label'] as String?)?.trim() ?? '';
+    final version = fingerprint.length > 12 ? fingerprint.substring(0, 12) : fingerprint;
+    Future<void> remove() => sourceAction(context, () async {
+      if (!await showConfirmDialog(
+        context,
+        title: t.fileSources.removeDownloadJob,
+        message: t.fileSources.confirmRemoveDownloadJob,
+        confirmText: t.fileSources.removeDownloadJob,
+        isDestructive: true,
+      )) {
+        return;
+      }
+      if (!mounted || sources.profileId != profile) return;
+      final removed = await sources.downloads.removeRetiredDownload(profile, key, fingerprint);
+      if (!removed && mounted) showSnackBar(context, t.fileSources.retiredOfflineCopyHelp);
+      if (mounted) await _load();
+    });
+    return TvSourcesRow(
+      title: label.isEmpty ? t.fileSources.offline : isolateDisplayText(label),
+      subtitle: '${t.fileSources.retiredOfflineCopyHelp} · $version',
+      glyph: TvSourcesGlyph.bookmark,
+      onTap: _loading ? null : () => unawaited(remove()),
+      menu: [
+        TvSourcesMenuItem(
+          label: t.fileSources.removeDownloadJob,
+          destructive: true,
+          enabled: !_loading,
+          onTap: () => unawaited(remove()),
+        ),
+      ],
+    );
+  }
+
+  /// The data of the TV front end's page: the same rows, filters, options and actions as the Material build.
+  TvSources _tvData({
+    required SourceController sources,
+    required List<SourceEntry> entries,
+    required List<PublicationProgress> continuations,
+    required bool root,
+    required List<FileSource> configuredSources,
+    required List<RemoteStreamAccount> remoteAccounts,
+    required int remoteAddonCount,
+    required bool streamingReady,
+    required RemoteStreamingProvider? streaming,
+  }) {
+    final grid = widget.shelf != null || widget.source?.kind == FileSourceKind.remoteCloud;
+    final sections = <TvSourcesSection>[];
+    if (widget.offlineOnly && _downloadJobs.isNotEmpty) {
+      sections.add(
+        TvSourcesSection(
+          title: t.fileSources.downloadQueue,
+          rows: [for (final job in _downloadJobs) _jobRow(sources, job)],
+        ),
+      );
+    }
+    if (widget.offlineOnly && _retiredDownloads.isNotEmpty) {
+      sections.add(
+        TvSourcesSection(
+          title: t.fileSources.retiredOfflineCopies,
+          rows: [for (final copy in _retiredDownloads) _retiredRow(sources, sources.profileId!, copy)],
+        ),
+      );
+    }
+    if (root) {
+      sections.add(
+        TvSourcesSection(
+          rows: [
+            TvSourcesRow(
+              title: t.podcasts.title,
+              subtitle: t.podcasts.discover,
+              glyph: TvSourcesGlyph.podcast,
+              chevron: true,
+              onTap: () => unawaited(_pushThenLoad(const PodcastsScreen())),
+            ),
+            TvSourcesRow(
+              title: t.universalMedia.title,
+              subtitle: t.universalMedia.shortcutHelp,
+              glyph: TvSourcesGlyph.play,
+              chevron: true,
+              onTap: () =>
+                  unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OpenMediaScreen()))),
+            ),
+            TvSourcesRow(
+              title: t.lending.title,
+              glyph: TvSourcesGlyph.library,
+              chevron: true,
+              onTap: () => unawaited(
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PublicLibrariesScreen())),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (!appleStoreRestricted) {
+        sections.add(
+          TvSourcesSection(
+            title: t.streaming.title,
+            rows: [
+              if (!streamingReady || remoteAccounts.isEmpty)
+                TvSourcesRow(
+                  title: t.streaming.manageConnections,
+                  subtitle: streaming?.loadFailed == true
+                      ? t.streaming.settingsLoadFailed
+                      : remoteAddonCount == 0
+                      ? t.streaming.subtitle
+                      : t.streaming.connectionsConfigured(count: remoteAddonCount),
+                  glyph: TvSourcesGlyph.play,
+                  chevron: true,
+                  onTap: () => unawaited(_manageRemoteStreaming()),
+                )
+              else ...[
+                for (final account in remoteAccounts)
+                  TvSourcesRow(
+                    title: _remoteServiceName(account.service),
+                    subtitle: [
+                      t.streaming.browseCloud,
+                      t.streaming.accountConnected(username: account.displayName),
+                    ].join(' · '),
+                    glyph: TvSourcesGlyph.cloud,
+                    chevron: true,
+                    onTap: () => unawaited(_openRemoteCloud(account)),
+                  ),
+                TvSourcesRow(
+                  title: t.streaming.manageConnections,
+                  subtitle: t.streaming.connectionsConfigured(count: remoteAccounts.length + remoteAddonCount),
+                  glyph: TvSourcesGlyph.tune,
+                  chevron: true,
+                  onTap: () => unawaited(_manageRemoteStreaming()),
+                ),
+              ],
+            ],
+          ),
+        );
+      }
+      sections.add(
+        TvSourcesSection(
+          rows: [
+            for (final source in configuredSources)
+              TvSourcesRow(
+                title: source.name,
+                subtitle: sourceTransportLabel(source),
+                glyph: TvSourcesGlyph.source,
+                marker: FileSourceMark(source.kind),
+                onTap: () => unawaited(_pushThenLoad(SourcesScreen(source: source))),
+                menu: [
+                  TvSourcesMenuItem(
+                    label: sources.scanning.containsKey(source.id) ? t.fileSources.cancelScan : t.fileSources.scan,
+                    onTap: () => unawaited(
+                      _sourceAction(sources.scanning.containsKey(source.id) ? 'cancel-scan' : 'scan', source),
+                    ),
+                  ),
+                  TvSourcesMenuItem(
+                    label: t.fileSources.reconnect,
+                    onTap: () => unawaited(_sourceAction('reconnect', source)),
+                  ),
+                  TvSourcesMenuItem(
+                    label: t.fileSources.removeSource,
+                    destructive: true,
+                    onTap: () => unawaited(_sourceAction('remove', source)),
+                  ),
+                ],
+              ),
+            TvSourcesRow(
+              title: t.fileSources.downloads,
+              glyph: TvSourcesGlyph.download,
+              chevron: true,
+              onTap: () => unawaited(_pushThenLoad(const SourcesScreen(offlineOnly: true))),
+            ),
+          ],
+        ),
+      );
+      if (_query.isEmpty) {
+        for (final mode in PublicationMode.values) {
+          final of = continuations.where((p) => p.mode == mode).take(6).toList();
+          if (of.isEmpty) continue;
+          sections.add(
+            TvSourcesSection(
+              title: switch (mode) {
+                PublicationMode.reading => t.fileSources.continueReading,
+                PublicationMode.listening => t.fileSources.continueListening,
+                PublicationMode.watching => t.fileSources.continueWatching,
+              },
+              rows: [
+                for (final progress in of)
+                  _entryRow(_entries.firstWhere((e) => e.key == progress.entryKey), progress: progress),
+              ],
+            ),
+          );
+        }
+      }
+    }
+
+    TvSourcesMenuItem item(String label, VoidCallback onTap, {bool selected = false, bool enabled = true}) =>
+        TvSourcesMenuItem(label: label, selected: selected, enabled: enabled, onTap: onTap);
+    void run(String action) => unawaited(_optionsAction(action, sources));
+    final menu = <TvSourcesMenuGroup>[
+      TvSourcesMenuGroup(
+        header: t.audiobook.librarySort,
+        items: [
+          for (final value in PublicationSort.values)
+            item(
+              switch (value) {
+                PublicationSort.title => t.audiobook.sortTitle,
+                PublicationSort.author => t.audiobook.sortAuthor,
+                PublicationSort.narrator => t.audiobook.sortNarrator,
+                PublicationSort.series => t.audiobook.sortSeries,
+                PublicationSort.recent => t.audiobook.sortRecent,
+                PublicationSort.issueDate => t.fileSources.issueDate,
+              },
+              () => run('sort:${value.name}'),
+              selected: _sort == value,
+            ),
+        ],
+      ),
+      TvSourcesMenuGroup(
+        header: t.audiobook.statusFilter,
+        items: [
+          for (final value in PublicationStatus.values)
+            item(
+              switch (value) {
+                PublicationStatus.all => t.audiobook.statusAll,
+                PublicationStatus.unstarted => t.audiobook.statusNew,
+                PublicationStatus.inProgress => t.audiobook.statusProgress,
+                PublicationStatus.finished => t.audiobook.statusFinished,
+              },
+              () => run('status:${value.name}'),
+              selected: _status == value,
+            ),
+        ],
+      ),
+      if (widget.source == null)
+        TvSourcesMenuGroup(
+          items: [
+            item(t.audiobook.syncTitle, () => run('reading-listening-sync')),
+            item(t.fileSources.offlineQuota, () => run('offline-quota')),
+          ],
+        ),
+      if (widget.source?.kind == FileSourceKind.remoteCloud)
+        TvSourcesMenuGroup(items: [item(t.streaming.manageConnections, () => run('manage-streaming-connections'))]),
+      if (root)
+        TvSourcesMenuGroup(
+          items: [
+            item(t.podcasts.title, () => run('podcasts')),
+            item(t.podcasts.importOpml, () => run('import-podcast-opml')),
+            item(
+              t.podcasts.exportOpml,
+              () => run('export-podcast-opml'),
+              enabled: sources.sources.any((source) => source.kind == FileSourceKind.podcastRss),
+            ),
+          ],
+        ),
+      TvSourcesMenuGroup(items: [item(t.fileSources.refresh, () => run('refresh'), enabled: !_loading)]),
+    ];
+
+    final actions = <TvSourcesAction>[
+      if (widget.shelf == PublicationShelf.magazines && _magazinePublications.isNotEmpty)
+        TvSourcesAction(
+          label: _magazine?.publication ?? t.fileSources.publicationName,
+          glyph: 'filter',
+          enabled: !_loading,
+          onTap: () => unawaited(_chooseMagazine(sources)),
+        ),
+      if (widget.shelf == PublicationShelf.comics && PlatformDetector.canReadPublications)
+        TvSourcesAction(
+          label: t.comics.readLists,
+          glyph: 'list',
+          onTap: () => unawaited(
+            Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ComicReadingListsScreen())),
+          ),
+        ),
+      if (root)
+        TvSourcesAction(
+          label: t.fileSources.importFiles,
+          glyph: 'file',
+          enabled: !_loading,
+          onTap: () => unawaited(sourceAction(context, _import)),
+        ),
+      if (root)
+        TvSourcesAction(
+          label: t.fileSources.add,
+          glyph: 'plus',
+          onTap: () => unawaited(_pushThenLoad(const AddSourceScreen())),
+        ),
+      if (widget.folder != null && _entries.any((entry) => entry.isFolder || entry.audio.isNotEmpty))
+        TvSourcesAction(
+          label: t.fileSources.groupAudio,
+          glyph: 'audio',
+          enabled: !_loading,
+          onTap: () => unawaited(_groupAudio(sources)),
+        ),
+      if (root)
+        TvSourcesAction(
+          label: t.fileSources.sync,
+          glyph: 'refresh',
+          onTap: () => unawaited(
+            sourceAction(context, () async {
+              await sources.sync();
+              if (mounted) showSnackBar(context, t.fileSources.synced);
+              await _load(refresh: true);
+            }),
+          ),
+        ),
+    ];
+
+    final kinds = <SourceItemKind?, String>{
+      null: t.fileSources.all,
+      SourceItemKind.ebook: t.fileSources.ebooks,
+      SourceItemKind.audiobook: t.fileSources.audiobooks,
+      SourceItemKind.music: t.fileSources.audio,
+      SourceItemKind.video: t.fileSources.video,
+    };
+    return TvSources(
+      title: widget.offlineOnly
+          ? t.fileSources.downloads
+          : widget.folder?.title ??
+                widget.source?.name ??
+                (widget.shelf == null ? t.fileSources.title : shelfLabel(widget.shelf!)),
+      hint: root ? t.fileSources.subtitle : null,
+      loading: _loading,
+      indexing: _canonicalIndexing,
+      error: _error == null ? null : sourceFailureText(_error!),
+      sections: sections,
+      rows: grid ? const [] : [for (final e in entries) _entryRow(e)],
+      posters: grid ? [for (final e in entries) _poster(e)] : const [],
+      kinds: [
+        for (final pair in kinds.entries)
+          TvSourcesKind(
+            label: pair.value,
+            selected: _filter == pair.key,
+            onTap: () => setState(() => _filter = pair.key),
+          ),
+      ],
+      actions: actions,
+      menu: menu,
+      optionsLabel: t.common.options,
+      query: _query,
+      searchLabel: root ? t.fileSources.searchCached : t.fileSources.search,
+      onSearch: (v) {
+        _searchController.text = v;
+        setState(() => _query = v);
+        if (widget.source == null || widget.offlineOnly || _usingIndexFallback) {
+          _searchTimer?.cancel();
+          _searchTimer = Timer(const Duration(milliseconds: 250), () => _load());
+        }
+      },
+      emptyText: root ? t.fileSources.emptyHint : t.fileSources.empty,
+      showEmpty: entries.isEmpty && !_loading,
+      onLoadMore: _next == null || _loading ? null : () => _load(more: true),
+      loadMoreLabel: t.fileSources.loadMore,
+    );
+  }
+
+  Future<void> _optionsAction(String action, SourceController sources) async {
+    if (action.startsWith('sort:')) {
+      final value = PublicationSort.values.firstWhere((value) => value.name == action.substring(5));
+      setState(() => _sort = value);
+      unawaited(_saveBrowsePreference());
+      if (_globalShelfOrder) await _load();
+    } else if (action.startsWith('status:')) {
+      final value = PublicationStatus.values.firstWhere((value) => value.name == action.substring(7));
+      setState(() => _status = value);
+      unawaited(_saveBrowsePreference());
+      if (_globalShelfOrder) await _load();
+    } else if (action == 'reading-listening-sync') {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const SourceSyncScreen()));
+      if (mounted) await _load();
+    } else if (action == 'offline-quota') {
+      await _editOfflineQuota(sources);
+    } else if (action == 'manage-streaming-connections') {
+      await _manageRemoteStreaming();
+    } else if (action == 'podcasts') {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const PodcastsScreen()));
+      if (mounted) await _load();
+    } else if (action == 'import-podcast-opml') {
+      await sourceAction(context, _importPodcastOpml);
+    } else if (action == 'export-podcast-opml') {
+      await sourceAction(context, _exportPodcastOpml);
+    } else if (action == 'refresh') {
+      await _load(refresh: true);
+    }
+  }
+
   Widget itemTile(SourceEntry e, int index, int count, {PublicationProgress? progress}) => SourceTile(
     key: ValueKey('${_canonicalCards[e.key]?.id ?? e.key}:${progress?.mode.name ?? ''}'),
     title: e.displayTitle,
@@ -842,6 +1330,24 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final continuations =
         _progress.where((p) => !p.finished && p.fraction < 1 && _entries.any((e) => e.key == p.entryKey)).toList()
           ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final tvHook = UiHooks.tvScreens?.sourcesPage;
+    if (tvHook != null) {
+      final tv = tvHook(
+        context,
+        _tvData(
+          sources: sources,
+          entries: entries,
+          continuations: continuations,
+          root: root,
+          configuredSources: configuredSources,
+          remoteAccounts: remoteAccounts,
+          remoteAddonCount: remoteAddonCount,
+          streamingReady: streamingReadyForSource,
+          streaming: streaming,
+        ),
+      );
+      if (tv != null) return tv;
+    }
     return FocusedScrollScaffold(
       automaticallyImplyLeading: !widget.embedded,
       title:
@@ -935,35 +1441,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               enabled: !_loading,
             ),
           ],
-          onSelected: (action) async {
-            if (action.startsWith('sort:')) {
-              final value = PublicationSort.values.firstWhere((value) => value.name == action.substring(5));
-              setState(() => _sort = value);
-              unawaited(_saveBrowsePreference());
-              if (_globalShelfOrder) await _load();
-            } else if (action.startsWith('status:')) {
-              final value = PublicationStatus.values.firstWhere((value) => value.name == action.substring(7));
-              setState(() => _status = value);
-              unawaited(_saveBrowsePreference());
-              if (_globalShelfOrder) await _load();
-            } else if (action == 'reading-listening-sync') {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => const SourceSyncScreen()));
-              if (mounted) await _load();
-            } else if (action == 'offline-quota') {
-              await _editOfflineQuota(sources);
-            } else if (action == 'manage-streaming-connections') {
-              await _manageRemoteStreaming();
-            } else if (action == 'podcasts') {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => const PodcastsScreen()));
-              if (mounted) await _load();
-            } else if (action == 'import-podcast-opml') {
-              await sourceAction(context, _importPodcastOpml);
-            } else if (action == 'export-podcast-opml') {
-              await sourceAction(context, _exportPodcastOpml);
-            } else if (action == 'refresh') {
-              await _load(refresh: true);
-            }
-          },
+          onSelected: (action) => _optionsAction(action, sources),
         ),
         if (root)
           IconButton(
@@ -983,19 +1461,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         if (widget.folder != null && _entries.any((entry) => entry.isFolder || entry.audio.isNotEmpty))
           IconButton(
             tooltip: t.fileSources.groupAudio,
-            onPressed: _loading
-                ? null
-                : () => sourceAction(context, () async {
-                    final epoch = sources.generation;
-                    final (previous: previous, draft: draft) = await sources.reviewAudioGroup(widget.folder!);
-                    if (!mounted || !sources.current(epoch)) return;
-                    final order = await reviewSourceAudioOrder(context, draft.audio);
-                    if (order == null || !mounted) return;
-                    sources.requireSession(epoch);
-                    final book = draft.copyWith(files: [...order, ...draft.ebooks]);
-                    await sources.saveAudioGroup(book, previous: previous);
-                    if (mounted && sources.current(epoch)) await _open(book);
-                  }),
+            onPressed: _loading ? null : () => _groupAudio(sources),
             icon: const AppIcon(Symbols.library_music_rounded),
           ),
         if (root)

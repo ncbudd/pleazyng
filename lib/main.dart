@@ -22,7 +22,9 @@ import 'connection/connection.dart';
 import 'connection/connection_bootstrap.dart';
 import 'connection/connection_registry.dart';
 import 'navigation/profile_navigation_scope.dart';
+import 'navigation/ui_hooks.dart';
 import 'navigation/profile_session_screen.dart';
+import 'ng/ng_bootstrap.dart';
 import 'profiles/active_profile_binder.dart';
 import 'profiles/active_profile_provider.dart';
 import 'profiles/profile.dart';
@@ -356,6 +358,7 @@ Future<void> _bootstrapApp() async {
 Future<StartupThemeResolution> _resolveStartupTheme() async {
   final settings = await SettingsService.getInstance();
   await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
+  ngInstallLook();
   final palette = ThemeProvider.resolveStored(settings, unlocked: SupporterService.startupUnlocked(settings)).palette;
   ThemeProvider.applyWindowChromeBrightness(
     ThemeProvider.isDarkFor(palette, WidgetsBinding.instance.platformDispatcher.platformBrightness),
@@ -1178,6 +1181,14 @@ Future<_StartupDependencies> _initializeStartup(SettingsService settings, {File?
         VideoDecodeCapabilities.getInstance(),
       ).wait;
     });
+    // The new TV UI (lib/ng) installs its hooks once TV detection has answered; elsewhere it does nothing.
+    // The decision to run it waits for detection itself: the combined phase above can time out (10 s) on a slow cold
+    // boot while detection is still running, which used to leave the old UI on for that whole launch. The singleton is
+    // memoised, so this joins the same detection instead of starting another.
+    await _optionalGatePhase(StartupPhase.deviceCapabilities, () async {
+      await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
+      await ngBootstrap();
+    }, timeout: const Duration(seconds: 30));
 
     if (userAuthorities != null) {
       await _optionalGatePhase(StartupPhase.certificateTrust, () => userAuthorities);
@@ -1485,6 +1496,9 @@ void _registerAppLicenses() {
     yield LicenseEntryWithLineBreaks(const [
       'ANVIL interpolation models (NihilDigit)',
     ], await rootBundle.loadString('assets/licenses/ANVIL_MIT_LICENSE.txt'));
+    yield LicenseEntryWithLineBreaks(const [
+      'Inter (TV UI font)',
+    ], await rootBundle.loadString('assets/licenses/Inter_OFL.txt'));
     yield LicenseEntryWithLineBreaks(const [
       'MilkRust native integration (AGPL-3.0)',
     ], await rootBundle.loadString('assets/licenses/MilkRust_Native.txt'));
@@ -2404,6 +2418,7 @@ class _AppShell extends StatelessWidget {
                     darkTheme: themeProvider.darkTheme,
                     themeMode: themeProvider.materialThemeMode,
                     navigatorKey: rootNavigatorKey,
+                    navigatorObservers: UiHooks.navigatorObservers,
                     home: SetupScreen(databaseRecoveryOutcome: databaseRecoveryOutcome),
                     // Siri Remote select + gamepad A report as
                     // LogicalKeyboardKey.{select,gameButtonA} which aren't
@@ -2423,7 +2438,10 @@ class _AppShell extends StatelessWidget {
                         service: context.watch<SupporterService>(),
                         child: child ?? const SizedBox.shrink(),
                       );
-                      final shell = rootShell(NavigatorBackHandler(navigatorKey: rootNavigatorKey, child: gatedChild));
+                      final shell = UiHooks.wrapApp(
+                        context,
+                        rootShell(NavigatorBackHandler(navigatorKey: rootNavigatorKey, child: gatedChild)),
+                      );
                       if (!agentControlEnabled) {
                         return AppAccessibility(child: shell);
                       }
@@ -2982,7 +3000,18 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
+  Widget build(BuildContext context) =>
+      UiHooks.tvScreens?.starting?.call(
+        context,
+        TvStartingRequest(
+          status: _statusMessage,
+          servers: [for (final (name, connected) in _serverStatus.values) (name: name, connected: connected)],
+          onWatchDownloads: _enteringOffline ? null : () => unawaited(_enterOfflineMode()),
+        ),
+      ) ??
+      _buildDefault(context);
+
+  Widget _buildDefault(BuildContext context) => ColoredBox(
     color: Theme.of(context).scaffoldBackgroundColor,
     child: SafeArea(
       child: LayoutBuilder(

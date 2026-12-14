@@ -264,3 +264,7 @@ class _ProjectorSetupScreenState extends State<ProjectorSetupScreen> {
     );
   }
 }
+
+/// Tells the viewport to ignore the saved insets while a calibration screen is open, so the screen being fitted stays
+/// at full size (used by the TV settings page that replaces [ProjectorSetupScreen]).
+void setProjectorCalibrating(bool value) => _calibrating.value = value;

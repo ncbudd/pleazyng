@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../focus/back_press.dart';
+import '../navigation/ui_hooks.dart';
 import 'bottom_sheet_header.dart';
 
 /// Shared page layout for bottom sheets with a stable header and content area.
@@ -32,6 +33,9 @@ class BottomSheetPageScaffold extends StatelessWidget {
   final bool showHeaderDivider;
   final FocusNode? closeFocusNode;
 
+  /// The TV front end may draw its own sheet frame around [child] (an [action] goes above the body).
+  final bool tvFrame;
+
   const BottomSheetPageScaffold({
     super.key,
     required this.title,
@@ -47,10 +51,28 @@ class BottomSheetPageScaffold extends StatelessWidget {
     this.showHeaderBorder = true,
     this.showHeaderDivider = false,
     this.closeFocusNode,
+    this.tvFrame = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (tvFrame) {
+      final body = action == null
+          ? child
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: action),
+                Flexible(child: child),
+              ],
+            );
+      final framed = UiHooks.tvScreens?.infoSheet?.call(
+        context,
+        TvInfoSheetRequest(title: title, onBack: onBack, child: body),
+      );
+      if (framed != null) return framed;
+    }
     Widget content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [

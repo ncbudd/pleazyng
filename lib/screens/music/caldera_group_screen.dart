@@ -9,6 +9,7 @@ import '../../services/music/caldera_audio_sink.dart';
 import '../../services/music/caldera_audio_source.dart';
 import '../../services/music/caldera_native_host.dart';
 import '../../services/music/caldera_mesh_equalizer.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import 'caldera_equalizer_screen.dart';
@@ -126,23 +127,34 @@ class _CalderaGroupScreenState extends State<CalderaGroupScreen> {
 
   Future<void> _manualConnection() async {
     var entered = '';
-    final endpoint = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t.companionRemote.pairing.manualConnection),
-        content: TextField(
-          onChanged: (value) => entered = value,
-          autofocus: true,
-          maxLength: 64,
-          decoration: const InputDecoration(hintText: '192.168.1.100:32500'),
-          onSubmitted: (value) => Navigator.pop(context, value),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(context, entered), child: Text(t.common.connect)),
-        ],
-      ),
-    );
+    final tvAsk = UiHooks.tvScreens?.textInput;
+    final endpoint = tvAsk != null
+        ? await tvAsk(
+            context,
+            TvTextInputRequest(
+              title: t.companionRemote.pairing.manualConnection,
+              label: t.companionRemote.pairing.manualConnection,
+              hint: '192.168.1.100:32500',
+              confirmLabel: t.common.connect,
+            ),
+          )
+        : await showDialog<String>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(t.companionRemote.pairing.manualConnection),
+              content: TextField(
+                onChanged: (value) => entered = value,
+                autofocus: true,
+                maxLength: 64,
+                decoration: const InputDecoration(hintText: '192.168.1.100:32500'),
+                onSubmitted: (value) => Navigator.pop(context, value),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
+                FilledButton(onPressed: () => Navigator.pop(context, entered), child: Text(t.common.connect)),
+              ],
+            ),
+          );
     if (endpoint == null || !_current) return;
     await _run(() async {
       final node = await _client.inspect(endpoint.trim(), current: () => _current);

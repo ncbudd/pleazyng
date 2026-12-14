@@ -18,6 +18,7 @@ import '../media/media_item_merge.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../media/media_playlist.dart';
+import '../navigation/ui_hooks.dart';
 import '../providers/discover_provider.dart';
 import '../screens/actor_media_screen.dart';
 import '../screens/collection_detail_screen.dart';
@@ -210,9 +211,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (item is MediaPlaylist) {
     var changed = false;
     final result = await FoldBrowserScope.detailNavigator(context).push<bool>(
-      MaterialPageRoute(
-        builder: (context) => PlaylistDetailScreen(playlist: item, onChanged: () => changed = true),
-      ),
+      UiHooks.buildPlaylistRoute(item) ??
+          MaterialPageRoute<bool>(
+            builder: (context) => PlaylistDetailScreen(playlist: item, onChanged: () => changed = true),
+          ),
     );
     return result == true || changed ? MediaNavigationResult.listRefreshNeeded : MediaNavigationResult.navigated;
   }
@@ -236,7 +238,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (playDirectly && !isOffline) {
     final copies = context.read<DiscoverProvider?>()?.continueWatchingCopiesOf(mi) ?? const <MediaItem>[];
     if (copies.length > 1) {
-      final picked = await _pickContinueWatchingCopy(context, copies);
+      final decide = UiHooks.tvScreens?.pickContinueCopy;
+      final ruled = decide == null ? null : await decide(context, copies);
+      if (!context.mounted) return MediaNavigationResult.navigated;
+      final picked = ruled ?? await _pickContinueWatchingCopy(context, copies);
       if (picked == null || !context.mounted) return MediaNavigationResult.navigated;
       mi = picked;
     }
@@ -314,9 +319,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   switch (mi.kind) {
     case MediaKind.collection:
       final result = await FoldBrowserScope.detailNavigator(context).push<bool>(
-        MaterialPageRoute(
-          builder: (context) => CollectionDetailScreen(collection: mi, isOffline: isOffline),
-        ),
+        (isOffline ? null : UiHooks.buildCollectionRoute(mi)) ??
+            MaterialPageRoute<bool>(
+              builder: (context) => CollectionDetailScreen(collection: mi, isOffline: isOffline),
+            ),
       );
       // If collection was deleted, signal that list refresh is needed
       if (result == true) {
@@ -423,6 +429,21 @@ Future<void> navigateToPersonMedia(
   String? serverName,
   required MediaBackend backend,
 }) async {
+  final hooked = UiHooks.buildPersonRoute(
+    PersonRouteRequest(
+      personId: personId,
+      name: name,
+      thumbPath: thumbPath,
+      characterName: characterName,
+      serverId: serverId,
+      serverName: serverName,
+      backend: backend,
+    ),
+  );
+  if (hooked != null) {
+    await FoldBrowserScope.detailNavigator(context).push<void>(hooked);
+    return;
+  }
   await FoldBrowserScope.detailNavigator(context).push<void>(
     MaterialPageRoute(
       builder: (_) => ActorMediaScreen(

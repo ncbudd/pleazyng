@@ -12,6 +12,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_item_types.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../providers/playback_state_provider.dart';
 import '../../../services/download_artwork_service.dart';
 import '../../../services/download_storage_service.dart';
@@ -326,6 +327,37 @@ class VideoPlayerPlayNextOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final episode = nextEpisode;
     if (episode == null) return const SizedBox.shrink();
+    // A front end may draw the card; the focus nodes, the countdown and what Cancel / Play next do stay ours.
+    if (visible) {
+      final custom = UiHooks.playNextPrompt?.call(
+        context,
+        PlayNextPromptRequest(
+          nextEpisode: episode,
+          countdown: autoPlayCountdown,
+          totalSeconds: SettingsService.instanceOrNull?.read(SettingsService.playNextCountdown) ?? 5,
+          playFocusNode: confirmFocusNode,
+          cancelFocusNode: cancelFocusNode,
+          onCancel: onCancel,
+          onPlayNext: onPlayNext,
+        ),
+      );
+      if (custom != null) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: PipService().isPipActive,
+          builder: (context, isInPip, _) => isInPip
+              ? const SizedBox.shrink()
+              : Positioned(
+                  right: 40,
+                  bottom: 41,
+                  child: _VideoPlayerPromptInteractionHold(
+                    chromeController: chromeController,
+                    focusNodes: [cancelFocusNode, confirmFocusNode],
+                    child: custom,
+                  ),
+                ),
+        );
+      }
+    }
     // Resolved only while shown: the overlay sits in the player build with
     // visible=false for the whole episode, and the lookup hashes the artwork
     // path per call.
@@ -458,6 +490,9 @@ class _PlayNextEpisodeHeader extends StatelessWidget {
   }
 }
 
+/// How long the Still watching prompt counts down before playback pauses.
+const int kStillWatchingSeconds = 30;
+
 class VideoPlayerStillWatchingOverlay extends StatelessWidget {
   final bool visible;
   final ValueListenable<int> countdown;
@@ -480,6 +515,34 @@ class VideoPlayerStillWatchingOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A front end may draw the card; the countdown, the focus nodes and what Pause / Continue do stay ours.
+    if (visible) {
+      final custom = UiHooks.stillWatchingPrompt?.call(
+        context,
+        StillWatchingPromptRequest(
+          countdown: countdown,
+          totalSeconds: kStillWatchingSeconds,
+          pauseFocusNode: pauseFocusNode,
+          continueFocusNode: continueFocusNode,
+          onPause: onPause,
+          onContinue: onContinue,
+        ),
+      );
+      if (custom != null) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: PipService().isPipActive,
+          builder: (context, isInPip, _) => isInPip
+              ? const SizedBox.shrink()
+              : Positioned.fill(
+                  child: _VideoPlayerPromptInteractionHold(
+                    chromeController: chromeController,
+                    focusNodes: [pauseFocusNode, continueFocusNode],
+                    child: custom,
+                  ),
+                ),
+        );
+      }
+    }
     return _VideoPlayerPromptShell(
       visible: visible,
       chromeController: chromeController,

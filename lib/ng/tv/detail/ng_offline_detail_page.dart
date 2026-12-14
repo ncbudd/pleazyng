@@ -1,0 +1,430 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/ids.dart';
+import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../../providers/download_provider.dart';
+import '../../../utils/download_deletion_confirmation.dart';
+import '../../../utils/formatters.dart';
+import '../../../utils/video_player_navigation.dart';
+import '../kit/ng_dialogs.dart';
+import '../kit/ng_glyph.dart';
+import '../kit/ng_kit_theme.dart';
+import '../onboarding/ng_onb_page.dart';
+import '../theme/ng_tokens.dart';
+
+/// Native S5 Obsidian Cinema detail page for Offline / Downloaded movies,
+/// shows, and episodes (replaces stock MediaDetailScreen fallback on TV).
+class NgOfflineDetailPage extends StatefulWidget {
+  const NgOfflineDetailPage({super.key, required this.item});
+
+  final MediaItem item;
+
+  @override
+  State<NgOfflineDetailPage> createState() => _NgOfflineDetailPageState();
+}
+
+class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
+  String _formatBytes(int? bytes) {
+    if (bytes == null || bytes <= 0) return '';
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    }
+    return '${(bytes / (1024 * 1024)).round()} MB';
+  }
+
+  List<MediaItem> _downloadedEpisodes(DownloadProvider downloads) {
+    final item = widget.item;
+    // Raw metadata includes incomplete downloads and ids can repeat across servers.
+    final eps = switch (item.kind) {
+      MediaKind.show => downloads.getDownloadedEpisodesForShow(item.globalKey).toList(),
+      MediaKind.season =>
+        downloads.downloadedEpisodes.where((ep) => ep.serverId == item.serverId && ep.parentId == item.id).toList(),
+      _ => const <MediaItem>[],
+    };
+    if (eps.isEmpty) return eps;
+    eps.sort((a, b) {
+      final sa = a.parentIndex ?? 0;
+      final sb = b.parentIndex ?? 0;
+      if (sa != sb) return sa.compareTo(sb);
+      return (a.index ?? 0).compareTo(b.index ?? 0);
+    });
+    return eps;
+  }
+
+  Future<void> _play(MediaItem target, {bool fromStart = false}) async {
+    await navigateToVideoPlayer(
+      context,
+      metadata: fromStart ? target.copyWith(viewOffsetMs: 0) : target,
+      isOffline: true,
+    );
+  }
+
+  Future<void> _deleteDownload(DownloadProvider downloads, MediaItem target, {bool popAfter = true}) async {
+    if (!await requestDownloadDeletionPin(context) || !mounted) return;
+    final confirmed = await showNgConfirm(
+      context,
+      title: t.downloads.deleteDownload,
+      body: t.downloads.deleteConfirm(title: target.displayTitle),
+      confirmLabel: t.ng.b6.downloads.deleteConfirm,
+      keepLabel: t.ng.b6.downloads.deleteKeep,
+      destructive: true,
+      confirmIcon: 'trash',
+    );
+    if (!confirmed || !mounted) return;
+    await downloads.deleteDownload(target.globalKey);
+    if (mounted && popAfter) {
+      Navigator.of(context).maybePop(true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final downloads = context.watch<DownloadProvider>();
+    final item = widget.item;
+    final size = MediaQuery.sizeOf(context);
+    final episodes = _downloadedEpisodes(downloads);
+    final isContainer = item.kind == MediaKind.show || item.kind == MediaKind.season;
+    final primaryPlay = isContainer ? episodes.firstOrNull : item;
+    final sizes = downloads.downloadSizes;
+    final bytes = isContainer
+        ? episodes.fold<int>(0, (acc, ep) => acc + (sizes[ep.globalKey] ?? 0))
+        : sizes[item.globalKey];
+    final sizeLabel = _formatBytes(bytes);
+
+    final artPath = item.serverId != null
+        ? downloads.getArtworkLocalPath(ServerId(item.serverId!), item.artPath ?? item.thumbPath)
+        : null;
+    final hasOffset = (primaryPlay?.viewOffsetMs ?? 0) > 0;
+
+    final metaParts = <String>[
+      if (item.year != null) '${item.year}',
+      if (item.durationMs != null && item.durationMs! > 0) formatDurationTextual(item.durationMs!),
+      if (item.contentRating != null && item.contentRating!.isNotEmpty) item.contentRating!,
+      if (isContainer && episodes.isNotEmpty) '${t.downloads.title} · ${episodes.length}',
+    ];
+
+    return Scaffold(
+      backgroundColor: tokens.base,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (artPath != null && File(artPath).existsSync())
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: size.height * 0.72,
+              child: Image.file(File(artPath), fit: BoxFit.cover, cacheWidth: 1280),
+            ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    tokens.base.withValues(alpha: 0.96),
+                    tokens.base.withValues(alpha: 0.78),
+                    tokens.base.withValues(alpha: 0.30),
+                  ],
+                  stops: const [0.0, 0.48, 1.0],
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, tokens.base.withValues(alpha: 0.65), tokens.base],
+                  stops: const [0.0, 0.56, 0.86],
+                ),
+              ),
+            ),
+          ),
+          const Positioned(top: 24, right: 36, child: NgClock()),
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(56, 76, 56, 48),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: size.width * 0.60),
+                  child: Text(
+                    item.displayTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: NgKit.text(38, 44, tokens.textPrimary, weight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: tokens.restFill,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: tokens.hairline),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          NgGlyph('download', size: 13, color: tokens.textPrimary),
+                          const SizedBox(width: 6),
+                          Text(
+                            sizeLabel.isNotEmpty ? 'Downloaded · $sizeLabel' : 'Downloaded',
+                            style: NgKit.text(12.5, 16, tokens.textPrimary, weight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (metaParts.isNotEmpty)
+                      Text(
+                        metaParts.join(' · '),
+                        style: NgKit.text(13.5, 18, tokens.textSecondary, weight: FontWeight.w500),
+                      ),
+                  ],
+                ),
+                if (item.summary != null && item.summary!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: size.width * 0.54),
+                    child: Text(
+                      item.summary!.trim(),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: NgKit.text(14.5, 22, tokens.textSecondary, weight: FontWeight.w400),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    if (primaryPlay == null)
+                      Text(t.downloads.noDownloads)
+                    else
+                      _OfflinePill(
+                        autofocus: true,
+                        glyph: 'play',
+                        label: hasOffset ? t.ng.s3c.detail.resume : t.ng.s3c.detail.play,
+                        primary: true,
+                        onPressed: () => unawaited(_play(primaryPlay)),
+                      ),
+                    if (primaryPlay != null && hasOffset)
+                      _OfflinePill(
+                        glyph: 'restart',
+                        label: t.ng.s3c.detail.startOver,
+                        onPressed: () => unawaited(_play(primaryPlay, fromStart: true)),
+                      ),
+                    if (!isContainer)
+                      _OfflinePill(
+                        glyph: 'trash',
+                        label: t.downloads.deleteDownload,
+                        destructive: true,
+                        onPressed: () => unawaited(_deleteDownload(downloads, item)),
+                      ),
+                  ],
+                ),
+                if (episodes.isNotEmpty) ...[
+                  const SizedBox(height: 36),
+                  Text(t.downloads.title, style: NgKit.text(16, 22, tokens.textPrimary, weight: FontWeight.w600)),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 176,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: episodes.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 14),
+                      itemBuilder: (context, i) {
+                        final ep = episodes[i];
+                        final epArt = ep.serverId != null
+                            ? downloads.getArtworkLocalPath(ServerId(ep.serverId!), ep.thumbPath)
+                            : null;
+                        final epSize = _formatBytes(sizes[ep.globalKey]);
+                        final se = [
+                          if (ep.parentIndex != null) 'S${ep.parentIndex}',
+                          if (ep.index != null) 'E${ep.index}',
+                        ].join(' ');
+                        return _OfflineEpisodeCard(
+                          artPath: epArt,
+                          title: [se, ep.title ?? ''].where((s) => s.isNotEmpty).join(' · '),
+                          subtitle: epSize,
+                          onPlay: () => unawaited(_play(ep)),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfflinePill extends StatefulWidget {
+  const _OfflinePill({
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+    this.autofocus = false,
+    this.primary = false,
+    this.destructive = false,
+  });
+
+  final String glyph;
+  final String label;
+  final VoidCallback onPressed;
+  final bool autofocus;
+  final bool primary;
+  final bool destructive;
+
+  @override
+  State<_OfflinePill> createState() => _OfflinePillState();
+}
+
+class _OfflinePillState extends State<_OfflinePill> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final bg = _focused ? tokens.accent : (widget.primary ? tokens.currentFill : tokens.restFillOverArt);
+    final fg = _focused ? tokens.accentInk : (widget.destructive ? NgKit.error : tokens.textPrimary);
+
+    return Focus(
+      autofocus: widget.autofocus,
+      onFocusChange: (f) {
+        if (_focused != f) setState(() => _focused = f);
+      },
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.select || event.logicalKey == LogicalKeyboardKey.enter)) {
+          widget.onPressed();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: GestureDetector(
+        onTap: widget.onPressed,
+        child: AnimatedScale(
+          scale: _focused ? 1.04 : 1.0,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _focused ? Colors.transparent : tokens.hairline),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NgGlyph(widget.glyph, size: 16, color: fg),
+                const SizedBox(width: 8),
+                Text(widget.label, style: NgKit.text(14, 18, fg, weight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineEpisodeCard extends StatefulWidget {
+  const _OfflineEpisodeCard({required this.artPath, required this.title, required this.subtitle, required this.onPlay});
+
+  final String? artPath;
+  final String title;
+  final String subtitle;
+  final VoidCallback onPlay;
+
+  @override
+  State<_OfflineEpisodeCard> createState() => _OfflineEpisodeCardState();
+}
+
+class _OfflineEpisodeCardState extends State<_OfflineEpisodeCard> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    return Focus(
+      onFocusChange: (f) {
+        if (_focused != f) setState(() => _focused = f);
+      },
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.select || event.logicalKey == LogicalKeyboardKey.enter)) {
+          widget.onPlay();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: GestureDetector(
+        onTap: widget.onPlay,
+        child: SizedBox(
+          width: 210,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                height: 118,
+                width: 210,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _focused ? tokens.accent : tokens.hairline, width: _focused ? 2.5 : 1),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: widget.artPath != null && File(widget.artPath!).existsSync()
+                      ? Image.file(File(widget.artPath!), fit: BoxFit.cover, cacheWidth: 420)
+                      : ColoredBox(
+                          color: tokens.panelSurface,
+                          child: Center(child: NgGlyph('film', size: 26, color: tokens.textTertiary)),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w600),
+              ),
+              if (widget.subtitle.isNotEmpty)
+                Text(
+                  widget.subtitle,
+                  maxLines: 1,
+                  style: NgKit.text(11.5, 16, tokens.textTertiary, weight: FontWeight.w500),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

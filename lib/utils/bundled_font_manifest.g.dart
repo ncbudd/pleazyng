@@ -17,3 +17,34 @@ const bundledFontAssets = <PackedAsset>[
     packedSha256Digest: '333501a182f729553681770c60d7bce51e652e0ca271ecc3748e9e60c2b94c7a',
   ),
 ];
+
+const bundledUiFontAssets = <PackedAsset>[
+  PackedAsset(
+    asset: 'assets/inter-regular.ttf.xz',
+    length: 341396,
+    sha256Digest: '33c18937b139cc0ae288e620c6dbe7d65286ba5100789ae641b4ace0956abcff',
+    packedLength: 120172,
+    packedSha256Digest: '6d28e1c51564a93f83b4ebb14c3ed579cdb57c30912a29386850ebb23dfb5324',
+  ),
+  PackedAsset(
+    asset: 'assets/inter-medium.ttf.xz',
+    length: 341984,
+    sha256Digest: '88885a120af64ab602b5bc6ed42ece267243fd855f5b68a5cc56c8a8a6f091c4',
+    packedLength: 122964,
+    packedSha256Digest: '43729ca4444d0585e157731e7a0c22719192646b9c5ff5697ba271f391e822c6',
+  ),
+  PackedAsset(
+    asset: 'assets/inter-semibold.ttf.xz',
+    length: 342660,
+    sha256Digest: '409c2e0b09f2d856681bfd42d625c9c8b26e407f20b527b62b2e50512b5d1c68',
+    packedLength: 123316,
+    packedSha256Digest: 'bfdc4f1e6675b054feb8013abf8b70ca73f4c0d0c820549e628837c22d433c18',
+  ),
+  PackedAsset(
+    asset: 'assets/inter-bold.ttf.xz',
+    length: 343104,
+    sha256Digest: '25ea58ec65fab92254a80b9096c4f8aab5b7b547caf6ea2bad168e6ca33b614c',
+    packedLength: 123920,
+    packedSha256Digest: '5a49cfdd650b1212bc491ddba5126d2c8d99cc774281d7832722d208cd78bcd6',
+  ),
+];

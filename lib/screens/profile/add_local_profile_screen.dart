@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/controller_disposer_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/profile.dart';
 import '../../profiles/profile_registry.dart';
 import '../../utils/snackbar_helper.dart';
@@ -106,6 +107,19 @@ class _AddLocalProfileScreenState extends State<AddLocalProfileScreen> with Cont
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ng = UiHooks.tvScreens?.addLocalProfile?.call(
+      context,
+      TvAddLocalProfileRequest(
+        name: _nameController,
+        hasPin: _pinHash != null,
+        busy: _saving || _hashingPin,
+        onSetPin: _setPin,
+        onClearPin: _clearPin,
+        onCreate: _saveAndContinue,
+        onCancel: () => Navigator.of(context).maybePop(),
+      ),
+    );
+    if (ng != null) return ng;
     return FocusedScrollScaffold(
       title: Text(t.profiles.newProfile),
       slivers: [

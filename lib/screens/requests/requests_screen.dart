@@ -7,6 +7,7 @@ import '../../focus/focusable_text_field.dart';
 import '../../i18n/strings.g.dart';
 import '../../media/media_kind.dart';
 import '../../mixins/refreshable.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../models/seerr/seerr_media.dart';
 import '../../models/seerr/seerr_request_item.dart';
 import '../../providers/seerr_account_provider.dart';
@@ -154,8 +155,61 @@ class _RequestsScreenState extends State<RequestsScreen> with FocusableTab, Refr
     }
   }
 
+  String _rowId(SeerrRequestItem item) => '${item.category.name}:${item.id}';
+
+  Widget? _hooked(BuildContext context) {
+    final hook = UiHooks.tvScreens?.requests;
+    if (hook == null) return null;
+    final client = _client;
+    return hook(
+      context,
+      TvRequestsRequest(
+        title: t.seerr.requests,
+        discover: _discover,
+        discoverLabel: t.discover.title,
+        categories: [for (final category in SeerrRequestCategory.values) (category.name, _categoryLabel(category))],
+        selectedCategory: _category.name,
+        query: _search.text,
+        rows: [
+          for (final item in _items)
+            TvRequestRow(
+              id: _rowId(item),
+              title: item.title,
+              status: client == null ? '' : _requestItemStatusLabel(item, client),
+              is4k: item.is4k,
+            ),
+        ],
+        loading: _loading,
+        failed: _failed,
+        hasMore: _hasMore,
+        revoked: client == null,
+        entryFocus: _discoverFocus,
+        onDiscover: (value) {
+          _discover = value;
+          _load();
+        },
+        onCategory: (id) {
+          _category = SeerrRequestCategory.values.firstWhere((c) => c.name == id, orElse: () => _category);
+          _load();
+        },
+        onSearch: (text) {
+          _search.text = text;
+          _load();
+        },
+        onRefresh: _load,
+        onLoadMore: () => _load(more: true),
+        onOpen: (id) {
+          final item = _items.where((i) => _rowId(i) == id).firstOrNull;
+          if (item != null) _open(item);
+        },
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FocusedScrollScaffold(
+  Widget build(BuildContext context) => _hooked(context) ?? _legacy(context);
+
+  Widget _legacy(BuildContext context) => FocusedScrollScaffold(
     title: Text(t.seerr.requests),
     slivers: [
       SliverPadding(
@@ -304,17 +358,29 @@ class _RequestDetailState extends State<_RequestDetail> {
 
   Future<void> _withdraw() async {
     if (_busy || !_current || !widget.client.canWithdrawRequest(widget.item)) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(t.seerr.withdrawRequest),
-        content: Text(widget.item.title),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(t.common.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(t.seerr.withdrawRequest)),
-        ],
-      ),
-    );
+    final confirmHook = UiHooks.tvScreens?.confirm;
+    final confirmed = confirmHook != null
+        ? await confirmHook(
+            context,
+            TvConfirmRequest(
+              title: t.seerr.withdrawRequest,
+              body: widget.item.title,
+              confirmLabel: t.seerr.withdrawRequest,
+              cancelLabel: t.common.cancel,
+              destructive: true,
+            ),
+          )
+        : await showDialog<bool>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: Text(t.seerr.withdrawRequest),
+              content: Text(widget.item.title),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(t.common.cancel)),
+                FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(t.seerr.withdrawRequest)),
+              ],
+            ),
+          );
     if (!mounted || !_current || confirmed != true || _busy) return;
     setState(() {
       _busy = true;
@@ -356,6 +422,31 @@ class _RequestDetailState extends State<_RequestDetail> {
         status != SeerrMediaStatus.available &&
         status != SeerrMediaStatus.blocklisted &&
         (item.category == SeerrRequestCategory.shows || !item.isRequested(widget.client.session.product));
+    final detailHook = UiHooks.tvScreens?.requestDetail;
+    if (detailHook != null) {
+      final hooked = detailHook(
+        context,
+        TvRequestDetailRequest(
+          title: item.is4k ? '${item.title} · 4K' : item.title,
+          status: _submitted ? t.seerr.requestSubmitted : _requestItemStatusLabel(item, widget.client),
+          overview: item.overview,
+          error: _error,
+          busy: _busy,
+          actions: [
+            TvRequestAction(label: t.common.close, onPressed: () => Navigator.of(context).pop()),
+            if (item.category.isBook &&
+                status == SeerrMediaStatus.available &&
+                context.read<SourceController?>() != null)
+              TvRequestAction(label: t.fileSources.title, onPressed: _busy ? null : _openAvailableBook),
+            if (widget.client.canWithdrawRequest(item))
+              TvRequestAction(label: t.seerr.withdrawRequest, onPressed: _busy ? null : _withdraw),
+            if (canRequest && requestable && !item.is4k)
+              TvRequestAction(label: t.seerr.request, primary: true, onPressed: _busy || _submitted ? null : _request),
+          ],
+        ),
+      );
+      if (hooked != null) return hooked;
+    }
     return AlertDialog(
       title: Text(item.is4k ? '${item.title} · 4K' : item.title),
       content: SizedBox(

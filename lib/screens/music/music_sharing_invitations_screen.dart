@@ -6,6 +6,7 @@ import '../../models/plex/plex_source_invitation.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../services/music/plex_sharing_invitations.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../widgets/app_icon.dart';
 
 class MusicSharingInvitationsScreen extends StatefulWidget {
@@ -54,34 +55,46 @@ class _MusicSharingInvitationsScreenState extends State<MusicSharingInvitationsS
     setState(() => _deciding = true);
     var attempted = false, failed = false;
     try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  accept
-                      ? t.musicTools.sharingAcceptConfirm(owner: invitation.ownerName)
-                      : t.musicTools.sharingDeclineConfirm(owner: invitation.ownerName),
+      final tvConfirm = UiHooks.tvScreens?.confirm;
+      final confirmed = tvConfirm != null
+          ? await tvConfirm(
+              context,
+              TvConfirmRequest(
+                title: accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject,
+                body:
+                    '${accept ? t.musicTools.sharingAcceptConfirm(owner: invitation.ownerName) : t.musicTools.sharingDeclineConfirm(owner: invitation.ownerName)}\n\n${t.musicTools.sharingInvitationHint}',
+                confirmLabel: accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject,
+                cancelLabel: t.common.cancel,
+              ),
+            )
+          : await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text(accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        accept
+                            ? t.musicTools.sharingAcceptConfirm(owner: invitation.ownerName)
+                            : t.musicTools.sharingDeclineConfirm(owner: invitation.ownerName),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(t.musicTools.sharingInvitationHint),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                Text(t.musicTools.sharingInvitationHint),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.common.cancel)),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject),
-            ),
-          ],
-        ),
-      );
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.common.cancel)),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(accept ? t.musicTools.sharingInvitationAccept : t.musicTools.sharingInvitationReject),
+                  ),
+                ],
+              ),
+            );
       if (confirmed != true || !mounted || !identical(generation, _generation) || !widget.catalog.current) return;
       attempted = true;
       await widget.catalog.respond(invitation, accept: accept);
@@ -108,6 +121,47 @@ class _MusicSharingInvitationsScreenState extends State<MusicSharingInvitationsS
     context.watch<MultiServerProvider?>();
     final current = widget.catalog.current;
     final busy = _loading || _deciding || !current;
+    final ng = UiHooks.tvScreens?.listPage?.call(
+      context,
+      TvListPageRequest(
+        name: 'music-sharing-invitations',
+        title: t.musicTools.sharingInvitationsTitle,
+        sub: t.musicTools.sharingInvitationHint,
+        sections: [
+          TvListSection(
+            rows: [
+              TvListRow(
+                icon: 'refresh',
+                label: t.common.refresh,
+                caption: _failed || !current ? t.musicExperience.error : null,
+                onPressed: busy ? null : _load,
+              ),
+              if (_loading) TvListRow(icon: 'clock', label: t.common.loading),
+              if (current && !_loading && !_failed && _entries.isEmpty)
+                TvListRow(icon: 'users', label: t.musicTools.noSharingInvitations),
+            ],
+          ),
+          if (current)
+            for (final invitation in _entries)
+              TvListSection(
+                label: invitation.ownerName,
+                rows: [
+                  TvListRow(
+                    icon: 'check',
+                    label: t.musicTools.sharingInvitationAccept,
+                    onPressed: busy ? null : () => _respond(invitation, accept: true),
+                  ),
+                  TvListRow(
+                    icon: 'x',
+                    label: t.musicTools.sharingInvitationReject,
+                    onPressed: busy ? null : () => _respond(invitation, accept: false),
+                  ),
+                ],
+              ),
+        ],
+      ),
+    );
+    if (ng != null) return ng;
     return Scaffold(
       appBar: AppBar(
         title: Text(t.musicTools.sharingInvitationsTitle),

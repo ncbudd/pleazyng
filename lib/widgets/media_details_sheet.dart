@@ -4,6 +4,7 @@ import '../focus/focusable_wrapper.dart';
 import '../i18n/presentation_formats.dart';
 import '../media/media_item.dart';
 import '../media/media_item_types.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/content_utils.dart';
 import '../utils/formatters.dart';
 import '../utils/media_quality_labels.dart';
@@ -88,61 +89,63 @@ class _MediaDetailsSheetState extends State<MediaDetailsSheet> {
     final description = widget.description;
     final metadataStyle = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.1);
 
-    return BottomSheetPageScaffold(
-      title: item.displayTitle,
-      showHeaderBorder: false,
-      // One chrome-less focus stop around the viewport: like the file-info
-      // sheet's fields there is nothing to activate, so no focus chrome is
-      // drawn — the arrows only page the content beneath.
-      child: FocusableWrapper(
-        onNavigateUp: () => _scrollBy(-1),
-        onNavigateDown: () => _scrollBy(1),
-        delegateFocusBorder: true,
-        disableScale: true,
-        autoScroll: false,
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (episodeTitle != null && episodeTitle.isNotEmpty) ...[
-                Text(episodeTitle, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-              ],
-              if (labels.isNotEmpty || ratings.isNotEmpty)
-                // The hero line's free-flowing look, but wrapping instead
-                // of shedding: plain bulleted text with the badge run
-                // riding the line as one more segment.
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: labels.join(FittedMetadataLine.separator)),
-                      if (labels.isNotEmpty && ratings.isNotEmpty) const TextSpan(text: FittedMetadataLine.separator),
-                      if (ratings.isNotEmpty)
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: InlineRatingBadges(ratings: ratings, textStyle: metadataStyle),
-                        ),
-                    ],
-                  ),
-                  style: metadataStyle,
-                ),
-              if (genres.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  genres.join(FittedMetadataLine.separator),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
-              if (description != null && description.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(description, style: theme.textTheme.bodyLarge?.copyWith(height: 1.5)),
-              ],
+    // One chrome-less focus stop around the viewport: like the file-info
+    // sheet's fields there is nothing to activate, so no focus chrome is
+    // drawn — the arrows only page the content beneath.
+    final body = FocusableWrapper(
+      onNavigateUp: () => _scrollBy(-1),
+      onNavigateDown: () => _scrollBy(1),
+      delegateFocusBorder: true,
+      disableScale: true,
+      autoScroll: false,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (episodeTitle != null && episodeTitle.isNotEmpty) ...[
+              Text(episodeTitle, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
             ],
-          ),
+            if (labels.isNotEmpty || ratings.isNotEmpty)
+              // The hero line's free-flowing look, but wrapping instead
+              // of shedding: plain bulleted text with the badge run
+              // riding the line as one more segment.
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: labels.join(FittedMetadataLine.separator)),
+                    if (labels.isNotEmpty && ratings.isNotEmpty) const TextSpan(text: FittedMetadataLine.separator),
+                    if (ratings.isNotEmpty)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: InlineRatingBadges(ratings: ratings, textStyle: metadataStyle),
+                      ),
+                  ],
+                ),
+                style: metadataStyle,
+              ),
+            if (genres.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                genres.join(FittedMetadataLine.separator),
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+            if (description != null && description.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(description, style: theme.textTheme.bodyLarge?.copyWith(height: 1.5)),
+            ],
+          ],
         ),
       ),
     );
+    final tvSheet = UiHooks.tvScreens?.infoSheet?.call(
+      context,
+      TvInfoSheetRequest(title: item.displayTitle, child: body),
+    );
+    if (tvSheet != null) return tvSheet;
+    return BottomSheetPageScaffold(title: item.displayTitle, showHeaderBorder: false, child: body);
   }
 }

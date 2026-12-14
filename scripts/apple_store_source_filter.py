@@ -185,6 +185,22 @@ def apply_apple_store_source_filter(root: Path) -> tuple[dict[Path, bytes], dict
         ),
     }
 
+    # Frozen releases before the TV redesign have neither of these routes.
+    # Require both anchors when the new shell is present, even if it is off at runtime.
+    if (root / "lib/ng/ng_bootstrap.dart").is_file():
+        changes["lib/ng/tv/shell/ng_tv_shell.dart"] = (
+            ("import '../games/ng_games_host.dart';\n", "", "TV Games host import"),
+            (
+                "      NavigationTabId.games => appleStoreRestricted ? const SizedBox.shrink() : NgGamesHost(gamesKey: key),",
+                "      NavigationTabId.games => const SizedBox.shrink(),",
+                "TV Games tab route",
+            ),
+        )
+        changes["lib/ng/tv/settings/pages/ng_set_system.dart"] = (
+            ("import '../../games/ng_game_settings_row.dart';\n", "", "TV Games settings import"),
+            ("          if (allowGames) const NgGameSettingsRow(),\n", "", "TV Games settings route"),
+        )
+
     originals: dict[Path, bytes] = {}
     receipts: list[dict[str, str]] = []
     filtered_files: dict[Path, bytes] = {}

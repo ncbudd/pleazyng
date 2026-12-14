@@ -11,9 +11,7 @@ import '../../services/trackers/oauth_proxy_client.dart';
 import '../../services/trackers/tracker_constants.dart';
 import '../../services/settings_service.dart';
 import '../../utils/dialogs.dart';
-import '../../widgets/app_icon.dart';
 import '../../widgets/device_code_dialog.dart';
-import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/oauth_proxy_dialog.dart';
 import '../../widgets/settings_page.dart';
 import 'tracker_account_settings_body.dart';
@@ -108,7 +106,7 @@ class TrackerConfig {
   final Future<void> Function(TrackersProvider) disconnect;
 
   /// Extra rows for the account section, shown under the account tile.
-  final List<Widget> Function(BuildContext context, TrackersProvider account)? accountActions;
+  final List<TrackerAccountAction> Function(BuildContext context, TrackersProvider account)? accountActions;
 
   const TrackerConfig({
     required this.service,
@@ -145,10 +143,10 @@ class TrackerConfig {
     disconnect: (a) => a.disconnectSimkl(),
     accountActions: (context, a) => [
       if (a.isSimklLegacy)
-        FocusableListTile(
-          leading: const AppIcon(Symbols.sync_rounded, fill: 1),
-          title: Text(t.services.simklReconnect.title),
-          subtitle: Text(t.services.simklReconnect.subtitle),
+        TrackerAccountAction(
+          icon: Symbols.sync_rounded,
+          title: t.services.simklReconnect.title,
+          subtitle: t.services.simklReconnect.subtitle,
           onTap: () => unawaited(startSimklReconnection(context)),
         ),
     ],
@@ -161,16 +159,11 @@ class TrackerConfig {
     username: (a) => a.mdblistUsername,
     disconnect: (a) => a.disconnectMdblist(),
     accountActions: (context, a) => [
-      FocusableListTile(
-        leading: const AppIcon(Symbols.view_list_rounded, fill: 1),
-        title: Text(t.explore.mdblistShelves.manage),
-        subtitle: Text(t.explore.mdblistShelves.manageDescription),
-        trailing: AppIcon(
-          Directionality.of(context) == TextDirection.rtl
-              ? Symbols.chevron_left_rounded
-              : Symbols.chevron_right_rounded,
-          fill: 1,
-        ),
+      TrackerAccountAction(
+        icon: Symbols.view_list_rounded,
+        title: t.explore.mdblistShelves.manage,
+        subtitle: t.explore.mdblistShelves.manageDescription,
+        chevron: true,
         onTap: () =>
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MdblistExploreShelvesScreen())),
       ),
@@ -216,6 +209,7 @@ class TrackerSettingsScreen extends StatelessWidget {
         final username = config.username(account);
         return TrackerAccountSettingsBody(
           title: title,
+          titleText: config.displayName,
           accountTitle: username != null ? t.services.connectedAs(username: username) : config.displayName,
           service: config.service,
           accountActions: config.accountActions?.call(context, account) ?? const [],

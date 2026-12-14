@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../utils/insecure_connection_consent.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -9,6 +11,7 @@ import '../../i18n/strings.g.dart';
 import '../../mixins/controller_disposer_mixin.dart';
 import '../../media/media_backend.dart';
 import '../../models/catalog/catalog_item.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../models/seerr/seerr_public_settings.dart';
 import '../../models/seerr/seerr_session.dart';
 import '../../providers/seerr_account_provider.dart';
@@ -148,7 +151,14 @@ class _SeerrConnectScreenState extends State<SeerrConnectScreen>
 
   Future<void> _signInWithCredentials() async {
     final baseUrl = _baseUrl;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final state = _formKey.currentState;
+    if (state != null) {
+      if (!state.validate()) return;
+    } else if (_identifierController.text.trim().isEmpty || _passwordController.text.isEmpty) {
+      // The TV front end draws no Form; the same two fields are required.
+      setErrorText(t.addServer.required);
+      return;
+    }
     if (!await confirmInsecureConnection(context, baseUrl) || !mounted) return;
     final form = _form;
     await runAsync<void>(() async {
@@ -250,8 +260,106 @@ class _SeerrConnectScreenState extends State<SeerrConnectScreen>
     _ => t.errors.reasonUnexpected,
   };
 
+  /// The TV front end's page for the same state, when it draws one: every row is data, the keyboard dialog
+  /// fills the text rows into the same controllers.
+  Widget? _tvPage() {
+    final hook = UiHooks.tvScreens?.seerrConnect;
+    if (hook == null) return null;
+    final instance = _instance;
+    final rows = <TvSeerrRow>[];
+    if (instance == null) {
+      rows
+        ..add(
+          TvSeerrField(
+            label: t.seerr.serverUrl,
+            value: _urlController.text,
+            onChanged: (v) => setState(() => _urlController.text = v),
+          ),
+        )
+        ..add(TvSeerrAction(label: t.seerr.checkServer, primary: true, onTap: () => unawaited(_probe())));
+    } else {
+      final mediaForm = _mediaServerForm;
+      final showLocalOption = instance.localLogin && _form != _CredentialForm.local;
+      final showMediaOption = mediaForm != _CredentialForm.none && _form != mediaForm;
+      final noMethods = !_offersPlex && mediaForm == _CredentialForm.none && !instance.localLogin;
+      rows.add(
+        TvSeerrAction(
+          label: instance.instanceLabel,
+          caption: _baseUrl,
+          value: t.addServer.change,
+          onTap: _resetToUrlStep,
+        ),
+      );
+      if (_offersPlex) {
+        rows.add(TvSeerrAction(label: t.auth.signInWithPlex, primary: true, onTap: () => unawaited(_signInWithPlex())));
+      }
+      if (_form != _CredentialForm.none) {
+        final isLocal = _form == _CredentialForm.local;
+        rows
+          ..add(
+            TvSeerrField(
+              label: isLocal ? t.seerr.email : t.addServer.username,
+              value: _identifierController.text,
+              onChanged: (v) => setState(() => _identifierController.text = v),
+            ),
+          )
+          ..add(
+            TvSeerrField(
+              label: t.addServer.password,
+              value: _passwordController.text,
+              obscure: true,
+              onChanged: (v) => setState(() => _passwordController.text = v),
+            ),
+          )
+          ..add(
+            TvSeerrAction(label: t.addServer.signIn, primary: true, onTap: () => unawaited(_signInWithCredentials())),
+          );
+        if (_form == _CredentialForm.jellyfin) {
+          rows.add(TvSeerrAction(label: t.auth.useQuickConnect, onTap: () => unawaited(_startQuickConnect())));
+        }
+      }
+      if (showMediaOption) {
+        rows.add(
+          TvSeerrAction(
+            label: mediaForm == _CredentialForm.emby ? t.seerr.signInWithEmby : t.seerr.signInWithJellyfin,
+            onTap: () => _switchForm(mediaForm),
+          ),
+        );
+      }
+      if (showLocalOption) {
+        rows.add(TvSeerrAction(label: t.seerr.signInWithLocal, onTap: () => _switchForm(_CredentialForm.local)));
+      }
+      if (noMethods) {
+        rows.add(TvSeerrAction(label: t.seerr.noSignInMethods, onTap: () {}));
+      }
+    }
+    final code = quickConnectCode;
+    return hook(
+      context,
+      TvSeerrConnect(
+        title: t.seerr.connectTitle,
+        rows: rows,
+        busy: busy,
+        error: errorText,
+        serverLine: _baseUrl,
+        quickConnect: code == null
+            ? null
+            : TvSeerrQuickConnect(
+                code: code,
+                onCancel: cancelQuickConnect,
+                onNewCode: () {
+                  cancelQuickConnect();
+                  unawaited(_startQuickConnect());
+                },
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tv = _tvPage();
+    if (tv != null) return tv;
     final theme = Theme.of(context);
     return FocusedScrollScaffold(
       title: Text(t.seerr.connectTitle),

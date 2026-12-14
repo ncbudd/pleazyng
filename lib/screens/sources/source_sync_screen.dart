@@ -22,6 +22,7 @@ import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import 'add_source_screen.dart';
 import 'source_widgets.dart';
+import '../../utils/snackbar_helper.dart';
 
 class SourceSyncScreen extends StatefulWidget {
   const SourceSyncScreen({super.key});
@@ -101,6 +102,7 @@ class _SourceSyncScreenState extends State<SourceSyncScreen> {
   Future<void> _confirmSync(SourceController controller, PublicationSyncConfig config) async {
     final confirmed = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(t.audiobook.syncTitle),
@@ -134,7 +136,7 @@ class _SourceSyncScreenState extends State<SourceSyncScreen> {
         bytes: Uint8List.fromList(utf8.encode(content)),
       );
       if (saved != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.audiobook.recoveryExported)));
+        showSnackBar(context, t.audiobook.recoveryExported);
       }
     });
   }
@@ -143,6 +145,7 @@ class _SourceSyncScreenState extends State<SourceSyncScreen> {
     final generation = controller.generation;
     final confirmed = await showScopedDialog<bool>(
       context: context,
+      tvShell: true,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(t.audiobook.recoveryImport),
@@ -173,7 +176,7 @@ class _SourceSyncScreenState extends State<SourceSyncScreen> {
       controller.requireSession(generation);
       if (!mounted) return;
       await controller.importCloudSyncRecovery(utf8.decode(bytes));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.audiobook.recoveryImported)));
+      if (mounted) showSnackBar(context, t.audiobook.recoveryImported);
     });
   }
 

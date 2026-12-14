@@ -9,6 +9,7 @@ import '../../connection/connection.dart';
 import '../../connection/connection_registry.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/controller_disposer_mixin.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../models/plex/plex_home_user.dart';
 import '../../profiles/active_profile_binder.dart';
 import '../../profiles/active_profile_provider.dart';
@@ -19,6 +20,7 @@ import '../../profiles/profile_connection.dart';
 import '../../profiles/profile_connection_registry.dart';
 import '../../profiles/profile_merge.dart';
 import '../../profiles/profile_registry.dart';
+import '../../services/settings_mutation_service.dart';
 import '../../services/settings_service.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../focus/focusable_button.dart';
@@ -200,9 +202,23 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
 
   Future<void> _editConnection(Connection conn) async {
     if (conn is! JellyfinConnection) return;
-    final changed = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => EditJellyfinConnectionScreen(connection: conn)));
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EditJellyfinConnectionScreen(
+          connection: conn,
+          onRemove: () async {
+            final registry = context.read<ProfileConnectionRegistry>();
+            final nav = Navigator.of(context);
+            final pc = await registry.get(_profile.id, conn.id);
+            if (pc == null || !mounted) return;
+            await _removeConnection(pc, conn);
+            // Confirmed: the connection is gone, so leave the edit page it was open on.
+            final still = await registry.get(_profile.id, conn.id);
+            if (still == null && mounted) nav.maybePop();
+          },
+        ),
+      ),
+    );
     if (changed != true || !mounted) return;
     setState(() {});
     unawaited(context.read<ActiveProfileBinder>().rebindIfActive(_profile.id));
@@ -229,11 +245,48 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
     Navigator.of(context).pop(true);
   }
 
+  /// What the TV page draws: his state and methods; the PIN goes out as a yes or no only.
+  TvProfileDetailRequest _tvRequest(BuildContext context, String? avatarUrl) {
+    final isLocal = _profile.isLocal;
+    final pref = SettingsService.showExploreTabForProfile(_profile.id);
+    return TvProfileDetailRequest(
+      name: _profile.displayName,
+      avatar: ProfileAvatar(profile: _profile, size: 96, avatarUrl: avatarUrl),
+      canRename: isLocal,
+      onRename: (name) {
+        _nameController.text = name;
+        unawaited(_saveName());
+      },
+      pinEditable: isLocal,
+      hasPin: isLocal ? _profile.pinHash != null : _profile.plexProtected,
+      pinNote: _profile.plexProtected ? t.profiles.pinManagedByPlex : t.profiles.noPinSetEditOnPlex,
+      onSetPin: () => unawaited(_setPin()),
+      onRemovePin: () => unawaited(_clearPin()),
+      exploreValue: SettingsService.instance.listenable(pref),
+      onExplore: (value) async {
+        final failure = await const SettingsMutationService().write(context, pref, value);
+        if (failure != null && context.mounted) showErrorSnackBar(context, failure.display);
+      },
+      connections: (draw) => _ConnectionsList(
+        profile: _profile,
+        onRemove: _removeConnection,
+        onEdit: _editConnection,
+        onSignOutParent: _signOutParentAccount,
+        draw: draw,
+      ),
+      onAddConnection: () => unawaited(_addConnection()),
+      onCopyLink: PlatformDetector.isAppleTV() ? null : () => unawaited(_copyAutomationLink()),
+      onDelete: isLocal ? () => unawaited(_deleteProfile()) : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLocal = _profile.isLocal;
     final avatarUrl = context.watch<ActiveProfileProvider>().avatarUrlFor(_profile.id);
+    final hooked = UiHooks.tvScreens?.profileDetail?.call(context, _tvRequest(context, avatarUrl));
+    if (hooked != null) return hooked;
 
     return FocusedScrollScaffold(
       title: Text(_profile.displayName),
@@ -371,11 +424,15 @@ class _ConnectionsList extends StatefulWidget {
   final Future<void> Function(Connection conn) onEdit;
   final Future<void> Function(Connection conn) onSignOutParent;
 
+  /// The TV page draws the rows itself from the same data and actions.
+  final Widget Function(BuildContext context, List<TvConnectionRow> rows)? draw;
+
   const _ConnectionsList({
     required this.profile,
     required this.onRemove,
     required this.onEdit,
     required this.onSignOutParent,
+    this.draw,
   });
 
   @override
@@ -434,6 +491,45 @@ class _ConnectionsListState extends State<_ConnectionsList> {
                 // it isn't shown for locals.
                 final parentConn = profile.isPlexHome ? byId[profile.parentConnectionId] : null;
                 final visiblePcs = visibleProfileConnections(profile, pcs);
+                final draw = widget.draw;
+                if (draw != null) {
+                  return draw(context, [
+                    if (parentConn != null)
+                      TvConnectionRow(
+                        id: parentConn.id,
+                        title: parentConn.displayLabel,
+                        subtitle: t.profiles.plexHomeAccount,
+                        badge: BackendBadge(backend: parentConn.backend, size: 24),
+                        menu: [
+                          TvListAction(
+                            label: t.profiles.signOut,
+                            onPressed: () => unawaited(widget.onSignOutParent(parentConn)),
+                          ),
+                        ],
+                      ),
+                    for (final pc in visiblePcs)
+                      if (byId[pc.connectionId] case final conn?)
+                        TvConnectionRow(
+                          id: pc.connectionId,
+                          title: conn.displayLabel,
+                          subtitle: _ConnectionSubtitle.text(conn: conn, pc: pc, homeCache: homeCache),
+                          badge: BackendBadge(backend: conn.backend, size: 24),
+                          menu: [
+                            if (!pc.isDefault)
+                              TvListAction(
+                                label: t.profiles.makeDefault,
+                                onPressed: () => unawaited(pcRegistry.setDefault(profile.id, pc.connectionId)),
+                              ),
+                            if (conn is JellyfinConnection)
+                              TvListAction(label: t.common.edit, onPressed: () => unawaited(widget.onEdit(conn))),
+                            TvListAction(
+                              label: t.profiles.removeConnection,
+                              onPressed: () => unawaited(widget.onRemove(pc, conn)),
+                            ),
+                          ],
+                        ),
+                  ]);
+                }
                 if (visiblePcs.isEmpty && parentConn == null) {
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -505,6 +601,23 @@ class _ConnectionsListState extends State<_ConnectionsList> {
 /// owner's email) into something the user can match to the picker —
 /// otherwise borrowed-from-different-home connections look identical.
 class _ConnectionSubtitle {
+  static String text({
+    required Connection conn,
+    required ProfileConnection pc,
+    required Map<String, List<PlexHomeUser>> homeCache,
+  }) {
+    final parts = <String>[];
+    if (conn is PlexAccountConnection) {
+      final users = homeCache[conn.id];
+      if (users != null) {
+        final user = users.where((u) => u.uuid == pc.userIdentifier).firstOrNull;
+        if (user != null) parts.add(t.profiles.connectionAs(displayName: user.displayName));
+      }
+    }
+    if (pc.isDefault) parts.add(t.profiles.connectionDefault);
+    return parts.join(' · ');
+  }
+
   static Widget? build({
     required Connection conn,
     required ProfileConnection pc,

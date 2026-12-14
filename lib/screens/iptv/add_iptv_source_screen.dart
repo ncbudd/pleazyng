@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../iptv/iptv_models.dart';
 import '../../iptv/iptv_source_repository.dart';
 import '../../profiles/active_profile_provider.dart';
@@ -129,6 +131,7 @@ class _AddIptvSourceScreenState extends State<AddIptvSourceScreen> {
     _macAddress.dispose();
     _dispatcharrApiEndpoint.dispose();
     _dispatcharrApiKey.dispose();
+    _pasteController.dispose();
     super.dispose();
   }
 
@@ -196,7 +199,7 @@ class _AddIptvSourceScreenState extends State<AddIptvSourceScreen> {
       Navigator.of(context).pop(true);
       return;
     }
-    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || !(_formKey.currentState?.validate() ?? _validateFields())) return;
     if (appleStoreRestricted && !_authorizedSourceConfirmed) {
       setState(() => _error = t.iptv.appleStoreSourceAuthorizationRequired);
       return;
@@ -283,11 +286,178 @@ class _AddIptvSourceScreenState extends State<AddIptvSourceScreen> {
     }
   }
 
+  /// Validation for the TV page, which has no [Form] to ask. Mirrors the form's validators.
+  bool _validateFields() {
+    String? problem;
+    if (_name.text.trim().isEmpty ||
+        (_kind != IptvInputKind.m3uFile && _endpoint.text.trim().isEmpty) ||
+        ((_kind == IptvInputKind.xtream || _kind == IptvInputKind.dispatcharr) && _username.text.isEmpty) ||
+        (_kind == IptvInputKind.xtream && _password.text.isEmpty)) {
+      problem = t.iptv.required;
+    } else if (_kind == IptvInputKind.stalker &&
+        !RegExp(r'^(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(_macAddress.text.trim())) {
+      problem = t.iptv.macAddressInvalid;
+    }
+    if (problem != null) setState(() => _error = problem);
+    return problem == null;
+  }
+
+  final _pasteController = TextEditingController();
+
+  TvSettingsFormRequest _tvRequest({required bool unusable}) {
+    void changed(String _) => setState(() {});
+    final locked = _busy || _saved;
+    return TvSettingsFormRequest(
+      title: _sourceId == null ? t.iptv.addSource : t.iptv.edit,
+      primaryLabel: _saved ? t.iptv.done : (_sourceId == null ? t.iptv.saveAndImport : t.iptv.retryImport),
+      onPrimary: _busy || unusable ? null : () => unawaited(_save()),
+      busy: _busy,
+      message: _boundProfileId == null ? t.iptv.noActiveProfile : _error,
+      messageIsError: _boundProfileId == null || !_saved,
+      fields: [
+        TvSettingsFormText(label: t.iptv.sourceName, controller: _name, onChanged: changed),
+        if (appleStoreRestricted) ...[
+          TvSettingsFormNote(t.iptv.appleStoreSourceNotice),
+          TvSettingsFormSwitch(
+            label: t.iptv.appleStoreSourceAuthorization,
+            value: _authorizedSourceConfirmed,
+            onChanged: locked ? null : (value) => setState(() => _authorizedSourceConfirmed = value),
+          ),
+        ],
+        TvSettingsFormChoice(
+          label: t.iptv.provider,
+          options: [for (final value in IptvInputKind.values) (value.name, _labelFor(value))],
+          value: _kind.name,
+          onChanged: locked ? null : (name) => _setKind(IptvInputKind.values.byName(name)),
+        ),
+        TvSettingsFormNote(_typeHelp),
+        if (_kind != IptvInputKind.stalker) TvSettingsFormNote(t.iptv.playlistHeadersHelp),
+        if (!appleStoreRestricted && _sourceId == null && _kind == IptvInputKind.m3u && _endpoint.text.isEmpty)
+          TvSettingsFormButton(
+            label: '${t.common.preview} · IPTV-org (US)',
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _endpoint.text = 'https://iptv-org.github.io/iptv/countries/us.m3u';
+                    if (_name.text.trim().isEmpty) _name.text = 'IPTV-org (US)';
+                  }),
+          ),
+        if (_kind == IptvInputKind.m3uFile) ...[
+          TvSettingsFormButton(
+            label: _playlistName ?? t.iptv.choosePlaylist,
+            onPressed: locked ? null : () => unawaited(_choosePlaylist()),
+          ),
+          if (!_pastePlaylist)
+            TvSettingsFormButton(
+              label: t.iptv.pastePlaylist,
+              onPressed: locked
+                  ? null
+                  : () => setState(() {
+                      _pastePlaylist = true;
+                      _playlistName = null;
+                      _playlistContents = null;
+                    }),
+            )
+          else
+            TvSettingsFormText(
+              label: t.iptv.pastePlaylist,
+              controller: _pasteController,
+              placeholder: '#EXTM3U',
+              onChanged: (value) => setState(() => _playlistContents = value.isEmpty ? null : value),
+            ),
+        ],
+        TvSettingsFormText(
+          label: _kind == IptvInputKind.m3uFile
+              ? t.iptv.playlistBase
+              : _kind == IptvInputKind.xtream
+              ? t.iptv.xtreamEndpoint
+              : t.iptv.endpoint,
+          controller: _endpoint,
+          placeholder: _kind == IptvInputKind.xtream ? 'https://provider.example' : 'https://…',
+          onChanged: changed,
+        ),
+        if (_kind == IptvInputKind.xtream || _kind == IptvInputKind.dispatcharr) ...[
+          TvSettingsFormText(label: t.iptv.username, controller: _username),
+          TvSettingsFormText(label: t.iptv.password, controller: _password, obscure: true),
+        ],
+        if (_kind == IptvInputKind.stalker)
+          TvSettingsFormText(label: t.iptv.macAddress, controller: _macAddress, placeholder: '00:1A:79:00:00:00'),
+        if (_kind == IptvInputKind.dispatcharr && !appleStoreRestricted) ...[
+          TvSettingsFormHeading(t.iptv.dispatcharrDvr),
+          TvSettingsFormNote(t.iptv.dispatcharrDvrHelp),
+          TvSettingsFormText(label: t.iptv.dispatcharrApiEndpoint, controller: _dispatcharrApiEndpoint),
+          TvSettingsFormText(label: t.iptv.dispatcharrApiKey, controller: _dispatcharrApiKey, obscure: true),
+        ],
+        if (_availableSources.isNotEmpty) ...[
+          TvSettingsFormHeading(t.iptv.backupFeeds),
+          for (final id in {..._backupIds, ..._availableSources.map((s) => s.id)})
+            if (_availableSources.where((s) => s.id == id).firstOrNull case final source?)
+              TvSettingsFormSwitch(
+                label: _backupIds.contains(id)
+                    ? '${_backupIds.indexOf(id) + 1}. ${source.displayName}'
+                    : source.displayName,
+                value: _backupIds.contains(id),
+                onChanged: locked
+                    ? null
+                    : (selected) => setState(() {
+                        _backupIds.remove(id);
+                        if (selected) _backupIds.add(id);
+                      }),
+              ),
+        ],
+        if (!appleStoreRestricted)
+          TvSettingsFormSwitch(
+            label: t.iptv.localTimeShift,
+            caption: t.iptv.localTimeShiftHelp,
+            value: _localTimeShiftEnabled,
+            onChanged: locked ? null : (value) => setState(() => _localTimeShiftEnabled = value),
+          ),
+        TvSettingsFormText(
+          label: t.iptv.guideEndpoint,
+          controller: _guide,
+          helper: t.iptv.guideEndpointHelp,
+          onChanged: changed,
+        ),
+        TvSettingsFormText(
+          label: t.iptv.additionalGuideEndpoints,
+          controller: _additionalGuides,
+          helper: t.iptv.additionalGuideEndpointsHelp,
+          lines: true,
+        ),
+        TvSettingsFormSwitch(
+          label: t.iptv.allowHttp,
+          caption: t.iptv.allowHttpDescription,
+          value: _allowHttp,
+          onChanged: locked ? null : (value) => setState(() => _allowHttp = value),
+        ),
+      ],
+    );
+  }
+
+  /// Changing the provider clears the fields that belong to the old one.
+  void _setKind(IptvInputKind value) => setState(() {
+    if (_kind != value && (value == IptvInputKind.m3uFile || _kind == IptvInputKind.m3uFile)) {
+      _endpoint.clear();
+    }
+    _kind = value;
+    if (_kind != IptvInputKind.dispatcharr) {
+      _dispatcharrApiEndpoint.clear();
+      _dispatcharrApiKey.clear();
+    }
+    if (_kind != IptvInputKind.xtream && _kind != IptvInputKind.dispatcharr) {
+      _username.clear();
+      _password.clear();
+    }
+    if (_kind != IptvInputKind.stalker) _macAddress.clear();
+  });
+
   @override
   Widget build(BuildContext context) {
     final title = _sourceId == null ? t.iptv.addSource : t.iptv.edit;
     final profileId = _boundProfileId;
     final unusable = profileId == null || _loadFailed || _loading;
+    final hooked = UiHooks.tvSettings?.form?.call(context, _tvRequest(unusable: unusable));
+    if (hooked != null) return hooked;
     return FocusedScrollScaffold(
       title: Text(title),
       bottomBar: SafeArea(

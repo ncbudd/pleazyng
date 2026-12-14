@@ -12,6 +12,7 @@ import '../media/ids.dart';
 import '../media/media_backend.dart';
 import '../media/media_library.dart';
 import '../media/media_server_client.dart';
+import '../navigation/ui_hooks.dart';
 import '../providers/hidden_libraries_provider.dart';
 import '../providers/libraries_provider.dart';
 import '../providers/multi_server_provider.dart';
@@ -106,6 +107,25 @@ Future<void> showLibraryManagementSheet(
     getLibraryMenuItems: (library) => canAdminister(library) ? _getLibraryMenuItems(library) : const [],
     onLibraryMenuAction: (action, library) => _handleLibraryMenuAction(context, action, library),
   );
+
+  final tvManage = UiHooks.tvScreens?.manageLibraries?.call(
+    context,
+    TvManageLibrariesRequest(
+      libraries: librariesProvider.libraries,
+      hiddenKeys: Set<String>.from(hiddenLibrariesProvider.hiddenLibraryKeys),
+      onReorder: (reorderedLibraries) {
+        librariesProvider.updateLibraryOrder(reconcileLibraryOrder(reorderedLibraries, librariesProvider.libraries));
+        onOrderChanged?.call();
+      },
+      onToggleVisibility: onToggleVisibility ?? defaultToggleVisibility,
+      getAdminActions: (library) => [
+        for (final item in (canAdminister(library) ? _getLibraryMenuItems(library) : const <ContextMenuItem>[]))
+          TvLibraryAdminAction(value: item.value, label: item.label, isDestructive: item.isDestructive),
+      ],
+      onAdminAction: (action, library) => _handleLibraryMenuAction(context, action, library),
+    ),
+  );
+  if (tvManage != null) return tvManage;
 
   if (PlatformDetector.isTV()) {
     return showScopedDialog<void>(context: context, builder: (context) => buildSheet(isDialog: true));
@@ -425,9 +445,11 @@ class _LibraryManagementSheetState extends State<_LibraryManagementSheet>
     if (widget.isDialog) {
       return Dialog(
         child: PopScope(
-          canPop: false, // Prevent system back from double-popping; handled by handleReorderKeyEvent
-          // ignore: no-empty-block - required callback, blocks system back on Android TV
-          onPopInvokedWithResult: (didPop, result) {},
+          canPop: false, // Route system back through handleReorderBack so move mode cancels first
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) return;
+            handleReorderBack();
+          },
           child: Scaffold(
             appBar: AppBar(
               title: Row(

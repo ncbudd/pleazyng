@@ -10,6 +10,7 @@ import '../focus/focusable_tile_mixin.dart';
 import '../focus/input_mode_tracker.dart';
 import '../focus/key_event_utils.dart';
 import '../theme/mono_tokens.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/focus_utils.dart';
 import 'app_icon.dart';
 import 'clickable_cursor.dart';
@@ -78,8 +79,12 @@ Future<T?> showAppMenu<T>(
   Rect? anchorRect,
   AppMenuAnchorAlignment anchorAlignment = AppMenuAnchorAlignment.start,
   bool focusFirstItem = false,
+  String? title,
 }) {
   assert(position != null || anchorRect != null, 'showAppMenu requires a position or anchorRect');
+
+  final tv = UiHooks.tvScreens?.appMenu?.call<T>(context, entries, title: title);
+  if (tv != null) return tv;
 
   return showGeneralDialog<T>(
     context: context,

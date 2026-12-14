@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../focus/dpad_navigator.dart';
 import '../focus/dpad_select_long_press_controller.dart';
 import '../focus/focusable_tile_mixin.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/platform_detector.dart';
 import 'clickable_cursor.dart';
 
@@ -116,6 +118,22 @@ class _FocusableListTileState extends State<FocusableListTile> with FocusableTil
 
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvSettings?.row?.call(
+      context,
+      TvSettingsRowRequest(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        leading: widget.leading,
+        trailing: widget.trailing,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        enabled: widget.enabled,
+        selected: widget.selected,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+      ),
+    );
+    if (hooked != null) return hooked;
     final automotive = PlatformDetector.isAutomotive();
 
     return MouseRegion(
@@ -219,6 +237,20 @@ class _FocusableSwitchListTileState extends State<FocusableSwitchListTile>
 
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvSettings?.row?.call(
+      context,
+      TvSettingsRowRequest(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        leading: widget.secondary,
+        enabled: widget.onChanged != null,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        switchValue: widget.value,
+        onSwitch: widget.onChanged,
+      ),
+    );
+    if (hooked != null) return hooked;
     final automotive = PlatformDetector.isAutomotive();
     return ClickableCursor(
       enabled: widget.onChanged != null,
@@ -284,6 +316,22 @@ class _FocusableCheckboxListTileState extends State<FocusableCheckboxListTile>
 
   @override
   Widget build(BuildContext context) {
+    final onChanged = widget.onChanged;
+    final hooked = UiHooks.tvSettings?.row?.call(
+      context,
+      TvSettingsRowRequest(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        leading: widget.secondary,
+        enabled: onChanged != null,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        switchValue: widget.value ?? false,
+        onSwitch: onChanged == null ? null : (v) => onChanged(v),
+        checkbox: true,
+      ),
+    );
+    if (hooked != null) return hooked;
     final automotive = PlatformDetector.isAutomotive();
     return ClickableCursor(
       enabled: widget.onChanged != null,

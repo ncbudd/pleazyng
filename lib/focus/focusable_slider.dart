@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../navigation/ui_hooks.dart';
 import 'dpad_navigator.dart';
 import 'focusable_wrapper.dart';
 import 'input_mode_tracker.dart';
@@ -87,6 +88,22 @@ class _FocusableSliderState extends State<FocusableSlider> {
 
   @override
   Widget build(BuildContext context) {
+    final tv = UiHooks.tvSettings?.slider?.call(
+      context,
+      TvSettingsSliderRequest(
+        value: widget.value,
+        min: widget.min,
+        max: widget.max,
+        divisions: widget.divisions,
+        onChanged: widget.onChanged,
+        onChangeEnd: widget.onChangeEnd,
+        label: widget.semanticLabel,
+        format: widget.semanticFormatterCallback,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+      ),
+    );
+    if (tv != null) return tv;
     final sliderTheme = SliderTheme.of(context);
     return MergeSemantics(
       child: Semantics(

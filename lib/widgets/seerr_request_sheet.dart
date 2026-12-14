@@ -9,6 +9,7 @@ import '../focus/dpad_navigator.dart';
 import '../focus/focusable_button.dart';
 import '../i18n/strings.g.dart';
 import '../media/media_kind.dart';
+import '../navigation/ui_hooks.dart';
 import '../models/seerr/seerr_details.dart';
 import '../models/seerr/seerr_media.dart';
 import '../models/seerr/seerr_public_settings.dart';
@@ -51,20 +52,28 @@ Future<void> showSeerrRequestSheet(
   bool prefer4k = false,
   VoidCallback? onSubmitted,
 }) async {
-  final close = await OverlaySheetController.showAdaptive<SeerrRequestSheetClose>(
-    context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => SeerrRequestSheet(
-      source: source,
-      kind: kind,
-      tmdbId: tmdbId,
-      title: title,
-      minimal: minimal,
-      seasonNumber: seasonNumber,
-      prefer4k: prefer4k,
-    ),
+  final sheet = SeerrRequestSheet(
+    source: source,
+    kind: kind,
+    tmdbId: tmdbId,
+    title: title,
+    minimal: minimal,
+    seasonNumber: seasonNumber,
+    prefer4k: prefer4k,
   );
+  final tvPresent = UiHooks.tvScreens?.presentResult;
+  final tvInfo = UiHooks.tvScreens?.infoSheet;
+  final close = await (tvPresent != null && tvInfo != null
+      ? tvPresent<SeerrRequestSheetClose>(
+          context,
+          (ctx) => tvInfo(ctx, TvInfoSheetRequest(title: t.seerr.request, subtitle: title, child: sheet)) ?? sheet,
+        )
+      : OverlaySheetController.showAdaptive<SeerrRequestSheetClose>(
+          context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => sheet,
+        ));
   if (close == SeerrRequestSheetClose.permissionRevoked && context.mounted) {
     showErrorSnackBar(context, t.seerr.permissionRevoked);
   }

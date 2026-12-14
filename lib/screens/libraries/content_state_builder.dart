@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../utils/error_message_utils.dart';
 import 'state_messages.dart';
 
@@ -119,26 +120,39 @@ class ContinuationStatusSliver extends StatelessWidget {
   Widget build(BuildContext context) {
     final exception = error;
     final message = exception == null ? null : localizedLoadErrorText(exception, context: errorContext);
+    final hooks = UiHooks.tvScreens;
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Center(
           child: message == null
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: .min,
-                  children: [
-                    Text(message, textAlign: TextAlign.center),
-                    const SizedBox(height: 8),
-                    FocusableButton(
-                      focusNode: retryFocusNode,
-                      onPressed: onRetry,
-                      onNavigateUp: onNavigateUp,
-                      onBack: onBack,
-                      child: TextButton(onPressed: onRetry, child: Text(t.common.retry)),
+              ? hooks?.loading?.call(context, 40) ?? const CircularProgressIndicator()
+              : hooks?.stateMessage?.call(
+                      context,
+                      TvStateMessage(
+                        message: message,
+                        isError: true,
+                        actionLabel: t.common.retry,
+                        onAction: onRetry,
+                        actionFocusNode: retryFocusNode,
+                        onActionNavigateUp: onNavigateUp,
+                        onActionBack: onBack,
+                      ),
+                    ) ??
+                    Column(
+                      mainAxisSize: .min,
+                      children: [
+                        Text(message, textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        FocusableButton(
+                          focusNode: retryFocusNode,
+                          onPressed: onRetry,
+                          onNavigateUp: onNavigateUp,
+                          onBack: onBack,
+                          child: TextButton(onPressed: onRetry, child: Text(t.common.retry)),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
         ),
       ),
     );

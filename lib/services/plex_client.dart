@@ -5290,7 +5290,7 @@ class PlexClient
     final filters = const PlexLibraryQueryTranslator().toQueryParameters(query);
     // Browse tab always asked for collections; preserve as Plex's default
     // server behaviour can vary across versions.
-    filters['includeCollections'] = '1';
+    filters.putIfAbsent('includeCollections', () => '1');
     filters['includeGuids'] = '1';
     final result = await fetchLibraryPage(
       libraryId,

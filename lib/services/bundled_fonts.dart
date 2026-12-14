@@ -20,8 +20,13 @@ typedef _PreparedFont = ({Uint8List bytes, String? path});
 class BundledFonts {
   static const assets = bundledFontAssets;
   static const families = ['Go Noto Current', 'Go Noto Current Hangul'];
+
+  /// The TV UI's family (lib/ng): one font per weight (400, 500, 600, 700).
+  static const uiFontAssets = bundledUiFontAssets;
+  static const uiFontFamily = 'Inter';
   static final _inFlight = <PackedAsset, Future<_PreparedFont>>{};
   static Future<void>? _uiRegistration;
+  static Future<void>? _uiFontRegistration;
   static AssetBundle _bundle = rootBundle;
 
   static String fileName(PackedAsset font) => p.basename(font.asset).replaceFirst(RegExp(r'\.xz$'), '');
@@ -37,13 +42,16 @@ class BundledFonts {
   }
 
   static Future<_PreparedFont> _prepare(PackedAsset font) {
-    if (!assets.contains(font)) throw ArgumentError.value(font.asset, 'font', 'Not a bundled font');
+    final isUiFont = uiFontAssets.contains(font);
+    if (!assets.contains(font) && !isUiFont) throw ArgumentError.value(font.asset, 'font', 'Not a bundled font');
     return _inFlight.putIfAbsent(font, () async {
       try {
         String? cachePath;
         try {
           final temporary = await getTemporaryDirectory();
-          cachePath = p.join(temporary.path, 'subtitle_fonts', fileName(font));
+          // libass scans subtitle_fonts and prunes names it does not expect,
+          // so the UI family keeps its own folder.
+          cachePath = p.join(temporary.path, isUiFont ? 'ui_fonts' : 'subtitle_fonts', fileName(font));
         } catch (error, stackTrace) {
           appLogger.w('Bundled font cache is unavailable', error: error, stackTrace: stackTrace);
         }
@@ -75,6 +83,25 @@ class BundledFonts {
     });
   }
 
+  /// Registers [uiFontFamily] for UI text on every platform, once. Text that
+  /// names the family paints the platform font until this completes, then
+  /// re-lays out in the family. Only the TV UI calls this, so other installs
+  /// never decode or hold the fonts.
+  static Future<void> registerUiFont() {
+    return _uiFontRegistration ??= _registerUiFont().catchError((Object error, StackTrace stackTrace) {
+      _uiFontRegistration = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+  }
+
+  static Future<void> _registerUiFont() async {
+    final loader = FontLoader(uiFontFamily);
+    for (final font in uiFontAssets) {
+      loader.addFont(load(font));
+    }
+    await loader.load();
+  }
+
   static Future<void> _registerUiFallbacks() async {
     // Sequential loads bound peak decoder memory on small Linux TV devices.
     for (var i = 0; i < assets.length; i++) {
@@ -86,6 +113,7 @@ class BundledFonts {
   static void resetForTesting({AssetBundle? bundle}) {
     _inFlight.clear();
     _uiRegistration = null;
+    _uiFontRegistration = null;
     _bundle = bundle ?? rootBundle;
   }
 }

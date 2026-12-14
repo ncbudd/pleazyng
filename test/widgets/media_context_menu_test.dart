@@ -271,6 +271,39 @@ void main() {
     });
   });
 
+  group('MediaContextMenu presenter', () {
+    testWidgets('a presenter shows the entries in place of the default list', (tester) async {
+      List<MediaMenuChoice>? seen;
+      String? seenTitle;
+      final menuKey = await _pumpJellyfinItemMenu(
+        tester,
+        isAdministrator: true,
+        handler: (_) async => _canDeleteResponse('movie-1', true),
+        item: testMediaItem(
+          id: 'movie-1',
+          backend: MediaBackend.jellyfin,
+          kind: MediaKind.movie,
+          title: 'Movie',
+          serverId: 'srv-1',
+        ),
+        presenter: (context, title, choices) async {
+          seenTitle = title;
+          seen = choices;
+          return null;
+        },
+      );
+
+      await _openMenu(tester, menuKey);
+
+      expect(seenTitle, contains('Movie'));
+      expect(seen!.map((c) => c.value), containsAll(<String>['fileinfo', 'delete_media']));
+      expect(seen!.firstWhere((c) => c.value == 'delete_media').destructive, isTrue);
+      expect(seen!.firstWhere((c) => c.value == 'fileinfo').label, t.mediaMenu.fileInfo);
+      expect(find.text(t.mediaMenu.fileInfo), findsNothing, reason: 'the default list never opened');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('MediaContextMenu delete gate', () {
     testWidgets('hides delete for an administrator the server refuses (issue #1749)', (tester) async {
       final menuKey = await _pumpJellyfinMovieMenu(
@@ -2300,6 +2333,7 @@ Future<GlobalKey<MediaContextMenuState>> _pumpJellyfinItemMenu(
   /// Push the menu onto a route above a home screen, so the navigator has
   /// something below the menu that a stray pop could reach.
   bool onPushedRoute = false,
+  MediaMenuPresenter? presenter,
 }) async {
   LocaleSettings.setLocaleSync(AppLocale.en);
   TvDetectionService.debugSetAppleTVOverride(true);
@@ -2337,6 +2371,7 @@ Future<GlobalKey<MediaContextMenuState>> _pumpJellyfinItemMenu(
       child: MediaContextMenu(
         key: menuKey,
         item: item,
+        presenter: presenter,
         child: const SizedBox(width: 120, height: 80, child: Text('delete target')),
       ),
     ),

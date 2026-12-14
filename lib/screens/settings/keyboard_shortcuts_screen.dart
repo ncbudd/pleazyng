@@ -18,7 +18,10 @@ import 'hotkey_recorder_widget.dart';
 class KeyboardShortcutsScreen extends StatelessWidget {
   final KeyboardShortcutsService keyboardService;
 
-  const KeyboardShortcutsScreen({super.key, required this.keyboardService});
+  /// The page title; null is "Keyboard Shortcuts". The TV settings name the entry differently.
+  final String? title;
+
+  const KeyboardShortcutsScreen({super.key, required this.keyboardService, this.title});
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +31,7 @@ class KeyboardShortcutsScreen extends StatelessWidget {
         final hotkeys = keyboardService.hotkeys;
         final actions = hotkeys.keys.where((action) => ShortcutAction.fromId(action)?.isSupported ?? true).toList();
         return FocusedScrollScaffold(
-          title: Text(t.settings.keyboardShortcuts),
+          title: Text(title ?? t.settings.keyboardShortcuts),
           slivers: [
             SliverToBoxAdapter(
               child: Padding(

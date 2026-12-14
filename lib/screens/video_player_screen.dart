@@ -150,6 +150,7 @@ import '../utils/dialogs.dart';
 import '../utils/iphone_duo.dart';
 import '../widgets/fold_regions.dart';
 import '../navigation/video_task_restoration.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/log_redaction_manager.dart';
 import '../utils/immersive_mode_guard.dart';
 import '../utils/live_tv_player_navigation.dart';
@@ -997,7 +998,11 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// retry ladder) — inert for VOD screens. See [LiveTvSessionState].
   late final LiveTvSessionState _live = LiveTvSessionState(widget.live);
   final _liveGuide = LiveTvProgramGuide();
-  LiveTvPlaybackSession? _liveGuideSession;
+
+  /// Digits typed on the remote in the Live TV player, until they tune after a pause.
+  final ValueNotifier<String> _liveChannelEntry = ValueNotifier<String>('');
+  Timer? _liveChannelEntryTimer;
+  Object? _liveGuideSession;
   final _liveGuideAge = Stopwatch();
   final _liveBufferAge = Stopwatch();
   ({LiveTvPlaybackSession session, int intent, int epoch})? _lateLiveRestore;
@@ -3352,6 +3357,8 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   @override
   void dispose() {
+    _liveChannelEntryTimer?.cancel();
+    _liveChannelEntry.dispose();
     _recoveryWorkspace?.unwatchRecovery(this);
     _recoveryWorkspace = null;
     final retiringExternalSource = _activeExternalPlaybackSource;
@@ -4045,6 +4052,10 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       onKeyEvent: (node, event) {
         if (!isCurrentRoute) {
           return KeyEventResult.ignored;
+        }
+        if (widget.isLive) {
+          final channelKey = _handleLiveChannelKey(event);
+          if (channelKey != null) return channelKey;
         }
         final navigationKey = classifyPlayerNavigationKey(event, isAppleTV: PlatformDetector.isAppleTV());
         if (navigationKey != PlayerNavigationKey.none) {

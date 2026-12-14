@@ -11,6 +11,7 @@ import '../../focus/focusable_text_field.dart';
 import '../../focus/input_mode_tracker.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../mixins/controller_disposer_mixin.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/settings_mutation_service.dart';
@@ -297,6 +298,7 @@ class _CustomThemeEditorScreenState extends State<CustomThemeEditorScreen>
         if (check.slots.contains(_slot)) check,
     ];
     final controls = _buildControls(context, failing, warningsInBar ? const [] : slotWarnings);
+    final hooked = UiHooks.tvSettings?.themeEditor?.call(context, _tvRequest(failing, slotWarnings));
 
     return PopScope(
       canPop: _leaving || !_dirty,
@@ -306,73 +308,137 @@ class _CustomThemeEditorScreenState extends State<CustomThemeEditorScreen>
         }
         unawaited(_confirmDiscard());
       },
-      child: FocusedScrollScaffold(
-        title: Text(t.themeEditor.title),
-        bottomBar: narrow
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!warningsInBar)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: _ThemePreview(theme: _previewThemeData),
-                    )
-                  else if (slotWarnings.isNotEmpty)
-                    Padding(
-                      key: const ValueKey('custom_theme_bar_warnings'),
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                      child: _ContrastWarnings(checks: slotWarnings, palette: _draft),
-                    ),
-                  _buildActions(context),
-                ],
-              )
-            : _buildActions(context),
-        slivers: narrow
-            ? [
-                SliverPadding(
-                  padding: const EdgeInsetsDirectional.only(bottom: 16),
-                  sliver: SliverList(delegate: SliverChildListDelegate(controls)),
-                ),
-              ]
-            : [
-                SliverFillRemaining(
-                  hasScrollBody: true,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child:
+          hooked ??
+          FocusedScrollScaffold(
+            title: Text(t.themeEditor.title),
+            bottomBar: narrow
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsetsDirectional.only(bottom: 16),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: controls),
+                      if (!warningsInBar)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          child: _ThemePreview(theme: _previewThemeData),
+                        )
+                      else if (slotWarnings.isNotEmpty)
+                        Padding(
+                          key: const ValueKey('custom_theme_bar_warnings'),
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                          child: _ContrastWarnings(checks: slotWarnings, palette: _draft),
                         ),
-                      ),
-                      SizedBox(
-                        width: (MediaQuery.sizeOf(context).width * 0.4).clamp(300.0, 440.0),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(0, 8, 16, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(4, 16, 0, 8),
-                                child: Text(
-                                  t.themeEditor.preview,
-                                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: tokens(context).textMuted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              _ThemePreview(theme: _previewThemeData),
-                            ],
-                          ),
-                        ),
-                      ),
+                      _buildActions(context),
                     ],
-                  ),
-                ),
-              ],
-      ),
+                  )
+                : _buildActions(context),
+            slivers: narrow
+                ? [
+                    SliverPadding(
+                      padding: const EdgeInsetsDirectional.only(bottom: 16),
+                      sliver: SliverList(delegate: SliverChildListDelegate(controls)),
+                    ),
+                  ]
+                : [
+                    SliverFillRemaining(
+                      hasScrollBody: true,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsetsDirectional.only(bottom: 16),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: controls),
+                            ),
+                          ),
+                          SizedBox(
+                            width: (MediaQuery.sizeOf(context).width * 0.4).clamp(300.0, 440.0),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(0, 8, 16, 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(4, 16, 0, 8),
+                                    child: Text(
+                                      t.themeEditor.preview,
+                                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                        color: tokens(context).textMuted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  _ThemePreview(theme: _previewThemeData),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+          ),
+    );
+  }
+
+  TvSettingsThemeEditorRequest _tvRequest(List<PaletteContrastCheck> failing, List<PaletteContrastCheck> slotWarnings) {
+    final color = _draft[_slot];
+    final themeByColor = <Color, settings.ThemeMode>{};
+    for (final mode in _sourceThemes) {
+      themeByColor.putIfAbsent(ThemeProvider.paletteFor(mode)![_slot], () => mode);
+    }
+    return TvSettingsThemeEditorRequest(
+      slots: [
+        for (final slot in MonoPaletteSlot.values)
+          TvSettingsThemeSlot(
+            id: slot.id,
+            label: _slotLabel(slot),
+            color: _draft[slot],
+            hex: _hexFor(_draft[slot]),
+            selected: slot == _slot,
+            warning: failing.any((check) => check.slots.contains(slot)),
+          ),
+      ],
+      onSelect: (id) => _selectSlot(MonoPaletteSlot.values.firstWhere((s) => s.id == id)),
+      selectedLabel: _slotLabel(_slot),
+      hex: _hexFor(color),
+      hexValid: true,
+      onHex: (text) {
+        _hexController.text = text;
+        _onHexChanged(text);
+        _onHexSubmitted(text);
+      },
+      hue: _hsv.hue,
+      saturation: _hsv.saturation,
+      value: _hsv.value,
+      alpha: _hsv.alpha,
+      onChannel: (channel, value) => _setHsv(switch (channel) {
+        'hue' => _hsv.withHue(value),
+        'saturation' => _hsv.withSaturation(value),
+        'value' => _hsv.withValue(value),
+        _ => _hsv.withAlpha(value),
+      }),
+      warnings: [
+        for (final check in slotWarnings)
+          t.themeEditor.lowContrast(
+            pair: _checkLabel(check),
+            ratio: _ContrastWarning._formatRatio(check.ratioIn(_draft)),
+            minimum: _ContrastWarning._formatMinimum(check.minimum),
+          ),
+      ],
+      swatches: [
+        for (final MapEntry(key: swatch, value: mode) in themeByColor.entries)
+          TvSettingsThemeSwatch(
+            color: swatch,
+            label: t.themeEditor.swatchLabel(theme: themeModeLabel(mode), color: _slotLabel(_slot)),
+            selected: swatch == color,
+            onPressed: () => _setColor(swatch),
+          ),
+      ],
+      preview: _ThemePreview(theme: _previewThemeData),
+      onStartFrom: () => unawaited(_startFrom()),
+      onSave: _saving ? null : () => unawaited(_save()),
+      onCancel: () => unawaited(Navigator.maybePop(context)),
+      onReset: _dirty && !_saving ? _reset : null,
     );
   }
 

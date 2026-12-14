@@ -1,23 +1,26 @@
-import '../services/external_player_service.dart';
 import 'games/games_screen.dart';
 import 'requests/requests_screen.dart';
 
 import 'dart:async';
 
-import '../media/ids.dart';
-import '../media/media_item.dart';
 import '../media/media_kind.dart';
 import '../media/media_library.dart';
-import '../media/media_server_client.dart';
 import '../navigation/main_screen_scope.dart';
 import '../navigation/page_refresh_shortcut.dart';
+import '../navigation/shell_duties.dart';
 
-import 'dart:io' show Platform, exit;
+import 'dart:io' show Platform;
 
 export '../navigation/main_screen_scope.dart'
     show MainScreenFocusScope, MainScreenScopeAspect, SideNavigationBleedBuilder;
+export '../navigation/shell_duties.dart'
+    show
+        ContentRefreshResumeGate,
+        ProfileSelectionResumeGate,
+        runInitialProfilePrompt,
+        shouldShowProfileSelectionOnResume;
 
-import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, KeyUpEvent, LogicalKeyboardKey;
@@ -26,10 +29,6 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../i18n/strings.g.dart';
-import '../services/app_exit_service.dart';
-import '../services/tvos_system_navigation_service.dart';
-import '../services/webos_system_navigation_service.dart';
-import '../services/update_service.dart';
 import '../utils/app_logger.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/app_icon.dart';
@@ -40,8 +39,6 @@ import '../widgets/vertical_bar_shell.dart';
 import '../utils/platform_detector.dart';
 import '../utils/apple_store_profile.dart';
 import '../utils/snackbar_helper.dart';
-import '../utils/update_dialog.dart';
-import '../utils/video_player_navigation.dart';
 import '../mixins/mounted_set_state_mixin.dart';
 import '../mixins/refreshable.dart';
 import '../widgets/overlay_sheet.dart';
@@ -50,37 +47,25 @@ import '../navigation/navigation_tabs.dart';
 import '../navigation/profile_navigation_scope.dart';
 import '../navigation/settings_shortcut.dart';
 import '../profiles/active_profile_binder.dart';
-import '../connection/connection_registry.dart';
 import '../profiles/active_profile_provider.dart';
 import '../profiles/profile.dart';
 import '../profiles/profile_activation.dart';
 import '../profiles/plex_home_service.dart';
-import '../profiles/profile_selection_policy.dart';
 import '../providers/catalog_sources_provider.dart';
 import '../sources/source_controller.dart';
 import '../providers/account_preferences_controller.dart';
-import '../providers/download_provider.dart';
 import '../providers/multi_server_provider.dart';
 import '../providers/hidden_libraries_provider.dart';
 import '../providers/libraries_provider.dart';
-import '../providers/playback_state_provider.dart';
 import '../providers/seerr_account_provider.dart';
 import '../widgets/settings_builder.dart';
 import '../widgets/tv_virtual_keyboard.dart';
-import '../services/api_cache.dart';
-import '../services/multi_server_manager.dart';
-import '../services/offline_watch_sync_service.dart';
 import '../services/new_episode_notification_service.dart';
 import '../services/settings_service.dart';
 import '../services/music/music_endpoint_mode.dart';
 import '../providers/offline_mode_provider.dart';
-import '../services/companion_remote/companion_remote_host_controller.dart';
-import '../services/companion_remote/companion_remote_receiver.dart';
 import '../services/fullscreen_state_manager.dart';
-import '../providers/companion_remote_provider.dart';
 import '../utils/desktop_window_padding.dart';
-import '../services/deep_links/deep_link_launcher.dart';
-import '../services/deep_links/deep_link_service.dart';
 import '../widgets/music/mini_player.dart';
 import '../widgets/navigation_label_fit.dart';
 import '../widgets/optimized_media_image.dart';
@@ -99,10 +84,6 @@ import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
 import 'settings/services_settings_screen.dart';
-import 'profile/profile_switch_screen.dart';
-import 'video_player_screen.dart';
-import 'profile/profile_teardown.dart';
-import '../watch_together/watch_together.dart';
 
 /// Provides access to the main screen's focus control.
 // MainScreenFocusScope and SideNavigationBleedBuilder live in
@@ -128,152 +109,6 @@ bool shouldHandleDesktopRootEscape({
       logicalKey == LogicalKeyboardKey.escape &&
       isCurrentRoute &&
       isHomeTab;
-}
-
-/// Whether a lifecycle resume should raise the "ask for a profile on open"
-/// picker.
-///
-/// Mobile-only: on desktop `resumed` fires on every window focus gain
-/// (alt-tab, click), which is far too frequent — the startup prompt is
-/// sufficient there. An open player does not exempt the resume: "ask on
-/// open" exists so that whoever wakes the device cannot carry on with the
-/// previous profile's session, and a show left paused overnight is exactly
-/// that (#2195). The player stays paused under the picker
-/// ([VideoPlayerScreenState.holdActivePlaybackUntil]). A session that kept
-/// playing in Picture in Picture never left the user's sight, so it never
-/// arms [ProfileSelectionResumeGate]. Never while this device is a companion
-/// remote driving another device: a phone in that role backgrounds and
-/// sleeps constantly, and the picker + PIN would bury a session that already
-/// belongs to the profile that started it (#2087). The exemption covers the
-/// remote role only. A TV hosting the companion server still prompts: the
-/// picker protects whoever is in front of the TV, and a host reads as in
-/// session from server start to stop, phone paired or not (#3076).
-@visibleForTesting
-bool shouldShowProfileSelectionOnResume({
-  required bool resumedFromBackground,
-  required bool isOffline,
-  required bool alreadyShowingProfileSelection,
-  required bool isMobilePlatform,
-  required bool isDrivingCompanionRemote,
-}) {
-  return resumedFromBackground &&
-      !isOffline &&
-      !alreadyShowingProfileSelection &&
-      isMobilePlatform &&
-      !isDrivingCompanionRemote;
-}
-
-/// Latches whether the app has genuinely left the foreground since the last
-/// `resumed`, and consumes that fact on the next resume so the "ask for a
-/// profile on open" rule can re-apply exactly once per backgrounding.
-///
-/// System overlays (Fire TV Alexa, notification shade, Control Center) only
-/// produce `inactive -> resumed` — the app never left the foreground — so
-/// they must not prompt (#1990). iOS returns from the background as
-/// `hidden -> inactive -> resumed`, so inspecting only the immediately
-/// previous state would miss a real return; latching the deepest state seen
-/// handles both. The startup flow owns the cold open, so a first `resumed`
-/// with no prior backgrounding does not prompt.
-///
-/// A backgrounding the active player spends in Picture in Picture does not
-/// latch: the session never left the user's sight. Only the way out decides
-/// that. Flutter walks every state in between, so a return from `paused`
-/// passes back through `hidden`, by when PiP may already have handed the
-/// session back to the app; that frame must not latch it after the fact.
-@visibleForTesting
-class ProfileSelectionResumeGate {
-  bool _wasBackgrounded = false;
-  AppLifecycleState? _lastState;
-
-  /// Whether a genuine backgrounding has been observed since the last resume.
-  bool get wasBackgrounded => _wasBackgrounded;
-
-  /// Feeds one lifecycle transition through the gate. Returns true exactly
-  /// once per backgrounding: on the first `resumed` after the sequence
-  /// reached `hidden`/`paused`/`detached` other than in Picture in Picture.
-  /// Consuming resets the latch.
-  ///
-  /// [sessionContinuesInPip] is whether the active player keeps playing in
-  /// PiP were the app backgrounded now; it is read only for frames on the way
-  /// out.
-  bool consumePromptOn(AppLifecycleState state, {bool sessionContinuesInPip = false}) {
-    final previous = _lastState;
-    _lastState = state;
-    switch (state) {
-      case AppLifecycleState.resumed:
-        final shouldPrompt = _wasBackgrounded;
-        _wasBackgrounded = false;
-        return shouldPrompt;
-      case AppLifecycleState.hidden:
-        if (previous != AppLifecycleState.paused && !sessionContinuesInPip) _wasBackgrounded = true;
-        return false;
-      case AppLifecycleState.paused:
-        if (!sessionContinuesInPip) _wasBackgrounded = true;
-        return false;
-      case AppLifecycleState.detached:
-        _wasBackgrounded = true;
-        return false;
-      case AppLifecycleState.inactive:
-        return false;
-    }
-  }
-}
-
-class _ScreensaverMedia {
-  const _ScreensaverMedia({
-    required this.client,
-    required this.item,
-    required this.libraryTitle,
-    required this.imagePath,
-  });
-
-  final MediaServerClient client;
-  final MediaItem item;
-  final String libraryTitle;
-  final String imagePath;
-}
-
-/// Latches when the app leaves the foreground and, on the next `resumed`,
-/// reports whether it stayed backgrounded long enough that on-screen content
-/// should be refetched (#2043).
-///
-/// TV launchers resume the resident process rather than cold-starting it, so
-/// "opening the app" hours later otherwise shows the in-memory grids from the
-/// previous session. The [staleAfter] threshold keeps short interruptions
-/// (app switch, notification shade, desktop alt-tab reaching `hidden`) from
-/// refetching and resetting scroll/focus state, and `inactive`-only overlays
-/// never latch at all — same shape as [ProfileSelectionResumeGate].
-@visibleForTesting
-class ContentRefreshResumeGate {
-  ContentRefreshResumeGate({this.staleAfter = const Duration(minutes: 5), DateTime Function()? now})
-    : _now = now ?? DateTime.now;
-
-  /// Minimum time spent backgrounded before a resume triggers a refresh.
-  final Duration staleAfter;
-  final DateTime Function() _now;
-
-  DateTime? _backgroundedAt;
-
-  /// Feeds one lifecycle transition through the gate. Returns true exactly
-  /// once per backgrounding: on the first `resumed` after the sequence
-  /// reached `hidden`/`paused`/`detached` at least [staleAfter] ago. Keeps
-  /// the *earliest* backgrounded timestamp, so `hidden -> paused` churn while
-  /// backgrounded doesn't restart the clock.
-  bool consumeRefreshOn(AppLifecycleState state) {
-    switch (state) {
-      case AppLifecycleState.resumed:
-        final backgroundedAt = _backgroundedAt;
-        _backgroundedAt = null;
-        return backgroundedAt != null && _now().difference(backgroundedAt) >= staleAfter;
-      case AppLifecycleState.hidden:
-      case AppLifecycleState.paused:
-      case AppLifecycleState.detached:
-        _backgroundedAt ??= _now();
-        return false;
-      case AppLifecycleState.inactive:
-        return false;
-    }
-  }
 }
 
 @visibleForTesting
@@ -391,68 +226,6 @@ ProfileInvalidationAction profileInvalidationAction({
   return ProfileInvalidationAction.none;
 }
 
-/// The initial-profile prompt flow behind [_MainScreenState]'s post-frame
-/// prompt and its late-profiles re-arm, extracted so the mid-await re-entry
-/// race is testable without the full MainScreen tree.
-///
-/// [claimPrompt] must synchronously claim the "picker is up" guard and return
-/// false when it is already claimed. The claim is taken before the first
-/// await: the provider notifies mid-initialize (e.g. a fresh sign-in's slow
-/// home-user fetch), and the listener's re-entrant call would otherwise stack
-/// a second requireSelection picker on the root navigator. [releasePrompt]
-/// clears the claim on every exit; on the push path that re-clear is
-/// idempotent with [pushProfileSelection]'s own post-pop clear.
-@visibleForTesting
-Future<void> runInitialProfilePrompt({
-  required ActiveProfileProvider activeProfile,
-  required bool Function() claimPrompt,
-  required void Function() releasePrompt,
-  required bool Function() isMounted,
-  required bool isOfflineMode,
-  required Future<bool> Function() hasConnections,
-  required Future<void> Function() settleSession,
-  required Future<void> Function() pushProfileSelection,
-  Future<SettingsService> Function() settings = SettingsService.getInstance,
-}) async {
-  if (!claimPrompt()) return;
-  try {
-    // The provider's initialize() is fire-and-forget from MultiProvider —
-    // wait for it to settle so `active` and `profiles` reflect storage
-    // before we decide whether to prompt.
-    await activeProfile.initialize();
-    if (!isMounted()) return;
-
-    final settingsService = await settings();
-    if (!isMounted()) return;
-
-    // Connections but ZERO resolvable profiles (e.g. the home-user fetch
-    // failed at sign-in): a session with nothing to select and no picker is
-    // a dead end. Mirror the boot guard — prune orphans and route to auth
-    // when nothing selectable remains.
-    if (activeProfile.active == null && activeProfile.profiles.isEmpty) {
-      // Offline, "unresolvable" may just be an unreachable plex.tv — don't
-      // kick the user to auth over it.
-      if (!isOfflineMode && await hasConnections() && isMounted()) {
-        appLogger.w('MainScreen: connections exist but no profiles resolved — settling session');
-        await settleSession();
-      }
-      return;
-    }
-
-    // Always prompt when there's no active profile but profiles exist
-    // (fresh sign-in with multiple Plex Home users): otherwise the binder
-    // has no profile to bind, and the user lands on an empty screen with
-    // no way back to the picker.
-    final hasNoActive = activeProfile.active == null && activeProfile.profiles.isNotEmpty;
-
-    if (!hasNoActive && !activeProfile.requiresSelectionOnOpen(settingsService)) return;
-
-    await pushProfileSelection();
-  } finally {
-    releasePrompt();
-  }
-}
-
 class MainScreen extends StatefulWidget {
   final bool isOfflineMode;
 
@@ -476,7 +249,13 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen>
-    with RestorationMixin, RouteAware, WindowListener, WidgetsBindingObserver, MountedSetStateMixin {
+    with
+        RestorationMixin,
+        RouteAware,
+        WindowListener,
+        WidgetsBindingObserver,
+        MountedSetStateMixin,
+        ShellDutiesMixin<MainScreen> {
   NavigationTabId _currentTab = NavigationTabId.discover;
   String? _selectedLibraryGlobalKey;
   final _savedTab = RestorableStringN(null);
@@ -503,8 +282,6 @@ class _MainScreenState extends State<MainScreen>
       });
     }
   }
-
-  Future<void>? _desktopExitFuture;
 
   /// Whether the app is in offline mode (no server connection)
   bool _isOffline = false;
@@ -554,18 +331,6 @@ class _MainScreenState extends State<MainScreen>
   /// failed Plex servers have no live client yet.
   bool _offlineUntilConnected = false;
 
-  /// Prevents double-pushing the profile selection screen
-  bool _isShowingProfileSelection = false;
-
-  /// Latches a genuine backgrounding so "ask for a profile on open" fires
-  /// exactly once on the next resume, while transient focus losses
-  /// (`inactive`, e.g. the Fire TV Alexa overlay) never prompt.
-  final _profileSelectionResumeGate = ProfileSelectionResumeGate();
-
-  /// Latches a genuine backgrounding and, on resume, reports whether the app
-  /// was gone long enough that the content tabs should refetch (#2043).
-  final _contentRefreshResumeGate = ContentRefreshResumeGate();
-
   late List<Widget> _screens;
 
   /// Tabs selected at least once in the current MainScreen lifetime. Unvisited
@@ -596,13 +361,6 @@ class _MainScreenState extends State<MainScreen>
   bool _isSidebarFloatingPanel = false;
   bool _isOverlaySheetOpen = false;
   bool _mainRouteIsCurrent = true;
-  Timer? _screensaverIdleTimer;
-  Timer? _screensaverCycleTimer;
-  List<_ScreensaverMedia> _screensaverItems = const [];
-  int _screensaverIndex = 0;
-  bool _showContentScreensaver = false;
-  bool _loadingScreensaverItems = false;
-  Listenable? _screensaverSettingsListenable;
 
   /// The binder is now owned by a top-level [Provider] (see main.dart) so
   /// the splash can await its first settle before navigating here. We just
@@ -619,39 +377,6 @@ class _MainScreenState extends State<MainScreen>
   bool _wasBindingPrev = false;
   bool _hadProfiles = false;
 
-  /// Subscription to MultiServerManager status changes. Held for the
-  /// MainScreen lifetime (cancelled in dispose) so queued downloads resume
-  /// whenever a server comes online — first connect after launch or a later
-  /// reconnect (legacy main.dart used to do the launch half from SetupScreen
-  /// before navigating).
-  StreamSubscription<Map<String, bool>>? _serverStatusSub;
-
-  /// Online-server snapshot covered by the last queued-download resume. A
-  /// server missing from the latest snapshot drops out of the set, so a
-  /// disconnect/reconnect surfaces it as newly online again and triggers a
-  /// fresh resume for rows the queue drain skipped while it was away.
-  final Set<String> _resumeCoveredServerIds = {};
-
-  /// Listener that fires when [ActiveProfileBinder] settles (Plex *and*
-  /// Jellyfin both bound). Drives the once-per-launch priming of
-  /// LibrariesProvider + watch sync + tab fullRefresh — wiring this off
-  /// the first online-server emission instead would prime before
-  /// Jellyfin gets added, leaving its libraries out of the navbar.
-  VoidCallback? _bindingSettleListener;
-  bool _startupServicesPrimed = false;
-  Timer? _startupSettleTimeout;
-
-  /// Hard ceiling on how long we wait for [ActiveProfileBinder] to settle
-  /// before priming libraries, watch sync, and downloads anyway. The binder
-  /// always calls `markBindingFinished` in its `finally`, but this is a
-  /// defence in depth against a transient bug or hung HTTP path keeping
-  /// `isBinding` true. Discover never fetches while the binder runs (the
-  /// clients may still carry the previous profile's token, #2599), so a
-  /// fallback prime that fires mid-bind leaves the settle prime armed.
-  static const _startupSettleFallback = Duration(seconds: 15);
-  static const _backExitWindow = Duration(seconds: 3);
-  DateTime? _lastBackPressAt;
-
   @override
   void initState() {
     super.initState();
@@ -659,9 +384,9 @@ class _MainScreenState extends State<MainScreen>
     _offlineUntilConnected = widget.isOfflineMode;
 
     WidgetsBinding.instance.addObserver(this);
-    HardwareKeyboard.instance.addHandler(_handleScreensaverHardwareKey);
+    HardwareKeyboard.instance.addHandler(handleScreensaverHardwareKey);
     _contentFocusScope.addListener(_syncSidebarFocusWithContent);
-    _sidebarFocusScope.addListener(_updateTvBackPassthrough);
+    _sidebarFocusScope.addListener(updateTvBackPassthrough);
 
     if (PlatformDetector.isDesktopOS()) {
       windowManager.addListener(this);
@@ -720,7 +445,7 @@ class _MainScreenState extends State<MainScreen>
 
     // Set up Watch Together callbacks immediately (must be synchronous to catch early messages)
     if (!_isOffline) {
-      _setupWatchTogetherCallback();
+      setupWatchTogetherCallback();
     }
 
     // Wire profile binder + tracker bootstrap (skip in offline mode)
@@ -755,7 +480,7 @@ class _MainScreenState extends State<MainScreen>
       // later brings the app online.
       final binder = context.read<ActiveProfileBinder>();
       binder.start();
-      _runStartupOnFirstOnlineServer(manager);
+      runStartupOnFirstOnlineServer(manager);
 
       if (!_isOffline) {
         // The active user's playback preferences; profile identity is managed
@@ -764,176 +489,40 @@ class _MainScreenState extends State<MainScreen>
         if (!mounted) return;
 
         // Ensure first login (or any unset profile state) requires explicit selection.
-        await _promptForInitialProfileSelection();
+        await promptForInitialProfileSelection();
         if (!mounted) return;
       }
 
       // A provisioned Pi can still advertise its paired endpoint while its
       // server is offline. The receiver checks profile and media ownership
       // before accepting any queue; ordinary offline app sessions stay local.
-      if (_companionRemoteSetup && (!_isOffline || MusicEndpointMode.enabled)) {
-        unawaited(_autoStartCompanionRemoteServer());
+      if (companionRemoteSetup && (!_isOffline || MusicEndpointMode.enabled)) {
+        unawaited(autoStartCompanionRemoteServer());
       }
 
       // Links act once the profile is settled and its preferences are loaded.
-      _attachDeepLinks();
+      attachDeepLinks();
 
       // Focus content initially (replaces autofocus which caused focus stealing issues)
       // Skip if profile selection is on top — it manages its own focus. A
       // session remounted under the root picker (another profile chosen)
       // gets this claim when the picker pops instead of losing it (#2817).
-      if (!_isSidebarFocused && !_isShowingProfileSelection) {
+      if (!_isSidebarFocused && !isShowingProfileSelection) {
         CoveredRouteFocusBoundary.requestInitialFocus(context, _contentFocusScope);
       }
 
-      _updateTvBackPassthrough();
+      updateTvBackPassthrough();
 
       // Check for updates on startup
-      unawaited(_checkForUpdatesOnStartup());
+      unawaited(checkForUpdatesOnStartup());
     });
-  }
-
-  /// Run startup tasks that depend on having at least one online server:
-  /// initialize and load the libraries provider, kick off the initial
-  /// watch-state sync, and resume any queued downloads. The legacy
-  /// [SetupScreen] path used to do all this before navigating to
-  /// MainScreen; with the binder taking over for the connect, we hook
-  /// into [ActiveProfileProvider.isBinding] (for the once-only priming,
-  /// which must wait for *all* connections — Plex *and* Jellyfin — to
-  /// land so the navbar shows libraries from both backends) and
-  /// [MultiServerManager.statusStream] (for download resume, which
-  /// re-fires whenever a server comes online that the last resume didn't
-  /// cover, so rows skipped while their server was offline get drained).
-  /// The priming fires at most once per MainScreen lifetime.
-  void _runStartupOnFirstOnlineServer(MultiServerManager manager) {
-    if (_isOffline) return;
-
-    final activeProfile = context.read<ActiveProfileProvider>();
-
-    void primeServicesOnBindingSettle({bool fromTimeout = false}) {
-      if (_startupServicesPrimed || !mounted) return;
-      // Wait for the binder to finish — `_rebind` only flips `isBinding`
-      // false after both `_bindPlexHome` AND `_bindJoinRows` (where
-      // Jellyfin gets added) complete. Priming on the first Plex status
-      // emit instead would load libraries before Jellyfin is registered.
-      //
-      // The `fromTimeout` escape hatch lets the [_startupSettleTimeout]
-      // bypass this gate if the binder has somehow not flipped the flag
-      // within [_startupSettleFallback]. Logs a warning so the silent
-      // path is still surfaced in diagnostics.
-      if (activeProfile.isBinding && !fromTimeout) return;
-      if (fromTimeout) {
-        appLogger.w(
-          'ActiveProfileBinder still binding after ${_startupSettleFallback.inSeconds}s '
-          '— priming services anyway; the settle will prime again.',
-        );
-      }
-      // Set the guard before the await so re-entrant listener fires can't
-      // race a second prime. A fallback prime while the binder still runs is
-      // provisional: the real settle must prime again with the rebound
-      // clients.
-      _startupServicesPrimed = !activeProfile.isBinding;
-      _startupSettleTimeout?.cancel();
-      _startupSettleTimeout = null;
-
-      unawaited(_primeOnlineServices(manager));
-    }
-
-    void tryDownloadResume() {
-      // Wait for any online client before firing the resume — the download
-      // pipeline is backend-neutral (resumeQueuedDownloads accepts a
-      // MediaServerClient and per-item resolution picks up the right
-      // backend), so a Jellyfin-only setup can resume too.
-      final onlineClients = manager.onlineClients;
-      _resumeQueuedDownloadsForServers(onlineClients.keys.toSet(), onlineClients.values.firstOrNull);
-    }
-
-    // Listen for binding-settle so the once-only priming runs after both
-    // Plex and Jellyfin are wired up.
-    _bindingSettleListener = () => primeServicesOnBindingSettle();
-    activeProfile.addListener(_bindingSettleListener!);
-
-    // Defence in depth: prime libraries, watch sync, and downloads after a
-    // hard ceiling so a hung bind path can't hold them back indefinitely.
-    _startupSettleTimeout?.cancel();
-    _startupSettleTimeout = Timer(_startupSettleFallback, () {
-      primeServicesOnBindingSettle(fromTimeout: true);
-    });
-
-    // Fast paths: binder may have already settled / first server may
-    // already be online (binder finished before this microtask).
-    primeServicesOnBindingSettle();
-    tryDownloadResume();
-
-    // Held for the MainScreen lifetime (cancelled in dispose): every status
-    // change re-checks the resume so a server that connects late — or drops
-    // and reconnects — re-drives the queue for rows skipped while offline.
-    _serverStatusSub = manager.statusStream.listen((_) => tryDownloadResume());
-  }
-
-  /// Shared online-entry hook for cold startup and reconnect-from-offline.
-  /// It mirrors `_invalidateAllScreens`: libraries load before tab refreshes
-  /// so screens don't initialize against an empty provider and remain blank.
-  Future<void> _primeOnlineServices(MultiServerManager manager) async {
-    if (manager.onlineServerIds.isNotEmpty) {
-      if (!mounted) return;
-      final mp = context.read<MultiServerProvider>();
-      if (mp.hasConnectedServers) {
-        final lp = context.read<LibrariesProvider>();
-        lp.initialize(mp.aggregationService);
-        await lp.loadLibraries();
-        if (!mounted) return;
-        context.read<OfflineWatchSyncService>().onServersConnected();
-        unawaited(context.read<DownloadProvider>().refreshMetadataFromCache());
-        _resumeQueuedDownloadsForServers(
-          mp.onlineServerIds.toSet(),
-          mp.onlineServerIds.map((id) => mp.getClientForServer(ServerId(id))).nonNulls.firstOrNull,
-        );
-      }
-    }
-
-    if (!mounted) return;
-    _primeContentTabs();
-  }
-
-  /// Resume queued downloads for servers the last resume didn't cover,
-  /// shared by the startup status-stream path and [_primeOnlineServices] —
-  /// each caller resolves its own view of online server ids plus a candidate
-  /// client (unfiltered manager view vs the visibility-filtered provider)
-  /// and hands them here. Replacing (not accumulating) the covered snapshot
-  /// means a disconnected server drops out and its reconnect counts as newly
-  /// online again. No-op while nothing new is online or no client resolves;
-  /// per-item client resolution inside the drain picks the right server.
-  /// The newly online servers also refresh their downloads' collection
-  /// membership.
-  void _resumeQueuedDownloadsForServers(Set<String> onlineServerIds, MediaServerClient? onlineClient) {
-    final newlyOnline = onlineServerIds.difference(_resumeCoveredServerIds);
-    if (!mounted || newlyOnline.isEmpty || onlineClient == null) {
-      // Drop servers that went offline so their reconnect counts as newly
-      // online, but never mark servers covered that no resume actually saw —
-      // a null client here would otherwise swallow their trigger for good.
-      _resumeCoveredServerIds.retainAll(onlineServerIds);
-      return;
-    }
-    _resumeCoveredServerIds
-      ..clear()
-      ..addAll(onlineServerIds);
-    final downloadProvider = context.read<DownloadProvider>();
-    final serverManager = context.read<MultiServerProvider>().serverManager;
-    unawaited(
-      downloadProvider.ensureInitialized().then((_) {
-        if (!mounted) return;
-        downloadProvider.resumeQueuedDownloads(onlineClient);
-        unawaited(downloadProvider.syncDownloadCollections(serverManager, newlyOnline));
-      }),
-    );
   }
 
   void _onActiveProfileChanged() {
     final activeProfile = _activeProfileForListener;
     if (activeProfile == null) return;
     final id = activeProfile.activeId;
-    _dismissContentScreensaver();
+    dismissContentScreensaver();
     final servers = _multiServerProvider;
     if (servers != null) NewEpisodeNotificationService.instance.bind(profileId: id, servers: servers);
     _bindProfileExploreTabPreference(id);
@@ -959,8 +548,8 @@ class _MainScreenState extends State<MainScreen>
     // nothing is active — otherwise the one-shot post-frame prompt has
     // already passed and the user is stuck in a session with no picker.
     final hasProfilesNow = activeProfile.profiles.isNotEmpty;
-    if (!_hadProfiles && hasProfilesNow && id == null && !_isShowingProfileSelection) {
-      unawaited(_promptForInitialProfileSelection());
+    if (!_hadProfiles && hasProfilesNow && id == null && !isShowingProfileSelection) {
+      unawaited(promptForInitialProfileSelection());
     }
     _hadProfiles = hasProfilesNow;
 
@@ -969,7 +558,7 @@ class _MainScreenState extends State<MainScreen>
     // flows trigger ActiveProfileBinder.rebindIfActive, so the libraries
     // sidebar reflects the new server set without an app restart.
     if (action == ProfileInvalidationAction.invalidateNow) {
-      unawaited(_invalidateAllScreens());
+      unawaited(invalidateSessionData());
     }
   }
 
@@ -990,122 +579,6 @@ class _MainScreenState extends State<MainScreen>
     _handleTabAvailabilityChanged();
     _handleCatalogSourcesChanged();
   }
-
-  Future<void> _promptForInitialProfileSelection() async {
-    if (!mounted || _isShowingProfileSelection) return;
-    if (widget.initialPromptHandled) return;
-
-    final activeProfile = context.read<ActiveProfileProvider>();
-    final connections = context.read<ConnectionRegistry>();
-    await runInitialProfilePrompt(
-      activeProfile: activeProfile,
-      claimPrompt: () {
-        if (_isShowingProfileSelection) return false;
-        _isShowingProfileSelection = true;
-        return true;
-      },
-      releasePrompt: () => _isShowingProfileSelection = false,
-      isMounted: () => mounted,
-      isOfflineMode: widget.isOfflineMode,
-      hasConnections: () async => (await connections.list()).isNotEmpty,
-      settleSession: () => settleSessionAfterRemoval(SessionTeardownScope.of(context)),
-      pushProfileSelection: _pushProfileSelection,
-    );
-  }
-
-  /// Push the picker in "must choose" mode, suppressing the tvOS menu-button
-  /// passthrough for as long as it is up.
-  Future<void> _pushProfileSelection() async {
-    _isShowingProfileSelection = true;
-    _setTvBackPassthrough(false);
-    // A link waits for the viewer's choice; a different profile acts on it
-    // in its own session.
-    _detachDeepLinks();
-    await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push(MaterialPageRoute(builder: (context) => const ProfileSwitchScreen(requireSelection: true)));
-    if (!mounted) return;
-    _isShowingProfileSelection = false;
-    _updateTvBackPassthrough();
-    _attachDeepLinks();
-  }
-
-  DeepLinkSession? _deepLinkSession;
-
-  /// Acts on `pleazyng://` links for this profile session ([DeepLinkService]).
-  void _attachDeepLinks() {
-    if (!mounted || _isShowingProfileSelection) return;
-    final session = _deepLinkSession ??= DeepLinkSession(
-      profileId: context.read<ActiveProfileProvider>().activeId,
-      externalReturn: (uri) => ExternalPlayerService.handleCallbackUrl(uri, context: context),
-      launch: (link) async {
-        if (mounted) await launchDeepLink(context, link, isOffline: _isOffline);
-      },
-    );
-    DeepLinkService.instance.attach(session);
-  }
-
-  void _detachDeepLinks() {
-    if (_deepLinkSession case final session?) DeepLinkService.instance.detach(session);
-  }
-
-  Future<void> _checkForUpdatesOnStartup() async {
-    if (!mounted) return;
-
-    final settingsService = await SettingsService.getInstance();
-    if (!settingsService.read(SettingsService.autoCheckUpdatesOnStartup)) return;
-
-    // Native updater (Sparkle/WinSparkle) handles everything — skip Flutter dialog
-    if (UpdateService.useNativeUpdater) {
-      await UpdateService.checkForUpdatesNative(inBackground: true);
-      return;
-    }
-
-    try {
-      final updateInfo = await UpdateService.checkForUpdatesOnStartup();
-
-      if (updateInfo != null && updateInfo['hasUpdate'] == true && mounted) {
-        await _showUpdateDialog(updateInfo);
-      }
-    } catch (e) {
-      appLogger.e('Error checking for updates', error: e);
-    }
-  }
-
-  Future<void> _showUpdateDialog(Map<String, dynamic> updateInfo) => showUpdateAvailableDialog(
-    context,
-    updateInfo,
-    title: t.update.available,
-    dismissLabel: t.common.later,
-    showSkipVersion: true,
-  );
-
-  /// Lets the Watch Together room open its file when no player is open.
-  void _setupWatchTogetherCallback() {
-    try {
-      final watchTogether = context.read<WatchTogetherProvider>();
-      _watchTogether = watchTogether;
-      watchTogether.navigatorOpener = _navigateToWatchTogetherMedia;
-    } catch (e) {
-      appLogger.w('Could not set up Watch Together callback', error: e);
-    }
-  }
-
-  /// Opens the Watch Together room's file in a new player. Returns whether
-  /// navigation started.
-  Future<bool> _navigateToWatchTogetherMedia(WatchCopy copy) async {
-    if (!mounted) return false;
-    try {
-      return await navigateToWatchTogetherPlayback(context, copy);
-    } catch (e) {
-      appLogger.e('WatchTogether: Failed to navigate to media', error: e);
-      return false;
-    }
-  }
-
-  bool _companionRemoteSetup = false;
-  WatchTogetherProvider? _watchTogether;
 
   @override
   void didChangeDependencies() {
@@ -1144,22 +617,7 @@ class _MainScreenState extends State<MainScreen>
       _multiServerProvider!.addListener(_handleLiveTvChanged);
     }
 
-    final settings = SettingsService.instanceOrNull;
-    if (settings != null) {
-      final listenable = settings.listenableOfAll([
-        SettingsService.contentScreensaverEnabled,
-        SettingsService.contentScreensaverDelayMinutes,
-        SettingsService.contentScreensaverLibraryKeys,
-      ]);
-      if (listenable != _screensaverSettingsListenable) {
-        _screensaverSettingsListenable?.removeListener(_handleScreensaverSettingsChanged);
-        _screensaverSettingsListenable = listenable;
-        listenable.addListener(_handleScreensaverSettingsChanged);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _scheduleScreensaver();
-        });
-      }
-    }
+    bindScreensaverSettings();
 
     final requestsAccount = context.read<SeerrAccountProvider?>();
     if (!identical(requestsAccount, _requestsAccount)) {
@@ -1181,10 +639,7 @@ class _MainScreenState extends State<MainScreen>
     }
 
     // Wire up Companion Remote command routing (host devices only, once)
-    if (!_companionRemoteSetup) {
-      _companionRemoteSetup = true;
-      _setupCompanionRemote();
-    }
+    ensureCompanionRemoteSetup();
 
     _miniPlayerInsets = context.read<MiniPlayerInsetController?>();
 
@@ -1199,79 +654,13 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
-  void _setupCompanionRemote() {
-    final companionRemote = context.read<CompanionRemoteProvider>();
-    companionRemote.onCommandReceived = (command) {
-      if (mounted) {
-        CompanionRemoteReceiver.instance.handleCommand(command, context);
-      }
-    };
-
-    final receiver = CompanionRemoteReceiver.instance;
-    receiver.navigationOwner = this;
-    receiver.onTabNext = () {
-      final tabs = _getVisibleTabs(_isOffline);
-      final idx = tabs.indexWhere((t) => t.id == _currentTab);
-      if (idx >= 0) _selectTab(tabs[(idx + 1) % tabs.length].id);
-    };
-    receiver.onTabPrevious = () {
-      final tabs = _getVisibleTabs(_isOffline);
-      final idx = tabs.indexWhere((t) => t.id == _currentTab);
-      if (idx >= 0) _selectTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
-    };
-    receiver.onTabDiscover = () => _selectTab(NavigationTabId.discover);
-    receiver.onTabLibraries = () => _selectTab(NavigationTabId.libraries);
-    receiver.onTabSearch = () => _selectTab(NavigationTabId.search);
-    receiver.onTabDownloads = () => _selectTab(NavigationTabId.downloads);
-    receiver.onTabSettings = () => _selectTab(NavigationTabId.settings);
-    receiver.onHome = () {
-      final tabs = _getVisibleTabs(_isOffline);
-      if (tabs.isEmpty) return;
-      _selectTab(tabs.first.id);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _sideNavKey.currentState?.focusHomeItem();
-      });
-    };
-    receiver.onSearchAction = (query) {
-      final trimmed = query?.trim() ?? '';
-      final hasQuery = trimmed.isNotEmpty;
-      // With a query, don't focus the input (which would auto-open the TV
-      // keyboard); submitSearchQuery runs the search and focuses results.
-      _selectTab(NavigationTabId.search, focusSearchInput: !hasQuery);
-      if (hasQuery) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _onScreen<SearchInputFocusable>(NavigationTabId.search, (screen) => screen.submitSearchQuery(trimmed));
-        });
-      }
-    };
-  }
-
-  Future<void> _autoStartCompanionRemoteServer() async {
-    try {
-      final settings = await SettingsService.getInstance();
-      if (!MusicEndpointMode.shouldStartHost(
-        offline: _isOffline,
-        enabledBySetting: settings.read(SettingsService.enableCompanionRemoteServer),
-      )) {
-        return;
-      }
-      if (!mounted) return;
-      await startCompanionRemoteHost(context);
-    } catch (e) {
-      appLogger.e('CompanionRemote: Failed to auto-start server', error: e);
-    }
-  }
-
   @override
   void dispose() {
     _savedTab.dispose();
     _savedLibrary.dispose();
-    if (_watchTogether?.navigatorOpener == _navigateToWatchTogetherMedia) _watchTogether?.navigatorOpener = null;
+    releaseWatchTogetherCallback();
     WidgetsBinding.instance.removeObserver(this);
-    HardwareKeyboard.instance.removeHandler(_handleScreensaverHardwareKey);
-    _screensaverIdleTimer?.cancel();
-    _screensaverCycleTimer?.cancel();
-    _screensaverSettingsListenable?.removeListener(_handleScreensaverSettingsChanged);
+    HardwareKeyboard.instance.removeHandler(handleScreensaverHardwareKey);
     _profileRouteObserver?.unsubscribe(this);
     if (PlatformDetector.isDesktopOS()) {
       windowManager.removeListener(this);
@@ -1285,166 +674,26 @@ class _MainScreenState extends State<MainScreen>
     _showExploreTabListenable?.removeListener(_handleCatalogSourcesChanged);
     _gamesTabListenable?.removeListener(_handleTabAvailabilityChanged);
     _profileShowExploreTabListenable?.removeListener(_handleCatalogSourcesChanged);
-    if (_bindingSettleListener != null) {
-      _activeProfileForListener?.removeListener(_bindingSettleListener!);
-    }
     _activeProfileForListener?.removeListener(_onActiveProfileChanged);
     NewEpisodeNotificationService.instance.unbind();
-    _serverStatusSub?.cancel();
-    _startupSettleTimeout?.cancel();
-    _startupSettleTimeout = null;
-    _sidebarFocusScope.removeListener(_updateTvBackPassthrough);
+    disposeShellDuties();
+    _sidebarFocusScope.removeListener(updateTvBackPassthrough);
     _sidebarFocusScope.dispose();
     _contentFocusScope.removeListener(_syncSidebarFocusWithContent);
     _contentFocusScope.dispose();
-    _setTvBackPassthrough(false);
-
-    // Clean up only callbacks still owned by this screen. A replacement
-    // MainScreen may already have installed its callbacks this frame.
-    if (_companionRemoteSetup) {
-      final receiver = CompanionRemoteReceiver.instance;
-      if (identical(receiver.navigationOwner, this)) {
-        receiver.onTabNext = null;
-        receiver.onTabPrevious = null;
-        receiver.onTabDiscover = null;
-        receiver.onTabLibraries = null;
-        receiver.onTabSearch = null;
-        receiver.onTabDownloads = null;
-        receiver.onTabSettings = null;
-        receiver.onHome = null;
-        receiver.onSearchAction = null;
-        receiver.navigationOwner = null;
-      }
-    }
+    setTvBackPassthrough(false);
+    releaseCompanionRemote();
     // A replacement MainScreen may already have attached its session.
-    _detachDeepLinks();
+    detachDeepLinks();
 
     super.dispose();
   }
 
   @override
-  void onWindowClose() => _requestDesktopExit();
-
-  /// Quits through the root exit observer so exit teardown runs. Shared by the
-  /// window close button and the root press-back-again exit; overlapping
-  /// requests join the one in flight.
-  void _requestDesktopExit() {
-    unawaited(
-      _desktopExitFuture ??= _exitDesktopGracefully().whenComplete(() {
-        _desktopExitFuture = null;
-      }),
-    );
-  }
-
-  /// The root exit observer owns the shutdown deadline. Do not time out its
-  /// dispatch here or interpret a canceled close as permission to force exit.
-  Future<void> _exitDesktopGracefully() async {
-    try {
-      await AppExitService.requestGracefulExit();
-    } catch (e, st) {
-      appLogger.w('Graceful window close failed; destroying window', error: e, stackTrace: st);
-      try {
-        await windowManager.destroy().timeout(const Duration(seconds: 3));
-      } catch (fallbackError, fallbackStack) {
-        appLogger.e('Window destruction failed; forcing exit', error: fallbackError, stackTrace: fallbackStack);
-        exit(1);
-      }
-    }
-  }
+  void onWindowClose() => requestDesktopExit();
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    NewEpisodeNotificationService.instance.setForeground(state == AppLifecycleState.resumed && _mainRouteIsCurrent);
-    if (state == AppLifecycleState.resumed) {
-      _scheduleScreensaver();
-    } else {
-      _screensaverIdleTimer?.cancel();
-      _dismissContentScreensaver();
-    }
-    // Always consume: the gates latch backgrounding on every lifecycle event.
-    final resumedFromBackground = _profileSelectionResumeGate.consumePromptOn(
-      state,
-      sessionContinuesInPip: VideoPlayerScreenState.activeSessionContinuesInPip,
-    );
-    final refreshStaleContent = _contentRefreshResumeGate.consumeRefreshOn(state);
-    // Seerr authority is independent of media-server reachability and stale
-    // content. A grant must recover hidden Request actions on any real resume.
-    if (resumedFromBackground && mounted) {
-      unawaited(context.read<SeerrAccountProvider?>()?.refreshUser());
-    }
-    final isMobilePlatform = Platform.isAndroid || Platform.isIOS;
-    // Short-circuit on resumedFromBackground: the provider is lazy and
-    // otherwise unused on phones, so an unconditional read would create it
-    // on the first lifecycle event for users who never open the remote.
-    // Driving counts a remote that is still `reconnecting` (isInSession, not
-    // isConnected): on resume the held reconnect cycle means the session is
-    // typically still `reconnecting` (#2035).
-    final isDrivingCompanionRemote =
-        resumedFromBackground && context.read<CompanionRemoteProvider>().isDrivingRemoteSession;
-    final showProfileSelection = shouldShowProfileSelectionOnResume(
-      resumedFromBackground: resumedFromBackground,
-      isOffline: _isOffline,
-      alreadyShowingProfileSelection: _isShowingProfileSelection,
-      isMobilePlatform: isMobilePlatform,
-      isDrivingCompanionRemote: isDrivingCompanionRemote,
-    );
-    // One line per real resume, so an exported log shows why a resume did or
-    // did not ask for a profile (#3076).
-    if (resumedFromBackground) {
-      appLogger.d(
-        'Resume profile prompt: show=$showProfileSelection (offline=$_isOffline, '
-        'pickerShowing=$_isShowingProfileSelection, mobilePlatform=$isMobilePlatform, '
-        'drivingRemote=$isDrivingCompanionRemote)',
-      );
-    }
-    if (showProfileSelection) _showProfileSelectionOnResume();
-    if (refreshStaleContent) _refreshContentAfterStaleResume();
-  }
-
-  /// Refetch the content tabs after the app resumes from a long backgrounding.
-  ///
-  /// TV launchers resume the resident process rather than cold-starting it, so
-  /// without this the tabs keep showing the in-memory content from the previous
-  /// session — the Libraries grid could sit hours stale until the user switched
-  /// libraries (#2043). Goes through [Refreshable.refresh], each screen's
-  /// non-destructive refetch: Discover refreshes Continue Watching in place
-  /// (plus a full hub pass when the hub list has gone stale, #1646), Libraries
-  /// refetches the selected library's loaded tabs, Search re-runs a non-empty
-  /// query. Skipped while playback is up — nothing content-stale is on screen
-  /// and the playback path must stay quiet.
-  void _refreshContentAfterStaleResume() {
-    if (_isOffline || !_startupServicesPrimed || !mounted) return;
-    if (VideoPlayerScreenState.activeGlobalKey != null) return;
-    if (!context.read<MultiServerProvider>().hasConnectedServers) return;
-    appLogger.d('Refreshing content tabs after stale resume');
-    unawaited(context.read<LibrariesProvider>().refresh());
-    for (final tab in _contentTabs) {
-      _onScreen<Refreshable>(tab, (screen) => screen.refresh());
-    }
-  }
-
-  Future<void> _showProfileSelectionOnResume() async {
-    final settingsService = await SettingsService.getInstance();
-    if (!mounted) return;
-
-    final activeProfile = context.read<ActiveProfileProvider>();
-    final requiresSelection = activeProfile.requiresSelectionOnOpen(settingsService);
-    final linkSelectsProfile = DeepLinkService.instance.selectsProfile;
-    appLogger.d(
-      'Resume profile prompt: requiresSelectionOnOpen=$requiresSelection '
-      '(setting=${settingsService.read(SettingsService.requireProfileSelectionOnOpen)}, '
-      'profiles=${activeProfile.profiles.length}), linkSelectsProfile=$linkSelectsProfile',
-    );
-    if (!requiresSelection) return;
-    // The link that brought the app forward names the profile to open.
-    if (linkSelectsProfile) return;
-
-    final selection = _pushProfileSelection();
-    // Pushed synchronously above; from here on the picker stands between
-    // whoever woke the device and the previous profile's session.
-    VideoPlayerScreenState.holdActivePlaybackUntil(selection);
-    await selection;
-  }
+  void didChangeAppLifecycleState(AppLifecycleState state) => handleShellLifecycleState(state);
 
   /// IndexedStack that disables tickers for offscreen children to prevent
   /// animation controllers on non-visible tabs from scheduling frames.
@@ -1562,7 +811,7 @@ class _MainScreenState extends State<MainScreen>
       _mountedTabs.add(nextTab);
       _screens = _buildScreens(_isOffline);
     });
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
 
     if (restoreContentFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1680,7 +929,7 @@ class _MainScreenState extends State<MainScreen>
         _onScreen<FocusableTab>(currentTab, (screen) => screen.focusActiveTabIfReady());
       });
     }
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
 
     // Refresh sidebar focus after rebuilding navigation. Not when the content
     // held focus: it keeps it (or has it restored above), and pulling it into
@@ -1709,10 +958,10 @@ class _MainScreenState extends State<MainScreen>
         }
         await context.read<AccountPreferencesController>().ensureActiveLoaded();
         if (!mounted) return;
-        await _primeOnlineServices(mp.serverManager);
+        await primeOnlineServices(mp.serverManager);
       }());
     }
-    _scheduleScreensaver();
+    scheduleScreensaver();
   }
 
   void _focusSidebar() {
@@ -1720,7 +969,7 @@ class _MainScreenState extends State<MainScreen>
     // and overwrites lastFocusedKey (e.g. to the Libraries toggle button).
     final targetKey = _sideNavKey.currentState?.lastFocusedKey;
     setState(() => _isSidebarFocused = true);
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
     _sidebarFocusScope.requestFocus();
     // Focus the active item after the focus scope has focus
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1730,7 +979,7 @@ class _MainScreenState extends State<MainScreen>
 
   void _focusContent({bool restorePreviousFocus = true}) {
     setState(() => _isSidebarFocused = false);
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
     if (restorePreviousFocus) {
       _contentFocusScope.requestFocus();
     }
@@ -1749,150 +998,24 @@ class _MainScreenState extends State<MainScreen>
   void _syncSidebarFocusWithContent() {
     if (!mounted || !_isSidebarFocused || !_contentFocusScope.hasFocus) return;
     setState(() => _isSidebarFocused = false);
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
   }
 
   void _handleOverlaySheetOpenChanged(bool open) {
     if (_isOverlaySheetOpen == open) return;
     _isOverlaySheetOpen = open;
     if (open) {
-      _dismissContentScreensaver();
-      _screensaverIdleTimer?.cancel();
+      dismissContentScreensaver();
+      cancelScreensaverIdleTimer();
     } else {
-      _scheduleScreensaver();
+      scheduleScreensaver();
     }
-    _updateTvBackPassthrough();
-  }
-
-  void _handleScreensaverSettingsChanged() {
-    final settings = SettingsService.instanceOrNull;
-    if (settings == null || !settings.read(SettingsService.contentScreensaverEnabled)) {
-      _screensaverIdleTimer?.cancel();
-      _screensaverIdleTimer = null;
-      _dismissContentScreensaver();
-      return;
-    }
-    _scheduleScreensaver();
-  }
-
-  void _scheduleScreensaver() {
-    _screensaverIdleTimer?.cancel();
-    _screensaverIdleTimer = null;
-    if (!mounted || !_mainRouteIsCurrent || _isOffline || _isOverlaySheetOpen) return;
-    final lifecycleState = WidgetsBinding.instance.lifecycleState;
-    if (lifecycleState != null && lifecycleState != AppLifecycleState.resumed) return;
-    if (VideoPlayerScreenState.activeGlobalKey != null) return;
-    final settings = SettingsService.instanceOrNull;
-    if (settings == null || !settings.read(SettingsService.contentScreensaverEnabled)) return;
-    final delay = settings.read(SettingsService.contentScreensaverDelayMinutes).clamp(1, 60);
-    _screensaverIdleTimer = Timer(Duration(minutes: delay), () => unawaited(_activateContentScreensaver()));
-  }
-
-  void _recordScreensaverActivity() {
-    if (_showContentScreensaver) _dismissContentScreensaver();
-    _scheduleScreensaver();
-  }
-
-  bool _handleScreensaverHardwareKey(KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
-    if (_showContentScreensaver) {
-      _dismissContentScreensaver();
-      return true;
-    }
-    if (_mainRouteIsCurrent) _recordScreensaverActivity();
-    return false;
-  }
-
-  void _dismissContentScreensaver() {
-    _screensaverCycleTimer?.cancel();
-    _screensaverCycleTimer = null;
-    if (!_showContentScreensaver || !mounted) return;
-    setState(() => _showContentScreensaver = false);
-    _scheduleScreensaver();
-  }
-
-  Future<void> _activateContentScreensaver() async {
-    if (_loadingScreensaverItems || !mounted || !_mainRouteIsCurrent || _isOffline || _isOverlaySheetOpen) return;
-    if (VideoPlayerScreenState.activeGlobalKey != null) return;
-    _loadingScreensaverItems = true;
-    try {
-      final items = await _loadScreensaverItems();
-      if (!mounted || !_mainRouteIsCurrent || _isOffline || _isOverlaySheetOpen) return;
-      final settings = SettingsService.instanceOrNull;
-      if (settings == null || !settings.read(SettingsService.contentScreensaverEnabled)) return;
-      if (items.isEmpty) {
-        _scheduleScreensaver();
-        return;
-      }
-      setState(() {
-        _screensaverItems = items;
-        _screensaverIndex = 0;
-        _showContentScreensaver = true;
-      });
-      _screensaverCycleTimer?.cancel();
-      _screensaverCycleTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-        if (!mounted || !_showContentScreensaver || _screensaverItems.isEmpty) return;
-        setState(() => _screensaverIndex = (_screensaverIndex + 1) % _screensaverItems.length);
-      });
-    } catch (error, stackTrace) {
-      appLogger.w('Could not load content screensaver artwork', error: error, stackTrace: stackTrace);
-      _scheduleScreensaver();
-    } finally {
-      _loadingScreensaverItems = false;
-    }
-  }
-
-  Future<List<_ScreensaverMedia>> _loadScreensaverItems() async {
-    final settings = SettingsService.instanceOrNull;
-    if (settings == null) return const [];
-    final selectedKeys = settings.read(SettingsService.contentScreensaverLibraryKeys).toSet();
-    if (selectedKeys.contains('__none__')) return const [];
-    final servers = context.read<MultiServerProvider>();
-    final results = <_ScreensaverMedia>[];
-    final seen = <String>{};
-    for (final serverId in servers.onlineServerIds) {
-      final client = servers.getClientForServer(ServerId(serverId));
-      if (client == null) continue;
-      List<MediaLibrary> libraries;
-      try {
-        libraries = await client.fetchLibraries();
-      } catch (error, stackTrace) {
-        appLogger.w('Could not list screensaver libraries for $serverId', error: error, stackTrace: stackTrace);
-        continue;
-      }
-      for (final library in libraries) {
-        if (selectedKeys.isNotEmpty && !selectedKeys.contains(library.globalKey)) continue;
-        try {
-          final hubs = await client.fetchLibraryHubs(
-            library.id,
-            libraryName: library.title,
-            limit: 40,
-            includePlaybackHubs: false,
-            libraryKind: library.kind,
-          );
-          for (final item in hubs.expand((hub) => hub.items)) {
-            final artwork = item.heroBackdropPaths;
-            final imagePath = artwork.isNotEmpty ? artwork.first : (item.thumbPath ?? item.artPath);
-            if (imagePath == null || imagePath.isEmpty || !seen.add(item.globalKey)) continue;
-            results.add(
-              _ScreensaverMedia(client: client, item: item, libraryTitle: library.title, imagePath: imagePath),
-            );
-          }
-        } catch (error, stackTrace) {
-          appLogger.w(
-            'Could not load screensaver artwork from ${library.title} on $serverId',
-            error: error,
-            stackTrace: stackTrace,
-          );
-        }
-      }
-    }
-    return results;
+    updateTvBackPassthrough();
   }
 
   Widget _buildContentScreensaver() {
-    if (_screensaverItems.isEmpty) return const SizedBox.shrink();
-    final entry = _screensaverItems[_screensaverIndex.clamp(0, _screensaverItems.length - 1)];
+    final entry = currentScreensaverMedia;
+    if (entry == null) return const SizedBox.shrink();
     final itemTitle = entry.item.kind == MediaKind.episode && entry.item.grandparentTitle != null
         ? '${entry.item.grandparentTitle} · ${entry.item.title ?? ''}'
         : entry.item.title ?? entry.item.displayTitle;
@@ -1901,14 +1024,14 @@ class _MainScreenState extends State<MainScreen>
         autofocus: true,
         onKeyEvent: (node, event) {
           if (event is KeyDownEvent || event is KeyRepeatEvent) {
-            _dismissContentScreensaver();
+            dismissContentScreensaver();
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _dismissContentScreensaver,
+          onTap: dismissContentScreensaver,
           child: Semantics(
             button: true,
             label: t.settings.contentScreensaverDismissHint,
@@ -1991,26 +1114,13 @@ class _MainScreenState extends State<MainScreen>
     final tabs = _getVisibleTabs(_isOffline);
     return shouldPassTvBackToSystem(
       supportsSystemBackPassthrough: PlatformDetector.isAppleTV() || PlatformDetector.isWebOSBuild(),
-      isShowingProfileSelection: _isShowingProfileSelection,
+      isShowingProfileSelection: isShowingProfileSelection,
       isOverlaySheetOpen: _isOverlaySheetOpen,
       isRouteCurrent: isCurrentRouteChain(context),
       isSidebarFocused: _isSidebarFocused && _sidebarFocusScope.hasFocus,
       hasVisibleTabs: tabs.isNotEmpty,
       isCurrentTabRoot: tabs.isNotEmpty && _currentTab == tabs.first.id,
     );
-  }
-
-  void _setTvBackPassthrough(bool enabled) {
-    if (PlatformDetector.isAppleTV()) {
-      unawaited(TvosSystemNavigationService.setMenuPassthroughEnabled(enabled));
-    } else if (PlatformDetector.isWebOSBuild()) {
-      unawaited(WebosSystemNavigationService.setBackPassthroughEnabled(enabled));
-    }
-  }
-
-  void _updateTvBackPassthrough() {
-    if (!mounted) return;
-    _setTvBackPassthrough(_shouldPassTvBackToSystem);
   }
 
   /// Owner gate for the one Back the content region consumes before the route:
@@ -2032,40 +1142,11 @@ class _MainScreenState extends State<MainScreen>
       // Keep the focus ring in step with the new selection; the sidebar scope
       // already has focus, so no post-frame deferral is needed.
       _sideNavKey.currentState?.focusHomeItem();
-      _lastBackPressAt = null;
+      resetBackToExit();
       return;
     }
 
-    // The tvOS engine normally passes root Menu presses through to UIKit. If a
-    // stale event still reaches Flutter, avoid showing an exit prompt that
-    // cannot be honored app-side. Log it: a Menu swallowed here with the
-    // picker up or focus off this route is how #2239 read as a dead remote.
-    if (PlatformDetector.isAppleTV()) {
-      _lastBackPressAt = null;
-      appLogger.d(
-        'tvOS Menu reached MainScreen at the home root: '
-        'passthrough=$_shouldPassTvBackToSystem picker=$_isShowingProfileSelection '
-        'focus=${FocusManager.instance.primaryFocus?.debugLabel}',
-      );
-      return;
-    }
-
-    final now = DateTime.now();
-    final lastBackPressAt = _lastBackPressAt;
-    if (lastBackPressAt != null && now.difference(lastBackPressAt) < _backExitWindow) {
-      _lastBackPressAt = null;
-      // AppExitService.requestExit is a required exit on desktop, which skips
-      // the root exit observer's teardown; quit the way the close button does.
-      if (PlatformDetector.isDesktopOS()) {
-        _requestDesktopExit();
-      } else {
-        unawaited(AppExitService.requestExit());
-      }
-      return;
-    }
-
-    _lastBackPressAt = now;
-    showMainSnackBar(t.common.pressBackAgainToExit, duration: _backExitWindow);
+    handleBackAtHomeRoot();
   }
 
   /// Content focused → Back moves focus to the sidebar (owner behavior, gated
@@ -2174,9 +1255,9 @@ class _MainScreenState extends State<MainScreen>
   void didPushNext() {
     _mainRouteIsCurrent = false;
     NewEpisodeNotificationService.instance.setForeground(false);
-    _screensaverIdleTimer?.cancel();
-    _dismissContentScreensaver();
-    _setTvBackPassthrough(false);
+    cancelScreensaverIdleTimer();
+    dismissContentScreensaver();
+    setTvBackPassthrough(false);
     // A pushed detail route covers the bottom bar — drop the mini-player to
     // the true (safe-area) bottom while it's hidden.
     _miniPlayerInsets?.setNavBarSuspended(true);
@@ -2192,9 +1273,9 @@ class _MainScreenState extends State<MainScreen>
     NewEpisodeNotificationService.instance.setForeground(
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
-    _scheduleScreensaver();
+    scheduleScreensaver();
     // Called when returning to this route from a child route (e.g., from video player)
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
     _miniPlayerInsets?.setNavBarSuspended(false);
     if (_currentTab == NavigationTabId.discover) {
       _onScreen<TabVisibilityAware>(NavigationTabId.discover, (screen) => screen.onTabShown());
@@ -2211,46 +1292,6 @@ class _MainScreenState extends State<MainScreen>
   void _onLibraryOrderChanged() {
     // Refresh side navigation when library order changes
     _sideNavKey.currentState?.reloadLibraries();
-  }
-
-  /// Invalidate cached data across screens after a profile switch.
-  /// The [ActiveProfileBinder] has already pushed fresh per-server tokens
-  /// into [MultiServerManager], so this just clears UI caches and refreshes
-  /// the visible screens.
-  Future<void> _invalidateAllScreens() async {
-    appLogger.d('Invalidating screen data after profile switch');
-
-    final multiServerProvider = context.read<MultiServerProvider>();
-    final hiddenLibrariesProvider = context.read<HiddenLibrariesProvider>();
-    final librariesProvider = context.read<LibrariesProvider>();
-    final playbackStateProvider = context.read<PlaybackStateProvider>();
-
-    // Drop volatile API cache rows before screens kick off their refetch.
-    // Pinned rows back offline downloads and must survive profile switches.
-    try {
-      await ApiCache.clearRegisteredVolatile();
-    } catch (e, st) {
-      appLogger.w('Failed to clear ApiCache on profile switch', error: e, stackTrace: st);
-    }
-
-    await hiddenLibrariesProvider.refresh();
-    if (!mounted) return;
-
-    librariesProvider.clear();
-
-    if (multiServerProvider.serverManager.serverIds.isNotEmpty) {
-      if (!mounted) return;
-      context.read<OfflineWatchSyncService>().onServersConnected();
-      // Profile switches re-bind connections — give DownloadProvider a chance
-      // to repopulate metadata that the per-backend caches now resolve.
-      unawaited(context.read<DownloadProvider>().refreshMetadataFromCache());
-      librariesProvider.initialize(multiServerProvider.aggregationService);
-      await librariesProvider.refresh();
-    }
-
-    playbackStateProvider.clearShuffle();
-
-    _fullRefreshContentTabs();
   }
 
   void _selectTab(NavigationTabId tab, {bool focusSearchInput = true}) {
@@ -2287,7 +1328,7 @@ class _MainScreenState extends State<MainScreen>
       }
       if (tab != NavigationTabId.explore && tab != NavigationTabId.requests) _explorePinApprovedProfileId = null;
     });
-    _updateTvBackPassthrough();
+    updateTvBackPassthrough();
 
     if (previousTab != tab) {
       // The previous tab is necessarily mounted because it was current.
@@ -2484,22 +1525,66 @@ class _MainScreenState extends State<MainScreen>
   /// Full-refresh mounted primary content tabs after profile invalidation.
   /// Unvisited tabs have no stale UI state and initialize against the rebound
   /// providers when they are first selected.
-  void _fullRefreshContentTabs() {
+  @override
+  void fullRefreshContentTabs() {
     for (final tab in _contentTabs) {
       _onScreen<FullRefreshable>(tab, (screen) => screen.fullRefresh());
     }
   }
 
-  /// Online-entry variant used by [_primeOnlineServices]. Only mounted tabs
+  /// Online-entry variant used by [primeOnlineServices]. Only mounted tabs
   /// need priming: an unvisited tab performs its initial load when selected,
   /// and mounting it here would restore the startup work this lazy stack avoids.
-  void _primeContentTabs() {
+  @override
+  void primeContentTabs() {
     for (final tab in _contentTabs) {
       _onScreen<FullRefreshable>(tab, (screen) => screen.primeRefresh());
     }
   }
 
   static const _contentTabs = [NavigationTabId.discover, NavigationTabId.libraries, NavigationTabId.search];
+
+  @override
+  void refreshContentTabs() {
+    for (final tab in _contentTabs) {
+      _onScreen<Refreshable>(tab, (screen) => screen.refresh());
+    }
+  }
+
+  @override
+  List<NavigationTab> get shellVisibleTabs => _getVisibleTabs(_isOffline);
+
+  @override
+  NavigationTabId get shellCurrentTab => _currentTab;
+
+  @override
+  void selectShellTab(NavigationTabId tab, {bool focusSearchInput = true}) =>
+      _selectTab(tab, focusSearchInput: focusSearchInput);
+
+  @override
+  void focusShellHomeItem() => _sideNavKey.currentState?.focusHomeItem();
+
+  @override
+  void submitShellSearchQuery(String query) =>
+      _onScreen<SearchInputFocusable>(NavigationTabId.search, (screen) => screen.submitSearchQuery(query));
+
+  @override
+  bool get shellIsOffline => _isOffline;
+
+  @override
+  bool get shellRouteIsCurrent => _mainRouteIsCurrent;
+
+  @override
+  bool get shellOverlaySheetOpen => _isOverlaySheetOpen;
+
+  @override
+  bool get shellShouldPassBackToSystem => _shouldPassTvBackToSystem;
+
+  @override
+  bool get shellStartedOffline => widget.isOfflineMode;
+
+  @override
+  bool get shellInitialPromptHandled => widget.initialPromptHandled;
 
   Widget _buildBottomNavigationBar(BuildContext context, {required bool hideLabels}) {
     final visibleTabs = _getBottomNavigationTabs(context);
@@ -2649,18 +1734,18 @@ class _MainScreenState extends State<MainScreen>
     return CoveredRouteFocusBoundary(
       child: Focus(
         onKeyEvent: (node, event) {
-          if (event is KeyDownEvent || event is KeyRepeatEvent) _recordScreensaverActivity();
+          if (event is KeyDownEvent || event is KeyRepeatEvent) recordScreensaverActivity();
           return KeyEventResult.ignored;
         },
         child: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) => _recordScreensaverActivity(),
-          onPointerMove: (_) => _recordScreensaverActivity(),
-          onPointerHover: (_) => _recordScreensaverActivity(),
-          onPointerSignal: (_) => _recordScreensaverActivity(),
+          onPointerDown: (_) => recordScreensaverActivity(),
+          onPointerMove: (_) => recordScreensaverActivity(),
+          onPointerHover: (_) => recordScreensaverActivity(),
+          onPointerSignal: (_) => recordScreensaverActivity(),
           child: Stack(
             fit: StackFit.expand,
-            children: [_buildContent(context, useSideNav), if (_showContentScreensaver) _buildContentScreensaver()],
+            children: [_buildContent(context, useSideNav), if (showContentScreensaver) _buildContentScreensaver()],
           ),
         ),
       ),

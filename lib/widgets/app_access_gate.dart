@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../focus/focusable_button.dart';
 import '../focus/navigator_back_handler.dart';
 import '../i18n/strings.g.dart';
+import '../navigation/ui_hooks.dart';
 import '../services/supporter/supporter_service.dart';
 import '../services/supporter/supporter_mode.dart';
 import '../screens/settings/product_capabilities_screen.dart';
@@ -93,6 +94,8 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
   }
 
   Widget _loading(BuildContext context) {
+    final ng = UiHooks.tvScreens?.accessGate?.call(context, const TvAccessGateRequest(loading: true));
+    if (ng != null) return ng;
     final theme = Theme.of(context);
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,
@@ -121,7 +124,33 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
         : service.hasStartedTrial
         ? t.appAccess.trialEndedDescription
         : t.appAccess.description;
-
+    final purchaseBlocked = storeState.price == null || busy || storeState.status == SupporterPurchaseStatus.pending;
+    final ng = UiHooks.tvScreens?.accessGate?.call(
+      context,
+      TvAccessGateRequest(
+        loading: false,
+        trialEnded: service.hasStartedTrial,
+        description: description,
+        error: error,
+        note: error == null && storeState.status == SupporterPurchaseStatus.pending
+            ? (service.isLGPaymentwallBuild ? t.appAccess.lgPaymentwallPending : t.appAccess.pending)
+            : null,
+        price: storeState.price,
+        offerTrial: service.shouldOfferTrial,
+        onTrial: busy
+            ? null
+            : trialProductError != null
+            ? () => unawaited(service.loadProduct())
+            : service.canStartTrial
+            ? _startTrial
+            : null,
+        onBuy: purchaseBlocked ? null : _purchase,
+        onRetryPrice: productError == null || busy ? null : () => unawaited(service.loadProduct()),
+        onRestore: busy ? null : _restore,
+        onRecoveryCode: service.isLGPaymentwallBuild && !busy ? _restoreWithRecoveryCode : null,
+      ),
+    );
+    if (ng != null) return ng;
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,
       child: SafeArea(

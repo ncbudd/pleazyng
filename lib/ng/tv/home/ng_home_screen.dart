@@ -1,0 +1,1008 @@
+import 'dart:async';
+
+import '../../../media/ids.dart';
+import '../../../utils/provider_extensions.dart';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../../i18n/strings.g.dart';
+import '../../../media/media_hub.dart';
+import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
+import '../../../mixins/refreshable.dart';
+import '../../../mixins/tab_visibility_aware.dart';
+import '../../../navigation/main_screen_scope.dart';
+import '../../../media/media_library.dart';
+import '../../../profiles/active_profile_provider.dart';
+import '../../../providers/discover_provider.dart';
+import '../../../providers/hidden_libraries_provider.dart';
+import '../../../providers/libraries_provider.dart';
+import '../../../providers/multi_server_provider.dart';
+import '../../../providers/offline_mode_provider.dart';
+import '../../../services/settings_service.dart';
+import '../../core/home/home_hero_prefs.dart';
+import '../../../widgets/system_clock.dart';
+import '../../core/home/app_home_data_port.dart';
+import '../../core/home/home_cache.dart';
+import '../../core/home/home_deduper.dart';
+import '../../core/home/home_extras.dart';
+import '../../core/home/home_feed.dart';
+import '../../core/home/home_row.dart';
+import '../../core/home/home_engine.dart' show HomeContext;
+import '../../core/home/home_title_key.dart';
+import '../../core/home/spotlight_picker.dart';
+import '../../core/library/ng_library_prefs.dart';
+import '../../core/prefs/ng_prefs.dart';
+import '../kit/ng_buttons.dart' show NgPill;
+import '../kit/ng_states.dart';
+import '../focus/ng_focus_key.dart';
+import '../focus/ng_focus_region.dart';
+import '../focus/ng_focus_scope.dart';
+import '../theme/ng_tokens.dart';
+import '../widgets/ng_frost.dart';
+import '../widgets/ng_surfaces.dart';
+import 'ng_cloud_rail.dart';
+import 'ng_home_actions.dart';
+import 'ng_hero_band.dart';
+import 'ng_home_cards.dart';
+import 'ng_home_view_all.dart';
+import 'ng_spotlight.dart';
+
+/// Adapts `DiscoverProvider` (Keith's Home data: Continue Watching / Next Up and the server hubs) to the feed.
+class DiscoverShelfSource implements HomeShelfSource {
+  DiscoverShelfSource(this.discover);
+
+  final DiscoverProvider discover;
+
+  @override
+  List<MediaItem> get onDeck => discover.onDeck;
+
+  @override
+  List<MediaHub> get hubs => discover.hubs;
+
+  @override
+  bool get isOnDeckLoading => discover.isLoading;
+
+  @override
+  bool get areHubsLoading => discover.areHubsLoading;
+
+  @override
+  Future<void> load() => discover.load();
+
+  @override
+  void addListener(VoidCallback listener) => discover.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => discover.removeListener(listener);
+}
+
+/// Focus keys of Home.
+abstract final class NgHomeKeys {
+  static final NgFocusKey root = NgFocusKey('home');
+
+  /// A control of the Home state block (offline, empty).
+  static NgFocusKey state(int index) => root.child('state-$index');
+
+  static NgFocusKey row(HomeRow row) => root.child('row:${_segment(row.id)}');
+
+  static NgFocusKey item(HomeRow homeRow, MediaItem item) => row(homeRow).child('item:${_segment(item.globalKey)}');
+
+  static String _segment(String value) => value.replaceAll('/', '_');
+}
+
+/// The new TV Home (TV-SPEC §9, Home v2): a rotating spotlight, then Keep watching, Just added, New episodes,
+/// the Home v2 rows (because you watched, seasonal, genres, collections, highly rated not seen) between them and
+/// the server's hubs, and discovery last; painted from the cache first. It plays the Home tab's part for the
+/// shell: refresh on return, full refresh after a rebind, and focus on the first Keep watching card when opened
+/// from the rail.
+///
+/// The extra rows load lazily, three at a time as focus nears the end of what is shown. All rows are
+/// de-duplicated together: a title shows in at most one row besides Keep watching. The spotlight rotates every
+/// [NgTokens.heroInterval] only while focus is in the rows and the remote has been idle, never while focus is
+/// on it, and stops after [NgTokens.heroCycles] rounds.
+class NgHomeScreen extends StatefulWidget {
+  const NgHomeScreen({super.key, this.feed, this.extras, this.actions, this.showClock = true, this.clock});
+
+  /// Overrides the feed (tests); by default one over `DiscoverProvider` with the on-device cache.
+  final HomeFeed? feed;
+
+  /// Overrides the Home v2 rows (tests); by default loaded from the servers. Null with an injected [feed] means
+  /// no extra rows.
+  final HomeExtras? extras;
+  final NgHomeActions? actions;
+  final bool showClock;
+
+  /// The time source for the spotlight's idle rule (tests); defaults to the wall clock.
+  final DateTime Function()? clock;
+
+  /// Sort order of a base row among the extra rows ([HomeExtraKind.order]): Keep watching 0, movies 10,
+  /// episodes and shows 20, server hubs from 100.
+  static int baseOrder(HomeRow row, int hubIndex) => switch (row.kind) {
+    HomeRowKind.keepWatching => 0,
+    HomeRowKind.justAddedMovies => 10,
+    HomeRowKind.newEpisodes => 20,
+    HomeRowKind.justAddedShows => 21,
+    _ => 100 + hubIndex,
+  };
+
+  /// Base rows and extra rows in order, de-duplicated together against the spotlight.
+  /// The solid page tone (12-10: the page vignette is gone; see [NgWarmVignette]).
+  static const Color pageTone = Color(0xFF07080B);
+
+  static List<HomeRow> compose(List<HomeRow> base, List<HomeExtraRow> extras, {List<MediaItem> spotlight = const []}) {
+    if (extras.isEmpty) return base;
+    base = _topUpKeepWatching(base, extras);
+    final ordered = <(int, int, HomeRow)>[];
+    var hub = 0;
+    for (var i = 0; i < base.length; i++) {
+      final row = base[i];
+      final order = baseOrder(row, hub);
+      if (order >= 100) hub++;
+      ordered.add((order, i, row));
+    }
+    for (var i = 0; i < extras.length; i++) {
+      ordered.add((extras[i].order, base.length + i, extras[i].row));
+    }
+    ordered.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    return dedupeHomeRows(
+      [for (final entry in ordered) entry.$3],
+      heroKeys: {for (final item in spotlight) homeTitleKey(item)},
+      maxRows: 24,
+    );
+  }
+
+  /// A Keep watching row shorter than [HomeContext.keepWatchingMin] (a profile with little history and thin hubs)
+  /// borrows titles from the LAST extra rows first (so the rows right under it keep theirs), then from the new episodes
+  /// and recently added rows. [dedupeHomeRows] then removes whatever it
+  /// borrowed from the rows below, so no title shows twice on one screen (R6 H1).
+  static List<HomeRow> _topUpKeepWatching(List<HomeRow> base, List<HomeExtraRow> extras) {
+    final index = base.indexWhere((row) => row.kind == HomeRowKind.keepWatching);
+    if (index < 0 || base[index].items.length >= HomeContext.keepWatchingMin) return base;
+    final row = base[index];
+    final items = [...row.items];
+    final seen = {for (final item in items) homeTitleKey(item)};
+    const recent = {HomeRowKind.newEpisodes, HomeRowKind.justAddedShows, HomeRowKind.justAddedMovies};
+    final pools = <List<MediaItem>>[
+      for (final extra in extras.reversed) extra.row.items,
+      for (final r in base)
+        if (recent.contains(r.kind)) r.items,
+    ];
+    for (final pool in pools) {
+      for (final item in pool) {
+        if (items.length >= HomeContext.keepWatchingMin) break;
+        if (item.kind != MediaKind.movie && item.kind != MediaKind.show && item.kind != MediaKind.episode) continue;
+        if (seen.add(homeTitleKey(item))) items.add(item);
+      }
+    }
+    return [...base]..[index] = row.copyWith(items: items);
+  }
+
+  @override
+  State<NgHomeScreen> createState() => NgHomeScreenState();
+}
+
+class NgHomeScreenState extends State<NgHomeScreen>
+    with Refreshable, ManualRefreshable, FullRefreshable, TabVisibilityAware, FocusableTab {
+  late final HomeFeed _feed;
+  late final bool _ownsFeed;
+  HomeExtras? _extras;
+
+  /// The spotlight picks: the feed's, or, when history and hubs give none (a new profile), picks from the
+  /// library-wide extra rows so Home is never bare.
+  List<MediaItem> _spotlight = const [];
+  String _seed = 'default';
+  bool _ownsExtras = false;
+  int _extrasWanted = 0;
+  List<HomeRow> _rows = const [];
+
+  /// Automatic spotlight steps since the picks last changed; rotation stops at picks x [NgTokens.heroCycles].
+  int _autoSteps = 0;
+  String _spotlightSignature = '';
+  late final NgHomeActions _actions = NgCloudHomeActions.wrap(widget.actions ?? const AppHomeActions(), _cloud);
+  NgCloudFeed? _cloud;
+  DiscoverProvider? _discover;
+  final NgHeroFollow _follow = NgHeroFollow();
+
+  Future<MediaItem?> _resolveLogo(MediaItem item) {
+    final id = item.serverId;
+    if (id == null || !mounted) return Future.value();
+    return context.tryGetMediaClientForServer(ServerId(id))?.fetchItem(item.id) ?? Future.value();
+  }
+
+  final NgHeroSync _heroSync = NgHeroSync();
+  final GlobalKey<NgBandRowsState> _band = GlobalKey();
+  int _heroIndex = 0;
+
+  int _visibleRows = 4;
+  bool _tabVisible = true;
+  late DateTime _lastInput;
+
+  /// Home was asked for its first focus before Keep watching had loaded; it takes it when the row lands,
+  /// unless the viewer has pressed a key since.
+  bool _wantsFirstFocus = false;
+
+  /// Back from playback with the ring on a Keep watching card: the title just played moves to slot 1 when the row
+  /// reorders, so the ring goes to slot 1 with it (not on to slot 2 with the same title), and the hero follows.
+  String? _keepWatchingFirstBefore;
+
+  /// The Keep watching title the ring was on when Home was left (the player or a page opened over it). The cards
+  /// are index-based, so after the row reorders Flutter hands the ring back to the same slot with ANOTHER title
+  /// (the one just played having moved to slot 1, off the left of a row scrolled to its 4th card). Each feed pass
+  /// until a key is pressed puts the ring back on this title, wherever the row now has it.
+  String? _returnTitle;
+  Timer? _rotation;
+
+  /// The active profile's binding state, for the feed's one retry after a re-bind settles.
+  ActiveProfileProvider? _profiles;
+  final ValueNotifier<bool> _binding = ValueNotifier(false);
+
+  static const _rowsPerStep = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastInput = _now();
+    // Every key counts as input, including the ones a card or the rail handles (they never bubble up here).
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
+    final injected = widget.feed;
+    _ownsFeed = injected == null;
+    if (injected == null) _cloud = NgCloudFeed.of(context)..addListener(_onExtras);
+    if (injected != null) {
+      _feed = injected;
+    } else {
+      final discover = context.read<DiscoverProvider>();
+      _discover = discover;
+      final profiles = context.read<ActiveProfileProvider?>();
+      _profiles = profiles;
+      if (profiles != null) {
+        _binding.value = profiles.isBinding;
+        profiles.addListener(_onProfiles);
+      }
+      final profileId = profiles?.activeId ?? 'default';
+      _seed = profileId;
+      _feed = HomeFeed(
+        binding: _binding,
+        source: DiscoverShelfSource(discover),
+        cache: const FileHomeCacheStore(),
+        profileKey: profileId,
+        titles: HomeRowTitles(
+          keepWatching: t.ng.keepWatching,
+          justAddedMovies: t.ng.justAddedMovies,
+          newEpisodes: t.ng.newEpisodes,
+          justAddedShows: t.ng.justAddedShows,
+        ),
+      );
+      unawaited(discover.load());
+      _extras = _defaultExtras(profileId);
+      _ownsExtras = _extras != null;
+    }
+    _extras ??= widget.extras;
+    _extras?.addListener(_onExtras);
+    _feed.addListener(_onFeed);
+    unawaited(_feed.start());
+    _compose();
+    _rotation = Timer.periodic(NgTokens.tv.heroInterval, (_) => _maybeRotate());
+    _follow.resolveLogo = _resolveLogo;
+    _follow.addListener(_onFollow);
+  }
+
+  bool _followingLast = false;
+
+  /// The hero follows the focused card through its own listeners (below); the page (the rows) rebuilds only when
+  /// following starts or stops, because that moves the rows' top.
+  void _onFollow() {
+    final following = _follow.item != null;
+    if (mounted && following != _followingLast) setState(() {});
+  }
+
+  HomeExtras? _defaultExtras(String profileId) {
+    final servers = context.read<MultiServerProvider?>();
+    final libraries = context.read<LibrariesProvider?>();
+    if (servers == null || libraries == null) return null;
+    final hidden = context.read<HiddenLibrariesProvider?>();
+    final prefs = context.read<NgLibraryPrefs?>();
+    List<MediaLibrary> visible() => visibleMediaLibraries(
+      libraries.libraries,
+      hiddenKeys: hidden?.hiddenLibraryKeys ?? const {},
+      hideEmpty: SettingsService.instanceOrNull?.read(SettingsService.hideEmptyLibraries) ?? false,
+    );
+    return HomeExtras(
+      port: AppHomeDataPort(servers: servers, libraries: visible, groupsFor: prefs?.groupsFor),
+      words: HomeExtrasWords(
+        becauseYouWatched: (title) => t.ng.becauseYouWatched(title: title),
+        genreForYou: (genre) => t.ng.genreForYou(genre: genre),
+        collections: t.ng.collections,
+        topRated: t.ng.topRated,
+        seasonal: (id) => switch (id) {
+          'christmas' => t.ng.forDecember,
+          'halloween' => t.ng.forHalloween,
+          'thanksgiving' => t.ng.forThanksgiving,
+          'valentines' => t.ng.forValentines,
+          _ => t.ng.forSummer,
+        },
+        discovery: t.ng.somethingDifferent,
+      ),
+      seed: profileId,
+    );
+  }
+
+  void _onExtras() {
+    if (!mounted) return;
+    setState(_compose);
+  }
+
+  /// Rebuilds the shown rows from the feed and the extra rows.
+  void _compose() {
+    final model = _feed.model;
+    final extraRows = _extras?.rows ?? const <HomeExtraRow>[];
+    // The feed's picks, topped up to six from the library-wide extra rows (a profile with thin hubs still gets the
+    // S2 pager: one lone pick left the hero without its dots).
+    final picks = [...model.spotlight];
+    if (picks.length < 6) {
+      final have = {for (final item in picks) homeTitleKey(item)};
+      final more = pickSpotlight(
+        [
+          for (final extra in extraRows)
+            for (final item in extra.row.items)
+              if ((item.kind == MediaKind.movie || item.kind == MediaKind.show) && !have.contains(homeTitleKey(item)))
+                item,
+        ],
+        day: _now(),
+        seed: _seed,
+        count: 6 - picks.length,
+      );
+      picks.addAll(more);
+    }
+    _spotlight = picks;
+    _rows = NgHomeScreen.compose(model.rows, extraRows, spotlight: _spotlight);
+    _rows = _cloud?.insertInto(_rows) ?? _rows;
+    final signature = _spotlight.map((item) => item.globalKey).join('|');
+    if (signature != _spotlightSignature) {
+      _spotlightSignature = signature;
+      _autoSteps = 0;
+    }
+    // The first extra rows start once Home has something to show, or once history and hubs came back
+    // empty (a new profile still gets a full Home from library-wide rows).
+    if (_extrasWanted == 0 && _extras != null && (model.rows.isNotEmpty || !_feed.isWaiting)) _wantMoreExtras();
+  }
+
+  /// Extra rows asked for whose load has not started yet (the request runs in a microtask).
+  bool _extrasPending = false;
+
+  void _wantMoreExtras() {
+    final extras = _extras;
+    if (extras == null || _extrasWanted >= extras.plan.length) return;
+    _extrasWanted += _rowsPerStep;
+    final wanted = _extrasWanted;
+    _extrasPending = true;
+    // Outside the build: loading notifies synchronously.
+    scheduleMicrotask(() {
+      _extrasPending = false;
+      if (mounted) unawaited(extras.ensureLoaded(wanted));
+    });
+  }
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  bool _onAnyKey(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _lastInput = _now();
+      _wantsFirstFocus = false;
+      // Keys pressed in the player over Home (Back, seeking) are not the viewer steering Home: they must not
+      // forget which title to come back to.
+      if (_tabVisible) {
+        _keepWatchingFirstBefore = null;
+        _returnTitle = null;
+      }
+    }
+    return false;
+  }
+
+  void _onProfiles() {
+    final profiles = _profiles;
+    if (profiles != null) _binding.value = profiles.isBinding;
+  }
+
+  @override
+  void dispose() {
+    _rotation?.cancel();
+    _follow.dispose();
+    _heroSync.dispose();
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    _feed.removeListener(_onFeed);
+    if (_ownsFeed) _feed.dispose();
+    _extras?.removeListener(_onExtras);
+    if (_ownsExtras) _extras?.dispose();
+    _cloud?.dispose();
+    _profiles?.removeListener(_onProfiles);
+    _binding.dispose();
+    super.dispose();
+  }
+
+  void _onFeed() {
+    if (!mounted) return;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final hadFocus = focused != null && focused.findAncestorStateOfType<NgHomeScreenState>() == this;
+    setState(() {
+      final picks = _spotlight.length;
+      if (_heroIndex >= picks) _heroIndex = 0;
+      _compose();
+    });
+    final rows = _rows;
+    final before = _keepWatchingFirstBefore;
+    final keep = rows.isNotEmpty && rows.first.kind == HomeRowKind.keepWatching && rows.first.items.isNotEmpty
+        ? rows.first
+        : null;
+    final back = _returnTitle;
+    if (back != null && keep != null) {
+      final at = keep.items.indexWhere((item) => item.globalKey == back);
+      if (at >= 0) {
+        // The title just played: the ring goes back to it (slot 1 when the server now lists it first), and the
+        // hero shows it.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _tabVisible && _returnTitle == back) _refocusKeepWatching(keep, at);
+        });
+        return;
+      }
+    }
+    if (keep != null && ((before != null && keep.items.first.globalKey != before) || (back != null))) {
+      // The title is gone from the row (finished, or the server dropped it) or the row's head changed under the
+      // ring: slot 1 takes it, and the hero with it.
+      _keepWatchingFirstBefore = null;
+      _returnTitle = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tabVisible) _refocusKeepWatching(keep, 0);
+      });
+      return;
+    }
+    if (hadFocus && !_wantsFirstFocus) {
+      // The focused card may be gone (removed from Keep watching): focus must land on a neighbour, never get lost.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_tabVisible) return;
+        final primary = FocusManager.instance.primaryFocus;
+        if (primary == null || primary is FocusScopeNode) focusActiveTabIfReady();
+      });
+    }
+    if (_wantsFirstFocus && (_spotlight.isNotEmpty || (rows.isNotEmpty && rows.first.items.isNotEmpty))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_wantsFirstFocus || !_tabVisible) return;
+        final primary = FocusManager.instance.primaryFocus;
+        final inHome = primary?.context?.findAncestorStateOfType<NgHomeScreenState>() == this;
+        if (primary == null || primary is FocusScopeNode || inHome) focusActiveTabIfReady();
+      });
+    }
+  }
+
+  /// The ring goes to card [at] of the Keep watching row [keep] (the row scrolls to it) and the hero follows it, so
+  /// the hero never names a title the ring is not on.
+  void _refocusKeepWatching(HomeRow keep, int at) {
+    final controller = NgFocusScope.maybeOf(context);
+    if (controller == null) return;
+    final item = keep.items[at];
+    final target = NgHomeKeys.item(keep, item);
+    _follow.markNavigated();
+    if (at == 0) _band.currentState?.jumpTop(rowId: keep.id);
+    if (controller.focusedKey == target) {
+      // Already on it: no focus event will tell the hero, so tell it here.
+      _follow.follow(item, keep.items, at);
+    } else if (!controller.focus(target)) {
+      focusActiveTabIfReady();
+    }
+  }
+
+  // ---- Shell capabilities ----
+
+  @override
+  void refresh() {
+    // Back from a page: focus has usually not come back yet, so what was remembered on leaving stands.
+    _rememberKeepWatchingFocus(keepRemembered: true);
+    final discover = _discover;
+    if (discover == null) return;
+    if (discover.refreshIfStale()) return;
+    unawaited(discover.refreshContinueWatching());
+  }
+
+  void _rememberKeepWatchingFocus({bool keepRemembered = false}) {
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    final first = _rows.isEmpty ? null : _rows.first;
+    final onRow =
+        focused != null &&
+        first != null &&
+        first.kind == HomeRowKind.keepWatching &&
+        first.items.isNotEmpty &&
+        focused.isWithin(NgHomeKeys.row(first));
+    if (!onRow) {
+      if (!keepRemembered) {
+        _keepWatchingFirstBefore = null;
+        _returnTitle = null;
+      }
+      return;
+    }
+    _keepWatchingFirstBefore = first.items.first.globalKey;
+    _returnTitle = null;
+    for (final item in first.items) {
+      if (focused == NgHomeKeys.item(first, item)) _returnTitle = item.globalKey;
+    }
+  }
+
+  @override
+  void manualRefresh() {
+    _resetExtras();
+    unawaited(_discover?.refreshNow());
+  }
+
+  @override
+  void fullRefresh() {
+    _resetExtras();
+    unawaited(_feed.source.load());
+  }
+
+  void _resetExtras() {
+    final extras = _extras;
+    if (extras == null) return;
+    extras.reset();
+    _extrasWanted = 0;
+    _compose();
+  }
+
+  @override
+  void primeRefresh() {
+    if (_discover?.isLoadInFlight ?? false) return;
+    fullRefresh();
+  }
+
+  @override
+  void onTabShown() {
+    _tabVisible = true;
+    _discover?.refreshIfStale();
+  }
+
+  @override
+  void onTabHidden() {
+    // Leaving Home (the player or a page opens over it): note the card the ring is on, before focus goes.
+    _rememberKeepWatchingFocus();
+    _tabVisible = false;
+  }
+
+  /// Back to the top: the first card of the first row (Nick 12-11: Home starts on Keep watching, not the hero's
+  /// Play), else the hero's Play while no row has loaded.
+  @override
+  void focusActiveTabIfReady() {
+    _follow.release();
+    final controller = NgFocusScope.maybeOf(context);
+    if (controller == null) return;
+    final rows = _rows;
+    final first = rows.isNotEmpty && rows.first.items.isNotEmpty ? rows.first : null;
+    _band.currentState?.jumpTop(rowId: rows.isNotEmpty ? rows.first.id : null);
+    if (first != null && controller.focus(NgHomeKeys.item(first, first.items.first))) {
+      // Another row first (Keep watching still out): the ring moves up when Keep watching lands, until a key is pressed.
+      _wantsFirstFocus = first.kind != HomeRowKind.keepWatching;
+      return;
+    }
+    // Nothing to land on yet: wait for the first row (or the picks) and take the ring then.
+    _wantsFirstFocus = true;
+    if (_showHero && _spotlight.isNotEmpty && controller.focus(NgSpotlightKeys.play)) return;
+    if (rows.isNotEmpty) {
+      controller.focusRegion(NgHomeKeys.row(rows.first));
+    } else if (!controller.focus(NgHomeKeys.state(0)) && _showHero) {
+      controller.focusRegion(NgSpotlightKeys.region);
+    }
+  }
+
+  /// Nothing to show and nothing loading: offline (Downloads and Reconnect) or empty (Refresh).
+  Widget _stateBlock(BuildContext context, double left) {
+    final scope = MainScreenFocusScope.of(context, listen: false);
+    final offline = context.read<OfflineModeProvider?>()?.isOffline ?? false;
+    final words = t.ng.b11.home;
+    final actions = <Widget>[
+      if (offline) ...[
+        if (scope?.openDownloads != null)
+          NgPill(
+            key: const ValueKey('ng-home-downloads'),
+            label: words.downloads,
+            icon: 'download',
+            focusKey: NgHomeKeys.state(0),
+            onPressed: scope!.openDownloads!,
+          ),
+        if (scope?.reconnect != null)
+          NgPill(
+            key: const ValueKey('ng-home-reconnect'),
+            label: words.reconnect,
+            icon: 'refresh',
+            focusKey: NgHomeKeys.state(scope?.openDownloads != null ? 1 : 0),
+            onPressed: scope!.reconnect!,
+          ),
+      ] else
+        NgPill(
+          key: const ValueKey('ng-home-refresh'),
+          label: t.common.refresh,
+          icon: 'refresh',
+          focusKey: NgHomeKeys.state(0),
+          onPressed: manualRefresh,
+        ),
+    ];
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+          MainScreenFocusScope.focusSidebarOf(context);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Padding(
+        padding: EdgeInsets.only(left: left, top: 24),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: NgStateBlock(
+            icon: offline ? 'alert' : 'inbox',
+            kind: offline ? NgStateKind.offline : NgStateKind.empty,
+            title: offline ? words.offlineTitle : t.discover.addMediaToLibraries,
+            body: offline ? words.offlineBody : null,
+            actions: actions,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- Spotlight ----
+
+  void _step(int delta) {
+    final picks = _spotlight.length;
+    if (picks < 2) return;
+    setState(() => _heroIndex = (_heroIndex + delta) % picks);
+  }
+
+  /// Whether focus is on Home's own page (the hero's Play, Details or a row; not the rail or a panel). At rest the ring
+  /// is on the hero Play (R9 P8). The picks rotate there too, but not while Play or Details itself has focus.
+  bool get _focusInRows {
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    if (focused == null) return false;
+    return focused.isWithin(NgHomeKeys.root);
+  }
+
+  void _maybeRotate() {
+    if (!mounted || !_tabVisible) return;
+    final picks = _spotlight.length;
+    if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
+    if (!ngSpotlightMayAutoSlide(SettingsService.instanceOrNull)) return;
+    if (!_focusInRows || _follow.item != null) return;
+    // Play or Details has focus: what the viewer read is what OK starts, so the pick holds still (usability a58).
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    if (focused == NgSpotlightKeys.play || focused == NgSpotlightKeys.details) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    if (_now().difference(_lastInput) < NgTokens.tv.heroIdle) return;
+    _autoSteps++;
+    _step(1);
+  }
+
+  /// Automatic spotlight steps taken (tests).
+  @visibleForTesting
+  int get autoSteps => _autoSteps;
+
+  /// The rows shown, in order (tests).
+  @visibleForTesting
+  List<HomeRow> get rows => _rows;
+
+  bool _onSpotlightKey(NgSpotlightKey key) {
+    final picks = _spotlight;
+    final item = picks.isEmpty ? null : picks[_heroIndex.clamp(0, picks.length - 1)];
+    switch (key) {
+      case NgSpotlightKey.down:
+        final rows = _rows;
+        if (rows.isEmpty) return true;
+        return _focusRow(0);
+      case NgSpotlightKey.left:
+        MainScreenFocusScope.focusSidebarOf(context);
+        return true;
+      case NgSpotlightKey.play:
+        if (item != null) _actions.play(context, item);
+        return true;
+      case NgSpotlightKey.details:
+        if (item != null) _actions.details(context, item);
+        return true;
+      case NgSpotlightKey.menu:
+        return false;
+    }
+  }
+
+  // ---- Rows ----
+
+  bool _focusRow(int index) {
+    final rows = _rows;
+    if (index < 0 || index >= rows.length) return false;
+    _ensureRowsVisible(index);
+    return _band.currentState?.focusRow(index) ?? false;
+  }
+
+  void _ensureRowsVisible(int focusedRow) {
+    final total = _rows.length;
+    if (focusedRow >= _visibleRows - 2 && _visibleRows < total) {
+      setState(() => _visibleRows = (_visibleRows + _rowsPerStep).clamp(0, total));
+    }
+    // Near the end of what is loaded: the next extra rows.
+    if (focusedRow >= total - 3) _wantMoreExtras();
+  }
+
+  /// The card size of a Home row in the band: Plex-size posters (R7 R3, Nick's reference photo).
+  static Size cardSize(HomeRow row, NgTokens tokens) => NgHomeCard.bandSizeOf(row.shape, tokens);
+
+  /// The keys the band leaves to Home: select, play, menu, Left on a first card, Up on the first row.
+  bool _onBandKey(int rowIndex, int itemIndex, NgCardKey key) {
+    final row = _rows[rowIndex];
+    final item = row.items[itemIndex];
+    final controller = NgFocusScope.of(context);
+    switch (key) {
+      case NgCardKey.left:
+        MainScreenFocusScope.focusSidebarOf(context);
+        return true;
+      case NgCardKey.up:
+        _follow.release();
+        if (_showHero && _spotlight.isNotEmpty) {
+          _band.currentState?.animateTop();
+          controller.focus(NgSpotlightKeys.play);
+        }
+        return true;
+      case NgCardKey.select:
+        _actions.open(context, item, keepWatching: row.kind == HomeRowKind.keepWatching);
+        return true;
+      case NgCardKey.play:
+        _actions.play(context, item);
+        return true;
+      case NgCardKey.menu:
+        final focusContext = FocusManager.instance.primaryFocus?.context;
+        if (focusContext != null) _actions.showMenu(focusContext);
+        return true;
+      case NgCardKey.right:
+      case NgCardKey.down:
+        return true;
+    }
+  }
+
+  List<HomeRow> _visibleCache = const [];
+  List<HomeRow>? _visibleSrc;
+  int _visibleN = -1;
+
+  /// The shown rows, the same list instance until the rows or the count change.
+  List<HomeRow> _visibleRowList() {
+    if (!identical(_visibleSrc, _rows) || _visibleN != _visibleRows) {
+      _visibleSrc = _rows;
+      _visibleN = _visibleRows;
+      _visibleCache = _rows.take(_visibleRows).toList();
+    }
+    return _visibleCache;
+  }
+
+  bool get _showHero => ngShowHomeHero(SettingsService.instanceOrNull);
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    final showHero = _showHero;
+    // While focus browses the rows, the hero shows the focused card's item (a one-item pick list: no pager).
+    final focusItem = showHero ? _follow.item : null;
+    _followingLast = focusItem != null;
+    final rows = _visibleRowList();
+    // Page content sits right of the rail at rest; x positions in the spec are screen positions.
+    final left = tokens.contentLeft - tokens.railRestWidth;
+    // +8: a little more air above row 1 (S4 round 2).
+    final rowsTop = !showHero || (_spotlight.isEmpty && focusItem == null) ? 56.0 : NgSpotlightLayout.height + 8;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      // Always the whole page, whatever is in it (an empty Home once drew as a small box mid-screen).
+      // Transparent: the shell's one vignette runs under the rail and the page alike, so there is no seam at the
+      // rail's edge (S2: no strip behind the rail).
+      child: SizedBox.expand(
+        child: Stack(
+          // Unclipped: the art runs on under the rail, to the screen's left edge (S2).
+          clipBehavior: Clip.none,
+          children: [
+            // The hero never goes away while browsing (Nick 12-10): its art stays under the rows.
+            if (showHero)
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: _follow,
+                  builder: (context, _) {
+                    final focused = _follow.item;
+                    final picks = focused != null ? [focused] : _spotlight;
+                    final heroIndex = focused != null ? 0 : _heroIndex;
+                    final heroItem = picks.isEmpty ? null : picks[heroIndex.clamp(0, picks.length - 1)];
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        NgSpotlightBackdrop(
+                          item: heroItem,
+                          left: -tokens.railRestWidth,
+                          height: NgSpotlightBackdrop.boxHeight,
+                          neighbors: _follow.neighbors,
+                          sync: _heroSync,
+                          art: heroItem == null ? null : _actions.artworkFor(heroItem),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            NgFocusRegion(
+              regionKey: NgHomeKeys.root,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // The rows scroll up through a fixed band under the hero (NgBandRows, shared with the library
+                  // Recommended pages): what passes above it is cut under the hero's pills, the next row peeks.
+                  Positioned.fill(
+                    child: NgBandRows(
+                      key: _band,
+                      rows: [
+                        for (final r in rows)
+                          NgBandRow(
+                            id: r.id,
+                            title: r.title,
+                            shape: r.shape,
+                            items: r.items,
+                            onViewAll: NgHomeViewAll.actionFor(context, r, _discover),
+                          ),
+                      ],
+                      left: left,
+                      rowsTop: rowsTop,
+                      rowKey: (i) => NgHomeKeys.row(rows[i]),
+                      itemKey: (r, i) => NgHomeKeys.item(rows[r], rows[r].items[i]),
+                      onNavigate: _follow.markNavigated,
+                      onKey: _onBandKey,
+                      onItemFocused: (r, i) {
+                        _ensureRowsVisible(r);
+                        _follow.follow(rows[r].items[i], rows[r].items, i);
+                      },
+                      header: rows.isEmpty
+                          ? (_feed.isWaiting || (_extras?.isAnyLoading ?? false) || _extrasPending)
+                                ? _NgPlaceholderRows(left: left)
+                                : _stateBlock(context, left)
+                          : null,
+                      cardBuilder: (context, row, r, i, card) {
+                        final item = row.items[i];
+                        final keepWatching = rows[r].kind == HomeRowKind.keepWatching;
+                        return _actions.decorate(
+                          context,
+                          item,
+                          keepWatching: keepWatching,
+                          onRemovedFromKeepWatching: () => unawaited(_discover?.refreshContinueWatching()),
+                          child: NgHomeCard(
+                            item: item,
+                            shape: row.shape,
+                            size: card.size,
+                            focusKey: card.focusKey,
+                            onKey: card.onKey,
+                            captionOnFocus: false,
+                            onFocused: card.onFocused,
+                            artwork: _actions.artworkFor(item),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (showHero && (_spotlight.isNotEmpty || focusItem != null))
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: NgSpotlightLayout.height,
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        child: Padding(
+                          padding: EdgeInsets.only(left: left),
+                          child: ListenableBuilder(
+                            listenable: _follow,
+                            builder: (context, _) {
+                              final focused = _follow.item;
+                              final picks = focused != null ? [focused] : _spotlight;
+                              if (picks.isEmpty) return const SizedBox.shrink();
+                              return NgSpotlight(
+                                picks: picks,
+                                index: focused != null ? 0 : _heroIndex,
+                                // The kicker names a pick: shown on the pills, hidden while the hero follows the focused card (R7 R2).
+                                kicker: (item) => focused != null ? '' : _kickerFor(item),
+                                onKey: _onSpotlightKey,
+                                onStep: _step,
+                                actionsVisible: focused == null,
+                                sync: _heroSync,
+                                bandMode: focused != null,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            NgBandBottomFade(left: -tokens.railRestWidth),
+            if (widget.showClock) const Positioned(top: 0, right: 0, child: NgClockTone()),
+            if (widget.showClock)
+              Positioned(
+                top: 22,
+                right: tokens.contentRightInset,
+                child: RepaintBoundary(
+                  child: _ClockFormat(
+                    child: SystemClock(
+                      style: tokens
+                          .text(13, 18, const Color(0xFFE2E8F0), weight: FontWeight.w600)
+                          .copyWith(
+                            shadows: const [Shadow(color: Color(0xBF000000), blurRadius: 8, offset: Offset(0, 1))],
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _kickerFor(MediaItem item) {
+    final justAdded =
+        _rows.any((r) => r.kind == HomeRowKind.justAddedMovies) &&
+        item.addedAt != null &&
+        DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(item.addedAt! * 1000)).inDays <= 7;
+    return justAdded ? t.ng.heroJustAdded : t.ng.heroPick;
+  }
+}
+
+/// Quiet static stand-ins in the card shapes while nothing is cached yet; never a shimmer.
+class _NgPlaceholderRows extends StatelessWidget {
+  const _NgPlaceholderRows({required this.left});
+
+  final double left;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NgTokens.of(context);
+    Widget row(Size size, int count) => Padding(
+      padding: EdgeInsets.only(left: left, bottom: 44, top: 24),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        child: Row(
+          children: [
+            for (var i = 0; i < count; i++)
+              Container(
+                width: size.width,
+                height: size.height,
+                margin: EdgeInsets.only(right: tokens.cardGap),
+                decoration: BoxDecoration(
+                  color: tokens.placeholder,
+                  borderRadius: BorderRadius.circular(tokens.landscapeRadius),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [row(tokens.landscapeSize, 5), row(tokens.posterSize, 8)],
+    );
+  }
+}
+
+/// Applies the clock choice of [NgPrefs] (12 or 24 hours) to the clock inside; "system" leaves it alone.
+class _ClockFormat extends StatelessWidget {
+  const _ClockFormat({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (NgPrefs.clock) {
+    NgClockFormat.system => child,
+    final f => MediaQuery(
+      data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: f == NgClockFormat.h24),
+      child: child,
+    ),
+  };
+}

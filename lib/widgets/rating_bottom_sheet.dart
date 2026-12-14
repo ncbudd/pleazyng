@@ -22,6 +22,7 @@ import '../services/trackers/tracker.dart';
 import '../services/trackers/tracker_constants.dart';
 import '../services/trackers/tracker_id_resolver.dart';
 import '../utils/app_logger.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/snackbar_helper.dart';
 import 'app_icon.dart';
 import 'backend_badge.dart';
@@ -136,6 +137,19 @@ class _RatingBottomSheetState extends State<RatingBottomSheet> {
         ];
         var focusIndex = 0;
 
+        final hooked = UiHooks.tvScreens?.ratingSheet?.call(
+          context,
+          TvRatingRequest(
+            title: t.rateSheet.title,
+            emptyNote: t.rateSheet.noConnectedServices,
+            rows: [
+              if (showServerRow) _tvServerRow(serverCaps),
+              for (final source in trackerSources) _tvTrackerRow(source),
+            ],
+          ),
+        );
+        if (hooked != null) return hooked;
+
         // Hugs its content: a handful of rows in a 720px sheet was mostly empty
         // space. The row set is therefore fixed from the first frame — see
         // [_loadTrackerScores], which marks an unratable tracker `notAvailable`
@@ -177,6 +191,67 @@ class _RatingBottomSheetState extends State<RatingBottomSheet> {
           ),
         );
       },
+    );
+  }
+
+  /// The server row for the TV front end's sheet: the same state and saves as [_buildServerRow].
+  TvRatingRow _tvServerRow(ServerCapabilities capabilities) {
+    final loading = _loading.contains(_serverKey);
+    final status = _statuses[_serverKey];
+    final backend = widget.serverClient?.backend ?? widget.item.backend;
+    final subtitle =
+        '${_backendLabel(backend)} - ${widget.serverClient?.serverName ?? widget.item.serverName ?? t.common.unknown}';
+    if (capabilities.numericUserRating) {
+      final value = (_serverStars * 2).round().clamp(0, 10).toInt();
+      return TvRatingRow(
+        id: _serverKey,
+        title: t.rateSheet.server,
+        subtitle: subtitle,
+        leading: BackendBadge(backend: backend, size: 22),
+        units: value,
+        loading: loading,
+        status: status?.text,
+        statusError: status?.isError ?? false,
+        enabled: !loading,
+        onDecrease: () => _setServerStarUnits(value - 1),
+        onIncrease: () => _setServerStarUnits(value + 1),
+        onSubmit: () => unawaited(_submitServerStars()),
+      );
+    }
+    return TvRatingRow(
+      id: _serverKey,
+      title: t.rateSheet.server,
+      subtitle: subtitle,
+      leading: BackendBadge(backend: backend, size: 22),
+      favorite: _serverFavorite,
+      loading: loading,
+      status: status?.text,
+      statusError: status?.isError ?? false,
+      enabled: !loading,
+      onDecrease: () => _setServerFavorite(false),
+      onIncrease: () => _setServerFavorite(true),
+      onSubmit: () => unawaited(_submitServerFavorite(value: !_serverFavorite)),
+    );
+  }
+
+  TvRatingRow _tvTrackerRow(_TrackerRatingSource source) {
+    final key = source.service.name;
+    final loading = _loading.contains(key);
+    final status = _statuses[key];
+    final score = _trackerScores[source.service] ?? 0;
+    return TvRatingRow(
+      id: key,
+      title: source.title,
+      subtitle: source.username != null ? t.services.connectedAs(username: source.username!) : source.connectedLabel,
+      leading: CatalogSourceLogo(source.logoSource, size: 24),
+      units: score,
+      loading: loading,
+      status: status?.text,
+      statusError: status?.isError ?? false,
+      enabled: !loading,
+      onDecrease: () => _setTrackerScore(source, score - 1),
+      onIncrease: () => _setTrackerScore(source, score + 1),
+      onSubmit: () => unawaited(_submitTrackerRating(source)),
     );
   }
 

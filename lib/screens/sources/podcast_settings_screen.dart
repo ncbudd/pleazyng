@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/formatters.dart';
 import '../../sources/podcast_automation.dart';
 import '../../sources/source_controller.dart';
@@ -73,71 +74,69 @@ class _PodcastSettingsScreenState extends State<PodcastSettingsScreen> {
     final current = _policies[source.id] ?? const PodcastPolicy();
     var count = current.keepLatest, days = current.removeFinishedDays;
     var notify = current.notify, wifi = current.wifiOnly, background = current.background;
-    final policy = await showDialog<PodcastPolicy>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, change) => AlertDialog(
-          title: Text(source.name),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  initialValue: count,
-                  decoration: InputDecoration(labelText: t.podcasts.autoDownloadLatest),
-                  items: [
-                    for (final n in {0, 1, 3, 5, 10, 20, 50, count})
-                      DropdownMenuItem(value: n, child: Text(n == 0 ? t.common.off : '$n')),
-                  ],
-                  onChanged: (n) => change(() => count = n ?? 0),
-                ),
-                SwitchListTile(
-                  title: Text(t.settings.downloadOnWifiOnly),
-                  value: wifi,
-                  onChanged: (value) => change(() => wifi = value),
-                ),
-                SwitchListTile(
-                  title: Text(t.fileSources.podcastBackgroundRefresh),
-                  subtitle: Text(t.fileSources.podcastBackgroundPolling),
-                  value: background,
-                  onChanged: (value) => change(() => background = value),
-                ),
-                SwitchListTile(
-                  title: Text(t.settings.newEpisodeNotifications),
-                  value: notify,
-                  onChanged: (value) => change(() => notify = value),
-                ),
-                DropdownButtonFormField<int>(
-                  initialValue: days,
-                  decoration: InputDecoration(labelText: t.podcasts.removeFinishedAfter),
-                  items: [
-                    for (final n in {0, 1, 7, 30, days})
-                      DropdownMenuItem(value: n, child: Text(n == 0 ? t.common.off : '$n d')),
-                  ],
-                  onChanged: (n) => change(() => days = n ?? 0),
-                ),
-              ],
-            ),
+    PodcastPolicy policyNow() => PodcastPolicy(
+      keepLatest: count,
+      removeFinishedDays: days,
+      notify: notify,
+      wifiOnly: wifi,
+      background: background,
+    );
+    final form = StatefulBuilder(
+      builder: (context, change) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DropdownButtonFormField<int>(
+            initialValue: count,
+            decoration: InputDecoration(labelText: t.podcasts.autoDownloadLatest),
+            items: [
+              for (final n in {0, 1, 3, 5, 10, 20, 50, count})
+                DropdownMenuItem(value: n, child: Text(n == 0 ? t.common.off : '$n')),
+            ],
+            onChanged: (n) => change(() => count = n ?? 0),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                context,
-                PodcastPolicy(
-                  keepLatest: count,
-                  removeFinishedDays: days,
-                  notify: notify,
-                  wifiOnly: wifi,
-                  background: background,
-                ),
-              ),
-              child: Text(t.common.save),
-            ),
-          ],
-        ),
+          SwitchListTile(
+            title: Text(t.settings.downloadOnWifiOnly),
+            value: wifi,
+            onChanged: (value) => change(() => wifi = value),
+          ),
+          SwitchListTile(
+            title: Text(t.fileSources.podcastBackgroundRefresh),
+            subtitle: Text(t.fileSources.podcastBackgroundPolling),
+            value: background,
+            onChanged: (value) => change(() => background = value),
+          ),
+          SwitchListTile(
+            title: Text(t.settings.newEpisodeNotifications),
+            value: notify,
+            onChanged: (value) => change(() => notify = value),
+          ),
+          DropdownButtonFormField<int>(
+            initialValue: days,
+            decoration: InputDecoration(labelText: t.podcasts.removeFinishedAfter),
+            items: [
+              for (final n in {0, 1, 7, 30, days})
+                DropdownMenuItem(value: n, child: Text(n == 0 ? t.common.off : '$n d')),
+            ],
+            onChanged: (n) => change(() => days = n ?? 0),
+          ),
+        ],
       ),
     );
+    final tvSaved = await showTvFormDialog(context, title: source.name, body: form, confirmLabel: t.common.save);
+    if (!mounted) return;
+    final policy = tvSaved != null
+        ? (tvSaved ? policyNow() : null)
+        : await showDialog<PodcastPolicy>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(source.name),
+              content: SingleChildScrollView(child: form),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
+                FilledButton(onPressed: () => Navigator.pop(context, policyNow()), child: Text(t.common.save)),
+              ],
+            ),
+          );
     if (policy == null || !mounted || !owner.current(epoch)) {
       return;
     }

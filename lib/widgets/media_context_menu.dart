@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/ui_hooks.dart';
 import '../providers/watch_state_store.dart';
 import '../screens/show_rotation_screen.dart';
 import '../media/media_backend.dart';
@@ -246,6 +247,21 @@ class MediaMenuExtraEntry {
   const MediaMenuExtraEntry({required this.icon, required this.label, required this.onSelected});
 }
 
+/// One entry of the item menu, as handed to a [MediaMenuPresenter].
+class MediaMenuChoice {
+  final String value;
+  final String label;
+  final bool destructive;
+
+  const MediaMenuChoice({required this.value, required this.label, this.destructive = false});
+}
+
+/// Shows the item menu in place of the default list and completes with the
+/// picked [MediaMenuChoice.value] (null when closed). The entries, their
+/// gates and what a pick does stay with [MediaContextMenu].
+typedef MediaMenuPresenter =
+    Future<String?> Function(BuildContext context, String? title, List<MediaMenuChoice> choices);
+
 class MediaContextMenu extends StatefulWidget {
   /// Either a [MediaItem] or a [MediaPlaylist]. Typed as [Object] because
   /// Dart has no nominal union type — guarded at runtime via the
@@ -273,6 +289,9 @@ class MediaContextMenu extends StatefulWidget {
   /// Extra entries appended after the standard actions.
   final List<MediaMenuExtraEntry> extraEntries;
 
+  /// Presents the menu instead of the default list (see [MediaMenuPresenter]).
+  final MediaMenuPresenter? presenter;
+
   const MediaContextMenu({
     super.key,
     required this.item,
@@ -285,6 +304,7 @@ class MediaContextMenu extends StatefulWidget {
     this.collectionId,
     this.isOffline = false,
     this.extraEntries = const [],
+    this.presenter,
   });
 
   @override
@@ -466,14 +486,19 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     // below any screen-level OverlaySheetHost, while callers often pass a
     // screen context from ABOVE its host (which would skip the host and
     // fall back to a hostless modal sheet).
-    final selected = await showAdaptiveAppMenu<String>(
-      this.context,
-      title: _itemMenuTitle(),
-      entries: _menuEntries(menuActions),
-      position: position,
-      focusFirstItem: openedFromKeyboard,
-      isScrollControlled: true,
-    );
+    final presenter = widget.presenter;
+    final selected = presenter != null
+        ? await presenter(this.context, _itemMenuTitle(), [
+            for (final a in menuActions) MediaMenuChoice(value: a.value, label: a.label, destructive: a.destructive),
+          ])
+        : await showAdaptiveAppMenu<String>(
+            this.context,
+            title: _itemMenuTitle(),
+            entries: _menuEntries(menuActions),
+            position: position,
+            focusFirstItem: openedFromKeyboard,
+            isScrollControlled: true,
+          );
 
     final outcome = _MenuOutcome();
     try {
@@ -998,7 +1023,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     switch (selected) {
       case 'show_rotation':
         outcome.didNavigate = true;
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => ShowRotationScreen(show: mediaItem)));
+        await (UiHooks.tvScreens?.sideDrawer?.call<void>(context, (_) => ShowRotationScreen(show: mediaItem)) ??
+            Navigator.push(context, MaterialPageRoute(builder: (_) => ShowRotationScreen(show: mediaItem))));
         break;
       case 'play_from_beginning':
         outcome.didNavigate = true;
@@ -1224,18 +1250,17 @@ class MediaContextMenuState extends State<MediaContextMenu> {
   Future<void> _editCollectionMetadata(BuildContext context, _MenuContext menu) async {
     final scope = menu.collectionScope;
     if (scope == null || !scope.current || !context.mounted) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => MetadataEditScreen(metadata: scope.item, collectionScope: scope),
-      ),
-    );
+    final editor = MetadataEditScreen(metadata: scope.item, collectionScope: scope);
+    await (UiHooks.tvScreens?.sideDrawer?.call<bool>(context, (_) => editor) ??
+        Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => editor)));
     if (!context.mounted || !scope.current) return;
     _notifyRefresh(scope.item);
     LibraryRefreshNotifier().notifyCollectionsChanged();
   }
 
   Future<void> _pushAndRefresh(BuildContext context, MediaItem item, Widget screen) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    await (UiHooks.tvScreens?.sideDrawer?.call<void>(context, (_) => screen) ??
+        Navigator.push(context, MaterialPageRoute(builder: (_) => screen)));
     _notifyRefresh(item);
   }
 
@@ -1252,7 +1277,10 @@ class MediaContextMenuState extends State<MediaContextMenu> {
           metadata: target.metadata,
           initialSeasonIndex: target.initialSeasonIndex,
           initialSeasonId: target.initialSeasonId,
-          initialEpisodeId: target.initialEpisodeId,
+          // NG TV UI splits Show and Episode into separate routes and opens an
+          // episode page whenever initialEpisodeId is set. "Go to series" must
+          // land on the Show page itself.
+          initialEpisodeId: UiHooks.detailRoute != null ? null : target.initialEpisodeId,
         ),
       );
     },
@@ -1439,6 +1467,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         await OverlaySheetController.showAdaptive(
           this.context,
           isScrollControlled: true,
+          // The NG info frame draws its own surface; the host must not add a second one.
+          backgroundColor: UiHooks.tvScreens?.infoSheet != null ? Colors.transparent : null,
           builder: (context) => FileInfoBottomSheet(fileInfo: fileInfo, title: item.displayTitle),
         );
       } else if (context.mounted) {
@@ -1669,10 +1699,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     try {
       final item = _mediaItem!;
 
-      final result = await showScopedDialog<String>(
-        context: context,
-        builder: (context) => PlaylistSelectionDialog(client: client),
-      );
+      final result = await pickPlaylist(context, client);
 
       if (result == null || !context.mounted) return;
 
@@ -1763,13 +1790,11 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       final resolvedLibraryId = libraryId;
       if (!context.mounted || !current()) return;
 
-      final result = await showScopedDialog<String>(
-        context: context,
-        builder: (context) => CollectionSelectionDialog(
-          client: client,
-          libraryId: resolvedLibraryId,
-          memberKind: itemKind.isMusic ? itemKind : null,
-        ),
+      final result = await pickCollection(
+        context,
+        client,
+        libraryId: resolvedLibraryId,
+        memberKind: itemKind.isMusic ? itemKind : null,
       );
 
       if (result == null || !context.mounted || !current()) return;
@@ -1887,17 +1912,23 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     if (!mounted) return;
     // Presented from the menu's own context so a screen-level
     // OverlaySheetHost is found (see _showContextMenu).
+    Widget build(BuildContext context) => RatingBottomSheet(
+      item: item,
+      serverClient: client,
+      offlineCapabilities: offlineCapabilities,
+      onServerRatingChanged: (_) => _notifyRefresh(item),
+      onServerFavoriteChanged: (_) => _notifyRefresh(item),
+    );
+    final tv = UiHooks.tvScreens?.presentSheet?.call(this.context, build);
+    if (tv != null) {
+      await tv;
+      return;
+    }
     await OverlaySheetController.showAdaptive(
       this.context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => RatingBottomSheet(
-        item: item,
-        serverClient: client,
-        offlineCapabilities: offlineCapabilities,
-        onServerRatingChanged: (_) => _notifyRefresh(item),
-        onServerFavoriteChanged: (_) => _notifyRefresh(item),
-      ),
+      builder: build,
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:window_manager/window_manager.dart' show windowManager;
 import '../mixins/disposable_change_notifier_mixin.dart';
+import '../navigation/ui_hooks.dart';
 import '../services/native_window_service.dart';
 import '../services/settings_binding_owner.dart';
 import '../services/settings_service.dart' as settings;
@@ -115,7 +116,8 @@ class ThemeProvider extends ChangeNotifier with DisposableChangeNotifierMixin, W
   /// The saved Custom palette, whether or not Custom is selected or unlocked.
   MonoPalette? get customPalette => _customPackage?.palette ?? _customPalette;
   ThemePackage? get customPackage => _customPackage;
-  ThemePackage? get activePackage => _choice.mode == settings.ThemeMode.custom ? _customPackage : null;
+  ThemePackage? get activePackage =>
+      _choice.mode == settings.ThemeMode.custom && UiHooks.palette == null ? _customPackage : null;
 
   /// The saved choice while only missing lifetime access keeps it off
   /// screen, so the picker can show it is still saved; null when the saved
@@ -137,7 +139,7 @@ class ThemeProvider extends ChangeNotifier with DisposableChangeNotifierMixin, W
     final locked = stored.requiresFullAccess && !unlocked;
     final missingCustom = stored == settings.ThemeMode.custom && customPalette == null;
     final mode = locked || missingCustom ? settings.SettingsService.themeMode.resolvedDefault : stored;
-    return (mode: mode, palette: paletteFor(mode, customPalette: customPalette));
+    return (mode: mode, palette: UiHooks.resolvePalette(paletteFor(mode, customPalette: customPalette)));
   }
 
   /// [resolve] for the choice stored in [service].

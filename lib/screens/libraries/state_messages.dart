@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../theme/mono_tokens.dart';
 import '../../widgets/app_brand.dart';
 
@@ -69,6 +70,22 @@ class StateMessageWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tvBlock = UiHooks.tvScreens?.stateMessage?.call(
+      context,
+      TvStateMessage(
+        message: message,
+        subtitle: subtitle,
+        isError: textColor != null,
+        actionLabel: onAction != null ? actionLabel : null,
+        onAction: onAction,
+        actionFocusNode: actionFocusNode,
+        actionAutofocus: actionAutofocus,
+        onActionNavigateUp: onActionNavigateUp,
+        onActionNavigateLeft: onActionNavigateLeft,
+        onActionBack: onActionBack,
+      ),
+    );
+    if (tvBlock != null) return tvBlock;
     final theme = Theme.of(context);
     final appearance = theme.extension<MonoTokens>();
     final textMuted = appearance?.textMuted ?? theme.colorScheme.onSurfaceVariant;

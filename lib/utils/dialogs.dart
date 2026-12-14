@@ -6,6 +6,7 @@ import '../focus/focusable_text_field.dart';
 import '../focus/input_mode_tracker.dart';
 import '../i18n/strings.g.dart';
 import '../mixins/controller_disposer_mixin.dart';
+import '../navigation/ui_hooks.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/dialog_action_button.dart';
 import '../widgets/focusable_list_tile.dart';
@@ -38,20 +39,43 @@ Future<T?> showScopedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
-}) => openScopedDialog<T>(context: context, builder: builder, barrierDismissible: barrierDismissible).closed;
+  bool tvShell = false,
+}) => openScopedDialog<T>(
+  context: context,
+  builder: builder,
+  barrierDismissible: barrierDismissible,
+  tvShell: tvShell,
+).closed;
 
 /// Use a handle when asynchronous work must dismiss its own dialog explicitly.
 ScopedDialogHandle<T> openScopedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
+
+  /// Draw his AlertDialog/SimpleDialog in the TV front end's dialog card (title, body and buttons carried over).
+  bool tvShell = false,
 }) {
   assert(debugCheckHasMaterialLocalizations(context));
   final navigator = Navigator.of(context);
   final owner = ModalRoute.of(context);
   final route = DialogRoute<T>(
     context: context,
-    builder: builder,
+    builder: tvShell
+        ? (ctx) {
+            final dialog = builder(ctx);
+            // A StatefulBuilder keeps its state: the shell is applied to the dialog inside it on every rebuild.
+            if (dialog is StatefulBuilder) {
+              return StatefulBuilder(
+                builder: (c, setState) {
+                  final inner = dialog.builder(c, setState);
+                  return UiHooks.tvScreens?.dialogShell?.call(c, inner) ?? inner;
+                },
+              );
+            }
+            return UiHooks.tvScreens?.dialogShell?.call(ctx, dialog) ?? dialog;
+          }
+        : builder,
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     barrierColor: DialogTheme.of(context).barrierColor ?? Theme.of(context).dialogTheme.barrierColor ?? Colors.black54,
     barrierDismissible: barrierDismissible,
@@ -94,6 +118,21 @@ Future<bool> showConfirmDialog(
   bool isDestructive = false,
   String? warning,
 }) async {
+  // The TV front end asks the same question in its own dialog.
+  final tvConfirm = UiHooks.tvScreens?.confirm;
+  if (tvConfirm != null) {
+    final answer = await tvConfirm(
+      context,
+      TvConfirmRequest(
+        title: title,
+        body: warning == null ? message : '$message\n\n$warning',
+        confirmLabel: confirmText,
+        cancelLabel: cancelText ?? t.common.cancel,
+        destructive: isDestructive,
+      ),
+    );
+    return answer ?? false;
+  }
   final confirmed = await showScopedDialog<bool>(
     context: context,
     builder: (dialogContext) {
@@ -160,7 +199,10 @@ void showLoadingDialog(BuildContext context) {
   showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    builder: (context) => PopScope(
+      canPop: false,
+      child: Center(child: UiHooks.tvScreens?.loading?.call(context, 40) ?? const CircularProgressIndicator()),
+    ),
   );
 }
 
@@ -231,10 +273,61 @@ class ScopedLoadingDialogController {
   }
 }
 
+/// A notice with Close (and one optional second choice) in the TV front end's dialog: the chosen index (0 Close,
+/// 1 [extra]), or null when there is no TV front end (the caller shows his dialog).
+Future<int?> _tvNotice(BuildContext context, String title, String body, {String? extra}) =>
+    showTvNotice(context, title, body, [t.common.close, ?extra]);
+
+/// A notice with the given buttons in the TV front end's dialog: the chosen index, [dismissAs] when it is closed
+/// with Back, or null when there is no TV front end (the caller shows his dialog).
+Future<int?> showTvNotice(
+  BuildContext context,
+  String title,
+  String body,
+  List<String> labels, {
+  int dismissAs = 0,
+}) async {
+  final pick = UiHooks.tvScreens?.choice;
+  if (pick == null) return null;
+  final asked = pick(context, TvChoiceRequest(title: title, labels: labels, description: body, current: 0));
+  if (asked == null) return null;
+  return await asked ?? dismissAs;
+}
+
+/// A dialog around his own form [body] in the TV front end (confirm and cancel buttons): true when confirmed, false
+/// when cancelled or closed with Back, or null when there is no TV front end (the caller shows his dialog).
+Future<bool?> showTvFormDialog(
+  BuildContext context, {
+  required String title,
+  required Widget body,
+  required String confirmLabel,
+  String? cancelLabel,
+  String? description,
+  bool destructive = false,
+}) async {
+  final ask = UiHooks.tvScreens?.formDialog;
+  if (ask == null) return null;
+  final asked = ask(
+    context,
+    TvFormDialogRequest(
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel ?? t.common.cancel,
+      description: description,
+      destructive: destructive,
+    ),
+  );
+  if (asked == null) return null;
+  return await asked ?? false;
+}
+
 /// Shows the server-side 403 modal: the server refused this account or
 /// connection. Never relay the refusal's response body: Plex's names a paid
 /// plan, which the app must not advertise (#2510).
 Future<void> showPlaybackNotAllowedDialog(BuildContext context) async {
+  if (await _tvNotice(context, t.messages.playbackNotAllowedTitle, t.messages.playbackNotAllowedBody) != null) return;
+  if (!context.mounted) return;
   await showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -260,6 +353,14 @@ Future<void> showPlaybackNotAllowedDialog(BuildContext context) async {
 /// instead; returns true only when the viewer picks that. Close keeps the
 /// focus, so nothing changes unless the viewer chooses.
 Future<bool> showServerLimitDialog(BuildContext context, {bool offerTranscode = false}) async {
+  final tvAnswer = await _tvNotice(
+    context,
+    t.messages.serverLimitTitle,
+    t.messages.serverLimitBody,
+    extra: offerTranscode ? t.messages.serverLimitTranscode : null,
+  );
+  if (tvAnswer != null) return tvAnswer == 1;
+  if (!context.mounted) return false;
   final transcode = await showScopedDialog<bool>(
     context: context,
     barrierDismissible: false,
@@ -292,6 +393,8 @@ Future<bool> showServerLimitDialog(BuildContext context, {bool offerTranscode = 
 /// Shows the server-side 404 modal: the item exists but the server cannot read
 /// the file behind it, so nothing client-side can recover the playback.
 Future<void> showMediaUnreadableDialog(BuildContext context) async {
+  if (await _tvNotice(context, t.messages.mediaUnreadableTitle, t.messages.mediaUnreadableBody) != null) return;
+  if (!context.mounted) return;
   await showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -315,6 +418,8 @@ Future<void> showMediaUnreadableDialog(BuildContext context) async {
 /// stream for the whole open-phase watchdog window, so the reconnect loop is
 /// not going to start this playback (#1830).
 Future<void> showServerBusyDialog(BuildContext context) async {
+  if (await _tvNotice(context, t.messages.serverBusyTitle, t.messages.serverBusyBody) != null) return;
+  if (!context.mounted) return;
   await showScopedDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -439,6 +544,28 @@ Future<String?> showTextInputDialog(
   bool multiline = false,
   bool obscureText = false,
 }) {
+  // Plain one-line questions go to the TV front end's input dialog; anything with rules of its own stays here.
+  final plain =
+      validator == null &&
+      inputFormatters == null &&
+      !multiline &&
+      (keyboardType == null || keyboardType == TextInputType.text);
+  final tvAsk = plain ? UiHooks.tvScreens?.textInput : null;
+  if (tvAsk != null) {
+    final asked = tvAsk(
+      context,
+      TvTextInputRequest(
+        title: title,
+        label: labelText,
+        hint: hintText,
+        initial: initialValue ?? '',
+        confirmLabel: confirmText,
+        allowEmpty: allowEmpty,
+        obscure: obscureText,
+      ),
+    );
+    if (asked != null) return asked;
+  }
   return showScopedDialog<String>(
     context: context,
     builder: (context) => _TextInputDialog(
@@ -590,6 +717,16 @@ Future<T?> showOptionPickerDialog<T>(
   Future<T?> Function(T value)? onBeforeClose,
   List<OptionPickerToggle> toggles = const [],
 }) {
+  final tvPick = onBeforeClose == null && toggles.isEmpty ? UiHooks.tvScreens?.choice : null;
+  if (tvPick != null) {
+    final asked = tvPick(
+      context,
+      TvChoiceRequest(title: title, labels: [for (final o in options) o.label], description: description),
+    );
+    if (asked != null) {
+      return asked.then((i) => i == null || i < 0 || i >= options.length ? null : options[i].value);
+    }
+  }
   final focusFirstItem = InputModeTracker.isKeyboardMode(context, listen: false);
   return showScopedDialog<T>(
     context: context,

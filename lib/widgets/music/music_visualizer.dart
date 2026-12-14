@@ -24,12 +24,99 @@ import 'visualizer_library_sheet.dart';
 import 'music_visualizer_painter.dart';
 import 'music_visualizer_preset.dart';
 import 'visualizer_preset_browser.dart';
+import '../../utils/snackbar_helper.dart';
 
 export 'music_visualizer_preset.dart';
 
 /// Original scenes prefer Plex loudness or compact live audio statistics.
 /// Optional community presets render from the playback-owned native PCM tap.
 /// Raw PCM and rendered pixels never cross the Flutter platform channel.
+/// The preset state and commands of a [MusicVisualizer], for a host that draws its own controls.
+class MusicVisualizerController extends ChangeNotifier {
+  MusicVisualizerController();
+
+  /// A controller with fixed values and no visualizer under it (previews and tests of a host's controls).
+  MusicVisualizerController.fixed({required this.presetName, required this.position, required this.count});
+
+  _MusicVisualizerState? _state;
+  String presetName = '';
+  String status = '';
+  int position = 0;
+  int count = 0;
+  bool nativeActive = false;
+  bool locked = false;
+  bool shuffle = false;
+  int intervalSeconds = 30;
+  bool lowResolution = false;
+  double transitionSeconds = 0;
+
+  bool get attached => _state != null;
+
+  /// Moves a fixed controller by hand (previews and tests).
+  void setFixed({String? name, int? at}) {
+    presetName = name ?? presetName;
+    position = at ?? position;
+    notifyListeners();
+  }
+
+  void step(int direction) => _state?._stepPreset(direction);
+
+  /// Keith's preset library sheet (browse and download presets).
+  Future<void> browse(BuildContext context) async => _state?._showLibrary(context);
+
+  /// One of the option commands of the built-in menu: `original`, `lock`, `shuffle`, `interval:N`, `quality`,
+  /// `transition:N`, `retry`, `diagnostics`, `fullscreen`.
+  void option(String action) => _state?._option(action);
+
+  void _sync(_MusicVisualizerState state, {required String status}) {
+    final native = state._native;
+    final index = state._playlist.indexWhere((file) => file.id == native.preset?.id);
+    final next = (
+      name: native.preset?.title ?? _MusicVisualizerState._presetName(state.widget.preset),
+      status: status,
+      position: native.active && state._playlist.isNotEmpty
+          ? (index < 0 ? 1 : index + 1)
+          : state.widget.preset.index + 1,
+      count: native.active && state._playlist.isNotEmpty ? state._playlist.length : MusicVisualizerPreset.values.length,
+      active: native.active,
+      locked: state._locked,
+      shuffle: state._shuffle,
+      interval: state._intervalSeconds,
+      low: state._resolutionScale < 1,
+      transition: native.transitionSeconds,
+    );
+    if (_state == state &&
+        presetName == next.name &&
+        this.status == next.status &&
+        position == next.position &&
+        count == next.count &&
+        nativeActive == next.active &&
+        locked == next.locked &&
+        shuffle == next.shuffle &&
+        intervalSeconds == next.interval &&
+        lowResolution == next.low &&
+        transitionSeconds == next.transition) {
+      return;
+    }
+    _state = state;
+    presetName = next.name;
+    this.status = next.status;
+    position = next.position;
+    count = next.count;
+    nativeActive = next.active;
+    locked = next.locked;
+    shuffle = next.shuffle;
+    intervalSeconds = next.interval;
+    lowResolution = next.low;
+    transitionSeconds = next.transition;
+    notifyListeners();
+  }
+
+  void _detach(_MusicVisualizerState state) {
+    if (_state == state) _state = null;
+  }
+}
+
 class MusicVisualizer extends StatefulWidget {
   const MusicVisualizer({
     super.key,
@@ -38,6 +125,8 @@ class MusicVisualizer extends StatefulWidget {
     required this.duration,
     required this.preset,
     required this.onPresetChanged,
+    this.controller,
+    this.showChrome = true,
   }) : sourcePlayback = null;
 
   const MusicVisualizer.forSource({
@@ -45,6 +134,8 @@ class MusicVisualizer extends StatefulWidget {
     required SourcePlayback playback,
     required this.preset,
     required this.onPresetChanged,
+    this.controller,
+    this.showChrome = true,
   }) : sourcePlayback = playback,
        service = null,
        trackKey = '',
@@ -56,6 +147,13 @@ class MusicVisualizer extends StatefulWidget {
   final Duration duration;
   final MusicVisualizerPreset preset;
   final ValueChanged<MusicVisualizerPreset> onPresetChanged;
+
+  /// Lets a host that draws its own controls (the NG full-screen visualiser) read the preset state and run the
+  /// same commands as the built-in control bar.
+  final MusicVisualizerController? controller;
+
+  /// False hides the built-in rounded frame and control bar; the scene fills the space.
+  final bool showChrome;
 
   @override
   State<MusicVisualizer> createState() => _MusicVisualizerState();
@@ -177,6 +275,7 @@ class _MusicVisualizerState extends State<MusicVisualizer> with TickerProviderSt
 
   @override
   void dispose() {
+    widget.controller?._detach(this);
     final route = _fullscreenRoute;
     if (route != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -409,9 +508,7 @@ class _MusicVisualizerState extends State<MusicVisualizer> with TickerProviderSt
           })
           .catchError((Object error) {
             if (mounted) {
-              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                SnackBar(content: Text(context.t.visualizerUi.couldNotSaveVisualizationChoices(error: error))),
-              );
+              showSnackBar(context, context.t.visualizerUi.couldNotSaveVisualizationChoices(error: error));
             }
           }),
     );
@@ -729,6 +826,13 @@ class _MusicVisualizerState extends State<MusicVisualizer> with TickerProviderSt
               : t.music.visualizerLiveAudio
         : t.music.visualizerPlexLoudness;
 
+    final controller = widget.controller;
+    if (controller != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) controller._sync(this, status: status);
+      });
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (!_fullscreen) {
@@ -736,13 +840,15 @@ class _MusicVisualizerState extends State<MusicVisualizer> with TickerProviderSt
         }
         final maxLabelWidth = (constraints.maxWidth - 172).clamp(72, 190).toDouble();
         return DecoratedBox(
-          decoration: BoxDecoration(
-            color: tk.surface,
-            borderRadius: BorderRadius.circular(tk.radiusLg),
-            border: Border.all(color: tk.outline.withValues(alpha: 0.32)),
-          ),
+          decoration: widget.showChrome
+              ? BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(tk.radiusLg),
+                  border: Border.all(color: tk.outline.withValues(alpha: 0.32)),
+                )
+              : const BoxDecoration(color: Colors.black),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(tk.radiusLg),
+            borderRadius: widget.showChrome ? BorderRadius.circular(tk.radiusLg) : BorderRadius.zero,
             // Route mouse input only from the visual surface; clicks on the
             // overlay controls must not become MilkDrop mouse clicks.
             child: Stack(
@@ -773,15 +879,16 @@ class _MusicVisualizerState extends State<MusicVisualizer> with TickerProviderSt
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  right: 12,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: _buildPresetControls(context, status, maxLabelWidth: maxLabelWidth),
+                if (widget.showChrome)
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    right: 12,
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: _buildPresetControls(context, status, maxLabelWidth: maxLabelWidth),
+                    ),
                   ),
-                ),
               ],
             ),
           ),

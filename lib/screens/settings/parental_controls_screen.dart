@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../i18n/strings.g.dart';
 import '../../models/parental_rating.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/profile.dart';
 import '../../services/parental_controls_service.dart';
 import '../../services/settings_mutation_service.dart';
@@ -202,6 +203,11 @@ class _InfoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tv = UiHooks.tvSettings?.row?.call(
+      context,
+      TvSettingsRowRequest(title: Text(title), subtitle: subtitle == null ? null : Text(subtitle!), info: true),
+    );
+    if (tv != null) return tv;
     return ListTile(
       leading: AppIcon(icon, fill: 1),
       title: Text(title),

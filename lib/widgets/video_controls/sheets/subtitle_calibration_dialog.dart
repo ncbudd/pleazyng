@@ -13,6 +13,7 @@ import '../../../services/subtitle_calibration_history.dart';
 import '../../../services/subtitle_calibration_source.dart';
 import '../../../services/subtitle_retimer.dart';
 import '../../../services/subtitle_sync_calibration.dart';
+import '../../../utils/snackbar_helper.dart';
 
 final class SubtitleCalibrationDialog extends StatefulWidget {
   const SubtitleCalibrationDialog({
@@ -581,9 +582,7 @@ class _SubtitleCuePickerSheetState extends State<SubtitleCuePickerSheet> {
                         : () {
                             final playbackMs = widget.onCapture();
                             if (playbackMs == null) {
-                              ScaffoldMessenger.maybeOf(
-                                context,
-                              )?.showSnackBar(SnackBar(content: Text(context.t.videoSettings.subtitleCueUnavailable)));
+                              showSnackBar(context, context.t.videoSettings.subtitleCueUnavailable);
                               return;
                             }
                             Navigator.of(context).pop(

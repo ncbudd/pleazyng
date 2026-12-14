@@ -88,6 +88,7 @@ import '../widgets/agent_control_scope.dart';
 import 'profile_navigation_scope.dart';
 import 'settings_shortcut.dart';
 import 'navigation_tabs.dart';
+import 'ui_hooks.dart';
 
 CatalogSourcesProvider _createCatalogSourcesProvider(BuildContext context) {
   return CatalogSourcesProvider(
@@ -1028,6 +1029,15 @@ class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> with
       settings: settings,
       builder: (context) =>
           widget.profileShellBuilder?.call(context) ??
+          UiHooks.buildTvShell(
+            context,
+            TvShellRequest(
+              isOfflineMode: widget.isOfflineMode,
+              initialPromptHandled: widget.initialPromptHandled,
+              initialSourceLibrary: widget.initialSourceLibrary,
+              initialTab: widget.initialTab,
+            ),
+          ) ??
           (PlatformDetector.isAutomotiveMedia()
               ? const MusicHomeScreen()
               : MainScreen(

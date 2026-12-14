@@ -14,6 +14,7 @@ import '../services/book_identifiers.dart';
 import '../services/comic_commerce_link_client.dart';
 import '../services/watchmode_availability_client.dart';
 import '../services/external_access_directory.dart';
+import '../navigation/ui_hooks.dart';
 import '../utils/snackbar_helper.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/connector_brand_mark.dart';
@@ -427,6 +428,77 @@ class _ExternalAccessScreenState extends State<ExternalAccessScreen> {
     if (context.mounted) showErrorSnackBar(context, t.common.error);
   }
 
+  /// The same state and methods, for the TV front end's page.
+  TvExternalAccessRequest _tvRequest(
+    BuildContext context,
+    Map<ExternalAccessCategory, List<ExternalAccessDestination>> byCategory,
+    bool hasResults,
+  ) {
+    final watchmode = _watchmodeResult;
+    return TvExternalAccessRequest(
+      title: widget.title,
+      creator: widget.creator,
+      query: _filter.text,
+      onQuery: (q) => setState(() => _filter.text = q),
+      country: _countryCode ?? _defaultCountryCode(),
+      countries: ExternalAccessDirectory.profileRegions.toList(),
+      savingCountry: _savingCountry,
+      onCountry: _setCountry,
+      loading: _watchmodeLoading,
+      groups: [
+        if (watchmode != null && watchmode.sources.isNotEmpty)
+          TvAccessGroup(
+            label: t.explore.detail.watchOn,
+            note: context.t.externalAccessUi.streamingAvailabilityPoweredByWatchmode,
+            rows: [
+              for (final row in _watchmodeRows(watchmode))
+                TvAccessRow(
+                  id: row.targets.firstOrNull?.destination.id ?? row.source.name,
+                  name: row.source.name,
+                  domain: row.targets.firstOrNull?.destination.host,
+                  caption: [row.source.typeLabel, row.source.region, ?row.source.price, ?row.source.format].join(' · '),
+                  onOpen: row.targets.isEmpty ? null : () => _openWatchmodeSource(row.targets.map((x) => x.uri)),
+                ),
+            ],
+          ),
+        for (final category in widget.categories)
+          if (byCategory[category]!.isNotEmpty)
+            TvAccessGroup(
+              label: _sectionLabel(category),
+              rows: [
+                for (final d in byCategory[category]!)
+                  TvAccessRow(
+                    id: d.id,
+                    name: d.name,
+                    domain: d.host,
+                    caption: [
+                      t.explore.detail.openOn(site: d.name),
+                      if (_subscriptionTiers[d.id] case final tier?) 'Plan: $tier',
+                      if (d.commerceProviderId != null) 'Pleazyng may earn a commission',
+                      ?d.offerNote,
+                    ].join(' · '),
+                    preferred: _preferredProviderIds.contains(d.id),
+                    onOpen: () => _open(context, d),
+                    onTogglePreferred: () => _setPreferred(d.id, !_preferredProviderIds.contains(d.id)),
+                    onEditPlan: () => unawaited(_editTier(d)),
+                  ),
+              ],
+            ),
+      ],
+    );
+  }
+
+  List<({WatchmodeAvailabilitySource source, List<({ExternalAccessDestination destination, Uri uri})> targets})>
+  _watchmodeRows(WatchmodeAvailabilityResult result) {
+    return [for (final source in result.sources) (source: source, targets: _watchmodeTargets(source).toList())]
+      ..sort((a, b) {
+        final aPreferred = _preferredProviderIds.contains(a.targets.firstOrNull?.destination.id);
+        final bPreferred = _preferredProviderIds.contains(b.targets.firstOrNull?.destination.id);
+        if (aPreferred != bPreferred) return aPreferred ? -1 : 1;
+        return a.source.name.compareTo(b.source.name);
+      });
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _filter.text.trim().toLowerCase();
@@ -454,6 +526,11 @@ class _ExternalAccessScreenState extends State<ExternalAccessScreen> {
         destinationsByCategory.values.any((destinations) => destinations.isNotEmpty) ||
         _watchmodeLoading ||
         (_watchmodeResult?.sources.isNotEmpty ?? false);
+    final hooked = UiHooks.tvScreens?.externalAccess?.call(
+      context,
+      _tvRequest(context, destinationsByCategory, hasResults),
+    );
+    if (hooked != null) return hooked;
     return FocusedScrollScaffold(
       title: Text(t.explore.detail.links),
       slivers: [

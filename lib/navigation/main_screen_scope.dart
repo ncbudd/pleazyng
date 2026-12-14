@@ -29,6 +29,10 @@ class MainScreenFocusScope extends InheritedModel<MainScreenScopeAspect> {
   final void Function(String libraryGlobalKey)? selectLibrary;
   final VoidCallback? openSettings;
 
+  /// The TV shell's Downloads tab and Reconnect (the offline Home state offers both).
+  final VoidCallback? openDownloads;
+  final VoidCallback? reconnect;
+
   const MainScreenFocusScope({
     super.key,
     required this.focusSidebar,
@@ -39,6 +43,8 @@ class MainScreenFocusScope extends InheritedModel<MainScreenScopeAspect> {
     this.viewportWidth,
     this.selectLibrary,
     this.openSettings,
+    this.openDownloads,
+    this.reconnect,
     required super.child,
   });
 

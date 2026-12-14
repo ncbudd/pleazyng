@@ -2,7 +2,131 @@ part of '../../video_player_screen.dart';
 
 const _liveClockReadyTimeout = Duration(seconds: 15);
 
+/// The index of the channel whose number is [digits] (leading zeros ignored), or -1.
+@visibleForTesting
+int liveChannelIndexForNumber(List<LiveTvChannel> channels, String digits) {
+  final wanted = int.tryParse(digits);
+  return channels.indexWhere((c) {
+    final number = c.number?.trim();
+    return number != null &&
+        number.isNotEmpty &&
+        (number == digits || (wanted != null && int.tryParse(number) == wanted));
+  });
+}
+
 extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
+  static final _channelDigitKeys = <LogicalKeyboardKey, String>{
+    LogicalKeyboardKey.digit0: '0',
+    LogicalKeyboardKey.digit1: '1',
+    LogicalKeyboardKey.digit2: '2',
+    LogicalKeyboardKey.digit3: '3',
+    LogicalKeyboardKey.digit4: '4',
+    LogicalKeyboardKey.digit5: '5',
+    LogicalKeyboardKey.digit6: '6',
+    LogicalKeyboardKey.digit7: '7',
+    LogicalKeyboardKey.digit8: '8',
+    LogicalKeyboardKey.digit9: '9',
+    LogicalKeyboardKey.numpad0: '0',
+    LogicalKeyboardKey.numpad1: '1',
+    LogicalKeyboardKey.numpad2: '2',
+    LogicalKeyboardKey.numpad3: '3',
+    LogicalKeyboardKey.numpad4: '4',
+    LogicalKeyboardKey.numpad5: '5',
+    LogicalKeyboardKey.numpad6: '6',
+    LogicalKeyboardKey.numpad7: '7',
+    LogicalKeyboardKey.numpad8: '8',
+    LogicalKeyboardKey.numpad9: '9',
+  };
+
+  /// The remote's Channel up and Channel down keys and the number keys in the Live TV player. Channel up is the
+  /// next channel in the list, as the Next button; the digits collect in [_liveChannelEntry] and tune by channel
+  /// number after a short pause (OK tunes at once, Back drops them). Returns null when the key is not one of these.
+  KeyEventResult? _handleLiveChannelKey(KeyEvent event) {
+    final key = event.logicalKey;
+    final entering = _liveChannelEntry.value.isNotEmpty;
+    if (key == LogicalKeyboardKey.channelUp || key == LogicalKeyboardKey.channelDown) {
+      if (event is KeyDownEvent) {
+        _clearLiveChannelEntry();
+        unawaited(_switchLiveChannel(key == LogicalKeyboardKey.channelUp ? 1 : -1));
+      }
+      return KeyEventResult.handled;
+    }
+    final digit = _channelDigitKeys[key];
+    if (digit != null) {
+      if (event is KeyDownEvent) {
+        final next = '${_liveChannelEntry.value}$digit';
+        _liveChannelEntry.value = next.length > 4 ? digit : next;
+        _liveChannelEntryTimer?.cancel();
+        _liveChannelEntryTimer = Timer(const Duration(milliseconds: 1500), _tuneLiveChannelEntry);
+      }
+      return KeyEventResult.handled;
+    }
+    if (entering && (key.isSelectKey || key.isBackKey)) {
+      if (event is KeyDownEvent) {
+        if (key.isSelectKey) {
+          _tuneLiveChannelEntry();
+        } else {
+          _clearLiveChannelEntry();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
+
+  void _clearLiveChannelEntry() {
+    _liveChannelEntryTimer?.cancel();
+    _liveChannelEntryTimer = null;
+    _liveChannelEntry.value = '';
+  }
+
+  /// Tunes the channel whose number is what was typed (leading zeros ignored); says so when there is none.
+  void _tuneLiveChannelEntry() {
+    final digits = _liveChannelEntry.value;
+    _clearLiveChannelEntry();
+    final channels = widget.live?.channels;
+    if (digits.isEmpty || channels == null || !mounted) return;
+    final index = liveChannelIndexForNumber(channels, digits);
+    if (index < 0) {
+      showSnackBar(context, t.ng.s3c.liveChannel.notFound(digits: digits));
+      return;
+    }
+    if (index == _live.channelIndex) return;
+    unawaited(_switchLiveChannel(index - _live.channelIndex));
+  }
+
+  /// The programme airing now on the tuned channel, for the TV overlay: from the timeline for a time-shifted stream,
+  /// from the guide for any other.
+  LiveTvProgram? _liveProgramNow() {
+    final session = _live.session;
+    if (session is LiveTvTimeshiftSession) {
+      return _liveTimelineForPosition(player?.currentPosition ?? Duration.zero).program;
+    }
+    final channels = widget.live?.channels;
+    final index = _live.channelIndex;
+    final channel = channels != null && index >= 0 && index < channels.length ? channels[index] : widget.live?.channel;
+    if (channel == null || !identical(_liveGuideSession, channel)) {
+      return null;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final program in _liveGuide.programs) {
+      final start = program.beginsAt;
+      final end = program.endsAt;
+      if (start != null && end != null && start <= now && now < end) {
+        return program;
+      }
+    }
+    return null;
+  }
+
+  /// The number of the channel now tuned, for the TV overlay.
+  String? _liveChannelNumber() {
+    final channels = widget.live?.channels;
+    final index = _live.channelIndex;
+    final channel = channels != null && index >= 0 && index < channels.length ? channels[index] : widget.live?.channel;
+    return channel?.number;
+  }
+
   Future<void> _showLiveChannelPicker() async {
     final channels = widget.live?.channels;
     if (channels == null || channels.length < 2 || _shuttingDown) {
@@ -761,7 +885,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
       _liveBufferAge.reset();
       if (mounted) {
         _setPlayerState(() {});
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.universalMedia.recordingStarted)));
+        showSnackBar(context, t.universalMedia.recordingStarted);
       }
     } catch (error) {
       if (buffered != null) {
@@ -844,16 +968,13 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
         errorCode: result.complete ? null : 'finalize_failed',
       );
       if (notify && mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              result.complete
-                  ? t.universalMedia.recordingSaved
-                  : result.size > 0
-                  ? t.iptv.recordingInterrupted
-                  : t.iptv.recordingSaveFailed,
-            ),
-          ),
+        showSnackBar(
+          context,
+          result.complete
+              ? t.universalMedia.recordingSaved
+              : result.size > 0
+              ? t.iptv.recordingInterrupted
+              : t.iptv.recordingSaveFailed,
         );
       }
     } catch (error, stack) {
@@ -981,12 +1102,23 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
 
   Future<void> _refreshLiveGuide() async {
     final session = _live.session;
-    if (session == null || session is! LiveTvTimeshiftSession || !mounted) {
+    final args = widget.live;
+    if (!mounted || args == null) {
       return;
     }
-    if (!identical(_liveGuideSession, session)) {
-      _liveGuideSession = session;
-      _liveGuide.reset(session);
+    final channels = args.channels;
+    final channel = channels != null && _live.channelIndex >= 0 && _live.channelIndex < channels.length
+        ? channels[_live.channelIndex]
+        : args.channel;
+    // A time-shifted stream owns its guide by session; any other live stream (direct IPTV) by the channel, so the
+    // overlay can name the programme airing now there too.
+    final Object? owner = session is LiveTvTimeshiftSession ? session : channel;
+    if (owner == null) {
+      return;
+    }
+    if (!identical(_liveGuideSession, owner)) {
+      _liveGuideSession = owner;
+      _liveGuide.reset(owner);
       _liveGuideLoading = false;
       _liveGuideAge.reset();
       _liveBufferAge
@@ -995,14 +1127,16 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     } else if (_liveGuideLoading || (_liveGuideAge.isRunning && _liveGuideAge.elapsed < const Duration(minutes: 1))) {
       return;
     }
-    final args = widget.live!;
-    final channels = args.channels;
-    final channel = channels != null && _live.channelIndex >= 0 && _live.channelIndex < channels.length
-        ? channels[_live.channelIndex]
-        : args.channel;
-    final multiServer = context.read<MultiServerProvider>();
+    final MultiServerProvider multiServer;
+    final String? profileId;
+    try {
+      multiServer = context.read<MultiServerProvider>();
+      profileId = context.read<ActiveProfileProvider>().activeId;
+    } on ProviderNotFoundException {
+      // No sources above this screen (isolated tests): no guide to fetch.
+      return;
+    }
     final serverInfo = liveTvServerInfoForChannel(multiServer, channel);
-    final profileId = context.read<ActiveProfileProvider>().activeId;
     final iptvSourceId = channel.iptvSourceId;
     final iptvChannelId = channel.iptvChannelId;
     final client = serverInfo == null ? null : multiServer.getClientForServer(ServerId(serverInfo.serverId));
@@ -1018,7 +1152,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
       from = playback;
     }
     final changed = await _liveGuide.refresh(
-      owner: session,
+      owner: owner,
       channel: channel,
       fromEpoch: from,
       toEpoch: now + 6 * 3600,
@@ -1039,7 +1173,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
         return client.liveTv.fetchSchedule(from: from, to: to);
       },
     );
-    if (!mounted || !identical(_live.session, session) || !identical(_liveGuideSession, session)) {
+    if (!mounted || !identical(_live.session, session) || !identical(_liveGuideSession, owner)) {
       return;
     }
     _liveGuideLoading = false;

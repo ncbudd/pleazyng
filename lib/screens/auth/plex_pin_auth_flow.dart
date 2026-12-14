@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../exceptions/media_server_exceptions.dart';
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../services/plex_auth_service.dart';
 import '../../focus/focusable_button.dart';
 import '../../theme/mono_tokens.dart';
@@ -128,14 +129,24 @@ class _PlexPinAuthFlowState extends State<PlexPinAuthFlow> {
       _isPolling = true;
       _errorMessage = null;
       _qrAuthUrl = null;
+      _pinCode = null;
+      _expiresAt = null;
     });
 
     try {
-      final pinData = await svc.createPin();
+      // On TV the code is also typed at plex.tv/link, so it is the short (non-strong) kind, and the wait lasts
+      // as long as the PIN does: typing it on another device takes longer than scanning.
+      final tvLink = resolvedUseQr && PlatformDetector.isTV() && UiHooks.plexPinWait != null;
+      final pinData = await svc.createPin(strong: !tvLink);
       if (!_isCurrentAttempt(attemptId)) return;
       final pinId = pinData['id'] as int;
       final pinCode = pinData['code'] as String;
+      _pinCode = pinCode;
+      final expiresIn = pinData['expiresIn'];
       final url = svc.getAuthUrl(pinCode);
+      if (tvLink) {
+        _expiresAt = DateTime.now().add(Duration(seconds: expiresIn is int && expiresIn > 60 ? expiresIn : 900));
+      }
 
       if (!_isCurrentAttempt(attemptId)) return;
       if (!resolvedUseQr) {
@@ -154,7 +165,13 @@ class _PlexPinAuthFlowState extends State<PlexPinAuthFlow> {
         });
       }
 
-      final token = await svc.pollPinUntilClaimed(pinId, shouldCancel: () => attemptId != _attemptId);
+      final token = await svc.pollPinUntilClaimed(
+        pinId,
+        timeout: tvLink
+            ? Duration(seconds: expiresIn is int && expiresIn > 60 ? expiresIn : 900)
+            : const Duration(minutes: 2),
+        shouldCancel: () => attemptId != _attemptId,
+      );
       if (!_isCurrentAttempt(attemptId)) return;
 
       if (token == null) {
@@ -214,6 +231,12 @@ class _PlexPinAuthFlowState extends State<PlexPinAuthFlow> {
     return error.toString();
   }
 
+  /// The code of the PIN being waited on (shown for plex.tv/link on TV).
+  String? _pinCode;
+
+  /// When that code runs out (TV link only).
+  DateTime? _expiresAt;
+
   bool _isCurrentAttempt(int attemptId) => mounted && attemptId == _attemptId;
 
   void _retry() {
@@ -241,6 +264,21 @@ class _PlexPinAuthFlowState extends State<PlexPinAuthFlow> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // TV: the Plex wait hook draws every state of the code: getting one, waiting, run out, failed.
+    final tvWait = PlatformDetector.isTV() ? UiHooks.plexPinWait : null;
+    final tvAutoStarting = widget.autoStartQrOnTV && _authService == null;
+    if (tvWait != null && ((_isPolling && _useQr) || _errorMessage != null || tvAutoStarting)) {
+      final request = PlexPinWaitRequest(
+        code: _pinCode ?? '',
+        authUrl: _qrAuthUrl ?? '',
+        onRetry: _retry,
+        onCancel: _cancel,
+        error: _errorMessage,
+        expiresAt: _expiresAt,
+      );
+      final hooked = tvWait(context, request);
+      if (hooked != null) return hooked;
+    }
 
     if (_isPolling) {
       final screenSize = MediaQuery.sizeOf(context);

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../focus/focusable_slider.dart';
+import '../../../navigation/ui_hooks.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../mpv/mpv.dart';
 import '../../../widgets/app_icon.dart';
@@ -225,7 +226,14 @@ class _PictureAdjustmentsSheetState extends State<_PictureAdjustmentsSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final tvInfo = UiHooks.tvScreens?.infoSheet;
+    final sheet = _sheet(context, tvFramed: tvInfo != null);
+    // On TV the NG sheet frame carries the title.
+    return tvInfo?.call(context, TvInfoSheetRequest(title: t.universalMedia.pictureAdjustments, child: sheet)) ?? sheet;
+  }
+
+  Widget _sheet(BuildContext context, {required bool tvFramed}) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: SafeArea(
       child: ConstrainedBox(
@@ -237,9 +245,12 @@ class _PictureAdjustmentsSheetState extends State<_PictureAdjustmentsSheet> {
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(t.universalMedia.pictureAdjustments, style: Theme.of(context).textTheme.titleLarge),
-                  ),
+                  if (tvFramed)
+                    const Spacer()
+                  else
+                    Expanded(
+                      child: Text(t.universalMedia.pictureAdjustments, style: Theme.of(context).textTheme.titleLarge),
+                    ),
                   TextButton.icon(
                     onPressed: _reset,
                     icon: const AppIcon(Symbols.restart_alt_rounded),

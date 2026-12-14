@@ -25,6 +25,7 @@ import '../sheets/track_sheet.dart';
 import '../sheets/video_settings_sheet.dart';
 import '../../../utils/track_label_builder.dart';
 import '../video_control_button.dart';
+import '../../../utils/snackbar_helper.dart';
 
 /// Row of track and chapter control buttons for the video player
 class TrackChapterControls extends StatelessWidget {
@@ -169,9 +170,7 @@ class TrackChapterControls extends StatelessWidget {
       if (currentPreset.interpolationEnabled && status.isComparisonBypass) {
         final result = await service.setComparisonBypass(false);
         if (context.mounted && result.isComparisonBypass) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(t.videoSettings.motionClarityCompareFailed)));
+          showSnackBar(context, t.videoSettings.motionClarityCompareFailed);
         }
         return;
       }
@@ -243,16 +242,14 @@ class TrackChapterControls extends StatelessWidget {
           mciQuality: quality,
         );
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.videoSettings.motionClaritySaveFailed)));
+          showSnackBar(context, t.videoSettings.motionClaritySaveFailed);
         }
         return;
       }
 
       if (!context.mounted) return;
       if (result.requiresSourceReload) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t.videoSettings.motionClarityRestartRequired)));
+        showSnackBar(context, t.videoSettings.motionClarityRestartRequired);
       } else if (targetPreset.interpolationEnabled &&
           (targetPreset == MotionClarityPreset.oled || engine == MotionClarityEngine.motionCompensated) &&
           result.effectiveEngine != MotionClarityEngine.motionCompensated) {
@@ -260,7 +257,7 @@ class TrackChapterControls extends StatelessWidget {
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.videoSettings.motionClaritySaveFailed)));
+        showSnackBar(context, t.videoSettings.motionClaritySaveFailed);
       }
     } finally {
       _motionToggleInFlight[player] = false;

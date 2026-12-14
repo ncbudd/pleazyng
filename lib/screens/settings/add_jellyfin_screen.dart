@@ -1,4 +1,6 @@
+import '../../navigation/ui_hooks.dart';
 import '../../utils/insecure_connection_consent.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -380,6 +382,36 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final info = _serverInfo;
+    final endpoint = _serverEndpoint;
+    final ng = UiHooks.tvScreens?.addMediaBrowser?.call(
+      context,
+      TvAddMediaBrowserRequest(
+        product: widget.dialect.productName,
+        address: _urlController,
+        username: _usernameController,
+        password: _passwordController,
+        found: [
+          for (final s in _localServers)
+            TvFoundServer(name: s.name, caption: s.address, onUse: () => unawaited(_useDiscoveredServer(s))),
+        ],
+        searching: _isDiscoveringLocalServers,
+        busy: busy,
+        error: errorText,
+        serverLine: info == null || endpoint == null
+            ? null
+            : '${Uri.tryParse(endpoint.activeBaseUrl)?.authority ?? endpoint.activeBaseUrl} · ${info.serverName} ${info.version}',
+        onFindServer: () => unawaited(_probe()),
+        onSignIn: () => unawaited(_signIn()),
+        onChangeServer: () => setState(_clearResolvedServer),
+        onQuickConnect: widget.dialect.supportsQuickConnect && _quickConnectEnabled
+            ? () => unawaited(_startQuickConnect())
+            : null,
+        quickConnectCode: quickConnectCode,
+        onCancelQuickConnect: cancelQuickConnect,
+      ),
+    );
+    if (ng != null) return Form(key: _formKey, child: ng);
     return FocusedScrollScaffold(
       title: Text(t.addServer.addMediaBrowserTitle(product: widget.dialect.productName)),
       slivers: [

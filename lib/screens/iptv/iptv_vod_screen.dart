@@ -9,6 +9,7 @@ import '../../i18n/strings.g.dart';
 import '../../iptv/iptv_models.dart';
 import '../../iptv/iptv_source_repository.dart';
 import '../../iptv/iptv_vod_progress_sync_service.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../sources/source_models.dart';
 import '../../sources/source_playback.dart';
@@ -17,6 +18,7 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/optimized_media_image.dart';
 import '../sources/source_player_screen.dart';
+import '../../utils/snackbar_helper.dart';
 
 /// Xtream and Dispatcharr VOD is a catalog view inside Live TV. Playback is
 /// handed to the shared source player so audio, subtitles, and native player
@@ -528,7 +530,7 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
       }
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.iptv.vodPlaybackFailed)));
+      showSnackBar(context, t.iptv.vodPlaybackFailed);
     } finally {
       if (mounted) setState(() => _playing = false);
     }
@@ -539,6 +541,56 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
     final item = _seriesDetails?.series ?? widget.item;
     final theme = Theme.of(context);
     final episodes = _seriesDetails?.episodes.where((episode) => episode.season == _season).toList() ?? const [];
+    final tvVod = UiHooks.tvScreens?.iptvVodDetail;
+    if (tvVod != null) {
+      final seasons = _seriesDetails?.episodes.map((e) => e.season).toSet().toList() ?? const <int>[];
+      seasons.sort();
+      final metaLine = [
+        if (item.year != null) '${item.year}',
+        if (item.rating != null) '★ ${item.rating!.toStringAsFixed(1)}',
+        if (item.durationSeconds != null && item.durationSeconds! > 0) _formatDuration(item.durationSeconds!),
+      ].join(' · ');
+      final built = tvVod(
+        context,
+        TvIptvVodDetailRequest(
+          title: item.title,
+          metaLine: metaLine,
+          plot: item.plot,
+          backdropUrl: item.backdropUrl,
+          posterUrl: item.posterUrl,
+          codecBadge: widget.item.containerExtension,
+          playing: _playing,
+          loading: _loading,
+          onPlayMovie: widget.item.kind == IptvVodKind.movie
+              ? () => unawaited(
+                  _play(
+                    widget.item.id,
+                    widget.item.containerExtension,
+                    widget.item.title,
+                    widget.item.durationSeconds,
+                    series: false,
+                  ),
+                )
+              : null,
+          seasons: seasons,
+          selectedSeason: _season,
+          onSelectSeason: (s) => setState(() => _season = s),
+          episodes: [
+            for (final ep in episodes)
+              TvIptvVodEpisode(
+                title: 'E${ep.episode.toString().padLeft(2, '0')} · ${ep.title}',
+                subtitle: ep.durationSeconds != null && ep.durationSeconds! > 0
+                    ? _formatDuration(ep.durationSeconds!)
+                    : '',
+                thumbUrl: ep.posterUrl ?? item.backdropUrl,
+                onPlay: () =>
+                    unawaited(_play(ep.id, ep.containerExtension, ep.title, ep.durationSeconds, series: true)),
+              ),
+          ],
+        ),
+      );
+      if (built != null) return built;
+    }
     return FocusedScrollScaffold(
       title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       slivers: [

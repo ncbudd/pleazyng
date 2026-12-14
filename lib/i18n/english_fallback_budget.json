@@ -1,6 +1,6 @@
 {
-  "maximumKeys": 1501,
-  "maximumEntries": 53202,
-  "reviewedAt": "2026-12-11",
-  "status": "Untranslated backlog, not language qualification. The ceiling is ratcheted to the measured remainder after completing account access, purchase linking, recovery and session security across all 37 supported locales. Remaining allowlisted entries retain English fallback until their individual translations are reviewed; expanding the budget is not a substitute for translation. The account additions were AI-authored and semantically reviewed against exact English source hashes. Native-speaker and device review remain unverified."
+  "maximumKeys": 2672,
+  "maximumEntries": 95358,
+  "reviewedAt": "2026-12-14",
+  "status": "The TV interface adds 1171 English fallback keys from @ncbudd across 36 non-English locales. Existing account and purchase translations are preserved. Reduce the ceiling as reviewed translations replace these fallbacks. This count measures untranslated entries only."
 }

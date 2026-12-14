@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
@@ -112,6 +115,17 @@ class _IssueReportScreenState extends State<IssueReportScreen> {
       builder: (context, snapshot) {
         final packageInfoReady = snapshot.connectionState != ConnectionState.waiting;
         final uri = _issueUri(package: snapshot.data, online: online, expected: expected);
+        final hooked = UiHooks.tvSettings?.issueReport?.call(
+          context,
+          TvSettingsIssueReportRequest(
+            link: packageInfoReady ? uri.toString() : null,
+            logId: _logId,
+            onOpen: packageInfoReady ? () => unawaited(_openIssue(uri)) : null,
+            onCopy: packageInfoReady ? () => unawaited(_copyIssue(uri)) : null,
+            onAttachLogs: () => unawaited(_attachLogs()),
+          ),
+        );
+        if (hooked != null) return hooked;
         return FocusedScrollScaffold(
           title: Text(t.issueReport.title),
           slivers: [

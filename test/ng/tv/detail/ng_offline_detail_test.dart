@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/media/ids.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/ng/tv/detail/ng_offline_detail_page.dart';
+import 'package:plezy/providers/download_provider.dart';
+import 'package:provider/provider.dart';
+
+import '../../../test_helpers/media_items.dart';
+import '../../harness/ng_tv_harness.dart';
+
+class _Downloads extends ChangeNotifier implements DownloadProvider {
+  final List<MediaItem> available = [];
+  String? requestedShow;
+
+  @override
+  List<MediaItem> get downloadedEpisodes => available;
+
+  @override
+  List<MediaItem> getDownloadedEpisodesForShow(String showGlobalKey) {
+    requestedShow = showGlobalKey;
+    return List.unmodifiable(available);
+  }
+
+  @override
+  Map<String, int> get downloadSizes => const {};
+
+  @override
+  String? getArtworkLocalPath(ServerId serverId, String? artworkPath) => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+MediaItem _episode(String title, {String server = 'a', String season = 'season1', int index = 1}) => testMediaItem(
+  kind: MediaKind.episode,
+  serverId: server,
+  id: 'episode-$index',
+  title: title,
+  parentId: season,
+  parentIndex: 1,
+  index: index,
+  grandparentId: 'series',
+);
+
+Future<void> _open(WidgetTester tester, _Downloads downloads, MediaItem item) async {
+  addTearDown(downloads.dispose);
+  await pumpNgTv(
+    tester,
+    ChangeNotifierProvider<DownloadProvider>.value(
+      value: downloads,
+      child: NgOfflineDetailPage(item: item),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+void main() {
+  testWidgets('offline series use completed, owned downloads for this server and sort them by episode', (tester) async {
+    final show = testMediaItem(kind: MediaKind.show, serverId: 'a', id: 'series', title: 'Example');
+    final downloads = _Downloads()..available.addAll([_episode('Finale', index: 2), _episode('Pilot')]);
+    await _open(tester, downloads, show);
+    expect(downloads.requestedShow, show.globalKey);
+    expect(
+      tester.getTopLeft(find.textContaining('Pilot')).dx,
+      lessThan(tester.getTopLeft(find.textContaining('Finale')).dx),
+    );
+    expect(find.text(t.ng.s3c.detail.play), findsOneWidget);
+  });
+
+  testWidgets('an offline season cannot play a different season or another server with the same id', (tester) async {
+    final season = testMediaItem(kind: MediaKind.season, serverId: 'a', id: 'season1', title: 'Season one');
+    final downloads = _Downloads()
+      ..available.addAll([_episode('Different server', server: 'b'), _episode('Next season', season: 'season2')]);
+    await _open(tester, downloads, season);
+    expect(find.text(t.downloads.noDownloads), findsOneWidget);
+    expect(find.text(t.ng.s3c.detail.play), findsNothing);
+    expect(find.text(t.downloads.deleteDownload), findsNothing);
+  });
+}

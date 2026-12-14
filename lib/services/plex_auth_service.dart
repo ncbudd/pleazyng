@@ -322,9 +322,11 @@ class PlexAuthService {
     return false;
   }
 
-  Future<Map<String, dynamic>> createPin() async {
+  /// [strong] PINs carry a long code for the auth web app; a non-strong PIN carries the 4-character code a
+  /// person types at plex.tv/link (the TV sign-in shows both).
+  Future<Map<String, dynamic>> createPin({bool strong = true}) async {
     final response = await _http.post(
-      '$_plexApiBase/pins?strong=true',
+      '$_plexApiBase/pins?strong=$strong',
       headers: _getCommonHeaders(),
       timeout: MediaServerTimeouts.plexTvReceive,
     );

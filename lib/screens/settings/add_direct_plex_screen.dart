@@ -1,3 +1,4 @@
+import '../../navigation/ui_hooks.dart';
 import '../../utils/insecure_connection_consent.dart';
 
 import 'dart:async';
@@ -231,6 +232,30 @@ class _AddDirectPlexScreenState extends State<AddDirectPlexScreen>
     final title = widget.targetProfile != null
         ? t.addServer.addConnectionTitleScoped(name: widget.targetProfile!.displayName)
         : t.addServer.addMediaBrowserTitle(product: 'Plex');
+    final probed = _serverInfo;
+    final ng = UiHooks.tvScreens?.addDirectPlex?.call(
+      context,
+      TvAddDirectPlexRequest(
+        title: title,
+        address: _urlController,
+        token: _tokenController,
+        found: [
+          for (final s in _localServers)
+            TvFoundServer(
+              name: s.name,
+              caption: [s.address, ?s.version].join(' · '),
+              onUse: () => _useDiscoveredServer(s),
+            ),
+        ],
+        searching: _isDiscoveringLocalServers,
+        busy: busy,
+        error: errorText,
+        serverName: probed?.serverName,
+        needsToken: probed != null && probed.requiresAuth && !probed.isAuthenticated,
+        onConnect: () => unawaited(_connect()),
+      ),
+    );
+    if (ng != null) return Form(key: _formKey, child: ng);
 
     return FocusedScrollScaffold(
       title: Text(title),

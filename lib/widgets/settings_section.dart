@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+
+import '../navigation/ui_hooks.dart';
 import '../theme/mono_tokens.dart';
 import '../utils/platform_detector.dart';
 import 'app_icon.dart';
@@ -39,11 +41,16 @@ class SettingsSectionHeader extends StatelessWidget {
 class SettingsHelpHint extends StatelessWidget {
   final String text;
 
-  const SettingsHelpHint({super.key, required this.text});
+  /// The setting's current value when [text] starts with it (value rows); TV draws it at the row's end.
+  final String? value;
+
+  const SettingsHelpHint({super.key, required this.text, this.value});
 
   @override
   Widget build(BuildContext context) {
     if (text.isEmpty) return const SizedBox.shrink();
+    final hooked = UiHooks.tvSettings?.helpHint?.call(context, text);
+    if (hooked != null) return hooked;
     final theme = Theme.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,6 +99,8 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvSettings?.group?.call(context, TvSettingsGroupRequest(title: title, children: children));
+    if (hooked != null) return hooked;
     final t = tokens(context);
     return Column(
       crossAxisAlignment: .start,
@@ -143,6 +152,17 @@ class SegmentedSetting<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hooked = UiHooks.tvSettings?.segmented?.call(
+      context,
+      TvSettingsSegmentedRequest(
+        title: title,
+        description: description,
+        labels: [for (final s in segments) _segmentLabel(s)],
+        selected: segments.indexWhere((s) => s.value == selected),
+        onSelect: (i) => onChanged(segments[i].value),
+      ),
+    );
+    if (hooked != null) return hooked;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
@@ -168,4 +188,10 @@ class SegmentedSetting<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+String _segmentLabel<T>(ButtonSegment<T> segment) {
+  final label = segment.label;
+  if (label is Text) return label.data ?? label.textSpan?.toPlainText() ?? '';
+  return segment.tooltip ?? '';
 }

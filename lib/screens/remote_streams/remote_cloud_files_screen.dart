@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../navigation/ui_hooks.dart';
 import '../../services/remote_streams/real_debrid_client.dart';
 import '../../services/remote_streams/remote_stream_models.dart';
 import '../../services/remote_streams/remote_streaming_provider.dart';
@@ -278,6 +281,41 @@ class _RemoteCloudFilesScreenState extends State<RemoteCloudFilesScreen> {
       });
     }
     final ready = streaming.isReady && accountId != null;
+    final hooked = UiHooks.tvSettings?.cloudFiles?.call(
+      context,
+      TvSettingsCloudFilesRequest(
+        title: widget.title ?? t.streaming.cloudFiles,
+        account: account == null
+            ? _serviceName(widget.service)
+            : '${_serviceName(widget.service)} · ${t.streaming.accountConnected(username: account.displayName)}',
+        items: [
+          for (final item in _items)
+            TvSettingsCloudFile(
+              id: item.id,
+              name: item.name,
+              isFolder: item.kind == RemoteCloudItemKind.folder,
+              sizeLabel: item.kind == RemoteCloudItemKind.folder || item.size == null
+                  ? null
+                  : ByteFormatter.formatBytes(item.size!),
+              busy: _openingId == item.id,
+            ),
+        ],
+        loading: _loading || streaming.loading || staleContext,
+        failed: _failed || !ready,
+        empty: _items.isEmpty && _nextCursor == null,
+        loadingMore: _loadingMore,
+        moreFailed: _moreFailed,
+        hasMore: _nextCursor != null,
+        onOpen: (id) {
+          final item = _items.where((i) => i.id == id).firstOrNull;
+          if (item != null && _openingId == null) unawaited(_open(item));
+        },
+        onRefresh: _loading || !ready ? null : () => unawaited(_load()),
+        onLoadMore: _loading || !ready || staleContext ? null : () => unawaited(_load(more: true)),
+        onManage: widget.onManageConnections == null ? null : () => unawaited(_manageConnections()),
+      ),
+    );
+    if (hooked != null) return hooked;
     return FocusedScrollScaffold(
       title: Text(widget.title ?? t.streaming.cloudFiles),
       focusableAppBarActions: true,

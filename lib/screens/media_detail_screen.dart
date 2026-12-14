@@ -15,6 +15,7 @@ import 'settings/remote_streaming_settings_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../navigation/profile_navigation_scope.dart';
+import '../navigation/ui_hooks.dart';
 import '../services/device_performance.dart';
 import '../services/external_access_directory.dart';
 import '../services/fullscreen_state_manager.dart';
@@ -53,7 +54,6 @@ import '../media/episode_collection.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../media/media_source_info.dart';
-import '../media/media_server_user_profile.dart';
 import '../media/media_rating.dart';
 import '../media/media_role.dart';
 import '../media/paged_media_list_state.dart';
@@ -126,8 +126,7 @@ import '../widgets/tv_browse_rail.dart';
 import '../widgets/tv_spotlight_background.dart';
 import '../providers/account_preferences_controller.dart';
 import '../services/playback_track_preview.dart';
-import '../services/playback_subtitle_resolver.dart';
-import '../mpv/mpv.dart';
+import 'media_detail/pre_play_tracks.dart';
 import '../utils/error_message_utils.dart';
 
 part 'media_detail/action_buttons.dart';
@@ -342,6 +341,16 @@ PageRoute<bool> mediaDetailRoute({
   String? initialSeasonId,
   String? initialEpisodeId,
 }) {
+  final hooked = UiHooks.buildDetailRoute(
+    DetailRouteRequest(
+      metadata: metadata,
+      isOffline: isOffline,
+      initialSeasonIndex: initialSeasonIndex,
+      initialSeasonId: initialSeasonId,
+      initialEpisodeId: initialEpisodeId,
+    ),
+  );
+  if (hooked != null) return hooked;
   final page = MediaDetailScreen(
     metadata: metadata,
     isOffline: isOffline,
@@ -1754,23 +1763,22 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   void _showRatingDialog(BuildContext sheetContext, MediaItem metadata) {
-    OverlaySheetController.of(sheetContext).show(
-      showDragHandle: true,
-      builder: (context) => RatingBottomSheet(
-        item: metadata,
-        serverClient: _getMediaClientForMetadata(this.context),
-        onServerRatingChanged: (rating) {
-          setStateIfMounted(() {
-            _fullMetadata = _metadata.copyWith(userRating: rating);
-          });
-        },
-        onServerFavoriteChanged: (favorite) {
-          setStateIfMounted(() {
-            _fullMetadata = _metadata.copyWith(isFavorite: favorite);
-          });
-        },
-      ),
+    Widget build(BuildContext context) => RatingBottomSheet(
+      item: metadata,
+      serverClient: _getMediaClientForMetadata(this.context),
+      onServerRatingChanged: (rating) {
+        setStateIfMounted(() {
+          _fullMetadata = _metadata.copyWith(userRating: rating);
+        });
+      },
+      onServerFavoriteChanged: (favorite) {
+        setStateIfMounted(() {
+          _fullMetadata = _metadata.copyWith(isFavorite: favorite);
+        });
+      },
     );
+    if (UiHooks.tvScreens?.presentSheet?.call(sheetContext, build) != null) return;
+    OverlaySheetController.of(sheetContext).show(showDragHandle: true, builder: build);
   }
 
   /// Returns a
@@ -4406,6 +4414,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final genres = metadata.genres ?? const <String>[];
     unawaited(
       OverlaySheetController.of(context).show<void>(
+        // The NG info frame draws its own surface; the host must not add a second one.
+        backgroundColor: UiHooks.tvScreens?.infoSheet != null ? Colors.transparent : null,
         builder: (_) => MediaDetailsSheet(item: item, description: description, genres: genres),
       ),
     );

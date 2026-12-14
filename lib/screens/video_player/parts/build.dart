@@ -337,12 +337,39 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
                           fit: StackFit.expand,
                           children: [
                             regions.place(context, picture, Video(player: player!, hasFirstFrame: _firstFrame.uiReady)),
+                            if (widget.isLive)
+                              Positioned(
+                                top: 24,
+                                right: 32,
+                                child: IgnorePointer(
+                                  child: ValueListenableBuilder<String>(
+                                    valueListenable: _liveChannelEntry,
+                                    builder: (context, digits, _) {
+                                      if (digits.isEmpty) return const SizedBox.shrink();
+                                      return UiHooks.tvScreens?.channelEntry?.call(context, digits) ??
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(alpha: 0.7),
+                                              borderRadius: BorderRadius.circular(20),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                              child: Text(
+                                                '${digits}_',
+                                                style: const TextStyle(color: Colors.white, fontSize: 20),
+                                              ),
+                                            ),
+                                          );
+                                    },
+                                  ),
+                                ),
+                              ),
                             regions.place(
                               context,
                               transport,
                               ColoredBox(
                                 color: separated ? Colors.black : Colors.transparent,
-                                child: Builder(
+                                child: PlayerControlsSeam(
                                   builder: (context) => PlexVideoControls(
                                     player: player!,
                                     volumeController: _volumeController!,
@@ -450,6 +477,11 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
                                         ? _showLiveChannelPicker
                                         : null,
                                     liveChannelName: _live.channelName,
+                                    liveChannelNumber: _liveChannelNumber(),
+                                    liveProgram: widget.isLive ? _liveProgramNow : null,
+                                    onLiveChannelStep: (widget.live?.channels?.length ?? 0) > 1
+                                        ? (delta) => unawaited(_switchLiveChannel(delta))
+                                        : null,
                                     liveTimelineForPosition: widget.isLive && _live.session is LiveTvTimeshiftSession
                                         ? _liveTimelineForPosition
                                         : null,

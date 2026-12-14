@@ -31,6 +31,7 @@ import '../media/media_item.dart';
 import '../media/media_item_merge.dart';
 import '../media/media_kind.dart';
 import '../media/media_rating.dart';
+import '../navigation/ui_hooks.dart';
 import '../media/playback_copy_ranking.dart';
 import '../models/catalog/catalog_cast_member.dart';
 import '../models/catalog/catalog_item.dart';
@@ -2058,6 +2059,145 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     final isMobile = PlatformDetector.isMobile(context);
 
     final viewInsets = MediaQuery.paddingOf(context);
+    final tvCatalog = UiHooks.tvScreens?.catalogDetail;
+    if (tvCatalog != null) {
+      return OverlaySheetHost(
+        canPop: PlatformDetector.isHandheldIOS(context),
+        onBack: () => Navigator.pop(context),
+        child: Builder(
+          builder: (hostContext) {
+            final actions = <TvCatalogAction>[];
+            if (_requestSource case final SeerrCatalogSource seerr when tmdbId != null) {
+              for (final action in _requestActions) {
+                final isNotify = action.kind == SeerrTitleActionKind.notificationsOn;
+                actions.add(
+                  TvCatalogAction(
+                    id: isNotify ? 'catalog_notify' : 'catalog_request',
+                    glyph: isNotify ? 'bell' : 'download',
+                    label: action.tooltip(
+                      quickRequest:
+                          item.kind == MediaKind.movie && _intentStore?.peek(item.kind, tmdbId)?.quickRequest == true,
+                    ),
+                    primary: !isNotify,
+                    onPressed: () => unawaited(
+                      performSeerrTitleAction(
+                        hostContext,
+                        source: seerr,
+                        kind: item.kind,
+                        tmdbId: tmdbId,
+                        title: item.title,
+                        action: action,
+                        seasonNumber: item.season?.agreedSeason,
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
+            if (_canWatchWithServices) {
+              actions.add(
+                TvCatalogAction(
+                  id: 'catalog_watch_with_services',
+                  glyph: 'play',
+                  label: t.streaming.watchWithServices,
+                  primary: actions.isEmpty,
+                  onPressed: () => unawaited(_watchWithServices()),
+                ),
+              );
+            }
+            if (_watchlistSource != null) {
+              final saved = onWatchlist ?? false;
+              actions.add(
+                TvCatalogAction(
+                  id: 'catalog_watchlist',
+                  glyph: saved ? 'check' : 'plus',
+                  label: saved ? t.explore.removeFromWatchlist : t.explore.addToWatchlist,
+                  onPressed: () => unawaited(_toggleWatchlist()),
+                ),
+              );
+            }
+            if (_hasTrailer) {
+              actions.add(
+                TvCatalogAction(
+                  id: 'catalog_trailer',
+                  glyph: 'trailer',
+                  label: t.explore.detail.watchTrailer,
+                  onPressed: () => unawaited(_playTrailer()),
+                ),
+              );
+            }
+            if (ExternalAccessDirectory.forMediaKind(item.kind) case final accessCategory?) {
+              actions.add(
+                TvCatalogAction(
+                  id: 'catalog_external_access',
+                  glyph: 'ext',
+                  label: t.explore.detail.links,
+                  onPressed: () => unawaited(
+                    Navigator.push<void>(
+                      hostContext,
+                      MaterialPageRoute<void>(
+                        builder: (_) => ExternalAccessScreen(
+                          title: item.title,
+                          categories: accessCategory == ExternalAccessCategory.video
+                              ? const [ExternalAccessCategory.video, ExternalAccessCategory.rentals]
+                              : const [ExternalAccessCategory.music],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final libraryCopies = <TvCatalogCopy>[
+              for (final match in _matches ?? const <MediaItem>[])
+                TvCatalogCopy(
+                  title: match.libraryTitle ?? match.displayTitle,
+                  subtitle: match.serverName ?? '',
+                  onOpen: () => unawaited(navigateToMediaItemDetails(hostContext, match)),
+                ),
+            ];
+
+            final cast = <TvCatalogPerson>[
+              for (final person in _cast ?? item.cast ?? const <CatalogCastMember>[])
+                TvCatalogPerson(name: person.name, role: person.secondary, photoUrl: person.imageUrl),
+            ];
+
+            final facts = <(String, String)>[];
+            if (item.studios != null && item.studios!.isNotEmpty) {
+              facts.add((t.explore.detail.studios, item.studios!.join(' · ')));
+            }
+            if (item.countries != null && item.countries!.isNotEmpty) {
+              facts.add((t.explore.detail.country, item.countries!.join(', ')));
+            }
+            if (item.year != null) {
+              facts.add((t.explore.detail.released, '${item.year}'));
+            }
+
+            final built = tvCatalog(
+              hostContext,
+              TvCatalogDetailRequest(
+                title: item.title,
+                tagline: item.tagline,
+                metaLine: _metaLine,
+                genres: item.genres ?? const [],
+                overview: item.overview,
+                backdropUrl: backdropUrl,
+                posterUrl: posterUrl,
+                ratingBadge: item.rating?.toStringAsFixed(1),
+                actions: actions,
+                libraryCopies: libraryCopies,
+                cast: cast,
+                facts: facts,
+                onBack: () => Navigator.pop(hostContext),
+              ),
+            );
+            if (built != null) return built;
+            return const SizedBox.shrink();
+          },
+        ),
+      );
+    }
     // The host owns route back for key and system back alike: a back with a
     // sheet open closes it; otherwise the route pops. iOS keeps canPop for the
     // interactive swipe. Nothing here handles Back keys — unconsumed presses

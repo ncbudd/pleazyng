@@ -142,6 +142,19 @@ class MonoPalette {
     accent: Color(0xFF1F6B6B),
   );
 
+  /// S5 Obsidian Cinema palette for the TV UI (canvas #050608, surface #111318,
+  /// platinum accent #F5F7FA). Not a stored theme choice: only `UiHooks.palette`
+  /// paints it so every hosted screen, dialog, error view, and focus ring wears
+  /// the same obsidian/platinum look with zero amber/apricot outlines.
+  static const warm = MonoPalette(
+    bg: Color(0xFF050608),
+    surface: Color(0xFF111318),
+    outline: Color(0x1AF5F7FA),
+    text: Color(0xFFF5F7FA),
+    textMuted: Color(0xFF9CA3AF),
+    accent: Color(0xFFF5F7FA),
+  );
+
   Brightness get brightness => ThemeData.estimateBrightnessForColor(bg);
 
   /// [bg] or white, whichever contrasts more with [accent]. The pair is never
@@ -406,7 +419,7 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
     ),
   );
 
-  return base.copyWith(
+  final themed = base.copyWith(
     extensions: [
       MonoTokens(
         radiusSm: 10,
@@ -428,7 +441,17 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       ),
     ],
   );
+  return c == MonoPalette.warm ? _withUiFont(themed, uiFontFamily) : themed;
 }
+
+/// The bundled UI font family (`BundledFonts.uiFontFamily`); only the TV UI
+/// registers it, so only its palette names it.
+const String uiFontFamily = 'Inter';
+
+ThemeData _withUiFont(ThemeData theme, String family) => theme.copyWith(
+  textTheme: theme.textTheme.apply(fontFamily: family),
+  primaryTextTheme: theme.primaryTextTheme.apply(fontFamily: family),
+);
 
 /// Brighter fill on focus so input focus is visible inside TV overscan.
 InputDecorationTheme _inputDecorationTheme(Color text, Color textMuted) {

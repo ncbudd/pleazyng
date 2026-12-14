@@ -12,8 +12,26 @@ Future<void> showUpdateAvailableDialog(
   required String title,
   required String dismissLabel,
   bool showSkipVersion = false,
-}) {
-  return showScopedDialog<void>(
+}) async {
+  final info = updateInfo;
+  final tv = await showTvNotice(
+    context,
+    title,
+    '${t.update.versionAvailable(version: info['latestVersion'] as String)}\n${t.update.currentVersion(version: info['currentVersion'])}',
+    [dismissLabel, if (showSkipVersion) t.update.skipVersion, t.update.viewRelease],
+  );
+  if (tv != null) {
+    final last = showSkipVersion ? 2 : 1;
+    if (showSkipVersion && tv == 1) {
+      await UpdateService.skipVersion(info['latestVersion'] as String);
+    } else if (tv == last) {
+      final url = Uri.parse(info['releaseUrl'] as String);
+      if (await canLaunchUrl(url)) await launchUrl(url, mode: LaunchMode.externalApplication);
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  await showScopedDialog<void>(
     context: context,
     builder: (dialogContext) {
       final latestVersion = updateInfo['latestVersion'] as String;

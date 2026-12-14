@@ -5,8 +5,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import 'package:provider/provider.dart';
 
+import '../navigation/ui_hooks.dart';
 import '../connection/connection.dart';
 import '../connection/connection_registry.dart';
 import '../connection/plex_account_setup.dart';
@@ -421,6 +423,8 @@ class _AuthScreenState extends State<AuthScreen> {
     final size = MediaQuery.sizeOf(context);
     final scale = _authUiScale(size);
     final qrMaxSize = _tvAuthQrMaxSize(size, scale);
+    final framed = UiHooks.tvAuthFrame?.call(context, _buildAuthBody(qrMaxSize: qrMaxSize));
+    if (framed != null) return framed;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -499,6 +503,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _buildInitialButtons(BuildContext context, VoidCallback startBrowser, VoidCallback startQr, bool busy) {
     final isTV = PlatformDetector.isTV();
+    if (isTV && UiHooks.tvAuthChoices != null) {
+      final hooked = UiHooks.tvAuthChoices!(context, _tvAuthChoices(startQr, busy), _errorMessage);
+      if (hooked != null) return hooked;
+    }
     final scale = _authUiScale(MediaQuery.sizeOf(context));
     final theme = Theme.of(context);
     final buttonHeight = (56 * scale).clamp(56.0, 88.0).toDouble();
@@ -519,16 +527,13 @@ class _AuthScreenState extends State<AuthScreen> {
     void connectToJellyfin() => unawaited(_connectToMediaBrowser(jellyfinDialect));
     void connectToEmby() => unawaited(_connectToMediaBrowser(embyDialect));
     void connectToDirectPlex() => unawaited(_connectToDirectPlex());
-    final localPlexServers = {
-      for (final server in _discoveredPlexServers) server.address: server,
-      for (final server in _plexAccountLocalServers) server.address: server,
-    };
+    final localPlexServers = _localPlexServers;
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
         if (localPlexServers.isNotEmpty) ...[
-          for (final server in localPlexServers.values) ...[
+          for (final server in localPlexServers) ...[
             FocusableButton(
               useBackgroundFocus: true,
               onPressed: busy ? null : () => unawaited(_connectToDiscoveredPlexServer(server)),
@@ -636,41 +641,11 @@ class _AuthScreenState extends State<AuthScreen> {
             label: Text(t.auth.connectToDirectPlex),
           ),
         ),
-        SizedBox(height: gap),
-        FocusableButton(
-          onPressed: busy ? null : () => unawaited(sourceAction(context, _connectToFiles)),
-          child: OutlinedButton(
-            onPressed: busy ? null : () => unawaited(sourceAction(context, _connectToFiles)),
-            style: actionStyle,
-            child: Text(t.fileSources.useFiles),
-          ),
-        ),
-        for (final choice in [
-          (IndependentStartGoal.music, t.downloads.music),
-          (IndependentStartGoal.podcasts, t.podcasts.title),
-          (IndependentStartGoal.liveTv, t.navigation.liveTv),
-        ]) ...[
+        for (final choice in _sourceChoices()) ...[
           SizedBox(height: gap),
           FocusableButton(
-            onPressed: busy ? null : () => unawaited(sourceAction(context, () => _connectToIndependentGoal(choice.$1))),
-            child: OutlinedButton(
-              onPressed: busy
-                  ? null
-                  : () => unawaited(sourceAction(context, () => _connectToIndependentGoal(choice.$1))),
-              style: actionStyle,
-              child: Text(choice.$2),
-            ),
-          ),
-        ],
-        if (!appleStoreRestricted && PlatformDetector.supportsGameLibrary()) ...[
-          SizedBox(height: gap),
-          FocusableButton(
-            onPressed: busy ? null : () => unawaited(sourceAction(context, _connectToGames)),
-            child: OutlinedButton(
-              onPressed: busy ? null : () => unawaited(sourceAction(context, _connectToGames)),
-              style: actionStyle,
-              child: Text(t.games.title),
-            ),
+            onPressed: choice.onPressed,
+            child: OutlinedButton(onPressed: choice.onPressed, style: actionStyle, child: Text(choice.label)),
           ),
         ],
         SizedBox(height: gap),
@@ -715,6 +690,87 @@ class _AuthScreenState extends State<AuthScreen> {
         ],
       ],
     );
+  }
+}
+
+extension on _AuthScreenState {
+  Iterable<DiscoveredPlexServer> get _localPlexServers => {
+    for (final server in _discoveredPlexServers) server.address: server,
+    for (final server in _plexAccountLocalServers) server.address: server,
+  }.values;
+
+  // Keep the available sources and their access checks identical on TV and on other platforms.
+  // The PIN flow is busy until Plex initializes. These routes do not use Plex
+  // and already guard concurrent actions with _isAuthenticating.
+  List<TvAuthChoice> _sourceChoices() => [
+    TvAuthChoice(
+      destination: TvAuthDestination.files,
+      label: t.fileSources.useFiles,
+      onPressed: () => unawaited(sourceAction(context, _connectToFiles)),
+    ),
+    for (final (destination, goal, label) in [
+      (TvAuthDestination.music, IndependentStartGoal.music, t.downloads.music),
+      (TvAuthDestination.podcasts, IndependentStartGoal.podcasts, t.podcasts.title),
+      (TvAuthDestination.liveTv, IndependentStartGoal.liveTv, t.navigation.liveTv),
+    ])
+      TvAuthChoice(
+        destination: destination,
+        label: label,
+        onPressed: () => unawaited(sourceAction(context, () => _connectToIndependentGoal(goal))),
+      ),
+    if (!appleStoreRestricted && PlatformDetector.supportsGameLibrary())
+      TvAuthChoice(
+        destination: TvAuthDestination.games,
+        label: t.games.title,
+        onPressed: () => unawaited(sourceAction(context, _connectToGames)),
+      ),
+  ];
+
+  /// The same ways to sign in as the buttons above, for a TV front end to draw.
+  List<TvAuthChoice> _tvAuthChoices(VoidCallback startQr, bool busy) {
+    const jellyfin = MediaBrowserDialect.jellyfin;
+    const emby = MediaBrowserDialect.emby;
+    return [
+      for (final server in _localPlexServers)
+        TvAuthChoice(
+          label: t.auth.connectToMediaBrowser(product: server.name),
+          badge: const BackendBadge(backend: MediaBackend.plex, size: 18),
+          onPressed: busy ? null : () => unawaited(_connectToDiscoveredPlexServer(server)),
+        ),
+      TvAuthChoice(
+        label: t.auth.signInWithPlex,
+        badge: const BackendBadge(backend: MediaBackend.plex, size: 18),
+        primary: true,
+        onPressed: busy ? null : () => unawaited(_startPlexAfterRecovery(startQr)),
+      ),
+      TvAuthChoice(
+        label: t.auth.connectToMediaBrowser(product: jellyfin.productName),
+        badge: const BackendBadge(backend: MediaBackend.jellyfin, size: 18),
+        onPressed: () => unawaited(_connectToMediaBrowser(jellyfin)),
+      ),
+      TvAuthChoice(
+        label: t.auth.connectToMediaBrowser(product: emby.productName),
+        badge: const BackendBadge(backend: MediaBackend.emby, size: 18),
+        onPressed: () => unawaited(_connectToMediaBrowser(emby)),
+      ),
+      TvAuthChoice(
+        label: t.auth.connectToDirectPlex,
+        badge: const BackendBadge(backend: MediaBackend.plex, size: 18),
+        onPressed: () => unawaited(_connectToDirectPlex()),
+      ),
+      ..._sourceChoices(),
+      TvAuthChoice(
+        destination: TvAuthDestination.capabilities,
+        label: t.productCapabilities.title,
+        onPressed: () =>
+            Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ProductCapabilitiesScreen())),
+      ),
+      TvAuthChoice(
+        label: t.about.privacyPolicy,
+        quiet: true,
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen())),
+      ),
+    ];
   }
 }
 
