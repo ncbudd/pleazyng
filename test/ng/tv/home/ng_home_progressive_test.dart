@@ -251,6 +251,14 @@ void main() {
     await settings.write(SettingsService.continueWatchingOnHome, false);
     await settings.write(SettingsService.nextUpOnHome, false);
     await tester.pump();
+    expect(find.byKey(const ValueKey('ng-home-layout')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ng-home-refresh')), findsOneWidget);
+    ngTvController.focus(NgHomeKeys.state(0));
+    await tester.pump();
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgHomeKeys.state(1));
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedNgKey(tester), NgHomeKeys.state(0));
     expect(find.text('Keep watching'), findsNothing);
     await rig.dispose(tester);
   });

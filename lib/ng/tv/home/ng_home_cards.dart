@@ -317,6 +317,12 @@ class _NgHomeCardState extends State<NgHomeCard> {
     final progress = widget.progress ?? NgCaptions.progress(widget.item);
     final growth = size.height * (tokens.focus.cardScale - 1);
     final year = NgCaptions.year(widget.item);
+    // In a grid the second line carries both details. Drawing the quality
+    // separately would cover the title when badges are turned off.
+    final details = [
+      if (year != null && year.isNotEmpty) year,
+      if (resting.isNotEmpty && (mode == NgPosterQualityMode.line || (_focused && focusedQualityLine))) resting,
+    ].join(' · ');
     final focusedTop = size.height + tokens.captionGap + (_focused ? growth : 0);
     return Stack(
       clipBehavior: Clip.none,
@@ -342,7 +348,12 @@ class _NgHomeCardState extends State<NgHomeCard> {
             ],
           ),
         ),
-        if (!widget.fullCard && !_focused && !edge && mode == NgPosterQualityMode.line && resting.isNotEmpty)
+        if (!widget.fullCard &&
+            !widget.captionAlways &&
+            !_focused &&
+            !edge &&
+            mode == NgPosterQualityMode.line &&
+            resting.isNotEmpty)
           Positioned(
             left: 0,
             top: size.height + tokens.captionGap,
@@ -350,7 +361,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             child: NgFitText(resting, style: tokens.qualityLine(tokens.textSecondary)),
           ),
         if (!widget.fullCard && widget.captionOnFocus && (_focused || (widget.captionAlways && !edge))) ...[
-          if (focusedQualityLine && _focused)
+          if (focusedQualityLine && _focused && !widget.captionAlways)
             Positioned(
               left: 0,
               top: focusedTop,
@@ -379,10 +390,11 @@ class _NgHomeCardState extends State<NgHomeCard> {
                           height: NgHomeCard.gridTitleLine / NgHomeCard.gridTitleSize,
                         ),
                   ),
-                  if (year != null && year.isNotEmpty)
+                  if (details.isNotEmpty)
                     Text(
-                      year,
+                      details,
                       maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: tokens.text(
                         NgHomeCard.gridYearSize,
                         NgHomeCard.gridYearLine,

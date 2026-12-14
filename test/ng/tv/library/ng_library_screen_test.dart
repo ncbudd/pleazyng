@@ -996,7 +996,10 @@ void main() {
       await _chooseTab(tester, LibraryTabType.browse);
       expect(find.byKey(const ValueKey('ng-quality-badges')), findsNothing);
       final dune = find.byKey(ValueKey('ng-grid-${dune4k.globalKey}'));
-      expect(find.descendant(of: dune, matching: find.text('4K')), findsOneWidget);
+      final caption = find.descendant(of: dune, matching: find.text('Dune'));
+      final details = find.descendant(of: dune, matching: find.text('2021 · 4K'));
+      expect(details, findsOneWidget);
+      expect(tester.getTopLeft(details).dy, greaterThanOrEqualTo(tester.getBottomLeft(caption).dy));
       final alienCard = find.byKey(ValueKey('ng-grid-${alien.globalKey}'));
       expect(find.descendant(of: alienCard, matching: find.text('1080p')), findsNothing);
     });

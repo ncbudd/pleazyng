@@ -21,6 +21,7 @@ import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/libraries_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
+import '../../../screens/settings/home_layout_settings_screen.dart';
 import '../../../services/settings_service.dart';
 import '../../core/home/home_hero_prefs.dart';
 import '../../../widgets/system_clock.dart';
@@ -629,6 +630,13 @@ class NgHomeScreenState extends State<NgHomeScreen>
   Widget _stateBlock(BuildContext context, double left) {
     final scope = MainScreenFocusScope.of(context, listen: false);
     final offline = context.read<OfflineModeProvider?>()?.isOffline ?? false;
+    final settings = SettingsService.instanceOrNull;
+    final hiddenRows =
+        !offline &&
+        (_feed.source.onDeck.isNotEmpty ||
+            _feed.source.hubs.isNotEmpty ||
+            settings?.read(SettingsService.continueWatchingOnHome) == false ||
+            settings?.read(SettingsService.nextUpOnHome) == false);
     final words = t.ng.b11.home;
     final actions = <Widget>[
       if (offline) ...[
@@ -648,20 +656,40 @@ class NgHomeScreenState extends State<NgHomeScreen>
             focusKey: NgHomeKeys.state(scope?.openDownloads != null ? 1 : 0),
             onPressed: scope!.reconnect!,
           ),
-      ] else
+      ] else ...[
+        if (hiddenRows)
+          NgPill(
+            key: const ValueKey('ng-home-layout'),
+            label: t.ng.s3.set.home.rowsOnHome,
+            focusKey: NgHomeKeys.state(0),
+            onPressed: () => unawaited(
+              Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const HomeLayoutSettingsScreen())),
+            ),
+          ),
         NgPill(
           key: const ValueKey('ng-home-refresh'),
           label: t.common.refresh,
           icon: 'refresh',
-          focusKey: NgHomeKeys.state(0),
+          focusKey: NgHomeKeys.state(hiddenRows ? 1 : 0),
           onPressed: manualRefresh,
         ),
+      ],
     ];
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final controller = NgFocusScope.maybeOf(context);
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight && actions.length > 1) {
+          controller?.focus(NgHomeKeys.state(1));
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+          if (controller?.focusedKey == NgHomeKeys.state(1)) {
+            controller?.focus(NgHomeKeys.state(0));
+            return KeyEventResult.handled;
+          }
           MainScreenFocusScope.focusSidebarOf(context);
           return KeyEventResult.handled;
         }
@@ -674,7 +702,11 @@ class NgHomeScreenState extends State<NgHomeScreen>
           child: NgStateBlock(
             icon: offline ? 'alert' : 'inbox',
             kind: offline ? NgStateKind.offline : NgStateKind.empty,
-            title: offline ? words.offlineTitle : t.discover.addMediaToLibraries,
+            title: offline
+                ? words.offlineTitle
+                : hiddenRows
+                ? t.homeLayout.noRowsHere
+                : t.discover.addMediaToLibraries,
             body: offline ? words.offlineBody : null,
             actions: actions,
           ),

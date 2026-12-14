@@ -1139,6 +1139,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       format: title.format,
       progress: widget.shareWatched ? title.progress : null,
       focusKey: NgGlobalSearchKeys.result(kind, index),
+      captionAlways: true,
       alignCaptionEnd: false,
       artwork: widget.actions.artworkFor(item),
       onKey: (key) => _onRowKey(kind, index, key),
@@ -1185,6 +1186,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         controller: _grid,
         topPadding: 6,
         shareWatched: widget.shareWatched,
+        decorate: kind.isCatalog ? null : (context, item, card) => widget.actions.decorate(context, item, card),
         artworkFor: widget.actions.artworkFor,
         trailing: _hasRequestTile
             ? _requestTile(tokens, prompt: t.ng.searchNotHere, onKey: (key) => _onGridRequestKey(kind, key))

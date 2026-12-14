@@ -74,6 +74,14 @@ class _FakeSearchSource implements NgSearchSource {
   }
 }
 
+class _MenuTarget extends StatelessWidget {
+  const _MenuTarget(this.id, this.child);
+  final String id;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 class _Actions implements NgLibraryActions {
   final List<Object> opened = [];
   final List<MediaItem> played = [];
@@ -85,7 +93,9 @@ class _Actions implements NgLibraryActions {
   void play(BuildContext context, MediaItem item) => played.add(item);
 
   @override
-  void showMenu(BuildContext focusContext) {}
+  void showMenu(BuildContext focusContext) => menus.add(focusContext.findAncestorWidgetOfExactType<_MenuTarget>()?.id);
+
+  final menus = <String?>[];
 
   @override
   Widget decorate(
@@ -94,7 +104,7 @@ class _Actions implements NgLibraryActions {
     Widget child, {
     bool continueWatching = false,
     VoidCallback? onChanged,
-  }) => child;
+  }) => _MenuTarget(item.id, child);
 
   @override
   Widget? artworkFor(MediaItem item) => ColoredBox(color: NgTokens.tv.placeholder);
@@ -324,6 +334,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
+    expect(find.text('Avatar'), findsOneWidget);
     // Key 'v' is index 21 (col 3): 3 Right presses cross col 4, col 5, and exit to the first movie.
     for (var i = 0; i < 3; i++) {
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
@@ -362,6 +373,8 @@ void main() {
     // Down from the Movies tab enters the grid; Left from col 0 returns to the keyboard.
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(focusedNgKey(tester), NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await pressKey(tester, LogicalKeyboardKey.contextMenu);
+    expect(rig.actions.menus, ['m1']);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(focusedNgKey(tester)?.isWithin(NgGlobalSearchKeys.keyboard.keyboard), isTrue);
 
