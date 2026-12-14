@@ -46,6 +46,8 @@ ALLOWED_REPAIR_FILES = frozenset({
     'scripts/test_build_apple_store_archive.py',
     'scripts/test_apple_store_assets.py',
     'scripts/verify_frozen_packaging_repair.py',
+    'scripts/verify_embedded_release_ci.py',
+    'scripts/checks/test_embedded_release_ci.py',
     'CHANGELOG.md',
     'scripts/checks/test_verify_frozen_packaging_repair.py',
     'scripts/checks/check_build_workflow.py',
