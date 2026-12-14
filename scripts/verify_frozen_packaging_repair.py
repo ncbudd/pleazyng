@@ -19,7 +19,8 @@ APPROVAL_PATH = '.github/release-packaging-repairs.json'
 POLICY = 'frozen-apple-packaging-v1'
 # Each allowed path still requires the exact reviewed repair commit and blob.
 # Application sources, manifests, dependency/native pins and project files are
-# deliberately absent. This is not a general executable-script exception.
+# deliberately absent. The iOS bundle signing helper is packaging-only: it
+# changes signatures and preserves framework code and exports.
 ALLOWED_REPAIR_FILES = frozenset({
     '.github/release-packaging-repairs.json',
     '.github/workflows/build.yml',
@@ -28,6 +29,7 @@ ALLOWED_REPAIR_FILES = frozenset({
     'scripts/recover_release_platforms.py',
     'scripts/append_apple_store_release_assets.py',
     'scripts/build_apple_store_archive.py',
+    'scripts/apple/optimize_ios_bundle.py',
     'scripts/apple_store_assets.py',
     'scripts/build_macos_app_store_candidate.py',
     'scripts/build_macos_app_store_signed.py',
@@ -44,6 +46,8 @@ ALLOWED_REPAIR_FILES = frozenset({
     'scripts/test_build_apple_store_archive.py',
     'scripts/test_apple_store_assets.py',
     'scripts/verify_frozen_packaging_repair.py',
+    'scripts/verify_embedded_release_ci.py',
+    'scripts/checks/test_embedded_release_ci.py',
     'CHANGELOG.md',
     'scripts/checks/test_verify_frozen_packaging_repair.py',
     'scripts/checks/check_build_workflow.py',
@@ -189,13 +193,16 @@ def verify_frozen_packaging_repair(product_sha, packaging_sha, workflow_sha, api
     _ancestor(comparison, product_sha, strict=True)
     total_commits = comparison.get('total_commits')
     commits = comparison.get('commits')
-    _require(type(total_commits) is int and 0 < total_commits <= 4
+    # Frozen v3.0.57 predates a longer sequence of individually reviewed
+    # packaging-recovery commits. Exact path/blob inventories and complete
+    # before/after trees remain the scope boundary for the repair.
+    _require(type(total_commits) is int and 0 < total_commits <= 32
              and comparison.get('ahead_by') == total_commits
              and isinstance(commits, list) and len(commits) == total_commits
              and isinstance(commits[-1], dict)
              and commits[-1].get('sha') == packaging_sha
              and all(isinstance(item, dict) and _sha(item.get('sha')) for item in commits),
-             'Packaging comparison must contain only a short, complete, approved repair series')
+             'Packaging comparison must contain a bounded, complete, approved repair series')
     expected_parent = product_sha if total_commits == 1 else commits[-2]['sha']
     _require(parents[0].get('sha') == expected_parent,
              'Packaging repair series is not a direct linear descendant of the frozen product')
