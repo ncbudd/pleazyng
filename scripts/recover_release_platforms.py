@@ -1170,10 +1170,10 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                 'reused_jobs': [*proof['reused_jobs'], 'Build tvOS developer package (arm64)']}
     if (rebuild_tvos or rebuild_ios) and repaired_run:
         raise RecoveryError("Apple device rebuilding cannot substitute repaired Linux/Mac outputs")
-    if rebuild_tizen and (packaging_source_sha or workflow_source_sha
-                          or rebuild_linux or rebuild_macos or rebuild_tvos or rebuild_ios
-                          or repaired_run or append_apple_only):
-        raise RecoveryError("Tizen packaging recovery cannot be combined with frozen packaging or unrelated rebuild modes")
+    if rebuild_tizen and (rebuild_linux or repaired_run or append_apple_only
+                          or ((packaging_source_sha or workflow_source_sha)
+                              and not include_apple_store_build)):
+        raise RecoveryError("Tizen recovery may accompany only a verified Apple Store packaging repair")
     if repository != REPOSITORY or not str(run_id).isdigit() or not re.fullmatch(r"[0-9a-f]{40}", head_sha):
         raise RecoveryError("Recovery requires the Pleazyng repository and exact run/commit identities.")
     source = api(f"repos/{repository}/actions/runs/{run_id}")

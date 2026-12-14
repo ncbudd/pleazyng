@@ -3644,10 +3644,12 @@ def main() -> int:
                              or (args.reuse_repaired_run and qualification_run is None)):
         raise ReleaseError("tvOS rebuilding requires ordinary or supplemental verified platform recovery")
     if args.rebuild_tizen and (not args.reuse_platform_run or args.reuse_macos_run or args.reuse_repaired_run
-                               or packaging_repair or args.rebuild_linux or args.rebuild_macos
-                               or args.rebuild_tvos or args.rebuild_ios or args.rebuild_webos
+                               or (packaging_repair and not args.include_apple_store_build)
+                               or args.rebuild_linux
+                               or ((args.rebuild_macos or args.rebuild_tvos or args.rebuild_ios or args.rebuild_webos)
+                                   and not (packaging_repair and args.include_apple_store_build))
                                or args.reuse_tvos_run or args.reuse_ios_run or args.reuse_ios_developer_run):
-        raise ReleaseError("Tizen rebuilding requires ordinary verified platform recovery by itself")
+        raise ReleaseError("Tizen rebuilding requires verified recovery, and frozen packaging requires signed Apple Store builds")
     if args.rebuild_macos and (not args.reuse_platform_run or args.reuse_macos_run):
         raise ReleaseError("Fresh Mac rebuilding requires ordinary verified platform recovery")
     if args.rebuild_linux and (not args.reuse_platform_run or args.reuse_macos_run):

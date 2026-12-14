@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Allow Tizen to rebuild alongside approved Apple Store packaging recovery when its original artifact receipt cannot be verified.
 - Sign embedded iOS frameworks with their declared bundle identifiers so App Store validation accepts the IPA.
 - Permit frozen release recovery to replace failed Apple native CI lanes only when their corresponding Apple packages are rebuilt from the same product source.
 - Allow the exact Samsung AAB recovery test blob in frozen packaging approvals.
