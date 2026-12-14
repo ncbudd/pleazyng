@@ -461,6 +461,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<double>? _rateSub;
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<bool>? _bufferingSub;
   StreamSubscription<Tracks>? _tracksSub;
@@ -602,6 +603,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
 
   void _subscribePlayer(Player player) {
     _positionSub = player.streams.position.listen(_onPosition);
+    _rateSub = player.streams.rate.listen((_) => _publishState());
     _durationSub = player.streams.duration.listen((_) => _publishState());
     _playingSub = player.streams.playing.listen((_) => _publishState());
     _bufferingSub = player.streams.buffering.listen((_) => _publishState());
@@ -612,12 +614,14 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
   void _cancelPlayerSubscriptions() {
     _positionSub?.cancel();
     _durationSub?.cancel();
+    _rateSub?.cancel();
     _playingSub?.cancel();
     _bufferingSub?.cancel();
     _tracksSub?.cancel();
     _trackSub?.cancel();
     _positionSub = null;
     _durationSub = null;
+    _rateSub = null;
     _playingSub = null;
     _bufferingSub = null;
     _tracksSub = null;
@@ -861,6 +865,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
       ),
       position: playerState.position,
       duration: playerState.duration,
+      rate: playerState.rate,
       playing: playerState.playing,
       buffering: playerState.buffering,
       chapters: chapters,

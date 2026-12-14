@@ -12,7 +12,14 @@ import '../kit/kit_board.dart' show loadNgFonts;
 import 'player_fixtures.dart';
 import 's3c_board.dart';
 
-NgPlayerState _osdState({Duration? position, NgSkipOffer? skip, String? notice, bool playing = true, String? summary}) {
+NgPlayerState _osdState({
+  bool locked = false,
+  Duration? position,
+  NgSkipOffer? skip,
+  String? notice,
+  bool playing = true,
+  String? summary,
+}) {
   final s = avatarState();
   return NgPlayerState(
     title: s.title,
@@ -21,6 +28,7 @@ NgPlayerState _osdState({Duration? position, NgSkipOffer? skip, String? notice, 
     position: position ?? s.position,
     duration: s.duration,
     playing: playing,
+    locked: locked,
     summary: summary,
     chapters: s.chapters,
     versionLabel: s.versionLabel,
@@ -91,6 +99,30 @@ void main() {
   });
 
   for (final system in [true, false]) {
+    testWidgets('locked guests never receive a skip control, system=$system', (tester) async {
+      final (commands, _) = await _pumpOsd(
+        tester,
+        _osdState(
+          locked: true,
+          position: const Duration(minutes: 1),
+          skip: const NgSkipOffer(
+            kind: NgSkipKind.intro,
+            end: Duration(minutes: 2),
+            shownFrom: Duration(seconds: 50),
+            shownUntil: Duration(minutes: 1, seconds: 50),
+          ),
+        ),
+      );
+      expect(find.text(NgPlayerStrings.skipIntro), findsNothing);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('ng-player-skip'));
+      if (system) {
+        expect(SystemBackIntent.dispatch(), true);
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+      }
+      await tester.pump();
+      expect(commands.calls, ['exit']);
+    });
     testWidgets('Back declines a focused skip before leaving playback, system=$system', (tester) async {
       final (commands, _) = await _pumpOsd(
         tester,
@@ -469,6 +501,12 @@ void main() {
       });
     });
 
+    test('finish time follows playback rate', () {
+      final now = DateTime(2026, 12, 10, 20);
+      for (final pair in {0.5: '22:00', 1.0: '21:00', 1.5: '20:40', 2.0: '20:30', 0.0: '21:00'}.entries) {
+        expect(ngPlayerEnds(now, const Duration(hours: 1), rate: pair.key, is24Hour: true), 'Ends ${pair.value}');
+      }
+    });
     test('ngPlayerEnds in both clocks', () {
       final now = DateTime(2026, 12, 10, 20, 58);
       const left = Duration(hours: 1, minutes: 29, seconds: 20);

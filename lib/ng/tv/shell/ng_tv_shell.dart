@@ -74,6 +74,7 @@ import '../music/ng_music_home.dart';
 import '../livetv/ng_livetv_screen.dart';
 import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_screen.dart';
+import '../detail/ng_detail_actions.dart' show AppDetailActions;
 import '../search/ng_global_search.dart';
 import '../search/ng_search_source.dart';
 import '../search/ng_search_request.dart';
@@ -420,7 +421,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
       wasBindingPreviously: _wasBindingPrev,
       isBindingNow: isBindingNow,
     );
-    if (id != _lastSeenProfileId || invalidate) _selectionRevision++;
+    if (id != _lastSeenProfileId || invalidate) {
+      _selectionRevision++;
+      AppDetailActions.forgetPickedTracks();
+    }
     _lastSeenProfileId = id;
     _wasBindingPrev = isBindingNow;
 
@@ -700,7 +704,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
         activeProfile is LocalProfile &&
         activeProfile.isPinProtected &&
         _explorePinApprovedProfileId != activeProfile.id) {
-      if (!_checkingExplorePin)
+      if (!_checkingExplorePin) {
         unawaited(
           _unlockExploreAndSelect(
             activeProfile.id,
@@ -710,6 +714,7 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
             revision: revision,
           ),
         );
+      }
       return;
     }
 
@@ -774,11 +779,14 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     final allowed = await requestActiveProfileActionPin(context);
     if (!mounted) return;
     _checkingExplorePin = false;
-    if (!allowed || revision != _selectionRevision || context.read<ActiveProfileProvider>().activeId != profileId)
+    if (!allowed || revision != _selectionRevision || context.read<ActiveProfileProvider>().activeId != profileId) {
       return;
+    }
     if (requestQuery != null &&
-        (_screenKeys[NavigationTabId.search]?.currentState as NgGlobalSearchScreenState?)?.text.trim() != requestQuery)
+        (_screenKeys[NavigationTabId.search]?.currentState as NgGlobalSearchScreenState?)?.text.trim() !=
+            requestQuery) {
       return;
+    }
     _explorePinApprovedProfileId = profileId;
     _selectTab(tab, focusSearchInput: focusSearchInput, requestQuery: requestQuery);
   }

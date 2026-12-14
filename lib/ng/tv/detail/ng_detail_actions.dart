@@ -1,3 +1,6 @@
+import '../../../profiles/active_profile_provider.dart';
+import '../../../services/playback_subtitle_resolver.dart';
+import '../../../media/media_source_info.dart';
 import '../../../services/media_list_playback_launcher.dart';
 import 'dart:async';
 
@@ -184,18 +187,50 @@ class AppDetailActions implements NgDetailActions {
   final NgChooseTracksNow chooseNow;
   final NgLaunchPlayer launch;
 
-  /// What the viewer picked in the "Audio & subtitles" chooser, by title (const instances share it).
-  static final Map<String, PrePlaybackTrackChoice> _picked = {};
+  // Track IDs belong to a particular source and authentication session.
+  static final _picked = <Record, PrePlaybackTrackChoice>{};
 
-  /// Forgets every pick (tests).
   static void forgetPickedTracks() => _picked.clear();
+
+  static Record _scope(BuildContext context, MediaItem item) => (
+    context.read<ActiveProfileProvider?>()?.activeId,
+    context.getMediaClientForItemOrNull(item)?.authenticationSessionId,
+    item.backend,
+    item.globalKey,
+  );
+
+  static Record _key(Record scope, MediaItem item, int index) {
+    final versions = item.mediaVersions;
+    final version = versions != null && index >= 0 && index < versions.length ? versions[index] : null;
+    return (scope, index, version?.id, version?.signature);
+  }
+
+  static bool _matches(MediaSourceInfo source, PrePlaybackTrackChoice choice) {
+    final audio = choice.audio;
+    final subtitle = choice.subtitle;
+    return (audio == null ||
+            audio == AudioTrack.auto ||
+            PlaybackSubtitleResolver.audioTracksForSource(source).contains(audio)) &&
+        (subtitle == null ||
+            subtitle == SubtitleTrack.off ||
+            subtitle == SubtitleTrack.auto ||
+            source.subtitleTracks.any((s) => PlaybackSubtitleResolver.subtitleTrackForSource(s) == subtitle));
+  }
+
+  static Future<int> _version(MediaItem item, int? index) async =>
+      index ?? (await resolveSavedMediaVersionFor(item))?.index ?? 0;
 
   @override
   Future<bool> chooseAudioAndSubtitles(BuildContext context, MediaItem item, {int? mediaIndex}) async {
-    final choice = await chooseNow(context, item, mediaIndex: mediaIndex);
+    final scope = _scope(context, item);
+    final index = await _version(item, mediaIndex);
+    if (!context.mounted || scope != _scope(context, item)) return false;
+    final choice = await chooseNow(context, item, mediaIndex: index);
     // Nothing to choose from (no track rows, offline) comes back as "go ahead" with no tracks.
     if (choice.cancelled || choice.subtitle == null) return false;
-    _picked[item.globalKey] = choice;
+    if (!context.mounted || scope != _scope(context, item)) return false;
+    _picked[_key(scope, item, index)] = choice;
+    if (_picked.length > 128) _picked.remove(_picked.keys.first);
     return true;
   }
 
@@ -205,10 +240,35 @@ class AppDetailActions implements NgDetailActions {
   /// Every NG Play path (Play, Resume, Start over, episodes) asks for the tracks first when the viewer turned
   /// "Choose tracks before playback" on, as the details screen does; Cancel starts nothing.
   Future<void> _start(BuildContext context, MediaItem item, {int? mediaIndex, bool resolveWatchState = true}) async {
+    final scope = _scope(context, item);
     var choice = await chooseTracks(context, item, mediaIndex: mediaIndex);
     if (choice.cancelled || !context.mounted) return;
     // No question asked (the setting is off): the viewer's own pick from the "Audio & subtitles" pill applies.
-    if (choice.audio == null && choice.subtitle == null) choice = _picked[item.globalKey] ?? choice;
+    if (choice.audio == null && choice.subtitle == null && _picked.isNotEmpty) {
+      final index = await _version(item, mediaIndex);
+      if (!context.mounted || scope != _scope(context, item)) return;
+      final key = _key(scope, item, index);
+      final saved = _picked[key];
+      if (saved != null) {
+        final client = context.getMediaClientForItemOrNull(item);
+        if (client == null) {
+          choice = saved;
+        } else {
+          try {
+            final resolved = await fetchPlaybackSource(client, item, mediaIndex: index);
+            if (resolved.mediaIndex == index && resolved.source != null && _matches(resolved.source!, saved)) {
+              choice = saved;
+              mediaIndex = index;
+            } else {
+              _picked.remove(key);
+            }
+          } catch (_) {
+            // No source to validate against. Keep automatic track selection.
+          }
+        }
+      }
+    }
+    if (!context.mounted || scope != _scope(context, item)) return;
     await launch(
       context,
       metadata: item,
@@ -259,8 +319,8 @@ class AppDetailActions implements NgDetailActions {
           secondary == null || secondary.isEmpty ? primary : '$primary · $secondary';
       var audio = preview.audio?.label;
       var subtitle = preview.subtitle?.label;
-      final picked = _picked[item.globalKey];
-      if (picked != null) {
+      final picked = _picked[_key(_scope(context, item), item, resolved.mediaIndex ?? mediaIndex ?? 0)];
+      if (picked != null && _matches(source, picked)) {
         // The viewer's own pick wins over the ladder (Auto keeps the ladder's audio).
         final audioId = int.tryParse((picked.audio?.id ?? '').replaceFirst('source:', ''));
         final subId = int.tryParse((picked.subtitle?.id ?? '').replaceFirst('source:', ''));

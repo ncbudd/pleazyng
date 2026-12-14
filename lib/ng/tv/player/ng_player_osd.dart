@@ -93,8 +93,13 @@ String ngPlayerClock(DateTime time, {bool is24Hour = false}) {
 }
 
 /// "Ends 10:27 PM" (or "Ends 22:27"): [now] plus what is left.
-String ngPlayerEnds(DateTime now, Duration remaining, {bool is24Hour = false}) =>
-    NgPlayerStrings.ends(ngPlayerClock(now.add(remaining.isNegative ? Duration.zero : remaining), is24Hour: is24Hour));
+String ngPlayerEnds(DateTime now, Duration remaining, {bool is24Hour = false, double rate = 1}) {
+  final speed = rate.isFinite && rate > 0 ? rate : 1.0;
+  final wall = remaining.isNegative
+      ? Duration.zero
+      : Duration(microseconds: (remaining.inMicroseconds / speed).round());
+  return NgPlayerStrings.ends(ngPlayerClock(now.add(wall), is24Hour: is24Hour));
+}
 
 /// Where a Previous / Next chapter key lands: the start of the next chapter, or (going back) the start of the
 /// chapter playing, or the previous one when less than 3 s into it; the very start of the title when no chapter
@@ -434,7 +439,11 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   static bool _offerVisible(NgPlayerState s) {
     final offer = s.skip;
-    return offer != null && !s.promptOpen && s.position >= offer.shownFrom && s.position <= offer.shownUntil;
+    return !s.locked &&
+        offer != null &&
+        !s.promptOpen &&
+        s.position >= offer.shownFrom &&
+        s.position <= offer.shownUntil;
   }
 
   /// Paused with a picture to look at: the pause scrim and the title and synopsis show (not while seeking, behind a
@@ -1060,7 +1069,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
                   if (state.duration > Duration.zero &&
                       (SettingsService.instanceOrNull?.read(SettingsService.showFinishTime) ?? true))
                     Text(
-                      ngPlayerEnds(now, remaining, is24Hour: is24Hour),
+                      ngPlayerEnds(now, remaining, is24Hour: is24Hour, rate: state.rate),
                       style: NgKit.text(
                         12,
                         16,

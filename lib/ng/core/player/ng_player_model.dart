@@ -148,6 +148,7 @@ class NgPlayerState {
     this.facts = '',
     this.position = Duration.zero,
     this.duration = Duration.zero,
+    this.rate = 1,
     this.playing = false,
     this.buffering = false,
     this.chapters = const [],
@@ -179,6 +180,7 @@ class NgPlayerState {
   final String facts;
   final Duration position;
   final Duration duration;
+  final double rate;
   final bool playing;
   final bool buffering;
   final List<NgPlayerChapter> chapters;

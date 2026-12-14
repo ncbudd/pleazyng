@@ -87,6 +87,16 @@ void main() {
     );
   }
 
+  testWidgets('a manual audio choice never leaks into another version', (tester) async {
+    await pumpContext(tester);
+    final a = _Run()..nowAnswer = (cancelled: false, audio: _french, subtitle: _subs);
+    final b = _Run();
+    await a.actions.chooseAudioAndSubtitles(context, option(0).copy, mediaIndex: 0);
+    b.actions.play(context, option(1));
+    await tester.pumpAndSettle();
+    expect(b.launched.single.audio, isNull);
+    expect(b.launched.single.subtitle, isNull);
+  });
   testWidgets('a chosen audio and subtitle track reach the player on Play, Play episode and Start over', (
     tester,
   ) async {
