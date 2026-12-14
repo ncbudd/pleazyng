@@ -3805,13 +3805,14 @@ def main() -> int:
                 **repair_options,
             )
             failed_capture_jobs = set(proof.get("embedded_ci", {}).get("recoverable_failed_platform_jobs", []))
-            if failed_capture_jobs & {
+            if "build-android" in proof.get("rebuilt_jobs", []) or failed_capture_jobs & {
                 "Android release (developer)", "Android release (play)",
                 "Android release (automotive)", "Android release (firetv)",
             }:
                 args.reuse_android_run = None
                 rebuild_failed_android = True
-            if "Build WebOS TV package (ARMv7)" in failed_capture_jobs:
+            if ("Build WebOS TV package (ARMv7)" in proof.get("rebuilt_jobs", [])
+                    or "Build WebOS TV package (ARMv7)" in failed_capture_jobs):
                 args.reuse_webos_run = None
                 args.rebuild_webos = True
             if packaging_repair:
