@@ -250,7 +250,11 @@ def trusted_versioned_release_title(run, version):
     }
     # The workflow adds this prefix when private Apple signing was unavailable.
     titles.update(f"apple-signing-unavailable:{title}" for title in tuple(titles))
-    return run.get("display_title") in titles
+    display_title = run.get("display_title")
+    return (display_title in titles or any(
+        re.fullmatch(rf"{re.escape(title)}:repair:[0-9a-f]{{40}}", str(display_title))
+        for title in titles
+    ))
 
 
 def versioned_release_tag_commit(repository, version):
