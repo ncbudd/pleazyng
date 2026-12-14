@@ -379,6 +379,12 @@ class StorageService extends BaseSharedPreferencesService {
   }
 
   // Library Tab (per-library, saves last selected tab name)
+  /// The TV rail opens the first visible tab unless this profile opts in.
+  bool get rememberTvLibraryTab => readBool('${_userPrefix}tv_remember_library_tab');
+  Future<void> setRememberTvLibraryTab(bool enabled) async {
+    await prefs.setBool('${_userPrefix}tv_remember_library_tab', enabled);
+  }
+
   Future<void> saveLibraryTab(String sectionId, String tabName, {String? profileId}) async {
     final prefix = _prefixFor(profileId);
     await prefs.setString('$prefix$_prefixLibraryTab$sectionId', tabName);

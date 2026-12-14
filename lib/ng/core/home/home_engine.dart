@@ -154,7 +154,7 @@ List<HomeRow> configuredHomeRows(List<MediaHub> hubs) {
     if (hub.items.isEmpty) continue;
     final base = 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}';
     final instance = counts.update(base, (i) => i + 1, ifAbsent: () => 0);
-    final viewing = hub.isContinueWatchingHub || hub.isNextUpHub;
+    final viewing = hub.usesContinueWatchingAction;
     rows.add(
       HomeRow(
         id: instance == 0 ? base : '$base#$instance',
@@ -164,7 +164,10 @@ List<HomeRow> configuredHomeRows(List<MediaHub> hubs) {
         items: hub.items,
         minItemsOverride: 1,
         serverName: hub.serverName,
+        sourceHubId: hub.id,
+        removable: hub.isContinueWatchingHub,
         hero: hub.heroStyle,
+        heroAutoSlide: hub.heroAutoSlide,
         nextUp: hub.isNextUpHub,
       ),
     );

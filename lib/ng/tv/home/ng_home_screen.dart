@@ -269,6 +269,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
         settings.listenable(SettingsService.showHeroSection),
         settings.listenable(SettingsService.tvCornerSpotlightBackdrop),
         settings.listenable(SettingsService.heroCardTapAction),
+        settings.listenable(SettingsService.managedHubHeroOverrides),
+        settings.listenable(SettingsService.homeSections),
         settings.listenable(SettingsService.continueWatchingOnHome),
         settings.listenable(SettingsService.nextUpOnHome),
         settings.listenable(SettingsService.showServerNameOnHubs),
@@ -735,7 +737,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (!mounted || !_tabVisible) return;
     final picks = _spotlight.length;
     if (picks < 2 || _autoSteps >= picks * NgTokens.tv.heroCycles) return;
-    if (!ngSpotlightMayAutoSlide(SettingsService.instanceOrNull)) return;
+    final item = _spotlight[_heroIndex.clamp(0, picks - 1)];
+    final owner = _rows.where((row) => row.hero && row.items.any((e) => e.globalKey == item.globalKey)).firstOrNull;
+    if (!ngSpotlightMayAutoSlide(SettingsService.instanceOrNull, rowAutoSlide: owner?.heroAutoSlide)) return;
     if (!_focusInRows || _follow.item != null) return;
     // Play or Details has focus: what the viewer read is what OK starts, so the pick holds still (usability a58).
     final focused = NgFocusScope.maybeOf(context)?.focusedKey;
@@ -814,7 +818,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
         }
         return true;
       case NgCardKey.select:
-        if (row.hero) {
+        if (row.hero && row.kind != HomeRowKind.keepWatching) {
           if (SettingsService.instanceOrNull?.read(SettingsService.heroCardTapAction) == HeroCardTapAction.play) {
             _actions.play(context, item);
           } else {
@@ -930,6 +934,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                             id: r.id,
                             title: rowTitle(r),
                             showCaptions: !showHero,
+                            autoSlide: r.hero && r.heroAutoSlide && showHero,
                             shape: r.shape,
                             items: r.items,
                             onViewAll: NgHomeViewAll.actionFor(context, r, _discover),
@@ -952,7 +957,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                           : null,
                       cardBuilder: (context, row, r, i, card) {
                         final item = row.items[i];
-                        final keepWatching = rows[r].kind == HomeRowKind.keepWatching;
+                        final keepWatching = rows[r].canRemoveFromWatching;
                         return _actions.decorate(
                           context,
                           item,

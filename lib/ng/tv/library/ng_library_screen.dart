@@ -1,3 +1,5 @@
+import '../../../utils/home_section_builder.dart';
+import '../home/ng_home_view_all.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../detail/ng_more_panel.dart';
 import 'dart:async';
@@ -39,7 +41,8 @@ import '../focus/ng_focus_scope.dart';
 import '../home/ng_hero_band.dart';
 import '../kit/ng_buttons.dart' show NgPill;
 import '../kit/ng_rows.dart' show NgRowEnd;
-import '../../../services/settings_service.dart' show LibraryDensity, ViewMode, SettingsService, EpisodePosterMode;
+import '../../../services/settings_service.dart'
+    show LibraryDensity, ViewMode, SettingsService, EpisodePosterMode, ContinueWatchingAction, HeroCardTapAction;
 import 'ng_folder_browser.dart';
 import 'ng_library_view.dart';
 import '../kit/ng_states.dart';
@@ -178,6 +181,24 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   // Lazily loaded tabs.
   List<MediaHub>? _hubs;
+  List<MediaHub>? _rawHubs;
+  Listenable? _layoutPrefs;
+
+  void _rebuildRecommended() {
+    final raw = _rawHubs;
+    if (!mounted || raw == null) return;
+    final focused = _focusIn(NgLibraryKeys.region(LibraryTabType.recommended));
+    _follow.release();
+    setState(() => _hubs = ngPrepareHubs(raw, libraryKey: subject.primary.globalKey));
+    if (focused && _tab == LibraryTabType.recommended) {
+      if (_hubs!.isEmpty) {
+        _focusCurrentTab();
+      } else {
+        _focusFirstCard();
+      }
+    }
+  }
+
   List<TitleGroup>? _collections;
   final _missingCollections = <String>{};
   final _ambiguousTitles = <String>{};
@@ -199,8 +220,19 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _model = _newModel();
+    final settings = SettingsService.instanceOrNull;
+    if (settings != null) {
+      _layoutPrefs = Listenable.merge([
+        settings.listenable(SettingsService.libraryContinueWatchingHidden),
+        settings.listenable(SettingsService.libraryManagedRowOrder),
+        settings.listenable(SettingsService.hideWatchedInHubs),
+        settings.listenable(SettingsService.managedHubHeroOverrides),
+        settings.listenable(SettingsService.showHeroSection),
+      ])..addListener(_rebuildRecommended);
+    }
     _follow.resolveLogo = _resolveHeroItem;
     _follow.addListener(_onFollow);
+    unawaited(_restoreEntry());
     unawaited(_loadTab(_tab));
     unawaited(_loadView());
   }
@@ -254,6 +286,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _model.dispose();
       _resetForSubject();
       _model = _newModel();
+      unawaited(_restoreEntry());
       unawaited(_loadTab(_tab));
       _view = null;
       unawaited(_loadView());
@@ -270,6 +303,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _tabSettle.cancel();
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
+    _rawHubs = null;
     _hubs = null;
     // A different library opens on its first poster too, whenever focus is asked for around the switch.
     _wantFirstCard = true;
@@ -288,7 +322,45 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _band.currentState?.jumpTop();
   }
 
-  /// The rail opened this library again: back to the first tab, top of the page (the tab rule).
+  int _entryRevision = 0;
+  bool _rememberTab = false;
+
+  Future<void> _restoreEntry() async {
+    final revision = ++_entryRevision;
+    final key = subject.primary.globalKey;
+    try {
+      final storage = await StorageService.getInstance();
+      if (!mounted || revision != _entryRevision || key != subject.primary.globalKey) return;
+      final saved = storage.getLibraryTab(key);
+      final target = resolveLibraryEntryTab(
+        entry: NgLibraryEntry.rail,
+        visibleTabs: _tabs,
+        savedTab: _tabs.where((tab) => tab.name == saved).firstOrNull,
+        restoreOnRail: storage.rememberTvLibraryTab,
+      );
+      _rememberTab = storage.rememberTvLibraryTab;
+      if (target == _tab) return;
+      _tabSettle.cancel();
+      _wantFirstCard = false;
+      setState(() => _tab = target);
+      unawaited(_loadTab(target));
+      if (_hasFocus) _focusCurrentTab();
+    } catch (error) {
+      appLogger.w('Unable to restore library tab', error: error);
+    }
+  }
+
+  Future<void> _toggleTabMemory() async {
+    final key = subject.primary.globalKey;
+    final storage = await StorageService.getInstance();
+    if (!mounted || subject.primary.globalKey != key) return;
+    final enabled = !storage.rememberTvLibraryTab;
+    setState(() => _rememberTab = enabled);
+    if (enabled) unawaited(_saveTab(_tab));
+    await storage.setRememberTvLibraryTab(enabled);
+  }
+
+  /// A rail entry resets the scroll position and honors this profile's tab policy.
   void openFromRail() {
     setState(() {
       _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
@@ -296,12 +368,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _selected.clear();
       _searchOpen = false;
     });
+    unawaited(_restoreEntry());
     unawaited(_loadTab(_tab));
     _follow.release();
     _band.currentState?.jumpTop();
     _tabSettle.cancel();
-    // Focus that is still on this page (the old tab's content went away) goes to the first tab itself, not back to
-    // the tab it remembered: a focused tab would show its page.
+    // Re-anchor focus on the selected tab after its old content goes away.
     if (_hasFocus) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusCurrentTab() : null);
   }
 
@@ -314,6 +386,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _tabSettle.dispose();
     _model.dispose();
     _grid.dispose();
+    _layoutPrefs?.removeListener(_rebuildRecommended);
     _follow.dispose();
     _heroSync.dispose();
     for (final c in _tileScroll.values) {
@@ -333,8 +406,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         _gridIndex = at;
         final epoch = _subjectEpoch;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && epoch == _subjectEpoch && _tab == LibraryTabType.browse && _gridTitleKey == key)
+          if (mounted && epoch == _subjectEpoch && _tab == LibraryTabType.browse && _gridTitleKey == key) {
             _focusCell(at, animate: false);
+          }
         });
       }
     }
@@ -465,10 +539,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   void _focusFirstCard() {
     _wantFirstCard = false;
+    final epoch = _subjectEpoch;
     // The band builds its cards a frame after the rows arrive: try again once if the card is not there yet.
     void go(int tries) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _tab != LibraryTabType.recommended) return;
+        if (!mounted || epoch != _subjectEpoch || _tab != LibraryTabType.recommended) return;
         _focus?.focus(NgLibraryKeys.rowItem(0, 0));
         if (tries > 0 && _focus?.focusedKey != NgLibraryKeys.rowItem(0, 0)) go(tries - 1);
       });
@@ -496,6 +571,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   Future<void> _chooseTab(LibraryTabType tab) async {
+    _entryRevision++;
     _tabSettle.cancel();
     if (tab == _tab) return;
     setState(() => _tab = tab);
@@ -504,9 +580,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   Future<void> _saveTab(LibraryTabType tab) async {
+    final key = subject.primary.globalKey;
     try {
       final storage = await StorageService.getInstance();
-      await storage.saveLibraryTab(subject.primary.globalKey, tab.name);
+      if (!mounted || subject.primary.globalKey != key || tab != _tab) return;
+      await storage.saveLibraryTab(key, tab.name);
     } catch (_) {
       // Tab memory is a convenience.
     }
@@ -537,7 +615,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         case LibraryTabType.recommended:
           final hubs = await widget.data.hubs(subject.primary);
           if (!current()) return;
-          _hubs = ngPrepareHubs(hubs);
+          _rawHubs = hubs;
+          _hubs = ngPrepareHubs(hubs, libraryKey: subject.primary.globalKey);
         case LibraryTabType.collections:
           final missing = <String>{};
           final members = subject.members;
@@ -943,10 +1022,25 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         return true;
       case NgCardKey.select:
         final picked = _enriched(items[item]).watchItem(shared: widget.shareWatched);
-        widget.actions.open(
-          context,
-          ngOpensShowForEpisode(picked, continueRow: _isContinueHubId(hubs[row].id)) ? ngShowOfEpisode(picked) : picked,
-        );
+        final hub = hubs[row];
+        final prefs = SettingsService.instanceOrNull;
+        final viewing = _isContinue(hub);
+        if (viewing || hub.heroStyle) {
+          final play = viewing
+              ? (prefs?.read(SettingsService.continueWatchingAction) ?? ContinueWatchingAction.play) ==
+                    ContinueWatchingAction.play
+              : prefs?.read(SettingsService.heroCardTapAction) == HeroCardTapAction.play;
+          if (play) {
+            widget.actions.play(context, picked);
+          } else {
+            widget.actions.open(context, picked, details: true);
+          }
+        } else {
+          widget.actions.open(
+            context,
+            ngOpensShowForEpisode(picked, continueRow: false) ? ngShowOfEpisode(picked) : picked,
+          );
+        }
         return true;
       case NgCardKey.play:
         widget.actions.play(context, items[item]);
@@ -959,11 +1053,6 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       case NgCardKey.down:
         return true;
     }
-  }
-
-  bool _isContinueHubId(String id) {
-    final hub = (_hubs ?? const <MediaHub>[]).where((h) => h.id == id).firstOrNull;
-    return hub != null && _isContinue(hub);
   }
 
   /// A Recommended card's title with every copy, when the merged index knows it.
@@ -1037,6 +1126,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     await _model.applyGenre(genre.filterValue);
     if (!mounted) return;
     setState(() {
+      _entryRevision++;
       _tab = LibraryTabType.browse;
       _gridIndex = 0;
       _gridTitleKey = null;
@@ -1242,6 +1332,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         onSelect: () => widget.actions.findNext(context, primary.globalKey),
       ),
       NgMenuItem(
+        id: 'remember-tab',
+        label: t.ng.s3c.detail.rememberLast,
+        icon: Symbols.tab_rounded,
+        checked: _rememberTab,
+        onSelect: () => unawaited(_toggleTabMemory()),
+      ),
+      NgMenuItem(
         id: 'refresh',
         label: _missing.isEmpty ? t.common.refresh : '${t.common.retry} · ${_missing.join(", ")}',
         icon: Symbols.refresh_rounded,
@@ -1278,6 +1375,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   /// Reloads the current tab (More > Refresh, the shell's refresh).
   Future<void> refresh() async {
+    _rawHubs = null;
     _hubs = null;
     _collections = null;
     _playlists = null;
@@ -1710,13 +1808,28 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     }
     if (hubs.isEmpty) return _message(tokens, left, t.hubDetail.noItemsFound);
     final rows = [
-      for (final hub in hubs)
+      for (final (index, hub) in hubs.indexed)
         // Continue watching: the same 16:9 cards as Home, with the progress bar and the "S2 E13 · 9 min left" caption.
         NgBandRow(
-          id: hub.id,
+          id: '${hub.serverId}:${hub.id}:$index',
           title: ngHubTitle(hub.title),
+          autoSlide:
+              hub.heroStyle &&
+              hub.heroAutoSlide &&
+              (SettingsService.instanceOrNull?.read(SettingsService.showHeroSection) ?? true),
+          onViewAll: hub.more
+              ? () {
+                  final lib = subject.primary;
+                  NgHomeViewAll.open(
+                    context,
+                    hub.copyWith(serverId: hub.serverId ?? lib.serverId, libraryId: hub.libraryId ?? lib.id),
+                    null,
+                    refresh: () => unawaited(_loadTab(LibraryTabType.recommended, force: true)),
+                  );
+                }
+              : null,
           shape:
-              _isContinueHubId(hub.id) &&
+              _isContinue(hub) &&
                   (SettingsService.instanceOrNull?.read(SettingsService.episodePosterMode) ??
                           EpisodePosterMode.episodeThumbnail) ==
                       EpisodePosterMode.episodeThumbnail
@@ -1766,7 +1879,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               return widget.actions.decorate(
                 context,
                 item,
-                continueWatching: _isContinueHubId(row.id),
+                continueWatching: hubs[r].isContinueWatchingHub,
                 onChanged: () => unawaited(_loadTab(LibraryTabType.recommended, force: true)),
                 NgHomeCard(
                   item: item,
@@ -2157,7 +2270,7 @@ List<MediaHub> ngDedupeConsecutiveHubs(List<MediaHub> hubs, {int minItems = 4}) 
 List<MediaHub> ngOrderHubs(List<MediaHub> hubs) {
   int rank(MediaHub hub) {
     final id = '${hub.identifier ?? ''} ${hub.title}'.toLowerCase();
-    if (id.contains('continue') || id.contains('ondeck') || id.contains('on deck')) return 0;
+    if (_isContinue(hub)) return 0;
     if (id.contains('recentlyadded') || id.contains('recently added') || id.contains('just added')) return 1;
     if (id.contains('released') || id.contains('recentlyreleased')) return 2;
     if (id.contains('collection')) return 5;
@@ -2176,8 +2289,8 @@ List<MediaHub> ngOrderHubs(List<MediaHub> hubs) {
 }
 
 bool _isContinue(MediaHub hub) {
-  final id = '${hub.identifier ?? ''} ${hub.title}'.toLowerCase();
-  return id.contains('continue') || id.contains('ondeck') || id.contains('on deck');
+  if (hub.usesContinueWatchingAction) return true;
+  return const {'continue watching', 'on deck', 'next up'}.contains(hub.title.trim().toLowerCase());
 }
 
 /// One item per show in a hub of episodes (newest first): a row of one show's poster four times reads as a bug.
@@ -2191,30 +2304,35 @@ MediaHub ngGroupHubByShow(MediaHub hub) {
   return items.length == hub.items.length ? hub : hub.copyWith(items: items);
 }
 
-/// The Recommended rows (R8 L2, L3, L6): episode hubs one poster per show, the order of [ngOrderHubs], Continue
-/// watching topped up to [minRow] from the recently added rows (Home's Keep watching rule), repeats across rows
-/// dropped, and any other hub under [minRow] items hidden (a half-empty row reads as broken).
+/// Keep a server's short shelves intact. Only the actual viewing hub
+/// contributes viewing history. A saved managed order takes precedence.
 @visibleForTesting
-List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {int minRow = 6}) {
-  final ordered = ngOrderHubs([for (final hub in hubs) ngGroupHubByShow(hub)]);
-  final continueAt = ordered.indexWhere(_isContinue);
-  if (continueAt >= 0 && ordered[continueAt].items.length < minRow) {
-    final hub = ordered[continueAt];
-    final have = {for (final item in hub.items) item.seriesGlobalKey ?? item.globalKey};
-    final items = [...hub.items];
-    for (var i = 0; i < ordered.length && items.length < minRow; i++) {
-      if (i == continueAt) continue;
-      for (final item in ordered[i].items) {
-        if (items.length >= minRow) break;
-        if (have.add(item.seriesGlobalKey ?? item.globalKey)) items.add(item);
-      }
-    }
-    ordered[continueAt] = hub.copyWith(items: items);
-  }
-  final deduped = ngDedupeConsecutiveHubs(ordered);
+List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {String? libraryKey}) {
+  final prefs = SettingsService.instanceOrNull;
+  final hidden =
+      libraryKey != null && (prefs?.read(SettingsService.libraryContinueWatchingHidden).contains(libraryKey) ?? false);
+  final visible = [
+    for (final hub in hubs)
+      if (hub.items.isNotEmpty &&
+          !(hidden && (hub.isContinueWatchingHub || hub.title.toLowerCase() == 'continue watching')))
+        hub,
+  ];
+  final filtered = prefs?.read(SettingsService.hideWatchedInHubs) == true ? withoutWatchedItems(visible) : visible;
+  final ordered = ngOrderHubs([
+    for (final hub in filtered)
+      if (hub.items.isNotEmpty) _isContinue(hub) ? hub : ngGroupHubByShow(hub),
+  ]);
+  final saved = prefs?.read(SettingsService.libraryManagedRowOrder)[libraryKey];
+  final rows = orderManagedHubs(ordered, saved);
+  final overrides = prefs?.read(SettingsService.managedHubHeroOverrides);
+  if (overrides == null || libraryKey == null) return rows;
+  final cw = overrides[libraryContinueWatchingHeroOverrideKey(libraryKey)];
   return [
-    for (final hub in deduped)
-      if (_isContinue(hub) || hub.items.length >= minRow) hub,
+    for (final hub in rows)
+      if (hub.isContinueWatchingHub)
+        hub.copyWith(heroStyle: cw?.heroStyle, heroAutoSlide: cw?.heroAutoSlide)
+      else
+        withResolvedHeroOverride(hub, overrides),
   ];
 }
 

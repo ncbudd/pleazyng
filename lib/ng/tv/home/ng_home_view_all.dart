@@ -28,9 +28,23 @@ class NgHomeViewAll {
   /// watching comes from the Continue Watching hub.
   static MediaHub? hubFor(HomeRow row, List<MediaHub> hubs) {
     if (row.id.startsWith('hub:')) {
+      // Match the exact occurrence, including older cached rows without a source id.
+      MediaHub? empty;
+      final counts = <String, int>{};
       for (final hub in hubs) {
-        if (row.id == 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}') return hub;
+        final base = 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}';
+        if (hub.items.isEmpty && row.sourceHubId == null) {
+          if (row.id == base) empty ??= hub;
+          continue;
+        }
+        final instance = counts.update(base, (i) => i + 1, ifAbsent: () => 0);
+        if (row.sourceHubId != null) {
+          if (hub.id == row.sourceHubId && (row.id == base || row.id.startsWith('$base#'))) return hub;
+        } else if (row.id == (instance == 0 ? base : '$base#$instance')) {
+          return hub;
+        }
       }
+      return empty;
     }
     if (row.kind == HomeRowKind.keepWatching) {
       for (final hub in hubs) {
@@ -61,10 +75,6 @@ class NgHomeViewAll {
         }
       }
       return null;
-    }
-    if (row.kind != HomeRowKind.serverHub) return null;
-    for (final hub in hubs) {
-      if (row.id == 'hub:${hub.serverId ?? ''}:${hub.identifier ?? hub.id}') return hub;
     }
     return null;
   }
@@ -119,11 +129,11 @@ class NgHomeViewAll {
   }
 
   /// Opens [hub]'s grid.
-  static void open(BuildContext context, MediaHub hub, DiscoverProvider discover) {
+  static void open(BuildContext context, MediaHub hub, DiscoverProvider? discover, {VoidCallback? refresh}) {
     final loader = hub.isContinueWatchingHub
-        ? discover.loadAllContinueWatching
+        ? discover?.loadAllContinueWatching
         : hub.isNextUpHub
-        ? discover.loadAllNextUp
+        ? discover?.loadAllNextUp
         : null;
     final serverId = hub.serverId;
     final client = serverId == null ? null : context.tryGetMediaClientForServer(ServerId(serverId));
@@ -135,7 +145,7 @@ class NgHomeViewAll {
         hub: hub,
         loadItems: loader,
         pager: pager,
-        onOpen: (context, item) => navigateToMediaItem(context, item, playDirectly: keepWatching),
+        onOpen: (context, item) => navigateToMediaItem(context, item, playDirectly: hub.usesContinueWatchingAction),
         onMenu: (context, item) async {
           final focus = FocusManager.instance.primaryFocus?.context;
           focus?.findAncestorStateOfType<MediaContextMenuState>()?.showContextMenu(focus);
@@ -152,7 +162,8 @@ class NgHomeViewAll {
           onRefresh: controls.refresh,
           onRemoveFromContinueWatching: keepWatching
               ? () {
-                  unawaited(discover.refreshContinueWatching());
+                  unawaited(discover?.refreshContinueWatching());
+                  refresh?.call();
                   controls.reload();
                 }
               : null,
@@ -165,7 +176,7 @@ class NgHomeViewAll {
         loadItems: loader,
         isInContinueWatching: hub.isContinueWatchingHub,
         usesContinueWatchingAction: hub.usesContinueWatchingAction,
-        onRemoveFromContinueWatching: hub.isContinueWatchingHub ? discover.refreshContinueWatching : null,
+        onRemoveFromContinueWatching: hub.isContinueWatchingHub ? (discover?.refreshContinueWatching ?? refresh) : null,
       );
     }
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));

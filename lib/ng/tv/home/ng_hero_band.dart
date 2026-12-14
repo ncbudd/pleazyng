@@ -152,11 +152,13 @@ class NgBandRow {
     required this.shape,
     required this.items,
     this.showCaptions = false,
+    this.autoSlide = false,
     this.onViewAll,
   });
 
   final String id;
   final bool showCaptions;
+  final bool autoSlide;
   final String title;
   final HomeCardShape shape;
   final List<MediaItem> items;
@@ -227,9 +229,54 @@ class NgBandRows extends StatefulWidget {
 class NgBandRowsState extends State<NgBandRows> {
   final ScrollController _page = ScrollController();
   final Map<String, ScrollController> _rowScroll = {};
+  Timer? _autoSlide;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRotation();
+  }
+
+  @override
+  void didUpdateWidget(NgBandRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncRotation();
+  }
+
+  void _syncRotation() {
+    if (!widget.rows.any((r) => r.autoSlide && r.items.length > 1)) {
+      _autoSlide?.cancel();
+      _autoSlide = null;
+      return;
+    }
+    _autoSlide ??= Timer.periodic(NgTokens.tv.heroInterval, (_) {
+      if (!mounted ||
+          !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent == false ||
+          MediaQuery.maybeOf(context)?.disableAnimations == true) {
+        return;
+      }
+      final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+      for (final (i, row) in widget.rows.indexed) {
+        if (!row.autoSlide || row.items.length < 2 || (focused?.isWithin(widget.rowKey(i)) ?? false)) continue;
+        final controller = _rowScroll[row.id];
+        if (controller == null || !controller.hasClients || controller.positions.length != 1) continue;
+        final position = controller.position;
+        if (!position.hasContentDimensions ||
+            position.isScrollingNotifier.value ||
+            position.maxScrollExtent <= NgObsidian.leadInset) {
+          continue;
+        }
+        final pitch = _sizeOf(row).width + _gap;
+        final next = ((position.pixels - NgObsidian.leadInset) / pitch).round() + 1;
+        _scrollRowTo(row, position.extentAfter < 1 || next >= row.items.length ? 0 : next);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _autoSlide?.cancel();
     _page.dispose();
     for (final c in _rowScroll.values) {
       c.dispose();

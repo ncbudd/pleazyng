@@ -54,7 +54,7 @@ MediaItem ngShowOfEpisode(MediaItem episode) =>
 /// What the NG library page does to the app; tests replace it.
 abstract interface class NgLibraryActions {
   /// Opens a title, collection or playlist.
-  void open(BuildContext context, Object item);
+  void open(BuildContext context, Object item, {bool details = false});
 
   /// Plays a title (the remote's Play key).
   void play(BuildContext context, MediaItem item);
@@ -95,7 +95,13 @@ class AppLibraryActions implements NgLibraryActions {
   const AppLibraryActions();
 
   @override
-  void open(BuildContext context, Object item) => unawaited(navigateToMediaItem(context, item));
+  void open(BuildContext context, Object item, {bool details = false}) {
+    if (details && item is MediaItem) {
+      unawaited(navigateToMediaItemDetails(context, item));
+    } else {
+      unawaited(navigateToMediaItem(context, item));
+    }
+  }
 
   @override
   void play(BuildContext context, MediaItem item) =>

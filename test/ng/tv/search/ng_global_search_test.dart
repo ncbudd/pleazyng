@@ -87,7 +87,7 @@ class _Actions implements NgLibraryActions {
   final List<MediaItem> played = [];
 
   @override
-  void open(BuildContext context, Object item) => opened.add(item);
+  void open(BuildContext context, Object item, {bool details = false}) => opened.add(item);
 
   @override
   void play(BuildContext context, MediaItem item) => played.add(item);

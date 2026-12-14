@@ -33,7 +33,10 @@ class HomeRow {
   final HomeRowKind kind;
   final String title;
   final String? serverName;
-  final bool hero, nextUp;
+  final bool hero, nextUp, heroAutoSlide;
+  final String? sourceHubId;
+  final bool? removable;
+  bool get canRemoveFromWatching => removable ?? (kind == HomeRowKind.keepWatching && !nextUp);
   final HomeCardShape shape;
   final List<MediaItem> items;
 
@@ -49,6 +52,9 @@ class HomeRow {
     this.minItemsOverride,
     this.serverName,
     this.hero = false,
+    this.heroAutoSlide = true,
+    this.sourceHubId,
+    this.removable,
     this.nextUp = false,
   });
 
@@ -64,6 +70,9 @@ class HomeRow {
       shape: shape ?? this.shape,
       serverName: serverName,
       hero: hero,
+      heroAutoSlide: heroAutoSlide,
+      sourceHubId: sourceHubId,
+      removable: removable,
       nextUp: nextUp,
       items: items ?? this.items,
       minItemsOverride: minItemsOverride,
@@ -77,6 +86,9 @@ class HomeRow {
     'title': title,
     if (serverName != null) 'serverName': serverName,
     if (hero) 'hero': true,
+    if (!heroAutoSlide) 'heroAutoSlide': false,
+    if (sourceHubId != null) 'sourceHubId': sourceHubId,
+    if (removable != null) 'removable': removable,
     if (nextUp) 'nextUp': true,
     'shape': shape.name,
     if (minItemsOverride != null) 'minItems': minItemsOverride,
@@ -106,6 +118,9 @@ class HomeRow {
       title: title,
       serverName: json['serverName'] as String?,
       hero: json['hero'] == true,
+      heroAutoSlide: json['heroAutoSlide'] != false,
+      sourceHubId: json['sourceHubId'] as String?,
+      removable: json['removable'] as bool?,
       nextUp: json['nextUp'] == true,
       shape: _parseEnum(HomeCardShape.values, json['shape'], 'shape'),
       items: items,
@@ -123,6 +138,9 @@ class HomeRow {
         serverName != other.serverName ||
         nextUp != other.nextUp ||
         hero != other.hero ||
+        heroAutoSlide != other.heroAutoSlide ||
+        sourceHubId != other.sourceHubId ||
+        canRemoveFromWatching != other.canRemoveFromWatching ||
         shape != other.shape) {
       return false;
     }
@@ -141,6 +159,9 @@ class HomeRow {
     shape,
     serverName,
     hero,
+    heroAutoSlide,
+    sourceHubId,
+    canRemoveFromWatching,
     nextUp,
     Object.hashAll(items.map((item) => item.globalKey)),
   );

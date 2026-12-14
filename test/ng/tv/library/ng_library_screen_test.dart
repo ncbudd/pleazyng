@@ -3,6 +3,10 @@ import 'dart:async';
 
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/ng/core/search/library_search.dart';
+import 'package:plezy/ng/core/home/home_engine.dart';
+import 'package:plezy/ng/tv/home/ng_home_view_all.dart';
+import 'package:plezy/ng/tv/home/ng_hero_band.dart';
+import 'package:plezy/services/storage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +26,7 @@ import 'package:plezy/ng/core/library/ng_browse_model.dart';
 import 'package:plezy/ng/core/library/ng_library_data.dart';
 import 'package:plezy/ng/tv/library/ng_library_list.dart';
 import 'package:plezy/ng/tv/library/ng_library_view.dart';
-import 'package:plezy/services/settings_service.dart' show ViewMode;
+import 'package:plezy/services/settings_service.dart' show ViewMode, SettingsService, ContinueWatchingAction;
 import 'package:plezy/ng/core/titles/library_roles.dart';
 import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
 import 'package:plezy/ng/tv/home/ng_home_cards.dart';
@@ -258,7 +262,7 @@ class _Actions implements NgLibraryActions {
   final List<MediaItem> played = [];
 
   @override
-  void open(BuildContext context, Object item) => opened.add(item);
+  void open(BuildContext context, Object item, {bool details = false}) => opened.add(item);
 
   @override
   void play(BuildContext context, MediaItem item) => played.add(item);
@@ -439,6 +443,66 @@ void main() {
     inner.search.setQuery('unrelated');
     expect(inner.search.results, isEmpty);
     await tester.pump(const Duration(seconds: 1));
+  });
+  MediaHub h(String ident, String title, List<MediaItem> items) =>
+      MediaHub(id: ident, identifier: ident, title: title, type: 'movie', serverId: 'tower', items: items);
+  final cont = h('movie.inprogress.1', 'Continue Watching', [
+    _film(_movies, 'a', 'Arrival').copyWith(durationMs: 90000, viewOffsetMs: 20000),
+  ]);
+  final recent = h('movie.recentlyadded', 'Recently Added', _alphabet(_movies, 7));
+
+  test('configured viewing and duplicated shelves retain distinct menu and grid targets', () {
+    final hubs = [
+      for (var i = 0; i < 2; i++)
+        MediaHub(
+          id: 'series$i',
+          identifier: 'custom.common',
+          title: 'Highlights',
+          type: 'movie',
+          serverId: 'tower',
+          items: _alphabet(i == 0 ? _movies : _movies4k, 8),
+          more: true,
+        ),
+      cont,
+      h('tv.nextup', 'Next up', cont.items),
+    ];
+    final rows = configuredHomeRows(hubs);
+    expect(rows[2].canRemoveFromWatching, isTrue);
+    expect(rows[3].canRemoveFromWatching, isFalse);
+    expect(rows.map((row) => NgHomeViewAll.hubFor(row, hubs)?.id), hubs.map((h) => h.id));
+  });
+  testWidgets('library viewing action and live visibility follow settings', (tester) async {
+    final settings = await SettingsService.getInstance();
+    await settings.write(SettingsService.continueWatchingAction, ContinueWatchingAction.play);
+    final rig = await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({}, hubList: [recent, cont]));
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(rig.actions.played.single.title, 'Arrival');
+    expect(rig.actions.opened, isEmpty);
+    await settings.write(SettingsService.continueWatchingAction, ContinueWatchingAction.details);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect((rig.actions.opened.single as MediaItem).title, 'Arrival');
+    await settings.write(SettingsService.libraryContinueWatchingHidden, {_movies.globalKey});
+    await tester.pumpAndSettle();
+    expect(find.text('Continue watching'), findsNothing);
+    expect(tester.widget<NgBandRows>(find.byType(NgBandRows)).rows.single.items.length, 7);
+  });
+  testWidgets('managed row order, watched filtering and View all apply to short rows', (tester) async {
+    final settings = await SettingsService.getInstance();
+    await settings.write(SettingsService.hideWatchedInHubs, true);
+    await settings.write(SettingsService.libraryManagedRowOrder, {
+      _movies.globalKey: ['custom', 'movie.recentlyadded'],
+    });
+    final custom = h('custom', 'New stories', [
+      _film(_movies, 'already', 'Already watched').copyWith(viewCount: 1),
+      _film(_movies, 'new', 'New story'),
+    ]).copyWith(more: true);
+    final local = h('movie.inprogress.1', 'Weiterschauen', cont.items);
+    await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({}, hubList: [recent, local, custom]));
+    final rows = tester.widget<NgBandRows>(find.byType(NgBandRows)).rows;
+    expect(rows.first.items.single.title, 'Arrival');
+    expect(rows[1].items.single.id, 'new');
+    expect(rows[1].onViewAll, isNotNull);
+    expect(rows.last.onViewAll, isNull);
   });
   testWidgets('late hubs after library switch', (tester) async {
     final data = _Changing();
@@ -701,6 +765,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(rig.state.currentTab, LibraryTabType.browse, reason: 'focus alone shows the tab');
+  });
+
+  testWidgets('rail opt-in restores this profile’s visible tab and falls back on a missing tab', (tester) async {
+    final storage = await StorageService.getInstance();
+    await storage.setActiveProfileId('profile-a');
+    await storage.setRememberTvLibraryTab(true);
+    await storage.saveLibraryTab(_movies.globalKey, LibraryTabType.browse.name);
+    final rig = await _pump(
+      tester,
+      NgLibrarySubject.single(_movies),
+      _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs),
+    );
+    await tester.pumpAndSettle();
+    expect(rig.state.currentTab, LibraryTabType.browse);
+    await _chooseTab(tester, LibraryTabType.collections);
+    rig.state.openFromRail();
+    await tester.pumpAndSettle();
+    expect(rig.state.currentTab, LibraryTabType.collections);
+    await storage.saveLibraryTab(_movies.globalKey, 'not-a-tab');
+    rig.state.openFromRail();
+    await tester.pumpAndSettle();
+    expect(rig.state.currentTab, LibraryTabType.recommended);
+    await storage.setActiveProfileId('profile-b');
+    expect(storage.rememberTvLibraryTab, isFalse);
   });
 
   testWidgets('tab rule: a chosen tab stays while the page lives; opening from the rail goes back to Recommended', (
@@ -1225,7 +1313,7 @@ class _Broken extends _FakeData {
       throw StateError('source gone');
     }
     final a = await super.page(library, query);
-    calls.add('answered ' + a.items.length.toString());
+    calls.add('answered ${a.items.length}');
     return a;
   }
 

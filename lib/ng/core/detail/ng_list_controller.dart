@@ -111,8 +111,9 @@ class NgListController extends ChangeNotifier {
 
   void _append(LibraryPage<MediaItem> page) {
     if (page.offset != _items.length) throw const FormatException('Unexpected list offset');
-    if (page.items.isEmpty && !_estimated && page.totalCount > _items.length)
+    if (page.items.isEmpty && !_estimated && page.totalCount > _items.length) {
       throw const FormatException('Incomplete list');
+    }
     _items.addAll(page.items);
     _estimated = page.hasEstimatedTotal;
     _total = page.items.isEmpty || page.totalCount < _items.length ? _items.length : page.totalCount;
@@ -150,8 +151,9 @@ class NgListController extends ChangeNotifier {
 
   Future<void> loadMore({bool retry = false}) async {
     final reader = source;
-    if (_disposed || !hasMore || _loading || _loadingMore || (_moreFailed && !retry) || reader is! NgPagedListSource)
+    if (_disposed || !hasMore || _loading || _loadingMore || (_moreFailed && !retry) || reader is! NgPagedListSource) {
       return;
+    }
     _loadingMore = true;
     final epoch = _epoch;
     try {

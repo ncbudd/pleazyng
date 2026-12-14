@@ -153,7 +153,9 @@ void main() {
       await controller.load();
       expect(controller.count, 2001);
       expect(controller.items.length, 200);
-      for (var i = 0; i < 10; i++) await controller.loadMore();
+      for (var i = 0; i < 10; i++) {
+        await controller.loadMore();
+      }
       expect(controller.items.last.id, '2000');
       expect(controller.hasMore, isFalse);
       controller.dispose();

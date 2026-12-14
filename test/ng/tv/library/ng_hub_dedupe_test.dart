@@ -60,7 +60,7 @@ void hubPrepareTests() {
       MediaHub(id: id, identifier: id, title: title, type: 'movie', items: [for (final i in ids) _m(i)]);
   final nine = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
 
-  test('Recommended hides short rows, tops up Continue watching and puts Recently released after Recently added', () {
+  test('Recommended keeps short shelves and never pads viewing history', () {
     final out = ngPrepareHubs([
       h('trend', 'Trending', ['t1', 't2', 't3', 't4', 't5', 't6', 't7']),
       h('short', 'Top in indie', ['x', 'y', 'z']),
@@ -68,9 +68,9 @@ void hubPrepareTests() {
       h('cont', 'Continue Watching', ['c1', 'c2']),
       h('add', 'Recently Added', nine),
     ]);
-    expect(out.map((x) => x.id), ['cont', 'add', 'rel', 'trend']);
-    expect(out.first.items.map((i) => i.id), ['c1', 'c2', 'a', 'b', 'c', 'd']);
-    expect(out[1].items.map((i) => i.id), ['e', 'f', 'g', 'h', 'i', 'j', 'k']);
+    expect(out.map((x) => x.id), ['cont', 'add', 'rel', 'short', 'trend']);
+    expect(out.first.items.map((i) => i.id), ['c1', 'c2']);
+    expect(out[1].items.map((i) => i.id), nine);
   });
 
   test('an episode hub shows one poster per show', () {

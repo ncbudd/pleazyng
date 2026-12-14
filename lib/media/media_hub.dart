@@ -77,7 +77,15 @@ class MediaHub {
     return hubIdentifier != null && matches(hubIdentifier);
   }
 
-  MediaHub copyWith({List<MediaItem>? items, int? size, bool? more, bool? heroStyle, bool? heroAutoSlide}) {
+  MediaHub copyWith({
+    String? serverId,
+    String? libraryId,
+    List<MediaItem>? items,
+    int? size,
+    bool? more,
+    bool? heroStyle,
+    bool? heroAutoSlide,
+  }) {
     return MediaHub(
       id: id,
       identifier: identifier,
@@ -86,8 +94,8 @@ class MediaHub {
       items: items ?? this.items,
       size: size ?? this.size,
       more: more ?? this.more,
-      libraryId: libraryId,
-      serverId: serverId,
+      libraryId: libraryId ?? this.libraryId,
+      serverId: serverId ?? this.serverId,
       serverName: serverName,
       heroStyle: heroStyle ?? this.heroStyle,
       heroAutoSlide: heroAutoSlide ?? this.heroAutoSlide,

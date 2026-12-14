@@ -25,7 +25,10 @@ void main() {
         heroAutoSlide: false,
       ),
     ]);
-    expect(ngSpotlightMayAutoSlide(settings), isFalse, reason: 'every hero row has Auto-slide off');
+    expect(
+      ngSpotlightMayAutoSlide(settings, rowAutoSlide: settings.read(SettingsService.homeSections).first.heroAutoSlide),
+      isFalse,
+    );
 
     await settings.write(SettingsService.homeSections, [
       HomeSectionConfig(
@@ -37,7 +40,9 @@ void main() {
       ),
       HomeSectionConfig(id: 'b', title: 'B', kind: HomeSectionKind.recentlyAdded, heroStyle: true),
     ]);
-    expect(ngSpotlightMayAutoSlide(settings), isTrue);
+    final rows = settings.read(SettingsService.homeSections);
+    expect(ngSpotlightMayAutoSlide(settings, rowAutoSlide: rows.first.heroAutoSlide), isFalse);
+    expect(ngSpotlightMayAutoSlide(settings, rowAutoSlide: rows.last.heroAutoSlide), isTrue);
 
     await settings.write(SettingsService.showHeroSection, false);
     expect(ngSpotlightMayAutoSlide(settings), isFalse, reason: 'Show hero section off');
