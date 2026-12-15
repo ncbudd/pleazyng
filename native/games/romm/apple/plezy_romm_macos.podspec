@@ -10,5 +10,7 @@ Pod::Spec.new do |s|
   s.vendored_frameworks = 'Frameworks/macos/PlezyRetro.xcframework'
   # Cores are copied and signed for the worker, never linked into the app.
   s.preserve_paths = 'Frameworks/macos/*_libretro.xcframework', 'Frameworks/macos/helpers/*'
-  s.resource_bundles = { 'PleazyngRommNotices' => ['Frameworks/macos/notices/**/*'] }
+  # CocoaPods copies these top-level directories once, including their children.
+  # A recursive glob duplicates nested source archives inside the resource bundle.
+  s.resource_bundles = { 'PleazyngRommNotices' => ['Frameworks/macos/notices/*'] }
 end

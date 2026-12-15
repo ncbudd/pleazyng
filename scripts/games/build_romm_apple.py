@@ -115,11 +115,14 @@ def _notice_relative_file(root, value):
     return file
 
 
-def stage_ios_notices(sources, destination):
-    """Keep both SDK receipts while installing shared source and licenses once."""
-    expected_sdks = {sdk for sdk, _ in SPECS['ios']}
+def stage_apple_notices(sources, destination, platform):
+    """Keep SDK receipts while installing one verified source and license tree."""
+    if platform not in SPECS:
+        raise RuntimeError(f'Unsupported Apple notice platform: {platform}')
+    expected_platform = {'ios': 'iOS', 'tvos': 'tvOS', 'macos': 'Darwin'}[platform]
+    expected_sdks = {sdk for sdk, _ in SPECS[platform]}
     if set(sources) != expected_sdks:
-        raise RuntimeError(f'Expected iOS notices for {sorted(expected_sdks)}')
+        raise RuntimeError(f'Expected {platform} notices for {sorted(expected_sdks)}')
 
     manifests = {}
     common_inventory = None
@@ -131,9 +134,9 @@ def stage_ios_notices(sources, destination):
             raise RuntimeError(f'Missing corresponding source and core receipt for {sdk}')
         manifest = json.loads(manifest_path.read_text())
         rows = manifest.get('cores')
-        if (manifest.get('schemaVersion') != 1 or manifest.get('platform') != 'iOS'
+        if (manifest.get('schemaVersion') != 1 or manifest.get('platform') != expected_platform
                 or not isinstance(rows, list) or not rows):
-            raise RuntimeError(f'Invalid iOS source receipt for {sdk}')
+            raise RuntimeError(f'Invalid {platform} source receipt for {sdk}')
         row_contract = []
         for row in rows:
             archive_path = _notice_relative_file(source, row['sourceArchive'])
@@ -151,17 +154,17 @@ def stage_ios_notices(sources, destination):
         if reference_rows is None:
             reference_rows = row_contract
         elif row_contract != reference_rows:
-            raise RuntimeError(f'iOS source and license receipts differ for {sdk}')
+            raise RuntimeError(f'{platform} source and license receipts differ for {sdk}')
         inventory = _notice_inventory(source)
         if common_inventory is None:
             common_inventory = inventory
         elif inventory != common_inventory:
-            raise RuntimeError(f'iOS shared notice resources differ for {sdk}')
+            raise RuntimeError(f'{platform} shared notice resources differ for {sdk}')
         manifests[sdk] = manifest
 
     destination.mkdir(parents=True, exist_ok=True)
     shared = destination / 'shared'
-    reference = sources['iphoneos']
+    reference = sources[SPECS[platform][0][0]]
 
     def skip_sdk_manifest(directory, names):
         if Path(directory) == reference:
@@ -179,6 +182,11 @@ def stage_ios_notices(sources, destination):
         sdk_directory = destination / sdk
         sdk_directory.mkdir()
         (sdk_directory / 'romm-cores.json').write_text(json.dumps(manifest, indent=2) + '\n')
+
+
+def stage_ios_notices(sources, destination):
+    # Kept for callers of the original iOS-only staging function.
+    return stage_apple_notices(sources, destination, 'ios')
 
 
 def build(platform):
@@ -229,11 +237,7 @@ def build(platform):
                 raise RuntimeError('Expected one universal macOS emulator worker')
             (prepared / 'helpers').mkdir()
             shutil.copy2(helpers[0], prepared / 'helpers/plezy_retro_worker')
-        if platform == 'ios':
-            stage_ios_notices(notices, prepared / 'notices')
-        else:
-            for sdk, source in notices.items():
-                shutil.copytree(source, prepared / 'notices' / sdk)
+        stage_apple_notices(notices, prepared / 'notices', platform)
         receipt = {'sourceSha256': fingerprint, 'qualified': False,
                    'artifacts': {path.name: tree_digest(path) for path in prepared.iterdir()}}
         (prepared / 'build-receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')

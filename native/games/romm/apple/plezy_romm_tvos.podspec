@@ -8,5 +8,7 @@ Pod::Spec.new do |s|
   s.source = { :path => '.' }
   s.platform = :tvos, '15.0'
   s.vendored_frameworks = 'Frameworks/tvos/PlezyRetro.xcframework'
-  s.resource_bundles = { 'PleazyngRommNotices' => ['Frameworks/tvos/notices/**/*'] }
+  # CocoaPods copies these top-level directories once, including their children.
+  # A recursive glob duplicates nested source archives inside the resource bundle.
+  s.resource_bundles = { 'PleazyngRommNotices' => ['Frameworks/tvos/notices/*'] }
 end
