@@ -19,7 +19,9 @@ from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 
-RUNS_ROOT = Path("/Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs")
+RUNS_ROOT = Path(os.environ.get(
+    "APPLE_JIT_RUNS_ROOT", "/Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs"
+))
 BUILD_TOOLS = {"dart", "xcodebuild", "clang", "clang++", "swiftc", "swift-frontend",
                "cargo", "rustc", "ninja", "make", "cmake", "ld", "libtool"}
 

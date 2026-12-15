@@ -123,7 +123,9 @@ def main():
     parser.add_argument("runner_root", type=Path)
     parser.add_argument("conclusion")
     args = parser.parse_args()
-    prefix = Path("/Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs")
+    prefix = Path(os.environ.get(
+        "APPLE_JIT_RUNS_ROOT", "/Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs"
+    ))
     if (not args.run_id.isdigit() or not args.attempt.isdigit()
         or args.runner_root.parent.parent != prefix
         or not re.fullmatch(rf"{args.run_id}-[0-9]+-attempt{args.attempt}", args.runner_root.parent.name)

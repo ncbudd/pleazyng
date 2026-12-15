@@ -231,6 +231,7 @@ with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     stream.write(base64.b64decode(sys.argv[2], validate=True))
 PY_HELPER
 export JIT_CONFIG
+export APPLE_JIT_RUNS_ROOT="$RUNS_ROOT"
 export APPLE_JIT_PROCESS_HELPER="$RUNNER_ROOT/.apple-jit-process-tree.py"
 export APPLE_JIT_PROCESS_RUNNER_ROOT="$RUNNER_ROOT"
 export APPLE_JIT_PROCESS_JOB_ID="$JOB_ID"
@@ -316,7 +317,7 @@ if [[ -n "${APPLE_JIT_EVIDENCE_DIR:-}" ]]; then
   fi
 
   ssh "${SSH_OPTIONS[@]}" -T -o BatchMode=yes -o ConnectTimeout=8 "$SSH_TARGET" \
-    "cd / && sudo -H -u $SERVICE_USER env HOME=$SERVICE_HOME PATH=$REMOTE_PATH /usr/bin/python3 - '$run_id' '$run_attempt' '$runner_root' '$conclusion'" \
+    "cd / && sudo -H -u $SERVICE_USER env HOME=$SERVICE_HOME PATH=$REMOTE_PATH APPLE_JIT_RUNS_ROOT='$RUNS_ROOT' /usr/bin/python3 - '$run_id' '$run_attempt' '$runner_root' '$conclusion'" \
     < "$SCRIPT_DIR/cleanup_apple_jit_derived_data.py"
 
   ssh "${SSH_OPTIONS[@]}" -T -o BatchMode=yes -o ConnectTimeout=8 "$SSH_TARGET" \
