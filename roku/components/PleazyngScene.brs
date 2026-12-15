@@ -12,6 +12,10 @@ sub Init()
     m.audioPositions = {}
     m.episodes = []
     m.store = m.top.FindNode("store")
+    m.spotlight = m.top.FindNode("spotlight")
+    m.selection = m.top.FindNode("selection")
+    m.position = m.top.FindNode("position")
+    m.menu.ObserveField("itemFocused", "OnMenuFocus")
     m.menu.ObserveField("itemSelected", "OnMenuSelection")
     m.player.ObserveField("state", "OnPlayerState")
     m.store.ObserveField("requestStatus", "OnRokuPay")
@@ -41,7 +45,22 @@ sub ShowMenu(heading as string, message as string, entries as object, screen as 
     end for
     m.menu.content = content
     m.menu.jumpToItem = 0
+    UpdateSpotlight(0)
     m.menu.SetFocus(true)
+end sub
+
+sub OnMenuFocus(event as object)
+    UpdateSpotlight(event.GetData())
+end sub
+
+sub UpdateSpotlight(index as integer)
+    if index < 0 or index >= m.entries.Count()
+        m.position.text = ""
+        m.selection.text = ""
+        return
+    end if
+    m.position.text = (index + 1).ToStr() + " / " + m.entries.Count().ToStr()
+    m.selection.text = m.entries[index].title
 end sub
 
 sub ShowHome(message as string)
@@ -606,6 +625,7 @@ sub StartSteamGame(invitation as string, mode as string)
     m.steamGame.sound2 = m.top.FindNode("steamSound2")
     m.steamGame.invite = {origin:match[1], key:match[4], mode:mode}
     m.screen = "steam"
+    m.spotlight.visible = false
     m.menu.visible = false
     m.heading.visible = false
     m.status.text = "Connecting to the " + provider + " gateway. Back disconnects."
@@ -633,6 +653,7 @@ sub StopSteamGame()
     m.steamGame.quit = true
     m.steamFrame.visible = false
     m.steamFrame.uri = ""
+    m.spotlight.visible = true
     m.menu.visible = true
     m.heading.visible = true
     ShowHome("Game disconnected.")
