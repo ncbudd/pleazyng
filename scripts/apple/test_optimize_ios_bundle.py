@@ -113,6 +113,9 @@ class FrameworkTests(unittest.TestCase):
         )
         self.signature_identifier_patch.start()
         self.addCleanup(self.signature_identifier_patch.stop)
+        self.ad_hoc_signature_patch = patch.object(size, "_is_ad_hoc_signature", return_value=False)
+        self.ad_hoc_signature_patch.start()
+        self.addCleanup(self.ad_hoc_signature_patch.stop)
 
     def framework(self, name="Example", *, local=True):
         framework = self.app / "Frameworks" / f"{name}.framework"
@@ -171,6 +174,17 @@ class FrameworkTests(unittest.TestCase):
         with patch.object(size, "_run", side_effect=no_change), patch.object(size, "_entitlements", return_value={}):
             self.assertIsNone(size.optimize_framework(framework, identity="distribution", keychain=None))
         self.assertEqual(len(self.calls), 1)
+
+    def test_ad_hoc_signed_framework_is_resigned_with_distribution_identity(self):
+        framework = self.framework(local=False)
+        with patch.object(size, "_is_ad_hoc_signature", return_value=True), \
+                patch.object(size, "_run", side_effect=self.tool), \
+                patch.object(size, "_entitlements", return_value={}):
+            result = size.optimize_framework(framework, identity="distribution", keychain=None)
+        self.assertTrue(result["ad_hoc_signature_repaired"])
+        sign = next(call for call in self.calls if "--sign" in call)
+        self.assertIn("distribution", sign)
+        self.assertTrue(any(call[:3] == ["codesign", "--verify", "--strict"] for call in self.calls))
 
     def test_strip_or_sign_failure_keeps_the_original_framework(self):
         for failure in ("strip", "sign"):
