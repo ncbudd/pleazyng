@@ -113,7 +113,9 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
     final service = widget.service;
     final productError = storeState.price == null && !storeState.isLoadingProduct ? storeState.productError : null;
     final trialProductError = service.shouldOfferTrial ? storeState.trialProductError : null;
-    final error = _trialError ?? _localizedError(storeState.error ?? productError ?? trialProductError);
+    // Both buttons would refresh the same StoreKit product query.
+    final showTrialAction = service.shouldOfferTrial && (trialProductError == null || productError == null);
+    final error = _trialError ?? _localizedError(storeState.error ?? trialProductError ?? productError);
     final busy = storeState.isBusy || storeState.isLoadingProduct || _startingTrial;
     final description = service.isLGPaymentwallBuild
         ? (service.hasStartedTrial
@@ -136,7 +138,8 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
             ? (service.isLGPaymentwallBuild ? t.appAccess.lgPaymentwallPending : t.appAccess.pending)
             : null,
         price: storeState.price,
-        offerTrial: service.shouldOfferTrial,
+        offerTrial: showTrialAction,
+        trialNeedsRetry: trialProductError != null,
         onTrial: busy
             ? null
             : trialProductError != null
@@ -192,7 +195,7 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
                     ),
                   ],
                   const SizedBox(height: 24),
-                  if (service.shouldOfferTrial) ...[
+                  if (showTrialAction) ...[
                     FocusableButton(
                       focusNode: _trialFocusNode,
                       autofocus: true,
@@ -223,7 +226,7 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
                   if (productError != null)
                     FocusableButton(
                       focusNode: _purchaseFocusNode,
-                      autofocus: !service.shouldOfferTrial,
+                      autofocus: !showTrialAction,
                       useBackgroundFocus: true,
                       onPressed: busy ? null : () => unawaited(service.loadProduct()),
                       child: FilledButton.tonalIcon(
@@ -235,7 +238,7 @@ class _AppAccessGateState extends State<AppAccessGate> with WidgetsBindingObserv
                   else
                     FocusableButton(
                       focusNode: _purchaseFocusNode,
-                      autofocus: !service.shouldOfferTrial,
+                      autofocus: !showTrialAction,
                       useBackgroundFocus: true,
                       onPressed:
                           storeState.price == null || busy || storeState.status == SupporterPurchaseStatus.pending

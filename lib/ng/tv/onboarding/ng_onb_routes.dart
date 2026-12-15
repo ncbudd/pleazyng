@@ -1,4 +1,5 @@
 import '../discovery/ng_filter_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -423,8 +424,8 @@ Widget _accessGate(BuildContext context, TvAccessGateRequest r) {
     rows: [
       if (r.offerTrial)
         NgListEntry(
-          icon: 'play',
-          label: t.appAccess.startTrial,
+          icon: r.trialNeedsRetry ? 'refresh' : 'play',
+          label: r.trialNeedsRetry ? t.appAccess.retryPrice : t.appAccess.startTrial,
           enabled: r.onTrial != null,
           onPressed: r.onTrial ?? () {},
         ),

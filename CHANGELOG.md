@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Show one retry button and a clear trial message when the App Store purchase catalog is unavailable.
 - Prepare the 3.0.59 release from current main, preserving all unreleased fixes and platform changes.
 - Remove 13 unused English messages, regenerate locale catalogs, and reconcile structural coverage counts.
 - Reformat the Android voice-search handler to satisfy the native Kotlin formatter used by release CI.

@@ -1913,6 +1913,7 @@ class TvAccessGateRequest {
     this.note,
     this.price,
     this.offerTrial = false,
+    this.trialNeedsRetry = false,
     this.onTrial,
     this.onBuy,
     this.onRetryPrice,
@@ -1929,6 +1930,7 @@ class TvAccessGateRequest {
   final String? note;
   final String? price;
   final bool offerTrial;
+  final bool trialNeedsRetry;
   final VoidCallback? onTrial;
   final VoidCallback? onBuy;
 

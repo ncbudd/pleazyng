@@ -50,4 +50,37 @@ void main() {
     expect(platform.boughtProductIds, [appStoreTrialProductId]);
     expect(find.text('app content'), findsNothing, reason: 'the purchase prompt alone does not grant access');
   });
+
+  testWidgets('Apple catalog failure offers one retry and explains the missing trial', (tester) async {
+    final platform = FakeInAppPurchasePlatform();
+    addTearDown(platform.close);
+    final appStore = FakeAppStore(platform);
+    final service = SupporterService.forTesting(
+      availability: SupporterAvailability.purchasable,
+      store: appStore.store,
+      appleStoreBuild: true,
+    );
+    addTearDown(service.dispose);
+    await service.init();
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: AppAccessGate(service: service, child: const Text('app content')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.appAccess.trialProductNotFound), findsOneWidget);
+    expect(find.text(t.appAccess.retryPrice), findsOneWidget);
+    expect(find.text(t.appAccess.startTrial), findsNothing);
+
+    platform.productResults = [supporterProduct(), appStoreTrialProduct()];
+    await tester.tap(find.text(t.appAccess.retryPrice));
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.appAccess.retryPrice), findsNothing);
+    expect(find.text(t.appAccess.startTrial), findsOneWidget);
+  });
 }
