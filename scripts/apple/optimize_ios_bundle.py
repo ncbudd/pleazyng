@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from collections import defaultdict
 import hashlib
 import json
 import math
@@ -309,39 +310,143 @@ def _signature_identifier(framework: Path) -> str | None:
     return match.group(1)
 
 
+def _is_ad_hoc_signature(framework: Path) -> bool:
+    result = subprocess.run(
+        ["codesign", "--display", "--verbose=4", str(framework)],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        if "not signed at all" in result.stderr:
+            return False
+        raise subprocess.CalledProcessError(
+            result.returncode, result.args, result.stdout, result.stderr,
+        )
+    return re.search(r"(?m)^Signature=adhoc\s*$", result.stderr) is not None
+
+
 def _bundle_bytes(path: Path) -> int:
-    return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
+    return sum(item.stat().st_size for item in path.rglob("*") if item.is_file() and not item.is_symlink())
 
 
-def _check_paths(framework: Path) -> None:
+def _is_source_notice(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return (
+        any(part in {"notices", "romm-notices", "PleazyngRommNotices.bundle", "build-recipe", "licenses"}
+            or part.endswith("-notices") for part in parts)
+        or "/tools/dv/sources/" in "/" + path
+        or "/data/experimental-dv/sources/" in "/" + path
+    )
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def deduplicate_identical_source_notices(app: Path) -> list[dict]:
+    """Keep one exact copy of each substantial source notice in the app bundle.
+
+    Prefer Flutter's app-level license assets because the in-app license screen
+    reads those resources directly. Remove only byte-identical copies before
+    Xcode signs the completed app.
+    """
+    app_root = app.resolve(strict=True)
+    groups: dict[tuple[int, str], list[Path]] = defaultdict(list)
+    for path in sorted(app.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = path.relative_to(app).as_posix()
+        if not _is_source_notice(relative):
+            continue
+        size = path.stat().st_size
+        if MIN_NOTICE_HASH_BYTES <= size <= MAX_NOTICE_HASH_BYTES:
+            groups[(size, _file_sha256(path))].append(path)
+
+    removed_notices = []
+    for (size, digest), paths in sorted(groups.items()):
+        if len(paths) < 2:
+            continue
+        ordered = sorted(paths, key=lambda path: (
+            0 if "/Frameworks/App.framework/flutter_assets/assets/licenses/" in path.as_posix() else 1,
+            path.relative_to(app).as_posix(),
+        ))
+        kept = ordered[0]
+        removed = []
+        for path in ordered[1:]:
+            resolved = path.resolve(strict=True)
+            if (path.is_symlink() or not path.is_file() or resolved.parent != path.parent.resolve(strict=True)
+                    or not resolved.is_relative_to(app_root)):
+                raise BundleSizeError(f"Refusing to remove an unsafe duplicate source notice: {path}")
+            if path.stat().st_size != size or _file_sha256(path) != digest:
+                raise BundleSizeError(f"Duplicate source notice changed while packaging: {path}")
+            path.unlink()
+            removed.append(path.relative_to(app).as_posix())
+        if removed:
+            removed_notices.append({
+                "sha256": digest,
+                "bytes_removed": size * len(removed),
+                "kept": kept.relative_to(app).as_posix(),
+                "removed": removed,
+            })
+    return removed_notices
+
+
+def _check_paths(framework: Path, *, versioned: bool = False) -> None:
     # iOS frameworks are flat bundles. Never follow a link into a package cache,
     # another build product, or the host's filesystem during a packaging edit.
-    if framework.is_symlink() or any(path.is_symlink() for path in framework.rglob("*")):
+    if framework.is_symlink():
         raise BundleSizeError(f"Refusing to modify a symlinked iOS framework: {framework.name}")
+    for path in framework.rglob("*"):
+        if path.is_symlink() and (not versioned or not path.resolve(strict=True).is_relative_to(framework.resolve())):
+            raise BundleSizeError(f"Refusing to modify a symlinked iOS framework: {framework.name}")
 
 
-def optimize_framework(framework: Path, *, identity: str, keychain: str | None) -> dict | None:
-    _check_paths(framework)
-    info = plistlib.loads((framework / "Info.plist").read_bytes())
+def runtime_fingerprints(path: Path) -> list:
+    # Strip must not alter any loaded code/data section, even if exports match.
+    if __package__:
+        from .macho_size import inspect_native_binary
+    else:
+        from macho_size import inspect_native_binary
+    return [(row["architecture"], row["runtime_sections_sha256"])
+            for row in inspect_native_binary(path.read_bytes())["slices"]]
+
+
+def optimize_framework(framework: Path, *, identity: str | None, keychain: str | None,
+                       versioned: bool = False, symbol_dir: Path | None = None) -> dict | None:
+    _check_paths(framework, versioned=versioned)
+    info_path = framework / "Info.plist"
+    if versioned and not info_path.is_file():
+        info_path = framework / "Resources/Info.plist"
+    info = plistlib.loads(info_path.read_bytes())
     executable = info.get("CFBundleExecutable")
     bundle_identifier = info.get("CFBundleIdentifier")
     if not isinstance(executable, str) or not executable or Path(executable).name != executable:
         raise BundleSizeError(f"Invalid framework executable: {framework.name}")
     if not isinstance(bundle_identifier, str) or not bundle_identifier:
         raise BundleSizeError(f"Invalid framework bundle identifier: {framework.name}")
-    binary = framework / executable
+    binary = (framework / executable).resolve(strict=True)
     original = symbol_inventory(binary)
-    edits, removed = asset_changes(framework / "flutter_assets") if framework.name == "App.framework" else ({}, [])
-    identifier_mismatch = _signature_identifier(framework) != bundle_identifier
-    if not original["local_count"] and not edits and not removed and not identifier_mismatch:
+    original_runtime = runtime_fingerprints(binary) if original["local_count"] else None
+    assets_relative = Path("Resources/flutter_assets" if versioned else "flutter_assets")
+    edits, removed = asset_changes(framework / assets_relative) if framework.name == "App.framework" else ({}, [])
+    identifier_mismatch = identity is not None and _signature_identifier(framework) != bundle_identifier
+    ad_hoc_signature = identity not in (None, "-") and _is_ad_hoc_signature(framework)
+    if not original["local_count"] and not edits and not removed and not identifier_mismatch and not ad_hoc_signature:
         return None
     before = _bundle_bytes(framework)
     entitlements = _entitlements(framework)
-    with tempfile.TemporaryDirectory(prefix=".pleazyng-size-", dir=framework.parent.parent.parent) as temporary:
+    application = next((parent for parent in framework.parents if parent.suffix == ".app"), None)
+    staging_parent = application.parent if application is not None else framework.parent
+    if symbol_dir is not None and application is not None and symbol_dir.resolve().is_relative_to(application.resolve()):
+        raise BundleSizeError("Debug symbols must stay outside the application bundle")
+    with tempfile.TemporaryDirectory(prefix=".pleazyng-size-", dir=staging_parent) as temporary:
         work = Path(temporary)
         staged = work / framework.name
-        shutil.copytree(framework, staged)
-        staged_binary = staged / executable
+        shutil.copytree(framework, staged, symlinks=versioned)
+        staged_binary = staged / binary.relative_to(framework.resolve())
         removed_symbols = 0
         if original["local_count"]:
             stripped = work / "stripped-binary"
@@ -351,34 +456,49 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             if (current["local_count"] > original["local_count"]
                     or any(current[key] != original[key] for key in ("externals", "exports", "uuids"))):
                 raise BundleSizeError(f"Strip changed public symbols, exports or UUID: {framework.name}")
+            if runtime_fingerprints(stripped) != original_runtime:
+                raise BundleSizeError(f"Strip changed loaded code/data sections: {framework.name}")
             removed_symbols = original["local_count"] - current["local_count"]
             # The linker may retain local symbols required by relocations. If
             # strip leaves the bytes unchanged, avoid pointless re-signing on
             # an incremental build while still applying any resource edits.
             if (stripped.read_bytes() == staged_binary.read_bytes() and not edits and not removed
-                    and not identifier_mismatch):
+                    and not identifier_mismatch and not ad_hoc_signature):
                 return None
+            if symbol_dir is not None and stripped.read_bytes() != staged_binary.read_bytes():
+                source_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+                archive = symbol_dir / framework.name / (source_sha256 + ".unstripped")
+                archive.parent.mkdir(parents=True, exist_ok=True)
+                if archive.exists() and hashlib.sha256(archive.read_bytes()).hexdigest() != source_sha256:
+                    raise BundleSizeError("External native symbol archive changed")
+                if not archive.exists():
+                    shutil.copy2(binary, archive)
             stripped.replace(staged_binary)
-        assets = staged / "flutter_assets"
+        assets = staged / assets_relative
         for name, contents in edits.items():
             (assets / name).write_bytes(contents)
         for name in removed:
             (assets / name).unlink()
-        sign = ["codesign", "--force", "--sign", identity, "--identifier", bundle_identifier,
-                "--timestamp=none", "--preserve-metadata=flags",
-                "--generate-entitlement-der"]
-        if keychain:
-            sign += ["--keychain", keychain]
-        if entitlements:
-            entitlement_file = work / "entitlements.plist"
-            entitlement_file.write_bytes(plistlib.dumps(entitlements))
-            sign += ["--entitlements", str(entitlement_file)]
-        _run([*sign, str(staged)])
-        _run(["codesign", "--verify", "--strict", str(staged)])
-        if _signature_identifier(staged) != bundle_identifier:
-            raise BundleSizeError(f"Re-signing did not restore the framework bundle identifier: {framework.name}")
-        if _entitlements(staged) != entitlements:
-            raise BundleSizeError(f"Re-signing changed framework entitlements: {framework.name}")
+        if identity is not None:
+            sign = ["codesign", "--force", "--sign", identity, "--identifier", bundle_identifier,
+                    "--timestamp=none", "--preserve-metadata=flags",
+                    "--generate-entitlement-der"]
+            if keychain:
+                sign += ["--keychain", keychain]
+            if entitlements:
+                entitlement_file = work / "entitlements.plist"
+                entitlement_file.write_bytes(plistlib.dumps(entitlements))
+                sign += ["--entitlements", str(entitlement_file)]
+            _run([*sign, str(staged)])
+            _run(["codesign", "--verify", "--strict", str(staged)])
+            if _signature_identifier(staged) != bundle_identifier:
+                raise BundleSizeError(f"Re-signing did not restore the framework bundle identifier: {framework.name}")
+            if _entitlements(staged) != entitlements:
+                raise BundleSizeError(f"Re-signing changed framework entitlements: {framework.name}")
+        elif _signature_identifier(staged) is not None:
+            # This artifact explicitly disables signing. Remove an invalidated
+            # upstream signature; a later signed distribution signs its own copy.
+            _run(["codesign", "--remove-signature", str(staged)])
         signed = symbol_inventory(staged_binary)
         if any(signed[key] != original[key] for key in ("externals", "exports", "uuids")):
             raise BundleSizeError(f"Re-signing changed framework exports or UUID: {framework.name}")
@@ -396,7 +516,9 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             "raw_bytes_removed": before - after, "local_symbols_removed": removed_symbols,
             "removed_assets": removed, "rewritten_manifests": sorted(edits),
             "signature_identifier_repaired": identifier_mismatch,
-            "exports_preserved": True, "uuid_preserved": True, "signature_verified": True}
+            "ad_hoc_signature_repaired": ad_hoc_signature,
+            "exports_preserved": True, "uuid_preserved": True,
+            "runtime_sections_preserved": True, "signature_verified": identity is not None}
 
 
 def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) -> dict:
@@ -409,6 +531,7 @@ def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) ->
         raise BundleSizeError("Expected the current Xcode Frameworks directory")
     info = plistlib.loads((app / "Info.plist").read_bytes())
     before = _bundle_bytes(app)
+    deduplicated_notices = deduplicate_identical_source_notices(app)
     changes = []
     for framework in sorted(frameworks.glob("*.framework")):
         result = optimize_framework(framework, identity=identity, keychain=keychain)
@@ -419,6 +542,7 @@ def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) ->
             "app_bundle_id": info.get("CFBundleIdentifier"),
             "app_version": info.get("CFBundleShortVersionString"), "app_build": info.get("CFBundleVersion"),
             "bytes_before": before, "bytes_after": after, "raw_bytes_removed": before - after,
+            "deduplicated_source_notices": deduplicated_notices,
             "app_store_download_verified": False, "frameworks": changes}
 
 
