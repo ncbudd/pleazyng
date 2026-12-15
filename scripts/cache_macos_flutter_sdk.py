@@ -110,18 +110,23 @@ def _ensure_private_directory(path: Path) -> Path:
     resolved = lexical.resolve(strict=False)
     if not lexical.is_relative_to(home) or not resolved.is_relative_to(home):
         raise RuntimeError("Flutter cache must stay inside the JIT user's home directory")
+    # GitHub's runner exposes a local APFS workspace through the runner's
+    # `_work` symlink. RUNNER_TEMP inherits that lexical path even though its
+    # resolved location is still private APFS under this home directory.
+    # Validate the resolved components, then return that physical path so all
+    # subsequent cache operations avoid traversing the runner symlink.
     cursor = home
-    for part in lexical.relative_to(home).parts:
+    for part in resolved.relative_to(home).parts:
         cursor = cursor / part
         if cursor.is_symlink():
             raise RuntimeError(f"refusing a symlink in the Flutter cache path: {cursor}")
-    expanded.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = expanded.stat()
+    resolved.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = resolved.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise RuntimeError("Flutter cache directory must be owned by the JIT user")
     if stat.S_IMODE(info.st_mode) & 0o077:
-        expanded.chmod(0o700)
-    return expanded
+        resolved.chmod(0o700)
+    return resolved
 
 
 @contextmanager
