@@ -9,11 +9,14 @@ import 'package:provider/provider.dart';
 import '../../../widgets/app_icon.dart';
 import '../../../services/watch_actions.dart';
 import '../../core/library/ng_copy_watch_sync.dart';
+import '../../core/library/ng_browse_model.dart';
+import '../../core/library/ng_library_data.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/titles/library_roles.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../debug/ng_preview.dart';
 import '../library/ng_library_host.dart';
+import '../library/ng_library_screen.dart';
 import '../../../focus/back_press.dart';
 import '../../../focus/covered_route_focus_boundary.dart';
 import '../../../i18n/strings.g.dart';
@@ -231,6 +234,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     _mountedTabs.add(_currentTab);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (!mounted || _isOffline) return;
+        _prewarmTopLibraries();
+      });
       Future.delayed(const Duration(seconds: 3), () {
         if (mounted) warmUpTvVirtualKeyboardText(context);
       });
@@ -408,7 +415,36 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
     }
     _hadProfiles = hasProfilesNow;
 
-    if (invalidate) unawaited(invalidateSessionData());
+    if (invalidate) {
+      NgLibraryTabCache.clear();
+      unawaited(invalidateSessionData());
+    }
+  }
+
+  void _prewarmTopLibraries() {
+    final all = context.read<LibrariesProvider>().libraries;
+    final hidden = context.read<HiddenLibrariesProvider>().hiddenLibraryKeys;
+    final visible = visibleMediaLibraries(
+      all,
+      hiddenKeys: hidden,
+      hideEmpty: SettingsService.instanceOrNull?.read(SettingsService.hideEmptyLibraries) ?? false,
+    );
+    final groups = _libraryPrefs.groupsFor(visible);
+    final subjects = <NgLibrarySubject>[];
+    final seen = <String>{};
+    for (final g in groups) {
+      if (NgLibraryHost.opensInNg(g.primary) && seen.add(g.primary.globalKey)) {
+        subjects.add(NgLibrarySubject.merged(g));
+      }
+    }
+    for (final lib in visible) {
+      if (NgLibraryHost.opensInNg(lib) && seen.add(lib.globalKey)) {
+        subjects.add(NgLibrarySubject.single(lib));
+      }
+    }
+    if (subjects.isEmpty) return;
+    final data = AppLibraryData(context.read<MultiServerProvider>());
+    unawaited(NgLibraryTabCache.prewarmSubjects(data, subjects));
   }
 
   void _bindProfileExploreTabPreference(String? profileId) {
