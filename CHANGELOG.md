@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Add an opt-in webOS developer recorder for decoder counters, picture settings and scaling during playback.
 - Show unavailable dropped-frame statistics as N/A on webOS and other players without frame counters.
 - Open the Ng home, navigation and detail pages on desktop with mouse scrolling, hover and right-click actions.
 - Fit webOS hardware video to the scaled screen and keep the original source crop.
