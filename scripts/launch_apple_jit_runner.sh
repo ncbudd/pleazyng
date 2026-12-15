@@ -9,7 +9,8 @@ readonly SSH_HOST_KEY_ALIAS="${APPLE_JIT_HOST_KEY_ALIAS:-100.64.0.3}"
 readonly SERVICE_USER="gha-jit-macos"
 readonly SERVICE_HOME="/Users/gha-jit-macos"
 readonly LOCAL_RUNS_ROOT="$SERVICE_HOME/Library/Caches/gha-jit-macos/runs"
-readonly RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-$LOCAL_RUNS_ROOT}"
+readonly RUNS_ROOT="$LOCAL_RUNS_ROOT"
+readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-$LOCAL_RUNS_ROOT}"
 readonly CACHE_PATH="${APPLE_JIT_RUNNER_CACHE:-$SERVICE_HOME/Library/Caches/gha-jit-macos/runner-cache/actions-runner-osx-arm64-2.338.0.tar.gz}"
 readonly CACHE_SHA256="${APPLE_JIT_RUNNER_CACHE_SHA256:-df4cebda25c86a886ed204e49fee63f5c2e7cec5f447b5c98440a826bbdf9df2}"
 readonly REMOTE_PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -20,7 +21,7 @@ readonly RESUME_RUNNER_ROOT="${APPLE_JIT_RESUME_EXTRACTED_RUNNER:-0}"
   exit 1
 }
 
-if [[ "$RUNS_ROOT" != "$LOCAL_RUNS_ROOT" && "$RUNS_ROOT" != "/Volumes/p/runs" ]]; then
+if [[ "$WORK_RUNS_ROOT" != "$LOCAL_RUNS_ROOT" && "$WORK_RUNS_ROOT" != "/Volumes/p/runs" ]]; then
   echo "APPLE_JIT_RUNS_ROOT must be the default local path or the verified NFS workspace /Volumes/p/runs." >&2
   exit 1
 fi
@@ -67,6 +68,12 @@ if [[ "$(jq -r '.event' <<<"$run_json")" != workflow_dispatch \
 fi
 run_root="$RUNS_ROOT/$run_id-$job_id-attempt$run_attempt"
 runner_root="$run_root/runner"
+workspace_parent="$WORK_RUNS_ROOT/$run_id-$job_id-attempt$run_attempt"
+workspace_root="$workspace_parent/workspace"
+if [[ "$WORK_RUNS_ROOT" == "$LOCAL_RUNS_ROOT" ]]; then
+  workspace_parent="$run_root"
+  workspace_root="$run_root/workspace"
+fi
 if [[ "$run_status" != queued && "$run_status" != in_progress ]]; then
   echo "Run $run_id is $run_status; refusing to add a runner." >&2
   exit 1
@@ -138,6 +145,9 @@ readonly CACHE_SHA256="$CACHE_SHA256"
 readonly RUN_ROOT="$run_root"
 readonly RUNS_ROOT="$RUNS_ROOT"
 readonly RUNNER_ROOT="$runner_root"
+readonly WORK_RUNS_ROOT="$WORK_RUNS_ROOT"
+readonly WORKSPACE_PARENT="$workspace_parent"
+readonly WORKSPACE_ROOT="$workspace_root"
 readonly RESUME_RUNNER_ROOT="$RESUME_RUNNER_ROOT"
 [[ "\$HOME" == "\$SERVICE_HOME" ]]
 [[ "\$PATH" == "$REMOTE_PATH" ]]
@@ -152,13 +162,14 @@ if [[ "\$RESUME_RUNNER_ROOT" == 1 ]]; then
 else
   [[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
 fi
-if [[ "\$RUNS_ROOT" == /Volumes/p/runs ]]; then
-  [[ -d "\$RUNS_ROOT" && ! -L "\$RUNS_ROOT" && -w "\$RUNS_ROOT" ]]
+[[ -d "\$RUNS_ROOT" && ! -L "\$RUNS_ROOT" && -w "\$RUNS_ROOT" ]]
+if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+  [[ -d "\$WORK_RUNS_ROOT" && ! -L "\$WORK_RUNS_ROOT" && -w "\$WORK_RUNS_ROOT" ]]
+  [[ ! -e "\$WORKSPACE_PARENT" && ! -L "\$WORKSPACE_PARENT" ]]
 fi
 
 free_kib="\$(/bin/df -Pk / | /usr/bin/awk 'NR == 2 {print \$4}')"
 (( free_kib >= 12 * 1024 * 1024 )) || { echo "Apple JIT needs at least 12 GiB free on local APFS for Flutter installation and temporary files." >&2; /bin/df -h / >&2; exit 1; }
-[[ -d /Volumes/p/runs && ! -L /Volumes/p/runs ]]
 [[ -d /Volumes/plezyng-native-build-kspld0 ]]
 short_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/p" {print; exit}')"
 primary_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/plezyng-native-build-kspld0" {print; exit}')"
@@ -166,13 +177,15 @@ short_source="\$(/usr/bin/awk '{print \$1}' <<<"\$short_mount")"
 primary_source="\$(/usr/bin/awk '{print \$1}' <<<"\$primary_mount")"
 case "\$short_mount" in kspld0*:/mnt/disks/gamespool0/plezyng-native-build-*" on /Volumes/p (nfs,"*) ;; *) echo "Unexpected NFS mount at /Volumes/p: \$short_mount" >&2; exit 1 ;; esac
 [[ "\$short_source" == "\$primary_source" ]] || { echo "The two Apple NFS paths do not reference the same export." >&2; exit 1; }
-nfs_free_kib="\$(/bin/df -Pk /Volumes/p/runs | /usr/bin/awk 'NR == 2 {print \$4}')"
-(( nfs_free_kib >= 40 * 1024 * 1024 )) || { echo "Apple JIT needs at least 40 GiB free on NFS." >&2; /bin/df -h /Volumes/p/runs >&2; exit 1; }
+if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+  nfs_free_kib="\$(/bin/df -Pk /Volumes/p/runs | /usr/bin/awk 'NR == 2 {print \$4}')"
+  (( nfs_free_kib >= 40 * 1024 * 1024 )) || { echo "Apple JIT needs at least 40 GiB free on NFS." >&2; /bin/df -h /Volumes/p/runs >&2; exit 1; }
+fi
 cache_sha="\$(/usr/bin/shasum -a 256 "\$CACHE_PATH" | /usr/bin/awk '{print \$1}')"
 [[ "\$cache_sha" == "\$CACHE_SHA256" ]] || { echo "Pinned Apple runner cache checksum mismatch." >&2; exit 1; }
 listeners="\$(/bin/ps -Ao user=,comm= | /usr/bin/awk '\$1 == "gha-jit-macos" && \$2 == "Runner.Listener" {n++} END {print n+0}')"
 [[ "\$listeners" == 0 ]] || { echo "A runner listener is already active as gha-jit-macos." >&2; exit 1; }
-/bin/df -h / /Volumes/p/runs
+/bin/df -h / "\$WORK_RUNS_ROOT"
 printf 'Apple JIT preflight passed; runner cache SHA-256 verified.\\n'
 REMOTE_PREFLIGHT
 
@@ -215,6 +228,9 @@ runner_exit=0
   printf 'RUN_ROOT=%q\n' "$run_root"
   printf 'RUNS_ROOT=%q\n' "$RUNS_ROOT"
   printf 'RUNNER_ROOT=%q\n' "$runner_root"
+  printf 'WORK_RUNS_ROOT=%q\n' "$WORK_RUNS_ROOT"
+  printf 'WORKSPACE_PARENT=%q\n' "$workspace_parent"
+  printf 'WORKSPACE_ROOT=%q\n' "$workspace_root"
   printf 'RUNNER_NAME=%q\n' "$runner_name"
   printf 'JOB_ID=%q\n' "$job_id"
   printf 'RESUME_RUNNER_ROOT=%q\n' "$RESUME_RUNNER_ROOT"
@@ -225,9 +241,11 @@ set -euo pipefail
 unset BASH_ENV ENV CDPATH
 [[ "$HOME" == /Users/gha-jit-macos ]]
 [[ "$PATH" == /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ]]
-[[ "$RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs || "$RUNS_ROOT" == /Volumes/p/runs ]]
+[[ "$RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs ]]
+[[ "$WORK_RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs || "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]
 [[ "$RUN_ROOT" == "$RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
 [[ "$RUNNER_ROOT" == "$RUN_ROOT/runner" ]]
+[[ "$WORKSPACE_ROOT" == "$WORKSPACE_PARENT/workspace" ]]
 [[ -f "$CACHE_PATH" && ! -L "$CACHE_PATH" ]]
 actual="$(/usr/bin/shasum -a 256 "$CACHE_PATH" | /usr/bin/awk '{print $1}')"
 [[ "$actual" == "$CACHE_SHA256" ]]
@@ -240,6 +258,16 @@ else
   /bin/mkdir -m 700 "$RUNNER_ROOT"
   /usr/bin/tar -xzf "$CACHE_PATH" -C "$RUNNER_ROOT"
 fi
+if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+  [[ "$WORKSPACE_PARENT" == "$WORK_RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
+  [[ ! -e "$WORKSPACE_PARENT" && ! -L "$WORKSPACE_PARENT" ]]
+  /bin/mkdir -m 700 -p "$WORKSPACE_ROOT"
+else
+  [[ "$WORKSPACE_ROOT" == "$RUN_ROOT/workspace" ]]
+  /bin/mkdir -m 700 "$WORKSPACE_ROOT"
+fi
+[[ ! -e "$RUNNER_ROOT/_work" && ! -L "$RUNNER_ROOT/_work" ]]
+/bin/ln -s "$WORKSPACE_ROOT" "$RUNNER_ROOT/_work"
 [[ -x "$RUNNER_ROOT/run.sh" ]]
 cd "$RUNNER_ROOT"
 /usr/bin/printf '%s\n' "$$" > "$RUNNER_ROOT/launcher.pid"
@@ -257,6 +285,7 @@ with os.fdopen(os.open(sys.argv[1], flags, 0o600), "wb") as stream:
 PY_HELPER
 export JIT_CONFIG
 export APPLE_JIT_RUNS_ROOT="$RUNS_ROOT"
+export APPLE_JIT_WORKSPACE_ROOT="$WORKSPACE_ROOT"
 export APPLE_JIT_PROCESS_HELPER="$RUNNER_ROOT/.apple-jit-process-tree.py"
 export APPLE_JIT_PROCESS_RUNNER_ROOT="$RUNNER_ROOT"
 export APPLE_JIT_PROCESS_JOB_ID="$JOB_ID"
@@ -342,7 +371,7 @@ if [[ -n "${APPLE_JIT_EVIDENCE_DIR:-}" ]]; then
   fi
 
   ssh "${SSH_OPTIONS[@]}" -T -o BatchMode=yes -o ConnectTimeout=8 "$SSH_TARGET" \
-    "cd / && sudo -H -u $SERVICE_USER env HOME=$SERVICE_HOME PATH=$REMOTE_PATH APPLE_JIT_RUNS_ROOT='$RUNS_ROOT' /usr/bin/python3 - '$run_id' '$run_attempt' '$runner_root' '$conclusion'" \
+    "cd / && sudo -H -u $SERVICE_USER env HOME=$SERVICE_HOME PATH=$REMOTE_PATH APPLE_JIT_RUNS_ROOT='$RUNS_ROOT' APPLE_JIT_WORKSPACE_ROOT='$workspace_root' /usr/bin/python3 - '$run_id' '$run_attempt' '$runner_root' '$conclusion'" \
     < "$SCRIPT_DIR/cleanup_apple_jit_derived_data.py"
 
   ssh "${SSH_OPTIONS[@]}" -T -o BatchMode=yes -o ConnectTimeout=8 "$SSH_TARGET" \
@@ -365,6 +394,9 @@ set -euo pipefail
 readonly RUN_ROOT="$run_root"
 readonly RUNS_ROOT="$RUNS_ROOT"
 readonly RUNNER_ROOT="$runner_root"
+readonly WORK_RUNS_ROOT="$WORK_RUNS_ROOT"
+readonly WORKSPACE_PARENT="$workspace_parent"
+readonly WORKSPACE_ROOT="$workspace_root"
 [[ "\$RUN_ROOT" == "\$RUNS_ROOT/$run_id-$job_id-attempt$run_attempt" ]]
 [[ -d "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
 [[ -d "\$RUNNER_ROOT/_diag" && ! -L "\$RUNNER_ROOT" ]]
@@ -389,6 +421,31 @@ shutil.rmtree(run_root)
 PY
 [[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
 printf 'Removed completed one-job runner directory: %s\n' "$run_root"
+if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+  [[ "\$WORKSPACE_PARENT" == "\$WORK_RUNS_ROOT/$run_id-$job_id-attempt$run_attempt" ]]
+  [[ "\$WORKSPACE_ROOT" == "\$WORKSPACE_PARENT/workspace" ]]
+  /usr/bin/python3 - "\$WORKSPACE_PARENT" "\$WORKSPACE_ROOT" "$run_id" "$job_id" "$run_attempt" <<'PY'
+from pathlib import Path
+import os
+import shutil
+import sys
+
+parent, workspace = map(Path, sys.argv[1:3])
+expected_parent = Path("/Volumes/p/runs") / f"{sys.argv[3]}-{sys.argv[4]}-attempt{sys.argv[5]}"
+if parent != expected_parent or workspace != parent / "workspace":
+    raise SystemExit("Refusing to remove an NFS workspace outside this completed job.")
+if parent.is_symlink() or workspace.is_symlink() or not workspace.is_dir():
+    raise SystemExit("Refusing to remove a missing or linked NFS workspace.")
+if workspace.stat().st_uid != os.geteuid():
+    raise SystemExit("Refusing to remove an NFS workspace not owned by the JIT service user.")
+shutil.rmtree(workspace)
+try:
+    parent.rmdir()
+except OSError:
+    pass
+PY
+  printf 'Removed completed Apple NFS workspace: %s\n' "$workspace_root"
+fi
 REMOTE_CLEAN
 fi
 

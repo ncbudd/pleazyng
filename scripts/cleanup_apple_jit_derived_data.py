@@ -17,6 +17,17 @@ def owned_workspace(workspace, runner_root, run_id, attempt):
     workspace = PurePosixPath(workspace)
     if ".." in workspace.parts:
         return False
+    configured_workspace_root = os.environ.get("APPLE_JIT_WORKSPACE_ROOT")
+    if configured_workspace_root:
+        try:
+            nfs_workspace = workspace.relative_to(PurePosixPath(configured_workspace_root))
+            if (len(nfs_workspace.parts) >= 3
+                and nfs_workspace.parts[0] in {"pleazyng", "PlezyNG"}
+                and nfs_workspace.parts[1] == nfs_workspace.parts[0]
+                and nfs_workspace.parts[2] in {"ios", "tvos", "macos"}):
+                return True
+        except ValueError:
+            pass
     for repository in ("pleazyng", "PlezyNG", "plezyng"):
         try:
             local = workspace.relative_to(
