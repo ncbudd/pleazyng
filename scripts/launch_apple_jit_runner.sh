@@ -8,10 +8,16 @@ readonly SSH_TARGET="${APPLE_JIT_SSH_TARGET:-keith@100.64.0.2}"
 readonly SSH_HOST_KEY_ALIAS="${APPLE_JIT_HOST_KEY_ALIAS:-100.64.0.3}"
 readonly SERVICE_USER="gha-jit-macos"
 readonly SERVICE_HOME="/Users/gha-jit-macos"
-readonly RUNS_ROOT="$SERVICE_HOME/Library/Caches/gha-jit-macos/runs"
+readonly LOCAL_RUNS_ROOT="$SERVICE_HOME/Library/Caches/gha-jit-macos/runs"
+readonly RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-$LOCAL_RUNS_ROOT}"
 readonly CACHE_PATH="${APPLE_JIT_RUNNER_CACHE:-$SERVICE_HOME/Library/Caches/gha-jit-macos/runner-cache/actions-runner-osx-arm64-2.338.0.tar.gz}"
 readonly CACHE_SHA256="${APPLE_JIT_RUNNER_CACHE_SHA256:-df4cebda25c86a886ed204e49fee63f5c2e7cec5f447b5c98440a826bbdf9df2}"
 readonly REMOTE_PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+if [[ "$RUNS_ROOT" != "$LOCAL_RUNS_ROOT" && "$RUNS_ROOT" != "/Volumes/p/runs" ]]; then
+  echo "APPLE_JIT_RUNS_ROOT must be the default local path or the verified NFS workspace /Volumes/p/runs." >&2
+  exit 1
+fi
 
 usage() {
   echo "Usage: $0 <workflow-run-id> <queued-apple-job-id>" >&2
@@ -124,9 +130,13 @@ readonly SERVICE_HOME="$SERVICE_HOME"
 readonly CACHE_PATH="$CACHE_PATH"
 readonly CACHE_SHA256="$CACHE_SHA256"
 readonly RUN_ROOT="$run_root"
+readonly RUNS_ROOT="$RUNS_ROOT"
 [[ "\$HOME" == "\$SERVICE_HOME" ]]
 [[ "\$PATH" == "$REMOTE_PATH" ]]
 [[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
+if [[ "\$RUNS_ROOT" == /Volumes/p/runs ]]; then
+  [[ -d "\$RUNS_ROOT" && ! -L "\$RUNS_ROOT" && -w "\$RUNS_ROOT" ]]
+fi
 
 free_kib="\$(/bin/df -Pk / | /usr/bin/awk 'NR == 2 {print \$4}')"
 (( free_kib >= 12 * 1024 * 1024 )) || { echo "Apple JIT needs at least 12 GiB free on local APFS for Flutter installation and temporary files." >&2; /bin/df -h / >&2; exit 1; }
@@ -185,6 +195,7 @@ runner_exit=0
   printf 'RUN_ATTEMPT=%q\n' "$run_attempt"
   printf 'JIT_CONFIG=%q\n' "$jit_config"
   printf 'RUN_ROOT=%q\n' "$run_root"
+  printf 'RUNS_ROOT=%q\n' "$RUNS_ROOT"
   printf 'RUNNER_ROOT=%q\n' "$runner_root"
   printf 'RUNNER_NAME=%q\n' "$runner_name"
   printf 'JOB_ID=%q\n' "$job_id"
@@ -195,7 +206,8 @@ set -euo pipefail
 unset BASH_ENV ENV CDPATH
 [[ "$HOME" == /Users/gha-jit-macos ]]
 [[ "$PATH" == /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ]]
-[[ "$RUN_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs/* ]]
+[[ "$RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs || "$RUNS_ROOT" == /Volumes/p/runs ]]
+[[ "$RUN_ROOT" == "$RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
 [[ "$RUNNER_ROOT" == "$RUN_ROOT/runner" ]]
 [[ -f "$CACHE_PATH" && ! -L "$CACHE_PATH" ]]
 actual="$(/usr/bin/shasum -a 256 "$CACHE_PATH" | /usr/bin/awk '{print $1}')"

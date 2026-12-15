@@ -360,6 +360,12 @@ mounts point to the same export, and that the Mac has at least 12 GiB free on
 APFS and 40 GiB free on NFS. Flutter installation measures each download and
 extraction peak, retaining 4 GiB locally plus 0.8 GiB for metadata; it does not
 reserve an additional 30 GiB when the build workspace is on NFS.
+The launcher uses its local APFS run directory by default. To place the
+run-scoped runner and its `_work` directory on the verified NFS export, invoke
+it with `APPLE_JIT_RUNS_ROOT=/Volumes/p/runs`; this is the only supported
+override, and the launcher still verifies both mounts, the export and free
+space before creating the run directory. Existing local run directories remain
+untouched.
 It verifies the cached runner archive's SHA-256
 before creating a unique per-run, per-job, per-attempt directory. The default
 SSH target is `keith@100.64.0.2`, with strict host-key checking against the
