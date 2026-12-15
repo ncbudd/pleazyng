@@ -71,8 +71,11 @@ runner_root="$run_root/runner"
 workspace_parent="$WORK_RUNS_ROOT/$run_id-$job_id-attempt$run_attempt"
 workspace_root="$workspace_parent/workspace"
 if [[ "$WORK_RUNS_ROOT" == "$LOCAL_RUNS_ROOT" ]]; then
-  workspace_parent="$run_root"
-  workspace_root="$run_root/workspace"
+  # Keep the runner work folder as a real APFS directory. Some build tools
+  # validate RUNNER_TEMP's path components and correctly reject a symlink,
+  # even when it points back into this private home directory.
+  workspace_parent="$runner_root"
+  workspace_root="$runner_root/_work"
 fi
 if [[ "$run_status" != queued && "$run_status" != in_progress ]]; then
   echo "Run $run_id is $run_status; refusing to add a runner." >&2
@@ -245,7 +248,11 @@ unset BASH_ENV ENV CDPATH
 [[ "$WORK_RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs || "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]
 [[ "$RUN_ROOT" == "$RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
 [[ "$RUNNER_ROOT" == "$RUN_ROOT/runner" ]]
-[[ "$WORKSPACE_ROOT" == "$WORKSPACE_PARENT/workspace" ]]
+if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+  [[ "$WORKSPACE_ROOT" == "$WORKSPACE_PARENT/workspace" ]]
+else
+  [[ "$WORKSPACE_PARENT" == "$RUNNER_ROOT" && "$WORKSPACE_ROOT" == "$RUNNER_ROOT/_work" ]]
+fi
 [[ -f "$CACHE_PATH" && ! -L "$CACHE_PATH" ]]
 actual="$(/usr/bin/shasum -a 256 "$CACHE_PATH" | /usr/bin/awk '{print $1}')"
 [[ "$actual" == "$CACHE_SHA256" ]]
@@ -263,11 +270,15 @@ if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
   [[ ! -e "$WORKSPACE_PARENT" && ! -L "$WORKSPACE_PARENT" ]]
   /bin/mkdir -m 700 -p "$WORKSPACE_ROOT"
 else
-  [[ "$WORKSPACE_ROOT" == "$RUN_ROOT/workspace" ]]
+  [[ "$WORKSPACE_PARENT" == "$RUNNER_ROOT" && "$WORKSPACE_ROOT" == "$RUNNER_ROOT/_work" ]]
   /bin/mkdir -m 700 "$WORKSPACE_ROOT"
 fi
-[[ ! -e "$RUNNER_ROOT/_work" && ! -L "$RUNNER_ROOT/_work" ]]
-/bin/ln -s "$WORKSPACE_ROOT" "$RUNNER_ROOT/_work"
+if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+  [[ ! -e "$RUNNER_ROOT/_work" && ! -L "$RUNNER_ROOT/_work" ]]
+  /bin/ln -s "$WORKSPACE_ROOT" "$RUNNER_ROOT/_work"
+else
+  [[ "$WORKSPACE_ROOT" == "$RUNNER_ROOT/_work" && -d "$WORKSPACE_ROOT" && ! -L "$WORKSPACE_ROOT" ]]
+fi
 [[ -x "$RUNNER_ROOT/run.sh" ]]
 cd "$RUNNER_ROOT"
 /usr/bin/printf '%s\n' "$$" > "$RUNNER_ROOT/launcher.pid"
