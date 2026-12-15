@@ -14,6 +14,7 @@ abstract interface class HomeCacheStore {
   Future<void> write(String profileKey, String data);
 }
 
+// ignore: unused-code
 /// In-memory [HomeCacheStore] backed by a map.
 class MemoryHomeCacheStore implements HomeCacheStore {
   final Map<String, String> _entries = {};

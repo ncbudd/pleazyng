@@ -1,5 +1,6 @@
 import '../../tv/focus/ng_focus_key.dart';
 
+// ignore: unused-code
 /// Stores per-route focus, tab, and scroll memory keyed by route instance identity.
 class NgMemoryStore {
   final Map<Object, NgRouteMemory> _routes = Map<Object, NgRouteMemory>.identity();

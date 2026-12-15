@@ -17,6 +17,7 @@ import '../../../screens/downloads/downloads_screen.dart' show DownloadsScreen;
 import '../../../services/music/music_playback_service.dart';
 import '../../../services/background_work_diagnostics_service.dart';
 import '../../../utils/download_deletion_confirmation.dart';
+import '../../../utils/error_message_utils.dart';
 import '../../../utils/media_navigation_helper.dart';
 import '../../../utils/music_navigation.dart';
 import '../../../utils/snackbar_helper.dart';
@@ -151,7 +152,7 @@ class AppNgDownloadsActions extends NgDownloadsActions {
         showAppSnackBar(context, t.downloads.downloadsUpToDate);
       }
     } on Object catch (error) {
-      if (context.mounted) showErrorSnackBar(context, t.messages.errorLoading(error: '$error'));
+      if (context.mounted) showErrorSnackBar(context, t.messages.errorLoading(error: localizedErrorReason(error)));
     }
   }
 

@@ -237,6 +237,7 @@ class NgServerEntry {
   final bool busy;
 }
 
+// ignore: unused-code
 /// onb-06: choose a server. Server rows (x 48 to 568 from y 162, 58 apart) with a status dot and word, a hairline,
 /// "Add a server by address" and "Sign in with a different account"; the card on the right follows focus and is
 /// never focusable. Focus starts on the first server that answers.
@@ -546,6 +547,7 @@ class _NgStartingState extends State<NgStarting> {
   }
 }
 
+// ignore: unused-code
 /// onb-15: the access gate (trial over). Unlock for good (price), Restore a purchase, I have a supporter code,
 /// Leave a review. Focus starts on Unlock for good; Back leaves the app.
 class NgAccessGate extends StatelessWidget {

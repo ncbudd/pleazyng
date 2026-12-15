@@ -22,6 +22,7 @@ import '../../downloads/ng_orphans.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
+// ignore: unused-code
 /// Downloaded item count lives in [DownloadProvider], not synchronous [SettingsService] prefs.
 String? ngSetDownloadsValue() => null;
 

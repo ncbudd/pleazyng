@@ -83,6 +83,12 @@
   "lib/screens/settings/privacy_screen.dart": {
     "https://snape.tech/privacy/pleazyng/": "Canonical policy URL displayed if the bundled notice cannot load; URLs do not change with the UI language."
   },
+  "lib/ng/tv/debug/ng_legacy_detector.dart": {
+    "LEGACY $name": "Debug-only NG preview tag that identifies legacy UI surfaces."
+  },
+  "lib/ng/tv/debug/ng_prompts_preview.dart": {
+    "Pick a prompt": "Debug-only preview canvas initial status."
+  },
   "lib/screens/music/caldera_group_screen.dart": {
     "Caldera / Plexamp": "Native product names; this label contains no translatable language."
   },

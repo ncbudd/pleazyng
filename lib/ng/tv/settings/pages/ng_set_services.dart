@@ -24,6 +24,7 @@ import '../../kit/ng_overlays.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
+// ignore: unused-code
 /// Connected service state is held per profile in async providers rather than [SettingsService] prefs.
 String? ngSetServicesValue() => null;
 

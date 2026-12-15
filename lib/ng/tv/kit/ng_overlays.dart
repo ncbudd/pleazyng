@@ -501,6 +501,7 @@ class _KeepVisible extends StatelessWidget {
   );
 }
 
+// ignore: unused-code
 /// The bottom sheet frame (S3-KIT §2.11): x 36 to 924, bottom at 526, up to 260 tall, radius 20; [title] 16/20
 /// at 24 in with an optional [note] (12/500 t2) on the same line; one row of chips or cards ([child]); the hint
 /// bottom left.

@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import '../../../widgets/app_icon.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../widgets/system_clock.dart';
@@ -599,7 +600,7 @@ class NgLibrarySearchPanelState extends State<NgLibrarySearchPanel> with NgSearc
                 mainAxisAlignment: MainAxisAlignment.end,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Symbols.travel_explore_rounded),
+                  const AppIcon(Symbols.travel_explore_rounded),
                   const SizedBox(height: 8),
                   Text(t.ng.searchEverything),
                   Text(

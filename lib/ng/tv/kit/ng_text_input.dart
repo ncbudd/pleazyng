@@ -680,6 +680,7 @@ class _NgFormKeyboardState extends State<NgFormKeyboard> {
   }
 }
 
+// ignore: unused-code
 /// The opaque panel a form keyboard sits in: #0E1014, radius 20, 18 padding, 530 wide.
 class NgKeyboardPanel extends StatelessWidget {
   const NgKeyboardPanel({super.key, required this.child, this.width = 530});
@@ -886,6 +887,7 @@ class NgPinPadState extends State<NgPinPad> {
   );
 }
 
+// ignore: unused-code
 /// Helper for owners of a PIN: shows [NgPinDots] wrong for 600 ms, then empty.
 class NgPinShake {
   NgPinShake(this.onChanged);

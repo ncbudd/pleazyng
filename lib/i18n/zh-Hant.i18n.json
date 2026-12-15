@@ -6271,8 +6271,7 @@
         "prompts": {
           "keepWatching": "",
           "stop": "",
-          "lookingForCopy": "",
-          "chooseTracksSubtitle": ""
+          "lookingForCopy": ""
         },
         "live": {
           "channels": "",
@@ -6280,13 +6279,10 @@
           "nextChannel": "",
           "record": "",
           "stopRecording": "",
-          "live": "",
           "goLive": "",
           "noGuide": "",
           "timeRange": "",
-          "channelLine": "",
-          "rewind": "",
-          "forward": ""
+          "channelLine": ""
         }
       },
       "season": {
@@ -6370,7 +6366,6 @@
         "watched": "",
         "empty": "",
         "loadFailed": "",
-        "loading": "",
         "keyOk": "",
         "hintPlaysFromHere": "",
         "keyRight": "",
@@ -7124,7 +7119,6 @@
     "deleteKey": "",
     "clear": "",
     "recentSearches": "",
-    "voiceLater": "",
     "noResults": "",
     "typeToSearch": "",
     "classicView": "",
@@ -7134,12 +7128,8 @@
     "libraries": "",
     "mergeCopies": "",
     "shareWatched": "",
-    "on": "",
-    "off": "",
     "allCopies": "",
     "onlyLibrary": "",
-    "librariesMoveNote": "",
-    "tooManyToMerge": "",
     "becauseYouWatched": "",
     "genreForYou": "",
     "collections": "",
@@ -7155,8 +7145,6 @@
       "one": "",
       "other": ""
     },
-    "plexLinkStep": "",
-    "plexLinkScan": "",
     "switchTo": "",
     "onThisTv": "",
     "account": "",
@@ -7182,7 +7170,6 @@
     "findNextHintLeftRight": "",
     "findNextHintTurnDeck": "",
     "findNextHintUndo": "",
-    "noRecentSearches": "",
     "collectionCount(param=n)": {
       "one": "",
       "other": ""
@@ -7192,6 +7179,7 @@
       "other": ""
     },
     "noPlaylistsTitle": "",
-    "noPlaylistsBody": ""
+    "noPlaylistsBody": "",
+    "photoSlideshowLabel": ""
   }
 }

@@ -1210,6 +1210,7 @@ class NgStatusBadge extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// A count badge (S3-KIT §2.5): an 18 tall apricot capsule with ink 11/700 tabular figures.
 class NgCountBadge extends StatelessWidget {
   const NgCountBadge(this.count, {super.key});

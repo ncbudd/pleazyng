@@ -24,6 +24,7 @@ import '../../../screens/settings/mdblist_explore_shelves_screen.dart';
 import '../../../services/catalog/catalog_source.dart';
 import '../../../utils/media_navigation_helper.dart';
 import '../../../widgets/catalog_context_menu.dart';
+import '../../../widgets/app_icon.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../../widgets/system_clock.dart';
 import '../../core/home/home_row.dart';
@@ -985,7 +986,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Symbols.arrow_forward_rounded, size: 28),
+            const AppIcon(Symbols.arrow_forward_rounded, size: 28),
             const SizedBox(height: 8),
             Text(t.ng.s3c.viewAll, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],

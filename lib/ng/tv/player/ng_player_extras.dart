@@ -90,6 +90,7 @@ class NgPlaybackStats {
   final List<(String label, String value)> lines;
 }
 
+// ignore: unused-code
 /// The playback details panel (ply-03): opaque, x 48 to 398, y 27 to 277; label at y 43; eight lines 12/16 from
 /// y 68 at a 24 pitch (name 96 wide in t3, value t1). Never focusable; the film keeps playing. It fills its
 /// parent and keeps the board's left and top numbers.

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import '../../../widgets/app_icon.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
@@ -447,7 +448,7 @@ class NgBandRowsState extends State<NgBandRows> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Symbols.arrow_forward_rounded, size: 28),
+            const AppIcon(Symbols.arrow_forward_rounded, size: 28),
             const SizedBox(height: 8),
             Text(t.common.viewAll, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],

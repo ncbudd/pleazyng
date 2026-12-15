@@ -156,6 +156,7 @@ final class NgMergedLibrary extends NgRailLibrary {
   int get hashCode => group.hashCode;
 }
 
+// ignore: unused-code
 /// Collapses [libraries] into rail order, replacing each group's members at the
 /// position of its first member while leaving ungrouped libraries unchanged.
 List<NgRailLibrary> collapseLibraryGroups(List<MediaLibrary> libraries, List<NgLibraryGroup> groups) {

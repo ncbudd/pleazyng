@@ -653,6 +653,7 @@ class NgBottomFade extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// A thick-glass sheet without live blur (the Shield fallback): #0E1014 at .95, a 1 dp inner line, radius 20 and a
 /// black shadow.
 class NgSheet extends StatelessWidget {

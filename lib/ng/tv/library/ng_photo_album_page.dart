@@ -48,7 +48,7 @@ class _NgPhotoAlbumPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${request.totalCount} items',
+                        t.ng.s3.set.downloadsValue(n: request.totalCount),
                         style: NgKit.text(13.5, 18, tokens.textSecondary, weight: FontWeight.w500),
                       ),
                     ],
@@ -153,7 +153,7 @@ class _SlideshowPillState extends State<_SlideshowPill> {
             children: [
               NgGlyph('play', size: 15, color: fg),
               const SizedBox(width: 8),
-              Text('Slideshow', style: NgKit.text(13.5, 18, fg, weight: FontWeight.w600)),
+              Text(t.ng.photoSlideshowLabel, style: NgKit.text(13.5, 18, fg, weight: FontWeight.w600)),
             ],
           ),
         ),

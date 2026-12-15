@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../media/media_item.dart';
+import '../../../widgets/app_icon.dart';
 import '../../core/home/home_row.dart';
 import '../../core/titles/title_group.dart';
 import '../focus/ng_focus_key.dart';
@@ -294,7 +296,7 @@ class _NgSelectionMark extends StatelessWidget {
         color: selected ? tokens.accent : const Color(0xB3050608),
         border: Border.all(color: tokens.textPrimary.withValues(alpha: 0.6), width: 1.5),
       ),
-      child: selected ? Icon(Icons.check_rounded, size: 14, color: tokens.accentInk) : null,
+      child: selected ? AppIcon(Symbols.check_rounded, size: 14, color: tokens.accentInk) : null,
     );
   }
 }

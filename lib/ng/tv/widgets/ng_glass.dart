@@ -59,6 +59,7 @@ class NgGlassBackdrop extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// A liquid-glass surface: white 6 to 10% fill (135 degrees), the live backdrop, a 1 dp border with a brighter top
 /// rim, and an inner top highlight. [modal] uses the stronger highlight (.14).
 class NgGlass extends StatelessWidget {

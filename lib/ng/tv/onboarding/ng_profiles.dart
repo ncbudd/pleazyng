@@ -326,6 +326,7 @@ class NgPinResult {
   final String? note;
 }
 
+// ignore: unused-code
 /// onb-11 and onb-12: the PIN panel over the profiles page (.62 dim). Glass panel x 250 to 710, y 122 to 418:
 /// avatar 72, "Enter Sam's PIN", four dots, a note, the hint; the pad at (500, 184). Focus starts on 5; the
 /// fourth digit checks by itself; after a wrong PIN the dots outline in coral and the ring goes back to 1.

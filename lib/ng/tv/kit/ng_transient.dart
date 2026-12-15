@@ -147,6 +147,7 @@ class NgBannerView extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// A focusable banner: its pill takes focus when it is the target (Up from the content); it never takes focus by
 /// itself when it appears.
 class NgBanner extends StatelessWidget {
@@ -361,6 +362,7 @@ class NgToastHostState extends State<NgToastHost> {
   }
 }
 
+// ignore: unused-code
 /// Shows [toast] on the nearest [NgToastHost]; returns whether one was found.
 bool showNgToast(BuildContext context, NgToast toast) {
   final host = NgToastHost.maybeOf(context);

@@ -15,6 +15,7 @@ import '../../livetv/ng_lineup_order.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
+// ignore: unused-code
 /// Channel count is async per profile in [IptvSourceRepository], not synchronous in prefs.
 String? ngSetLivetvValue() => null;
 

@@ -12,6 +12,7 @@ import '../../../services/offline_watch_sync_service.dart';
 import '../../../services/sync_rule_executor.dart';
 import '../../../utils/content_utils.dart';
 import '../../../utils/download_utils.dart';
+import '../../../utils/error_message_utils.dart';
 import '../../../utils/quality_preset_labels.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../widgets/system_clock.dart';
@@ -213,7 +214,7 @@ class AppNgAutoSource extends ChangeNotifier implements NgAutoSource {
         showAppSnackBar(context, t.downloads.downloadsUpToDate);
       }
     } on Object catch (error) {
-      if (context.mounted) showErrorSnackBar(context, t.messages.errorLoading(error: '$error'));
+      if (context.mounted) showErrorSnackBar(context, t.messages.errorLoading(error: localizedErrorReason(error)));
     }
   }
 

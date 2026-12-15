@@ -130,6 +130,7 @@ bool ngMarkerRunsToEnd(MediaMarker marker, Duration duration) =>
   return null;
 }
 
+// ignore: unused-code
 /// Maps [markers] to the active [NgSkipOffer] at [position], or `null` when none should show.
 NgSkipOffer? ngMapSkipOffer({
   required List<MediaMarker> markers,

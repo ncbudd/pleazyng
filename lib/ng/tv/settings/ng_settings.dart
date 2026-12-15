@@ -1732,7 +1732,7 @@ Widget? _end(Widget? trailing, String? value) {
   if (trailing == null) return value == null ? null : NgRowEnd.value(value, chevron: false);
   if (trailing is AppIcon || trailing is Icon) {
     final icon = trailing is AppIcon ? trailing.icon : (trailing as Icon).icon;
-    if (icon == Symbols.open_in_new_rounded || icon == Symbols.open_in_new) {
+    if (icon == Symbols.open_in_new_rounded) {
       return NgRowEnd.custom(const NgGlyph('ext', size: 16));
     }
     return value == null ? NgRowEnd.chevron() : NgRowEnd.value(value);

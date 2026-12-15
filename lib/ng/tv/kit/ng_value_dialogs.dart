@@ -82,6 +82,7 @@ class NgNumberValueView extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// Colour swatches, 50 x 30, radius 10, 8 apart, four to a row, the chosen one ringed (a 2 dp dark gap then the
 /// apricot ring); a preview strip under them in the chosen colour.
 class NgSwatchesView extends StatelessWidget {
@@ -141,6 +142,7 @@ class NgSwatchesView extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// A date or time in parts (month, day, year): each a column with up / value / down, the focused part ringed.
 class NgDatePartsView extends StatelessWidget {
   const NgDatePartsView({super.key, required this.parts, required this.focused});
@@ -181,6 +183,7 @@ class NgDatePartsView extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// The key recorder: a 28 spinner, the ask 14/600 and a hint line ("Waiting 8 s · Back cancels").
 class NgKeyRecorderView extends StatelessWidget {
   const NgKeyRecorderView({super.key, required this.ask, required this.waiting});
@@ -212,6 +215,7 @@ class NgKeyRecorderView extends StatelessWidget {
   }
 }
 
+// ignore: unused-code
 /// Stars in a ringed capsule: [value] in half steps out of [count]; the ones up to the value filled apricot, the
 /// rest t3 outlines; the value in words after them ("4 of 5").
 class NgRatingView extends StatelessWidget {

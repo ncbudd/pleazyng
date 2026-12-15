@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
@@ -36,9 +37,9 @@ class _NgMusicPreviewState extends State<NgMusicPreview> {
   final _history = _PreviewHistory();
 
   static const _entries = [
-    NgRailEntry(id: 'tab:discover', action: NgRailAction.tab, label: 'Home', icon: Icons.home_rounded),
-    NgRailEntry(id: 'music', action: NgRailAction.music, label: 'Music', icon: Icons.library_music_rounded),
-    NgRailEntry(id: 'tab:search', action: NgRailAction.tab, label: 'Search', icon: Icons.search_rounded),
+    NgRailEntry(id: 'tab:discover', action: NgRailAction.tab, label: 'Home', icon: Symbols.home_rounded),
+    NgRailEntry(id: 'music', action: NgRailAction.music, label: 'Music', icon: Symbols.library_music_rounded),
+    NgRailEntry(id: 'tab:search', action: NgRailAction.tab, label: 'Search', icon: Symbols.search_rounded),
   ];
 
   @override

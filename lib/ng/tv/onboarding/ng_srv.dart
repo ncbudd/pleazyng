@@ -482,6 +482,7 @@ class NgHouseholdDevice {
   final VoidCallback? onPressed;
 }
 
+// ignore: unused-code
 /// srv-06: household sharing. Rows x 48 to 568 from y 162 (Share from this TV, This TV is called, Also share
 /// settings), "Found on this network" and the found TVs from y 330, and the code card (x 612 to 912, y 162 to 340)
 /// with a four-digit code, shown only while sharing is on and never focusable.

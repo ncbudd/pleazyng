@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import '../../../widgets/app_icon.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../widgets/system_clock.dart';
@@ -1316,7 +1317,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                     children: [
                       Flexible(child: Text(t.ng.searchRequestTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
                       const SizedBox(width: 4),
-                      const Icon(Symbols.chevron_right_rounded, size: 18),
+                      const AppIcon(Symbols.chevron_right_rounded, size: 18),
                     ],
                   ),
                 ],

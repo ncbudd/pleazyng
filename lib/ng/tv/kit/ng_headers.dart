@@ -117,6 +117,7 @@ class NgKeyHints extends StatelessWidget {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
+// ignore: unused-code
 /// A coach tip (S3-KIT §2.18): an opaque chip bubble with a small arrow, 12/500 t1. Never focusable.
 class NgCoachTip extends StatelessWidget {
   const NgCoachTip(this.text, {super.key, this.arrowLeft = 18, this.above = false});
@@ -195,6 +196,7 @@ class NgScrollThumb extends StatelessWidget {
   );
 }
 
+// ignore: unused-code
 /// Hero pager marks (14 x 3, 5 apart); the [current] one in t1, the rest at .38.
 class NgPagerMarks extends StatelessWidget {
   const NgPagerMarks({super.key, required this.count, required this.current});

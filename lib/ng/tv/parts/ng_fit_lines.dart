@@ -138,6 +138,7 @@ class NgStepTitle extends StatelessWidget {
   );
 }
 
+// ignore: unused-code
 /// One line that steps its size down (to [minScale]) before it is cut: a card title that fits at 92% is shown whole.
 class NgStepLine extends StatelessWidget {
   const NgStepLine(this.text, {super.key, required this.style, this.minScale = 0.78});

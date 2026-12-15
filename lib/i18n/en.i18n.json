@@ -6595,8 +6595,7 @@
         "prompts": {
           "keepWatching": "Keep watching",
           "stop": "Stop",
-          "lookingForCopy": "Looking for a copy on your other servers",
-          "chooseTracksSubtitle": "Pick the tracks for this one"
+          "lookingForCopy": "Looking for a copy on your other servers"
         },
         "live": {
           "channels": "Channels",
@@ -6604,13 +6603,10 @@
           "nextChannel": "Next channel",
           "record": "Record",
           "stopRecording": "Stop recording",
-          "live": "Live",
           "goLive": "Go to live",
           "noGuide": "No programme information",
           "timeRange": "${start} – ${end}",
-          "channelLine": "${number} · ${name}",
-          "rewind": "Back 10 seconds",
-          "forward": "Forward 10 seconds"
+          "channelLine": "${number} · ${name}"
         }
       },
       "season": {
@@ -6694,7 +6690,6 @@
         "watched": "Watched",
         "empty": "Nothing in here yet",
         "loadFailed": "Could not load this list",
-        "loading": "Loading",
         "keyOk": "OK",
         "hintPlaysFromHere": "plays from here",
         "keyRight": "Right",
@@ -7448,7 +7443,6 @@
     "deleteKey": "Delete",
     "clear": "Clear",
     "recentSearches": "Recent searches",
-    "voiceLater": "Voice search comes in a later update",
     "noResults": "Nothing found",
     "typeToSearch": "Type at least two letters",
     "classicView": "Classic view",
@@ -7458,12 +7452,8 @@
     "libraries": "Libraries",
     "mergeCopies": "Show copies as one title",
     "shareWatched": "Share watched across copies",
-    "on": "On",
-    "off": "Off",
     "allCopies": "${title}, all copies",
     "onlyLibrary": "${title} only",
-    "librariesMoveNote": "These move to Settings later",
-    "tooManyToMerge": "Too many titles to show copies together; showing ${title}",
     "becauseYouWatched": "Because you watched ${title}",
     "genreForYou": "${genre} for you",
     "collections": "Collections",
@@ -7479,8 +7469,6 @@
       "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} title",
       "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titles"
     },
-    "plexLinkStep": "Go to plex.tv/link and enter this code",
-    "plexLinkScan": "Or scan this with your phone",
     "switchTo": "Switch to",
     "onThisTv": "On this TV",
     "account": "Account",
@@ -7506,7 +7494,6 @@
     "findNextHintLeftRight": "Left / Right",
     "findNextHintTurnDeck": "previous or next pick",
     "findNextHintUndo": "undoes the last skip, then leaves",
-    "noRecentSearches": "Your searches show up here",
     "collectionCount(param=n)": {
       "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collection",
       "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collections"
@@ -7516,6 +7503,7 @@
       "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlists"
     },
     "noPlaylistsTitle": "No playlists yet",
-    "noPlaylistsBody": "Playlists you make on the server will show up here."
+    "noPlaylistsBody": "Playlists you make on the server will show up here.",
+    "photoSlideshowLabel": "Slideshow"
   }
 }

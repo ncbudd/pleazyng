@@ -93,6 +93,7 @@ abstract final class NgLibraryKeys {
   static NgFocusKey letter(String letter) => alpha.child('l${letter.codeUnits.join('-')}');
 }
 
+// ignore: unused-code
 /// How the page was opened (TV-SPEC §14 tab rule): from the rail it always opens on the first tab (Recommended);
 /// coming back to a page that stayed alive restores everything by itself.
 enum NgLibraryOpen { rail, other }
@@ -2244,6 +2245,7 @@ String ngHubTitle(String title) {
   return name.isEmpty ? out : '$out $name';
 }
 
+// ignore: unused-code
 /// Drops the posters a hub row repeats from any row above it (R3: the earlier row wins; 12-10: "Trending" and
 /// "Recently released" shared most of their posters), keeping a row whole while fewer than [minItems] would be
 /// left; empty hubs go.

@@ -52,7 +52,7 @@ class _NgPrivacyPageState extends State<NgPrivacyPage> {
               return Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'https://snape.tech/privacy/pleazyng/',
+                  t.about.privacyPolicy,
                   style: NgKit.text(14, 20, tokens.textSecondary, weight: FontWeight.w500),
                 ),
               );

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
@@ -11,6 +12,7 @@ import '../../../services/settings_service.dart';
 import '../../../utils/rating_utils.dart' show ratingSourceLabel;
 import '../../../utils/media_image_helper.dart';
 import '../../../widgets/media_rating_badge.dart' show mediaRatingLabel;
+import '../../../widgets/app_icon.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_versions.dart';
 import '../../core/media/ng_duration.dart';
@@ -419,7 +421,7 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                           if (res != null) ...[const SizedBox(width: 8), NgTag(res)],
                           if (e.isWatched) ...[
                             const SizedBox(width: 8),
-                            Icon(Icons.check_rounded, size: 14, color: tokens.watched),
+                            AppIcon(Symbols.check_rounded, size: 14, color: tokens.watched),
                           ],
                         ],
                       ),
