@@ -174,7 +174,7 @@ env:
 concurrency:
   # Keep one immutable candidate's retries together, but let a newer source
   # proceed while a superseded release is still finishing an expensive job.
-  group: ${{ inputs.action == 'apple-signing-preflight' && 'pleazyng-apple-signing-preflight' || (inputs.recovery_source_sha != '' && inputs.rebuild_tvos && !inputs.rebuild_ios && format('pleazyng-tvos-repair-{0}', inputs.build_version)) || (inputs.mode == 'ios-store' || inputs.mode == 'tvos-store') && format('pleazyng-{0}-{1}', inputs.mode, inputs.build_version) || inputs.action == 'release' && format('pleazyng-versioned-release-{0}', inputs.candidate_ref) || inputs.action == 'build' && 'pleazyng-candidate-build-v2' || 'pleazyng-core-release-v2' }}
+  group: ${{ inputs.action == 'apple-signing-preflight' && 'pleazyng-apple-signing-preflight' || (inputs.recovery_source_sha != '' && inputs.rebuild_tvos && !inputs.rebuild_ios && format('pleazyng-tvos-repair-{0}', inputs.build_version)) || (inputs.mode == 'ios-store' || inputs.mode == 'tvos-store') && format('pleazyng-{0}-{1}', inputs.mode, inputs.build_version) || inputs.action == 'release' && format('pleazyng-versioned-release-{0}', inputs.candidate_ref) || inputs.action == 'build' && inputs.mode == 'webos-validation' && 'pleazyng-webos-validation-v1' || inputs.action == 'build' && 'pleazyng-candidate-build-v2' || 'pleazyng-core-release-v2' }}
   cancel-in-progress: false
   queue: max
 
