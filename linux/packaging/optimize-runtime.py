@@ -89,7 +89,19 @@ def optimize(bundle: Path) -> dict:
     for row in removed_dv:
         removed.append({**row, "path": "tools/dv/" + row["path"]})
     shared = share_identical_libraries(bundle)
-    if report is not None and removed_dv:
+    shared_notices = []
+    if report is not None:
+        notices_by_digest = {}
+        for relative, checksum in sorted(report["files"].items()):
+            notice = Path(relative)
+            if notice.parent != Path("notices/system") or not notice.name.endswith("-copyright"):
+                continue
+            retained = notices_by_digest.setdefault(checksum, relative)
+            if retained == relative:
+                continue
+            (dv / notice).unlink()
+            shared_notices.append({"path": relative, "sharedWith": retained, "sha256": checksum})
+    if report is not None and (removed_dv or shared_notices):
         original = dv / "provenance.original.json"
         if original.is_symlink():
             raise ValueError("Original DV provenance output cannot be a symbolic link")
@@ -98,6 +110,7 @@ def optimize(bundle: Path) -> dict:
         report["packageOptimization"] = {
             "recipeSha256": digest(Path(__file__)), "originalProvenanceSha256": digest(original),
             "removedBuildInputs": removed_dv,
+            "sharedSystemNotices": shared_notices,
             "runtimeCodeChanged": False,
         }
         report["files"] = {
@@ -110,6 +123,7 @@ def optimize(bundle: Path) -> dict:
         verify_dv(dv, report["architecture"])
     return {"schemaVersion": 1, "target": "linux", "before": before, "after": size(bundle),
             "removedBuildInputs": removed, "sharedLibraries": shared,
+            "sharedSystemNotices": shared_notices,
             "loaderPathsChanged": False, "runtimeCodeChanged": False,
             "physicalDeviceQualified": False}
 

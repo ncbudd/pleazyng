@@ -57,6 +57,28 @@ class VerifiedPruningTests(unittest.TestCase):
         self.assertEqual(repeated["sharedLibraries"], [])
         self.assertEqual(repeated["before"], repeated["after"])
 
+    def test_one_copy_of_identical_system_notices_is_retained_with_provenance(self):
+        first = "notices/system/libgcc-s1-copyright"
+        second = "notices/system/libstdc++6-copyright"
+        (self.dv / first).parent.mkdir()
+        for relative in (first, second):
+            (self.dv / relative).write_text("identical copyright notice\n")
+            self.report["files"][relative] = runtime.digest(self.dv / relative)
+        (self.dv / "provenance.json").write_text(json.dumps(self.report))
+
+        result = runtime.optimize(self.bundle)
+
+        self.assertEqual(result["sharedSystemNotices"], [{
+            "path": second, "sharedWith": first, "sha256": self.report["files"][first],
+        }])
+        self.assertEqual((self.dv / first).read_text(), "identical copyright notice\n")
+        self.assertFalse((self.dv / second).exists())
+        optimized = json.loads((self.dv / "provenance.json").read_text())
+        self.assertEqual(optimized["packageOptimization"]["sharedSystemNotices"],
+                         result["sharedSystemNotices"])
+        verify_dv(self.dv, "x86_64")
+        self.assertEqual(runtime.optimize(self.bundle)["sharedSystemNotices"], [])
+
     def test_invalid_input_is_rejected_before_pruning_anything(self):
         (self.dv / "bin/ffmpeg").write_text("tampered\n")
         with self.assertRaisesRegex(ValueError, "hash mismatch"):
