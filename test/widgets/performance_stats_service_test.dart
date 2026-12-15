@@ -386,6 +386,16 @@ void main() {
   });
 
   group('PerformanceStatsService dropped frames', () {
+    test('webOS reports unavailable when neither frame counter exists', () async {
+      final stats = await _firstStats(_PropertyPlayer(const {}, type: 'webos'));
+      expect(stats.droppedFramesFormatted, 'N/A');
+    });
+
+    test('a measured zero remains visible even with only one counter', () async {
+      final stats = await _firstStats(_PropertyPlayer({'decoder-frame-drop-count': '0'}));
+      expect(stats.droppedFramesFormatted, '0');
+    });
+
     test('sums the VO and decoder counts from the native stats', () async {
       final stats = await _firstStats(
         _NativeStatsPlayer({'playerType': 'mpv', 'frame-drop-count': '7', 'decoder-frame-drop-count': '2'}),

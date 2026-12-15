@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Show unavailable dropped-frame statistics as N/A on webOS and other players without frame counters.
 - Open the Ng home, navigation and detail pages on desktop with mouse scrolling, hover and right-click actions.
 - Fit webOS hardware video to the scaled screen and keep the original source crop.
 - Give Roku larger menu rows and a dedicated panel for the focused title, list position and connection status.
