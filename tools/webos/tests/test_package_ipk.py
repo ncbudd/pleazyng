@@ -47,6 +47,41 @@ def make_staging_tree(root: Path) -> tuple[Path, Path]:
 
 
 class PackageIpkTests(unittest.TestCase):
+    def test_build_inputs_are_removed_but_corresponding_sources_stay_bundled(self) -> None:
+        with tempfile.TemporaryDirectory(dir=os.environ["PLEZY_WEBOS_TEST_TMP"]) as temporary:
+            output, app = make_staging_tree(Path(temporary))
+            paths = {"lib/libtorrent-rasterbar.a": b"unused archive",
+                     "include/libtorrent/session.hpp": b"unused SDK header",
+                     "lib/cmake/LibtorrentRasterbar/config.cmake": b"unused SDK config",
+                     "lib/romm-notices/host/include/miniaudio.h": b"corresponding source",
+                     "share/plezy/licenses/libtorrent.txt": b"license"}
+            for relative, contents in paths.items():
+                destination = app / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(contents)
+            artifact = package_ipk.package(app, output)
+            with tarfile.open(fileobj=io.BytesIO(verify_package.read_ar_archive(artifact)["data.tar.gz"]), mode="r:gz") as archive:
+                names = set(archive.getnames())
+            prefix = str(verify_package.APP_ROOT) + "/"
+            for relative in list(paths)[:3]:
+                self.assertNotIn(prefix + relative, names)
+            for relative in list(paths)[3:]:
+                self.assertIn(prefix + relative, names)
+            report = json.loads((output / "webos-runtime-size.json").read_text())
+            self.assertLess(report["afterBytes"], report["beforeBytes"])
+            self.assertFalse(report["physicalDeviceQualified"])
+
+    def test_ipk_verifier_rejects_build_only_runtime_entries(self) -> None:
+        for name in ("lib/libtorrent-rasterbar.a", "lib/pkgconfig/libtorrent.pc", "include/libtorrent/version.hpp"):
+            with self.subTest(name=name):
+                output = io.BytesIO()
+                with tarfile.open(fileobj=output, mode="w:gz") as archive:
+                    row = tarfile.TarInfo(str(verify_package.APP_ROOT / name))
+                    row.size, row.mode = 1, 0o644
+                    archive.addfile(row, io.BytesIO(b"x"))
+                with self.assertRaisesRegex(ValueError, "build-only"):
+                    verify_package.read_tar_members(output.getvalue(), set())
+
     def test_regular_webos_ipk_validation_requires_visualizer_runtime(self) -> None:
         with self.assertRaisesRegex(ValueError, "omits the required MilkRust runtime"):
             verify_package.inspect_visualizer({})

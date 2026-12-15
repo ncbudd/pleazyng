@@ -1,0 +1,129 @@
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+
+import report_package_size as sizes
+
+
+class PackageSizeTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def zip(self, entries, name='app.apk'):
+        path = self.root / name
+        with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            for key, content in entries.items():
+                archive.writestr(key, content)
+        return path
+
+    def test_android_bundle_separates_upload_symbols_from_runtime(self):
+        path = self.zip({'base/lib/arm64-v8a/libapp.so': b'a' * 100,
+                         'BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/libapp.so.sym': b'b' * 500,
+                         'base/assets/name.txt': b'c' * 50}, 'app.aab')
+        report = sizes.measure(path, profile='android-play', expected_abis=['arm64-v8a'])
+        self.assertEqual(report['archive_bytes'], path.stat().st_size)
+        self.assertEqual(report['runtime_payload_bytes'], 150)
+        self.assertEqual(report['upload_metadata_bytes'], 500)
+        self.assertEqual(report['violations'], [])
+
+    def test_compatible_abis_and_no_developer_inputs_are_enforced(self):
+        path = self.zip({'lib/armeabi-v7a/libapp.so': b'app',
+                         'assets/litert/samsung/litecore/lib/arm64-v8a/libvendor.so': b'npu',
+                         'lib/libtorrent.a': b'build only'})
+        report = sizes.measure(path, expected_abis=['armeabi-v7a'])
+        self.assertTrue(any('ABI set differs' in error for error in report['violations']))
+        self.assertTrue(any('Samsung runtime' in error for error in report['violations']))
+        self.assertTrue(any('build-only' in error for error in report['violations']))
+
+    def test_duplicate_sources_use_sha_not_name_or_size(self):
+        payload = b'x' * 65536
+        path = self.zip({'assets/romm-notices/arm64-v8a/core.tar.xz': payload,
+                         'assets/romm-notices/x86_64/core.tar.xz': payload,
+                         'assets/romm-notices/shared/other.tar.xz': b'y' * len(payload)})
+        report = sizes.measure(path)
+        self.assertEqual(len(report['duplicates']), 1)
+        self.assertEqual(report['duplicates'][0]['redundant_bytes'], len(payload))
+        self.assertEqual(len(report['duplicates'][0]['paths']), 2)
+        self.assertIn('duplicate bundled source', report['violations'][0])
+
+    def test_directory_hardlinks_count_once_and_directory_symlinks_are_not_followed(self):
+        app = self.root / 'runtime'
+        app.mkdir()
+        (app / 'lib').mkdir()
+        (app / 'lib/a.so').write_bytes(b'a' * 100)
+        os.link(app / 'lib/a.so', app / 'lib/b.so')
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (outside / 'private').write_bytes(b'not an app entry')
+        (app / 'external').symlink_to(outside, target_is_directory=True)
+        report = sizes.measure(app)
+        self.assertEqual(report['runtime_payload_bytes'], 100 + (app / 'external').lstat().st_size)
+        self.assertEqual(report['entry_count'], 3)
+        self.assertFalse(any('private' in row['path'] for row in report['largest_files']))
+
+    def test_tar_and_ipk_report_runtime_without_unpacking(self):
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode='w:gz') as tar:
+            info = tarfile.TarInfo('usr/palm/applications/app/lib/library.so')
+            info.size = 123
+            tar.addfile(info, io.BytesIO(b'x' * 123))
+            link = tarfile.TarInfo('usr/palm/applications/app/lib/alias.so')
+            link.type = tarfile.LNKTYPE
+            link.linkname = info.name
+            tar.addfile(link)
+        payload = archive.getvalue()
+        path = self.root / 'app.ipk'
+        header = f"{'data.tar.gz/':<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(payload):<10}`\n".encode()
+        path.write_bytes(b'!<arch>\n' + header + payload + (b'\n' if len(payload) % 2 else b''))
+        report = sizes.measure(path)
+        self.assertEqual(report['runtime_payload_bytes'], 123)
+        self.assertEqual(report['representation'], 'ar_data_tar')
+        self.assertEqual(report['entry_count'], 2)
+
+    def test_path_traversal_duplicate_paths_and_bombs_fail(self):
+        with self.assertRaisesRegex(ValueError, 'Unsafe'):
+            sizes.measure(self.zip({'../outside': b'x'}))
+        path = self.root / 'duplicates.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('a', b'a')
+            archive.writestr('./a', b'b')
+        with self.assertRaisesRegex(ValueError, 'Duplicate package paths'):
+            sizes.measure(path)
+        old = sizes.MAX_PAYLOAD
+        try:
+            sizes.MAX_PAYLOAD = 5
+            with self.assertRaisesRegex(ValueError, 'bounds'):
+                sizes.measure(self.zip({'assets/romm-notices/a': b'x' * 10}))
+        finally:
+            sizes.MAX_PAYLOAD = old
+
+    def test_comparisons_require_matching_profile_and_representation(self):
+        report = {'schema_version': 1, 'representation': 'zip', 'profile': 'android-arm64',
+                  'archive_bytes': 10_000_000, 'runtime_payload_bytes': 20_000_000}
+        self.assertEqual(sizes.compare(report, report), [])
+        self.assertEqual(len(sizes.compare(dict(report, archive_bytes=12_000_000), report)), 1)
+        with self.assertRaisesRegex(ValueError, 'same profile'):
+            sizes.compare(dict(report, profile='android-play'), report)
+        with self.assertRaisesRegex(ValueError, 'same profile'):
+            sizes.compare(dict(report, representation='tar'), report)
+
+    def test_unknown_archive_format_keeps_payload_unknown(self):
+        path = self.root / 'app.dmg'
+        path.write_bytes(b'disk image')
+        report = sizes.measure(path)
+        self.assertIsNone(report['runtime_payload_bytes'])
+        self.assertEqual(report['archive_bytes'], 10)
+        self.assertEqual(report['representation'], 'archive_only')
+
+
+if __name__ == '__main__':
+    unittest.main()

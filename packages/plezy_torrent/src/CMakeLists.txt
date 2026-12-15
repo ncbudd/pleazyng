@@ -42,7 +42,18 @@ else()
   FetchContent_Declare(libtorrent
     URL https://github.com/arvidn/libtorrent/releases/download/v2.0.11/libtorrent-rasterbar-2.0.11.tar.gz
     URL_HASH SHA256=f0db58580f4f29ade6cc40fa4ba80e2c9a70c90265cd77332d3cdec37ecf1e6d)
-  FetchContent_MakeAvailable(libtorrent)
+  FetchContent_GetProperties(libtorrent)
+  if(NOT libtorrent_POPULATED)
+    FetchContent_Populate(libtorrent)
+  endif()
+  # libtorrent is statically linked into our bridge. Its upstream install
+  # rules export a developer SDK (the .a, headers and CMake/pkgconfig files),
+  # none of which the running app uses. EXCLUDE_FROM_ALL is a DIRECTORY
+  # property: the bridge's link dependency still builds torrent-rasterbar,
+  # while a parent install cannot copy that SDK into every app package.
+  if(NOT TARGET torrent-rasterbar)
+    add_subdirectory("${libtorrent_SOURCE_DIR}" "${libtorrent_BINARY_DIR}" EXCLUDE_FROM_ALL)
+  endif()
   add_library(LibtorrentRasterbar::torrent-rasterbar ALIAS torrent-rasterbar)
   if(WIN32 AND DEFINED BINARY_NAME AND TARGET "${BINARY_NAME}")
     set(PLEZY_TORRENT_LICENSE_DESTINATION

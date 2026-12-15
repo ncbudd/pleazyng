@@ -132,6 +132,24 @@ if [[ "${SDKTARGETSYSROOT:-}" != "$NDK_ROOT/sysroots/ca9v1-webosmllib32-linux-gn
   echo "The verified webOS NDK environment did not load the expected target sysroot." >&2
   exit 1
 fi
+# Use the exact binutils verified by ndk_environment.py, never host tools or
+# an ambient STRIP/OBJCOPY override from another target's build environment.
+mapfile -t NATIVE_SYMBOL_TOOLS < <("$WEBOS_PYTHON_BIN" - "$ROOT/tools/webos/compatibility.json" "$NDK_ROOT" <<'PYTOOLS'
+import json
+from pathlib import Path
+import sys
+
+tools = json.loads(Path(sys.argv[1]).read_text())["engineBuild"]["ndkTools"]
+for name in ("strip", "objcopy"):
+    print(Path(sys.argv[2]) / tools[name]["path"])
+PYTOOLS
+)
+if (( ${#NATIVE_SYMBOL_TOOLS[@]} != 2 )); then
+  echo "Cannot resolve pinned webOS native symbol tools." >&2
+  exit 1
+fi
+export PLEAZYNG_WEBOS_STRIP="${NATIVE_SYMBOL_TOOLS[0]}"
+export PLEAZYNG_WEBOS_OBJCOPY="${NATIVE_SYMBOL_TOOLS[1]}"
 
 PACKAGER="$ROOT/tools/webos/bin/ares-package"
 if [[ ! -x "$PACKAGER" ]]; then
@@ -188,10 +206,16 @@ if [[ ! "$GIT_COMMIT" =~ ^[0-9a-f]{40,64}$ ]]; then
   echo "The WebOS package source commit must be a full hexadecimal Git object ID." >&2
   exit 1
 fi
+# Retain target debug information separately from the installable IPK. The
+# packager hashes loaded ELF sections before/after stripping and writes final
+# runtime receipts before application provenance is generated below.
+export PLEAZYNG_WEBOS_NATIVE_SYMBOLS="$ROOT/debug-info/webos-native"
+mkdir -p "$PLEAZYNG_WEBOS_NATIVE_SYMBOLS"
 python3 "$ROOT/scripts/provider_build_config.py" --platform tv --output "$ROOT/.dart_tool/provider-release.json"
 flutter-webos build webos \
   --no-pub \
   --release \
+  --split-debug-info="$ROOT/debug-info/webos-dart" \
   --target-arch arm \
   --target-backend-type wayland \
   --dart-define=PLEZY_WEBOS=true \

@@ -372,6 +372,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 33CC10FB2044A3C60003C045 /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
+				A512C0000000000000000001 /* Select native macOS plugins */,
 				B7F1001AA1100000000000A2 /* Isolate LuaJIT runtime */,
 				B7F1001AA1100000000000A1 /* Build MilkRust Runtime */,
 				5E41E5A55F14C910C5BEEE03 /* [CP] Check Pods Manifest.lock */,
@@ -385,6 +386,7 @@
 				38D3B21B4A8B8C7FF266779D /* [CP] Embed Pods Frameworks */,
 				B7F1001AA1100000000000A3 /* Install RomM Worker */,
 				A511C0000000000000000003 /* Prune verified static MPVKit wrappers */,
+				A512C0000000000000000002 /* Verify native macOS plugins */,
 			);
 			buildRules = (
 			);
@@ -682,6 +684,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/prune_static_mpv_frameworks.py\"\n";
+		};
+		A512C0000000000000000001 /* Select native macOS plugins */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Select native macOS plugins";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --check-build\n";
+		};
+		A512C0000000000000000002 /* Verify native macOS plugins */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Verify native macOS plugins";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --verify-bundle \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1099,6 +1125,8 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../native/games/steam", "$(SRCROOT)/../.dart_tool/games/steam/ihslib/include", "$(SRCROOT)/../.dart_tool/games/steam/opus/include", "$(SRCROOT)/../.dart_tool/games/steam/pyrowave/metal");
 				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/plezy-luajit/libplezy_luajit.dylib", "-weak_framework", PIP, "$(DERIVED_FILE_DIR)/plezy-steam/libplezy_steam.a", "$(DERIVED_FILE_DIR)/plezy-milkrust/libmilkrust_native.a", "-lc++", "-liconv", "-framework", OpenGL, "-framework", ImageIO, "-framework", VideoToolbox, "-framework", AudioToolbox, "-framework", CoreMedia, "-framework", CoreVideo, "-framework", AVFoundation, "-framework", Security, "-framework", Network, "-framework", Metal, "-framework", IOSurface);
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				DEAD_CODE_STRIPPING = YES;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;

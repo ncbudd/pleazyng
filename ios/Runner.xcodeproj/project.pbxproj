@@ -695,7 +695,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_ios_bundle.py\" --xcode-phase\n";
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_ios_bundle.py\" --xcode-phase\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\n";
 		};
 		A511C0000000000000000004 /* Verify scoped iOS plugins */ = {
 			isa = PBXShellScriptBuildPhase;

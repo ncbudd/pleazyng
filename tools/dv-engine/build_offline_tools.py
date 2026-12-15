@@ -30,6 +30,14 @@ ENCODER_FLAGS = [
     '--enable-ffmpeg', '--enable-ffprobe',
 ]
 
+# This private Python executes the bundled converter; it does not compile
+# extension modules. Keep its runtime stdlib and lib-dynload modules, excluding
+# CPython's static link archives and build configuration from normal installs.
+RUNTIME_STDLIB_IGNORE = shutil.ignore_patterns(
+    '__pycache__', 'test', 'tests', 'site-packages', 'dist-packages',
+    'ensurepip', 'idlelib', 'config-*', '*.a', '*.o',
+)
+
 
 def run(arguments, *, cwd=None, capture=False):
     result = subprocess.run(list(map(str, arguments)), cwd=cwd, check=True, text=True,
@@ -72,7 +80,7 @@ def package_runtime(work: Path, wheel_site: Path, encoder: Path, baker: Path) ->
     for directory in ('bin', 'plugins', 'share', 'notices'):
         (root / directory).mkdir()
     shutil.copytree(sysconfig.get_path('stdlib'), root / 'lib/python3.12',
-                    ignore=shutil.ignore_patterns('__pycache__', 'test', 'tests', 'site-packages', 'dist-packages', 'ensurepip', 'idlelib'))
+                    ignore=RUNTIME_STDLIB_IGNORE)
     shutil.copy2(Path(sys.executable).resolve(), root / 'bin/python3.12')
     for source in wheel_site.iterdir():
         if not source.name.startswith('vapoursynth'):

@@ -324,39 +324,62 @@ def _is_ad_hoc_signature(framework: Path) -> bool:
 
 
 def _bundle_bytes(path: Path) -> int:
-    return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
+    return sum(item.stat().st_size for item in path.rglob("*") if item.is_file() and not item.is_symlink())
 
 
-def _check_paths(framework: Path) -> None:
+def _check_paths(framework: Path, *, versioned: bool = False) -> None:
     # iOS frameworks are flat bundles. Never follow a link into a package cache,
     # another build product, or the host's filesystem during a packaging edit.
-    if framework.is_symlink() or any(path.is_symlink() for path in framework.rglob("*")):
+    if framework.is_symlink():
         raise BundleSizeError(f"Refusing to modify a symlinked iOS framework: {framework.name}")
+    for path in framework.rglob("*"):
+        if path.is_symlink() and (not versioned or not path.resolve(strict=True).is_relative_to(framework.resolve())):
+            raise BundleSizeError(f"Refusing to modify a symlinked iOS framework: {framework.name}")
 
 
-def optimize_framework(framework: Path, *, identity: str, keychain: str | None) -> dict | None:
-    _check_paths(framework)
-    info = plistlib.loads((framework / "Info.plist").read_bytes())
+def runtime_fingerprints(path: Path) -> list:
+    # Strip must not alter any loaded code/data section, even if exports match.
+    if __package__:
+        from .macho_size import inspect_native_binary
+    else:
+        from macho_size import inspect_native_binary
+    return [(row["architecture"], row["runtime_sections_sha256"])
+            for row in inspect_native_binary(path.read_bytes())["slices"]]
+
+
+def optimize_framework(framework: Path, *, identity: str | None, keychain: str | None,
+                       versioned: bool = False, symbol_dir: Path | None = None) -> dict | None:
+    _check_paths(framework, versioned=versioned)
+    info_path = framework / "Info.plist"
+    if versioned and not info_path.is_file():
+        info_path = framework / "Resources/Info.plist"
+    info = plistlib.loads(info_path.read_bytes())
     executable = info.get("CFBundleExecutable")
     bundle_identifier = info.get("CFBundleIdentifier")
     if not isinstance(executable, str) or not executable or Path(executable).name != executable:
         raise BundleSizeError(f"Invalid framework executable: {framework.name}")
     if not isinstance(bundle_identifier, str) or not bundle_identifier:
         raise BundleSizeError(f"Invalid framework bundle identifier: {framework.name}")
-    binary = framework / executable
+    binary = (framework / executable).resolve(strict=True)
     original = symbol_inventory(binary)
-    edits, removed = asset_changes(framework / "flutter_assets") if framework.name == "App.framework" else ({}, [])
-    identifier_mismatch = _signature_identifier(framework) != bundle_identifier
-    ad_hoc_signature = _is_ad_hoc_signature(framework)
+    original_runtime = runtime_fingerprints(binary) if original["local_count"] else None
+    assets_relative = Path("Resources/flutter_assets" if versioned else "flutter_assets")
+    edits, removed = asset_changes(framework / assets_relative) if framework.name == "App.framework" else ({}, [])
+    identifier_mismatch = identity is not None and _signature_identifier(framework) != bundle_identifier
+    ad_hoc_signature = identity not in (None, "-") and _is_ad_hoc_signature(framework)
     if not original["local_count"] and not edits and not removed and not identifier_mismatch and not ad_hoc_signature:
         return None
     before = _bundle_bytes(framework)
     entitlements = _entitlements(framework)
-    with tempfile.TemporaryDirectory(prefix=".pleazyng-size-", dir=framework.parent.parent.parent) as temporary:
+    application = next((parent for parent in framework.parents if parent.suffix == ".app"), None)
+    staging_parent = application.parent if application is not None else framework.parent
+    if symbol_dir is not None and application is not None and symbol_dir.resolve().is_relative_to(application.resolve()):
+        raise BundleSizeError("Debug symbols must stay outside the application bundle")
+    with tempfile.TemporaryDirectory(prefix=".pleazyng-size-", dir=staging_parent) as temporary:
         work = Path(temporary)
         staged = work / framework.name
-        shutil.copytree(framework, staged)
-        staged_binary = staged / executable
+        shutil.copytree(framework, staged, symlinks=versioned)
+        staged_binary = staged / binary.relative_to(framework.resolve())
         removed_symbols = 0
         if original["local_count"]:
             stripped = work / "stripped-binary"
@@ -366,6 +389,8 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             if (current["local_count"] > original["local_count"]
                     or any(current[key] != original[key] for key in ("externals", "exports", "uuids"))):
                 raise BundleSizeError(f"Strip changed public symbols, exports or UUID: {framework.name}")
+            if runtime_fingerprints(stripped) != original_runtime:
+                raise BundleSizeError(f"Strip changed loaded code/data sections: {framework.name}")
             removed_symbols = original["local_count"] - current["local_count"]
             # The linker may retain local symbols required by relocations. If
             # strip leaves the bytes unchanged, avoid pointless re-signing on
@@ -373,27 +398,40 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             if (stripped.read_bytes() == staged_binary.read_bytes() and not edits and not removed
                     and not identifier_mismatch and not ad_hoc_signature):
                 return None
+            if symbol_dir is not None and stripped.read_bytes() != staged_binary.read_bytes():
+                source_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+                archive = symbol_dir / framework.name / (source_sha256 + ".unstripped")
+                archive.parent.mkdir(parents=True, exist_ok=True)
+                if archive.exists() and hashlib.sha256(archive.read_bytes()).hexdigest() != source_sha256:
+                    raise BundleSizeError("External native symbol archive changed")
+                if not archive.exists():
+                    shutil.copy2(binary, archive)
             stripped.replace(staged_binary)
-        assets = staged / "flutter_assets"
+        assets = staged / assets_relative
         for name, contents in edits.items():
             (assets / name).write_bytes(contents)
         for name in removed:
             (assets / name).unlink()
-        sign = ["codesign", "--force", "--sign", identity, "--identifier", bundle_identifier,
-                "--timestamp=none", "--preserve-metadata=flags",
-                "--generate-entitlement-der"]
-        if keychain:
-            sign += ["--keychain", keychain]
-        if entitlements:
-            entitlement_file = work / "entitlements.plist"
-            entitlement_file.write_bytes(plistlib.dumps(entitlements))
-            sign += ["--entitlements", str(entitlement_file)]
-        _run([*sign, str(staged)])
-        _run(["codesign", "--verify", "--strict", str(staged)])
-        if _signature_identifier(staged) != bundle_identifier:
-            raise BundleSizeError(f"Re-signing did not restore the framework bundle identifier: {framework.name}")
-        if _entitlements(staged) != entitlements:
-            raise BundleSizeError(f"Re-signing changed framework entitlements: {framework.name}")
+        if identity is not None:
+            sign = ["codesign", "--force", "--sign", identity, "--identifier", bundle_identifier,
+                    "--timestamp=none", "--preserve-metadata=flags",
+                    "--generate-entitlement-der"]
+            if keychain:
+                sign += ["--keychain", keychain]
+            if entitlements:
+                entitlement_file = work / "entitlements.plist"
+                entitlement_file.write_bytes(plistlib.dumps(entitlements))
+                sign += ["--entitlements", str(entitlement_file)]
+            _run([*sign, str(staged)])
+            _run(["codesign", "--verify", "--strict", str(staged)])
+            if _signature_identifier(staged) != bundle_identifier:
+                raise BundleSizeError(f"Re-signing did not restore the framework bundle identifier: {framework.name}")
+            if _entitlements(staged) != entitlements:
+                raise BundleSizeError(f"Re-signing changed framework entitlements: {framework.name}")
+        elif _signature_identifier(staged) is not None:
+            # This artifact explicitly disables signing. Remove an invalidated
+            # upstream signature; a later signed distribution signs its own copy.
+            _run(["codesign", "--remove-signature", str(staged)])
         signed = symbol_inventory(staged_binary)
         if any(signed[key] != original[key] for key in ("externals", "exports", "uuids")):
             raise BundleSizeError(f"Re-signing changed framework exports or UUID: {framework.name}")
@@ -412,7 +450,8 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             "removed_assets": removed, "rewritten_manifests": sorted(edits),
             "signature_identifier_repaired": identifier_mismatch,
             "ad_hoc_signature_repaired": ad_hoc_signature,
-            "exports_preserved": True, "uuid_preserved": True, "signature_verified": True}
+            "exports_preserved": True, "uuid_preserved": True,
+            "runtime_sections_preserved": True, "signature_verified": identity is not None}
 
 
 def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) -> dict:

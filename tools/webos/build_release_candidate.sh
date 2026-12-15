@@ -346,6 +346,12 @@ if [[ ! -f "$APP_PROVENANCE" || -L "$APP_PROVENANCE" ]]; then
   exit 1
 fi
 install -m 644 -- "$APP_PROVENANCE" "$OUTPUT_ROOT/webos-app-provenance.json"
+RUNTIME_SIZE_REPORT="$(dirname -- "${IPKS[0]}")/webos-runtime-size.json"
+if [[ -L "$RUNTIME_SIZE_REPORT" || ! -f "$RUNTIME_SIZE_REPORT" ]]; then
+  echo "The webOS runtime optimization report is missing." >&2
+  exit 1
+fi
+install -m 644 -- "$RUNTIME_SIZE_REPORT" "$OUTPUT_ROOT/webos-runtime-size.json"
 PACKAGE_VERSION="$("$JSON_PYTHON" "$ROOT/scripts/pubspec_version.py" "$ROOT/pubspec.yaml")"
 PACKAGE_VERSION="${PACKAGE_VERSION%%+*}"
 # Validation mode must exercise the same package/source/version check as release
@@ -355,7 +361,7 @@ PACKAGE_VERSION="${PACKAGE_VERSION%%+*}"
   --artifact "$OUTPUT_ROOT/$(basename -- "${IPKS[0]}")"
 (
   cd -- "$OUTPUT_ROOT"
-  sha256sum -- *.ipk webos-engine-provenance.json webos-app-provenance.json webos-compatibility.json > SHA256SUMS.txt
+  sha256sum -- *.ipk webos-engine-provenance.json webos-app-provenance.json webos-compatibility.json webos-runtime-size.json > SHA256SUMS.txt
 )
 
 printf 'Validated webOS release artifact: %s\n' "$OUTPUT_ROOT/$(basename -- "${IPKS[0]}")"

@@ -100,6 +100,30 @@ class TvosIconSubsetTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 icons.safe_asset(self.assets, name)
 
+    def test_tool_resolution_prefers_custom_engine_and_rejects_wrong_kernel_version(self):
+        flutter = self.root / 'flutter'
+        host = self.root / 'host'
+        (flutter / 'bin/cache/dart-sdk').mkdir(parents=True)
+        (flutter / 'bin/cache/dart-sdk/version').write_text('3.11.1')
+        (host / 'dart-sdk/bin').mkdir(parents=True)
+        (host / 'dart-sdk/version').write_text('3.11.1')
+        cache = flutter / 'bin/cache/artifacts/engine/darwin-x64'
+        cache.mkdir(parents=True)
+        (cache / 'const_finder.dart.snapshot').write_bytes(b'finder')
+        (cache / 'font-subset').write_bytes(b'font tool')
+        dart, finder, subset = icons.resolve_tools(flutter, host)
+        self.assertEqual(finder, cache / 'const_finder.dart.snapshot')
+        (host / 'dart-sdk/version').write_text('different')
+        with self.assertRaisesRegex(ValueError, 'matching the tvOS kernel'):
+            icons.resolve_tools(flutter, host)
+        (host / 'gen').mkdir()
+        (host / 'gen/const_finder.dart.snapshot').write_bytes(b'engine finder')
+        (host / 'dart-sdk/bin/dart').write_bytes(b'engine dart')
+        with patch.object(icons.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)):
+            dart, finder, subset = icons.resolve_tools(flutter, host)
+        self.assertEqual(finder, host / 'gen/const_finder.dart.snapshot')
+        self.assertEqual(dart, host / 'dart-sdk/bin/dart')
+
     def test_xcode_subsets_after_tv_kernel_and_keeps_debug_symbols_external(self):
         script = Path(__file__).with_name('xcode_appletv.sh').read_text()
         release = script[script.index('BuildAppRelease() {'):script.index('\nBuildApp() {')]

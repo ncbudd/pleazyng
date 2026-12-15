@@ -1834,6 +1834,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Retain webOS debugging symbols and package measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: webos-symbols-and-size
+          path: |
+            debug-info/webos-native/
+            debug-info/webos-dart/
+            build/**/webos-runtime-size.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
+
   build-tizen:
     if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'tizen-rebuild') && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.outputs.include_tizen_build == 'true' }}
     needs: validate-trusted-ref
@@ -2405,6 +2418,7 @@ jobs:
           name: ios-symbols
           path: |
             ${{ env.PLEZYNG_APPLE_WORKSPACE }}/debug-info/
+            ${{ env.PLEZYNG_APPLE_WORKSPACE }}/build/symbols/
             ${{ env.APPLE_LOCAL_BUILD_DIR }}/ios-store.xcarchive/dSYMs/
           if-no-files-found: ignore
           overwrite: true
@@ -2894,7 +2908,7 @@ jobs:
         with:
           name: tvos-symbols
           path: |
-            build/symbols/tvos/
+            build/symbols/
             ${{ env.APPLE_LOCAL_BUILD_DIR }}/tvos-store.xcarchive/dSYMs/
           if-no-files-found: ignore
           overwrite: true
@@ -3530,6 +3544,7 @@ jobs:
           name: macos-symbols
           path: |
             ${{ env.PLEZYNG_APPLE_WORKSPACE }}/debug-info/
+            ${{ env.PLEZYNG_APPLE_WORKSPACE }}/build/symbols/
             ${{ env.PLEZYNG_APPLE_WORKSPACE }}/build/macos/Build/Products/**/*.dSYM/
           if-no-files-found: ignore
           overwrite: true

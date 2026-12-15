@@ -107,14 +107,27 @@ def planned_fonts(assets, uses):
 
 def resolve_tools(flutter_root, host_tools):
     sdk = flutter_root / 'bin/cache/dart-sdk'
-    if (sdk / 'version').read_text().strip() != (host_tools / 'dart-sdk/version').read_text().strip():
-        raise ValueError('Flutter and tvOS engine Dart versions must match before reading the kernel')
     cache = flutter_root / 'bin/cache/artifacts/engine'
+    font_tool = next((directory / 'font-subset' for directory in
+                      (host_tools, cache / 'darwin-x64', cache / 'darwin-arm64')
+                      if (directory / 'font-subset').is_file()), None)
+    if font_tool is None:
+        raise ValueError('Flutter font-subset is missing; run flutter precache')
+    engine_finder = host_tools / 'gen/const_finder.dart.snapshot'
+    engine_dart = host_tools / 'dart-sdk/bin/dart'
+    if engine_finder.is_file() and engine_dart.is_file():
+        # A packaged host executable can be the wrong architecture for a new
+        # worker. Probe it just as the build probes frontend_server's runtime.
+        result = subprocess.run([str(engine_dart), '--version'], capture_output=True)
+        if result.returncode == 0:
+            return engine_dart, engine_finder, font_tool
+    if (sdk / 'version').read_text().strip() != (host_tools / 'dart-sdk/version').read_text().strip():
+        raise ValueError('No const_finder matching the tvOS kernel Dart version is available')
     for platform in ('darwin-x64', 'darwin-arm64'):
-        directory = cache / platform
-        if (directory / 'const_finder.dart.snapshot').is_file() and (directory / 'font-subset').is_file():
-            return sdk / 'bin/dart', directory / 'const_finder.dart.snapshot', directory / 'font-subset'
-    raise ValueError('Pinned Flutter const_finder/font-subset tools are missing; run flutter precache')
+        finder = cache / platform / 'const_finder.dart.snapshot'
+        if finder.is_file():
+            return sdk / 'bin/dart', finder, font_tool
+    raise ValueError('Pinned Flutter const_finder is missing; run flutter precache')
 
 
 def subset(kernel, assets, dart, finder, subset_tool):

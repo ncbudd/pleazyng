@@ -19,6 +19,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Iterator
 
+from optimize_runtime import optimize as optimize_runtime
+
 
 APP_ID_PATTERN = re.compile(r"^[a-z0-9.+-]+$")
 VERSION_PATTERN = re.compile(r"^(?:[1-9][0-9]{0,8}|0)\.(?:[1-9][0-9]{0,8}|0)\.(?:[1-9][0-9]{0,8}|0)$")
@@ -439,6 +441,7 @@ def package(
     lg_billing_mode: str = "tester",
     lg_paymentwall_api_origin: str | None = None,
     lg_paymentwall_public_key_sha256: str | None = None,
+    native_symbols: Path | None = None,
 ) -> Path:
     if output_dir.is_symlink() or not output_dir.is_dir():
         raise PackageError("IPK output directory must be a regular directory")
@@ -468,6 +471,12 @@ def package(
     if sorted(path.name for path in expected_data_root.iterdir()) != ["usr"]:
         raise PackageError("IPK staging data tree must contain only usr/")
     list(_iter_tree(expected_data_root))
+
+    # Run before final archive hashes/provenance. Normal release builds supply
+    # an external symbols directory; structural packager tests can still use
+    # synthetic ELF headers without invoking the target binutils.
+    optimization = optimize_runtime(app_real, native_symbols)
+    (output_real / "webos-runtime-size.json").write_text(json.dumps(optimization, indent=2) + "\n")
 
     applications_dir = expected_data_root / "usr/palm/applications"
     packages_dir = expected_data_root / "usr/palm/packages"
@@ -532,6 +541,8 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("-o", "--outdir", type=Path, required=True)
     parser.add_argument("--visualizer-native", type=Path, help="Complete source-built MilkRust ARM bundle required by the standard release path")
     parser.add_argument("--visualizer-manifest-sha256", help="Expected SHA-256 of milkrust-native.json")
+    parser.add_argument("--native-symbols", type=Path, default=os.environ.get("PLEAZYNG_WEBOS_NATIVE_SYMBOLS"),
+                        help="External debug-symbol output for app-owned native ELF files")
     parser.add_argument("--lg-billing-mode", choices=("tester", "paid"), default=os.environ.get("PLEZY_WEBOS_BILLING_MODE", "tester"))
     parser.add_argument("--lg-paymentwall-api-origin", default=os.environ.get("PLEZY_WEBOS_BILLING_API_ORIGIN") or None)
     parser.add_argument(
@@ -556,6 +567,7 @@ def main(argv: list[str] | None = None) -> int:
             lg_billing_mode=args.lg_billing_mode,
             lg_paymentwall_api_origin=args.lg_paymentwall_api_origin,
             lg_paymentwall_public_key_sha256=args.lg_paymentwall_public_key_sha256,
+            native_symbols=args.native_symbols,
         )
         digest = hashlib.sha256()
         with result.open("rb") as packaged:

@@ -16,6 +16,8 @@ from pathlib import Path, PurePosixPath
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/packaging"))
+from native_payload import development_artifact  # noqa: E402
 LOCK_PATH = ROOT / "tools" / "webos" / "compatibility.json"
 APP_ID = "org.snapetech.pleazyng"
 EXPECTED_MAINTAINER = "SnapeTech <noreply@github.com>"
@@ -221,6 +223,8 @@ def read_tar_members(
                 if validate_app_layout:
                     if not (name in allowed_directories or name.startswith(app_prefix) or name.startswith(package_prefix)):
                         raise ValueError(f"unexpected path in Pleazyng IPK: {name!r}")
+                    if member.isfile() and name.startswith(app_prefix) and development_artifact(name[len(app_prefix):]):
+                        raise ValueError(f"build-only file leaked into the runtime IPK: {name!r}")
                     if member.isdir():
                         expected_mode = 0o777 if name == appdata_name else 0o755
                         if member.mode != expected_mode:

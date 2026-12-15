@@ -16,6 +16,20 @@ plugins {
 
 apply(from = rootProject.file("gradle/native-artifacts.gradle.kts"))
 
+// Flutter's ABI split only filters lib/, not ordinary assets. Sideload release
+// jobs build each target separately; AAB/universal jobs keep the union.
+val androidTargetAbi = mapOf(
+  "android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64"
+)
+val androidPackageAbis = providers.gradleProperty("target-platform").orNull
+  ?.split(',')?.map { platform ->
+    androidTargetAbi[platform.trim()]
+      ?: throw GradleException("Unsupported Android target platform: $platform")
+  }?.toSet() ?: androidTargetAbi.values.toSet()
+if (androidPackageAbis.isEmpty()) throw GradleException("Android package needs at least one ABI")
+val automotiveMediaBuild = providers.gradleProperty("pleazyngAutomotiveMedia")
+  .map { it.toBooleanStrict() }.getOrElse(false)
+
 // The native-only instrumentation host does not run Dart's packed-font loader.
 // Keep its original font in the test APK, without restoring a raw production
 // asset or duplicating the checked-in font source.
@@ -242,7 +256,6 @@ val androidLiteRtModelRoot = providers.environmentVariable("PLEZY_LITERT_MODEL_R
   ?.let { File(it) }
   ?: defaultAndroidLiteRtModelRoot
 val bundleAndroidLiteRtModels = providers.environmentVariable("PLEZY_LITERT_BUNDLE_MODELS").orNull != "0"
-val androidLiteRtModelArtifactsRevision = "e80ebf0d8d3a0d98d2ab05319548f844d18e0655"
 val androidLiteRtSamsungRuntimeOverride = providers.environmentVariable("PLEZY_LITERT_SAMSUNG_RUNTIME_ROOT").orNull
   ?.takeIf(String::isNotBlank)
 // JVM tests and lint do not package the app, so they do not need device runtimes.
@@ -568,12 +581,13 @@ val buildAndroidSamsungLiteRtRuntime = tasks.register<Exec>("buildAndroidSamsung
     rootProject.file("../scripts/motion/android_litert_samsung_flatbuffers.patch")
   )
   outputs.dir(androidLiteRtSamsungRuntimeRoot)
-  onlyIf { androidLiteRtSamsungRuntimeOverride == null }
+  onlyIf { androidLiteRtSamsungRuntimeOverride == null && "arm64-v8a" in androidPackageAbis }
   doFirst { environment("ANDROID_HOME", android.sdkDirectory.absolutePath) }
   val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
   commandLine(python, bootstrap.absolutePath, "--output", androidLiteRtSamsungRuntimeRoot.absolutePath)
 }
 val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifacts") {
+  inputs.property("abis", androidPackageAbis.sorted())
   dependsOn(downloadAndroidLiteRtArtifacts)
   dependsOn(buildAndroidSamsungLiteRtRuntime)
   from(provider { zipTree(File(androidLiteRtArtifactDir, "litert_cc_sdk.zip")) }) {
@@ -600,6 +614,7 @@ val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifa
         if (abiIndex < 0) {
           throw GradleException("LiteRT AAR contains a native library outside the supported ABIs: $relativePath")
         }
+        if (relativePath.segments[abiIndex] !in androidPackageAbis) exclude()
         relativePath = RelativePath(
           true,
           "jniLibs",
@@ -620,9 +635,12 @@ val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifa
       "$openVinoAndroidRoot/runtime/lib/intel64/libopenvino_tensorflow_lite_frontend.so",
       "$openVinoAndroidRoot/runtime/3rdparty/tbb/lib/libtbb.so"
     )
-    eachFile { relativePath = RelativePath(true, "jniLibs", "x86_64", name) }
+    eachFile {
+      if ("x86_64" !in androidPackageAbis) exclude()
+      relativePath = RelativePath(true, "jniLibs", "x86_64", name)
+    }
   }
-  androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
+  if ("arm64-v8a" in androidPackageAbis) androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
     inputs.file(runtimeRoot.resolve("BUILD_INFO.txt"))
     inputs.file(runtimeRoot.resolve("SHA256SUMS"))
     from(runtimeRoot) {
@@ -644,7 +662,7 @@ val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifa
   includeEmptyDirs = false
   into(androidLiteRtRuntimeDir)
   doFirst {
-    androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
+    if ("arm64-v8a" in androidPackageAbis) androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
       val required = listOf(
         runtimeRoot.resolve("arm64-v8a/libLiteRtCompilerPlugin_Samsung.so"),
         runtimeRoot.resolve("arm64-v8a/libLiteRtDispatch_Samsung.so"),
@@ -706,6 +724,7 @@ val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifa
       "x86_64/libtbb.so"
     )
     val missing = requiredRuntimeFiles
+      .filter { it.substringBefore('/') in androidPackageAbis }
       .map { File(androidLiteRtRuntimeDir, "jniLibs/$it") }
       .filterNot(File::isFile)
     if (missing.isNotEmpty()) {
@@ -734,62 +753,23 @@ val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifa
     }
   }
 }
-val stageAndroidLiteRtModels = tasks.register<Sync>("stageAndroidLiteRtModels") {
-  androidLiteRtModelRoot?.let { root ->
-    from(root) {
-      include("manifest.json")
-      if (bundleAndroidLiteRtModels) include("*.tflite")
-      into("litert/models")
-    }
-  }
-  onlyIf { androidLiteRtModelRoot != null }
-  doFirst {
-    val root = androidLiteRtModelRoot ?: return@doFirst
-    val manifestFile = root.resolve("manifest.json")
-    if (!manifestFile.isFile) throw GradleException("PLEZY_LITERT_MODEL_ROOT is missing manifest.json")
-    @Suppress("UNCHECKED_CAST")
-    val manifest = groovy.json.JsonSlurper().parse(manifestFile) as Map<String, Any?>
-
-    @Suppress("UNCHECKED_CAST")
-    val models = manifest["models"] as? Map<String, Map<String, Any?>>
-      ?: throw GradleException("LiteRT model manifest has no models map")
-    if (models.isEmpty()) throw GradleException("LiteRT model manifest contains no model packs")
-    models.forEach { (modelId, modelEntry) ->
-      @Suppress("UNCHECKED_CAST")
-      val variants = modelEntry["variants"] as? Map<String, Map<String, Map<String, Any?>>>
-        ?: throw GradleException("LiteRT model $modelId has no variants")
-      variants.forEach { (resolution, providers) ->
-        providers.forEach { (provider, record) ->
-          val filename = record["file"] as? String
-            ?: throw GradleException("LiteRT $modelId/$resolution/$provider has no filename")
-          if (File(filename).name != filename || !filename.endsWith(".tflite")) {
-            throw GradleException("LiteRT model filename is not a safe .tflite basename: $filename")
-          }
-          val modelFile = root.resolve(filename)
-          val expectedBytes = (record["bytes"] as? Number)?.toLong()
-            ?: throw GradleException("LiteRT model $filename has no byte count")
-          if (!modelFile.isFile || modelFile.length() != expectedBytes) {
-            throw GradleException("LiteRT model $filename is missing or has the wrong size")
-          }
-          val expectedSha256 = record["sha256"] as? String
-            ?: throw GradleException("LiteRT model $filename has no SHA-256")
-          verifySha256(modelFile, expectedSha256, "LiteRT model $filename")
-          val downloadUrl = record["url"] as? String
-          val expectedUrl = Regex(
-            "^https://raw\\.githubusercontent\\.com/snapetech-org/pleazyng/$androidLiteRtModelArtifactsRevision/" +
-              "assets/motion_models/litert/${Regex.escape(filename)}$"
-          )
-          if (!bundleAndroidLiteRtModels && (downloadUrl == null || !expectedUrl.matches(downloadUrl))) {
-            throw GradleException(
-              "LiteRT model $filename has no immutable public download URL; " +
-                "set PLEZY_LITERT_BUNDLE_MODELS=0 only for a build that allows on-demand downloads"
-            )
-          }
-        }
-      }
-    }
-  }
-  into(androidLiteRtModelAssetsDir)
+val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") {
+  val packer = rootProject.file("../scripts/motion/pack_android_litert_models.py")
+  inputs.file(packer)
+  inputs.dir(androidLiteRtModelRoot)
+  inputs.property("abis", androidPackageAbis.sorted())
+  inputs.property("bundled", bundleAndroidLiteRtModels)
+  outputs.dir(androidLiteRtModelAssetsDir)
+  val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
+  commandLine(buildList {
+    addAll(listOf(
+      python, packer.absolutePath,
+      "--input", androidLiteRtModelRoot.absolutePath,
+      "--output", File(androidLiteRtModelAssetsDir, "litert/models").absolutePath,
+      "--abis", androidPackageAbis.sorted().joinToString(",")
+    ))
+    if (!bundleAndroidLiteRtModels) add("--unbundled")
+  })
 }
 val mpvFfmpegJniDir = File(mpvNativeDir, "ffmpeg/jni")
 val mpvLibcxxJniDir = File(mpvNativeDir, "libcxx/jni")
@@ -1112,9 +1092,6 @@ val downloadLibdovi = tasks.register("downloadLibdovi") {
 
 // Separate AAOS media distribution: the host renders browse/playback. Normal
 // phone/TV/video manifests and parked-only behavior remain the default.
-val automotiveMediaBuild = providers.gradleProperty("pleazyngAutomotiveMedia")
-  .map { it.toBooleanStrict() }.getOrElse(false)
-
 android {
   if (automotiveMediaBuild) sourceSets.getByName("main").manifest.srcFile("src/automotiveMedia/AndroidManifest.xml")
   namespace = "com.edde746.plezy"
@@ -1177,7 +1154,8 @@ android {
     if (System.getenv("AMAZON") != null && felAarFile == null) {
       versionCode = (flutter.versionCode ?: 0) + 3000
       ndk {
-        abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        abiFilters.clear()
+        abiFilters += androidPackageAbis
       }
     }
   }
@@ -1254,9 +1232,13 @@ android {
   // never calls — which R8 legitimately shrinks — so they stay on debug.
   testBuildType = (findProperty("plezy.testBuildType") as String?) ?: "debug"
 
+  // These assets already carry XZ integrity checks and compression. Avoid a
+  // second ZIP layer when the runtime streams them with a bounded dictionary.
+  androidResources { noCompress += "xz" }
+
   packaging {
     jniLibs {
-      // The Amazon APK ships three ABIs. Compress the libraries in the APK so
+      // Fire TV device and emulator artifacts have separate ABI sets. Compress so
       // Fire OS can stage a smaller download and extract only the device ABI.
       if (System.getenv("AMAZON") != null) {
         useLegacyPackaging = true
@@ -1314,12 +1296,27 @@ android {
     }
   }
 
-  // Keep each build type's matching core source/receipt beside its libraries.
-  // ABIs occupy separate asset subdirectories and never race on a manifest.
+  // Each CMake ABI produces its own receipt. The asset stage keeps one
+  // complete common source tree and only the requested ABI receipts.
   buildTypes.configureEach {
+    val variant = name.replaceFirstChar { it.uppercase() }
     val noticesDir = layout.buildDirectory.dir("generated/rommNotices/$name").get().asFile
+    val stagedDir = layout.buildDirectory.dir("generated/rommNoticeAssets/$name").get().asFile
+    val stageNotices = tasks.register<Exec>("stage${variant}RommNotices") {
+      val script = rootProject.file("../scripts/games/stage_android_romm_notices.py")
+      inputs.file(script)
+      inputs.dir(noticesDir)
+      inputs.property("abis", androidPackageAbis.sorted())
+      outputs.dir(stagedDir)
+      dependsOn(tasks.matching { it.name == "externalNativeBuild$variant" })
+      val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
+      commandLine(python, script.absolutePath,
+        "--input", noticesDir.absolutePath, "--output", stagedDir.absolutePath,
+        "--abis", androidPackageAbis.sorted().joinToString(","))
+    }
     externalNativeBuild.cmake.arguments.add("-DPLEZY_ROMM_NOTICES_ROOT=${noticesDir.absolutePath}")
-    sourceSets.maybeCreate(name).assets.srcDir(noticesDir)
+    sourceSets.maybeCreate(name).assets.srcDir(stagedDir)
+    tasks.matching { it.name == "merge${variant}Assets" }.configureEach { dependsOn(stageNotices) }
   }
 }
 
@@ -1412,6 +1409,8 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 }
 
 dependencies {
+  // Pure-Java bounded streaming decoder; contains no per-ABI native payload.
+  implementation("org.tukaani:xz:1.10")
   // Bundled OCR works offline without a Play Services model download.
   implementation("com.google.mlkit:text-recognition:16.0.1")
   implementation("com.google.mlkit:text-recognition-chinese:16.0.1")

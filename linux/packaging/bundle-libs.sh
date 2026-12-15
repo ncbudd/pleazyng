@@ -232,5 +232,11 @@ fi
 echo "==> Stripping debug symbols..."
 find "$LIB_DIR" -name '*.so*' -type f -exec strip --strip-unneeded {} \; 2>/dev/null || true
 
+# Keep the verified DV runtime intact while removing its Python/static SDK
+# inputs and sharing byte-identical libraries with app/lib. Run after copying
+# and stripping: later copies would otherwise recreate the duplicate payload.
+python3 "$(dirname "${BASH_SOURCE[0]}")/optimize-runtime.py" "$BUNDLE_DIR" \
+    --report "$BUNDLE_DIR/../linux-runtime-size.json"
+
 echo "==> Done. Bundled libraries in $LIB_DIR"
 du -sh "$LIB_DIR"

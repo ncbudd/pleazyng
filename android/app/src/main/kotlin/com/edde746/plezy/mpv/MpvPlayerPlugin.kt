@@ -38,6 +38,7 @@ import java.util.zip.ZipFile
 import kotlin.math.roundToLong
 
 private const val LITERT_RUNTIME_VERSION = "2.3.0"
+private val liteRtRuntimeStagingLock = Any()
 private const val LITERT_MODEL_ARTIFACTS_REVISION = "e80ebf0d8d3a0d98d2ab05319548f844d18e0655"
 private const val LITERT_MODEL_DOWNLOAD_DEADLINE_MS = 120_000L
 private val LITERT_OPENVINO_RUNTIME_LIBRARIES = listOf(
@@ -744,7 +745,9 @@ open class MpvPlayerPlugin(
         .getJSONObject("variants")
         .getJSONObject(resolution)
 
-      val directory = File(context.filesDir, "motion-models/litert/$modelId")
+      val modelGeneration = "v1-" + sha256Text(manifestText).take(20)
+      val modelRoot = File(context.filesDir, "motion-models/litert")
+      val directory = File(modelRoot, "$modelGeneration/$modelId")
       if (!directory.isDirectory && !directory.mkdirs()) {
         throw IllegalStateException("Could not create the LiteRT model directory")
       }
@@ -833,13 +836,20 @@ open class MpvPlayerPlugin(
       } else {
         Build.SUPPORTED_ABIS.firstOrNull { it == "armeabi-v7a" || it == "x86" }
       } ?: throw IllegalStateException("LiteRT has no runtime libraries for this process ABI")
+      val npuModelBackend = npuRecord?.optString("backend")?.takeIf { it.isNotBlank() }
+        ?: npuProviders.firstOrNull()?.toString()?.takeIf { npuModel != null }
+      val selectedProviders = if (npuModel != null && npuModelBackend != null) setOf(npuModelBackend) else emptySet()
       val libraryDirectory = stageLiteRtRuntimeLibraries(
         context,
         processAbi,
-        includeSamsungLiteCore = npuProviders.contains("samsung")
+        selectedProviders,
+        includeGpu = capabilities["litertGpuAvailable"] == true
       )
-      val npuModelBackend = npuRecord?.optString("backend")?.takeIf { it.isNotBlank() }
-        ?: npuProviders.firstOrNull()?.toString()?.takeIf { npuModel != null }
+      // A new manifest has a new cache generation. Only retire obsolete
+      // generations after the requested model and native closure are ready.
+      pruneLiteRtDirectories(modelRoot, modelGeneration) { name ->
+        name.startsWith("v1-") || name.matches(Regex("anvil-[sm]-(720p|1080p)"))
+      }
       result.success(
         mapOf(
           "modelId" to modelId,
@@ -1035,8 +1045,36 @@ open class MpvPlayerPlugin(
       throw IllegalStateException("Could not create the LiteRT model directory")
     }
 
+    val packed = record.optJSONObject("packed")
+    if (packed != null) {
+      val packName = packed.optString("file")
+      if (packed.optInt("format") != 1 || !packName.matches(Regex("[A-Za-z0-9._-]+\\.xz"))) {
+        throw IllegalArgumentException("LiteRT packed model entry is invalid")
+      }
+      // This runs on motionRuntimeExecutor, never the UI/channel thread. Only
+      // the selected model is written, not every model sharing this XZ stream.
+      val temporary = File.createTempFile(".$filename-", ".partial", directory)
+      try {
+        context.assets.open("litert/models/$packName").use { input ->
+          FileOutputStream(temporary).use { output ->
+            PackedMotionModel.extract(
+              input, output,
+              packed.optLong("bytes", -1), packed.optString("sha256"),
+              packed.optLong("unpacked_bytes", -1), packed.optLong("offset", -1),
+              expectedBytes, expectedSha256
+            )
+            output.fd.sync()
+          }
+        }
+        promoteLiteRtModel(temporary, destination)
+        return destination
+      } finally {
+        temporary.delete()
+      }
+    }
+
     if (assetExists(context, assetPath)) {
-      val temporary = File(directory, "$filename.asset.partial")
+      val temporary = File.createTempFile(".$filename-", ".partial", directory)
       try {
         context.assets.open(assetPath).use { input ->
           FileOutputStream(temporary, false).use { output ->
@@ -1195,126 +1233,144 @@ open class MpvPlayerPlugin(
     sha256(file).equals(expectedSha256, ignoreCase = true)
 
   private fun promoteLiteRtModel(temporary: File, destination: File) {
-    if (destination.exists() && !destination.delete()) {
-      throw IllegalStateException("Could not replace LiteRT model ${destination.name}")
-    }
-    if (!temporary.renameTo(destination)) {
-      throw IllegalStateException("Could not install LiteRT model ${destination.name}")
-    }
+    // rename(2) replaces atomically on the same app-storage filesystem. Keep
+    // the previously verified file intact if preparation or promotion fails.
+    android.system.Os.rename(temporary.absolutePath, destination.absolutePath)
   }
 
   private fun stageLiteRtRuntimeLibraries(
     context: Context,
     abi: String,
-    includeSamsungLiteCore: Boolean
+    providers: Set<String>,
+    includeGpu: Boolean
+  ): File = synchronized(liteRtRuntimeStagingLock) {
+    stageLiteRtRuntimeLibrariesLocked(context, abi, providers, includeGpu)
+  }
+
+  private fun stageLiteRtRuntimeLibrariesLocked(
+    context: Context,
+    abi: String,
+    providers: Set<String>,
+    includeGpu: Boolean
   ): File {
-    val directory = File(context.filesDir, "motion-runtime/litert-$LITERT_RUNTIME_VERSION/$abi")
+    val requiredLibraries = LiteRtRuntimePolicy.requiredLibraries(abi, providers, includeGpu)
+    val includeSamsungLiteCore = "samsung" in providers
+    val apkPaths = (
+      listOf(context.applicationInfo.sourceDir) + context.applicationInfo.splitSourceDirs.orEmpty()
+    ).map { File(it) }
+    // Invalidate extracted libraries even when an app update keeps the same
+    // LiteRT version and binary lengths. Package installation paths/timestamps
+    // are stable for this process and change with a replaced APK/split.
+    val installation = apkPaths.sortedBy { it.path }.joinToString("\n") {
+      "${it.absolutePath}:${it.length()}:${it.lastModified()}"
+    }
+    val generation = "litert-$LITERT_RUNTIME_VERSION-${sha256Text(installation).take(20)}"
+    val runtimeRoot = File(context.filesDir, "motion-runtime")
+    val providerKey = providers.sorted().joinToString("+").ifEmpty { "fallback" } + if (includeGpu) "-gpu" else "-cpu"
+    val directory = File(runtimeRoot, "$generation/$abi/$providerKey")
     if (!directory.isDirectory && !directory.mkdirs()) {
       throw IllegalStateException("Could not create the LiteRT runtime plugin directory")
     }
-    fun isRuntimeLibrary(name: String): Boolean = name.endsWith(".so") &&
-      (
-        name.startsWith("libLiteRt") ||
-          name == "libplezy_litert_motion.so" ||
-          name in LITERT_OPENVINO_RUNTIME_LIBRARIES
-        )
-
     val nativeDirectory = File(context.applicationInfo.nativeLibraryDir)
     val nativeLibraries = nativeDirectory.listFiles()
       .orEmpty()
-      .filter { it.isFile && isRuntimeLibrary(it.name) }
+      .filter { it.isFile && it.name in requiredLibraries }
       .associateBy { it.name }
     val apkLibraries = linkedMapOf<String, Pair<File, String>>()
-    val apkPaths = (
-      listOf(context.applicationInfo.sourceDir) +
-        context.applicationInfo.splitSourceDirs.orEmpty()
-      ).map { File(it) }
     for (apkPath in apkPaths) {
       try {
         ZipFile(apkPath).use { apk ->
-          val entries = apk.entries()
-          while (entries.hasMoreElements()) {
-            val entry = entries.nextElement()
-            val prefix = "lib/$abi/"
-            if (
-              entry.isDirectory ||
-              !entry.name.startsWith(prefix) ||
-              !isRuntimeLibrary(entry.name.removePrefix(prefix))
-            ) {
-              continue
-            }
-            val libraryName = entry.name.removePrefix(prefix)
-            if (!apkLibraries.containsKey(libraryName)) {
-              apkLibraries[libraryName] = apkPath to entry.name
+          for (library in requiredLibraries) {
+            val name = "lib/$abi/$library"
+            if (!apkLibraries.containsKey(library) && apk.getEntry(name)?.isDirectory == false) {
+              apkLibraries[library] = apkPath to name
             }
           }
         }
       } catch (_: Exception) {
-        // A split can disappear during an update; available APKs are still
-        // checked, then the required runtime library check below reports it.
+        // A split can disappear during an update. Check every installed path,
+        // then fail below if the selected provider's closure is incomplete.
       }
     }
-
-    val libraryNames = (nativeLibraries.keys + apkLibraries.keys).toSortedSet()
-    val requiredLibraries = setOf("libLiteRt.so", "libplezy_litert_motion.so")
-    val missingLibraries = requiredLibraries - libraryNames
+    val missingLibraries = requiredLibraries - (nativeLibraries.keys + apkLibraries.keys).toSet()
     if (missingLibraries.isNotEmpty()) {
       throw IllegalStateException("LiteRT runtime libraries are missing for $abi: ${missingLibraries.joinToString()}")
     }
     if (!directory.setReadable(true, true) || !directory.setExecutable(true, true)) {
       throw IllegalStateException("Could not make the LiteRT plugin directory readable")
     }
-    for (name in libraryNames) {
+    for (name in requiredLibraries.sorted()) {
       val destination = File(directory, name)
       val nativeSource = nativeLibraries[name]
+      // Legacy/compressed APKs already have an installed, read-only copy.
+      // Give LiteRT its provider-scoped discovery path without duplicating it.
+      if (nativeSource != null) {
+        if (destination.isFile && destination.canonicalFile == nativeSource.canonicalFile) continue
+        val link = File(directory, ".$name.link-${System.nanoTime()}")
+        try {
+          android.system.Os.symlink(nativeSource.canonicalPath, link.absolutePath)
+          android.system.Os.rename(link.absolutePath, destination.absolutePath)
+          continue
+        } catch (_: android.system.ErrnoException) {
+          // A filesystem/SELinux policy may forbid symlinks. Fall back to a
+          // verified private copy of this same selected library.
+        } finally {
+          link.delete()
+        }
+      }
       val apkSource = apkLibraries[name]
       val expectedBytes = nativeSource?.length() ?: apkSource?.let { (apkPath, entryName) ->
         ZipFile(apkPath).use { it.getEntry(entryName)?.size ?: -1L }
       } ?: -1L
-      if (expectedBytes < 0) throw IllegalStateException("Could not read the packaged LiteRT library size for $name")
-      if (destination.isFile && destination.length() == expectedBytes) {
-        if (!destination.setReadable(true, true) ||
-          !destination.setExecutable(true, true) ||
-          !destination.setWritable(false, true)
-        ) {
-          throw IllegalStateException("Could not set executable permissions on LiteRT library $name")
-        }
-        continue
+      val expectedCrc = if (nativeSource == null && apkSource != null) {
+        ZipFile(apkSource.first).use { it.getEntry(apkSource.second)?.crc ?: -1L }
+      } else {
+        null
       }
+      if (expectedBytes <= 0 || expectedCrc != null && expectedCrc < 0) {
+        throw IllegalStateException("Could not read packaged LiteRT library metadata for $name")
+      }
+      fun verified(file: File): Boolean = file.isFile && file.length() == expectedBytes &&
+        if (nativeSource != null) sha256(file) == sha256(nativeSource) else crc32(file) == expectedCrc
+      if (verified(destination)) continue
 
-      val temporary = File(directory, "$name.partial")
+      val temporary = File.createTempFile(".$name-", ".partial", directory)
       try {
         FileOutputStream(temporary).use { output ->
+          val copyInput: (java.io.InputStream) -> Unit = { input ->
+            val buffer = ByteArray(64 * 1024)
+            var copied = 0L
+            while (true) {
+              val count = input.read(buffer)
+              if (count < 0) break
+              copied += count
+              if (copied > expectedBytes) throw IllegalStateException("LiteRT library exceeds its packaged size")
+              output.write(buffer, 0, count)
+            }
+          }
           if (nativeSource != null) {
-            nativeSource.inputStream().use { it.copyTo(output) }
+            nativeSource.inputStream().use(copyInput)
           } else {
             val (apkPath, entryName) = apkSource
               ?: throw IllegalStateException("The packaged LiteRT library is missing: $name")
             ZipFile(apkPath).use { apk ->
               val entry = apk.getEntry(entryName)
                 ?: throw IllegalStateException("The packaged LiteRT library disappeared: $name")
-              apk.getInputStream(entry).use { it.copyTo(output) }
+              apk.getInputStream(entry).use(copyInput)
             }
           }
           output.fd.sync()
         }
-        if (temporary.length() != expectedBytes) {
-          throw IllegalStateException("The staged LiteRT library has the wrong size: $name")
-        }
+        if (!verified(temporary)) throw IllegalStateException("The staged LiteRT library is corrupt: $name")
         if (!temporary.setReadable(true, true) ||
           !temporary.setExecutable(true, true) ||
           !temporary.setWritable(false, true)
         ) {
           throw IllegalStateException("Could not set executable permissions on LiteRT library $name")
         }
-        if (destination.exists() && !destination.delete()) {
-          throw IllegalStateException("Could not replace staged LiteRT library $name")
-        }
-        if (!temporary.renameTo(destination)) {
-          throw IllegalStateException("Could not install staged LiteRT library $name")
-        }
+        android.system.Os.rename(temporary.absolutePath, destination.absolutePath)
       } finally {
-        if (temporary.exists()) temporary.delete()
+        temporary.delete()
       }
     }
     if (includeSamsungLiteCore) {
@@ -1395,8 +1451,49 @@ open class MpvPlayerPlugin(
         }
       }
     }
+    pruneLiteRtDirectories(runtimeRoot, generation) { it.startsWith("litert-") }
     return directory
   }
+
+  private fun pruneLiteRtDirectories(root: File, keep: String, eligible: (String) -> Boolean) {
+    val canonicalRoot = root.canonicalFile
+    root.listFiles().orEmpty().filter { it.name != keep && eligible(it.name) }.forEach { old ->
+      // Reject aliases even when they point at another generation inside
+      // this root. Recursive removal also treats every child link as a link.
+      val mode = try { android.system.Os.lstat(old.absolutePath).st_mode } catch (_: Exception) { return@forEach }
+      if (android.system.OsConstants.S_ISDIR(mode) &&
+        !android.system.OsConstants.S_ISLNK(mode) &&
+        old.canonicalFile.parentFile == canonicalRoot && !removeLiteRtCacheTree(old)
+      ) {
+        Log.w(tag, "Could not remove an obsolete LiteRT cache generation")
+      }
+    }
+  }
+
+  private fun removeLiteRtCacheTree(file: File): Boolean {
+    val mode = try { android.system.Os.lstat(file.absolutePath).st_mode } catch (_: Exception) { return !file.exists() }
+    if (android.system.OsConstants.S_ISDIR(mode) && !android.system.OsConstants.S_ISLNK(mode)) {
+      val children = file.listFiles() ?: return false
+      if (!children.map(::removeLiteRtCacheTree).all { it }) return false
+    }
+    return file.delete()
+  }
+
+  private fun crc32(file: File): Long {
+    val crc = java.util.zip.CRC32()
+    file.inputStream().use { input ->
+      val buffer = ByteArray(64 * 1024)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        crc.update(buffer, 0, count)
+      }
+    }
+    return crc.value
+  }
+
+  private fun sha256Text(value: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
   private fun sha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
