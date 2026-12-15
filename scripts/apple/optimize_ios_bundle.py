@@ -309,6 +309,20 @@ def _signature_identifier(framework: Path) -> str | None:
     return match.group(1)
 
 
+def _is_ad_hoc_signature(framework: Path) -> bool:
+    result = subprocess.run(
+        ["codesign", "--display", "--verbose=4", str(framework)],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        if "not signed at all" in result.stderr:
+            return False
+        raise subprocess.CalledProcessError(
+            result.returncode, result.args, result.stdout, result.stderr,
+        )
+    return re.search(r"(?m)^Signature=adhoc\s*$", result.stderr) is not None
+
+
 def _bundle_bytes(path: Path) -> int:
     return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
 
@@ -333,7 +347,8 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
     original = symbol_inventory(binary)
     edits, removed = asset_changes(framework / "flutter_assets") if framework.name == "App.framework" else ({}, [])
     identifier_mismatch = _signature_identifier(framework) != bundle_identifier
-    if not original["local_count"] and not edits and not removed and not identifier_mismatch:
+    ad_hoc_signature = _is_ad_hoc_signature(framework)
+    if not original["local_count"] and not edits and not removed and not identifier_mismatch and not ad_hoc_signature:
         return None
     before = _bundle_bytes(framework)
     entitlements = _entitlements(framework)
@@ -356,7 +371,7 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             # strip leaves the bytes unchanged, avoid pointless re-signing on
             # an incremental build while still applying any resource edits.
             if (stripped.read_bytes() == staged_binary.read_bytes() and not edits and not removed
-                    and not identifier_mismatch):
+                    and not identifier_mismatch and not ad_hoc_signature):
                 return None
             stripped.replace(staged_binary)
         assets = staged / "flutter_assets"
@@ -396,6 +411,7 @@ def optimize_framework(framework: Path, *, identity: str, keychain: str | None) 
             "raw_bytes_removed": before - after, "local_symbols_removed": removed_symbols,
             "removed_assets": removed, "rewritten_manifests": sorted(edits),
             "signature_identifier_repaired": identifier_mismatch,
+            "ad_hoc_signature_repaired": ad_hoc_signature,
             "exports_preserved": True, "uuid_preserved": True, "signature_verified": True}
 
 
