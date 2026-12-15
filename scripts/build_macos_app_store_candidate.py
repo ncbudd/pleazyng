@@ -15,6 +15,7 @@ from pathlib import Path
 from provider_build_config import public_provider_defines
 from apple_store_compile_profile import apply_profile
 from apple_store_assets import purge_generated_store_assets, restrict_store_asset_manifest
+from apple_store_source_filter import apply_apple_store_source_filter, restore_apple_store_source_filter
 from localization.apple_store_l10n import restrict_store_localizations, restore_store_localizations
 from verify_apple_store_ipa import verify_no_game_streaming_payload, verify_no_restricted_feature_payload
 
@@ -109,6 +110,7 @@ def build_app(
     pubspec_path = ROOT / "pubspec.yaml"
     original_pubspec: bytes | None = None
     original_l10n: dict[Path, bytes] = {}
+    filtered_source_files: dict[Path, bytes] = {}
     if original_project.count(OLD_ENTITLEMENT_SETTING) != 1:
         raise ValueError("Expected one Release CODE_SIGN_ENTITLEMENTS setting in the macOS Xcode project")
     project_xml = subprocess.run(
@@ -134,6 +136,7 @@ def build_app(
         original_pubspec = restrict_store_asset_manifest(pubspec_path)
         purge_generated_store_assets(pubspec_path)
         original_l10n = restrict_store_localizations(ROOT / "lib/i18n")
+        filtered_source_files, _ = apply_apple_store_source_filter(ROOT)
         run([
             "xcodebuild", "archive",
             "-workspace", str(ROOT / "macos/Runner.xcworkspace"),
@@ -150,6 +153,7 @@ def build_app(
             "COMPILER_INDEX_STORE_ENABLE=NO",
         ], env=build_env)
     finally:
+        restore_apple_store_source_filter(filtered_source_files)
         if original_pubspec is not None:
             pubspec_path.write_bytes(original_pubspec)
         restore_store_localizations(original_l10n)
