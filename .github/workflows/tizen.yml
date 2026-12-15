@@ -361,6 +361,20 @@ jobs:
             --visualizer-manifest-sha256 "$PLEZY_TIZEN_MILKRUST_MANIFEST_SHA256" \
             --output build/tizen-release "${options[@]}"
           cp scripts/tizen/package.py scripts/tizen/toolchain.json docs/maintainers/tizen-tester.md build/tizen-release/
+      - name: Measure Tizen install package
+        shell: bash
+        run: |
+          python3 scripts/packaging/release_sizes.py build/tizen-release/*.tpk --output build/tizen-release/package-size.json --enforce
+      - name: Retain Tizen debugging symbols and size evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tizen-symbols-${{ inputs.architecture }}
+          path: |
+            build/tizen-release/debug-info/
+            build/tizen-release/package-size.json
+          if-no-files-found: ignore
+          retention-days: 90
       - name: Save verified TV native libraries
         if: ${{ !cancelled() && steps.tv-native-cache.outputs.cache-hit != 'true' }}
         shell: bash
@@ -413,7 +427,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pleazyng-tizen-${{ inputs.architecture }}-experimental
-          path: build/tizen-release/
+          path: |
+            build/tizen-release/
+            !build/tizen-release/debug-info/
+            !build/tizen-release/diagnostics/
           if-no-files-found: error
           retention-days: 14
       - name: Remove ephemeral Samsung signing material

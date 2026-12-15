@@ -183,6 +183,20 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
+# Whisper uses its native bridge on Linux. Repair all Flutter manifest forms
+# while dropping the unused browser worker/WASM from the staged bundle.
+install(CODE "
+  if(CMAKE_INSTALL_CONFIG_NAME MATCHES \"^(Release|Profile)$\")
+  execute_process(COMMAND \"${Python3_EXECUTABLE}\"
+    \"${CMAKE_SOURCE_DIR}/../scripts/packaging/native_flutter_assets.py\"
+    \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\"
+    RESULT_VARIABLE asset_prune_result)
+  if(NOT asset_prune_result EQUAL 0)
+    message(FATAL_ERROR \"Native Flutter asset pruning failed\")
+  endif()
+  endif()
+  " COMPONENT Runtime)
+
 include("${CMAKE_SOURCE_DIR}/../cmake/pleazyng_desktop_neural_models.cmake")
 pleazyng_install_desktop_neural_models("${INSTALL_BUNDLE_DATA_DIR}")
 

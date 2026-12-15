@@ -118,8 +118,11 @@ def resolve_tools(flutter_root, host_tools):
     if engine_finder.is_file() and engine_dart.is_file():
         # A packaged host executable can be the wrong architecture for a new
         # worker. Probe it just as the build probes frontend_server's runtime.
-        result = subprocess.run([str(engine_dart), '--version'], capture_output=True)
-        if result.returncode == 0:
+        try:
+            runnable = subprocess.run([str(engine_dart), '--version'], capture_output=True).returncode == 0
+        except OSError:
+            runnable = False
+        if runnable:
             return engine_dart, engine_finder, font_tool
     if (sdk / 'version').read_text().strip() != (host_tools / 'dart-sdk/version').read_text().strip():
         raise ValueError('No const_finder matching the tvOS kernel Dart version is available')

@@ -37,7 +37,8 @@ def canonical_name(name):
 
 def source_file(name):
     parts = PurePosixPath(name).parts
-    return any(part in {'notices', 'romm-notices', 'PleazyngRommNotices.bundle', 'build-recipe', 'licenses'} for part in parts)
+    return any(part in {'notices', 'romm-notices', 'PleazyngRommNotices.bundle', 'build-recipe', 'licenses'}
+               or part.endswith('-notices') for part in parts)
 
 
 def category(name):
@@ -46,7 +47,7 @@ def category(name):
         return 'upload_metadata'
     if source_file(name):
         return 'source_and_notices'
-    if 'motion_models/' in name or lower.endswith(('.tflite', '.onnx', '.mlmodel', '.mlmodelc')):
+    if 'motion_models/' in name or '/litert/models/' in '/' + name or lower.endswith(('.tflite', '.onnx', '.mlmodel', '.mlmodelc')):
         return 'models'
     if lower.endswith(('.ttf', '.otf', '.ttc', '.ttf.xz', '.otf.xz')):
         return 'fonts'

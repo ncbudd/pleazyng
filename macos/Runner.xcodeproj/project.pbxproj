@@ -707,7 +707,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --verify-bundle \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\"\n";
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --verify-bundle \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\"\npython3 \"$SRCROOT/../scripts/apple/whisper_macos_exports.py\" --xcode-bundle --report \"$SRCROOT/../build/symbols/macos/whisper-exports.json\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

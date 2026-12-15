@@ -1,4 +1,4 @@
-# PlezyNG Samsung TV tester handoff
+# Pleazyng Samsung TV tester handoff
 
 This is a **prebuilt experimental ARM TPK for Tizen 6–9**. You do not need
 Flutter or a compiler. It contains the application, Flutter runtime, media
@@ -15,11 +15,20 @@ requires a separate compatible build. x64 packages are for emulators, not TVs.
 
 | File | Purpose |
 | --- | --- |
-| `PlezyNG-tizen-arm-tester.tpk` | Complete application; re-sign for your TV before installation. |
+| `pleazyng-tizen-arm-tester.tpk` | Complete application; download directly and re-sign for your TV before installation. |
+| `pleazyng-tizen-arm-tester-handoff.zip` | Small companion with helper scripts, metadata, checksums and these instructions. It does not repeat the TPK or native sources. |
 | `.tpk.sha256` and `.tpk.json` | Download digest, source revision, ABI and qualification status. |
 | `package.py` and `toolchain.json` | Keep together; Python 3.11+ helper for inspection, re-signing and installation. |
 | `pubspec-tizen.lock` | Exact resolved Dart dependencies for this build. |
-| `*-native-sources.tar.gz` | Corresponding SQLite/SMB/Whisper source and patches. |
+| `pleazyng-tizen-arm-native-sources.tar.gz` | Separate corresponding-source download, including exact prepared native sources, patches and build recipes. Installation does not require this archive. |
+| `*-native-sources.tar.gz.sha256` and `.json` | Digest and inventory summary for that exact native-source snapshot. |
+
+Download the TPK and companion handoff from the same release, then extract the
+handoff beside the TPK. Native source remains available as a separate release
+asset; users do not need to download it to install the app. Source snapshots
+exclude Git object stores and generated dependency build trees, while retaining
+the code, patches, licenses and recipes used to compile the native binaries.
+Native and Dart debug symbols are retained as separate build artifacts.
 
 The development signature is not a Samsung TV authorization. No private key,
 Samsung login or device identity is included. Preserve your own Samsung author
@@ -37,9 +46,9 @@ This route is a candidate for testing; PlezyNG has not yet been installed
 through it on hardware. There is no enabled PlezyNG community-catalogue entry.
 
 Before handing the file to any installer, verify its SHA-256 against the supplied
-checksum. On Linux: `sha256sum -c PlezyNG-tizen-arm-tester.tpk.sha256`; on macOS:
-`shasum -a 256 -c PlezyNG-tizen-arm-tester.tpk.sha256`; on PowerShell:
-`Get-FileHash .\PlezyNG-tizen-arm-tester.tpk -Algorithm SHA256` and compare the
+checksum. On Linux: `sha256sum -c pleazyng-tizen-arm-tester.tpk.sha256`; on macOS:
+`shasum -a 256 -c pleazyng-tizen-arm-tester.tpk.sha256`; on PowerShell:
+`Get-FileHash .\pleazyng-tizen-arm-tester.tpk -Algorithm SHA256` and compare the
 result with the checksum file.
 
 ## Option B: Samsung SDK and the included helper
@@ -56,17 +65,17 @@ result with the checksum file.
    version`, `sdb devices` and `tizen security-profiles list`. Select an explicit
    Device Manager target and profile. Authenticate locally; do not share keys,
    passwords or DUIDs with the PlezyNG maintainers.
-4. Extract the entire handoff into one directory. Use the supplied checksum
-   value in the command below. On Windows, `py -3` can replace `python3`.
+4. Put the separately downloaded TPK beside the extracted handoff files. Use
+   the supplied checksum value below. On Windows, `py -3` can replace `python3`.
 
 ```sh
-python3 package.py inspect PlezyNG-tizen-arm-tester.tpk --arch arm
+python3 package.py inspect pleazyng-tizen-arm-tester.tpk --arch arm
 
-python3 package.py resign PlezyNG-tizen-arm-tester.tpk --arch arm \
+python3 package.py resign pleazyng-tizen-arm-tester.tpk --arch arm \
   --sha256 SHA256_FROM_THE_SUPPLIED_CHECKSUM_FILE \
   --security-profile YourSamsungTVProfile --output signed
 
-python3 package.py install signed/PlezyNG-tizen-arm-signed.tpk --arch arm \
+python3 package.py install signed/pleazyng-tizen-arm-signed.tpk --arch arm \
   --target YourDeviceManagerTarget --launch
 ```
 
@@ -88,7 +97,7 @@ Record pass/fail and the exact error for each step:
 
 | Check | Result |
 | --- | --- |
-| Install and launch; application ID `org.snapetech.plezyng` | |
+| Install and launch; application ID `org.snapetech.pleazyng` | |
 | D-pad focus, Select, Back and text entry | |
 | Log in to the intended server; token persists after app restart | |
 | Browse library and start the test title; video aligns under controls | |

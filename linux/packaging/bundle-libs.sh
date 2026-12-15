@@ -238,5 +238,25 @@ find "$LIB_DIR" -name '*.so*' -type f -exec strip --strip-unneeded {} \; 2>/dev/
 python3 "$(dirname "${BASH_SOURCE[0]}")/optimize-runtime.py" "$BUNDLE_DIR" \
     --report "$BUNDLE_DIR/../linux-runtime-size.json"
 
+# Measure the final native payload after dependency bundling and exact-byte
+# deduplication. Derive the profile from the target ELF, never the build host.
+PACKAGE_SIZE_ARCH=$(python3 - "$BINARY" <<'PY'
+from pathlib import Path
+import struct
+import sys
+with Path(sys.argv[1]).open('rb') as stream:
+    header = stream.read(20)
+if len(header) != 20 or header[:4] != b'\x7fELF' or header[5] not in (1, 2):
+    raise SystemExit('The Linux runtime must contain a valid target ELF launcher')
+machine = struct.unpack(('<' if header[5] == 1 else '>') + 'H', header[18:20])[0]
+if machine not in (62, 183):
+    raise SystemExit('Unsupported Linux runtime architecture')
+print({62: 'x64', 183: 'arm64'}[machine])
+PY
+)
+python3 "$(dirname "${BASH_SOURCE[0]}")/../../scripts/packaging/report_package_size.py" \
+    "$BUNDLE_DIR" --profile "linux-$PACKAGE_SIZE_ARCH" \
+    --output "$BUNDLE_DIR/../package-size-linux-$PACKAGE_SIZE_ARCH.json" --enforce
+
 echo "==> Done. Bundled libraries in $LIB_DIR"
 du -sh "$LIB_DIR"

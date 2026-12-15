@@ -38,6 +38,7 @@ pleazyng_exclude_store_torrent_plugin
 
 require File.expand_path('../scripts/apple/macos_native_plugins.rb', __dir__)
 native_plugin_profile = pleazyng_select_macos_plugins(__dir__)
+require File.expand_path('../scripts/apple/whisper_macos_pods.rb', __dir__)
 
 flutter_macos_podfile_setup
 
@@ -64,4 +65,5 @@ post_install do |installer|
     end
   end
   pleazyng_record_macos_plugin_profile(installer, native_plugin_profile)
+  pleazyng_configure_macos_whisper_exports(installer, __dir__, native_plugin_profile)
 end

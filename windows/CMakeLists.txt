@@ -530,6 +530,21 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
+# The native Whisper DLL supplies inference; its browser WASM/worker files
+# have no Windows consumer. Update metadata before installer/signature steps.
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+install(CODE "
+  if(CMAKE_INSTALL_CONFIG_NAME MATCHES \"^(Release|Profile)$\")
+  execute_process(COMMAND \"${Python3_EXECUTABLE}\"
+    \"${CMAKE_SOURCE_DIR}/../scripts/packaging/native_flutter_assets.py\"
+    \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\"
+    RESULT_VARIABLE asset_prune_result)
+  if(NOT asset_prune_result EQUAL 0)
+    message(FATAL_ERROR \"Native Flutter asset pruning failed\")
+  endif()
+  endif()
+  " COMPONENT Runtime)
+
 include("${CMAKE_SOURCE_DIR}/../cmake/pleazyng_desktop_neural_models.cmake")
 pleazyng_install_desktop_neural_models("${INSTALL_BUNDLE_DATA_DIR}")
 
@@ -571,3 +586,24 @@ install(FILES "${VULKAN_RT_DIR}/vulkan-1.dll" "${VULKAN_RT_DIR}/VulkanRT-License
 include("${CMAKE_SOURCE_DIR}/../native/visualizer/milkrust.cmake")
 plezy_install_milkrust("milkrust_native.dll")
 plezy_install_romm()
+
+# Check the complete installed tree before MSIX/portable/installer signing.
+# Opaque 7z and installer files cannot expose their native payload to the
+# release inventory, so retain this independent report outside the app.
+if(CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64")
+  set(PLEAZYNG_PACKAGE_SIZE_PROFILE "windows-arm64")
+else()
+  set(PLEAZYNG_PACKAGE_SIZE_PROFILE "windows-x64")
+endif()
+install(CODE "
+  if(CMAKE_INSTALL_CONFIG_NAME MATCHES \"^(Release|Profile)$\")
+    execute_process(COMMAND \"${Python3_EXECUTABLE}\"
+      \"${CMAKE_SOURCE_DIR}/../scripts/packaging/report_package_size.py\"
+      \"${BUILD_BUNDLE_DIR}\" --profile \"${PLEAZYNG_PACKAGE_SIZE_PROFILE}\"
+      --output \"${CMAKE_BINARY_DIR}/package-size-${PLEAZYNG_PACKAGE_SIZE_PROFILE}.json\"
+      --enforce RESULT_VARIABLE package_size_result)
+    if(NOT package_size_result EQUAL 0)
+      message(FATAL_ERROR \"Windows runtime package policy failed; inspect the package-size report\")
+    endif()
+  endif()
+  " COMPONENT Runtime)

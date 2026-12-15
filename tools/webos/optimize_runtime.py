@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/packaging"))
 from native_payload import digest, prune_development_files, strip_elf, tool_command  # noqa: E402
+from native_flutter_assets import prune_assets  # noqa: E402
 
 
 # The Flutter engine, TV mpv and MilkRust inputs carry independently pinned
@@ -55,6 +56,8 @@ def optimize(app: Path, symbols: Path | None = None, *, strip: str | None = None
         raise ValueError("webOS runtime must be a regular staging directory")
     before = _tree_bytes(app)
     removed = prune_development_files(app)
+    flutter_assets = app / "data/flutter_assets"
+    asset_report = prune_assets(flutter_assets) if flutter_assets.exists() else None
     records = []
     if symbols is not None:
         symbols = symbols.absolute()
@@ -80,7 +83,8 @@ def optimize(app: Path, symbols: Path | None = None, *, strip: str | None = None
         _refresh_core_receipts(app, records)
     report = {"schemaVersion": 1, "target": "webos-arm", "beforeBytes": before,
               "afterBytes": _tree_bytes(app), "removedBuildInputs": removed,
-              "nativeFiles": records, "physicalDeviceQualified": False}
+              "nativeFiles": records, "flutterAssets": asset_report,
+              "physicalDeviceQualified": False}
     if symbols is not None:
         # Kept with the symbols, never inside the normal IPK. The final app
         # provenance records the complete archive hash after this stage.

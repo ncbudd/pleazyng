@@ -123,6 +123,10 @@ class TvosIconSubsetTests(unittest.TestCase):
             dart, finder, subset = icons.resolve_tools(flutter, host)
         self.assertEqual(finder, host / 'gen/const_finder.dart.snapshot')
         self.assertEqual(dart, host / 'dart-sdk/bin/dart')
+        (host / 'dart-sdk/version').write_text((flutter / 'bin/cache/dart-sdk/version').read_text())
+        with patch.object(icons.subprocess, 'run', side_effect=OSError('wrong host architecture')):
+            dart, finder, subset = icons.resolve_tools(flutter, host)
+        self.assertEqual(finder, cache / 'const_finder.dart.snapshot')
 
     def test_xcode_subsets_after_tv_kernel_and_keeps_debug_symbols_external(self):
         script = Path(__file__).with_name('xcode_appletv.sh').read_text()

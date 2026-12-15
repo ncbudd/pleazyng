@@ -11,6 +11,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
+import shlex
 import shutil
 import struct
 import stat
@@ -334,11 +335,53 @@ def moonlight_cmake_options(arch, toolchain):
     return options
 
 
+def strip_native_outputs(output, names, arch):
+    """Separate debug data using the compiler's target binutils before hashing."""
+    # Lazy import keeps the distributed re-signing helper self-contained.
+    sys.path.insert(0, str(ROOT / 'scripts/packaging'))
+    from native_payload import strip_elf, tool_command
+    cache = (output / 'torrent-build/CMakeCache.txt').read_text()
+    commands = {}
+    for name in ('STRIP', 'OBJCOPY'):
+        matches = re.findall(r'^CMAKE_' + name + r':[^=\n]+=([^\n]+)$', cache, re.M)
+        if len(matches) != 1 or matches[0].endswith('-NOTFOUND'):
+            raise ValueError(f'Tizen native build has no target CMAKE_{name}')
+        commands[name] = tool_command(shlex.quote(matches[0]), name.lower())
+    manifest = output / 'romm-notices/romm-cores.json'
+    receipt = json.loads(manifest.read_text()) if manifest.is_file() else None
+    if receipt is not None:
+        for core in receipt.get('cores', []):
+            if core['library'] in names and core['sha256'] != sha256(output / core['library']):
+                raise ValueError('Tizen core differs from its pre-strip build receipt')
+    records = []
+    for name in names:
+        path = output / name
+        debug_relative = sha256(path) + '/' + name + '.debug'
+        record = strip_elf(path, output / 'symbols' / debug_relative,
+                           strip=commands['STRIP'], objcopy=commands['OBJCOPY'],
+                           machine=ELF_TARGETS[arch][1])
+        records.append({'path': name, 'debugPath': debug_relative if record['changed'] else None, **record})
+    if receipt is not None:
+        changed = {row['path']: row for row in records if row['changed']}
+        for core in receipt.get('cores', []):
+            row = changed.get(core['library'])
+            if row is not None:
+                core['prePackagingSha256'] = row['inputSha256']
+                core['sha256'] = row['sha256']
+        receipt['hashStage'] = 'after-release-stripping-before-app-signing'
+        manifest.write_text(json.dumps(receipt, indent=2) + '\n')
+    result = {'schemaVersion': 1, 'target': f'tizen-{arch}', 'files': records,
+              'physicalDeviceQualified': False}
+    (output / 'native-symbols.json').write_text(json.dumps(result, indent=2) + '\n')
+    return result
+
+
 def native(args):
     """Cross-compile app native libraries with an explicit Samsung toolchain."""
     out = Path(args.output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     toolchain = Path(args.toolchain).resolve(strict=True)
+    shutil.copyfile(toolchain, out / 'native-toolchain.cmake')
     sources = out / 'sources'
     sources.mkdir(exist_ok=True)
     for name, repo, revision in [
@@ -441,20 +484,34 @@ target_link_options(plezy_sqlite3 PRIVATE "-Wl,-Bsymbolic-functions")
     run('cmake', '--build', out / 'moonlight-build', '--target', 'pleazyng_moonlight', '--parallel', args.jobs)
     shutil.copyfile(out / 'moonlight-build/libpleazyng_moonlight.so', out / 'libpleazyng_moonlight.so')
 
+    library_names = ('libplezy_sqlite3.so', 'libdart_smb2.so', 'libplezy_torrent.so', 'libplezy_retro.so', 'plezy_retro_worker',
+                     'libflutter_whisper_plugin.so', 'libpleazyng_moonlight.so', *(f'{core}_libretro.so' for core in romm_cores))
+    symbols = strip_native_outputs(out, library_names, args.arch)
     report = {
         'architecture': args.arch,
         'pins': PINS,
         'whisper': {'version': WHISPER_GGML_VERSION, 'archive_sha256': WHISPER_GGML_SHA256},
         'libraries': {},
+        'nativeSymbols': symbols,
     }
-    for name in ('libplezy_sqlite3.so', 'libdart_smb2.so', 'libplezy_torrent.so', 'libplezy_retro.so', 'plezy_retro_worker',
-                 'libflutter_whisper_plugin.so', 'libpleazyng_moonlight.so', *(f'{core}_libretro.so' for core in romm_cores)):
+    for name in library_names:
         path = out / name
         if elf_arch(path.read_bytes()[:64]) != args.arch:
             raise ValueError('Toolchain produced the wrong architecture')
         report['libraries'][name] = sha256(path)
     report['rommNotices'] = {path.relative_to(out / 'romm-notices').as_posix(): sha256(path)
                             for path in (out / 'romm-notices').rglob('*') if path.is_file()}
+    (out / 'native-build.json').write_text(json.dumps(report, indent=2) + '\n')
+    # Freeze the exact prepared sources now. A later app build may reuse these
+    # native binaries on another host without the original .dart_tool cache.
+    from source_archive import package_native_sources
+    report['correspondingSource'] = package_native_sources(
+        out, out, args.arch, repository=ROOT, pins=PINS,
+        package_archives=((f'flutter_whisper_ggml-{WHISPER_GGML_VERSION}.tar.gz',
+                           'flutter_whisper_ggml/package', WHISPER_GGML_SHA256),),
+        extra_sources=(('steam-prepared', ROOT / '.dart_tool/games/steam'),
+                       ('moonlight-common', ROOT / '.dart_tool/games/moonlight-common')),
+    )
     (out / 'native-build.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
@@ -572,6 +629,11 @@ def stage(source, destination, native_dir, arch, *, visualizer_native=None, visu
             raise ValueError('Review the Tizen Whisper runtime library mapping')
         whisper_runtime.write_text(runtime_text.replace(
             source_case, "'linux' || 'android' || 'tizen' => 'libflutter_whisper_plugin.so',", 1))
+        # Scope only this private override. Flutter generates coherent asset
+        # manifests from it before the SDK signs the final TPK.
+        sys.path.insert(0, str(ROOT / 'scripts/packaging'))
+        from native_flutter_assets import prune_whisper_package
+        prune_whisper_package(whisper_override)
     # Preserve every existing root override. Never mutate the shared pub cache.
     pubspec = destination / 'pubspec.yaml'
     text = pubspec.read_text()
@@ -683,7 +745,8 @@ def build(args):
             shutil.copyfile(mpv_bundle / name, notices / name)
         run(flutter, 'pub', 'get', cwd=project)
         build_command = [flutter, 'build', 'tpk', '--release', '--device-profile', 'tv',
-                         '--target-arch', args.arch, '--security-profile', args.security_profile]
+                         '--target-arch', args.arch, '--security-profile', args.security_profile,
+                         '--split-debug-info=' + str(output / 'debug-info' / f'tizen-{args.arch}-dart')]
         if store_defines:
             enable_samsung_checkout(project / 'tizen/tizen-manifest.xml')
             # Keep the DPI key out of argv/logs and retained staged projects.
@@ -742,8 +805,16 @@ def build(args):
         (output / (name + '.json')).write_text(json.dumps(report, indent=2) + '\n')
         shutil.copyfile(project / 'pubspec.lock', output / 'pubspec-tizen.lock')
         shutil.copyfile(Path(args.native) / 'native-build.json', output / 'native-build.json')
-        # Preserve corresponding native sources and applied patches for redistribution.
-        shutil.make_archive(str(output / f'pleazyng-tizen-{args.arch}-native-sources'), 'gztar', args.native, 'sources')
+        native_symbols = Path(args.native) / 'symbols'
+        if native_symbols.is_dir():
+            shutil.copytree(native_symbols, output / 'debug-info' / f'tizen-{args.arch}-native', dirs_exist_ok=True)
+            shutil.copyfile(Path(args.native) / 'native-symbols.json', output / 'debug-info' / f'tizen-{args.arch}-native.json')
+        # The source archive is frozen with the native binaries, not recreated
+        # from a possibly changed application checkout or dependency cache.
+        from source_archive import copy_native_sources
+        source_archive = copy_native_sources(Path(args.native), output, args.arch, native_report)
+        report['corresponding_source'] = source_archive
+        (output / (name + '.json')).write_text(json.dumps(report, indent=2) + '\n')
 
 
 def install(args):

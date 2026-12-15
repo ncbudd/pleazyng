@@ -10,8 +10,15 @@ import json
 from pathlib import Path
 import re
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "packaging"))
+from release_sizes import measure_release
+
 
 ASSET_SUFFIXES = (
+    ".hap",
+    ".vpk",
     ".aab",
     ".apk",
     ".appimage",
@@ -37,7 +44,9 @@ ASSET_SUFFIXES = (
 def is_release_asset(path: Path) -> bool:
     name = path.name.lower()
     return name != "sha256sums.txt" and (
-        name == "appcast.xml" or any(name.endswith(suffix) for suffix in ASSET_SUFFIXES)
+        (name == "appcast.xml" or (name.startswith("appcast-macos-") and name.endswith(".xml")))
+        or name.endswith(("-provenance.json", ".tpk.json", ".tpk.sha256", "-runtime-size.json"))
+        or any(name.endswith(suffix) for suffix in ASSET_SUFFIXES)
     )
 
 
@@ -54,6 +63,8 @@ def main() -> int:
     parser.add_argument("assets", type=Path, help="directory containing the release assets")
     parser.add_argument("--source-sha", help="verified product source commit")
     parser.add_argument("--workflow-sha", help="workflow commit which assembled the assets")
+    parser.add_argument("--enforce-size-policy", action="store_true", help="Fail fresh releases on structural or size regressions")
+    parser.add_argument("--baseline-size-manifest", type=Path, help="Prior qualified schema 2 manifest, same artifacts/profiles")
     args = parser.parse_args()
 
     for name in ("source_sha", "workflow_sha"):
@@ -76,14 +87,19 @@ def main() -> int:
 
     output = args.assets / "SHA256SUMS.txt"
     assets = [{"name": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)} for path in paths]
+    package_sizes, violations = measure_release(paths, baseline=(
+        json.loads(args.baseline_size_manifest.read_text()) if args.baseline_size_manifest else None))
     measurement = args.assets / "release-size-manifest.json"
     measurement.write_text(json.dumps({
-        "schema_version": 1,
+        "schema_version": 2,
         "measurement": "final_staged_github_release_asset_bytes",
         "measured_at": datetime.now(timezone.utc).isoformat(),
         "source_sha": args.source_sha,
         "workflow_sha": args.workflow_sha,
         "assets": assets,
+        "package_sizes": package_sizes,
+        "size_policy_enforced": args.enforce_size_policy,
+        "size_policy_violations": violations,
         "apple_processed_download_size": "requires_app_store_connect_receipt",
         "runtime_memory": "requires_release_device_observation",
         "production_p90_compliance": "not_measured",
@@ -92,7 +108,9 @@ def main() -> int:
     lines.append(f"{sha256(measurement)}  {measurement.name}")
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Wrote {output} for {len(paths)} release asset(s).")
-    return 0
+    if violations:
+        print("\n".join(violations))
+    return 1 if args.enforce_size_policy and violations else 0
 
 
 if __name__ == "__main__":
