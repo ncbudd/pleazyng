@@ -25,12 +25,12 @@ test('bundle retains Decky ESM and host React/UI contract without legacy build d
     globalThis.window = {__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit: {
       connect: (version, name) => {
         connections.push([version, name]);
-        return {_version: 2, callable: () => async () => '', addEventListener: () => ({}), removeEventListener: () => {}};
+        return {_version: 3, callable: () => async () => '', addEventListener: () => ({}), removeEventListener: () => {}};
       },
     }};
     const plugin = await import(pathToFileURL(join(outdir, 'index.js')).href);
     assert.equal(typeof plugin.default, 'function');
-    assert.deepEqual(connections, [[2, 'Pleazyng Steam Cloud']]);
+    assert.deepEqual(connections, [[3, 'Pleazyng Steam Cloud']]);
     const instance = plugin.default();
     assert.equal(instance.name, 'Pleazyng Steam Cloud');
     const content = instance.content.type();
