@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep TV controls and rows at a consistent viewing size across resolutions and center the connection screen.
 - Serve the Chocolatey package icon through a Chocolatey-compatible CDN.
 
 - Publish directly installable Android APKs per CPU architecture, keep updater-compatible archives, and separate Fire TV emulator payloads from physical-device packages.
