@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Fit webOS hardware video to the scaled screen and keep the original source crop.
 - Give Roku larger menu rows and a dedicated panel for the focused title, list position and connection status.
 - Adapt [@ncbudd](https://github.com/ncbudd)’s [TV design](https://github.com/ncbudd/pleazyng/commit/d1050bcd5955cb1df70625a5ffbd88dbb1e91285) for desktop, phone and tablet with responsive featured titles, Play and Details actions, artwork hover feedback and shared typography.
 - Keep TV controls and rows at a consistent viewing size across resolutions and center the connection screen.

@@ -71,9 +71,9 @@ class _WebOSVideoPlaneState extends State<WebOSVideoPlane> {
       _hide();
     } else if (box != null && box.hasSize && !box.size.isEmpty) {
       _hidden = false;
-      final offset = box.localToGlobal(Offset.zero);
-      if (offset.dx.isFinite && offset.dy.isFinite) {
-        final rect = (offset.dx.round(), offset.dy.round(), box.size.width.round(), box.size.height.round());
+      final bounds = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+      if (bounds.isFinite && !bounds.isEmpty) {
+        final rect = (bounds.left.round(), bounds.top.round(), bounds.width.round(), bounds.height.round());
         final key = (widget.window, widget.source, widget.crop, rect);
         if (_last != key) {
           _last = key;
