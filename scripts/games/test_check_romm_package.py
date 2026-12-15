@@ -88,6 +88,36 @@ class AndroidRommTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing RomM'):
             self.check()
 
+    def shared_sources(self):
+        prefix = 'assets/romm-notices/arm64-v8a/'
+        for name in list(self.entries):
+            if name.startswith(prefix) and name != self.manifest:
+                self.entries[name.replace(prefix, 'assets/romm-notices/shared/')] = self.entries.pop(name)
+        manifest = json.loads(self.entries[self.manifest])
+        manifest.update(schemaVersion=2, sourceRoot='shared')
+        self.entries[self.manifest] = json.dumps(manifest).encode()
+
+    def test_shared_sources_are_verified_in_apk_and_bundle(self):
+        self.shared_sources()
+        self.assertEqual(len(self.check()), 5)
+        self.assertEqual(len(self.check(apk=False)), 5)
+        self.entries['assets/romm-notices/shared/mgba.tar.gz'] = b'corrupt'
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            self.check()
+
+    def test_shared_source_root_cannot_escape_or_hide_extra_abi_receipts(self):
+        self.shared_sources()
+        receipt = json.loads(self.entries[self.manifest])
+        receipt['sourceRoot'] = '../shared'
+        self.entries[self.manifest] = json.dumps(receipt).encode()
+        with self.assertRaisesRegex(ValueError, 'shared RomM source root'):
+            self.check()
+        receipt['sourceRoot'] = 'shared'
+        self.entries[self.manifest] = json.dumps(receipt).encode()
+        self.entries['assets/romm-notices/x86_64/romm-cores.json'] = b'{}'
+        with self.assertRaisesRegex(ValueError, 'incompatible ABI'):
+            self.check()
+
 
 if __name__ == '__main__':
     unittest.main()

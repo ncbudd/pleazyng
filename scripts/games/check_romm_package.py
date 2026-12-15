@@ -81,20 +81,29 @@ def check_romm(archive, abis, readelf, temporary, *, is_apk):
         prefix = asset_prefix + abi + '/'
         manifest = json.loads(read_entry(archive, prefix + 'romm-cores.json', 1024 * 1024))
         records = manifest.get('cores', [])
-        if (manifest.get('schemaVersion') != 1 or manifest.get('platform') != 'Android'
+        if (manifest.get('schemaVersion') not in (1, 2) or manifest.get('platform') != 'Android'
                 or manifest.get('architecture') != abi or len(records) != len(DEFAULT_CORES)
                 or {row.get('core') for row in records} != DEFAULT_CORES):
             raise ValueError('RomM source receipt does not match the application ABI/core set')
+        source_prefix = prefix
+        if manifest['schemaVersion'] == 2:
+            if manifest.get('sourceRoot') != 'shared':
+                raise ValueError('Invalid shared RomM source root')
+            source_prefix = asset_prefix + 'shared/'
+            manifest_names = {name for name in names if name.startswith(asset_prefix)
+                              and name.endswith('/romm-cores.json')}
+            if manifest_names != {asset_prefix + selected + '/romm-cores.json' for selected in abis}:
+                raise ValueError('RomM shared source receipts include an incompatible ABI')
         for row in records:
             core = row['core']
             if row.get('commit') != PINS[core]['commit']:
                 raise ValueError('RomM source receipt uses an unexpected revision')
-            archive_name = child_path(prefix, row['sourceArchive'])
+            archive_name = child_path(source_prefix, row['sourceArchive'])
             source = read_entry(archive, archive_name)
             if hashlib.sha256(source).hexdigest() != row.get('sourceSha256'):
                 raise ValueError('RomM corresponding source digest differs')
             if not row.get('licenses'):
                 raise ValueError('RomM license notices are missing')
             for license in row['licenses']:
-                read_entry(archive, child_path(prefix, license))
+                read_entry(archive, child_path(source_prefix, license))
     return artifacts

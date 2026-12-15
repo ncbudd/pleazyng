@@ -443,6 +443,8 @@ BuildFlutterAssetBundle() {
   local sdk_root
   sdk_root="$(xcrun --sdk "$ios_sdk" --show-sdk-path)"
 
+  # Preserve full font inputs here. Release subsetting runs after the actual
+  # TVOS_BUILD kernel below, so TV-only and embedded-reader glyphs survive.
   (
     cd "$FLUTTER_APPLICATION_PATH" && \
       SDKROOT="$sdk_root" \
@@ -695,13 +697,28 @@ BuildAppRelease() {
     --output-dill "$OUTDIR/app.dill" \
     "$FLUTTER_APPLICATION_PATH/lib/main.dart"
 
-  echo " └─Compiling AOT Assembly"
+  local debug_info_dir="${SPLIT_DEBUG_INFO:-$FLUTTER_APPLICATION_PATH/build/symbols/tvos}"
+  mkdir -p "$debug_info_dir"
+  echo " └─Subsetting icon fonts from the tvOS kernel"
+  python3 "$FLUTTER_APPLICATION_PATH/tvos/scripts/subset_icons.py" \
+    --kernel "$OUTDIR/app.dill" \
+    --assets "$OUTDIR/App.framework/flutter_assets" \
+    --flutter-root "$FLUTTER_ROOT" \
+    --host-tools "$HOST_TOOLS" \
+    --report "$debug_info_dir/tvos-icon-fonts.json"
+
+  echo " └─Compiling AOT Assembly with external debugging information"
+  rm -f "$debug_info_dir/app.tvos-arm64.symbols"
   "$GEN_SNAPSHOT" \
     --deterministic \
     --snapshot_kind=app-aot-assembly \
     --assembly="$OUTDIR/snapshot_assembly.S" \
     --strip \
+    --dwarf-stack-traces \
+    --resolve-dwarf-paths \
+    --save-debugging-info="$debug_info_dir/app.tvos-arm64.symbols" \
     "$OUTDIR/app.dill"
+  test -s "$debug_info_dir/app.tvos-arm64.symbols"
 
   echo " └─Compiling Assembly"
   SYSROOT=$(xcrun --sdk appletvos --show-sdk-path)

@@ -9,7 +9,7 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from verify_firetv_apk import inspect_apk, verify_receipt, has_tv_launcher
+from verify_firetv_apk import inspect_apk, verify_receipt, verify_pair, has_tv_launcher
 
 
 MANIFEST = """E: manifest (line=1)
@@ -52,7 +52,7 @@ class CompiledManifestLauncherTest(unittest.TestCase):
 
 
 class FireTVAPKTest(unittest.TestCase):
-    def inspect(self, *, debug=False, tv=True, abis=('armeabi-v7a', 'arm64-v8a', 'x86_64'), key=True,
+    def inspect(self, *, debug=False, tv=True, abis=('armeabi-v7a', 'arm64-v8a'), key=True, profile='device',
                 compress=False, require_compressed_jni=False, prohibit_extraction=False):
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / 'app.apk'
@@ -66,7 +66,7 @@ class FireTVAPKTest(unittest.TestCase):
             signature = 'Signer #1 certificate SHA-256 digest: ' + 'a' * 64
             if debug:
                 signature += '\nSigner #1 certificate DN: CN=Android Debug, O=Android, C=US'
-            badging = "package: name='org.snapetech.pleazyng' versionName='3.0.0'\n"
+            badging = "package: name='org.snapetech.pleazyng' versionName='3.0.0' versionCode='218'\n"
             manifest = MANIFEST if tv else ''
             if prohibit_extraction:
                 manifest = manifest.replace('  E: application (line=2)\n',
@@ -78,7 +78,7 @@ class FireTVAPKTest(unittest.TestCase):
                 subprocess.CompletedProcess([], 0, manifest, ''),
             ]):
                 return inspect_apk(apk, Path('/fixture/build-tools'),
-                                   require_compressed_jni=require_compressed_jni)
+                                   require_compressed_jni=require_compressed_jni, profile=profile)
 
     def test_new_build_requires_compressed_native_libraries(self):
         with self.assertRaisesRegex(ValueError, 'compress native libraries'):
@@ -89,10 +89,11 @@ class FireTVAPKTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'allow extraction'):
             self.inspect(compress=True, require_compressed_jni=True, prohibit_extraction=True)
 
-    def test_signed_tv_apk_records_emulator_and_both_device_abis(self):
+    def test_signed_tv_apk_contains_both_device_abis_only(self):
         receipt = self.inspect()
         self.assertEqual(receipt['signer_sha256'], ['a' * 64])
-        self.assertEqual(receipt['abis'], ['arm64-v8a', 'armeabi-v7a', 'x86_64'])
+        self.assertEqual(receipt['abis'], ['arm64-v8a', 'armeabi-v7a'])
+        self.assertEqual(receipt['profile'], 'device')
         self.assertEqual(len(receipt['sha256']), 64)
 
     def test_debug_signing_is_rejected(self):
@@ -104,12 +105,23 @@ class FireTVAPKTest(unittest.TestCase):
             self.inspect(tv=False)
 
     def test_missing_stick_abi_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'ARMv7, ARM64'):
+        with self.assertRaisesRegex(ValueError, 'exactly'):
             self.inspect(abis=('arm64-v8a',))
 
-    def test_missing_emulator_abi_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'x86_64'):
-            self.inspect(abis=('armeabi-v7a', 'arm64-v8a'))
+    def test_emulator_has_its_own_exact_abi_profile(self):
+        receipt = self.inspect(abis=('x86_64',), profile='emulator')
+        self.assertEqual(receipt['abis'], ['x86_64'])
+        self.assertEqual(receipt['profile'], 'emulator')
+        with self.assertRaisesRegex(ValueError, 'exactly'):
+            self.inspect(abis=('armeabi-v7a', 'arm64-v8a', 'x86_64'))
+
+    def test_device_and_emulator_pair_require_matching_identity_version_and_signer(self):
+        device = self.inspect()
+        emulator = self.inspect(abis=('x86_64',), profile='emulator')
+        verify_pair(device, emulator)
+        for field in ('package', 'version', 'version_code', 'signer_sha256', 'profile'):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'same signed product'):
+                verify_pair(device, dict(emulator, **{field: 'changed'}))
 
     def test_missing_amazon_key_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'public key'):

@@ -1224,14 +1224,24 @@ jobs:
 
       - name: Build APKs
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release') && (matrix.variant == 'developer') }}
-        run: python3 scripts/run_android_build.py flutter --verbose build apk --release --split-per-abi ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=true --obfuscate --split-debug-info=debug-info/android-apk --extra-gen-snapshot-options=--save-obfuscation-map=debug-info/android-apk/obfuscation.map.json
+        run: |
+          set -euo pipefail
+          # Ordinary assets are variant-wide: build each target separately so
+          # unsupported model/vendor/source assets cannot leak into ABI splits.
+          for spec in android-arm:armeabi-v7a android-arm64:arm64-v8a android-x64:x86_64; do
+            target="${spec%%:*}"
+            abi="${spec#*:}"
+            python3 scripts/run_android_build.py flutter --verbose build apk --release --split-per-abi --target-platform="$target" ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=true --obfuscate --split-debug-info="debug-info/android-apk/$abi" --extra-gen-snapshot-options="--save-obfuscation-map=debug-info/android-apk/$abi/obfuscation.map.json"
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "pleazyng-android-$abi.apk"
+          done
 
       - name: Package APKs
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release') && (matrix.variant == 'developer') }}
         run: |
-          tar -czf pleazyng-android-arm64-v8a.tar.gz -C build/app/outputs/flutter-apk app-arm64-v8a-release.apk --transform 's/app-arm64-v8a-release.apk/pleazyng.apk/'
-          tar -czf pleazyng-android-armeabi-v7a.tar.gz -C build/app/outputs/flutter-apk app-armeabi-v7a-release.apk --transform 's/app-armeabi-v7a-release.apk/pleazyng.apk/'
-          tar -czf pleazyng-android-x86_64.tar.gz -C build/app/outputs/flutter-apk app-x86_64-release.apk --transform 's/app-x86_64-release.apk/pleazyng.apk/'
+          # Retain the existing updater archive names alongside direct APKs.
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            tar -czf "pleazyng-android-$abi.tar.gz" --transform="s/pleazyng-android-$abi.apk/pleazyng.apk/" "pleazyng-android-$abi.apk"
+          done
 
       - name: Package pinned Moonlight corresponding source
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release') && (matrix.variant == 'developer') }}
@@ -1263,7 +1273,7 @@ jobs:
           REVIEW_ACCESS_PUBLIC_KEY: ${{ vars.REVIEW_ACCESS_PUBLIC_KEY }}
         if: ${{ ((needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') && steps.android-signing.outputs.configured == 'true') && (matrix.variant == 'firetv') }}
         run: |
-          AMAZON=1 ORG_GRADLE_PROJECT_openiapStore=amazon python3 scripts/run_android_build.py flutter --verbose build apk --release --target-platform android-arm,android-arm64,android-x64 ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=AMAZON_STORE=true --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --dart-define=LIFETIME_UNLOCK_PRODUCT_ID=pleazyng_lifetime_unlock --obfuscate --split-debug-info=debug-info/android-amazon
+          AMAZON=1 ORG_GRADLE_PROJECT_openiapStore=amazon python3 scripts/run_android_build.py flutter --verbose build apk --release --target-platform android-arm,android-arm64 ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=AMAZON_STORE=true --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --dart-define=LIFETIME_UNLOCK_PRODUCT_ID=pleazyng_lifetime_unlock --obfuscate --split-debug-info=debug-info/android-amazon
           cp build/app/outputs/flutter-apk/app-release.apk pleazyng-amazon-firetv.apk
 
       - name: Verify signed Fire TV release APK
@@ -1273,6 +1283,16 @@ jobs:
           --build-tools "$ANDROID_HOME/build-tools/36.1.0"
           --require-compressed-jni
           --output pleazyng-amazon-firetv-provenance.json
+
+      - name: Build and verify Fire TV emulator APK
+        env:
+          REVIEW_ACCESS_PUBLIC_KEY: ${{ vars.REVIEW_ACCESS_PUBLIC_KEY }}
+        if: ${{ ((needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') && steps.android-signing.outputs.configured == 'true') && (matrix.variant == 'firetv') }}
+        run: |
+          AMAZON=1 ORG_GRADLE_PROJECT_openiapStore=amazon python3 scripts/run_android_build.py flutter --verbose build apk --release --target-platform android-x64 ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=AMAZON_STORE=true --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --dart-define=LIFETIME_UNLOCK_PRODUCT_ID=pleazyng_lifetime_unlock --obfuscate --split-debug-info=debug-info/android-amazon-emulator
+          cp build/app/outputs/flutter-apk/app-release.apk pleazyng-amazon-firetv-emulator-x86_64.apk
+          python3 scripts/verify_firetv_apk.py pleazyng-amazon-firetv-emulator-x86_64.apk --profile emulator --build-tools "$ANDROID_HOME/build-tools/36.1.0" --require-compressed-jni --output pleazyng-amazon-firetv-emulator-provenance.json
+          python3 scripts/verify_firetv_apk.py pleazyng-amazon-firetv.apk --receipt pleazyng-amazon-firetv-provenance.json --emulator-apk pleazyng-amazon-firetv-emulator-x86_64.apk --emulator-receipt pleazyng-amazon-firetv-emulator-provenance.json
 
       - name: Capture Android hosted runner memory diagnostics
         if: always()
@@ -1333,6 +1353,8 @@ jobs:
           path: |
             pleazyng-amazon-firetv.apk
             pleazyng-amazon-firetv-provenance.json
+            pleazyng-amazon-firetv-emulator-x86_64.apk
+            pleazyng-amazon-firetv-emulator-provenance.json
           if-no-files-found: ignore
 
       - name: Retain developer outputs
@@ -1342,6 +1364,9 @@ jobs:
           name: android-variant-developer
           path: |
             pleazyng-android-arm64-v8a.tar.gz
+            pleazyng-android-arm64-v8a.apk
+            pleazyng-android-armeabi-v7a.apk
+            pleazyng-android-x86_64.apk
             pleazyng-android-armeabi-v7a.tar.gz
             pleazyng-android-x86_64.tar.gz
             pleazyng-moonlight-android-source.tar.gz
@@ -1368,6 +1393,8 @@ jobs:
           path: |
             pleazyng-amazon-firetv.apk
             pleazyng-amazon-firetv-provenance.json
+            pleazyng-amazon-firetv-emulator-x86_64.apk
+            pleazyng-amazon-firetv-emulator-provenance.json
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -1404,6 +1431,19 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
+      - name: Retain Android debugging symbols
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-symbols-${{ matrix.variant }}
+          path: |
+            debug-info/
+            build/app/outputs/native-debug-symbols/
+            build/app/outputs/mapping/release/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
+
   build-android:
     if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && needs.android-variant.result == 'success' && inputs.reuse_android_run_id == '' && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') }}
     needs: [validate-trusted-ref, android-variant, select-runners]
@@ -1438,12 +1478,17 @@ jobs:
         run: |
           set -eu
           test -s pleazyng-android-arm64-v8a.tar.gz
+          test -s pleazyng-android-arm64-v8a.apk
+          test -s pleazyng-android-armeabi-v7a.apk
+          test -s pleazyng-android-x86_64.apk
           test -s pleazyng-android-armeabi-v7a.tar.gz
           test -s pleazyng-android-x86_64.tar.gz
           test -s pleazyng-moonlight-android-source.tar.gz
           test -s pleazyng-android-play.aab
           test -s pleazyng-amazon-firetv.apk
           test -s pleazyng-amazon-firetv-provenance.json
+          test -s pleazyng-amazon-firetv-emulator-x86_64.apk
+          test -s pleazyng-amazon-firetv-emulator-provenance.json
           test -s pleazyng-automotive-play.aab
           test -s pleazyng-automotive-music.apk
 
@@ -1454,6 +1499,8 @@ jobs:
           set -eu
           test -s pleazyng-amazon-firetv.apk
           test -s pleazyng-amazon-firetv-provenance.json
+          test -s pleazyng-amazon-firetv-emulator-x86_64.apk
+          test -s pleazyng-amazon-firetv-emulator-provenance.json
           test -s pleazyng-automotive-music.apk
 
       - name: Attest APKs
@@ -1462,6 +1509,9 @@ jobs:
         with:
           subject-path: |
             pleazyng-android-arm64-v8a.tar.gz
+            pleazyng-android-arm64-v8a.apk
+            pleazyng-android-armeabi-v7a.apk
+            pleazyng-android-x86_64.apk
             pleazyng-automotive-music.apk
             pleazyng-android-armeabi-v7a.tar.gz
             pleazyng-android-x86_64.tar.gz
@@ -1481,6 +1531,8 @@ jobs:
           subject-path: |
             pleazyng-amazon-firetv.apk
             pleazyng-amazon-firetv-provenance.json
+            pleazyng-amazon-firetv-emulator-x86_64.apk
+            pleazyng-amazon-firetv-emulator-provenance.json
 
       - name: Upload APKs
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') }}
@@ -1489,6 +1541,9 @@ jobs:
           name: android-apk
           path: |
             pleazyng-android-arm64-v8a.tar.gz
+            pleazyng-android-arm64-v8a.apk
+            pleazyng-android-armeabi-v7a.apk
+            pleazyng-android-x86_64.apk
             pleazyng-automotive-music.apk
             pleazyng-android-armeabi-v7a.tar.gz
             pleazyng-android-x86_64.tar.gz
@@ -1497,6 +1552,8 @@ jobs:
             pleazyng-automotive-play.aab
             pleazyng-amazon-firetv.apk
             pleazyng-amazon-firetv-provenance.json
+            pleazyng-amazon-firetv-emulator-x86_64.apk
+            pleazyng-amazon-firetv-emulator-provenance.json
           if-no-files-found: error
           overwrite: true
 
@@ -2341,6 +2398,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Retain iOS debugging symbols
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-symbols
+          path: |
+            ${{ env.PLEZYNG_APPLE_WORKSPACE }}/debug-info/
+            ${{ env.APPLE_LOCAL_BUILD_DIR }}/ios-store.xcarchive/dSYMs/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
+
       - name: Remove iOS signing archive outputs
         if: always() && steps.ios-signing.outputs.configured == 'true'
         run: |
@@ -2818,6 +2887,18 @@ jobs:
             ${{ github.workspace }}/pleazyng-tvos-size-report.json
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Retain tvOS debugging symbols and font evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tvos-symbols
+          path: |
+            build/symbols/tvos/
+            ${{ env.APPLE_LOCAL_BUILD_DIR }}/tvos-store.xcarchive/dSYMs/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
 
       - name: Remove tvOS signing archive outputs
         if: always() && steps.tvos-signing.outputs.configured == 'true'
@@ -3442,6 +3523,18 @@ jobs:
           SNAPSHOT_PATH: ${{ steps.macos-compilation-cache.outputs.path }}
         run: python3 scripts/retain_macos_app.py discard "$SNAPSHOT_PATH"
 
+      - name: Retain macOS debugging symbols
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-symbols
+          path: |
+            ${{ env.PLEZYNG_APPLE_WORKSPACE }}/debug-info/
+            ${{ env.PLEZYNG_APPLE_WORKSPACE }}/build/macos/Build/Products/**/*.dSYM/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
+
       - name: Remove short macOS build workspace
         if: always() && env.PLEZYNG_APPLE_TASK_ROOT != ''
         shell: bash
@@ -3974,6 +4067,18 @@ jobs:
           overwrite: true
           path: build/windows/${{ matrix.arch }}/runner/Release/
           if-no-files-found: error
+
+      - name: Retain Windows debugging symbols
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-symbols-${{ github.job }}-${{ matrix.arch }}
+          path: |
+            debug-info/
+            build/windows/**/*.pdb
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
 
   windows-store-native:
     if: ${{ vars.MSSTORE_PACKAGE_NAME != '' && vars.MSSTORE_PUBLISHER != '' && vars.MSSTORE_PUBLISHER_DISPLAY_NAME != '' && vars.MSSTORE_LIFETIME_PRODUCT_ID != '' && always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'windows-rebuild') && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && needs.validate-trusted-ref.outputs.mode == 'release' }}
@@ -4626,6 +4731,18 @@ jobs:
       - name: Verify every unbundled library the bundle needs is declared
         shell: bash
         run: python3 linux/packaging/check-bundle-host-deps.py "$BUNDLE_DIR"
+
+      - name: Retain Linux debugging symbols
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-symbols-${{ matrix.arch }}
+          path: |
+            debug-info/
+            build/symbols/linux/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
 
       - name: Archive verified Linux bundle
         shell: bash
@@ -5617,6 +5734,9 @@ jobs:
             echo 'files<<EOF'
             echo artifacts/android-apk/pleazyng-automotive-music.apk
             echo artifacts/android-apk/pleazyng-android-arm64-v8a.tar.gz
+            for apk in artifacts/android-apk/pleazyng-android-*.apk; do
+              if [[ -f "$apk" ]]; then echo "$apk"; fi
+            done
             echo artifacts/android-apk/pleazyng-android-armeabi-v7a.tar.gz
             echo artifacts/android-apk/pleazyng-android-x86_64.tar.gz
             echo artifacts/android-apk/pleazyng-moonlight-android-source.tar.gz
@@ -5657,6 +5777,10 @@ jobs:
             fi
             echo artifacts/android-apk/pleazyng-amazon-firetv.apk
             echo artifacts/android-apk/pleazyng-amazon-firetv-provenance.json
+            if [[ -f artifacts/android-apk/pleazyng-amazon-firetv-emulator-x86_64.apk ]]; then
+              echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-x86_64.apk
+              echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-provenance.json
+            fi
             echo 'artifacts/linux-x64/*'
             echo 'artifacts/linux-arm64/*'
             echo artifacts/appcast.xml

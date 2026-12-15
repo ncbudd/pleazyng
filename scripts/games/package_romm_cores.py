@@ -120,6 +120,7 @@ def stage_host_sources(values, output):
         'native/games/romm/CMakeLists.txt', 'native/games/romm/cores/CMakeLists.txt',
         'native/games/romm/core-sources.json',
         'native/games/romm/NOTICE.md', 'scripts/games/package_romm_cores.py',
+        'scripts/games/stage_android_romm_notices.py',
         'scripts/games/build_romm_apple.py', 'scripts/games/install_macos_worker.sh',
         'scripts/games/install_macos_romm_cores.py',
         'android/app/src/main/AndroidManifest.xml', 'android/app/src/main/cpp/CMakeLists.txt',

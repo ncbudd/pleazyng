@@ -380,8 +380,23 @@ jobs:
           sha256sum --check --ignore-missing SHA256SUMS.txt
           python3 "$GITHUB_WORKSPACE/scripts/verify_firetv_apk.py" pleazyng-amazon-firetv.apk \
             --receipt pleazyng-amazon-firetv-provenance.json
+          if jq -e '.schema_version == 2 and .profile == "device"' pleazyng-amazon-firetv-provenance.json >/dev/null; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern pleazyng-amazon-firetv-emulator-x86_64.apk --pattern pleazyng-amazon-firetv-emulator-provenance.json \
+              --dir "$RUNNER_TEMP/store-assets"
+            sha256sum --check --ignore-missing SHA256SUMS.txt
+            python3 "$GITHUB_WORKSPACE/scripts/verify_firetv_apk.py" pleazyng-amazon-firetv.apk \
+              --receipt pleazyng-amazon-firetv-provenance.json \
+              --emulator-apk pleazyng-amazon-firetv-emulator-x86_64.apk \
+              --emulator-receipt pleazyng-amazon-firetv-emulator-provenance.json
+            echo "FIRETV_EMULATOR_APK=$RUNNER_TEMP/store-assets/pleazyng-amazon-firetv-emulator-x86_64.apk" >> "$GITHUB_ENV"
+          else
+            # Immutable older releases used one three-ABI package.
+            echo "FIRETV_EMULATOR_APK=$RUNNER_TEMP/store-assets/pleazyng-amazon-firetv.apk" >> "$GITHUB_ENV"
+          fi
           if [[ -n "$SOURCE_SHA" ]]; then
-            for asset in pleazyng-amazon-firetv.apk pleazyng-amazon-firetv-provenance.json; do
+            for asset in pleazyng-amazon-firetv.apk pleazyng-amazon-firetv-provenance.json pleazyng-amazon-firetv-emulator-x86_64.apk pleazyng-amazon-firetv-emulator-provenance.json; do
+              if [[ ! -f "$asset" ]]; then continue; fi
               gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" \
                 --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml" --source-digest "$SOURCE_SHA"
             done
@@ -450,7 +465,7 @@ jobs:
             exit 1
           fi
           python3 scripts/qa/test_firetv_emulator.py \
-            --apk "$RUNNER_TEMP/store-assets/pleazyng-amazon-firetv.apk" \
+            --apk "$FIRETV_EMULATOR_APK" \
             --serial emulator-5566 --output-dir "$RUNNER_TEMP/firetv-qualification"
 
       - name: Retain Fire TV emulator qualification evidence
