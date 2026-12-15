@@ -328,9 +328,9 @@ void main() {
       }
     });
 
-    test('the warm palette names the bundled UI font; no other palette does', () {
+    test('TV and native palettes share the bundled UI font', () {
       expect(monoTheme(MonoPalette.warm).textTheme.bodyMedium?.fontFamily, uiFontFamily);
-      expect(monoTheme(MonoPalette.oled).textTheme.bodyMedium?.fontFamily, isNot(uiFontFamily));
+      expect(monoTheme(MonoPalette.oled).textTheme.bodyMedium?.fontFamily, uiFontFamily);
     });
 
     test('installNgHooks puts each builder in its seam', () {

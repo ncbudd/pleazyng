@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/platform_detector.dart';
 import 'focus_theme.dart';
 
 /// Exposes the focus state of an enclosing focus wrapper to a descendant
@@ -32,8 +33,7 @@ class CardFocusScope extends InheritedWidget {
 ///
 /// Defaults to an outside stroke so the border hugs the child exactly like the
 /// full-bleed card treatment (the child's own corner radius nests inside it).
-/// Decoration only — never affects layout. Renders the child unchanged when no
-/// scope is present.
+/// Decoration only. Desktop also shows this edge on mouse hover.
 class CardFocusBorder extends StatelessWidget {
   const CardFocusBorder({
     super.key,
@@ -54,8 +54,13 @@ class CardFocusBorder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showFocus = CardFocusScope.maybeOf(context);
-    if (showFocus == null) return child;
+    if (PlatformDetector.isDesktopOS()) {
+      return _PointerArtwork(border: this, focused: showFocus ?? false);
+    }
+    return showFocus == null ? child : _frame(context, showFocus);
+  }
 
+  Widget _frame(BuildContext context, bool showFocus) {
     return AnimatedContainer(
       duration: FocusTheme.getAnimationDuration(context),
       curve: Curves.easeOutCubic,
@@ -69,4 +74,26 @@ class CardFocusBorder extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// Mouse hover uses the same poster edge as keyboard focus. Keep the image
+/// subtree stable and avoid allocating a mouse region on touch or remote UIs.
+class _PointerArtwork extends StatefulWidget {
+  const _PointerArtwork({required this.border, required this.focused});
+  final CardFocusBorder border;
+  final bool focused;
+
+  @override
+  State<_PointerArtwork> createState() => _PointerArtworkState();
+}
+
+class _PointerArtworkState extends State<_PointerArtwork> {
+  bool hovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => hovered = true),
+    onExit: (_) => setState(() => hovered = false),
+    child: widget.border._frame(context, hovered || widget.focused),
+  );
 }

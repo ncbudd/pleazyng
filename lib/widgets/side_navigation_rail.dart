@@ -1101,6 +1101,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                           curve: expandCurve,
                           decoration: BoxDecoration(
                             color: t.surface,
+                            gradient: LinearGradient(
+                              begin: AlignmentDirectional.topStart,
+                              end: AlignmentDirectional.bottomEnd,
+                              colors: [Color.alphaBlend(t.text.withValues(alpha: .045), t.surface), t.bg],
+                            ),
+                            border: Border.all(color: t.text.withValues(alpha: .09)),
                             // Open rails read as an M3E panel: rounded
                             // trailing corners, extra-rounded plus an edge
                             // shadow while floating over content (modal)

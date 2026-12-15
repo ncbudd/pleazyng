@@ -3767,8 +3767,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       );
     }
 
-    // Determine header height based on screen size. The hero is 60% of the
-    // viewport but never shorter than a full hero needs — status bar and
+    // Cap large displays while keeping space for the status bar and
     // back-button strip, the full-size logo, both chip rows (three where the
     // compact hero gives the scores their own) and the action row. Portrait
     // phones and tablets clear that floor easily; a phone in landscape does
@@ -3790,7 +3789,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
               _HeroChips.actionGap +
               _heroActionHeight +
               _heroBottomInset;
-    final headerHeight = isTv ? size.height : math.max(size.height * 0.6, heroFloor);
+    // Tall portrait displays need the square art candidate even at high logical resolutions.
+    final preferredHeight = size.height > size.width ? size.height * .6 : math.min(size.height * .54, 680.0);
+    final headerHeight = isTv ? size.height : math.max(preferredHeight, heroFloor);
 
     if (isTv) {
       return _buildTvDetailScreen(context, metadata);
@@ -5053,6 +5054,20 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   },
                 ),
 
+                if (ScreenBreakpoints.isWideTabletOrLarger(size.width))
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: AlignmentDirectional.centerStart,
+                        end: AlignmentDirectional.centerEnd,
+                        colors: [
+                          Theme.of(context).scaffoldBackgroundColor.withValues(alpha: .84),
+                          Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0),
+                        ],
+                        stops: const [0, .68],
+                      ),
+                    ),
+                  ),
                 // Gradient overlay
                 Builder(
                   builder: (context) {
@@ -5132,7 +5147,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         // bottom-left column: a 400px logo centred in a tablet-wide hero
         // floats, and the wide collection header is left-aligned too.
         final centered = _isCompactHero(constraints.maxWidth);
-        final blockAlignment = centered ? Alignment.bottomCenter : Alignment.bottomLeft;
+        final blockAlignment = centered ? Alignment.bottomCenter : AlignmentDirectional.bottomStart;
         final wrapAlignment = centered ? WrapAlignment.center : WrapAlignment.start;
 
         final showActions = availableHeight >= actionHeight;
@@ -5218,7 +5233,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                           width: logoWidth,
                           height: logoHeight,
                           availableWidth: constraints.maxWidth,
-                          alignment: centered ? Alignment.center : Alignment.centerLeft,
+                          alignment: centered
+                              ? Alignment.center
+                              : AlignmentDirectional.centerStart.resolve(Directionality.of(context)),
                           titleBuilder: (context, title) => _buildDetailTitle(
                             context,
                             title,

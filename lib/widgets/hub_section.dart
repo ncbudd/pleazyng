@@ -546,9 +546,15 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     final isKeyboardMode = InputModeTracker.isKeyboardMode(context);
     final isTv = PlatformDetector.isTV();
     final leadingPadding = _leadingPaddingFor(isTv);
-    final titleStyle = Theme.of(
-      context,
-    ).textTheme.titleLarge?.copyWith(fontSize: isTv ? 26 : null, fontWeight: FontWeight.w600);
+    final titleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
+      fontSize: isTv
+          ? 26
+          : MediaQuery.sizeOf(context).width < 600
+          ? 18
+          : 21,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -.35,
+    );
 
     return Padding(
       padding: .only(

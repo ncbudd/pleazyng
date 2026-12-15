@@ -26,6 +26,7 @@ import '../utils/media_navigation_helper.dart';
 import '../utils/platform_detector.dart';
 import '../utils/provider_extensions.dart';
 import '../utils/video_player_navigation.dart';
+import 'adaptive_spotlight.dart';
 import 'clickable_cursor.dart';
 import 'cycling_media_backdrop.dart';
 import 'fitting_title_text.dart';
@@ -309,6 +310,7 @@ class HeroHubSectionState extends State<HeroHubSection> {
     final key = event.logicalKey;
 
     if (key.isSelectKey) {
+      if (!node.hasPrimaryFocus && !PlatformDetector.usesTvHomeLayout()) return KeyEventResult.ignored;
       if (!event.isActionable) return KeyEventResult.handled;
       if (_currentIndex.value < _items.length) {
         final item = _items[_currentIndex.value];
@@ -433,40 +435,19 @@ class HeroHubSectionState extends State<HeroHubSection> {
     if (_items.isEmpty) return const SizedBox.shrink();
 
     final statusBarHeight = MediaQuery.paddingOf(context).top;
-    final useSideNav = PlatformDetector.shouldUseSideNavigation(context);
-    final isTv = PlatformDetector.isTV();
-    final showPointerControls = !isTv || PlatformDetector.isDesktopOS();
-    // Fixed again (2026-09-11) — sizing this per-item from
-    // _measureStaticCardHeight made the box's own height (and therefore
-    // the backdrop's requested width/height) change on every single page
-    // change, which broke the art itself: rotating to a new item kept
-    // showing the previous item's art, sized wrong, while blank fallback
-    // color showed through the gap (reported as "rotates to the next
-    // banner but the background doesn't change"). A stable height is more
-    // important than trimming the space below the Play button, which
-    // fades to black anyway and was never the actual problem — the real
-    // one was the art's TOP getting cropped (see heroAspectRatio below,
-    // and the alignment fix on _scrollIntoView from earlier this session).
-    final preferredHeight = isTv
-        ? MediaQuery.sizeOf(context).height * 0.8
-        : useSideNav
-        ? MediaQuery.sizeOf(context).height * 0.75
-        : 500 + statusBarHeight;
-    // Keep the carousel stable across items while reserving enough height for
-    // its title, two fact lines, summary and action at the current text scale.
-    // A short desktop window may scroll the hero instead of clipping its title.
-    final largeScreen = ScreenBreakpoints.isWideTabletOrLarger(MediaQuery.sizeOf(context).width);
-    final minimumHeight =
-        (isTv ? TvLayoutConstants.heroLogoHeight : 120.0) +
-        MediaQuery.textScalerOf(context).scale(isTv ? 18 : 14) * (isTv ? 7.35 : 6) +
-        (isTv
-            ? 88
-            : largeScreen
-            ? 80
-            : 50) +
-        (isTv ? 32 : 24) +
-        60;
-    final heroHeight = math.max(preferredHeight, minimumHeight + statusBarHeight);
+    final isTv = PlatformDetector.usesTvHomeLayout();
+    final showPointerControls = !isTv;
+    final heroHeight = isTv
+        ? math.max(
+            MediaQuery.sizeOf(context).height * .8,
+            TvLayoutConstants.heroLogoHeight +
+                MediaQuery.textScalerOf(context).scale(18) * 7.35 +
+                88 +
+                32 +
+                60 +
+                statusBarHeight,
+          )
+        : AdaptiveSpotlight.heightOf(context);
 
     return Focus(
       focusNode: _focusNode,
@@ -663,7 +644,7 @@ class HeroHubSectionState extends State<HeroHubSection> {
   Widget _buildHeroItem(BuildContext context, MediaItem heroItem, int index, double heroHeight) {
     final client = _clientFor(heroItem);
     final isEpisode = heroItem.isEpisode;
-    final isTv = PlatformDetector.isTV();
+    final isTv = PlatformDetector.usesTvHomeLayout();
     // The actual rendered width, not the raw device width — on TV the side
     // nav reserves real space (MainScreenFocusScope.foregroundWidthOf
     // already accounts for it, same as TvSpotlightScaffold's own layout
@@ -783,7 +764,32 @@ class HeroHubSectionState extends State<HeroHubSection> {
                   bottom: isTv ? null : 0,
                   child: ColoredBox(color: colorScheme.surfaceContainerHighest),
                 ),
-              _buildOverlayContent(context, heroItem, heroHeight, index),
+              if (isTv)
+                _buildOverlayContent(context, heroItem, heroHeight, index)
+              else ...[
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0),
+                          Theme.of(context).scaffoldBackgroundColor,
+                        ],
+                        stops: const [.5, .94],
+                      ),
+                    ),
+                  ),
+                ),
+                AdaptiveSpotlight(
+                  item: heroItem,
+                  client: client,
+                  hideSpoilers: SettingsService.instance.read(SettingsService.hideSpoilers),
+                  onDetails: () => navigateToMediaItem(context, heroItem),
+                  onPlay: (media) => navigateToVideoPlayer(context, metadata: media),
+                ),
+              ],
             ],
           ),
         ),
