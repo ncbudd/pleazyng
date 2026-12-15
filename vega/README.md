@@ -17,3 +17,11 @@ vega/build.sh /path/to/new/output-directory
 ```
 
 The build generates the WebView shell using Amazon's SDK and packages local assets for armv7, aarch64 and x86_64. For an Apple Silicon virtual device, choose the package matching its architecture. On Linux x86_64 the official virtual device rejects the required WebView module at install. Our Android WebView engine test played a 320×180 H.264 clip through both mixers and restored the original video while playback advanced. Physical Vega rendering and throughput remain unverified. [Amazon WebView device requirements](https://developer.amazon.com/docs/vega/2.0/develop-your-app-with-webview)
+
+Before publishing that output directory, the build applies the shared package
+size policy to all three actual `.vpkg` files. Each has a 512 MiB initial archive
+ceiling until a qualified device build supplies a tighter measured baseline.
+This is a regression guard, not a predicted package size. `package-size.json`
+records archive bytes and inspected payload bytes when the SDK container is
+readable as a ZIP; otherwise payload size remains unknown. The report stays
+beside the packages and `SHA256SUMS`, outside the installed application.

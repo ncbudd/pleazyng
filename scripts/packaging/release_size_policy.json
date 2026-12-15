@@ -25,6 +25,7 @@
     {"pattern":"*-source.tar.gz","profile":"corresponding-source","kind":"source"},
     {"pattern":"*roku*.zip","profile":"roku-channel","maximum_archive_bytes":8388608},
     {"pattern":"*.hap","profile":"harmony-package","maximum_archive_bytes":268435456},
-    {"pattern":"*.vpk","profile":"vega-package","maximum_archive_bytes":536870912}
+    {"pattern":"*.vpkg","profile":"vega-package","maximum_archive_bytes":536870912},
+    {"pattern":"*.vpk","profile":"vega-package-legacy","maximum_archive_bytes":536870912}
   ]
 }

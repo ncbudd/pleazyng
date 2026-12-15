@@ -81,7 +81,12 @@ for arch in aarch64 armv7 x86_64; do
   [[ ${#files[@]} == 1 && -s ${files[0]} ]]
   cp -- "${files[0]}" "$work/packages/pleazyng-motion-$arch.vpkg"
 done
+# Measure the actual SDK packages before creating a distributable directory.
+# Some SDK versions use opaque VPKG containers; those retain an archive-byte
+# ceiling without pretending their installed size has been inspected.
+python3 "$src/../scripts/packaging/release_sizes.py" "$work/packages/"*.vpkg \
+  --output "$work/packages/package-size.json" --enforce
 mkdir -p -- "$(dirname -- "$output")"
 mkdir -- "$output"
-cp "$work/packages/"*.vpkg "$output/"
+cp "$work/packages/"*.vpkg "$work/packages/package-size.json" "$output/"
 (cd "$output" && sha256sum -- *.vpkg > SHA256SUMS)

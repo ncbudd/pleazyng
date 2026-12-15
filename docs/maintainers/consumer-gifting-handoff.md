@@ -115,7 +115,10 @@ refund ledger. New sales are disabled by default per storefront.
 ### Roku
 
 1. Build the free development archive with
-   `python3 roku/package.py /tmp/pleazyng-roku.zip`. Sideload it on a Roku
+   `python3 roku/package.py /tmp/pleazyng-roku.zip`. The final ZIP must pass the
+   shared Roku size policy (8 MiB archive ceiling), even when a different output
+   filename is chosen. Its `.size.json` report stays beside the ZIP, outside
+   the channel. Sideload it on a Roku
    in Developer Mode. The SceneGraph channel supports HTTPS Jellyfin
    and Emby sign-in, browsing and HLS playback, Plex-server-token sign-in
    and direct MP4 movie playback, and manual HTTPS HLS/MP4 URLs. Plex

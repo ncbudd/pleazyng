@@ -32,19 +32,32 @@ confirmation. Cloud and Families require those features to be enabled on the rel
 
 ## Build and install
 
-With the DevEco command-line tools, Node, Java and the HarmonyOS SDK configured:
+With the DevEco command-line tools, Node, Java, Python 3 and the HarmonyOS SDK
+configured, run from this directory:
 
 ```sh
-python3 ../scripts/games/prepare_steam.py
-python3 ../scripts/games/prepare_moonlight_common.py
-ohpm install
-hvigorw --no-daemon assembleHap -p product=default -p buildMode=debug
+python3 build.py /path/to/new/output-directory
 ```
 
-The unsigned artifact is `entry/build/default/outputs/default/entry-default-unsigned.hap`. DevEco Studio can build a device-signed HAP using the developer's local signing configuration. To install that signed output and launch it:
+The wrapper prepares the native dependencies, installs the project's OHPM
+dependencies, cleans the entry module's old build outputs and builds a release
+HAP with `debuggable=false`. It validates each final HAP against the shared
+package policy before creating the output directory. `package-size.json` records
+archive bytes, uncompressed payload bytes and the enforced 256 MiB initial
+archive ceiling; `SHA256SUMS` covers the HAPs. The ceiling is a regression guard,
+not a measured or promised package size. Reports are outside the installed HAP.
+The [Hvigor build-mode documentation](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-hvigor-compilation-options-customizing-guide)
+describes release and debug settings. Use `--mode debug` for a deliberate debug
+build or `--hvigor /path/to/hvigorw` when the configured wrapper is not on `PATH`.
+
+The unsigned artifact is `entry-default-unsigned.hap` in the new output
+directory. The build also retains `entry-default-signed.hap` if the developer's
+DevEco signing configuration produces it. Signing and physical-device
+qualification remain separate from the size gate. To install that signed
+output and launch it:
 
 ```sh
-hdc install -r entry/build/default/outputs/default/entry-default-signed.hap
+hdc install -r /path/to/new/output-directory/entry-default-signed.hap
 hdc shell aa start -a EntryAbility -b org.snapetech.pleazyng
 ```
 

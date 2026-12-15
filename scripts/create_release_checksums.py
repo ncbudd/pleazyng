@@ -19,6 +19,7 @@ from release_sizes import measure_release
 ASSET_SUFFIXES = (
     ".hap",
     ".vpk",
+    ".vpkg",
     ".aab",
     ".apk",
     ".appimage",
