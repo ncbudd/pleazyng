@@ -61,9 +61,11 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         jobs = workflow['jobs']
         preflight = jobs['preflight-ios-store-signing']
         self.assertIn('capture-candidate', preflight['needs'])
+        self.assertIn('select-runners', preflight['needs'])
         self.assertIn('always()', preflight['if'])
         self.assertIn('inputs.include_apple_store_build', preflight['if'])
         self.assertIn('ios_store_signing_ready', preflight['outputs'])
+        self.assertIn('needs.select-runners.outputs.macos_arm64', preflight['runs-on'])
         steps = {step.get('id'): step for step in preflight['steps']}
         verify = steps['ios-store-preflight']
         self.assertTrue(verify['continue-on-error'])

@@ -65,6 +65,19 @@ def private_release_ci():
 
 
 class AppleQueueTests(unittest.TestCase):
+    def test_trusted_main_store_signing_preflight_is_admitted(self):
+        run = failed_release()
+        job = {
+            **apple_job(),
+            "name": "Preflight iOS Store signing entitlements",
+            "labels": [
+                "self-hosted", "macOS", "ARM64", "private-apple",
+                "ng-shared-main-pleazyng", "ng-main-run-42", "gha-42-preflight-ios",
+            ],
+        }
+        self.assertTrue(queue.is_apple_job(job, "42", run))
+        self.assertFalse(queue.is_apple_job(job, "43", run))
+
     def test_only_exact_private_release_ci_job_is_admitted(self):
         run, job = private_release_ci()
         self.assertTrue(queue.is_apple_job(job, '42', run))

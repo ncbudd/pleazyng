@@ -276,10 +276,10 @@ jobs:
 
   preflight-ios-store-signing:
     name: Preflight iOS Store signing entitlements
-    needs: capture-candidate
-    if: ${{ always() && !cancelled() && (inputs.action == 'release' || inputs.action == 'build') && inputs.mode != 'tvos-store' && inputs.include_apple_store_build && (inputs.candidate_ref == '' || needs.capture-candidate.result == 'success') }}
-    # This lane inspects signing metadata only; use the compatible Intel hosted pool.
-    runs-on: macos-26-intel
+    needs: [capture-candidate, select-runners]
+    if: ${{ always() && !cancelled() && needs.select-runners.result == 'success' && (inputs.action == 'release' || inputs.action == 'build') && inputs.mode != 'tvos-store' && inputs.include_apple_store_build && (inputs.candidate_ref == '' || needs.capture-candidate.result == 'success') }}
+    # Apple signing preflight follows the selected private lane for Store signing.
+    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-preflight-ios"]}}', github.run_id)) || 'macos-26-intel' }}
     timeout-minutes: 15
     outputs:
       ios_store_signing_ready: ${{ steps.ios-store-preflight.outcome == 'success' }}

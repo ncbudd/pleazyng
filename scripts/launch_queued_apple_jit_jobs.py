@@ -28,6 +28,7 @@ APPLE_CI_JOBS = {
 PRIVATE_APPLE_JOBS = {
     BUILD_WORKFLOW: {
         **APPLE_CI_JOBS,
+        "Preflight iOS Store signing entitlements": "preflight-ios",
         "build-ios": "build-ios",
         "Build tvOS developer package (arm64)": "build-tvos",
         "build-macos": "build-macos",
