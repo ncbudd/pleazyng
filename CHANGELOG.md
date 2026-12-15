@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Serve the Chocolatey package icon through a Chocolatey-compatible CDN.
 
 - Publish directly installable Android APKs per CPU architecture, keep updater-compatible archives, and separate Fire TV emulator payloads from physical-device packages.
 - Keep neural motion models bundled offline in verified compressed packs; extract only the selected model/provider closure and deduplicate corresponding RomM source archives without removing source or license notices.
