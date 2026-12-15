@@ -1013,43 +1013,50 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
           Expanded(
             child: NgDimRow(
               key: ValueKey('ng-search-row-${kind.name}'),
-              child: NgLookAhead(child: SingleChildScrollView(
-                controller: _rows[kind],
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
-                clipBehavior: Clip.none,
-                // The first card clears the rail: its ring and scale never touch the divider (B37 lead inset).
-                padding: EdgeInsets.only(left: NgObsidian.leadInset, right: tokens.contentRightInset),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var i = 0; i < people.length; i++) ...[
-                      if (i > 0) SizedBox(width: tokens.cardGap),
-                      NgPersonCard(
-                        key: ValueKey('ng-search-person-${people[i].globalKey}'),
-                        person: people[i],
-                        artwork: widget.artworkForPerson?.call(people[i]),
-                        focusKey: NgGlobalSearchKeys.result(kind, i),
-                        onKey: (key) => _onRowKey(kind, i, key),
-                        onFocused: () => _reveal(kind, i),
-                      ),
-                    ],
-                    for (var i = 0; i < titles.length; i++) ...[
-                      if (i > 0) SizedBox(width: tokens.cardGap),
-                      _rowCard(tokens, kind, i, titles[i]),
-                    ],
-                    if (request) ...[
-                      SizedBox(width: tokens.cardGap),
-                      _requestTile(
+              child: NgLookAhead(
+                child: ListView.separated(
+                  controller: _rows[kind],
+                  scrollDirection: Axis.horizontal,
+                  physics: const NeverScrollableScrollPhysics(),
+                  clipBehavior: Clip.none,
+                  // The first card clears the rail: its ring and scale never touch the divider (B37 lead inset).
+                  padding: EdgeInsets.only(left: NgObsidian.leadInset, right: tokens.contentRightInset),
+                  itemCount: people.length + titles.length + (request ? 1 : 0),
+                  separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
+                  itemBuilder: (context, index) {
+                    if (index < people.length) {
+                      final person = people[index];
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: NgPersonCard(
+                          key: ValueKey('ng-search-person-${person.globalKey}'),
+                          person: person,
+                          artwork: widget.artworkForPerson?.call(person),
+                          focusKey: NgGlobalSearchKeys.result(kind, index),
+                          onKey: (key) => _onRowKey(kind, index, key),
+                          onFocused: () => _reveal(kind, index),
+                        ),
+                      );
+                    }
+                    final titleIndex = index - people.length;
+                    if (titleIndex < titles.length) {
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: _rowCard(tokens, kind, titleIndex, titles[titleIndex]),
+                      );
+                    }
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: _requestTile(
                         tokens,
                         prompt: t.ng.searchNotHere,
                         onKey: (key) => _onRowKey(kind, count, key),
                         onFocused: () => _reveal(kind, count),
                       ),
-                    ],
-                  ],
+                    );
+                  },
                 ),
-              )),
+              ),
             ),
           ),
         ],
