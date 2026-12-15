@@ -36,13 +36,18 @@ def verify_run(run_id, repository, tag, platform, api):
         f"action:release:pool:public:tag:{tag}",
         f"action:release:pool:hybrid:tag:{tag}",
     }
+    display_title = run.get("display_title", "")
+    repaired_release_title = re.fullmatch(
+        rf"action:release:pool:public:tag:{re.escape(tag)}:repair:[0-9a-f]{{40}}",
+        display_title,
+    )
     if (run.get("id") != int(run_id)
             or run.get("repository", {}).get("id") != REPOSITORY_ID
             or run.get("head_repository", {}).get("id") != REPOSITORY_ID
             or run.get("head_branch") != "main"
             or run.get("path") != ".github/workflows/build.yml"
             or run.get("event") != "workflow_dispatch"
-            or run.get("display_title") not in display_titles
+            or (display_title not in display_titles and repaired_release_title is None)
             or (run.get("status"), run.get("conclusion")) != ("completed", "success")
             or type(attempt) is not int or attempt < 1
             or not re.fullmatch(r"[0-9a-f]{40}", sha)):
