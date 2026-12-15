@@ -608,6 +608,14 @@
         "scripts/apple/optimize_ios_bundle.py": "e0cf2182f8d2659a21fa54a198760dc633491caf",
         "scripts/apple/test_optimize_ios_bundle.py": "0aff3607ab3e042a4322061a3b7b864016b145d4"
       }
+    },
+    {
+      "product_source_sha": "5ef3fc93fb4ef203bc2b1fd3bf2d050e15882998",
+      "packaging_source_sha": "c2acad6c2edb16757447f876eb4d9c43974821d6",
+      "files": {
+        "scripts/apple/optimize_ios_bundle.py": "4ea94717d985cf6a3b041d30ead4e8d95f965d8e",
+        "scripts/apple/test_optimize_ios_bundle.py": "0aff3607ab3e042a4322061a3b7b864016b145d4"
+      }
     }
   ]
 }
