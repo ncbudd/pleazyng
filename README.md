@@ -28,20 +28,29 @@ The [debrid, Stremio and remote-streaming guide](docs/plezyng/remote-streams/REA
 
 Select any thumbnail to open the full-resolution image.
 
-### Movies and TV · dark
+### TV interface previews
+
+UI test screenshots from the TV redesign by [ncbudd](https://github.com/ncbudd/pleazyng/tree/ui/ng).
 
 <table>
   <tr>
-    <td align="center" valign="top"><a href="docs/maintainers/store-listing-assets/amazon/tv-01-home-3-0-36.png"><img src="docs/maintainers/store-listing-assets/amazon/tv-01-home-3-0-36.png" alt="TV home with featured media and library rows" width="103" loading="lazy"></a><br><sub>TV home</sub></td>
-    <td align="center" valign="top"><a href="docs/maintainers/store-listing-assets/amazon/tv-02-search-3-0-36.png"><img src="docs/maintainers/store-listing-assets/amazon/tv-02-search-3-0-36.png" alt="TV search results and remote navigation" width="103" loading="lazy"></a><br><sub>TV search</sub></td>
-    <td align="center" valign="top"><a href="docs/maintainers/store-listing-assets/amazon/tv-03-title-details-3-0-36.png"><img src="docs/maintainers/store-listing-assets/amazon/tv-03-title-details-3-0-36.png" alt="TV movie details and play action" width="103" loading="lazy"></a><br><sub>TV details</sub></td>
+    <td align="center" valign="top"><a href="test/ng/goldens/s3c-movie-single-1200.png"><img src="test/ng/goldens/s3c-movie-single-1200.png" alt="TV movie details with play actions, cast and related titles" width="210" loading="lazy"></a><br><sub>Movie details</sub></td>
+    <td align="center" valign="top"><a href="test/ng/goldens/s3c-player-osd-1200.png"><img src="test/ng/goldens/s3c-player-osd-1200.png" alt="TV player with the timeline, playback controls and track options" width="210" loading="lazy"></a><br><sub>Playback</sub></td>
+    <td align="center" valign="top"><a href="test/ng/goldens/liv-01-guide-1200.png"><img src="test/ng/goldens/liv-01-guide-1200.png" alt="TV channel guide with a highlighted programme and recording action" width="210" loading="lazy"></a><br><sub>Live TV guide</sub></td>
   </tr>
+  <tr>
+    <td align="center" valign="top"><a href="test/ng/goldens/mus-01-home-1200.png"><img src="test/ng/goldens/mus-01-home-1200.png" alt="TV music hub with browsing tabs and album rows" width="210" loading="lazy"></a><br><sub>Music</sub></td>
+    <td align="center" valign="top"><a href="test/ng/goldens/set-01-root-profiles-1200.png"><img src="test/ng/goldens/set-01-root-profiles-1200.png" alt="TV settings with profile and household options" width="210" loading="lazy"></a><br><sub>Settings</sub></td>
+    <td align="center" valign="top"><a href="test/ng/goldens/onb-01-welcome-1200.png"><img src="test/ng/goldens/onb-01-welcome-1200.png" alt="TV welcome screen with media server and standalone setup options" width="210" loading="lazy"></a><br><sub>Setup</sub></td>
+  </tr>
+</table>
+
+### Phone and tablet · dark
+
+<table>
   <tr>
     <td align="center" valign="top"><a href="docs/maintainers/readme-captures/phone-dark-library.png"><img src="docs/maintainers/readme-captures/phone-dark-library.png" alt="Phone movie library browsing" width="56" loading="lazy"></a><br><sub>Phone library</sub></td>
     <td align="center" valign="top"><a href="docs/maintainers/readme-captures/tablet-dark-library.png"><img src="docs/maintainers/readme-captures/tablet-dark-library.png" alt="Tablet movie library with sidebar" width="103" loading="lazy"></a><br><sub>Tablet library</sub></td>
-    <td align="center" valign="top"><a href="docs/maintainers/store-listing-assets/amazon/tv-04-player-controls-3-0-36.png"><img src="docs/maintainers/store-listing-assets/amazon/tv-04-player-controls-3-0-36.png" alt="TV playback and media controls" width="103" loading="lazy"></a><br><sub>TV playback</sub></td>
-  </tr>
-  <tr>
     <td align="center" valign="top"><a href="docs/maintainers/readme-captures/phone-dark-welcome.png"><img src="docs/maintainers/readme-captures/phone-dark-welcome.png" alt="Phone welcome and connection choices" width="56" loading="lazy"></a><br><sub>Phone connections</sub></td>
   </tr>
 </table>
