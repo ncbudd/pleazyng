@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../media/ids.dart';
+import '../../../utils/platform_detector.dart';
+import '../theme/ng_canvas.dart';
 import 'ng_first_focus.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
@@ -35,7 +37,7 @@ bool ngDetailHandles(MediaItem item) => switch (item.kind) {
 PageRoute<T> _fade<T>(String name, Widget page) => PageRouteBuilder<T>(
   opaque: true,
   settings: RouteSettings(name: name),
-  pageBuilder: (_, _, _) => page,
+  pageBuilder: (_, _, _) => PlatformDetector.isDesktopOS() ? NgCanvasScale(desktop: true, child: page) : page,
   transitionsBuilder: (_, animation, _, child) => FadeTransition(
     opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
     child: child,

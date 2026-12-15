@@ -1182,7 +1182,7 @@ Future<_StartupDependencies> _initializeStartup(SettingsService settings, {File?
         VideoDecodeCapabilities.getInstance(),
       ).wait;
     });
-    // The new TV UI (lib/ng) installs its hooks once TV detection has answered; elsewhere it does nothing.
+    // Install the appropriate Ng navigation after device detection.
     // The decision to run it waits for detection itself: the combined phase above can time out (10 s) on a slow cold
     // boot while detection is still running, which used to leave the old UI on for that whole launch. The singleton is
     // memoised, so this joins the same detection instead of starting another.

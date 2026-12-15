@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import '../../../utils/home_section_builder.dart';
 import '../home/ng_home_view_all.dart';
 import '../../../widgets/media_context_menu.dart';
@@ -2070,7 +2071,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     final rows = (count / columns).ceil();
     return ListView.builder(
       controller: _tileScrollFor(tab),
-      physics: const NeverScrollableScrollPhysics(),
+      physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
       clipBehavior: Clip.none,
       padding: EdgeInsets.only(left: left + NgObsidian.leadInset, top: 18, bottom: 200),
       itemExtent: size.height + 16,

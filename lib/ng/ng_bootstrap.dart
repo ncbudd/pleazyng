@@ -165,10 +165,22 @@ Future<void> _registerFont(Duration fontWait) async {
   }
 }
 
-/// Install TV-only routes after detection. Other devices keep native input and navigation.
+/// Desktop shares the browsing shell while keeping the window, player and sign-in at native scale.
 Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = const Duration(seconds: 1)}) async {
   if (!ngTvUiActive) {
     unawaited(_registerFont(fontWait));
+    final shell = hooks.tvShell;
+    if (ngTvUiEnabled && PlatformDetector.isDesktopOS() && !PlatformDetector.isAutomotiveMedia() && shell != null) {
+      UiHooks.tvShell = (context, request) {
+        final page = shell(context, request);
+        return page == null ? null : NgCanvasScale(desktop: true, child: page);
+      };
+      UiHooks.detailRoute = hooks.detailRoute;
+      UiHooks.collectionRoute = hooks.collectionRoute;
+      UiHooks.playlistRoute = hooks.playlistRoute;
+      UiHooks.personRoute = hooks.personRoute;
+      return true;
+    }
     return false;
   }
   if (hooks.isEmpty) return false;

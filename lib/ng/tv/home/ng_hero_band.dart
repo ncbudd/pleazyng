@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import '../../../services/settings_service.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -479,7 +480,7 @@ class NgBandRowsState extends State<NgBandRows> {
           clipper: _RowsViewportClip(top: widget.rowsTop - 40),
           child: SingleChildScrollView(
             controller: _page,
-            physics: const NeverScrollableScrollPhysics(),
+            physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
             clipBehavior: Clip.none,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,7 +532,7 @@ class NgBandRowsState extends State<NgBandRows> {
                       child: ListView.separated(
                         controller: _scrollFor(row),
                         scrollDirection: Axis.horizontal,
-                        physics: const NeverScrollableScrollPhysics(),
+                        physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
                         clipBehavior: Clip.none,
                         padding: EdgeInsets.only(
                           left: left + NgObsidian.leadInset,

@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -774,7 +775,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
       child: LayoutBuilder(
         builder: (context, box) => ListView.builder(
           controller: _rowsScroll,
-          physics: const NeverScrollableScrollPhysics(),
+          physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
           clipBehavior: Clip.hardEdge,
           // Room under the last row for it to scroll up to the same place as every other (Nick 12-12).
           padding: EdgeInsets.only(bottom: math.max(72, box.maxHeight - _rowPitch)),
@@ -832,7 +833,7 @@ class NgExploreScreenState extends State<NgExploreScreen>
                       child: ListView.separated(
                         controller: _rowScrollFor(index),
                         scrollDirection: Axis.horizontal,
-                        physics: const NeverScrollableScrollPhysics(),
+                        physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
                         clipBehavior: Clip.none,
                         padding: EdgeInsets.only(
                           left: left + NgObsidian.leadInset,

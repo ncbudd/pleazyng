@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 
 abstract final class NgCanvas {
@@ -10,7 +11,9 @@ abstract final class NgCanvas {
 /// Keep the same amount of content at every density. On non-16:9 surfaces
 /// extend the longer axis so the whole display remains usable without cropping.
 class NgCanvasScale extends StatelessWidget {
-  const NgCanvasScale({super.key, required this.child});
+  const NgCanvasScale({super.key, required this.child, this.desktop = false});
+
+  final bool desktop;
 
   final Widget child;
 
@@ -19,9 +22,12 @@ class NgCanvasScale extends StatelessWidget {
     builder: (context, constraints) {
       final viewport = constraints.biggest;
       if (viewport.isEmpty || !viewport.isFinite) return const SizedBox.shrink();
-      final scale = math.min(viewport.width / NgCanvas.size.width, viewport.height / NgCanvas.size.height);
+      final fit = math.min(viewport.width / NgCanvas.size.width, viewport.height / NgCanvas.size.height);
+      // Wide desktop windows gain columns and rows. Keep compact windows within the layout budget.
+      final scale = desktop ? math.min(1.25, fit) : fit;
       final logical = viewport / scale;
       final outer = MediaQuery.of(context);
+      final scrolling = ScrollConfiguration.of(context);
       // FittedBox transforms painting, semantics and hit tests together, including
       // the far edge when the logical canvas is larger than the display.
       return SizedBox.fromSize(
@@ -38,7 +44,12 @@ class NgCanvasScale extends StatelessWidget {
                 viewInsets: outer.viewInsets / scale,
                 systemGestureInsets: outer.systemGestureInsets / scale,
               ),
-              child: child,
+              child: desktop
+                  ? ScrollConfiguration(
+                      behavior: scrolling.copyWith(dragDevices: {...scrolling.dragDevices, PointerDeviceKind.mouse}),
+                      child: child,
+                    )
+                  : child,
             ),
           ),
         ),

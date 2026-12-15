@@ -360,7 +360,7 @@ typedef AppWrapper = Widget Function(BuildContext context, Widget child);
 /// them once at startup instead of branching inside the screens. Nothing in
 /// the app sets them, and tests never do unless they test a hook.
 abstract final class UiHooks {
-  /// Used only where the TV home layout applies ([PlatformDetector.usesTvHomeLayout]).
+  /// Shared by remote and desktop layouts. Touch devices keep their own navigation.
   static TvShellBuilder? tvShell;
   static DetailRouteBuilder? detailRoute;
   static PersonRouteBuilder? personRoute;
@@ -409,7 +409,7 @@ abstract final class UiHooks {
 
   static Widget? buildTvShell(BuildContext context, TvShellRequest request) {
     final builder = tvShell;
-    if (builder == null || !PlatformDetector.usesTvHomeLayout()) return null;
+    if (builder == null || !(PlatformDetector.usesTvHomeLayout() || PlatformDetector.isDesktopOS())) return null;
     return builder(context, request);
   }
 

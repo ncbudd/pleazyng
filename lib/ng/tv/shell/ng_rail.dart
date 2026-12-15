@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -190,7 +191,7 @@ class NgRail extends StatelessWidget {
                       SizedBox(height: open ? 12 : 9.5),
                       Expanded(
                         child: SingleChildScrollView(
-                          physics: const NeverScrollableScrollPhysics(),
+                          physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
                           clipBehavior: Clip.hardEdge,
                           child: Column(
                             children: [
