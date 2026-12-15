@@ -81,7 +81,7 @@ def _managed_packed_asset(path: str) -> bool:
     return (
         path.startswith("assets/shaders/packed/")
         or path == "assets/music/autoeq.json.xz"
-        or (path.startswith("assets/go-noto-") and path.endswith(".ttf.xz"))
+        or (path.startswith(("assets/go-noto-", "assets/inter-")) and path.endswith(".ttf.xz"))
     )
 
 

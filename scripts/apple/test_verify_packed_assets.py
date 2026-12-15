@@ -101,6 +101,40 @@ class PackedAssetVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(PackedAssetError, "absent from the product pubspec"):
             self.verify()
 
+    def test_inter_font_manifest_is_a_managed_packed_font_family(self):
+        raw = b"inter regular fixture bytes\n"
+        packed = lzma.compress(raw)
+        asset = "assets/inter-regular.ttf.xz"
+        original = "assets/inter-regular.ttf"
+        for name, content in ((asset, packed), (original, raw)):
+            target = self.source / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        manifest_path = self.source / "lib/utils/bundled_font_manifest.g.dart"
+        manifest_path.write_text(manifest_path.read_text() + (
+            "PackedAsset(\n"
+            f"  asset: '{asset}',\n"
+            f"  length: {len(raw)},\n"
+            f"  sha256Digest: '{hashlib.sha256(raw).hexdigest()}',\n"
+            f"  packedLength: {len(packed)},\n"
+            f"  packedSha256Digest: '{hashlib.sha256(packed).hexdigest()}',\n"
+            ")\n"
+        ))
+        pubspec = self.source / "pubspec.yaml"
+        pubspec.write_text(pubspec.read_text().replace(
+            "    - assets/go-noto-current-regular.ttf.xz\n",
+            "    - assets/go-noto-current-regular.ttf.xz\n"
+            "    - assets/inter-regular.ttf.xz\n",
+        ))
+        self.members[asset] = packed
+        self.manifest[asset] = [{"asset": asset}]
+        self.members["AssetManifest.bin"] = encode_manifest(self.manifest)
+
+        result = self.verify()
+
+        self.assertEqual(result["asset_count"], 4)
+        self.assertIn(asset, {item["asset"] for item in result["assets"]})
+
     def test_broad_asset_directory_does_not_cover_nested_shader_data(self):
         pubspec = self.source / "pubspec.yaml"
         pubspec.write_text(pubspec.read_text().replace("assets/shaders/packed/", "assets/"))
