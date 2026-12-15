@@ -1,3 +1,4 @@
+import '../../utils/automotive_media_profile.dart';
 import '../../providers/hidden_libraries_provider.dart';
 import '../../media/media_library.dart';
 import '../../media/canonical_video_identity.dart';
@@ -975,14 +976,16 @@ class _SourcesScreenState extends State<SourcesScreen> {
               chevron: true,
               onTap: () => unawaited(_pushThenLoad(const PodcastsScreen())),
             ),
-            TvSourcesRow(
-              title: t.universalMedia.title,
-              subtitle: t.universalMedia.shortcutHelp,
-              glyph: TvSourcesGlyph.play,
-              chevron: true,
-              onTap: () =>
-                  unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OpenMediaScreen()))),
-            ),
+            if (!automotiveMediaOnly)
+              TvSourcesRow(
+                title: t.universalMedia.title,
+                subtitle: t.universalMedia.shortcutHelp,
+                glyph: TvSourcesGlyph.play,
+                chevron: true,
+                onTap: () => unawaited(
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OpenMediaScreen())),
+                ),
+              ),
             TvSourcesRow(
               title: t.lending.title,
               glyph: TvSourcesGlyph.library,
@@ -1207,10 +1210,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
     final kinds = <SourceItemKind?, String>{
       null: t.fileSources.all,
-      SourceItemKind.ebook: t.fileSources.ebooks,
+      if (!automotiveMediaOnly) SourceItemKind.ebook: t.fileSources.ebooks,
       SourceItemKind.audiobook: t.fileSources.audiobooks,
       SourceItemKind.music: t.fileSources.audio,
-      SourceItemKind.video: t.fileSources.video,
+      if (!automotiveMediaOnly) SourceItemKind.video: t.fileSources.video,
     };
     return TvSources(
       title: widget.offlineOnly
@@ -1313,6 +1316,11 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final filtered = _entries
         .where(
           (e) =>
+              (!automotiveMediaOnly ||
+                  e.isFolder ||
+                  e.audio.isNotEmpty ||
+                  e.kind == SourceItemKind.music ||
+                  e.kind == SourceItemKind.audiobook) &&
               (!e.unavailable || downloaded(e)) &&
               (widget.shelf == null || widget.shelf!.includes(e)) &&
               (!widget.offlineOnly || downloaded(e)) &&
@@ -1328,7 +1336,15 @@ class _SourcesScreenState extends State<SourcesScreen> {
         ? filtered
         : organizePublications(filtered, _progress, sort: _sort, status: _status, mode: _shelfMode);
     final continuations =
-        _progress.where((p) => !p.finished && p.fraction < 1 && _entries.any((e) => e.key == p.entryKey)).toList()
+        _progress
+            .where(
+              (p) =>
+                  (!automotiveMediaOnly || p.mode == PublicationMode.listening) &&
+                  !p.finished &&
+                  p.fraction < 1 &&
+                  _entries.any((e) => e.key == p.entryKey),
+            )
+            .toList()
           ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final tvHook = UiHooks.tvScreens?.sourcesPage;
     if (tvHook != null) {
@@ -1506,12 +1522,13 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       if (mounted) await _load();
                     },
                   ),
-                  SourceTile(
-                    title: t.universalMedia.title,
-                    subtitle: t.universalMedia.shortcutHelp,
-                    icon: Symbols.play_circle_rounded,
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OpenMediaScreen())),
-                  ),
+                  if (!automotiveMediaOnly)
+                    SourceTile(
+                      title: t.universalMedia.title,
+                      subtitle: t.universalMedia.shortcutHelp,
+                      icon: Symbols.play_circle_rounded,
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OpenMediaScreen())),
+                    ),
                   SourceTile(
                     title: t.lending.title,
                     icon: Symbols.local_library_rounded,
@@ -1643,10 +1660,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   children: [
                     for (final pair in <SourceItemKind?, String>{
                       null: t.fileSources.all,
-                      SourceItemKind.ebook: t.fileSources.ebooks,
+                      if (!automotiveMediaOnly) SourceItemKind.ebook: t.fileSources.ebooks,
                       SourceItemKind.audiobook: t.fileSources.audiobooks,
                       SourceItemKind.music: t.fileSources.audio,
-                      SourceItemKind.video: t.fileSources.video,
+                      if (!automotiveMediaOnly) SourceItemKind.video: t.fileSources.video,
                     }.entries)
                       FilterChip(
                         label: Text(pair.value),

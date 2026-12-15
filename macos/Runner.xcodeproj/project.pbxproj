@@ -695,7 +695,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --check-build\n";
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --check-build\npython3 \"$SRCROOT/../scripts/apple/build_sherpa_macos.py\" --root \"$SRCROOT/..\" --check-build\n";
 		};
 		A512C0000000000000000002 /* Verify native macOS plugins */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -707,7 +707,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --verify-bundle \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\"\npython3 \"$SRCROOT/../scripts/apple/whisper_macos_exports.py\" --xcode-bundle --report \"$SRCROOT/../build/symbols/macos/whisper-exports.json\"\n";
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\npython3 \"$SRCROOT/../scripts/apple/select_macos_plugins.py\" --verify-bundle \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\"\npython3 \"$SRCROOT/../scripts/apple/whisper_macos_exports.py\" --xcode-bundle --report \"$SRCROOT/../build/symbols/macos/whisper-exports.json\"\npython3 \"$SRCROOT/../scripts/apple/build_sherpa_macos.py\" --root \"$SRCROOT/..\" --xcode-bundle --report \"$SRCROOT/../build/symbols/macos/sherpa-runtime.json\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

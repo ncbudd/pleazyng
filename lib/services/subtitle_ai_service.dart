@@ -1,3 +1,5 @@
+import '../utils/automotive_media_profile.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -98,6 +100,7 @@ final class SubtitleAiService {
   };
 
   static bool get supportedPlatform {
+    if (automotiveMediaOnly) return false;
     if (_tizenBuild) return SubtitleWhisperCppService.supportedPlatform;
     return !kIsWeb &&
         !_webOsBuild &&

@@ -1,10 +1,28 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.io.FileInputStream
 import java.net.URL
 import java.util.Properties
 import java.util.UUID
 import java.util.zip.ZipFile
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.file.RelativePath
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,12 +32,62 @@ plugins {
   id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Transform AGP's merged asset artifact, never mutate Flutter's cached output.
+@CacheableTask
+abstract class PrepareAndroidPackageAssets : DefaultTask() {
+  @get:InputDirectory
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val mergedAssets: DirectoryProperty
+
+  @get:OutputDirectory abstract val packagedAssets: DirectoryProperty
+
+  @get:InputFile
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val script: RegularFileProperty
+
+  @get:InputFiles
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val supportFiles: ConfigurableFileCollection
+
+  @get:Input abstract val automotive: Property<Boolean>
+
+  @get:Input abstract val nativeValidation: Property<Boolean>
+
+  @get:Input abstract val python: Property<String>
+
+  @get:Inject abstract val execOperations: ExecOperations
+
+  @TaskAction fun prepare() {
+    execOperations.exec {
+      commandLine(
+        buildList {
+          addAll(
+            listOf(
+              python.get(),
+              script.get().asFile.absolutePath,
+              "assets",
+              "--input",
+              mergedAssets.get().asFile.absolutePath,
+              "--output",
+              packagedAssets.get().asFile.absolutePath
+            )
+          )
+          if (automotive.get()) add("--automotive")
+          if (nativeValidation.get()) add("--native-validation")
+        }
+      )
+    }
+  }
+}
+
 apply(from = rootProject.file("gradle/native-artifacts.gradle.kts"))
 
 // Flutter's ABI split only filters lib/, not ordinary assets. Sideload release
 // jobs build each target separately; AAB/universal jobs keep the union.
 val androidTargetAbi = mapOf(
-  "android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64"
+  "android-arm" to "armeabi-v7a",
+  "android-arm64" to "arm64-v8a",
+  "android-x64" to "x86_64"
 )
 val androidPackageAbis = providers.gradleProperty("target-platform").orNull
   ?.split(',')?.map { platform ->
@@ -29,6 +97,63 @@ val androidPackageAbis = providers.gradleProperty("target-platform").orNull
 if (androidPackageAbis.isEmpty()) throw GradleException("Android package needs at least one ABI")
 val automotiveMediaBuild = providers.gradleProperty("pleazyngAutomotiveMedia")
   .map { it.toBooleanStrict() }.getOrElse(false)
+val androidProfileFile = rootProject.file("automotive-package-profile.json")
+
+@Suppress("UNCHECKED_CAST")
+val automotiveProfile = groovy.json.JsonSlurper().parse(androidProfileFile) as Map<String, Any?>
+if (automotiveProfile["schemaVersion"] != 1) throw GradleException("Unsupported Automotive package profile")
+
+@Suppress("UNCHECKED_CAST")
+val automotiveExcludedPlugins = (automotiveProfile["excludedPlugins"] as List<String>).toSet()
+val packageProfileScript = rootProject.file("../scripts/packaging/android_package_profile.py")
+val packageProfilePython = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
+val dartDefines = providers.gradleProperty("dart-defines").orNull?.split(',')?.filter { it.isNotBlank() }
+  ?.map { String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8) }.orEmpty()
+val automotiveDartDefines = dartDefines.filter { it.startsWith("PLEAZYNG_AUTOMOTIVE_MEDIA=") }
+if (automotiveDartDefines.size > 1) throw GradleException("Duplicate Automotive Media Dart profile definitions")
+val dartAutomotiveMedia = automotiveDartDefines.singleOrNull() == automotiveProfile["dartDefine"]
+val automotiveEntryPoint = providers.gradleProperty("target").orNull?.replace('\\', '/')
+  ?.endsWith(automotiveProfile["entryPoint"] as String) == true
+if (automotiveMediaBuild != dartAutomotiveMedia || automotiveMediaBuild != automotiveEntryPoint) {
+  throw GradleException(
+    "Automotive Music needs the paired native profile, lib/main_automotive.dart and " +
+      "PLEAZYNG_AUTOMOTIVE_MEDIA=true. Use scripts/build_automotive_music.sh."
+  )
+}
+
+if (automotiveMediaBuild) {
+  // Flutter still generates its complete registrant. Compile a filtered copy
+  // from build/ and remove exactly the matching native project dependencies.
+  // Audio, source adapters, downloads, authentication and purchase plugins stay.
+  configurations.configureEach {
+    withDependencies {
+      removeAll { it is ProjectDependency && it.name in automotiveExcludedPlugins }
+    }
+  }
+  val filteredRegistrant = layout.buildDirectory.file("generated/automotivePlugins/GeneratedPluginRegistrant.java")
+  val prepareRegistrant = tasks.register<Exec>("prepareAutomotivePluginRegistrant") {
+    val original = file("src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
+    inputs.files(
+      original,
+      androidProfileFile,
+      packageProfileScript,
+      rootProject.file("../scripts/packaging/native_flutter_assets.py"),
+      rootProject.file("../scripts/apple/optimize_ios_bundle.py")
+    )
+    outputs.file(filteredRegistrant)
+    commandLine(
+      packageProfilePython,
+      packageProfileScript.absolutePath,
+      "registrant",
+      "--input",
+      original.absolutePath,
+      "--output",
+      filteredRegistrant.get().asFile.absolutePath
+    )
+  }
+  tasks.matching { it.name.startsWith("compile") && (it.name.endsWith("JavaWithJavac") || it.name.endsWith("Kotlin")) }
+    .configureEach { dependsOn(prepareRegistrant) }
+}
 
 // The native-only instrumentation host does not run Dart's packed-font loader.
 // Keep its original font in the test APK, without restoring a raw production
@@ -581,7 +706,7 @@ val buildAndroidSamsungLiteRtRuntime = tasks.register<Exec>("buildAndroidSamsung
     rootProject.file("../scripts/motion/android_litert_samsung_flatbuffers.patch")
   )
   outputs.dir(androidLiteRtSamsungRuntimeRoot)
-  onlyIf { androidLiteRtSamsungRuntimeOverride == null && "arm64-v8a" in androidPackageAbis }
+  onlyIf { !automotiveMediaBuild && androidLiteRtSamsungRuntimeOverride == null && "arm64-v8a" in androidPackageAbis }
   doFirst { environment("ANDROID_HOME", android.sdkDirectory.absolutePath) }
   val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
   commandLine(python, bootstrap.absolutePath, "--output", androidLiteRtSamsungRuntimeRoot.absolutePath)
@@ -640,64 +765,68 @@ val stageAndroidLiteRtArtifacts = tasks.register<Sync>("stageAndroidLiteRtArtifa
       relativePath = RelativePath(true, "jniLibs", "x86_64", name)
     }
   }
-  if ("arm64-v8a" in androidPackageAbis) androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
-    inputs.file(runtimeRoot.resolve("BUILD_INFO.txt"))
-    inputs.file(runtimeRoot.resolve("SHA256SUMS"))
-    from(runtimeRoot) {
-      include(
-        "arm64-v8a/libLiteRtCompilerPlugin_Samsung.so",
-        "arm64-v8a/libLiteRtDispatch_Samsung.so"
-      )
-      into("jniLibs")
-    }
-    from(runtimeRoot.resolve("litecore")) {
-      include("lib/arm64-v8a/*.so")
-      into("assets/litert/samsung/litecore")
-    }
-    from(runtimeRoot) {
-      include("BUILD_INFO.txt", "SHA256SUMS", "source.json", "adapter-source.json", "Exynos_AI_LiteCore_License.pdf", "LiteRT-LICENSE.txt")
-      into("assets/litert/samsung")
+  if ("arm64-v8a" in androidPackageAbis) {
+    androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
+      inputs.file(runtimeRoot.resolve("BUILD_INFO.txt"))
+      inputs.file(runtimeRoot.resolve("SHA256SUMS"))
+      from(runtimeRoot) {
+        include(
+          "arm64-v8a/libLiteRtCompilerPlugin_Samsung.so",
+          "arm64-v8a/libLiteRtDispatch_Samsung.so"
+        )
+        into("jniLibs")
+      }
+      from(runtimeRoot.resolve("litecore")) {
+        include("lib/arm64-v8a/*.so")
+        into("assets/litert/samsung/litecore")
+      }
+      from(runtimeRoot) {
+        include("BUILD_INFO.txt", "SHA256SUMS", "source.json", "adapter-source.json", "Exynos_AI_LiteCore_License.pdf", "LiteRT-LICENSE.txt")
+        into("assets/litert/samsung")
+      }
     }
   }
   includeEmptyDirs = false
   into(androidLiteRtRuntimeDir)
   doFirst {
-    if ("arm64-v8a" in androidPackageAbis) androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
-      val required = listOf(
-        runtimeRoot.resolve("arm64-v8a/libLiteRtCompilerPlugin_Samsung.so"),
-        runtimeRoot.resolve("arm64-v8a/libLiteRtDispatch_Samsung.so"),
-        runtimeRoot.resolve("litecore/lib/arm64-v8a/libgraph_wrapper.so"),
-        runtimeRoot.resolve("litecore/lib/arm64-v8a/libgraphgen_api.so")
-      )
-      val missing = required.filterNot(File::isFile)
-      val sdkLibraries = runtimeRoot.resolve("litecore/lib/arm64-v8a")
-        .listFiles()
-        ?.filter { it.isFile && it.name.endsWith(".so") }
-        .orEmpty()
-      if (missing.isNotEmpty() || sdkLibraries.size < 2) {
-        throw GradleException(
-          "Samsung runtime packaging requires both LiteRT plugins and the LiteCore " +
-            "Android runtime under litecore/lib/arm64-v8a; missing: ${missing.joinToString()}"
+    if ("arm64-v8a" in androidPackageAbis) {
+      androidLiteRtSamsungRuntimeRoot.let { runtimeRoot ->
+        val required = listOf(
+          runtimeRoot.resolve("arm64-v8a/libLiteRtCompilerPlugin_Samsung.so"),
+          runtimeRoot.resolve("arm64-v8a/libLiteRtDispatch_Samsung.so"),
+          runtimeRoot.resolve("litecore/lib/arm64-v8a/libgraph_wrapper.so"),
+          runtimeRoot.resolve("litecore/lib/arm64-v8a/libgraphgen_api.so")
         )
-      }
-      val buildInfo = runtimeRoot.resolve("BUILD_INFO.txt")
-      if (!buildInfo.isFile || !buildInfo.readText().contains("LiteRT source tag: v2.3.0")) {
-        throw GradleException("Samsung runtime output must be built from LiteRT v2.3.0")
-      }
-      val checksums = runtimeRoot.resolve("SHA256SUMS")
-      if (!checksums.isFile) {
-        throw GradleException("Samsung runtime output is missing its SHA256SUMS file")
-      }
-      val expectedHashes = checksums.readLines().associate { line ->
-        val match = Regex("^([0-9a-fA-F]{64})\\s+\\*?(.+)$").matchEntire(line)
-          ?: throw GradleException("Samsung runtime SHA256SUMS has an invalid line: $line")
-        match.groupValues[2].removePrefix("./") to match.groupValues[1]
-      }
-      (required + sdkLibraries).forEach { library ->
-        val relativePath = runtimeRoot.toPath().relativize(library.toPath()).toString().replace(File.separatorChar, '/')
-        val expectedHash = expectedHashes[relativePath]
-          ?: throw GradleException("Samsung runtime SHA256SUMS has no entry for $relativePath")
-        verifySha256(library, expectedHash, "Samsung runtime $relativePath")
+        val missing = required.filterNot(File::isFile)
+        val sdkLibraries = runtimeRoot.resolve("litecore/lib/arm64-v8a")
+          .listFiles()
+          ?.filter { it.isFile && it.name.endsWith(".so") }
+          .orEmpty()
+        if (missing.isNotEmpty() || sdkLibraries.size < 2) {
+          throw GradleException(
+            "Samsung runtime packaging requires both LiteRT plugins and the LiteCore " +
+              "Android runtime under litecore/lib/arm64-v8a; missing: ${missing.joinToString()}"
+          )
+        }
+        val buildInfo = runtimeRoot.resolve("BUILD_INFO.txt")
+        if (!buildInfo.isFile || !buildInfo.readText().contains("LiteRT source tag: v2.3.0")) {
+          throw GradleException("Samsung runtime output must be built from LiteRT v2.3.0")
+        }
+        val checksums = runtimeRoot.resolve("SHA256SUMS")
+        if (!checksums.isFile) {
+          throw GradleException("Samsung runtime output is missing its SHA256SUMS file")
+        }
+        val expectedHashes = checksums.readLines().associate { line ->
+          val match = Regex("^([0-9a-fA-F]{64})\\s+\\*?(.+)$").matchEntire(line)
+            ?: throw GradleException("Samsung runtime SHA256SUMS has an invalid line: $line")
+          match.groupValues[2].removePrefix("./") to match.groupValues[1]
+        }
+        (required + sdkLibraries).forEach { library ->
+          val relativePath = runtimeRoot.toPath().relativize(library.toPath()).toString().replace(File.separatorChar, '/')
+          val expectedHash = expectedHashes[relativePath]
+            ?: throw GradleException("Samsung runtime SHA256SUMS has no entry for $relativePath")
+          verifySha256(library, expectedHash, "Samsung runtime $relativePath")
+        }
       }
     }
   }
@@ -761,15 +890,23 @@ val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") 
   inputs.property("bundled", bundleAndroidLiteRtModels)
   outputs.dir(androidLiteRtModelAssetsDir)
   val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
-  commandLine(buildList {
-    addAll(listOf(
-      python, packer.absolutePath,
-      "--input", androidLiteRtModelRoot.absolutePath,
-      "--output", File(androidLiteRtModelAssetsDir, "litert/models").absolutePath,
-      "--abis", androidPackageAbis.sorted().joinToString(",")
-    ))
-    if (!bundleAndroidLiteRtModels) add("--unbundled")
-  })
+  commandLine(
+    buildList {
+      addAll(
+        listOf(
+          python,
+          packer.absolutePath,
+          "--input",
+          androidLiteRtModelRoot.absolutePath,
+          "--output",
+          File(androidLiteRtModelAssetsDir, "litert/models").absolutePath,
+          "--abis",
+          androidPackageAbis.sorted().joinToString(",")
+        )
+      )
+      if (!bundleAndroidLiteRtModels) add("--unbundled")
+    }
+  )
 }
 val mpvFfmpegJniDir = File(mpvNativeDir, "ffmpeg/jni")
 val mpvLibcxxJniDir = File(mpvNativeDir, "libcxx/jni")
@@ -1132,6 +1269,13 @@ android {
     versionName = flutter.versionName
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+    if (automotiveMediaBuild) {
+      ndk {
+        abiFilters.clear()
+        abiFilters += androidPackageAbis
+      }
+    }
+
     if (felAarFile != null) {
       ndk {
         abiFilters.clear()
@@ -1142,6 +1286,7 @@ android {
     externalNativeBuild {
       cmake {
         arguments += listOf(
+          "-DPLEAZYNG_AUTOMOTIVE_MEDIA=${if (automotiveMediaBuild) "ON" else "OFF"}",
           "-DDOVI_ENABLE_LIBDOVI=ON",
           "-DDOVI_LIBDOVI_PREBUILT_ROOT=${doviDir.absolutePath}",
           "-DMPV_FFMPEG_ROOT=${mpvFfmpegDevelopmentDir.absolutePath}",
@@ -1248,6 +1393,10 @@ android {
       // (the one libmpv was linked against) win for std::from_chars<float>,
       // while older native consumers remain ABI-compatible.
       pickFirsts.add("lib/*/libc++_shared.so")
+      if (automotiveMediaBuild) {
+        @Suppress("UNCHECKED_CAST")
+        excludes.addAll(automotiveProfile["excludedJniLibraries"] as List<String>)
+      }
     }
     resources {
       // Bouncy Castle publishes the same license text in bcprov, bcpkix, and
@@ -1269,18 +1418,24 @@ android {
       // is extractMpvNatives' output (the AAR's 16 KB-capable libc++), wired
       // below via the JniLibFolders dependency.
       jniLibs.srcDir(mpvLibcxxJniDir)
-      jniLibs.srcDir(File(rootDir, "../build/visualizer-native/jniLibs"))
-      assets.srcDir(File(rootDir, "../build/visualizer-native/assets"))
-      jniLibs.srcDir(File(androidLiteRtRuntimeDir, "jniLibs"))
-      assets.srcDir(androidLiteRtModelAssetsDir)
-      assets.srcDir(File(androidLiteRtRuntimeDir, "assets"))
-      // QAIRT files remain in the private SDK and are copied into this staged
-      // tree only when QAIRT_SDK_ROOT is supplied by the build environment.
-      if (qairtSdkRoot != null) {
-        jniLibs.srcDir(File(androidAnvilRuntimeDir, "jniLibs"))
-      }
-      if (qairtSdkRoot != null || androidAnvilContextsRoot != null) {
-        assets.srcDir(File(androidAnvilRuntimeDir, "assets"))
+      java.srcDir(if (automotiveMediaBuild) "src/automotiveMedia/kotlin" else "src/fullMedia/kotlin")
+      if (automotiveMediaBuild) {
+        java.exclude("io/flutter/plugins/GeneratedPluginRegistrant.java")
+        java.srcDir(layout.buildDirectory.dir("generated/automotivePlugins").get().asFile)
+      } else {
+        jniLibs.srcDir(File(rootDir, "../build/visualizer-native/jniLibs"))
+        assets.srcDir(File(rootDir, "../build/visualizer-native/assets"))
+        jniLibs.srcDir(File(androidLiteRtRuntimeDir, "jniLibs"))
+        assets.srcDir(androidLiteRtModelAssetsDir)
+        assets.srcDir(File(androidLiteRtRuntimeDir, "assets"))
+        // QAIRT files remain in the private SDK and are copied into this staged
+        // tree only when QAIRT_SDK_ROOT is supplied by the build environment.
+        if (qairtSdkRoot != null) {
+          jniLibs.srcDir(File(androidAnvilRuntimeDir, "jniLibs"))
+        }
+        if (qairtSdkRoot != null || androidAnvilContextsRoot != null) {
+          assets.srcDir(File(androidAnvilRuntimeDir, "assets"))
+        }
       }
     }
   }
@@ -1298,25 +1453,57 @@ android {
 
   // Each CMake ABI produces its own receipt. The asset stage keeps one
   // complete common source tree and only the requested ABI receipts.
-  buildTypes.configureEach {
-    val variant = name.replaceFirstChar { it.uppercase() }
-    val noticesDir = layout.buildDirectory.dir("generated/rommNotices/$name").get().asFile
-    val stagedDir = layout.buildDirectory.dir("generated/rommNoticeAssets/$name").get().asFile
-    val stageNotices = tasks.register<Exec>("stage${variant}RommNotices") {
-      val script = rootProject.file("../scripts/games/stage_android_romm_notices.py")
-      inputs.file(script)
-      inputs.dir(noticesDir)
-      inputs.property("abis", androidPackageAbis.sorted())
-      outputs.dir(stagedDir)
-      dependsOn(tasks.matching { it.name == "externalNativeBuild$variant" })
-      val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
-      commandLine(python, script.absolutePath,
-        "--input", noticesDir.absolutePath, "--output", stagedDir.absolutePath,
-        "--abis", androidPackageAbis.sorted().joinToString(","))
+  if (!automotiveMediaBuild) {
+    buildTypes.configureEach {
+      val variant = name.replaceFirstChar { it.uppercase() }
+      val noticesDir = layout.buildDirectory.dir("generated/rommNotices/$name").get().asFile
+      val stagedDir = layout.buildDirectory.dir("generated/rommNoticeAssets/$name").get().asFile
+      val stageNotices = tasks.register<Exec>("stage${variant}RommNotices") {
+        val script = rootProject.file("../scripts/games/stage_android_romm_notices.py")
+        inputs.file(script)
+        inputs.dir(noticesDir)
+        inputs.property("abis", androidPackageAbis.sorted())
+        outputs.dir(stagedDir)
+        dependsOn(tasks.matching { it.name == "externalNativeBuild$variant" })
+        val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
+        commandLine(
+          python,
+          script.absolutePath,
+          "--input",
+          noticesDir.absolutePath,
+          "--output",
+          stagedDir.absolutePath,
+          "--abis",
+          androidPackageAbis.sorted().joinToString(",")
+        )
+      }
+      externalNativeBuild.cmake.arguments.add("-DPLEZY_ROMM_NOTICES_ROOT=${noticesDir.absolutePath}")
+      sourceSets.maybeCreate(name).assets.srcDir(stagedDir)
+      tasks.matching { it.name == "merge${variant}Assets" }.configureEach { dependsOn(stageNotices) }
     }
-    externalNativeBuild.cmake.arguments.add("-DPLEZY_ROMM_NOTICES_ROOT=${noticesDir.absolutePath}")
-    sourceSets.maybeCreate(name).assets.srcDir(stagedDir)
-    tasks.matching { it.name == "merge${variant}Assets" }.configureEach { dependsOn(stageNotices) }
+  }
+}
+
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    val prepareAssets = tasks.register<PrepareAndroidPackageAssets>(
+      "prepare${variant.name.replaceFirstChar { it.uppercase() }}PackageAssets"
+    ) {
+      script.set(packageProfileScript)
+      supportFiles.from(
+        androidProfileFile,
+        rootProject.file("../scripts/packaging/native_flutter_assets.py"),
+        rootProject.file("../scripts/apple/optimize_ios_bundle.py")
+      )
+      automotive.set(automotiveMediaBuild)
+      // JVM/native-only tests deliberately exclude compileFlutterBuildDebug.
+      // The existing guarded validation property cannot relax release output.
+      nativeValidation.set(skipAndroidLiteRtProductionAssetsForValidation && variant.buildType == "debug")
+      python.set(packageProfilePython)
+    }
+    variant.artifacts.use(prepareAssets)
+      .wiredWithDirectories(PrepareAndroidPackageAssets::mergedAssets, PrepareAndroidPackageAssets::packagedAssets)
+      .toTransform(SingleArtifact.ASSETS)
   }
 }
 
@@ -1381,8 +1568,11 @@ flutter {
 }
 
 tasks.matching { it.name.contains("CMake") || it.name.contains("externalNative") }.configureEach {
-  dependsOn(downloadLibdovi, prepareMpvFfmpegDevelopment)
-  if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
+  dependsOn(prepareMpvFfmpegDevelopment)
+  if (!automotiveMediaBuild) {
+    dependsOn(downloadLibdovi)
+    if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
+  }
 }
 
 tasks.matching { it.name.startsWith("pre") && it.name.endsWith("Build") }.configureEach {
@@ -1391,19 +1581,20 @@ tasks.matching { it.name.startsWith("pre") && it.name.endsWith("Build") }.config
 // Gradle snapshots jniLibs source dirs before task execution; this keeps the
 // extracted libc++ directory present during input discovery.
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
-  dependsOn(stageMilkRustRuntime)
   dependsOn(extractMpvNatives)
-  dependsOn(stageAndroidAnvilRuntime)
-  if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
+  if (!automotiveMediaBuild) {
+    dependsOn(stageMilkRustRuntime, stageAndroidAnvilRuntime)
+    if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
+  }
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
   if (name.endsWith("AndroidTestAssets")) {
     dependsOn(prepareSubtitleGeometryTestAssets)
   }
-  dependsOn(stageMilkRustRuntime)
-  dependsOn(stageAndroidAnvilRuntime)
-  if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
-  dependsOn(stageAndroidLiteRtModels)
+  if (!automotiveMediaBuild) {
+    dependsOn(stageMilkRustRuntime, stageAndroidAnvilRuntime, stageAndroidLiteRtModels)
+    if (!skipAndroidLiteRtProductionAssetsForValidation) dependsOn(stageAndroidLiteRtArtifacts)
+  }
   val variantName = name.removePrefix("merge").removeSuffix("Assets")
   dependsOn(tasks.matching { it.name == "externalNativeBuild$variantName" })
 }
@@ -1411,12 +1602,15 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 dependencies {
   // Pure-Java bounded streaming decoder; contains no per-ABI native payload.
   implementation("org.tukaani:xz:1.10")
-  // Bundled OCR works offline without a Play Services model download.
-  implementation("com.google.mlkit:text-recognition:16.0.1")
-  implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
-  implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
-  implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
-  implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+  // The full distribution keeps bundled, offline OCR. The dedicated media
+  // profile has no publication reader and does not compile its OCR registration.
+  if (!automotiveMediaBuild) {
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+  }
   // Match flutter_chrome_cast: update the acknowledged item without loading a new queue.
   implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

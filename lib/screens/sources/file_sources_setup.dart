@@ -1,7 +1,11 @@
+import '../../utils/automotive_media_profile.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../i18n/strings.g.dart';
 import '../../navigation/profile_session_screen.dart';
 import '../../navigation/navigation_tabs.dart';
@@ -23,6 +27,9 @@ enum IndependentStartGoal { files, music, podcasts, liveTv, games }
 /// Each goal uses the same profile/PIN authorization and then opens the actual
 /// source/setup screen within that profile's navigator.
 Future<bool> openIndependentSession(BuildContext context, IndependentStartGoal goal, {required bool createIfEmpty}) {
+  if (automotiveMediaOnly && (goal == IndependentStartGoal.liveTv || goal == IndependentStartGoal.games)) {
+    return Future.value(false);
+  }
   if (goal == IndependentStartGoal.games && !PlatformDetector.supportsGameLibrary()) return Future.value(false);
   return _openLocalSession(context, createIfEmpty: createIfEmpty, goal: goal);
 }
@@ -75,9 +82,8 @@ Future<bool> _openLocalSession(
       active.requiresSelectionOnOpen(SettingsService.instance) ||
       createIfEmpty && active.profiles.length > 1;
   if (pick) {
-    final selected = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+    final selected = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
     if (selected != true) return false;
   }
   if (!context.mounted || active.active == null || !await active.awaitBindingSettle()) return false;
@@ -101,7 +107,8 @@ Future<bool> _openLocalSession(
           initialContent: switch (goal) {
             IndependentStartGoal.podcasts => (_) => const PodcastsScreen(),
             IndependentStartGoal.music => (_) => const SourcesScreen(shelf: PublicationShelf.music),
-            IndependentStartGoal.liveTv => (_) => const AddIptvSourceScreen(),
+            IndependentStartGoal.liveTv => automotiveMediaOnly ? null : (_) => const AddIptvSourceScreen(),
+            IndependentStartGoal.files => automotiveMediaOnly ? (_) => const SourcesScreen() : null,
             _ => null,
           },
         ),

@@ -4,6 +4,7 @@ import '../../utils/platform_detector.dart';
 import '../../services/music/guest_jukebox.dart';
 import 'jukebox_dialog.dart';
 import '../../widgets/music/music_server_shelves.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -56,7 +57,8 @@ Future<void> openMusicHome(BuildContext context) async {
 /// A music lens over the existing session, downloads and discovery routes.
 /// Shelves are independently ordered/hidden and saved for the active profile.
 class MusicHomeScreen extends StatefulWidget {
-  const MusicHomeScreen({super.key});
+  const MusicHomeScreen({super.key, this.onOpenSources});
+  final VoidCallback? onOpenSources;
   @override
   State<MusicHomeScreen> createState() => _MusicHomeScreenState();
 }
@@ -328,9 +330,10 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
                   for (final station in _stations)
                     ListTile(
                       title: Text(station.title),
-                      onTap: () => Navigator.of(context)
-                          .push<void>(MaterialPageRoute(builder: (_) => MusicStationScreen(station: station)))
-                          .then((_) => _refresh()),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push<void>(MaterialPageRoute(builder: (_) => MusicStationScreen(station: station)))
+                              .then((_) => _refresh()),
                     ),
                 ],
               ),
@@ -407,6 +410,12 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
       appBar: AppBar(
         title: Text(t.musicTools.home),
         actions: [
+          if (widget.onOpenSources != null)
+            IconButton(
+              tooltip: t.fileSources.title,
+              icon: const AppIcon(Symbols.folder_open_rounded),
+              onPressed: widget.onOpenSources,
+            ),
           if (PlatformDetector.isAutomotiveMedia() && context.read<GuestJukebox?>() != null)
             ValueListenableBuilder<CarUxRestrictionState>(
               valueListenable: CarUxRestrictionsService.instance.listenable,
@@ -460,27 +469,28 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
                           : const SizedBox.shrink(),
                     ),
                     FilledButton.tonal(
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).push<void>(MaterialPageRoute(builder: (_) => const MusicSharedPlaylistsScreen())),
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .push<void>(MaterialPageRoute(builder: (_) => const MusicSharedPlaylistsScreen())),
                       child: Text(t.musicTools.sharedPlaylists),
                     ),
                     FilledButton.tonal(
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).push<void>(MaterialPageRoute(builder: (_) => const MusicSmartPlaylistScreen())),
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .push<void>(MaterialPageRoute(builder: (_) => const MusicSmartPlaylistScreen())),
                       child: Text(t.playlists.smartPlaylist),
                     ),
                     FilledButton.tonal(
-                      onPressed: () => Navigator.of(context)
-                          .push<void>(MaterialPageRoute(builder: (_) => const MusicStationScreen()))
-                          .then((_) => _refresh()),
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .push<void>(MaterialPageRoute(builder: (_) => const MusicStationScreen()))
+                              .then((_) => _refresh()),
                       child: Text(t.musicTools.stations),
                     ),
                     FilledButton.tonal(
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).push<void>(MaterialPageRoute(builder: (_) => const MusicPromptScreen())),
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .push<void>(MaterialPageRoute(builder: (_) => const MusicPromptScreen())),
                       child: Text(t.musicTools.prompt),
                     ),
                     FilledButton.tonal(

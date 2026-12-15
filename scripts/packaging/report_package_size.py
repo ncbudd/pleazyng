@@ -37,8 +37,10 @@ def canonical_name(name):
 
 def source_file(name):
     parts = PurePosixPath(name).parts
-    return any(part in {'notices', 'romm-notices', 'PleazyngRommNotices.bundle', 'build-recipe', 'licenses'}
-               or part.endswith('-notices') for part in parts)
+    return (any(part in {'notices', 'romm-notices', 'PleazyngRommNotices.bundle', 'build-recipe', 'licenses'}
+                or part.endswith('-notices') for part in parts)
+            or '/tools/dv/sources/' in '/' + name
+            or '/data/experimental-dv/sources/' in '/' + name)
 
 
 def category(name):
@@ -202,7 +204,7 @@ def directory_entries(path):
     return result
 
 
-def violations(rows, expected_abis=None):
+def violations(rows, expected_abis=None, *, android_package=False):
     errors, sources = [], defaultdict(list)
     names = {row['path'] for row in rows}
     native_abis = set()
@@ -215,10 +217,14 @@ def violations(rows, expected_abis=None):
         if not source_file(name) and row['kind'] == 'file':
             if suffix in {'.a', '.o', '.obj', '.pdb', '.lib'} or any(part.endswith('.dSYM') for part in parts):
                 errors.append(f'build-only file in runtime: {name}')
-        if 'lib' in parts:
-            position = parts.index('lib')
-            if position + 1 < len(parts) and parts[position + 1] in ANDROID_ABIS:
-                native_abis.add(parts[position + 1])
+        if (android_package or expected_abis is not None) and not source_file(name):
+            # APK lib/<abi>/ and AAB <module>/lib/<abi>/ are the only native
+            # roots. Do not ignore an unexpected ABI or count source fixtures
+            # and vendor assets as installed native libraries.
+            if len(parts) >= 3 and parts[0] == 'lib':
+                native_abis.add(parts[1])
+            elif len(parts) >= 4 and parts[1] == 'lib':
+                native_abis.add(parts[2])
         if row.get('sha256'):
             sources[(row['category'], row['sha256'])].append(row)
     duplicates = []
@@ -238,6 +244,8 @@ def violations(rows, expected_abis=None):
             errors.append('ARM64 Samsung runtime in incompatible ABI package')
         if 'arm64-v8a' not in expected and any('google-tensor.xz' in name for name in names):
             errors.append('Tensor AOT models in incompatible ABI package')
+    if native_abis - ANDROID_ABIS:
+        errors.append(f'Unsupported Android native ABI directories: {sorted(native_abis - ANDROID_ABIS)}')
     return errors, duplicates, sorted(native_abis)
 
 
@@ -249,6 +257,8 @@ def measure(path, *, profile=None, expected_abis=None):
         rows, representation = directory_entries(path), 'staged_directory'
     elif zipfile.is_zipfile(path):
         rows, representation = zip_entries(path), 'zip'
+    elif path.name.lower().endswith(('.apk', '.aab', '.ipa', '.tpk', '.zip', '.hap', '.vpk', '.nupkg', '.msixbundle')):
+        raise ValueError('Recognized ZIP package is malformed or not inspectable')
     elif path.name.lower().endswith(('.tar.gz', '.tgz', '.tar.xz', '.tar')):
         with path.open('rb') as stream:
             rows = tar_entries(stream)
@@ -274,7 +284,14 @@ def measure(path, *, profile=None, expected_abis=None):
     totals = defaultdict(int)
     for row in rows:
         totals[row['category']] += row['bytes']
-    errors, duplicates, abis = violations(rows, expected_abis)
+    errors, duplicates, abis = violations(rows, expected_abis,
+                                          android_package=path.suffix.lower() in {'.apk', '.aab'})
+    if profile in {'automotive-audio', 'automotive-play-upload'}:
+        if __package__:
+            from .android_package_profile import automotive_payload_violations
+        else:
+            from android_package_profile import automotive_payload_violations
+        errors.extend(automotive_payload_violations(row['path'] for row in rows))
     report.update({'runtime_payload_bytes': sum(totals.values()) - totals['upload_metadata'],
                    'upload_metadata_bytes': totals['upload_metadata'],
                    'category_bytes': dict(sorted(totals.items())), 'abis': abis,

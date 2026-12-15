@@ -1,3 +1,4 @@
+import '../../utils/automotive_media_profile.dart';
 import '../../widgets/fold_regions.dart';
 import '../../widgets/music/music_device_picker.dart';
 import '../../widgets/music/music_seek_print.dart';
@@ -7,9 +8,11 @@ import 'music_home_screen.dart';
 import 'music_group_screen.dart';
 import '../../karaoke/karaoke_screen.dart';
 import '../../karaoke/karaoke_strings.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:flutter/material.dart';
@@ -130,11 +133,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final workspace = context.read<MultiviewWorkspaceController>();
+    final workspace = automotiveMediaOnly ? null : context.read<MultiviewWorkspaceController>();
     if (workspace != _workspace) {
       _workspace?.removeListener(_onWorkspaceChanged);
       _workspace = workspace;
-      workspace.addListener(_onWorkspaceChanged);
+      workspace?.addListener(_onWorkspaceChanged);
     }
 
     final service = context.read<MusicPlaybackService>();
@@ -240,6 +243,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   void _toggleVisualizer() {
+    if (automotiveMediaOnly) return;
     setState(() {
       _showVisualizer = !_showVisualizer;
       if (_showVisualizer) {
@@ -256,6 +260,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   Future<void> _openMusicInWorkspace(MusicPlaybackService service, MediaItem track) async {
+    if (automotiveMediaOnly) return;
     final controller = context.read<MultiviewWorkspaceController>();
     const sessionId = 'music:active';
     final existing = controller.session(sessionId);
@@ -764,20 +769,22 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                       style: TextStyle(fontSize: 13, color: tk.textMuted),
                     ),
             ),
-            FocusableButton(
-              autoScroll: false,
-              onPressed: () => unawaited(_openMusicInWorkspace(service, track)),
-              child: IconButton(
-                tooltip: _musicWorkspaceActionLabel(),
+            if (!automotiveMediaOnly)
+              FocusableButton(
+                autoScroll: false,
                 onPressed: () => unawaited(_openMusicInWorkspace(service, track)),
-                icon: AppIcon(Symbols.picture_in_picture_alt_rounded, fill: 1, color: tk.text),
+                child: IconButton(
+                  tooltip: _musicWorkspaceActionLabel(),
+                  onPressed: () => unawaited(_openMusicInWorkspace(service, track)),
+                  icon: AppIcon(Symbols.picture_in_picture_alt_rounded, fill: 1, color: tk.text),
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: karaokeText(context, 'sing'),
-              icon: AppIcon(Symbols.mic_rounded, color: tk.text),
-              onPressed: () => unawaited(openKaraoke(context, media: track)),
-            ),
+            if (!automotiveMediaOnly)
+              IconButton(
+                tooltip: karaokeText(context, 'sing'),
+                icon: AppIcon(Symbols.mic_rounded, color: tk.text),
+                onPressed: () => unawaited(openKaraoke(context, media: track)),
+              ),
             const MusicDeviceButton(),
             _buildOverflowButton(track),
           ],
@@ -837,19 +844,20 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             onPressed: _toggleLyrics,
           ),
         ),
-        FocusableButton(
-          onPressed: _toggleVisualizer,
-          child: IconButton(
-            icon: AppIcon(
-              Symbols.graphic_eq_rounded,
-              fill: 1,
-              size: 22,
-              color: _showVisualizer ? colorScheme.primary : tk.textMuted,
-            ),
-            tooltip: t.music.visualizer,
+        if (!automotiveMediaOnly)
+          FocusableButton(
             onPressed: _toggleVisualizer,
+            child: IconButton(
+              icon: AppIcon(
+                Symbols.graphic_eq_rounded,
+                fill: 1,
+                size: 22,
+                color: _showVisualizer ? colorScheme.primary : tk.textMuted,
+              ),
+              tooltip: t.music.visualizer,
+              onPressed: _toggleVisualizer,
+            ),
           ),
-        ),
         if (PlatformDetector.isDesktop(context)) ...[const SizedBox(width: 4), _buildVolumeCluster(service)],
       ],
     );
@@ -1169,7 +1177,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 onExit: _focusTransport,
               ),
             )
-          : _showVisualizer
+          : !automotiveMediaOnly && _showVisualizer
           ? KeyedSubtree(
               key: const ValueKey('now_playing_visualizer'),
               child: MusicVisualizer(
@@ -1327,18 +1335,19 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               size: 22,
             ),
           ),
-          FocusableAction(
-            debugLabel: 'np_visualizer',
-            onPressed: _toggleVisualizer,
-            builder: (context, state) => _transportIcon(
-              state,
-              icon: Symbols.graphic_eq_rounded,
-              active: _showVisualizer,
-              tooltip: t.music.visualizer,
+          if (!automotiveMediaOnly)
+            FocusableAction(
+              debugLabel: 'np_visualizer',
               onPressed: _toggleVisualizer,
-              size: 22,
+              builder: (context, state) => _transportIcon(
+                state,
+                icon: Symbols.graphic_eq_rounded,
+                active: _showVisualizer,
+                tooltip: t.music.visualizer,
+                onPressed: _toggleVisualizer,
+                size: 22,
+              ),
             ),
-          ),
           if (showQueueButton)
             FocusableAction(
               debugLabel: 'np_queue',

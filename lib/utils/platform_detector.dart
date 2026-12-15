@@ -8,6 +8,7 @@ import 'async_singleton.dart';
 import '../theme/theme_package.dart';
 import 'device_channel.dart';
 import 'apple_store_profile.dart';
+import 'automotive_media_profile.dart';
 import '../product/product_capabilities.dart';
 
 const _androidFeatureTelevision = 'android.hardware.type.television';
@@ -350,15 +351,16 @@ class PlatformDetector {
   }
 
   /// True on Android Automotive OS head units.
-  static bool isAutomotiveMedia() => isAutomotive() && TvDetectionService.isAutomotiveMediaSync();
+  static bool isAutomotiveMedia() =>
+      automotiveMediaOnly || (isAutomotive() && TvDetectionService.isAutomotiveMediaSync());
 
   static bool isAutomotive() {
-    return TvDetectionService.isAutomotiveSync();
+    return automotiveMediaOnly || TvDetectionService.isAutomotiveSync();
   }
 
   /// Library browsing and connection management do not require a decoder.
   static bool supportsGameLibrary() =>
-      ProductCapabilities.evaluate(ProductFeature.gameLibrary, productEdition).canConfigure;
+      !automotiveMediaOnly && ProductCapabilities.evaluate(ProductFeature.gameLibrary, productEdition).canConfigure;
 
   /// Candidate platforms; the native capability query verifies the installed engine.
   static bool supportsEmbeddedGameStreaming() =>

@@ -10,7 +10,7 @@
     "version": "1.28.2",
     "build_lock": {
       "path": "scripts/apple/onnxruntime-ios.lock.json",
-      "sha256": "8730472b25276a55c049b850048c3e0520e718e4fccec38219d8298d8aa80d28"
+      "sha256": "3e4de12667aeabe123ab7d07cada03fd9e85dca62eb9786c3cd3f88f711bd30f"
     },
     "upstream_archive": {
       "version": "1.28.2",
@@ -91,7 +91,7 @@
       "sha256": "23598bfc5ac1afef60da1721b9ee643977ccbf4888d8065b402ddd14959ea4d7"
     },
     "consumer_files": {
-      "lib/services/subtitle_ai_service.dart": "f8cc5fa09aaaa8485a4d6f1c98256e7390abdea06515551f21b78b5446ffe55d"
+      "lib/services/subtitle_ai_service.dart": "bf0310fad7edaf3023b78f4b5dda217b2e857fa786415c8cfe5996f80014bad0"
     },
     "dart_lib_sha256": "b42371e9ac372ec52b7b55e798c1f6cfc5e6e9625222379723c609437285a3ba",
     "patched_sources": {

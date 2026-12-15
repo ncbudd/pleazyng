@@ -49,3 +49,7 @@ for guard_test in scripts/test_*.py scripts/*/test_*.py tools/dv-engine/test_app
   fi
   PYTHONPATH="$ROOT_DIR:$ROOT_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" python3 "$guard_test"
 done
+
+if command -v dart >/dev/null 2>&1; then
+  dart scripts/checks/native_update_feed_test.dart
+fi

@@ -73,7 +73,7 @@ def package_root(root: Path, name: str) -> Path | None:
     return Path(unquote(uri.path)).resolve(strict=True)
 
 
-def validate_consumer(root: Path, lock: dict | None = None) -> dict:
+def validate_consumer(root: Path, lock: dict | None = None, *, additional_folders=()) -> dict:
     """Require review when app code can request a new model, provider or API.
 
     Pin the complete consumer, including its model download configuration. A
@@ -87,7 +87,7 @@ def validate_consumer(root: Path, lock: dict | None = None) -> dict:
     marker = re.compile(r"package:sherpa_onnx(?:_|/)|sherpa-onnx/c-api|\bSherpa(?:Onnx|Offline)[A-Z]")
     extensions = {".dart", ".swift", ".m", ".mm", ".c", ".cc", ".cpp", ".h", ".hpp"}
     generated = {"Pods", ".git", ".symlinks", ".dart_tool", ".build", "build", "ephemeral", "test", "tests"}
-    for folder in ("lib", "packages", "ios", "native"):
+    for folder in ("lib", "packages", "ios", "native", *additional_folders):
         for directory, children, files in os.walk(root / folder):
             children[:] = [name for name in children if name not in generated]
             for name in files:

@@ -1,10 +1,13 @@
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:auto_updater/auto_updater.dart';
 import 'package:plezy/utils/app_logger.dart';
 import 'package:plezy/utils/app_version.dart';
+import 'package:plezy/utils/native_update_feed.dart';
 import 'package:plezy/utils/media_server_http_client.dart';
+
 import 'base_shared_preferences_service.dart';
 
 /// Service to check for new versions on GitHub
@@ -15,7 +18,6 @@ import 'base_shared_preferences_service.dart';
 /// On all other platforms: falls back to GitHub API check + browser link dialog.
 class UpdateService {
   static const String _githubRepo = 'snapetech-org/pleazyng';
-  static const String _feedUrl = 'https://github.com/snapetech-org/pleazyng/releases/latest/download/appcast.xml';
 
   static const String _keySkippedVersion = 'update_skipped_version';
   static const String _keyLastCheckTime = 'update_last_check_time';
@@ -50,7 +52,7 @@ class UpdateService {
     if (_nativeUpdaterInitialized) return;
 
     try {
-      await autoUpdater.setFeedURL(_feedUrl);
+      await autoUpdater.setFeedURL(nativeUpdateFeed(isMacOS: Platform.isMacOS, abi: Abi.current()));
       _nativeUpdaterInitialized = true;
     } catch (error, stackTrace) {
       appLogger.e('Failed to initialize native auto updater', error: error, stackTrace: stackTrace);

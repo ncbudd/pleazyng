@@ -29,7 +29,9 @@ include(":app")
 include(":libass")
 
 // Set -PplezyGamesEmbedded=false for a build without the native game engine.
-if (providers.gradleProperty("plezyGamesEmbedded").orNull != "false") {
+if (providers.gradleProperty("plezyGamesEmbedded").orNull != "false" &&
+  providers.gradleProperty("pleazyngAutomotiveMedia").orNull != "true"
+) {
   include(":moonlight")
   include(":steam")
 }

@@ -40,9 +40,20 @@ class PackageSizeTests(unittest.TestCase):
                          'assets/litert/samsung/litecore/lib/arm64-v8a/libvendor.so': b'npu',
                          'lib/libtorrent.a': b'build only'})
         report = sizes.measure(path, expected_abis=['armeabi-v7a'])
-        self.assertTrue(any('ABI set differs' in error for error in report['violations']))
+        self.assertEqual(report['abis'], ['armeabi-v7a'])
         self.assertTrue(any('Samsung runtime' in error for error in report['violations']))
         self.assertTrue(any('build-only' in error for error in report['violations']))
+
+    def test_unexpected_android_abi_is_counted_without_counting_source_fixtures(self):
+        for prefix, suffix in (('', '.apk'), ('base/', '.aab')):
+            with self.subTest(suffix=suffix):
+                entries = {prefix + 'lib/arm64-v8a/libapp.so': b'app',
+                           prefix + 'lib/x86/libapp.so': b'unexpected native code',
+                           prefix + 'assets/romm-notices/shared/source/lib/mips/example.so': b'source fixture'}
+                report = sizes.measure(self.zip(entries, 'app' + suffix), expected_abis=['arm64-v8a'])
+                self.assertEqual(report['abis'], ['arm64-v8a', 'x86'])
+                self.assertTrue(any('ABI set differs' in error for error in report['violations']))
+                self.assertTrue(any('Unsupported Android native ABI' in error for error in report['violations']))
 
     def test_duplicate_sources_use_sha_not_name_or_size(self):
         payload = b'x' * 65536
@@ -116,6 +127,13 @@ class PackageSizeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'same profile'):
             sizes.compare(dict(report, representation='tar'), report)
 
+    def test_malformed_known_archive_never_bypasses_payload_or_abi_policy(self):
+        for suffix in ('.apk', '.aab', '.ipa', '.tpk', '.zip', '.hap', '.nupkg'):
+            path = self.root / ('broken' + suffix)
+            path.write_bytes(b'not a ZIP archive')
+            with self.assertRaisesRegex(ValueError, 'malformed'):
+                sizes.measure(path, expected_abis=['arm64-v8a'])
+
     def test_unknown_archive_format_keeps_payload_unknown(self):
         path = self.root / 'app.dmg'
         path.write_bytes(b'disk image')
@@ -123,6 +141,29 @@ class PackageSizeTests(unittest.TestCase):
         self.assertIsNone(report['runtime_payload_bytes'])
         self.assertEqual(report['archive_bytes'], 10)
         self.assertEqual(report['representation'], 'archive_only')
+
+    def test_automotive_policy_checks_the_full_inventory_and_keeps_audio(self):
+        audio = ('libmpv.so', 'libplayer.so', 'libavcodec.so', 'libavformat.so',
+                 'libavutil.so', 'libswresample.so', 'libffmpegJNI.so')
+        entries = {f'base/lib/arm64-v8a/{name}': b'audio' for name in audio}
+        entries.update({f'base/assets/{i}.dat': b'larger payload' for i in range(60)})
+        path = self.zip(entries, 'automotive.aab')
+        self.assertEqual(sizes.measure(path, profile='automotive-play-upload')['violations'], [])
+        entries['base/lib/arm64-v8a/libmoonlight.so'] = b'x'
+        report = sizes.measure(self.zip(entries, 'automotive.aab'), profile='automotive-play-upload')
+        self.assertFalse(any('moonlight' in row['path'] for row in report['largest_files']))
+        self.assertTrue(any('excluded native consumer' in error for error in report['violations']))
+        del entries['base/lib/arm64-v8a/libmpv.so']
+        report = sizes.measure(self.zip(entries, 'automotive.aab'), profile='automotive-play-upload')
+        self.assertTrue(any('audio runtime is incomplete' in error for error in report['violations']))
+
+    def test_exact_corresponding_source_paths_are_not_mistaken_for_runtime_sdk_files(self):
+        path = self.zip({'tools/dv/sources/reference/build-recipe/input.o': b'source fixture',
+                         'data/experimental-dv/sources/test/sample.obj': b'test fixture'})
+        report = sizes.measure(path)
+        self.assertEqual(report['violations'], [])
+        self.assertEqual(report['category_bytes']['source_and_notices'], len(b'source fixturetest fixture'))
+        self.assertEqual(report['upload_metadata_bytes'], 0)
 
 
 if __name__ == '__main__':

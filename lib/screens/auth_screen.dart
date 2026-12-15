@@ -1,3 +1,5 @@
+import '../utils/automotive_media_profile.dart';
+
 import 'package:plezy/widgets/app_brand.dart';
 
 import 'dart:async';
@@ -233,9 +235,8 @@ class _AuthScreenState extends State<AuthScreen> {
         requireProfileSelectionOnOpen: activeProfiles.requiresSelectionOnOpen(settings),
       );
       if (promptHandled) {
-        final selected = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+        final selected = await Navigator.of(context)
+            .push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
         if (!mounted) return;
         if (selected != true || activeProfiles.active == null) {
           setState(() => _isAuthenticating = false);
@@ -485,9 +486,8 @@ class _AuthScreenState extends State<AuthScreen> {
           Text(
             t.auth.waitingForAuth,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
           ),
         ],
       );
@@ -711,7 +711,7 @@ extension on _AuthScreenState {
     for (final (destination, goal, label) in [
       (TvAuthDestination.music, IndependentStartGoal.music, t.downloads.music),
       (TvAuthDestination.podcasts, IndependentStartGoal.podcasts, t.podcasts.title),
-      (TvAuthDestination.liveTv, IndependentStartGoal.liveTv, t.navigation.liveTv),
+      if (!automotiveMediaOnly) (TvAuthDestination.liveTv, IndependentStartGoal.liveTv, t.navigation.liveTv),
     ])
       TvAuthChoice(
         destination: destination,

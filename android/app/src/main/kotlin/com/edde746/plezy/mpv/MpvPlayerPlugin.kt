@@ -504,6 +504,20 @@ open class MpvPlayerPlugin(
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    if (com.edde746.plezy.BuildConfig.AUTOMOTIVE_MEDIA &&
+      (
+        call.method.startsWith("visualizer") ||
+          call.method in setOf(
+            "getAndroidMotionRuntimeCapabilities",
+            "prepareAndroidAnvilRuntime",
+            "prepareAndroidLiteRtMotionRuntime",
+            "setAndroidMotionProcessingRenderer"
+          )
+        )
+    ) {
+      result.error("UNSUPPORTED_MEDIA_PROFILE", "This package contains audio playback only.", null)
+      return
+    }
     if (call.method in setOf("getMemoryBudget", "setMemoryBudget") &&
       call.argument<Number>("instanceId")?.toLong() != coreInstanceId
     ) {
@@ -1058,10 +1072,14 @@ open class MpvPlayerPlugin(
         context.assets.open("litert/models/$packName").use { input ->
           FileOutputStream(temporary).use { output ->
             PackedMotionModel.extract(
-              input, output,
-              packed.optLong("bytes", -1), packed.optString("sha256"),
-              packed.optLong("unpacked_bytes", -1), packed.optLong("offset", -1),
-              expectedBytes, expectedSha256
+              input,
+              output,
+              packed.optLong("bytes", -1),
+              packed.optString("sha256"),
+              packed.optLong("unpacked_bytes", -1),
+              packed.optLong("offset", -1),
+              expectedBytes,
+              expectedSha256
             )
             output.fd.sync()
           }
@@ -1257,7 +1275,7 @@ open class MpvPlayerPlugin(
     val includeSamsungLiteCore = "samsung" in providers
     val apkPaths = (
       listOf(context.applicationInfo.sourceDir) + context.applicationInfo.splitSourceDirs.orEmpty()
-    ).map { File(it) }
+      ).map { File(it) }
     // Invalidate extracted libraries even when an app update keeps the same
     // LiteRT version and binary lengths. Package installation paths/timestamps
     // are stable for this process and change with a replaced APK/split.
@@ -1330,7 +1348,8 @@ open class MpvPlayerPlugin(
       if (expectedBytes <= 0 || expectedCrc != null && expectedCrc < 0) {
         throw IllegalStateException("Could not read packaged LiteRT library metadata for $name")
       }
-      fun verified(file: File): Boolean = file.isFile && file.length() == expectedBytes &&
+      fun verified(file: File): Boolean = file.isFile &&
+        file.length() == expectedBytes &&
         if (nativeSource != null) sha256(file) == sha256(nativeSource) else crc32(file) == expectedCrc
       if (verified(destination)) continue
 
@@ -1460,10 +1479,15 @@ open class MpvPlayerPlugin(
     root.listFiles().orEmpty().filter { it.name != keep && eligible(it.name) }.forEach { old ->
       // Reject aliases even when they point at another generation inside
       // this root. Recursive removal also treats every child link as a link.
-      val mode = try { android.system.Os.lstat(old.absolutePath).st_mode } catch (_: Exception) { return@forEach }
+      val mode = try {
+        android.system.Os.lstat(old.absolutePath).st_mode
+      } catch (_: Exception) {
+        return@forEach
+      }
       if (android.system.OsConstants.S_ISDIR(mode) &&
         !android.system.OsConstants.S_ISLNK(mode) &&
-        old.canonicalFile.parentFile == canonicalRoot && !removeLiteRtCacheTree(old)
+        old.canonicalFile.parentFile == canonicalRoot &&
+        !removeLiteRtCacheTree(old)
       ) {
         Log.w(tag, "Could not remove an obsolete LiteRT cache generation")
       }
@@ -1471,7 +1495,11 @@ open class MpvPlayerPlugin(
   }
 
   private fun removeLiteRtCacheTree(file: File): Boolean {
-    val mode = try { android.system.Os.lstat(file.absolutePath).st_mode } catch (_: Exception) { return !file.exists() }
+    val mode = try {
+      android.system.Os.lstat(file.absolutePath).st_mode
+    } catch (_: Exception) {
+      return !file.exists()
+    }
     if (android.system.OsConstants.S_ISDIR(mode) && !android.system.OsConstants.S_ISLNK(mode)) {
       val children = file.listFiles() ?: return false
       if (!children.map(::removeLiteRtCacheTree).all { it }) return false

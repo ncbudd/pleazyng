@@ -1184,9 +1184,14 @@ jobs:
       - name: Prefetch checksum-pinned Android native downloads
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_native_downloads.py --sqlite-platform android --cmake-deps --libdovi --curl-wrapper-dir "$RUNNER_TEMP/pleazyng-native-tools"
+          ANDROID_VARIANT: ${{ matrix.variant }}
+        run: |
+          args=(--sqlite-platform android --cmake-deps --curl-wrapper-dir "$RUNNER_TEMP/pleazyng-native-tools")
+          if [[ "$ANDROID_VARIANT" != automotive ]]; then args+=(--libdovi); fi
+          python3 scripts/prepare_native_downloads.py "${args[@]}"
 
       - name: Prepare pinned Steam sources with visible diagnostics
+        if: matrix.variant != 'automotive'
         run: python3 scripts/games/prepare_steam.py
 
       - name: Configure Android signing
@@ -1317,7 +1322,7 @@ jobs:
           ORG_GRADLE_PROJECT_pleazyngAutomotiveMedia: 'true'
           REVIEW_ACCESS_PUBLIC_KEY: ${{ vars.REVIEW_ACCESS_PUBLIC_KEY }}
         run: |
-          python3 scripts/run_android_build.py flutter --verbose build appbundle --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --obfuscate --split-debug-info=debug-info/automotive-play
+          python3 scripts/run_android_build.py flutter --verbose build appbundle --release --target lib/main_automotive.dart --dart-define=PLEAZYNG_AUTOMOTIVE_MEDIA=true ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --obfuscate --split-debug-info=debug-info/automotive-play
           cp build/app/outputs/bundle/release/app-release.aab pleazyng-automotive-play.aab
 
       - name: Analyze final Automotive Play DEX optimization
@@ -1330,7 +1335,7 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_pleazyngAutomotiveMedia: 'true'
         run: |
-          python3 scripts/run_android_build.py flutter --verbose build apk --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=true --split-debug-info=debug-info/automotive
+          python3 scripts/run_android_build.py flutter --verbose build apk --release --target lib/main_automotive.dart --dart-define=PLEAZYNG_AUTOMOTIVE_MEDIA=true ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=true --split-debug-info=debug-info/automotive
           cp build/app/outputs/flutter-apk/app-release.apk pleazyng-automotive-music.apk
           tools="$ANDROID_HOME/build-tools/36.1.0"
           "$tools/apksigner" verify pleazyng-automotive-music.apk
@@ -1339,6 +1344,24 @@ jobs:
           "$tools/aapt" dump xmltree pleazyng-automotive-music.apk AndroidManifest.xml > "$RUNNER_TEMP/automotive-manifest"
           grep -Fq 'android.media.browse.MediaBrowserService' "$RUNNER_TEMP/automotive-manifest"
           if grep -Fq 'com.google.android.gms.car.application' "$RUNNER_TEMP/automotive-manifest"; then exit 1; fi
+
+      - name: Enforce Android package size and payload policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(pleazyng-*.apk pleazyng-*.aab)
+          if (( ${#packages[@]} == 0 )); then echo "No Android outputs to inspect" >&2; exit 1; fi
+          python3 scripts/packaging/release_sizes.py "${packages[@]}" --enforce --output optimization-reports/${{ matrix.variant }}/package-size.json
+
+      - name: Retain package size diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-package-size-${{ matrix.variant }}
+          path: optimization-reports/${{ matrix.variant }}/package-size.json
+          if-no-files-found: ignore
+          retention-days: 90
 
       - name: Clean up keystore
         if: ${{ always() && (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') }}
@@ -2392,6 +2415,37 @@ jobs:
             cp -f pleazyng-ios-appstore.ipa "$GITHUB_WORKSPACE/"
           fi
 
+      - name: Check out package size tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: .package-tools
+          persist-credentials: false
+          sparse-checkout: scripts/packaging
+
+      - name: Enforce final ios package size and payload policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(pleazyng-ios-*.ipa)
+          if (( ${#packages[@]} == 0 )); then echo "No ios packages to inspect" >&2; exit 1; fi
+          options=()
+          # An explicitly frozen historical recovery retains its original bytes.
+          if [[ "${{ inputs.recovery_source_sha }}${{ inputs.reuse_platform_run_id }}" == "" ]]; then
+            options+=(--enforce)
+          fi
+          python3 .package-tools/scripts/packaging/release_sizes.py "${packages[@]}" "${options[@]}" --output final-ios-package-size.json
+
+      - name: Retain final ios package size evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-package-size
+          path: final-ios-package-size.json
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Attest signed iOS App Store IPA
         if: steps.ios-store-package.outcome == 'success'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
@@ -2874,6 +2928,37 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Check out package size tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: .package-tools
+          persist-credentials: false
+          sparse-checkout: scripts/packaging
+
+      - name: Enforce final tvos package size and payload policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(pleazyng-tvos-*.ipa)
+          if (( ${#packages[@]} == 0 )); then echo "No tvos packages to inspect" >&2; exit 1; fi
+          options=()
+          # An explicitly frozen historical recovery retains its original bytes.
+          if [[ "${{ inputs.recovery_source_sha }}${{ inputs.reuse_platform_run_id }}" == "" ]]; then
+            options+=(--enforce)
+          fi
+          python3 .package-tools/scripts/packaging/release_sizes.py "${packages[@]}" "${options[@]}" --output final-tvos-package-size.json
+
+      - name: Retain final tvos package size evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tvos-package-size
+          path: final-tvos-package-size.json
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Attest unsigned tvOS developer package
         if: env.TVOS_STORE_ONLY != 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
@@ -2950,6 +3035,8 @@ jobs:
       attestations: write
       contents: read
     env:
+      RECOVERY_SOURCE_SHA: ${{ inputs.recovery_source_sha }}
+      RECOVERY_PRODUCT_SHA: ${{ inputs.recovery_product_sha }}
       PUB_CACHE: ${{ github.workspace }}/.cache/plezy-pub-cache
       LANG: en_US.UTF-8
     steps:
@@ -2963,6 +3050,41 @@ jobs:
         with:
           ref: ${{ inputs.recovery_source_sha || github.sha }}
           persist-credentials: false
+
+      - name: Select the Mac delivery profile
+        id: macos-delivery-profile
+        shell: bash
+        run: |
+          if [[ -f scripts/apple/macos_architecture_packages.py ]]; then
+            echo 'legacy=false' >> "$GITHUB_OUTPUT"
+          elif [[ -n "$RECOVERY_SOURCE_SHA" ]]; then
+            echo 'legacy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Current Mac packaging helper is missing.' >&2
+            exit 1
+          fi
+
+      - name: Check out workflow-pinned historical Mac packaging adapter
+        if: steps.macos-delivery-profile.outputs.legacy == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: .macos-workflow-tools
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            scripts
+
+      - name: Setup pinned Mac Python
+        id: macos-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14.8'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+
+      - name: Verify the approved historical Mac delivery contract
+        if: steps.macos-delivery-profile.outputs.legacy == 'true'
+        run: python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" check --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
 
       - name: Restore prior notarization submission checkpoint
         id: restore-notarization
@@ -3145,6 +3267,8 @@ jobs:
       - name: Install CocoaPods
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}
         shell: bash
+        env:
+          MACOS_PYTHON_EXECUTABLE: ${{ steps.macos-python.outputs.python-path }}
         run: |
           set -euo pipefail
           export PATH="/opt/homebrew/bin:$PATH"
@@ -3158,6 +3282,7 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/cocoapods-bin" >> "$GITHUB_PATH"
+          echo "$(dirname "$MACOS_PYTHON_EXECUTABLE")" >> "$GITHUB_PATH"
           export GEM_HOME="$RUNNER_TEMP/cocoapods-gems"
           export GEM_PATH="$gem_path"
           export PATH="$RUNNER_TEMP/cocoapods-bin:/opt/homebrew/bin:$PATH"
@@ -3196,6 +3321,33 @@ jobs:
         if: ${{ steps.restore-notarization.outputs.restored != 'true' }}
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
         run: flutter pub get --enforce-lockfile --no-example
+
+      - name: Identify the pinned macOS speech runtime cache
+        id: macos-ort-key
+        if: ${{ steps.restore-notarization.outputs.restored != 'true' && inputs.macos_compilation_job_id == '' && github.repository == 'snapetech-org/pleazyng' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+        working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f scripts/apple/build_onnxruntime_macos.py ]]; then exit 0; fi
+          key="$(python3 scripts/apple/build_onnxruntime_macos.py --root . --cache-key)"
+          [[ "$key" =~ ^[0-9a-f]{24}$ ]]
+          printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the pinned macOS speech runtime
+        id: macos-ort-cache
+        if: steps.macos-ort-key.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/pleazyng-macos-onnxruntime/${{ steps.macos-ort-key.outputs.key }}
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-macos-ort-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-ort-key.outputs.key }}
+
+      - name: Stage both verified macOS speech runtime architectures
+        if: steps.macos-ort-cache.outputs.cache-hit == 'true'
+        working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
+        env:
+          ORT_CACHE_KEY: ${{ steps.macos-ort-key.outputs.key }}
+        run: python3 scripts/apple/transfer_macos_onnxruntime_cache.py --root . --cache-root "$GITHUB_WORKSPACE/.cache/pleazyng-macos-onnxruntime" --key "$ORT_CACHE_KEY" --restore
 
       - name: Configure public provider registrations
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}
@@ -3326,51 +3478,28 @@ jobs:
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
         run: python3 "$GITHUB_WORKSPACE/scripts/retain_macos_app.py" capture build/macos/Build/Products/Release/Pleazyng.app
 
+      - name: Prepare architecture-specific macOS apps
+        if: ${{ steps.restore-notarization.outputs.restored != 'true' }}
+        working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
+        run: |
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" prepare
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" prepare --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
+
       - name: Sign Application
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (steps.macos-signing.outputs.codesign == 'true') }}
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOS_SIGNING_IDENTITY: ${{ steps.macos-signing-identity.outputs.identity }}
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
         run: |
-          IDENTITY="${{ steps.macos-signing-identity.outputs.identity }}"
-          echo "Signing with identity: $IDENTITY"
-
-          APP_PATH="build/macos/Build/Products/Release/Pleazyng.app"
-
-          python3 scripts/apple/prepare_macos_app_for_signing.py "$APP_PATH" \
-            --entitlements-source macos/Runner/Release.entitlements \
-            --entitlements-output "$RUNNER_TEMP/macos-release-entitlements.plist"
-
-          APP_EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Contents/Info.plist")
-          test -x "$APP_PATH/Contents/MacOS/plezy_visualizer_helper"
-
-          # Sign executable payloads before sealing their containing frameworks.
-          # The visualizer helper is in MacOS, outside the Frameworks directory.
-          find "$APP_PATH/Contents/Frameworks" "$APP_PATH/Contents/MacOS" -type f -perm +111 ! -name "*.dylib" ! -path "*/Headers/*" ! -path "*/Modules/*" -print0 \
-            | while IFS= read -r -d '' exe; do
-              if [[ "$exe" == "$APP_PATH/Contents/MacOS/$APP_EXECUTABLE" ]]; then continue; fi
-              kind="$(/usr/bin/file -b "$exe")"
-              if [[ "$kind" != *"Mach-O"* || "$kind" == *"ar archive"* || "$kind" == *" object"* ]]; then continue; fi
-              preserve=()
-              if codesign -d "$exe" >/dev/null 2>&1; then preserve=(--preserve-metadata=entitlements); fi
-              codesign --force --sign "$IDENTITY" --timestamp --options runtime ${preserve[@]+"${preserve[@]}"} "$exe"
-            done
-
-          # Seal nested bundles and libraries inside-out after their children.
-          find "$APP_PATH/Contents/Frameworks" \( -name "*.xpc" -o -name "*.app" -o -name "*.framework" -o -name "*.dylib" \) -print0 \
-            | sort -zr \
-            | while IFS= read -r -d '' item; do
-              echo "Signing: $item"
-              preserve=()
-              if codesign -d "$item" >/dev/null 2>&1; then preserve=(--preserve-metadata=entitlements); fi
-              codesign --force --sign "$IDENTITY" --timestamp --options runtime ${preserve[@]+"${preserve[@]}"} "$item"
-            done
-
-          python3 scripts/apple/finalize_macos_runtime_receipts.py "$APP_PATH"
-
-          # Sign the app bundle itself
-          echo "Signing app bundle: $APP_PATH"
-          codesign --force --sign "$IDENTITY" --timestamp --options runtime --entitlements "$RUNNER_TEMP/macos-release-entitlements.plist" "$APP_PATH"
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" sign
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" sign --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
 
       - name: Verify Signature
         if: steps.macos-signing.outputs.codesign == 'true'
@@ -3385,6 +3514,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :com.apple.security.cs.allow-jit" "$RUNNER_TEMP/macos-entitlements.plist"
           /usr/libexec/PlistBuddy -c "Print :com.apple.security.cs.allow-unsigned-executable-memory" "$RUNNER_TEMP/macos-entitlements.plist"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" verify
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" verify --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
 
       - name: Notarize Application
         id: notarization
@@ -3402,7 +3536,11 @@ jobs:
           printf '%s' "$APPLE_API_PRIVATE_KEY" > "$API_KEY_PATH"
 
           echo "Creating ZIP for notarization..."
-          ditto -c -k --keepParent "$APP_PATH" notarization.zip
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" archive --output notarization.zip
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" archive --output notarization.zip --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
           echo "Submitting to Apple's notary service..."
           xcrun notarytool submit notarization.zip --key "$API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" \
             --issuer "$APPLE_API_ISSUER_ID" --output-format json > notary-submission.json
@@ -3468,7 +3606,12 @@ jobs:
       - name: Create DMG
         if: needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true'
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
-        run: bash "$GITHUB_WORKSPACE/scripts/apple/create_release_dmg.sh"
+        run: |
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" package
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" package --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
 
       - name: Check Sparkle signing key
         if: needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true'
@@ -3503,14 +3646,14 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$PLEZYNG_APPLE_WORKSPACE" != "$GITHUB_WORKSPACE" ]]; then
-            cp -f pleazyng-macos.dmg macos-ed-signature.txt macos-dmg-size.txt "$GITHUB_WORKSPACE/"
+            cp -f pleazyng-macos*.dmg macos-*-signature.txt macos-*-size.txt macos-distribution.json "$GITHUB_WORKSPACE/"
           fi
 
       - name: Attest macOS DMG
         if: needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: pleazyng-macos.dmg
+          subject-path: pleazyng-macos*.dmg
 
       - name: Attest recovered macOS compilation provenance
         if: needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' && (inputs.macos_compilation_job_id != '')
@@ -3525,9 +3668,10 @@ jobs:
           name: macos-dmg
           overwrite: true
           path: |
-            pleazyng-macos.dmg
-            macos-ed-signature.txt
-            macos-dmg-size.txt
+            pleazyng-macos*.dmg
+            macos-*-signature.txt
+            macos-*-size.txt
+            macos-distribution.json
             macos-compilation-recovery.json
 
       - name: Remove successful macOS recovery snapshot
@@ -3549,6 +3693,21 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 90
+
+      - name: Retain both completed macOS speech runtime architectures
+        id: macos-ort-persist
+        if: ${{ !cancelled() && steps.macos-ort-key.outputs.key != '' && steps.macos-ort-cache.outputs.cache-hit != 'true' }}
+        working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
+        env:
+          ORT_CACHE_KEY: ${{ steps.macos-ort-key.outputs.key }}
+        run: python3 scripts/apple/transfer_macos_onnxruntime_cache.py --root . --cache-root "$GITHUB_WORKSPACE/.cache/pleazyng-macos-onnxruntime" --key "$ORT_CACHE_KEY" --export >> "$GITHUB_OUTPUT"
+
+      - name: Save the verified macOS speech runtime
+        if: ${{ !cancelled() && steps.macos-ort-persist.outputs.verified == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/pleazyng-macos-onnxruntime/${{ steps.macos-ort-key.outputs.key }}
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-macos-ort-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-ort-key.outputs.key }}
 
       - name: Remove short macOS build workspace
         if: always() && env.PLEZYNG_APPLE_TASK_ROOT != ''
@@ -3587,11 +3746,50 @@ jobs:
       attestations: write
       id-token: write
     env:
+      RECOVERY_SOURCE_SHA: ${{ inputs.recovery_source_sha }}
+      RECOVERY_PRODUCT_SHA: ${{ inputs.recovery_product_sha }}
       PLEZYNG_APPLE_WORKSPACE: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ inputs.recovery_source_sha || github.sha }}
           persist-credentials: false
+
+      - name: Select the Mac delivery profile
+        id: macos-delivery-profile
+        shell: bash
+        run: |
+          if [[ -f scripts/apple/macos_architecture_packages.py ]]; then
+            echo 'legacy=false' >> "$GITHUB_OUTPUT"
+          elif [[ -n "$RECOVERY_SOURCE_SHA" ]]; then
+            echo 'legacy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Current Mac packaging helper is missing.' >&2
+            exit 1
+          fi
+
+      - name: Check out workflow-pinned historical Mac packaging adapter
+        if: steps.macos-delivery-profile.outputs.legacy == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: .macos-workflow-tools
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            scripts
+
+      - name: Setup pinned Mac Python
+        id: macos-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14.8'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+
+      - name: Verify the approved historical Mac delivery contract
+        if: steps.macos-delivery-profile.outputs.legacy == 'true'
+        run: python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" check --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+
       - name: Restore signed app and Apple submission
         id: restore-notarization
         env:
@@ -3655,6 +3853,11 @@ jobs:
           xcrun stapler staple "$APP_PATH"
           echo "Verifying notarization..."
           xcrun stapler validate "$APP_PATH"
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" staple
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" staple --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
 
       - name: Verify Gatekeeper acceptance for Homebrew Cask
         if: ${{ needs.validate-trusted-ref.outputs.prepare_homebrew_cask == 'true' }}
@@ -3680,7 +3883,12 @@ jobs:
 
       - name: Create DMG
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
-        run: bash "$GITHUB_WORKSPACE/scripts/apple/create_release_dmg.sh"
+        run: |
+          if [[ -f "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" ]]; then
+            python3 "$GITHUB_WORKSPACE/scripts/apple/macos_architecture_packages.py" package
+          else
+            python3 "$GITHUB_WORKSPACE/.macos-workflow-tools/scripts/apple/legacy_macos_delivery.py" package --source-root "$GITHUB_WORKSPACE" --recovery-source-sha "$RECOVERY_SOURCE_SHA" --product-source-sha "$RECOVERY_PRODUCT_SHA" --workflow-source-sha "$GITHUB_SHA"
+          fi
 
       - name: Check Sparkle signing key
         id: sparkle-signing
@@ -3712,13 +3920,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$PLEZYNG_APPLE_WORKSPACE" != "$GITHUB_WORKSPACE" ]]; then
-            cp -f pleazyng-macos.dmg macos-ed-signature.txt macos-dmg-size.txt "$GITHUB_WORKSPACE/"
+            cp -f pleazyng-macos*.dmg macos-*-signature.txt macos-*-size.txt macos-distribution.json "$GITHUB_WORKSPACE/"
           fi
 
       - name: Attest macOS DMG
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: pleazyng-macos.dmg
+          subject-path: pleazyng-macos*.dmg
 
       - name: Attest recovered macOS compilation provenance
         if: inputs.macos_compilation_job_id != ''
@@ -3732,9 +3940,10 @@ jobs:
           name: macos-dmg
           overwrite: true
           path: |
-            pleazyng-macos.dmg
-            macos-ed-signature.txt
-            macos-dmg-size.txt
+            pleazyng-macos*.dmg
+            macos-*-signature.txt
+            macos-*-size.txt
+            macos-distribution.json
             macos-compilation-recovery.json
 
   build-windows:
@@ -4091,6 +4300,7 @@ jobs:
           path: |
             debug-info/
             build/windows/**/*.pdb
+            build/windows/**/package-size-windows-*.json
           if-no-files-found: ignore
           overwrite: true
           retention-days: 90
@@ -4755,6 +4965,7 @@ jobs:
           path: |
             debug-info/
             build/symbols/linux/
+            build/linux/**/package-size-linux-*.json
           if-no-files-found: ignore
           overwrite: true
           retention-days: 90
@@ -5153,6 +5364,7 @@ jobs:
             docs/games/MOONLIGHT_SOURCE.md
             assets/licenses/Moonlight_GPL_3.txt
             assets/licenses/Moonlight_NOTICE.txt
+            android/automotive-package-profile.json
             android/settings.gradle.kts
             android/app/build.gradle.kts
             android/moonlight/**
@@ -5204,6 +5416,7 @@ jobs:
             docs/games/MOONLIGHT_SOURCE.md
             assets/licenses/Moonlight_GPL_3.txt
             assets/licenses/Moonlight_NOTICE.txt
+            android/automotive-package-profile.json
             android/settings.gradle.kts
             android/app/build.gradle.kts
             android/moonlight/**
@@ -5450,46 +5663,10 @@ jobs:
             cd "$package_dir"
             sha256sum --check "$package_name.sha256"
           )
-          python3 - "$package_dir" "$EXPECTED_SOURCE_COMMIT" <<'PY'
-          import json
-          import pathlib
-          import sys
-          import zipfile
-
-          package_dir = pathlib.Path(sys.argv[1])
-          expected_commit = sys.argv[2]
-          package_name = "pleazyng-tizen-arm-tester.tpk"
-          required = [
-              package_name,
-              package_name + ".sha256",
-              package_name + ".json",
-              "pubspec-tizen.lock",
-              "native-build.json",
-              "pleazyng-tizen-arm-native-sources.tar.gz",
-              "package.py",
-              "toolchain.json",
-              "tizen-tester.md",
-          ]
-          missing = [name for name in required if not (package_dir / name).is_file()]
-          if missing:
-              raise SystemExit(f"Tizen tester handoff is missing: {missing}")
-
-          report = json.loads((package_dir / (package_name + ".json")).read_text())
-          if report.get("source_commit") != expected_commit:
-              raise SystemExit("Tizen tester package was built from a different source commit")
-          if report.get("source_dirty") is not False:
-              raise SystemExit("Tizen tester package source tree was not clean")
-          if report.get("signing") != "development-only-requires-tv-resigning":
-              raise SystemExit("Tizen tester package has unexpected signing status")
-          if report.get("tv_install_verified") is not False:
-              raise SystemExit("Tizen tester package must remain explicitly unqualified")
-
-          destination = package_dir / "pleazyng-tizen-arm-tester-handoff.zip"
-          with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-              for name in required:
-                  archive.write(package_dir / name, arcname=name)
-          print(f"Verified Tizen tester package source and created {destination}")
-          PY
+          python3 scripts/tizen/create_handoff.py "$package_dir" --source-commit "$EXPECTED_SOURCE_COMMIT"
+          # create_handoff binds source_commit, development-only-requires-tv-resigning,
+          # tv_install_verified=false and exact installer/source digests. The small
+          # pleazyng-tizen-arm-tester-handoff.zip refers to the separately published files.
 
       - name: Download iOS artifact
         if: ${{ steps.release-mode.outputs.append_only != 'true' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_ios) }}
@@ -5539,6 +5716,10 @@ jobs:
           mkdir -p artifacts/windows-arm64-portable
           (cd artifacts/windows-arm64-build && zip -q -r ../windows-arm64-portable/pleazyng-windows-arm64-portable.zip .)
           unzip -tq artifacts/windows-arm64-portable/pleazyng-windows-arm64-portable.zip
+          # Keep verified raw build inputs outside the publish inventory.
+          mkdir -p build-inputs
+          test ! -e build-inputs/windows-arm64-build
+          mv -- artifacts/windows-arm64-build build-inputs/windows-arm64-build
 
       - name: Attest native Windows ARM64 portable archive
         if: ${{ steps.release-mode.outputs.append_only != 'true' && needs.validate-trusted-ref.outputs.execution_profile == 'hybrid' }}
@@ -5621,83 +5802,22 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.validate-trusted-ref.outputs.release_tag }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          BUILD_NUMBER="${{ steps.version.outputs.build_number }}"
-
-          # Read macOS signature metadata (may be empty if secrets not configured)
-          MACOS_ED_SIG=""
-          MACOS_DMG_SIZE="0"
-          if [ -f artifacts/macos-dmg/macos-ed-signature.txt ]; then
-            MACOS_ED_SIG=$(cat artifacts/macos-dmg/macos-ed-signature.txt)
-          fi
-          if [ -f artifacts/macos-dmg/macos-dmg-size.txt ]; then
-            MACOS_DMG_SIZE=$(cat artifacts/macos-dmg/macos-dmg-size.txt)
-          fi
-
-          # Read Windows signature metadata (may be empty if secrets not configured)
-          WIN_ED_SIG=""
-          WIN_INSTALLER_SIZE="0"
-          if [ -f artifacts/windows-installer/win-ed-signature.txt ]; then
-            WIN_ED_SIG=$(cat artifacts/windows-installer/win-ed-signature.txt)
-          fi
-          if [ -f artifacts/windows-installer/win-installer-size.txt ]; then
-            WIN_INSTALLER_SIZE=$(cat artifacts/windows-installer/win-installer-size.txt)
-          fi
-
-          cat > artifacts/appcast.xml << XMLEOF
-          <?xml version="1.0" encoding="utf-8"?>
-          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-            <channel>
-              <title>Plezy Updates</title>
-              <item>
-                <title>Version ${VERSION}</title>
-                <sparkle:version>${BUILD_NUMBER}</sparkle:version>
-                <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
-                <sparkle:releaseNotesLink>${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}</sparkle:releaseNotesLink>
-          XMLEOF
-
-          # macOS enclosure
-          if [ -n "$MACOS_ED_SIG" ]; then
-            cat >> artifacts/appcast.xml << XMLEOF
-                <enclosure url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/pleazyng-macos.dmg"
-                           length="${MACOS_DMG_SIZE}" type="application/octet-stream"
-                           sparkle:edSignature="${MACOS_ED_SIG}"
-                           sparkle:os="macos" />
-          XMLEOF
-          fi
-
-          # Windows enclosure
-          if [ -n "$WIN_ED_SIG" ]; then
-            cat >> artifacts/appcast.xml << XMLEOF
-                <enclosure url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/pleazyng-windows-installer.exe"
-                           length="${WIN_INSTALLER_SIZE}" type="application/octet-stream"
-                           sparkle:edSignature="${WIN_ED_SIG}"
-                           sparkle:installerArguments="/SILENT /SP-"
-                           sparkle:os="windows" />
-          XMLEOF
-          fi
-
-          cat >> artifacts/appcast.xml << 'XMLEOF'
-              </item>
-            </channel>
-          </rss>
-          XMLEOF
-
-          # Clean up leading whitespace from heredoc indentation
-          sed -i 's/^          //' artifacts/appcast.xml
-
-          echo "Generated appcast.xml:"
-          cat artifacts/appcast.xml
+          python3 scripts/apple/generate_appcast.py artifacts \
+            --version "${{ steps.version.outputs.version }}" --build-number "${{ steps.version.outputs.build_number }}" \
+            --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG"
 
       - name: Generate release SHA-256 checksums
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         env:
           PRODUCT_SOURCE_SHA: ${{ needs.validate-trusted-ref.outputs.release_commit }}
         run: |
-          python3 scripts/create_release_checksums.py artifacts --source-sha "$PRODUCT_SOURCE_SHA" --workflow-sha "$GITHUB_SHA"
-          if [[ -f artifacts/platform-reuse-provenance.json ]]; then
-            (cd artifacts && sha256sum platform-reuse-provenance.json >> SHA256SUMS.txt)
+          options=()
+          # Recovered immutable historical artifacts keep their original qualification;
+          # every newly built platform already passes its own current packaging gate.
+          if [[ "${{ inputs.reuse_platform_run_id }}${{ inputs.reuse_android_run_id }}${{ inputs.reuse_webos_run_id }}" == "" ]]; then
+            options+=(--enforce-size-policy)
           fi
+          python3 scripts/create_release_checksums.py artifacts --source-sha "$PRODUCT_SOURCE_SHA" --workflow-sha "$GITHUB_SHA" "${options[@]}"
 
       - name: Generate Homebrew Cask candidate
         if: ${{ steps.release-mode.outputs.append_only != 'true' && needs.validate-trusted-ref.outputs.prepare_homebrew_cask == 'true' }}
@@ -5721,7 +5841,7 @@ jobs:
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: artifacts/appcast.xml
+          subject-path: artifacts/appcast*.xml
 
       - name: Attest WinGet manifests
         if: ${{ steps.release-mode.outputs.append_only != 'true' && steps.winget-manifests.outcome == 'success' }}
@@ -5771,6 +5891,9 @@ jobs:
               echo artifacts/tvos-ipa/pleazyng-tvos-appstore.ipa
             fi
             echo artifacts/macos-dmg/pleazyng-macos.dmg
+            for dmg in artifacts/macos-dmg/pleazyng-macos-arm64.dmg artifacts/macos-dmg/pleazyng-macos-x86_64.dmg; do
+              if [[ -f "$dmg" ]]; then echo "$dmg"; fi
+            done
             echo artifacts/windows-x64-portable/pleazyng-windows-x64-portable.7z
             if [[ "$EXECUTION_PROFILE" == "hybrid" ]]; then
               echo artifacts/windows-arm64-portable/pleazyng-windows-arm64-portable.zip
@@ -5786,6 +5909,10 @@ jobs:
               echo "artifacts/pleazyng-winget-manifests-${RELEASE_VERSION}.zip"
             fi
             echo artifacts/tizen/pleazyng-tizen-arm-tester-handoff.zip
+            echo artifacts/tizen/pleazyng-tizen-arm-tester.tpk
+            echo artifacts/tizen/pleazyng-tizen-arm-tester.tpk.sha256
+            echo artifacts/tizen/pleazyng-tizen-arm-tester.tpk.json
+            echo artifacts/tizen/pleazyng-tizen-arm-native-sources.tar.gz
             if [ -f artifacts/android-apk/pleazyng-android-play.aab ]; then
               echo artifacts/android-apk/pleazyng-android-play.aab
               echo artifacts/android-apk/pleazyng-automotive-play.aab
@@ -5799,6 +5926,8 @@ jobs:
             echo 'artifacts/linux-x64/*'
             echo 'artifacts/linux-arm64/*'
             echo artifacts/appcast.xml
+            echo artifacts/appcast-macos-arm64.xml
+            echo artifacts/appcast-macos-x86_64.xml
             echo artifacts/SHA256SUMS.txt
             echo artifacts/release-size-manifest.json
             if [[ -f artifacts/platform-reuse-provenance.json ]]; then

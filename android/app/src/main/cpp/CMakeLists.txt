@@ -1,12 +1,14 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(plezy_native)
 
+option(PLEAZYNG_AUTOMOTIVE_MEDIA "Build the dedicated Automotive Music native profile" OFF)
 option(DOVI_ENABLE_LIBDOVI "Link real libdovi" ON)
 set(DOVI_LIBDOVI_PREBUILT_ROOT "" CACHE PATH "Path to prebuilt libdovi")
 set(MPV_FFMPEG_ROOT "" CACHE PATH "Path to libmpv's FFmpeg headers and shared libraries")
 set(LITERT_CC_SDK_ROOT "" CACHE PATH "Path to the LiteRT C API headers")
 set(LITERT_ANDROID_RUNTIME_ROOT "" CACHE PATH "Path to staged LiteRT Android shared libraries")
 
+if(NOT PLEAZYNG_AUTOMOTIVE_MEDIA)
 add_library(dovi_bridge SHARED dovi_bridge.cpp)
 
 if(DOVI_ENABLE_LIBDOVI)
@@ -19,6 +21,8 @@ if(DOVI_ENABLE_LIBDOVI)
 else()
     target_compile_definitions(dovi_bridge PRIVATE DOVI_REAL_LINKED=0)
     target_link_libraries(dovi_bridge log)
+endif()
+
 endif()
 
 foreach(ffmpeg_library avcodec avutil swresample)
@@ -41,6 +45,7 @@ target_link_libraries(ffmpegJNI
     android
     log)
 
+if(NOT PLEAZYNG_AUTOMOTIVE_MEDIA)
 # Runtime-gated optional renderer. The app works without libmilkrust_native.so;
 # releases must supply the qualified library for each packaged Android ABI.
 add_library(plezy_milkrust_host SHARED milkrust_host.cpp)
@@ -82,3 +87,5 @@ endif()
 
 # Software libretro runtime; Android core .so files live in the ABI's jniLibs directory.
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/games/romm" "${CMAKE_CURRENT_BINARY_DIR}/romm_native")
+
+endif()

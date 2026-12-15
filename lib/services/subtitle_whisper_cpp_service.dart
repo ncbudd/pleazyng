@@ -1,3 +1,4 @@
+import '../utils/automotive_media_profile.dart';
 import 'subtitle_capture_status.dart';
 import 'subtitle_speech_progress.dart';
 
@@ -61,6 +62,7 @@ final class SubtitleWhisperCppService {
   static bool? _tizenWhisperRuntimeState;
 
   static bool get supportedPlatform {
+    if (automotiveMediaOnly) return false;
     if (_tizenBuild) {
       return _tizenWhisperRuntimeAvailable;
     }
@@ -73,9 +75,8 @@ final class SubtitleWhisperCppService {
 
   static bool _probeTizenWhisperRuntime() {
     try {
-      ffi.DynamicLibrary.open(
-        'libflutter_whisper_plugin.so',
-      ).lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>('fw_version');
+      ffi.DynamicLibrary.open('libflutter_whisper_plugin.so')
+          .lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>('fw_version');
       return true;
     } catch (_) {
       // best-effort: Gate the optional local subtitle engine on a successful runtime probe.

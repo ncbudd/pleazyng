@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "platform": "macos",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "deployment_target": "14.0",
+  "shared_speech_profile": {
+    "path": "scripts/apple/sherpa-ios.lock.json",
+    "sha256": "103f4f7456446917d902b82441131c302fb39901f30cc67fed3463a12742ac6e"
+  },
+  "upstream_plugin": {
+    "name": "sherpa_onnx_macos",
+    "version": "2.0.1",
+    "pub_archive_sha256": "bd3aafc3a8d767564aeb71ebd30547b1d69867f193d9dad73725dd68c88c3d42",
+    "files": {
+      "CHANGELOG.md": "9b18b7c00b07f0ce2cc67f2ac3ac628e48c947363a35ee5221b1c6da03c0a906",
+      "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "README.md": "1f3057162ce9ce501b8e78d7744c4080915c0eb10930faa9ed08c1107779d170",
+      "analysis_options.yaml": "df692318073ecc5f3b8a759a1f9338eb21995900d3c2bc1fbcd2c7780a1c7c6e",
+      "example/README.md": "598fc19cc978b9bea55e6dea22be81c0c08456e6e9315681826e08f7214b2860",
+      "example/example.md": "1ef4c9fb7303168a8f3fce49c5472ea8c55f51faeaf56ef4616fe95af524d873",
+      "lib/README.md": "e1e6b6b7f6a341b799f56eff4c8af6949649d70094a39aae77f68c68c862bf89",
+      "macos/README.md": "a2c3d9d6e066aa68540ff2de34ab90d9b0fb5dfe9f179019b297b9c1bfcfd935",
+      "macos/sherpa_onnx_macos/Package.swift": "96c276166e3b35759af931e866171a2690f8a3941500b70600f818baecbd4f4f",
+      "macos/sherpa_onnx_macos/Sources/sherpa_onnx_macos/SherpaOnnxMacosPlugin.swift": "dda9b75f64b106eb544de201f599122d75abc483c5b156bba6c05c0f956dbc3c",
+      "macos/sherpa_onnx_macos/sherpa-onnx.xcframework/Info.plist": "c85cd9ab8876611f02cc85ed49159a55ed3781a169fe33bf6d1815e260e4f8ed",
+      "macos/sherpa_onnx_macos/sherpa-onnx.xcframework/macos-arm64_x86_64/Headers/module.modulemap": "3afac2385c622b32e13a885433c7f815ae184865b1d3bcd6f59bd1957c3bb37e",
+      "macos/sherpa_onnx_macos/sherpa-onnx.xcframework/macos-arm64_x86_64/Headers/sherpa-onnx/c-api/c-api.h": "5698f38ba09ad2bdf085c56a6cbbd7741acf15e25f4ce5c7097b9702cadf437f",
+      "macos/sherpa_onnx_macos/sherpa-onnx.xcframework/macos-arm64_x86_64/Headers/sherpa-onnx/c-api/cxx-api.h": "144b4b33c468078748449b3a8f6ebfb0d92d5c398b2d39067c9fbc008c091c9f",
+      "macos/sherpa_onnx_macos/sherpa-onnx.xcframework/macos-arm64_x86_64/libsherpa-onnx-c-api.dylib": "657b7aa686b9a162a1821c39b09232d6ec5ca9fc37a26d479f6573175450b32d",
+      "macos/sherpa_onnx_macos.podspec": "11fb218beede0f1718042014f7638d94e1508ce2b05c411c25ae0bf7fee334f4",
+      "pubspec.yaml": "0072f359d2be577ee8366227daa683fda69629039e206f9c0a6e1b8f54bab1e0"
+    }
+  },
+  "preserved": {
+    "providers": [
+      "CPUExecutionProvider",
+      "CoreMLExecutionProvider",
+      "XnnpackExecutionProvider"
+    ],
+    "complete_c_api_count": 182,
+    "all_consumer_models": true,
+    "onnx_and_ort_loaders": true,
+    "all_tensor_types": true,
+    "exceptions_and_rtti": true,
+    "universal_macos_distribution": true
+  },
+  "dart_bindings_sha256": "f6f28a340e63730cb157a7a69e78801ab931db5fff74294f0223b6f9f9bd61c2",
+  "c_api_exports_sha256": "a6f2a28e5a2f05142b9ad1ac779d5fdf0283e97285a2053a2b9eadffa7e370e8"
+}

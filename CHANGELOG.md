@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+- Publish directly installable Android APKs per CPU architecture, keep updater-compatible archives, and separate Fire TV emulator payloads from physical-device packages.
+- Keep neural motion models bundled offline in verified compressed packs; extract only the selected model/provider closure and deduplicate corresponding RomM source archives without removing source or license notices.
+- Build Automotive Music with its own audio entry point and native dependency profile, preserving setup, profile protection, music, podcasts, audiobooks, downloads and audio playback while excluding unused video, game, reader and transcription payloads.
+- Reduce Apple native payloads with verified runtime stripping, tvOS-specific icon subsetting, and pinned macOS speech/Whisper source profiles. Add Intel and Apple Silicon DMGs alongside the universal app, with architecture-aware signed updates and shared notarization recovery.
+- Remove bundled desktop development files, share identical Linux libraries, strip app-owned webOS/Tizen binaries with separate debugging artifacts, and remove native packages' unused browser Whisper assets.
+- Publish the Tizen installer and exact corresponding native source separately from its small tester handoff, and enforce package inventories and size policies across release platforms.
 - Show one retry button and a clear trial message when the App Store purchase catalog is unavailable.
 - Prepare the 3.0.59 release from current main, preserving all unreleased fixes and platform changes.
 - Remove 13 unused English messages, regenerate locale catalogs, and reconcile structural coverage counts.

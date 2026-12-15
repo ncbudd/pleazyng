@@ -1,3 +1,5 @@
+import '../../utils/automotive_media_profile.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -283,7 +285,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
     }
     playback.fullPlayerVisible = true;
 
-    final workspace = context.read<MultiviewWorkspaceController?>();
+    final workspace = automotiveMediaOnly ? null : context.read<MultiviewWorkspaceController?>();
     if (_observedWorkspace != workspace) {
       _observedWorkspace?.removeListener(_scheduleWorkspaceAutoJoin);
       _observedWorkspace = workspace;
@@ -1395,9 +1397,8 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                   value: -12,
                   label: t.audiobook.dailySleepSchedule,
                   subtitle: s.dailySleepEnabled
-                      ? MaterialLocalizations.of(
-                          context,
-                        ).formatTimeOfDay(TimeOfDay(hour: s.dailySleepHour!, minute: s.dailySleepMinute!))
+                      ? MaterialLocalizations.of(context)
+                            .formatTimeOfDay(TimeOfDay(hour: s.dailySleepHour!, minute: s.dailySleepMinute!))
                       : null,
                 ),
                 if (s.dailySleepEnabled) AppMenuItem(value: -13, label: t.audiobook.disableDailySleepSchedule),
@@ -1543,6 +1544,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
             ),
           if (s.video &&
               !s.isLiveInput &&
+              !automotiveMediaOnly &&
               SubtitleAiService.supportedPlatform &&
               s.player?.playerType == 'mpv' &&
               s.player?.supportedLocalSubtitleExtensions.contains('srt') == true)
@@ -1692,7 +1694,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
     final localMediaBookmarks = localMediaBookmarkKey == null
         ? const <MediaBookmark>[]
         : MediaBookmarkService.forMedia(localMediaBookmarkKey);
-    final video = s.video && core != null
+    final video = !automotiveMediaOnly && s.video && core != null
         ? _workspaceDetached
               ? AspectRatio(
                   aspectRatio: 16 / 9,
@@ -1726,7 +1728,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
             duration: const Duration(milliseconds: 220),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
-            child: _sourceVisualizerVisible && core is AudioSpectrumAnalyzer
+            child: !automotiveMediaOnly && _sourceVisualizerVisible && core is AudioSpectrumAnalyzer
                 ? LayoutBuilder(
                     key: const ValueKey('source-audio-visualizer'),
                     builder: (context, constraints) => SizedBox(
@@ -1846,7 +1848,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                     ),
                   ),
                 if (!s.isSamplePreview) ...[
-                  if (!s.video && core is AudioSpectrumAnalyzer)
+                  if (!automotiveMediaOnly && !s.video && core is AudioSpectrumAnalyzer)
                     FocusableButton(
                       autoScroll: false,
                       onPressed: () => setState(() => _sourceVisualizerVisible = !_sourceVisualizerVisible),
@@ -2316,9 +2318,9 @@ class _SubtitleCuePickerSheetState extends State<_SubtitleCuePickerSheet> {
                         ),
                       ),
                       title: Text(plainText, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pop((cue: cue, playbackPositionMs: widget.playback.currentFilePositionMs)),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pop((cue: cue, playbackPositionMs: widget.playback.currentFilePositionMs)),
                     );
                   },
                 ),

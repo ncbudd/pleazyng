@@ -1,3 +1,5 @@
+import '../utils/automotive_media_profile.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -28,7 +30,8 @@ final class SubtitleTranslationResult {
 abstract final class SubtitleTranslationService {
   static const bool _tvOsBuild = bool.fromEnvironment('TVOS_BUILD');
 
-  static bool get mobilePlatformSupported => !kIsWeb && !_tvOsBuild && (Platform.isAndroid || Platform.isIOS);
+  static bool get mobilePlatformSupported =>
+      !automotiveMediaOnly && !kIsWeb && !_tvOsBuild && (Platform.isAndroid || Platform.isIOS);
 
   static bool get desktopPlatformSupported => !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 

@@ -979,30 +979,33 @@ class PlezyActivity : FlutterActivity() {
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
-    if (!flutterEngine.plugins.has(PublicationOcrPlugin::class.java)) {
-      flutterEngine.plugins.add(PublicationOcrPlugin())
-    }
+    registerPublicationOcr(flutterEngine)
     if (!flutterEngine.plugins.has(com.edde746.plezy.music.MusicNfcPlugin::class.java)) flutterEngine.plugins.add(com.edde746.plezy.music.MusicNfcPlugin())
     if (!flutterEngine.plugins.has(com.edde746.plezy.music.CastMusicQueuePlugin::class.java)) flutterEngine.plugins.add(com.edde746.plezy.music.CastMusicQueuePlugin())
     com.edde746.plezy.widgets.MusicWidgetProvider.attach(applicationContext)
-    runCatching { com.edde746.plezy.games.RommProcessBroker.attach(applicationContext) }
-      .onFailure { android.util.Log.w("RomM", "Isolated emulator service is unavailable") }
+    if (!BuildConfig.AUTOMOTIVE_MEDIA) {
+      runCatching { com.edde746.plezy.games.RommProcessBroker.attach(applicationContext) }
+        .onFailure { android.util.Log.w("RomM", "Isolated emulator service is unavailable") }
+    }
     FlutterEngineCache.getInstance().put(MusicBrowserService.ENGINE_ID, flutterEngine)
     if (!flutterEngine.plugins.has(MusicBackgroundPlatformPlugin::class.java)) flutterEngine.plugins.add(MusicBackgroundPlatformPlugin())
     (flutterEngine.plugins.get(MusicBackgroundPlatformPlugin::class.java) as? MusicBackgroundPlatformPlugin)?.suspendForActivity()
-    if (!flutterEngine.plugins.has(SystemVideoPlugin::class.java)) flutterEngine.plugins.add(SystemVideoPlugin())
-    if (!flutterEngine.plugins.has(MpvPlayerPlugin::class.java)) flutterEngine.plugins.add(MpvPlayerPlugin())
-    if (!flutterEngine.plugins.has(MpvWorkspacePlayerPlugin::class.java)) flutterEngine.plugins.add(MpvWorkspacePlayerPlugin())
-    if (!flutterEngine.plugins.has(MpvWorkspace2PlayerPlugin::class.java)) flutterEngine.plugins.add(MpvWorkspace2PlayerPlugin())
-    if (!flutterEngine.plugins.has(MpvWorkspace3PlayerPlugin::class.java)) flutterEngine.plugins.add(MpvWorkspace3PlayerPlugin())
-    if (!flutterEngine.plugins.has(ExoPlayerPlugin::class.java)) flutterEngine.plugins.add(ExoPlayerPlugin())
-    if (!flutterEngine.plugins.has(ExoWorkspacePlayerPlugin::class.java)) flutterEngine.plugins.add(ExoWorkspacePlayerPlugin())
-    if (!flutterEngine.plugins.has(ExoWorkspace2PlayerPlugin::class.java)) flutterEngine.plugins.add(ExoWorkspace2PlayerPlugin())
-    if (!flutterEngine.plugins.has(ExoWorkspace3PlayerPlugin::class.java)) flutterEngine.plugins.add(ExoWorkspace3PlayerPlugin())
+    if (!BuildConfig.AUTOMOTIVE_MEDIA) {
+      if (!flutterEngine.plugins.has(SystemVideoPlugin::class.java)) flutterEngine.plugins.add(SystemVideoPlugin())
+      if (!flutterEngine.plugins.has(MpvPlayerPlugin::class.java)) flutterEngine.plugins.add(MpvPlayerPlugin())
+      if (!flutterEngine.plugins.has(MpvWorkspacePlayerPlugin::class.java)) flutterEngine.plugins.add(MpvWorkspacePlayerPlugin())
+      if (!flutterEngine.plugins.has(MpvWorkspace2PlayerPlugin::class.java)) flutterEngine.plugins.add(MpvWorkspace2PlayerPlugin())
+      if (!flutterEngine.plugins.has(MpvWorkspace3PlayerPlugin::class.java)) flutterEngine.plugins.add(MpvWorkspace3PlayerPlugin())
+      if (!flutterEngine.plugins.has(ExoPlayerPlugin::class.java)) flutterEngine.plugins.add(ExoPlayerPlugin())
+      if (!flutterEngine.plugins.has(ExoWorkspacePlayerPlugin::class.java)) flutterEngine.plugins.add(ExoWorkspacePlayerPlugin())
+      if (!flutterEngine.plugins.has(ExoWorkspace2PlayerPlugin::class.java)) flutterEngine.plugins.add(ExoWorkspace2PlayerPlugin())
+      if (!flutterEngine.plugins.has(ExoWorkspace3PlayerPlugin::class.java)) flutterEngine.plugins.add(ExoWorkspace3PlayerPlugin())
+    }
     if (!flutterEngine.plugins.has(MpvAudioPlayerPlugin::class.java)) flutterEngine.plugins.add(MpvAudioPlayerPlugin())
     if (!flutterEngine.plugins.has(MpvAudioOverlapPlugin::class.java)) flutterEngine.plugins.add(MpvAudioOverlapPlugin())
     if (!flutterEngine.plugins.has(MpvAudioGroupOutputPlugin::class.java)) flutterEngine.plugins.add(MpvAudioGroupOutputPlugin())
-    if (runCatching {
+    if (!BuildConfig.AUTOMOTIVE_MEDIA &&
+      runCatching {
         Class.forName("org.snapetech.plezyng.games.steam.SteamStreamView", false, classLoader)
       }.isSuccess
     ) {
@@ -1013,7 +1016,8 @@ class PlezyActivity : FlutterActivity() {
         steamStreamFactory!!
       )
     }
-    if (runCatching {
+    if (!BuildConfig.AUTOMOTIVE_MEDIA &&
+      runCatching {
         Class.forName("org.snapetech.plezyng.games.MoonlightStreamView", false, classLoader)
       }.isSuccess
     ) {
@@ -1180,7 +1184,7 @@ class PlezyActivity : FlutterActivity() {
 
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     voiceSearchChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
-    gamesChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
+    if (!BuildConfig.AUTOMOTIVE_MEDIA) gamesChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     userCertificateChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     appIconChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
 
@@ -1212,7 +1216,7 @@ class PlezyActivity : FlutterActivity() {
       }
     }
 
-    flutterEngine.plugins.add(WatchNextPlugin())
+    if (!BuildConfig.AUTOMOTIVE_MEDIA) flutterEngine.plugins.add(WatchNextPlugin())
     flutterEngine.plugins.add(deepLinkPlugin)
 
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PIP_CHANNEL).setMethodCallHandler { call, result ->

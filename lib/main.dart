@@ -1,3 +1,4 @@
+import 'utils/automotive_media_profile.dart';
 import 'services/music/music_background_frames.dart';
 import 'services/music/music_endpoint_mode.dart';
 
@@ -208,7 +209,7 @@ void main([List<String> args = const <String>[]]) {
     unawaited(runDesktopPreparationWorker());
     return;
   }
-  unawaited(IncomingSubtitleShareService.instance.start());
+  if (!automotiveMediaOnly) unawaited(IncomingSubtitleShareService.instance.start());
   for (final argument in args) {
     final normalized = argument.toLowerCase();
     if (normalized.startsWith('pleazyng://') ||
@@ -358,7 +359,7 @@ Future<void> _bootstrapApp() async {
 Future<StartupThemeResolution> _resolveStartupTheme() async {
   final settings = await SettingsService.getInstance();
   await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
-  ngInstallLook();
+  if (!automotiveMediaOnly) ngInstallLook();
   final palette = ThemeProvider.resolveStored(settings, unlocked: SupporterService.startupUnlocked(settings)).palette;
   ThemeProvider.applyWindowChromeBrightness(
     ThemeProvider.isDarkFor(palette, WidgetsBinding.instance.platformDispatcher.platformBrightness),
@@ -1187,7 +1188,7 @@ Future<_StartupDependencies> _initializeStartup(SettingsService settings, {File?
     // memoised, so this joins the same detection instead of starting another.
     await _optionalGatePhase(StartupPhase.deviceCapabilities, () async {
       await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
-      await ngBootstrap();
+      if (!automotiveMediaOnly) await ngBootstrap();
     }, timeout: const Duration(seconds: 30));
 
     if (userAuthorities != null) {
@@ -1270,7 +1271,7 @@ void _startNonessentialInitialization(SettingsService settings) {
   });
 
   bestEffort('Native window', () {
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid && !automotiveMediaOnly) {
       PipService();
     }
     NativeWindowService.initialize();
@@ -1286,14 +1287,15 @@ void _startNonessentialInitialization(SettingsService settings) {
     }
   });
 
-  bestEffort('Gamepad', () {
-    if (!PlatformDetector.isTizenBuild()) {
-      GamepadService.instance.start();
-    }
-    if (PlatformDetector.isAppleTV()) {
-      AppleTvRemoteTouchService.instance.start();
-    }
-  });
+  if (!automotiveMediaOnly)
+    bestEffort('Gamepad', () {
+      if (!PlatformDetector.isTizenBuild()) {
+        GamepadService.instance.start();
+      }
+      if (PlatformDetector.isAppleTV()) {
+        AppleTvRemoteTouchService.instance.start();
+      }
+    });
 
   if (PlatformDetector.isDesktopOS()) {
     bestEffort('Discord RPC', DiscordRPCService.instance.initialize);
@@ -2141,12 +2143,14 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         Provider<SettingsService>.value(value: widget.settings),
         Provider<StorageService>.value(value: widget.storage),
         Provider<AppDatabase>.value(value: _appDatabase),
-        Provider<IptvSourceRepository>(create: (context) => IptvSourceRepository(context.read<AppDatabase>())),
-        Provider<IptvRecordingScheduler>(
-          lazy: false,
-          create: (context) => IptvRecordingScheduler(context.read<IptvSourceRepository>()),
-          dispose: (_, scheduler) => unawaited(scheduler.dispose()),
-        ),
+        if (!automotiveMediaOnly) ...[
+          Provider<IptvSourceRepository>(create: (context) => IptvSourceRepository(context.read<AppDatabase>())),
+          Provider<IptvRecordingScheduler>(
+            lazy: false,
+            create: (context) => IptvRecordingScheduler(context.read<IptvSourceRepository>()),
+            dispose: (_, scheduler) => unawaited(scheduler.dispose()),
+          ),
+        ],
         Provider<ConnectionRegistry>.value(value: _connections),
         Provider<ProfileRegistry>(create: (_) => ProfileRegistry(_appDatabase)),
         Provider<ProfileConnectionRegistry>.value(value: _profileConnections),
@@ -2285,7 +2289,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
               if (!relevant) {
                 return;
               }
-              if (VideoPlayerScreenState.activeGlobalKey == event.globalKey) {
+              if (!automotiveMediaOnly && VideoPlayerScreenState.activeGlobalKey == event.globalKey) {
                 return;
               }
 
@@ -2357,7 +2361,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ChangeNotifierProvider(create: (context) => ThemeProvider(supporter: context.read<SupporterService>())),
         // Shader presets are app-global — deliberately outside the
         // profile-scoped session in ProfileSessionScreen.
-        ChangeNotifierProvider(create: (context) => ShaderProvider()),
+        if (!automotiveMediaOnly) ChangeNotifierProvider(create: (context) => ShaderProvider()),
         // Created eagerly: it must be listening when a lifetime purchase is
         // confirmed, so the default app icon comes back even with Settings closed.
         ChangeNotifierProvider(
@@ -2847,9 +2851,8 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
 
       var bindingSucceeded = activeProfile.lastBindingSucceeded;
       if (shouldPrompt) {
-        await Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+        await Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
         if (!mounted) {
           return;
         }

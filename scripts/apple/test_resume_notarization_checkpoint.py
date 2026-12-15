@@ -88,6 +88,54 @@ class ResumeNotarizationTests(unittest.TestCase):
                                  source_sha=self.source, product_source_sha=self.product_source, api=api, run=run)
                 self.assertEqual((result['attempt'], result['submission_id']), (saved, self.submission))
 
+    def test_restores_the_same_submission_for_all_three_architectures(self):
+        def api(path):
+            return self.artifact if path.endswith('/501') else {'artifacts': [self.artifact]}
+
+        def run(command, *, check, stdout=None):
+            if stdout is not None:
+                stdout.write(self.download)
+                return
+            extracted = Path(command[-1])
+            for relative, identity in (
+                ('Pleazyng.app', b'universal-signed'),
+                ('architectures/arm64/Pleazyng.app', b'arm64-signed'),
+                ('architectures/x86_64/Pleazyng.app', b'intel-signed'),
+            ):
+                executable = extracted / relative / 'Contents/MacOS/Pleazyng'
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(identity)
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = restore(Path(directory), run_id=42, current_attempt=2,
+                             source_sha=self.source, product_source_sha=self.product_source,
+                             api=api, run=run)
+            root = Path(result['app_path']).parent
+            self.assertEqual((root / 'Pleazyng.app/Contents/MacOS/Pleazyng').read_bytes(), b'universal-signed')
+            self.assertEqual((root / 'architectures/arm64/Pleazyng.app/Contents/MacOS/Pleazyng').read_bytes(), b'arm64-signed')
+            self.assertEqual((root / 'architectures/x86_64/Pleazyng.app/Contents/MacOS/Pleazyng').read_bytes(), b'intel-signed')
+            self.assertEqual(result['submission_id'], self.submission)
+
+    def test_partial_architecture_checkpoint_publishes_no_application(self):
+        def api(path):
+            return self.artifact if path.endswith('/501') else {'artifacts': [self.artifact]}
+
+        def run(command, *, check, stdout=None):
+            if stdout is not None:
+                stdout.write(self.download)
+                return
+            extracted = Path(command[-1])
+            (extracted / 'Pleazyng.app').mkdir()
+            (extracted / 'architectures/arm64/Pleazyng.app').mkdir(parents=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, 'both ARM64 and Intel'):
+                restore(Path(directory), run_id=42, current_attempt=2,
+                        source_sha=self.source, product_source_sha=self.product_source,
+                        api=api, run=run)
+            self.assertFalse(list(Path(directory).rglob('Pleazyng.app')))
+            self.assertFalse((Path(directory) / 'notarization.zip').exists())
+
     def test_interrupted_extraction_can_be_retried_in_same_workspace(self):
         def api(path):
             return self.artifact if path.endswith('/501') else {'artifacts': [self.artifact]}

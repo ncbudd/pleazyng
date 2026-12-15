@@ -1,7 +1,11 @@
+import '../utils/automotive_media_profile.dart';
 import '../mpv/player/player_native.dart';
+
 import 'dart:async';
+
 import 'cue_album.dart';
 import 'cue_listening.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -1040,7 +1044,13 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
     if (!(isStartCurrent?.call() ?? true)) return;
     try {
       sources.requireSession();
-      if (selected.isEmpty) {
+      if (selected.isEmpty ||
+          (automotiveMediaOnly &&
+              (item.kind == SourceItemKind.video ||
+                  playbackMode == PublicationMode.watching ||
+                  selected.any(
+                    (file) => file.kind != SourceItemKind.music && file.kind != SourceItemKind.audiobook,
+                  )))) {
         throw const SourceException(SourceFailure.unsupported);
       }
       final containsSample = selected.any((file) => file.sampleOnly);

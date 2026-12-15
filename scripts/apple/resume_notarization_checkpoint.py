@@ -55,7 +55,7 @@ def restore(output: Path, *, run_id: int, current_attempt: int, source_sha: str,
     output.mkdir(parents=True, exist_ok=True)
     app_root = output / 'build/macos/Build/Products/Release'
     app = app_root / 'Pleazyng.app'
-    if app.exists() or app.is_symlink():
+    if app.exists() or app.is_symlink() or (app_root / 'architectures').exists() or (app_root / 'architectures').is_symlink():
         raise ValueError('Refusing to overwrite an existing macOS application')
     with tempfile.TemporaryDirectory(dir=output, prefix='pleazyng-notary-') as temporary:
         downloaded = Path(temporary) / 'artifact.zip'
@@ -95,12 +95,27 @@ def restore(output: Path, *, run_id: int, current_attempt: int, source_sha: str,
         app_root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=app_root, prefix='.notary-') as extraction:
             run(['ditto', '-x', '-k', str(staged_archive), extraction], check=True)
-            staged_app = Path(extraction) / app.name
-            if staged_app.is_symlink() or not staged_app.is_dir():
-                raise ValueError('Notarization archive did not restore a real Pleazyng.app bundle')
-            staged_archive.replace(output / staged_archive.name)
-            staged_receipt.replace(output / staged_receipt.name)
-            staged_app.rename(app)
+            from macos_architecture_packages import applications
+            restored = applications(Path(extraction))
+            # Both thin apps are recovered with the exact signed universal input.
+            # Legacy checkpoints containing only the universal app remain valid.
+            destinations = [(source, app_root / source.relative_to(extraction))
+                            for _, source in restored]
+            moved = []
+            try:
+                for source, destination in destinations:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    source.rename(destination)
+                    moved.append((source, destination))
+                staged_archive.replace(output / staged_archive.name)
+                staged_receipt.replace(output / staged_receipt.name)
+            except BaseException:
+                for source, destination in reversed(moved):
+                    source.parent.mkdir(parents=True, exist_ok=True)
+                    destination.rename(source)
+                if (app_root / 'architectures').is_dir():
+                    shutil.rmtree(app_root / 'architectures')
+                raise
     return {'attempt': attempt, 'submission_id': receipt['submission_id'],
             'archive_sha256': receipt['archive_sha256'], 'app_path': str(app)}
 

@@ -9,6 +9,7 @@ import '../../i18n/strings.g.dart';
 import '../../media/media_backend.dart';
 import '../../media/media_browser_dialect.dart';
 import '../../navigation/ui_hooks.dart';
+import '../../utils/automotive_media_profile.dart';
 import '../../theme/mono_tokens.dart';
 import '../../profiles/profile.dart';
 import '../../widgets/backend_badge.dart';
@@ -78,13 +79,14 @@ class AddConnectionScreen extends StatelessWidget {
             : t.addServer.connectToMediaBrowserCardSubtitle,
         builder: (_) => AddJellyfinScreen(targetProfile: targetProfile, dialect: embyDialect),
       ),
-      _BackendOption(
-        backend: null,
-        leadingIcon: Symbols.live_tv_rounded,
-        title: t.iptv.addSource,
-        subtitle: t.iptv.addSourceDescription,
-        builder: (_) => AddIptvSourceScreen(targetProfile: targetProfile),
-      ),
+      if (!automotiveMediaOnly)
+        _BackendOption(
+          backend: null,
+          leadingIcon: Symbols.live_tv_rounded,
+          title: t.iptv.addSource,
+          subtitle: t.iptv.addSourceDescription,
+          builder: (_) => AddIptvSourceScreen(targetProfile: targetProfile),
+        ),
       if (scoped)
         _BackendOption(
           backend: null,

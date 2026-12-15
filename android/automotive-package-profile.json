@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "entryPoint": "lib/main_automotive.dart",
+  "dartDefine": "PLEAZYNG_AUTOMOTIVE_MEDIA=true",
+  "excludedPlugins": [
+    "flutter_whisper_ggml",
+    "sherpa_onnx",
+    "sherpa_onnx_android_arm64",
+    "sherpa_onnx_android_armeabi",
+    "sherpa_onnx_android_x86",
+    "sherpa_onnx_android_x86_64",
+    "google_mlkit_translation",
+    "google_mlkit_commons",
+    "pdfrx",
+    "pdfrx_engine",
+    "universal_gamepad"
+  ],
+  "excludedJniLibraries": [
+    "lib/*/libflutter_whisper_plugin.so",
+    "lib/*/libonnxruntime.so",
+    "lib/*/libsherpa-onnx-*.so",
+    "lib/*/libtranslate_jni.so",
+    "lib/*/libmlkit_google_ocr_pipeline.so",
+    "lib/*/libpdfium.so",
+    "lib/*/libpdfrx_pdfium_gate.so"
+  ],
+  "removedFlutterPaths": [],
+  "removedFlutterPrefixes": [
+    "assets/reader/",
+    "assets/shaders/packed/",
+    "assets/visualizer/",
+    "packages/pdfrx/"
+  ]
+}

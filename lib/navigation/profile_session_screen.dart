@@ -1,3 +1,6 @@
+import '../utils/automotive_media_profile.dart';
+import 'automotive_music_navigator.dart';
+
 import 'dart:io' show Platform;
 
 import '../utils/iphone_duo.dart';
@@ -250,30 +253,32 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
           restorationId: activeId == null || !canRestore ? null : 'profile-session:$activeId',
           child: MultiProvider(
             providers: [
-              ChangeNotifierProvider<MultiviewWorkspaceController>(
-                create: (_) {
-                  final workspace = MultiviewWorkspaceController(
-                    persistence: const SharedPreferencesWorkspaceSnapshotPersistence(),
-                    profileId: activeId,
-                  );
-                  unawaited(workspace.hydrate());
-                  return workspace;
-                },
-              ),
-              Provider<SourceRecoveryBinder?>(
-                lazy: false,
-                create: (context) {
-                  final playback = context.read<SourcePlayback?>();
-                  return playback == null
-                      ? null
-                      : SourceRecoveryBinder(
-                          workspace: context.read<MultiviewWorkspaceController>(),
-                          playback: playback,
-                          profileId: activeId,
-                        );
-                },
-                dispose: (_, binder) => binder?.dispose(),
-              ),
+              if (!automotiveMediaOnly) ...[
+                ChangeNotifierProvider<MultiviewWorkspaceController>(
+                  create: (_) {
+                    final workspace = MultiviewWorkspaceController(
+                      persistence: const SharedPreferencesWorkspaceSnapshotPersistence(),
+                      profileId: activeId,
+                    );
+                    unawaited(workspace.hydrate());
+                    return workspace;
+                  },
+                ),
+                Provider<SourceRecoveryBinder?>(
+                  lazy: false,
+                  create: (context) {
+                    final playback = context.read<SourcePlayback?>();
+                    return playback == null
+                        ? null
+                        : SourceRecoveryBinder(
+                            workspace: context.read<MultiviewWorkspaceController>(),
+                            playback: playback,
+                            profileId: activeId,
+                          );
+                  },
+                  dispose: (_, binder) => binder?.dispose(),
+                ),
+              ],
               ChangeNotifierProxyProvider<MultiServerProvider, WatchStateStore>(
                 create: (_) => WatchStateStore(),
                 update: (_, multiServer, previous) {
@@ -376,25 +381,26 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                   );
                 },
               ),
-              ChangeNotifierProvider(
-                create: (context) {
-                  final activeProfile = context.read<ActiveProfileProvider>();
-                  return DiscoverProvider(
-                    context.read<MultiServerProvider>(),
-                    context.read<HiddenLibrariesProvider>(),
-                    context.read<LibrariesProvider>(),
-                    // Created above in this same subtree, so its lifetime
-                    // matches; the proxy reuses `previous`, so the reference
-                    // stays valid for as long as this provider does.
-                    watchStateStore: context.read<WatchStateStore>(),
-                    isProfileBinding: () => activeProfile.isBinding,
-                    // Defers push-triggered hub refetches while the player is
-                    // up — same playback-quiet policy as the resume gate.
-                    isRefreshBlocked: () => VideoPlayerScreenState.activeGlobalKey != null,
-                    profileId: activeId,
-                  );
-                },
-              ),
+              if (!automotiveMediaOnly)
+                ChangeNotifierProvider(
+                  create: (context) {
+                    final activeProfile = context.read<ActiveProfileProvider>();
+                    return DiscoverProvider(
+                      context.read<MultiServerProvider>(),
+                      context.read<HiddenLibrariesProvider>(),
+                      context.read<LibrariesProvider>(),
+                      // Created above in this same subtree, so its lifetime
+                      // matches; the proxy reuses `previous`, so the reference
+                      // stays valid for as long as this provider does.
+                      watchStateStore: context.read<WatchStateStore>(),
+                      isProfileBinding: () => activeProfile.isBinding,
+                      // Defers push-triggered hub refetches while the player is
+                      // up — same playback-quiet policy as the resume gate.
+                      isRefreshBlocked: () => VideoPlayerScreenState.activeGlobalKey != null,
+                      profileId: activeId,
+                    );
+                  },
+                ),
               ChangeNotifierProvider(create: (context) => PlaybackStateProvider()),
               // The paired channel lives for the profile and must be available
               // before the music session binds its transfer endpoint.
@@ -402,7 +408,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                 create: (context) {
                   final provider = CompanionRemoteProvider();
                   provider.bindSteamAdmission((profileId) async {
-                    if (appleStoreRestricted) return null;
+                    if (appleStoreRestricted || automotiveMediaOnly) return null;
                     if (!context.mounted) return null;
                     final sources = context.read<SourceController>();
                     await sources.ready;
@@ -416,7 +422,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                         ? clear
                         : null;
                   });
-                  if (!appleStoreRestricted) {
+                  if (!appleStoreRestricted && !automotiveMediaOnly) {
                     provider.bindGameWorkspace(context.read<MultiviewWorkspaceController>());
                   }
                   provider.bindProfileServices(
@@ -470,13 +476,14 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                   });
                 },
               ),
-              ChangeNotifierProvider(
-                create: (context) => KaraokeSession(
-                  music: context.read<MusicPlaybackService>(),
-                  profileId: activeId ?? 'local',
-                  profileDisplayName: context.read<ActiveProfileProvider>().active?.displayName,
+              if (!automotiveMediaOnly)
+                ChangeNotifierProvider(
+                  create: (context) => KaraokeSession(
+                    music: context.read<MusicPlaybackService>(),
+                    profileId: activeId ?? 'local',
+                    profileDisplayName: context.read<ActiveProfileProvider>().active?.displayName,
+                  ),
                 ),
-              ),
               if (activeId != null)
                 ChangeNotifierProvider<MusicExperience>(
                   lazy: false,
@@ -553,32 +560,40 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                 ),
               // Per profile: a profile switch disposes of it, which leaves the
               // room and closes the party.
-              ChangeNotifierProvider(
-                create: (context) {
-                  final multiServer = context.read<MultiServerProvider>();
-                  final activeProfile = context.read<ActiveProfileProvider>();
-                  return WatchTogetherProvider(
-                    clientFor: (serverId) => multiServer.getClientForServer(ServerId(serverId)),
-                    findCopies: multiServer.aggregationService.findTitleCopiesAcrossServers,
-                    displayName: () => activeProfile.active?.displayName ?? 'Pleazyng',
-                    profileId: () => activeProfile.activeId,
-                  );
-                },
-              ),
-            ],
-            child: WatchNoticeListener(
-              child: CoveredRouteFocusBoundary(
-                child: _ProfileSessionNavigator(
-                  isOfflineMode: widget.isOfflineMode,
-                  initialPromptHandled: initialPromptHandled,
-                  initialSourceLibrary: widget.initialSourceLibrary,
-                  initialTab: widget.initialTab,
-                  initialContent: _initialContentConsumed ? null : widget.initialContent,
-                  onInitialContentOpened: () => _initialContentConsumed = true,
-                  profileShellBuilder: widget.profileShellBuilder,
+              if (!automotiveMediaOnly)
+                ChangeNotifierProvider(
+                  create: (context) {
+                    final multiServer = context.read<MultiServerProvider>();
+                    final activeProfile = context.read<ActiveProfileProvider>();
+                    return WatchTogetherProvider(
+                      clientFor: (serverId) => multiServer.getClientForServer(ServerId(serverId)),
+                      findCopies: multiServer.aggregationService.findTitleCopiesAcrossServers,
+                      displayName: () => activeProfile.active?.displayName ?? 'Pleazyng',
+                      profileId: () => activeProfile.activeId,
+                    );
+                  },
                 ),
-              ),
-            ),
+            ],
+            child: automotiveMediaOnly
+                ? CoveredRouteFocusBoundary(
+                    child: AutomotiveMusicNavigator(
+                      initialContent: _initialContentConsumed ? null : widget.initialContent,
+                      onInitialContentOpened: () => _initialContentConsumed = true,
+                    ),
+                  )
+                : WatchNoticeListener(
+                    child: CoveredRouteFocusBoundary(
+                      child: _ProfileSessionNavigator(
+                        isOfflineMode: widget.isOfflineMode,
+                        initialPromptHandled: initialPromptHandled,
+                        initialSourceLibrary: widget.initialSourceLibrary,
+                        initialTab: widget.initialTab,
+                        initialContent: _initialContentConsumed ? null : widget.initialContent,
+                        onInitialContentOpened: () => _initialContentConsumed = true,
+                        profileShellBuilder: widget.profileShellBuilder,
+                      ),
+                    ),
+                  ),
           ),
         );
       },

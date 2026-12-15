@@ -53,6 +53,8 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             step['run'] for step in workflow['jobs']['build-macos']['steps']
             if step.get('name') == 'Sign Application'
         )
+        self.assertIn('macos_architecture_packages.py" sign', signing)
+        signing = (ROOT / 'scripts/apple/sign_release_app.sh').read_text()
         safe_expansion = '${preserve[@]+"${preserve[@]}"}'
         self.assertEqual(signing.count(safe_expansion), 2)
 
@@ -724,14 +726,20 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
         self.assertIn("even when candidate capture was skipped", result.stderr)
 
     def test_readonly_framework_signing_preparation_is_required(self) -> None:
-        workflow = self._workflow()
-        command = ('          python3 scripts/apple/prepare_macos_app_for_signing.py "$APP_PATH" \\\n'
-                   '            --entitlements-source macos/Runner/Release.entitlements \\\n'
-                   '            --entitlements-output "$RUNNER_TEMP/macos-release-entitlements.plist"\n')
-        self.assertIn(command, workflow)
-        result = self._run(workflow.replace(command, '', 1))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('prepare read-only embedded copies', result.stderr)
+        signer_path = ROOT / 'scripts/apple/sign_release_app.sh'
+        original = Path.read_text
+        signer = original(signer_path)
+        command = 'python3 scripts/apple/prepare_macos_app_for_signing.py "$APP_PATH"'
+        self.assertIn(command, signer)
+        invalid = signer.replace(command, 'echo skipped preparation', 1)
+        def read(path, *args, **kwargs):
+            return invalid if path == signer_path else original(path, *args, **kwargs)
+        errors = io.StringIO()
+        with patch.object(Path, 'read_text', read), patch.object(sys, 'argv', [str(CHECKER)]):
+            with redirect_stderr(errors), self.assertRaises(SystemExit) as result:
+                runpy.run_path(str(CHECKER), run_name='__main__')
+        self.assertEqual(result.exception.code, 1)
+        self.assertIn('prepare read-only embedded copies', errors.getvalue())
 
     def test_release_sparse_checkout_cannot_omit_coverage_validator(self) -> None:
         workflow = self._workflow()

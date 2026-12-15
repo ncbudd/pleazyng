@@ -17,7 +17,7 @@ class ReleaseChecksumTests(unittest.TestCase):
     def test_checksums_bind_architecture_feeds_and_provenance_to_release(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            names = ('appcast-macos-arm64.xml', 'appcast-macos-x86_64.xml',
+            names = ('platform-reuse-provenance.json', 'appcast-macos-arm64.xml', 'appcast-macos-x86_64.xml',
                      'pleazyng-amazon-firetv-provenance.json',
                      'pleazyng-amazon-firetv-emulator-provenance.json',
                      'pleazyng-tizen-arm-tester.tpk.json',

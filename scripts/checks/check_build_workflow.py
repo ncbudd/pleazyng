@@ -1672,6 +1672,14 @@ for apple_job_name, workspace_label in (
         )
         macos_import_step = named_step(apple_release_job, "Import Code Signing Certificate")
         macos_sign_application = named_step(apple_release_job, "Sign Application")
+        macos_distribution = (ROOT / "scripts/apple/macos_architecture_packages.py").read_text()
+        macos_signer = (ROOT / "scripts/apple/sign_release_app.sh").read_text()
+        require(
+            'macos_architecture_packages.py" sign' in macos_sign_application
+            and "'sign_release_app.sh'" in macos_distribution
+            and 'for arch, app in apps:' in macos_distribution,
+            "every Mac architecture must use the same complete signing stage",
+        )
         macos_compilation_cache = named_step(apple_release_job, "Retain native macOS compilation for packaging recovery")
         macos_cache_cleanup = named_step(apple_release_job, "Remove successful macOS recovery snapshot")
         require(
@@ -1687,13 +1695,13 @@ for apple_job_name, workspace_label in (
             "Mac compilation recovery snapshots must survive packaging failure without gating successful releases",
         )
         require(
-            'python3 scripts/apple/prepare_macos_app_for_signing.py "$APP_PATH"' in macos_sign_application
-            and macos_sign_application.find('prepare_macos_app_for_signing.py')
-            < macos_sign_application.find('codesign --force'),
+            'python3 scripts/apple/prepare_macos_app_for_signing.py "$APP_PATH"' in macos_signer
+            and macos_signer.find('prepare_macos_app_for_signing.py')
+            < macos_signer.find('codesign --force'),
             "macOS signing must prepare read-only embedded copies before replacing their signatures",
         )
         require(
-            macos_sign_application.count('${preserve[@]+"${preserve[@]}"}') == 2,
+            macos_signer.count('${preserve[@]+"${preserve[@]}"}') == 2,
             "macOS nested signing must expand optional entitlement flags safely under Bash 3 with nounset",
         )
         macos_notary_preflight = named_step(
@@ -2176,7 +2184,7 @@ appcast_generation = named_step(release, "Generate appcast.xml")
 checksum_generation = named_step(release, "Generate release SHA-256 checksums")
 appcast_attestation = named_step(release, "Attest Sparkle appcast")
 require(
-    "cat > artifacts/appcast.xml" in appcast_generation
+    "scripts/apple/generate_appcast.py artifacts" in appcast_generation
     and release.find(appcast_generation) < release.find(checksum_generation)
     and "artifacts/appcast.xml" in collect_release_files,
     "the generated appcast must be included in release checksum and asset collection",
@@ -2184,7 +2192,9 @@ require(
 require(
     'name == "appcast.xml"' in checksum_source
     and release.find(checksum_generation) < release.find(appcast_attestation)
-    and "subject-path: artifacts/appcast.xml" in appcast_attestation,
+    and "subject-path: artifacts/appcast*.xml" in appcast_attestation
+    and "artifacts/appcast-macos-arm64.xml" in collect_release_files
+    and "artifacts/appcast-macos-x86_64.xml" in collect_release_files,
     "the appcast must be explicitly checksummed and attested before publication",
 )
 
