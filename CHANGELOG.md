@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Add optional HD detail processing for SDR video on webOS with light grain reduction and bounded sharpening.
 - Add an opt-in webOS developer recorder for decoder counters, picture settings and scaling during playback.
 - Show unavailable dropped-frame statistics as N/A on webOS and other players without frame counters.
 - Open the Ng home, navigation and detail pages on desktop with mouse scrolling, hover and right-click actions.

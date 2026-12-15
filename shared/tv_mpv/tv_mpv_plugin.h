@@ -28,6 +28,7 @@
 #include "include/mpv/client.h"
 #include "include/mpv/render.h"
 #include "opencl_devices.h"
+#include "hd_detail.h"
 #ifdef PLEAZYNG_TIZEN_EMBEDDER
 #include "tizen_hdr_video_host.h"
 #endif
@@ -259,11 +260,12 @@ class Session {
   }
   int64_t open(
       const std::string& uri, const std::string& window, bool hardware, const std::string& fonts, bool motion,
-      const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false) {
+      const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false, bool hd_detail = false) {
     uri_ = uri;
     fonts_ = fonts;
     hardware_ = hardware;
     require_ndl_ = require_ndl;
+    hd_detail_ = hd_detail && !motion && !require_hdr && !require_ndl && window.empty();
     plane_ = !require_hdr && !motion && hardware && !window.empty() && api_.ndl_acquire && api_.ndl_status &&
              api_.ndl_release && api_.ndl_overlay && api_.ndl_acquire(window.c_str());
     if (require_ndl && !plane_) throw std::runtime_error("required LG native Dolby Vision output is unavailable");
@@ -416,7 +418,20 @@ class Session {
       // dimensions. UHD fits at source resolution. Native planes bypass RGBA.
       constexpr double max_pixels = 4096.0 * 2160.0;
       const double scale = std::min(1.0, std::sqrt(max_pixels / (double(w) * h)));
-      const int fitted_w = std::max(1, int(w * scale)), fitted_h = std::max(1, int(h * scale));
+      int fitted_w = std::max(1, int(w * scale)), fitted_h = std::max(1, int(h * scale));
+      if (hd_detail_) {
+        const auto gamma = prop("video-params/gamma");
+        const auto primaries = prop("video-params/primaries");
+        if (w > 1920 || h > 1080 || w < 1280 || h < 540 || gamma == "pq" || gamma == "hlg" ||
+            primaries == "bt.2020" || number("current-tracks/video/dolby-vision-profile") > 0) {
+          failed_ = true;
+          return {{Value("failed"), Value(true)}};
+        }
+        // Ask libmpv to scale smaller HD frames before the detail pass.
+        const double fit = std::min(1920.0 / w, 1080.0 / h);
+        fitted_w = int(std::round(w * fit));
+        fitted_h = int(std::round(h * fit));
+      }
       bool resized;
       {
         std::lock_guard<std::mutex> lock(wake_mutex_);
@@ -442,7 +457,7 @@ class Session {
         {Value("output"), Value(
                               native_hdr_ ? "tizen-vulkan-hdr10"
                               : plane_    ? "webos-ndl"
-                                          : "libmpv-texture")},
+                                          : hd_detail_ && rendered_.load() ? "webos-hd-detail" : "libmpv-texture")},
         {Value("hardwareDecoder"), Value(rendered_.load() && !plane_ ? prop("hwdec-current") : std::string())},
         {Value("motionProvider"),
          Value(motion_filter_ ? prop("vf-metadata/plezy-motion/pleazyng-motion-provider") : std::string())},
@@ -561,6 +576,8 @@ class Session {
   uintptr_t picture_key_ = 0;
 #endif
   std::string uri_, fonts_, motion_preset_;
+  bool hd_detail_ = false;
+  std::vector<uint8_t> detail_rows_;
   bool hardware_ = false, motion_filter_ = false;
   mpv_handle* core_ = nullptr;
   mpv_render_context* render_ = nullptr;
@@ -648,6 +665,7 @@ class Session {
             {MPV_RENDER_PARAM_SW_POINTER, picture->rgba.get()},
             {}};
         check(api_.render_context_render(render_, params));
+        if (hd_detail_) enhanceHd(picture->rgba.get(), size[0], size[1], stride, detail_rows_);
         picture->packForFlutter();
         {
           std::lock_guard<std::mutex> slot_lock(slot_->mutex);
@@ -700,6 +718,7 @@ class TvMpvPlugin : public flutter::Plugin {
           const auto preset = map.find(Value("motionPreset"));
           const auto require_ndl = map.find(Value("requireWebOsDolbyVisionOutput"));
           const auto hdr = map.find(Value("nativeHdrOutput"));
+          const auto detail = map.find(Value("hdDetail"));
           auto texture = session->open(
               std::get<std::string>(map.at(Value("uri"))),
               window == map.end() ? std::string() : std::get<std::string>(window->second),
@@ -708,7 +727,8 @@ class TvMpvPlugin : public flutter::Plugin {
               motion != map.end() && std::get<bool>(motion->second),
               preset == map.end() ? "balanced" : std::get<std::string>(preset->second), 0,
               require_ndl != map.end() && std::get<bool>(require_ndl->second),
-              hdr != map.end() && std::get<bool>(hdr->second));
+              hdr != map.end() && std::get<bool>(hdr->second),
+              detail != map.end() && std::get<bool>(detail->second));
           sessions_[id] = std::move(session);
           result->Success(Value(texture));
           return;

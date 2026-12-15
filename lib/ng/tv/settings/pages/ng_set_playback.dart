@@ -138,6 +138,12 @@ class NgSetPlaybackVideo extends StatelessWidget {
       return NgSettingsPage(
         title: t.ng.s3.set.playback.videoAndHdr,
         children: [
+          if (PlatformDetector.isWebOSBuild())
+            const NgPrefSwitch(
+              pref: SettingsService.webOsHdDetail,
+              label: 'HD detail (experimental)',
+              caption: 'Reduce grain and sharpen SDR HD on next play. Uses TV MPV with motion smoothing off.',
+            ),
           if (mpv || exo || engine == 'tvmpv' || engine == 'gstreamer')
             NgPrefChoice<bool>(
               pref: SettingsService.enableHardwareDecoding,

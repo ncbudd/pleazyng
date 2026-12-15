@@ -34,6 +34,7 @@ class PlayerSystem extends PlayerBase
   @override
   final String playerType;
   final bool hardwareDecoding;
+  bool webOsHdDetail = false;
   bool _requireWebOsDolbyVisionOutput = false;
   bool _activeWebOsDolbyVisionOutputRequired = false;
 
@@ -369,6 +370,15 @@ class PlayerSystem extends PlayerBase
     _requireWebOsDolbyVisionOutput = false;
     final generation = _newGeneration();
     final motion = _nextTvMotion && !isLive;
+    final detail =
+        webOsHdDetail &&
+        !isLive &&
+        !motion &&
+        !requireNativeDolbyVisionOutput &&
+        !_nextTvHdrOutput &&
+        playerType == 'tvmpv' &&
+        PlatformDetector.isWebOSBuild();
+    webOsHdDetail = false; // A subsequent source needs its own eligibility check.
     final nativeHdrOutput = _nextTvHdrOutput;
     _nextTvHdrOutput = false;
     final eligible = _nextTvEligible && !isLive;
@@ -439,7 +449,7 @@ class PlayerSystem extends PlayerBase
             if (identical(_opening, interrupted)) _opening = null;
           }
         } else {
-          if (playerType == 'tvmpv' && !motion && hardwareDecoding && PlatformDetector.isWebOSBuild()) {
+          if (playerType == 'tvmpv' && !motion && !detail && hardwareDecoding && PlatformDetector.isWebOSBuild()) {
             try {
               _window = await WebOSVideoPlane.windows.invokeMethod<String>('create', {});
             } on PlatformException {
@@ -450,6 +460,7 @@ class PlayerSystem extends PlayerBase
             await _create(
               id,
               uri,
+              hdDetail: detail,
               requireNativeOutput: requireNativeDolbyVisionOutput,
               nativeHdrOutput: nativeHdrOutput,
             );
@@ -461,7 +472,7 @@ class PlayerSystem extends PlayerBase
           await _prepare(
             generation,
             id,
-            canRetry: motion || _texture == -2,
+            canRetry: detail || motion || _texture == -2,
             requireNativeOutput: requireNativeDolbyVisionOutput,
           );
           if (motion) _activeTvMotionPreset = preset;
@@ -520,6 +531,7 @@ class PlayerSystem extends PlayerBase
   Future<void> _create(
     int id,
     Uri uri, {
+    bool hdDetail = false,
     bool nativeSurface = true,
     bool motion = false,
     bool requireNativeOutput = false,
@@ -530,6 +542,7 @@ class PlayerSystem extends PlayerBase
     try {
       _texture = await methodChannel.invokeMethod<int>('create', {
         'id': id,
+        if (hdDetail) 'hdDetail': true,
         if (motion) ...{'motion': true, 'motionPreset': preset.name},
         if (nativeHdrOutput) 'nativeHdrOutput': true,
         'nativeSurface': nativeSurface,
@@ -690,7 +703,7 @@ class PlayerSystem extends PlayerBase
     _motionHeight = (info['motionHeight'] as num?)?.toInt();
     _output = info['output'] as String?;
     _decoder = info['hardwareDecoder'] as String?;
-    _displayMode = info['displayMode'] as String?;
+    _displayMode = _output == 'webos-hd-detail' ? 'HD detail' : info['displayMode'] as String?;
     _outputWidth = (info['outputWidth'] as num?)?.toInt();
     _outputHeight = (info['outputHeight'] as num?)?.toInt();
     final duration = (info['duration'] as num?) ?? 0;
