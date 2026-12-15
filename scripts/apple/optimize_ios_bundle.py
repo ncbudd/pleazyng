@@ -327,6 +327,72 @@ def _bundle_bytes(path: Path) -> int:
     return sum(item.stat().st_size for item in path.rglob("*") if item.is_file() and not item.is_symlink())
 
 
+def _is_source_notice(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return (
+        any(part in {"notices", "romm-notices", "PleazyngRommNotices.bundle", "build-recipe", "licenses"}
+            or part.endswith("-notices") for part in parts)
+        or "/tools/dv/sources/" in "/" + path
+        or "/data/experimental-dv/sources/" in "/" + path
+    )
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def deduplicate_identical_source_notices(app: Path) -> list[dict]:
+    """Keep one exact copy of each substantial source notice in the app bundle.
+
+    Prefer Flutter's app-level license assets because the in-app license screen
+    reads those resources directly. Remove only byte-identical copies before
+    Xcode signs the completed app.
+    """
+    app_root = app.resolve(strict=True)
+    groups: dict[tuple[int, str], list[Path]] = defaultdict(list)
+    for path in sorted(app.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = path.relative_to(app).as_posix()
+        if not _is_source_notice(relative):
+            continue
+        size = path.stat().st_size
+        if MIN_NOTICE_HASH_BYTES <= size <= MAX_NOTICE_HASH_BYTES:
+            groups[(size, _file_sha256(path))].append(path)
+
+    removed_notices = []
+    for (size, digest), paths in sorted(groups.items()):
+        if len(paths) < 2:
+            continue
+        ordered = sorted(paths, key=lambda path: (
+            0 if "/Frameworks/App.framework/flutter_assets/assets/licenses/" in path.as_posix() else 1,
+            path.relative_to(app).as_posix(),
+        ))
+        kept = ordered[0]
+        removed = []
+        for path in ordered[1:]:
+            resolved = path.resolve(strict=True)
+            if (path.is_symlink() or not path.is_file() or resolved.parent != path.parent.resolve(strict=True)
+                    or not resolved.is_relative_to(app_root)):
+                raise BundleSizeError(f"Refusing to remove an unsafe duplicate source notice: {path}")
+            if path.stat().st_size != size or _file_sha256(path) != digest:
+                raise BundleSizeError(f"Duplicate source notice changed while packaging: {path}")
+            path.unlink()
+            removed.append(path.relative_to(app).as_posix())
+        if removed:
+            removed_notices.append({
+                "sha256": digest,
+                "bytes_removed": size * len(removed),
+                "kept": kept.relative_to(app).as_posix(),
+                "removed": removed,
+            })
+    return removed_notices
+
+
 def _check_paths(framework: Path, *, versioned: bool = False) -> None:
     # iOS frameworks are flat bundles. Never follow a link into a package cache,
     # another build product, or the host's filesystem during a packaging edit.
@@ -464,6 +530,7 @@ def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) ->
         raise BundleSizeError("Expected the current Xcode Frameworks directory")
     info = plistlib.loads((app / "Info.plist").read_bytes())
     before = _bundle_bytes(app)
+    deduplicated_notices = deduplicate_identical_source_notices(app)
     changes = []
     for framework in sorted(frameworks.glob("*.framework")):
         result = optimize_framework(framework, identity=identity, keychain=keychain)
@@ -474,6 +541,7 @@ def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) ->
             "app_bundle_id": info.get("CFBundleIdentifier"),
             "app_version": info.get("CFBundleShortVersionString"), "app_build": info.get("CFBundleVersion"),
             "bytes_before": before, "bytes_after": after, "raw_bytes_removed": before - after,
+            "deduplicated_source_notices": deduplicated_notices,
             "app_store_download_verified": False, "frameworks": changes}
 
 
