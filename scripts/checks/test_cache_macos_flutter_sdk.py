@@ -21,6 +21,7 @@ from scripts.cache_macos_flutter_sdk import (
     INSTALL_SAFETY_MARGIN_BYTES,
     MIN_FREE_BYTES,
     _archive_uncompressed_size,
+    _ensure_private_directory,
     _extract_sdk_archive,
     cache_is_valid,
     download_archive,
@@ -70,6 +71,70 @@ class FlutterSdkCacheTest(unittest.TestCase):
                 require_per_job_cache_root(Path(temporary) / "persistent-cache", str(runner_temp))
             with self.assertRaisesRegex(RuntimeError, "RUNNER_TEMP"):
                 require_per_job_cache_root(cache, None)
+
+    def runner_temp_aliases(self, root: Path) -> tuple[Path, Path, Path]:
+        home = root / "home"
+        runner = home / "job/runner"
+        runner.mkdir(parents=True)
+        # The workspace can be remote while _temp links back to local storage.
+        # Only the runner-owned base is allowed to traverse those aliases.
+        workspace = root / "nfs-workspace"
+        workspace.mkdir()
+        local_temp = home / "job/temp"
+        local_temp.mkdir()
+        (runner / "_work").symlink_to(workspace, target_is_directory=True)
+        (workspace / "_temp").symlink_to(local_temp, target_is_directory=True)
+        return home, runner / "_work/_temp", local_temp
+
+    def test_runner_work_and_temp_aliases_select_the_physical_job_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, runner_temp, local_temp = self.runner_temp_aliases(Path(directory).resolve())
+            requested = runner_temp / "flutter-sdk"
+            selected = require_per_job_cache_root(requested, str(runner_temp))
+            self.assertEqual(selected, local_temp / "flutter-sdk")
+            self.assertEqual(require_per_job_cache_root(selected, str(runner_temp)), selected)
+            with patch("scripts.cache_macos_flutter_sdk.Path.home", return_value=home):
+                self.assertEqual(_ensure_private_directory(selected), selected)
+            self.assertTrue(selected.is_dir())
+            self.assertFalse(selected.is_symlink())
+            self.assertEqual(selected.resolve(), requested.resolve())
+            self.assertEqual(stat.S_IMODE(selected.stat().st_mode), 0o700)
+
+    def test_runner_alias_does_not_hide_a_symlink_at_the_cache_root(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, runner_temp, local_temp = self.runner_temp_aliases(Path(directory).resolve())
+            target = local_temp / "different-cache"
+            target.mkdir()
+            cache = local_temp / "flutter-sdk"
+            cache.symlink_to(target, target_is_directory=True)
+            selected = require_per_job_cache_root(runner_temp / "flutter-sdk", str(runner_temp))
+            self.assertEqual(selected, cache)
+            self.assertTrue(selected.is_symlink())
+            with patch("scripts.cache_macos_flutter_sdk.Path.home", return_value=home):
+                with self.assertRaisesRegex(RuntimeError, "refusing a symlink"):
+                    _ensure_private_directory(selected)
+
+    def test_download_directory_symlinks_inside_and_outside_the_job_are_rejected(self) -> None:
+        for inside_job in (True, False):
+            with self.subTest(inside_job=inside_job), tempfile.TemporaryDirectory() as directory:
+                home, runner_temp, local_temp = self.runner_temp_aliases(Path(directory).resolve())
+                selected = require_per_job_cache_root(runner_temp / "flutter-sdk", str(runner_temp))
+                target = (local_temp if inside_job else home) / "different-downloads"
+                target.mkdir()
+                with patch("scripts.cache_macos_flutter_sdk.Path.home", return_value=home):
+                    _ensure_private_directory(selected)
+                    (selected / ".downloads").symlink_to(target, target_is_directory=True)
+                    with self.assertRaisesRegex(RuntimeError, "refusing a symlink"):
+                        _ensure_private_directory(selected / ".downloads")
+                self.assertEqual(list(target.iterdir()), [])
+
+    def test_an_arbitrary_alias_outside_runner_temp_cannot_select_the_job_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, runner_temp, local_temp = self.runner_temp_aliases(Path(directory).resolve())
+            alias = home / "unrelated-alias"
+            alias.symlink_to(local_temp, target_is_directory=True)
+            with self.assertRaisesRegex(RuntimeError, "RUNNER_TEMP"):
+                require_per_job_cache_root(alias / "flutter-sdk", str(runner_temp))
 
     def test_insufficient_extraction_space_stops_before_installing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:

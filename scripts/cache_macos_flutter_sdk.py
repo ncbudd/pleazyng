@@ -110,23 +110,18 @@ def _ensure_private_directory(path: Path) -> Path:
     resolved = lexical.resolve(strict=False)
     if not lexical.is_relative_to(home) or not resolved.is_relative_to(home):
         raise RuntimeError("Flutter cache must stay inside the JIT user's home directory")
-    # GitHub's runner exposes a local APFS workspace through the runner's
-    # `_work` symlink. RUNNER_TEMP inherits that lexical path even though its
-    # resolved location is still private APFS under this home directory.
-    # Validate the resolved components, then return that physical path so all
-    # subsequent cache operations avoid traversing the runner symlink.
     cursor = home
-    for part in resolved.relative_to(home).parts:
+    for part in lexical.relative_to(home).parts:
         cursor = cursor / part
         if cursor.is_symlink():
             raise RuntimeError(f"refusing a symlink in the Flutter cache path: {cursor}")
-    resolved.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = resolved.stat()
+    expanded.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = expanded.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise RuntimeError("Flutter cache directory must be owned by the JIT user")
     if stat.S_IMODE(info.st_mode) & 0o077:
-        resolved.chmod(0o700)
-    return resolved
+        expanded.chmod(0o700)
+    return expanded
 
 
 @contextmanager
@@ -163,8 +158,16 @@ def cache_is_valid(cache_path: Path, version: str, sha256: str) -> bool:
 def require_per_job_cache_root(cache_root: Path, runner_temp: str | None) -> Path:
     if not runner_temp:
         raise RuntimeError("RUNNER_TEMP is required for the per-job Flutter SDK cache")
-    temporary = Path(runner_temp).expanduser().resolve()
+    lexical_temporary = Path(os.path.abspath(Path(runner_temp).expanduser()))
+    temporary = lexical_temporary.resolve()
     root = Path(os.path.abspath(cache_root.expanduser()))
+    # The launcher may expose local job temp through `_work` and `_temp`
+    # aliases. Canonicalize that trusted base only: resolving the cache suffix
+    # here would hide cache-owned symlinks from _ensure_private_directory.
+    if root.is_relative_to(lexical_temporary):
+        root = temporary / root.relative_to(lexical_temporary)
+    elif not root.is_relative_to(temporary):
+        raise RuntimeError("Flutter SDK cache must stay inside this JIT job's RUNNER_TEMP")
     if not root.resolve(strict=False).is_relative_to(temporary):
         raise RuntimeError("Flutter SDK cache must stay inside this JIT job's RUNNER_TEMP")
     return root

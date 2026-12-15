@@ -108,7 +108,7 @@ Fresh release assembly enforces structural and size policy. Verified immutable l
 6. Obtain App Store Connect's processed download-size report. Local IPA bytes do not prove an iOS sub-200 MB processed result.
 7. Promote the measured qualified manifest into the next regression baseline. No optimized release was published by the implementation task.
 
-Example dispatch after authentication, without creating a release:
+Example invocation from a runner environment with Actions dispatch access, without creating a release:
 
 ```bash
 gh workflow run build.yml --repo snapetech-org/pleazyng --ref main \
@@ -117,7 +117,13 @@ gh workflow run build.yml --repo snapetech-org/pleazyng --ref main \
   -F prepare_homebrew_cask=true
 ```
 
-The implementation workspace has no Android SDK or Apple/Windows SDK. The available GitHub connector can update code and rerun old jobs but cannot dispatch a new workflow. The connected browser was unavailable and the fallback GitHub browser was signed out. Native qualification therefore requires an authenticated workflow-dispatch session or the normal local CLI/runner environment; it is not represented as completed here.
+The implementation workspace has no Android SDK or Apple/Windows SDK. The available GitHub connector supports code writes, Actions log/artifact inspection and failed-job retries, but exposes no new-workflow dispatch operation. Native qualification remains pending a fresh source build through an environment with that capability. An older release retry does not qualify these changes.
+
+### Apple JIT SDK setup
+
+Connector inspection of [run 378](https://github.com/snapetech-org/pleazyng/actions/runs/49634625532) identified an existing SDK setup failure: the cache helper rejected the launcher's `_work` symlink above `RUNNER_TEMP`. That run used the new workflow with the immutable `v3.0.57` product (`5ef3fc93fb4ef203bc2b1fd3bf2d050e15882998`), and failed before compilation or size checks. It supplies no package-size qualification.
+
+Current source now resolves the launcher-owned job temporary directory before appending the cache's relative path. Symlinks inside the cache, paths outside the job temporary directory, ownership violations and invalid SDK hashes remain rejected. The regression fixture covers the observed launcher alias while retaining the cache protections. This repair applies to fresh source builds; it does not rewrite the frozen product.
 
 ## Decisions retained
 
