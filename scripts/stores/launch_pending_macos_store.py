@@ -49,9 +49,12 @@ def main():
     run = next_job()
     if not run:
         return 0
-    target = os.environ.get('APPLE_JIT_SSH_TARGET', 'keith@100.64.0.3')
-    if subprocess.run(['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, 'true'],
-                      check=False, timeout=15).returncode:
+    target = os.environ.get('APPLE_JIT_SSH_TARGET', 'keith@100.64.0.2')
+    host_key_alias = os.environ.get('APPLE_JIT_HOST_KEY_ALIAS', '100.64.0.3')
+    ssh_probe = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8',
+                 '-o', f'HostKeyAlias={host_key_alias}', '-o', 'StrictHostKeyChecking=yes',
+                 target, 'true']
+    if subprocess.run(ssh_probe, check=False, timeout=15).returncode:
         print(f'Mac App Store signing host unavailable. Run {run} remains queued.')
         return 0
     return subprocess.run([sys.executable, str(LAUNCHER), run, '--evidence-dir', str(args.evidence_dir)],

@@ -35,7 +35,7 @@
 - Keep the Samsung LiteRT runtime required in Android releases while excluding device-runtime staging from JVM and lint validation.
 - Parse Xcode codec link maps losslessly when toolchain diagnostics contain non-UTF-8 bytes.
 - Publish refreshed Linux MPV engine archives with the GLES runtime required by Dolby Vision smoke playback.
-- Use the current Tailnet address and pinned host-key alias when checking Apple signing Mac availability.
+- Use the Mac's current Tailnet IP and retained host-key alias in Apple signing reachability checks.
 - Refresh Linux MPV libraries from the verified native build and sync all platform pins to its current manifest.
 - Connect the internal Linux Standard Dolby Vision frame adapter, RGB8 carrier and atomic connector path to fullscreen playback on a compatible HDMI lease. Playback recovers inside Pleazyng when admission fails. The decoded-frame fix needs refreshed Linux engine archives. Physical validation is pending.
 - Resume the Linux Dolby Vision HDMI lease after a paused seek when the new picture is ready. Subtitle track changes immediately recheck output eligibility.
