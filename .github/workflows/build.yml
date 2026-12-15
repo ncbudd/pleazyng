@@ -276,10 +276,10 @@ jobs:
 
   preflight-ios-store-signing:
     name: Preflight iOS Store signing entitlements
-    needs: [capture-candidate, select-runners]
-    if: ${{ always() && !cancelled() && needs.select-runners.result == 'success' && (inputs.action == 'release' || inputs.action == 'build') && inputs.mode != 'tvos-store' && inputs.include_apple_store_build && (inputs.candidate_ref == '' || needs.capture-candidate.result == 'success') }}
-    # Apple signing preflight follows the selected private lane for Store signing.
-    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-preflight-ios"]}}', github.run_id)) || 'macos-26-intel' }}
+    needs: [capture-candidate, select-runners, validate-trusted-ref]
+    if: ${{ always() && !cancelled() && needs.select-runners.result == 'success' && needs.validate-trusted-ref.result == 'success' && (inputs.action == 'release' || inputs.action == 'build') && inputs.mode != 'tvos-store' && inputs.include_apple_store_build && (inputs.candidate_ref == '' || needs.capture-candidate.result == 'success') }}
+    # Explicit Apple signing uses the direct JIT launcher, which applies the live APFS/NFS capacity checks.
+    runs-on: ${{ needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-preflight-ios"]}}', github.run_id)) || 'macos-26-intel' }}
     timeout-minutes: 15
     outputs:
       ios_store_signing_ready: ${{ steps.ios-store-preflight.outcome == 'success' }}
@@ -1884,7 +1884,7 @@ jobs:
     timeout-minutes: 240
     outputs:
       ios_store_package_available: ${{ steps.ios-store-package.outcome == 'success' }}
-    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-ios"]}}', github.run_id)) || 'xcode-27' }}
+    runs-on: ${{ needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-ios"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       id-token: write
       attestations: write
@@ -1899,7 +1899,7 @@ jobs:
         --dart-define-from-file=.dart_tool/provider-release.json
     steps:
       - name: Require available runner capacity
-        if: ${{ needs.select-runners.outputs.macos_arm64 == 'unavailable' }}
+        if: ${{ needs.select-runners.outputs.macos_arm64 == 'unavailable' && needs.validate-trusted-ref.outputs.tvos_runner_pool != 'private' }}
         shell: bash
         run: |
           echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2

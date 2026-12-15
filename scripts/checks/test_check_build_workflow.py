@@ -62,10 +62,11 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         preflight = jobs['preflight-ios-store-signing']
         self.assertIn('capture-candidate', preflight['needs'])
         self.assertIn('select-runners', preflight['needs'])
+        self.assertIn('validate-trusted-ref', preflight['needs'])
         self.assertIn('always()', preflight['if'])
         self.assertIn('inputs.include_apple_store_build', preflight['if'])
         self.assertIn('ios_store_signing_ready', preflight['outputs'])
-        self.assertIn('needs.select-runners.outputs.macos_arm64', preflight['runs-on'])
+        self.assertIn("needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private'", preflight['runs-on'])
         steps = {step.get('id'): step for step in preflight['steps']}
         verify = steps['ios-store-preflight']
         self.assertTrue(verify['continue-on-error'])
@@ -74,7 +75,9 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         ios = jobs['build-ios']
         self.assertIn('preflight-ios-store-signing', ios['needs'])
         self.assertNotIn("needs.preflight-ios-store-signing.result == 'success'", ios['if'])
-        self.assertIn('needs.select-runners.outputs.macos_arm64', ios['runs-on'])
+        self.assertIn("needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private'", ios['runs-on'])
+        self.assertIn("needs.validate-trusted-ref.outputs.tvos_runner_pool != 'private'", next(
+            step['if'] for step in ios['steps'] if step.get('name') == 'Require available runner capacity'))
         self.assertIn('select-runners', ios['needs'])
         steps = {step.get('name'): step for step in ios['steps']}
         signing = steps['Configure optional iOS App Store signing']

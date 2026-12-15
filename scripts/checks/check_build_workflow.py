@@ -2323,7 +2323,7 @@ require(
 ios_worker_stage = named_step(job("build-ios"), "Configure locked iOS worker pods") + named_step(job("build-ios"), "Stage locked iOS worker frameworks for Release")
 require(
     "(inputs.reuse_platform_run_id == '' || inputs.rebuild_ios)" in job("build-ios")
-    and "needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format(" in job("build-ios")
+    and "needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private' && fromJSON(format(" in job("build-ios")
     and "--rebuild-ios" in recovery_gate and "--rebuild-ios" in recovery_download
     and "inputs.rebuild_ios && needs.build-ios.result == 'success'" in release_condition
     and "!inputs.rebuild_ios && needs.build-ios.result == 'skipped'" in release_condition
