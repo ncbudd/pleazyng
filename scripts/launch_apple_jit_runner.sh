@@ -13,6 +13,12 @@ readonly RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-$LOCAL_RUNS_ROOT}"
 readonly CACHE_PATH="${APPLE_JIT_RUNNER_CACHE:-$SERVICE_HOME/Library/Caches/gha-jit-macos/runner-cache/actions-runner-osx-arm64-2.338.0.tar.gz}"
 readonly CACHE_SHA256="${APPLE_JIT_RUNNER_CACHE_SHA256:-df4cebda25c86a886ed204e49fee63f5c2e7cec5f447b5c98440a826bbdf9df2}"
 readonly REMOTE_PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+readonly RESUME_RUNNER_ROOT="${APPLE_JIT_RESUME_EXTRACTED_RUNNER:-0}"
+
+[[ "$RESUME_RUNNER_ROOT" == 0 || "$RESUME_RUNNER_ROOT" == 1 ]] || {
+  echo "APPLE_JIT_RESUME_EXTRACTED_RUNNER must be 0 or 1." >&2
+  exit 1
+}
 
 if [[ "$RUNS_ROOT" != "$LOCAL_RUNS_ROOT" && "$RUNS_ROOT" != "/Volumes/p/runs" ]]; then
   echo "APPLE_JIT_RUNS_ROOT must be the default local path or the verified NFS workspace /Volumes/p/runs." >&2
@@ -131,9 +137,21 @@ readonly CACHE_PATH="$CACHE_PATH"
 readonly CACHE_SHA256="$CACHE_SHA256"
 readonly RUN_ROOT="$run_root"
 readonly RUNS_ROOT="$RUNS_ROOT"
+readonly RUNNER_ROOT="$runner_root"
+readonly RESUME_RUNNER_ROOT="$RESUME_RUNNER_ROOT"
 [[ "\$HOME" == "\$SERVICE_HOME" ]]
 [[ "\$PATH" == "$REMOTE_PATH" ]]
-[[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
+if [[ "\$RESUME_RUNNER_ROOT" == 1 ]]; then
+  [[ -d "\$RUN_ROOT" && ! -L "\$RUN_ROOT" && -d "\$RUNNER_ROOT" && ! -L "\$RUNNER_ROOT" ]]
+  [[ -x "\$RUNNER_ROOT/run.sh" && -x "\$RUNNER_ROOT/bin/Runner.Listener" ]]
+  [[ -d "\$RUNNER_ROOT/_diag" && ! -L "\$RUNNER_ROOT/_diag" ]]
+  [[ ! -e "\$RUNNER_ROOT/.runner" && ! -e "\$RUNNER_ROOT/.credentials" ]]
+  [[ "\$(/usr/bin/stat -f %u "\$RUN_ROOT")" == "\$(/usr/bin/id -u)" ]]
+  listeners="\$(/bin/ps -U "$SERVICE_USER" -o command= | /usr/bin/grep -F -c "\$RUNNER_ROOT/bin/Runner.Listener" || true)"
+  [[ "\$listeners" == 0 ]]
+else
+  [[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
+fi
 if [[ "\$RUNS_ROOT" == /Volumes/p/runs ]]; then
   [[ -d "\$RUNS_ROOT" && ! -L "\$RUNS_ROOT" && -w "\$RUNS_ROOT" ]]
 fi
@@ -199,6 +217,7 @@ runner_exit=0
   printf 'RUNNER_ROOT=%q\n' "$runner_root"
   printf 'RUNNER_NAME=%q\n' "$runner_name"
   printf 'JOB_ID=%q\n' "$job_id"
+  printf 'RESUME_RUNNER_ROOT=%q\n' "$RESUME_RUNNER_ROOT"
   printf 'CACHE_PATH=%q\n' "$CACHE_PATH"
   printf 'CACHE_SHA256=%q\n' "$CACHE_SHA256"
   cat <<'REMOTE_LAUNCH'
@@ -212,10 +231,15 @@ unset BASH_ENV ENV CDPATH
 [[ -f "$CACHE_PATH" && ! -L "$CACHE_PATH" ]]
 actual="$(/usr/bin/shasum -a 256 "$CACHE_PATH" | /usr/bin/awk '{print $1}')"
 [[ "$actual" == "$CACHE_SHA256" ]]
-[[ ! -e "$RUN_ROOT" && ! -L "$RUN_ROOT" ]]
-/bin/mkdir -m 700 -p "$RUN_ROOT"
-/bin/mkdir -m 700 "$RUNNER_ROOT"
-/usr/bin/tar -xzf "$CACHE_PATH" -C "$RUNNER_ROOT"
+if [[ "$RESUME_RUNNER_ROOT" == 1 ]]; then
+  [[ -d "$RUN_ROOT" && ! -L "$RUN_ROOT" && -d "$RUNNER_ROOT" && ! -L "$RUNNER_ROOT" ]]
+  [[ -x "$RUNNER_ROOT/run.sh" && -x "$RUNNER_ROOT/bin/Runner.Listener" ]]
+else
+  [[ ! -e "$RUN_ROOT" && ! -L "$RUN_ROOT" ]]
+  /bin/mkdir -m 700 -p "$RUN_ROOT"
+  /bin/mkdir -m 700 "$RUNNER_ROOT"
+  /usr/bin/tar -xzf "$CACHE_PATH" -C "$RUNNER_ROOT"
+fi
 [[ -x "$RUNNER_ROOT/run.sh" ]]
 cd "$RUNNER_ROOT"
 /usr/bin/printf '%s\n' "$$" > "$RUNNER_ROOT/launcher.pid"
@@ -225,9 +249,10 @@ printf 'Starting %s for queued job %s. Runner logs will stay attached to this SS
 /usr/bin/caffeinate -i -w "$$" >/dev/null 2>&1 &
 [[ ! -L "$RUNNER_ROOT/_diag" ]]
 /bin/mkdir -m 700 -p "$RUNNER_ROOT/_diag"
-/usr/bin/python3 - "$RUNNER_ROOT/.apple-jit-process-tree.py" "$PROCESS_HELPER_BASE64" <<'PY_HELPER'
+/usr/bin/python3 - "$RUNNER_ROOT/.apple-jit-process-tree.py" "$PROCESS_HELPER_BASE64" "$RESUME_RUNNER_ROOT" <<'PY_HELPER'
 import base64, os, sys
-with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
+flags = os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if sys.argv[3] == "1" else os.O_EXCL)
+with os.fdopen(os.open(sys.argv[1], flags, 0o600), "wb") as stream:
     stream.write(base64.b64decode(sys.argv[2], validate=True))
 PY_HELPER
 export JIT_CONFIG
