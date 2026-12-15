@@ -585,6 +585,14 @@
         "scripts/verify_embedded_release_ci.py": "3d2b0aec6eadc300ef723561af8a12bffde8dc01",
         "scripts/verify_frozen_packaging_repair.py": "260e24944963057939b315970e17ae8f2173c673"
       }
+    },
+    {
+      "product_source_sha": "5ef3fc93fb4ef203bc2b1fd3bf2d050e15882998",
+      "packaging_source_sha": "b7ec081f66125669a9cf4fd275ef1c08fd983a77",
+      "files": {
+        "scripts/apple/optimize_ios_bundle.py": "911a5236fc386b3bb4acd467181df59b171f0f89",
+        "scripts/apple/test_optimize_ios_bundle.py": "0aff3607ab3e042a4322061a3b7b864016b145d4"
+      }
     }
   ]
 }
