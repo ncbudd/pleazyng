@@ -1,7 +1,7 @@
 title=Pleazyng
-major_version=0
-minor_version=1
-build_version=0
+major_version=3
+minor_version=0
+build_version=59
 ui_resolutions=fhd
 mm_icon_focus_fhd=pkg:/images/store-fhd.png
 mm_icon_focus_hd=pkg:/images/store-hd.png

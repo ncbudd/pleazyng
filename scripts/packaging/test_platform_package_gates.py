@@ -35,7 +35,10 @@ class PlatformPackageGateTests(unittest.TestCase):
         source = self.root / "roku"
         for directory in ("components", "source", "images"):
             (source / directory).mkdir(parents=True)
-        (source / "manifest").write_text("title=Pleazyng\nmajor_version=1\n")
+        (self.root / "pubspec.yaml").write_text("version: 3.0.59+218\n")
+        (source / "manifest").write_text(
+            "title=Pleazyng\nmajor_version=0\nminor_version=1\nbuild_version=0\n"
+        )
         (source / "source/config.brs").write_text(
             'function RokuBillingOrigin() as string\n'
             'return "https://billing.pleazyng.app"\nend function\n'
@@ -57,6 +60,8 @@ class PlatformPackageGateTests(unittest.TestCase):
         self.assertEqual(row["archive_ceiling_bytes"], 8 * 1024**2)
         self.assertEqual(json.loads(output.with_name(output.name + ".size.json").read_text()), report)
         with zipfile.ZipFile(output) as package:
+            self.assertEqual(package.read("manifest"),
+                             b"title=Pleazyng\nmajor_version=3\nminor_version=0\nbuild_version=59\n")
             self.assertEqual(set(package.namelist()),
                              {"manifest", "components/main.xml", "source/config.brs"})
 

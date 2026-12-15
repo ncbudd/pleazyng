@@ -12,7 +12,9 @@ from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent / "scripts"))
 sys.path.insert(0, str(ROOT.parent / "scripts" / "packaging"))
+from pubspec_version import parse_pubspec_version
 from release_sizes import measure_release
 
 
@@ -41,6 +43,13 @@ def build_package(root: Path, output: Path, *, pay_candidate: bool = False,
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"invalid input {path}")
         entries[path.relative_to(root).as_posix()] = path.read_bytes()
+    version, _ = parse_pubspec_version((root.parent / "pubspec.yaml").read_text(encoding="utf-8"))
+    manifest = entries["manifest"].decode()
+    for field, value in zip(("major_version", "minor_version", "build_version"), version.split("+", 1)[0].split(".")):
+        manifest, count = re.subn(rf"(?m)^{field}=[^\n]*", f"{field}={value}", manifest)
+        if count != 1:
+            raise ValueError(f"Expected exactly one {field} in the Roku manifest")
+    entries["manifest"] = manifest.encode()
     config = entries["source/config.brs"].decode()
     config = config.replace("https://billing.pleazyng.app", billing_origin)
     if pay_candidate:
