@@ -4,11 +4,15 @@ import '../home/ng_home_view_all.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../detail/ng_more_panel.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../../../focus/dpad_navigator.dart';
 import '../../../i18n/strings.g.dart';
@@ -218,19 +222,48 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   void _hydrateFromCache() {
     if (!_useTabCache) return;
     final entry = NgLibraryTabCache.get(_subjectCacheKey);
-    if (entry == null) return;
-    final raw = entry.hubs;
-    _rawHubs = raw;
-    _hubs = raw == null ? null : ngPrepareHubs(raw, libraryKey: subject.primary.globalKey);
-    _collections = entry.collections;
-    _playlists = entry.playlists;
-    _genres = entry.genres;
+    if (entry != null) {
+      final raw = entry.hubs;
+      _rawHubs = raw;
+      _hubs = raw == null ? null : ngPrepareHubs(raw, libraryKey: subject.primary.globalKey);
+      _collections = entry.collections;
+      _playlists = entry.playlists;
+      _genres = entry.genres;
+    }
+    if (_hubs == null) {
+      unawaited(_hydrateDiskHubs(_subjectCacheKey));
+    }
+  }
+
+  Future<void> _hydrateDiskHubs(String cacheKey) async {
+    final diskHubs = await NgLibraryTabCache.readDiskHubs(cacheKey);
+    if (!mounted || cacheKey != _subjectCacheKey || _hubs != null || diskHubs == null) return;
+    setState(() {
+      _rawHubs = diskHubs;
+      _hubs = ngPrepareHubs(diskHubs, libraryKey: subject.primary.globalKey);
+    });
+    if (_wantFirstCard && _tab == LibraryTabType.recommended && (_hubs?.isNotEmpty ?? false)) {
+      if (!_focusIn(NgLibraryKeys.pills) && !_focusIn(NgLibraryKeys.body)) {
+        _focusFirstCard();
+      } else {
+        _wantFirstCard = false;
+      }
+    }
   }
 
   void _ensureModelStarted() {
     if (_modelStarted) return;
     _modelStarted = true;
     unawaited(_model.start());
+  }
+
+  void _releaseModel(String oldKey) {
+    _model.removeListener(_onModel);
+    if (_useTabCache && _modelStarted) {
+      NgLibraryTabCache.putBrowseModel(oldKey, _model);
+    } else {
+      _model.dispose();
+    }
   }
 
   NgLibrarySubject get subject => widget.subject;
@@ -292,6 +325,14 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   NgBrowseModel _newModel() {
+    if (_useTabCache) {
+      final cached = NgLibraryTabCache.takeBrowseModel(_subjectCacheKey);
+      if (cached != null) {
+        _modelStarted = true;
+        cached.addListener(_onModel);
+        return cached;
+      }
+    }
     _modelStarted = false;
     final model = NgBrowseModel(data: widget.data, subject: subject, store: widget.store)..addListener(_onModel);
     return model;
@@ -307,8 +348,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   void didUpdateWidget(NgLibraryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.subject != widget.subject) {
-      _model.removeListener(_onModel);
-      _model.dispose();
+      final oldKey =
+          '${oldWidget.subject.primary.globalKey}|${oldWidget.subject.members.map((m) => m.globalKey).join(',')}';
+      _releaseModel(oldKey);
       _resetForSubject();
       _model = _newModel();
       _hydrateFromCache();
@@ -409,9 +451,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     for (final remove in _removeSteps) {
       remove();
     }
-    _model.removeListener(_onModel);
+    _releaseModel(_subjectCacheKey);
     _tabSettle.dispose();
-    _model.dispose();
     _grid.dispose();
     _layoutPrefs?.removeListener(_rebuildRecommended);
     _follow.dispose();
@@ -2429,14 +2470,22 @@ class NgCachedLibraryTabs {
   List<LibraryGenre>? genres;
 }
 
-/// Bounded in-memory LRU cache for NG library tabs (Recommended hubs,
-/// Collections, Playlists, Genres) so switching between Movies <-> TV Shows
-/// renders immediately with zero spinner while refreshing quietly when stale.
+/// Bounded in-memory LRU cache + disk snapshot persistence for NG library tabs
+/// (Recommended hubs, Collections, Playlists, Genres) and up to 3 active
+/// [NgBrowseModel] instances so switching between Movies <-> TV Shows and
+/// cold-starting a library renders immediately with zero spinner.
 abstract final class NgLibraryTabCache {
   static const int _maxEntries = 8;
+  static const int _maxBrowseModels = 3;
+  static const int _diskVersion = 1;
   static const Duration _ttl = Duration(minutes: 3);
   static const Duration _staleAfter = Duration(seconds: 45);
+  static const Duration _diskMaxAge = Duration(hours: 24);
+  static final RegExp _unsafeKeyChars = RegExp(r'[^a-zA-Z0-9_-]');
+  static int _tempCounter = 0;
+
   static final Map<String, NgCachedLibraryTabs> _entries = {};
+  static final Map<String, NgBrowseModel> _browseModels = {};
 
   static NgCachedLibraryTabs? get(String key) {
     final e = _entries.remove(key);
@@ -2463,13 +2512,136 @@ abstract final class NgLibraryTabCache {
     return entry;
   }
 
-  static void putHubs(String key, List<MediaHub> hubs) => _touch(key).hubs = hubs;
+  static void putHubs(String key, List<MediaHub> hubs) {
+    _touch(key).hubs = hubs;
+    unawaited(_writeDiskHubs(key, hubs));
+  }
+
   static void putCollections(String key, List<TitleGroup> collections) => _touch(key).collections = collections;
   static void putPlaylists(String key, List<MediaPlaylist> playlists) => _touch(key).playlists = playlists;
   static void putGenres(String key, List<LibraryGenre> genres) => _touch(key).genres = genres;
 
-  static void invalidate(String key) => _entries.remove(key);
-  static void clear() => _entries.clear();
+  static NgBrowseModel? takeBrowseModel(String key) => _browseModels.remove(key);
+
+  static void putBrowseModel(String key, NgBrowseModel model) {
+    final previous = _browseModels.remove(key);
+    if (previous != null && !identical(previous, model)) previous.dispose();
+    _browseModels[key] = model;
+    while (_browseModels.length > _maxBrowseModels) {
+      final oldestKey = _browseModels.keys.first;
+      _browseModels.remove(oldestKey)?.dispose();
+    }
+  }
+
+  static void invalidate(String key) {
+    _entries.remove(key);
+    _browseModels.remove(key)?.dispose();
+    unawaited(_deleteDiskHubs(key));
+  }
+
+  static void clear() {
+    _entries.clear();
+    for (final model in _browseModels.values) {
+      model.dispose();
+    }
+    _browseModels.clear();
+    unawaited(_clearDiskDir());
+  }
+
+  static Future<File> _diskFile(String key) async {
+    final root = await getApplicationSupportDirectory();
+    final safe = key.replaceAll(_unsafeKeyChars, '_');
+    return File(p.join(root.path, 'ng_library', '${safe.isEmpty ? '_' : safe}.json'));
+  }
+
+  static Future<List<MediaHub>?> readDiskHubs(String key) async {
+    try {
+      final file = await _diskFile(key);
+      if (!await file.exists()) return null;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map || decoded['version'] != _diskVersion) return null;
+      final savedAt = DateTime.tryParse(decoded['savedAt'] as String? ?? '');
+      if (savedAt == null || DateTime.now().difference(savedAt) > _diskMaxAge) return null;
+      final rawHubs = decoded['hubs'];
+      if (rawHubs is! List) return null;
+      final hubs = <MediaHub>[];
+      for (final rawHub in rawHubs) {
+        if (rawHub is! Map) continue;
+        final rawItems = rawHub['items'];
+        if (rawItems is! List) continue;
+        final items = <MediaItem>[
+          for (final rawItem in rawItems)
+            if (rawItem is Map) MediaItem.fromJson(Map<String, dynamic>.from(rawItem)),
+        ];
+        hubs.add(
+          MediaHub(
+            id: rawHub['id'] as String? ?? '',
+            identifier: rawHub['identifier'] as String?,
+            title: rawHub['title'] as String? ?? '',
+            type: rawHub['type'] as String? ?? 'mixed',
+            items: items,
+            size: (rawHub['size'] as num?)?.toInt() ?? items.length,
+            more: rawHub['more'] as bool? ?? false,
+            libraryId: rawHub['libraryId'] as String?,
+            serverId: rawHub['serverId'] as String?,
+            serverName: rawHub['serverName'] as String?,
+          ),
+        );
+      }
+      return hubs.isEmpty ? null : hubs;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _writeDiskHubs(String key, List<MediaHub> hubs) async {
+    File? temp;
+    try {
+      final target = await _diskFile(key);
+      await target.parent.create(recursive: true);
+      final payload = jsonEncode({
+        'version': _diskVersion,
+        'savedAt': DateTime.now().toIso8601String(),
+        'hubs': [
+          for (final h in hubs)
+            {
+              'id': h.id,
+              if (h.identifier != null) 'identifier': h.identifier,
+              'title': h.title,
+              'type': h.type,
+              'size': h.size,
+              'more': h.more,
+              if (h.libraryId != null) 'libraryId': h.libraryId,
+              if (h.serverId != null) 'serverId': h.serverId,
+              if (h.serverName != null) 'serverName': h.serverName,
+              'items': [for (final item in h.items) item.copyWith(raw: null).toJson()],
+            },
+        ],
+      });
+      temp = File('${target.path}.${_tempCounter++}.tmp');
+      await temp.writeAsString(payload, flush: true);
+      await temp.rename(target.path);
+    } catch (_) {
+      try {
+        if (temp != null && await temp.exists()) await temp.delete();
+      } catch (_) {}
+    }
+  }
+
+  static Future<void> _deleteDiskHubs(String key) async {
+    try {
+      final file = await _diskFile(key);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  static Future<void> _clearDiskDir() async {
+    try {
+      final root = await getApplicationSupportDirectory();
+      final dir = Directory(p.join(root.path, 'ng_library'));
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
 
   /// Quietly pre-warms Recommended hubs for the top visible video libraries
   /// (e.g. Movies & TV Shows) after Home finishes initial paint so the first
@@ -2478,6 +2650,13 @@ abstract final class NgLibraryTabCache {
     for (final s in subjects.take(2)) {
       final key = '${s.primary.globalKey}|${s.members.map((m) => m.globalKey).join(',')}';
       if (get(key)?.hubs != null) continue;
+      // Hydrate memory from disk first so an immediate switch gets instant paint while network refreshes.
+      final diskHubs = await readDiskHubs(key);
+      if (diskHubs != null && get(key)?.hubs == null) {
+        _touch(key)
+          ..hubs = diskHubs
+          ..updatedAt = DateTime.now().subtract(_staleAfter + const Duration(seconds: 1));
+      }
       try {
         putHubs(key, await data.hubs(s.primary));
       } catch (_) {
