@@ -26,6 +26,7 @@ class PrivateCandidateTests(unittest.TestCase):
             "org.snapetech.pleazyng_3.0.0_arm.ipk": b"verified test package",
             "webos-app-provenance.json": b'{"sourceCommit": "test"}\n',
             "webos-engine-provenance.json": b'{"source": "test"}\n',
+            "webos-runtime-size.json": b'{"schemaVersion": 1}\n',
             "webos-compatibility.json": b'{"releaseEligible": false}\n',
         }
         for name, content in self.files.items():
