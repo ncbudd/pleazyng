@@ -4,8 +4,8 @@ import '../../../theme/mono_theme.dart';
 
 /// Player overlays stay dark regardless of the library's appearance.
 abstract final class PlayerChromeStyle {
-  static const surface = Color(0xFF141E29);
-  static const foreground = Color(0xFFEDF3FA);
+  static const surface = Color(0xFF111318);
+  static const foreground = Color(0xFFF5F7FA);
 
   /// Light/custom theme accents may need lifting to read over the player.
   static Color accent(BuildContext context) => readableAccent(Theme.of(context).colorScheme.primary);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../navigation/ui_hooks.dart';
@@ -19,7 +21,7 @@ import 'tv/settings/ng_settings.dart';
 import 'tv/shell/ng_tv_shell.dart';
 import 'tv/theme/ng_canvas.dart';
 
-/// Compile-time switch for our own debugging: `--dart-define=NG_TV_UI=false` skips [ngBootstrap] entirely.
+/// Compile-time switch for our own debugging: `--dart-define=NG_TV_UI=false` disables TV layout and route hooks.
 /// Never a setting, and never off in a build handed to anyone.
 const bool ngTvUiEnabled = bool.fromEnvironment('NG_TV_UI', defaultValue: true);
 
@@ -154,22 +156,38 @@ Widget ngAppWrapper(BuildContext context, Widget child) => NgCanvasScale(
   ),
 );
 
-/// Starts the new TV UI: on a TV device (and only there) registers the UI font and installs [hooks] into
-/// [UiHooks]. Returns whether it installed anything. Call once, after `TvDetectionService` has resolved.
-///
-/// Off TV, or while [hooks] is empty, the app runs exactly as it does without the new UI. The font load is
-/// capped at [fontWait]; text re-lays out in the font when it lands.
-Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = const Duration(seconds: 1)}) async {
-  if (!ngTvUiActive || hooks.isEmpty) return false;
-  installNgHooks(hooks);
-  UiHooks.appWrapper = ngAppWrapper;
-  if (ngLegacyTags) installNgLegacyDetector();
+/// Touch and desktop shells share the typeface and keep native navigation.
+Future<void> _registerFont(Duration fontWait) async {
   try {
     await BundledFonts.registerUiFont().timeout(fontWait, onTimeout: () {});
   } catch (error, stackTrace) {
-    // The platform font keeps painting; the UI itself still works.
-    appLogger.w('TV UI font could not be registered', error: error, stackTrace: stackTrace);
+    appLogger.w('UI font could not be registered', error: error, stackTrace: stackTrace);
   }
+}
+
+/// Desktop shares the browsing shell while keeping the window, player and sign-in at native scale.
+Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = const Duration(seconds: 1)}) async {
+  if (!ngTvUiActive) {
+    unawaited(_registerFont(fontWait));
+    final shell = hooks.tvShell;
+    if (ngTvUiEnabled && PlatformDetector.isDesktopOS() && !PlatformDetector.isAutomotiveMedia() && shell != null) {
+      UiHooks.tvShell = (context, request) {
+        final page = shell(context, request);
+        return page == null ? null : NgCanvasScale(desktop: true, child: page);
+      };
+      UiHooks.detailRoute = hooks.detailRoute;
+      UiHooks.collectionRoute = hooks.collectionRoute;
+      UiHooks.playlistRoute = hooks.playlistRoute;
+      UiHooks.personRoute = hooks.personRoute;
+      return true;
+    }
+    return false;
+  }
+  if (hooks.isEmpty) return false;
+  installNgHooks(hooks);
+  UiHooks.appWrapper = ngAppWrapper;
+  if (ngLegacyTags) installNgLegacyDetector();
+  await _registerFont(fontWait);
   return true;
 }
 

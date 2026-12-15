@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/ng_tokens.dart';
@@ -99,7 +100,7 @@ class NgStateBlock extends StatelessWidget {
             // Pills may run past the block's text width (the boards let them), without clipping.
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
+              physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
               clipBehavior: Clip.none,
               child: NgPillRow(children: actions),
             ),

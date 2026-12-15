@@ -26,13 +26,22 @@ void main() {
       await tester.pump();
     }
 
-    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: player.buildView(id)));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1920, 1080);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FittedBox(child: SizedBox(width: 1200, height: 675, child: player.buildView(id))),
+      ),
+    );
     await event({'event': 'initialized', 'width': 1280, 'height': 720, 'duration': 60000});
     await event({'event': 'onLoaded'});
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(resizeCalls.last['srcRect'], [0, 0, 1280, 720]);
     final destination = resizeCalls.last['dstRect'];
+    expect(destination, [0, 0, 1920, 1080]);
     final count = resizeCalls.length;
     await event({'event': 'initialized', 'width': 1920, 'height': 1080, 'duration': 60000});
     await tester.pump();

@@ -29,7 +29,7 @@ class SettingsSectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: tokens(context).textMuted, fontWeight: .w600),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(color: tokens(context).text, fontWeight: .w700),
       ),
     );
   }
@@ -109,7 +109,9 @@ class SettingsGroup extends StatelessWidget {
         Padding(
           padding: margin,
           child: ListTileTheme.merge(
-            visualDensity: PlatformDetector.isAutomotive() ? VisualDensity.standard : const VisualDensity(vertical: -3),
+            visualDensity: PlatformDetector.isAutomotive() || PlatformDetector.isMobile(context)
+                ? VisualDensity.standard
+                : const VisualDensity(vertical: -3),
             child: Column(
               children: [
                 for (var i = 0; i < children.length; i++) ...[

@@ -8,6 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
+import '../../../navigation/page_refresh_shortcut.dart';
+import '../../../navigation/settings_shortcut.dart';
 
 import '../../../widgets/app_icon.dart';
 import '../../../services/watch_actions.dart';
@@ -101,8 +104,7 @@ Widget? buildNgTvShell(BuildContext context, TvShellRequest request) => NgTvShel
 /// screensaver, Back passthrough and the press-twice exit. What it draws is the NG rail and Home; every other
 /// page is Keith's screen, hosted in a [MainScreenFocusScope] so Left at its edge and Back reach the rail.
 ///
-/// Left out on purpose (TV only): desktop window handling, state restoration, the mobile bottom bar and the
-/// keyboard shortcuts.
+/// Desktop shares this shell with native window handling and keyboard shortcuts.
 class NgTvShell extends StatefulWidget {
   const NgTvShell({
     super.key,
@@ -121,7 +123,8 @@ class NgTvShell extends StatefulWidget {
   State<NgTvShell> createState() => NgTvShellState();
 }
 
-class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObserver, ShellDutiesMixin<NgTvShell> {
+class NgTvShellState extends State<NgTvShell>
+    with RouteAware, WidgetsBindingObserver, WindowListener, ShellDutiesMixin<NgTvShell> {
   final GlobalKey<NgShellFrameState> _frame = GlobalKey();
   final GlobalKey<NgToastHostState> _toasts = GlobalKey();
   final GlobalKey<FoldBrowserState> _foldBrowser = GlobalKey();
@@ -196,6 +199,10 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   @override
   void initState() {
     super.initState();
+    if (PlatformDetector.isDesktopOS()) {
+      windowManager.addListener(this);
+      unawaited(windowManager.setPreventClose(true));
+    }
     _isOffline = widget.isOfflineMode;
     _offlineUntilConnected = widget.isOfflineMode;
     NgSearchRequest.pending.addListener(_onSearchRequest);
@@ -372,7 +379,14 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
   }
 
   @override
+  void onWindowClose() => requestDesktopExit();
+
+  @override
   void dispose() {
+    if (PlatformDetector.isDesktopOS()) {
+      windowManager.removeListener(this);
+      unawaited(windowManager.setPreventClose(false));
+    }
     if (identical(UiHooks.openMusicDestination, _showMusicDestination)) UiHooks.openMusicDestination = null;
     NgSearchRequest.pending.removeListener(_onSearchRequest);
     _libraryPrefs
@@ -1380,6 +1394,21 @@ class NgTvShellState extends State<NgTvShell> with RouteAware, WidgetsBindingObs
             skipTraversal: true,
             onKeyEvent: (node, event) {
               if (event is KeyDownEvent || event is KeyRepeatEvent) recordScreensaverActivity();
+              if (PlatformDetector.isDesktopOS()) {
+                if (isSettingsShortcut(event)) {
+                  _openSettings();
+                  return KeyEventResult.handled;
+                }
+                final keys = HardwareKeyboard.instance;
+                if (event is KeyDownEvent &&
+                    event.logicalKey == LogicalKeyboardKey.keyF &&
+                    (keys.isControlPressed || keys.isMetaPressed) &&
+                    tabs.any((tab) => tab.id == NavigationTabId.search)) {
+                  _selectTab(NavigationTabId.search);
+                  return KeyEventResult.handled;
+                }
+                return dispatchPageRefreshShortcut(event, _screenKeys[_currentTab]?.currentState);
+              }
               return KeyEventResult.ignored;
             },
             child: Listener(

@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'dart:async';
 
 import '../../../media/ids.dart';
@@ -1061,7 +1062,7 @@ class _NgPlaceholderRows extends StatelessWidget {
       padding: EdgeInsets.only(left: left, bottom: 44, top: 24),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
+        physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
         child: Row(
           children: [
             for (var i = 0; i < count; i++)

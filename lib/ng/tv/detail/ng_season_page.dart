@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -391,7 +392,7 @@ class _NgSeasonPageState extends State<NgSeasonPage> {
     final viewport = size.height - NgSeasonLayout.listTop;
     return ListView.builder(
       controller: _scrollOf(season, eps),
-      physics: const NeverScrollableScrollPhysics(),
+      physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
       // Room under the last row so it can rest on the second slot too, clear of the fade.
       padding: EdgeInsets.only(
         left: NgMovieLayout.left,

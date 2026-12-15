@@ -85,8 +85,7 @@ class BundledFonts {
 
   /// Registers [uiFontFamily] for UI text on every platform, once. Text that
   /// names the family paints the platform font until this completes, then
-  /// re-lays out in the family. Only the TV UI calls this, so other installs
-  /// never decode or hold the fonts.
+  /// re-lays out in the family.
   static Future<void> registerUiFont() {
     return _uiFontRegistration ??= _registerUiFont().catchError((Object error, StackTrace stackTrace) {
       _uiFontRegistration = null;

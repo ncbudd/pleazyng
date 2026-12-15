@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -140,7 +141,7 @@ class NgTitleGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) => ListView.builder(
         controller: controller,
-        physics: const NeverScrollableScrollPhysics(),
+        physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
         clipBehavior: Clip.none,
         padding: EdgeInsets.only(
           top: topPadding,

@@ -88,7 +88,11 @@ class VideoControlButton extends StatelessWidget {
       final Widget control;
       if (label != null) {
         control = Material(
-          type: MaterialType.transparency,
+          color: PlayerChromeStyle.surface.withValues(alpha: .48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(tokens(context).radiusMd),
+            side: BorderSide(color: PlayerChromeStyle.foreground.withValues(alpha: .16)),
+          ),
           child: InkWell(
             onTap: onPressed,
             onLongPress: onLongPress,

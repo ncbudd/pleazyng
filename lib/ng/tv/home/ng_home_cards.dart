@@ -221,7 +221,9 @@ KeyEventResult ngHandleCardKey(KeyEvent event, bool Function(NgCardKey key) onKe
 }
 
 class _NgHomeCardState extends State<NgHomeCard> {
-  bool _focused = false;
+  bool _hovered = false;
+  bool _hasFocus = false;
+  bool get _focused => _hovered || _hasFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -232,22 +234,28 @@ class _NgHomeCardState extends State<NgHomeCard> {
       focusKey: widget.focusKey,
       onKeyEvent: (node, event) => ngHandleCardKey(event, widget.onKey),
       onFocusChange: (focused) {
-        setState(() => _focused = focused);
+        setState(() => _hasFocus = focused);
         if (focused) widget.onFocused?.call();
       },
-      child: GestureDetector(
-        onTap: () => widget.onKey(NgCardKey.select),
-        onLongPress: () => widget.onKey(NgCardKey.menu),
-        child: SizedBox(
-          width: size.width,
-          height: size.height + NgHomeCard.captionSlot(widget.shape),
-          child: NgEdgeGate(
-            child: Builder(
-              builder: (context) => switch (widget.shape) {
-                HomeCardShape.poster => _poster(context, tokens, size, dimmed),
-                HomeCardShape.landscape => _landscape(context, tokens, size, dimmed),
-                HomeCardShape.collection => _collection(context, tokens, size, dimmed),
-              },
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onSecondaryTap: () => widget.onKey(NgCardKey.menu),
+          onTap: () => widget.onKey(NgCardKey.select),
+          onLongPress: () => widget.onKey(NgCardKey.menu),
+          child: SizedBox(
+            width: size.width,
+            height: size.height + NgHomeCard.captionSlot(widget.shape),
+            child: NgEdgeGate(
+              child: Builder(
+                builder: (context) => switch (widget.shape) {
+                  HomeCardShape.poster => _poster(context, tokens, size, dimmed),
+                  HomeCardShape.landscape => _landscape(context, tokens, size, dimmed),
+                  HomeCardShape.collection => _collection(context, tokens, size, dimmed),
+                },
+              ),
             ),
           ),
         ),

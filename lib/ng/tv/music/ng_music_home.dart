@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -725,7 +726,7 @@ class _NgMusicLoadingState extends State<NgMusicLoading> {
             const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
+              physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
               child: SizedBox(
                 height: NgMusicLayout.card,
                 child: Row(

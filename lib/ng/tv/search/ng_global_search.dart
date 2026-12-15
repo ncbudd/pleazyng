@@ -1,3 +1,4 @@
+import '../../../utils/platform_detector.dart';
 import 'package:provider/provider.dart';
 import '../../../screens/sources/source_detail_screen.dart';
 import '../../../screens/iptv/iptv_vod_screen.dart';
@@ -1030,7 +1031,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          physics: const NeverScrollableScrollPhysics(),
+          physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.only(left: NgObsidian.leadInset),
           child: Row(
             children: [
@@ -1053,7 +1054,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     );
     return SingleChildScrollView(
       key: const ValueKey('ng-search-loading'),
-      physics: const NeverScrollableScrollPhysics(),
+      physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.only(top: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1082,7 +1083,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       child: SingleChildScrollView(
         key: const ValueKey('ng-search-all'),
         controller: _page,
-        physics: const NeverScrollableScrollPhysics(),
+        physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
         clipBehavior: Clip.none,
         padding: const EdgeInsets.only(top: 6, bottom: 80),
         child: Column(
@@ -1132,7 +1133,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 child: SingleChildScrollView(
                   controller: _rows[kind],
                   scrollDirection: Axis.horizontal,
-                  physics: const NeverScrollableScrollPhysics(),
+                  physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
                   clipBehavior: Clip.none,
                   // The first card clears the rail: its ring and scale never touch the divider (B37 lead inset).
                   padding: EdgeInsets.only(left: NgObsidian.leadInset, right: tokens.contentRightInset),

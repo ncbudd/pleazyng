@@ -7,6 +7,7 @@ import 'package:plezy/navigation/settings_shortcut.dart';
 import 'package:plezy/navigation/navigation_tabs.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/ng_bootstrap.dart';
+import 'package:plezy/ng/tv/theme/ng_canvas.dart';
 import 'package:plezy/ng/tv/detail/ng_detail_route.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_hooks.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_routes.dart';
@@ -122,7 +123,25 @@ void main() {
       expect(seen!.initialSourceLibrary, isTrue);
     });
 
-    testWidgets('an installed hook is ignored off TV', (tester) async {
+    testWidgets('desktop boots the Ng shell with native player and window coordinates', (tester) async {
+      await _forceTv(false);
+      PlatformDetector.debugSetIsDesktopOSOverride(true);
+      final context = await _context(tester);
+      expect(await ngBootstrap(fontWait: Duration.zero), isTrue);
+      final shell =
+          UiHooks.buildTvShell(
+                context,
+                const TvShellRequest(isOfflineMode: false, initialPromptHandled: true, initialSourceLibrary: false),
+              )
+              as NgCanvasScale;
+      expect(shell.desktop, isTrue);
+      expect(shell.child, isA<NgTvShell>());
+      expect(UiHooks.playerControls, isNull);
+      expect(UiHooks.appWrapper, isNull);
+      await tester.pump(Duration.zero);
+    });
+
+    testWidgets('an installed hook is ignored on phones', (tester) async {
       await _forceTv(false);
       final context = await _context(tester);
       UiHooks.tvShell = (context, request) => const Text('ng shell');
@@ -328,9 +347,9 @@ void main() {
       }
     });
 
-    test('the warm palette names the bundled UI font; no other palette does', () {
+    test('TV and native palettes share the bundled UI font', () {
       expect(monoTheme(MonoPalette.warm).textTheme.bodyMedium?.fontFamily, uiFontFamily);
-      expect(monoTheme(MonoPalette.oled).textTheme.bodyMedium?.fontFamily, isNot(uiFontFamily));
+      expect(monoTheme(MonoPalette.oled).textTheme.bodyMedium?.fontFamily, uiFontFamily);
     });
 
     test('installNgHooks puts each builder in its seam', () {

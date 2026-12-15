@@ -62,7 +62,7 @@ class MonoPalette {
   /// focus ring. Body text remains neutral across all built-in appearances.
   final Color accent;
 
-  // Quiet graphite surfaces with a lagoon accent. OLED retains true black.
+  // Obsidian and platinum in dark mode. OLED retains true black.
   static const light = MonoPalette(
     bg: Color(0xFFF4F7F9),
     surface: Color(0xFFFFFFFF),
@@ -72,20 +72,20 @@ class MonoPalette {
     accent: Color(0xFF0B7268),
   );
   static const dark = MonoPalette(
-    bg: Color(0xFF0B1118),
-    surface: Color(0xFF141E29),
-    outline: Color(0xFF293A49),
-    text: Color(0xFFEDF3FA),
-    textMuted: Color(0xFF9BAFC2),
-    accent: Color(0xFF5ED8C5),
+    bg: Color(0xFF07080B),
+    surface: Color(0xFF111318),
+    outline: Color(0xFF30343D),
+    text: Color(0xFFF5F7FA),
+    textMuted: Color(0xFFB8C0CC),
+    accent: Color(0xFFD1E5FF),
   );
   static const oled = MonoPalette(
     bg: Color(0xFF000000), // Pure black for OLED
     surface: Color(0xFF0B1014),
-    outline: Color(0xFF293A49),
-    text: Color(0xFFEDF3FA),
-    textMuted: Color(0xFF9BAFC2),
-    accent: Color(0xFF5ED8C5),
+    outline: Color(0xFF30343D),
+    text: Color(0xFFF5F7FA),
+    textMuted: Color(0xFFB8C0CC),
+    accent: Color(0xFFD1E5FF),
   );
 
   // Presets keep bg/surface low-chroma so artwork stays the loudest thing on
@@ -331,7 +331,13 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       foregroundColor: c.text,
-      titleTextStyle: TextStyle(color: c.text, fontSize: 18, fontWeight: .w600, letterSpacing: -0.1),
+      titleTextStyle: TextStyle(
+        fontFamily: uiFontFamily,
+        color: c.text,
+        fontSize: 20,
+        fontWeight: .w700,
+        letterSpacing: -0.45,
+      ),
     ),
     textTheme: Typography.englishLike2021
         .apply(bodyColor: c.text, displayColor: c.text)
@@ -385,18 +391,26 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       textColor: c.text,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: c.bg,
+      backgroundColor: c.surface,
       elevation: 0,
       indicatorColor: c.accent.withValues(alpha: 0.12),
       indicatorShape: NavigationIndicatorShape(markerColor: c.accent),
-      labelTextStyle: WidgetStatePropertyAll(TextStyle(color: c.textMuted, fontSize: 11)),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final active = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontFamily: uiFontFamily,
+          color: active ? c.text : c.textMuted,
+          fontSize: 11,
+          fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+        );
+      }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final active = states.contains(WidgetState.selected);
         return IconThemeData(opacity: active ? 1 : 0.6, size: 22, color: active ? c.accent : c.text);
       }),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: c.bg,
+      backgroundColor: c.surface,
       useIndicator: true,
       indicatorColor: c.accent.withValues(alpha: 0.12),
       indicatorShape: NavigationIndicatorShape(markerColor: c.accent),
@@ -422,9 +436,9 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
   final themed = base.copyWith(
     extensions: [
       MonoTokens(
-        radiusSm: 10,
-        radiusMd: 12,
-        radiusLg: 20,
+        radiusSm: 7,
+        radiusMd: 9,
+        radiusLg: 14,
         radiusXs: 5,
         groupGap: 2,
         space: 12,
@@ -441,11 +455,10 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       ),
     ],
   );
-  return c == MonoPalette.warm ? _withUiFont(themed, uiFontFamily) : themed;
+  return _withUiFont(themed, uiFontFamily);
 }
 
-/// The bundled UI font family (`BundledFonts.uiFontFamily`); only the TV UI
-/// registers it, so only its palette names it.
+/// Shared with the TV kit and registered by BundledFonts.
 const String uiFontFamily = 'Inter';
 
 ThemeData _withUiFont(ThemeData theme, String family) => theme.copyWith(

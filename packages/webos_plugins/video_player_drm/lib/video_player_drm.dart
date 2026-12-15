@@ -75,13 +75,10 @@ class _VideoWidgetState extends State<_VideoWidget> {
     final box = _videoBoxKey.currentContext?.findRenderObject() as RenderBox?;
     if (box != null) {
       if (ready) {
-        final pos = box.localToGlobal(Offset.zero);
-        double x = pos.dx;
-        double y = pos.dy;
-        double w = box.size.width;
-        double h = box.size.height;
-        if (!x.isNaN && !y.isNaN) {
-          _rectChanged(x, y, w, h);
+        // The hardware plane is outside Flutter's scaled TV canvas.
+        final bounds = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+        if (bounds.isFinite && !bounds.isEmpty) {
+          _rectChanged(bounds.left, bounds.top, bounds.width, bounds.height);
         }
       } else {
         _resetRect(true);

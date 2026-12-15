@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- Open the Ng home, navigation and detail pages on desktop with mouse scrolling, hover and right-click actions.
+- Fit webOS hardware video to the scaled screen and keep the original source crop.
+- Give Roku larger menu rows and a dedicated panel for the focused title, list position and connection status.
+- Adapt [@ncbudd](https://github.com/ncbudd)’s [TV design](https://github.com/ncbudd/pleazyng/commit/d1050bcd5955cb1df70625a5ffbd88dbb1e91285) for desktop, phone and tablet with responsive featured titles, Play and Details actions, artwork hover feedback and shared typography.
+- Keep TV controls and rows at a consistent viewing size across resolutions and center the connection screen.
 - Serve the Chocolatey package icon through a Chocolatey-compatible CDN.
 
 - Publish directly installable Android APKs per CPU architecture, keep updater-compatible archives, and separate Fire TV emulator payloads from physical-device packages.

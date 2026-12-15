@@ -1182,7 +1182,7 @@ Future<_StartupDependencies> _initializeStartup(SettingsService settings, {File?
         VideoDecodeCapabilities.getInstance(),
       ).wait;
     });
-    // The new TV UI (lib/ng) installs its hooks once TV detection has answered; elsewhere it does nothing.
+    // Install the appropriate Ng navigation after device detection.
     // The decision to run it waits for detection itself: the combined phase above can time out (10 s) on a slow cold
     // boot while detection is still running, which used to leave the old UI on for that whole launch. The singleton is
     // memoised, so this joins the same detection instead of starting another.
@@ -1287,7 +1287,7 @@ void _startNonessentialInitialization(SettingsService settings) {
     }
   });
 
-  if (!automotiveMediaOnly)
+  if (!automotiveMediaOnly) {
     bestEffort('Gamepad', () {
       if (!PlatformDetector.isTizenBuild()) {
         GamepadService.instance.start();
@@ -1296,6 +1296,7 @@ void _startNonessentialInitialization(SettingsService settings) {
         AppleTvRemoteTouchService.instance.start();
       }
     });
+  }
 
   if (PlatformDetector.isDesktopOS()) {
     bestEffort('Discord RPC', DiscordRPCService.instance.initialize);
@@ -2505,9 +2506,16 @@ class FormFactorScale extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    // Keep the existing Apple TV path independent of settings so its 2×
-    // behavior and overscan handling remain unchanged.
+    // Ng already scales the full surface. Only legacy tvOS needs the 2× transform.
     if (PlatformDetector.isAppleTV()) {
+      if (ngTvUiActive) {
+        return MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(padding: .zero, viewPadding: .zero, viewInsets: .zero, systemGestureInsets: .zero),
+          child: child,
+        );
+      }
       return _scaledSurface(child: child, scale: _appleTvScale, zeroInsets: true);
     }
     if (!PlatformDetector.isAutomotive()) {
@@ -2851,8 +2859,9 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
 
       var bindingSucceeded = activeProfile.lastBindingSucceeded;
       if (shouldPrompt) {
-        await Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
         if (!mounted) {
           return;
         }
