@@ -33,6 +33,8 @@ WEB_ASSETS = frozenset(WEB_PREFIX + name for name in (
     "flutter_whisper_worker.js",
 ))
 RECEIPT_NAME = "pleazyng-ios-size-cleanup.json"
+MIN_NOTICE_HASH_BYTES = 64 * 1024
+MAX_NOTICE_HASH_BYTES = 256 * 1024**2
 
 
 class BundleSizeError(ValueError):
