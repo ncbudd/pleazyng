@@ -5,11 +5,13 @@ into a TV or mobile listing without checking which features, controls and media
 formats are present in that store's build. Product pages must describe the
 app's own experience, not the features of another Pleazyng package.
 
+See the [search baseline and screenshot plan](store-search.md) for the US and Canadian storefronts.
+
 ## Short descriptions
 
-Google Play short description (64 characters):
+Google Play short description (69 characters):
 
-> Plex, Jellyfin and Emby player with downloads and watchlist sync
+> Watch movies, resume shows and play music from Plex, Jellyfin or Emby
 
 Apple App Store subtitle (28 characters):
 
@@ -82,7 +84,11 @@ listing metadata must not state the app or IAP price.
 
 ## Google Play: Android phones, tablets and TV
 
-> Pleazyng connects your Android device to your own Plex, Jellyfin or Emby server. Browse and play available movies, shows and music, follow saved playback progress, manage watchlists, and choose available audio and subtitle tracks. Supported servers and devices may also provide Live TV, DVR, offline downloads and Watch Together. Playback quality and feature availability depend on the server, account, media and device. Pleazyng does not provide media or a server. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
+> Pick up a show where you left off, find a movie on your watchlist or play music from your own Plex, Jellyfin or Emby server. Pleazyng is a media player for Android phones, tablets and TV.
+>
+> Choose an audio track or turn on subtitles while you watch. On supported devices and servers, you can download titles for offline viewing, watch live TV, use DVR or start a Watch Together session.
+>
+> You need access to a compatible server. Pleazyng supplies no media or server. Available features and playback quality depend on your server, account, media and device. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
 
 Use current Android captures from the Play-signed build. Do not use Amazon-flavor
 screenshots as proof of the Play purchase, review-access or entitlement flow.
@@ -97,15 +103,87 @@ other platforms.
 
 #### iPhone and iPad
 
-> Pleazyng brings your personal media and reading libraries together. Connect your Plex, Jellyfin or Emby server, or add authorized local, network and cloud sources. Search connected libraries, resume playback and reading progress, manage watchlists, select available audio/subtitle tracks, and use video, music, podcast and audiobook players. Read EPUB/KEPUB and PDF books, magazines and CBZ/CBR/CB7 comics. Book sources include OPDS catalogs (including Calibre and Kavita), Komga, Audiobookshelf and BookOrbit; Hardcover can import shelves and reading progress. Listening sources include OpenSubsonic and Podcast RSS/Atom, with discovery through Apple Podcasts and Podcast Index. File sources include SMB, WebDAV/Nextcloud, FTP/FTPES/FTPS, SFTP, NFSv3, DLNA, Google Drive, OneDrive, Dropbox and S3-compatible storage. Optional services include Trakt metadata/watchlists, OpenSubtitles search and your own SeerrNG requests. Public-library links include Open Library, Hoopla, Palace, cloudLibrary, BorrowBox, Cantook and Onleihe; supported OPDS borrowing depends on provider access, and Hoopla titles open in Hoopla. Features and formats vary by device and source. This Apple version excludes game streaming and emulation, including Steam and Moonlight/GameStream, as well as Stremio, debrid, torrent and magnet features. A 31-day free trial unlocks the paid features available in this Apple version, with no subscription or automatic charge. After it ends, access requires an optional one-time lifetime purchase at the App Store price shown. Where a connected source explicitly permits it, supported personal media and books can be saved for offline use. Pleazyng provides no media, channels, catalog, accounts or content rights; users must connect only sources they are authorized to access. IPTV supports user-supplied M3U URLs/files, Xtream Codes and Stalker/Ministra portals, plus compatible Tunerr or Dispatcharr feeds, for authorized channels, guides and supported VOD. No IPTV source is bundled or suggested; recording, time-shift and downloads are disabled.
+> Pleazyng lets you resume a movie, listen to an audiobook or pick up a comic where you left off on iPhone and iPad. Connect your Plex, Jellyfin or Emby server, or open your own local, network and cloud files.
+>
+> Watch and listen
+>
+> Search your libraries, manage your watchlist and choose from the audio tracks and subtitles your server provides. Play music, podcasts and audiobooks from compatible sources. Save supported personal media and books for offline use when your source explicitly permits it.
+>
+> Read books and comics
+>
+> Open EPUB and KEPUB books, PDFs, magazines and CBZ, CBR or CB7 comics. Book sources include OPDS catalogs (including Calibre and Kavita), Komga, Audiobookshelf and BookOrbit. Hardcover can import shelves and reading progress.
+>
+> Connect your sources
+>
+> Listening sources include OpenSubsonic and Podcast RSS/Atom, with discovery through Apple Podcasts and Podcast Index. File sources include SMB, WebDAV/Nextcloud, FTP/FTPES/FTPS, SFTP, NFSv3, DLNA, Google Drive, OneDrive, Dropbox and S3-compatible storage. Optional services include Trakt metadata/watchlists, OpenSubtitles search and your own SeerrNG requests.
+>
+> Public-library links include Open Library, Hoopla, Palace, cloudLibrary, BorrowBox, Cantook and Onleihe. Supported OPDS borrowing depends on provider access, and Hoopla titles open in Hoopla. Features and formats vary by device and source.
+>
+> Trial and lifetime access
+>
+> A 31-day free trial unlocks the paid features available in this Apple version, with no subscription or automatic charge. After it ends, access requires an optional one-time lifetime purchase at the App Store price shown.
+>
+> Content and availability
+>
+> Pleazyng provides no media, channels, catalog, accounts or content rights. Connect only sources you are authorized to access. IPTV supports user-supplied M3U URLs/files, Xtream Codes and Stalker/Ministra portals, plus compatible Tunerr or Dispatcharr feeds, for authorized channels, guides and supported VOD. No IPTV source is bundled or suggested. IPTV recording, time-shift and downloads are disabled.
+>
+> This Apple version excludes game streaming and emulation, including Steam and Moonlight/GameStream, as well as Stremio, debrid, torrent and magnet features.
 
 #### Apple TV
 
-> Pleazyng connects Apple TV to your personal Plex, Jellyfin or Emby libraries and compatible media sources. Browse and play video, music, podcasts and audiobooks; read supported EPUB books, PDF pages, magazines and CBZ/CBR/CB7 comics with the remote. Book sources include OPDS catalogs (including Calibre and Kavita), Komga, Audiobookshelf and BookOrbit; Hardcover can import shelves and reading progress. Listening sources include OpenSubsonic and Podcast RSS/Atom, with discovery through Apple Podcasts and Podcast Index. File sources include SMB, WebDAV/Nextcloud, FTP/FTPES/FTPS, SFTP, NFSv3, DLNA, Google Drive, OneDrive, Dropbox and S3-compatible storage. Optional services include Trakt metadata/watchlists, OpenSubtitles search and your own SeerrNG requests. Public-library access varies by provider; compatible OPDS borrowing requires authorized access, while Hoopla titles open in Hoopla. Features and formats vary by source and Apple TV. This Apple version excludes game streaming and emulation, including Steam and Moonlight/GameStream, as well as Stremio, debrid, torrent and magnet features. A 31-day free trial unlocks the paid features available in this Apple version, with no subscription or automatic charge. After it ends, access requires an optional one-time lifetime purchase at the App Store price shown. Pleazyng provides no media, channels, catalog, accounts or content rights; users must connect only sources they are authorized to access. IPTV supports user-supplied M3U URLs/files, Xtream Codes and Stalker/Ministra portals, plus compatible Tunerr or Dispatcharr feeds, for authorized channels, guides and supported VOD. No IPTV source is bundled or suggested; recording, time-shift and downloads are disabled.
+> Pleazyng lets you browse your Plex, Jellyfin or Emby library with the Apple TV remote. Resume a show, put on an album or page through a comic on the big screen.
+>
+> Watch and listen
+>
+> Search your libraries, manage your watchlist and choose from the audio tracks and subtitles your server provides. Play music, podcasts and audiobooks from compatible sources.
+>
+> Read books and comics
+>
+> Open EPUB books, PDFs, magazines and CBZ, CBR or CB7 comics. Book sources include OPDS catalogs (including Calibre and Kavita), Komga, Audiobookshelf and BookOrbit. Hardcover can import shelves and reading progress.
+>
+> Connect your sources
+>
+> Listening sources include OpenSubsonic and Podcast RSS/Atom, with discovery through Apple Podcasts and Podcast Index. File sources include SMB, WebDAV/Nextcloud, FTP/FTPES/FTPS, SFTP, NFSv3, DLNA, Google Drive, OneDrive, Dropbox and S3-compatible storage. Optional services include Trakt metadata/watchlists, OpenSubtitles search and your own SeerrNG requests.
+>
+> Public-library access varies by provider. Compatible OPDS borrowing requires authorized access, while Hoopla titles open in Hoopla. Features and formats vary by source and Apple TV.
+>
+> Trial and lifetime access
+>
+> A 31-day free trial unlocks the paid features available in this Apple version, with no subscription or automatic charge. After it ends, access requires an optional one-time lifetime purchase at the App Store price shown.
+>
+> Content and availability
+>
+> Pleazyng provides no media, channels, catalog, accounts or content rights. Connect only sources you are authorized to access. IPTV supports user-supplied M3U URLs/files, Xtream Codes and Stalker/Ministra portals, plus compatible Tunerr or Dispatcharr feeds, for authorized channels, guides and supported VOD. No IPTV source is bundled or suggested. IPTV recording, time-shift and downloads are disabled.
+>
+> This Apple version excludes game streaming and emulation, including Steam and Moonlight/GameStream, as well as Stremio, debrid, torrent and magnet features.
 
 ### macOS description
 
-> Pleazyng brings your personal media and reading libraries together. Connect your Plex, Jellyfin or Emby server, or add authorized local, network and cloud sources. Search connected libraries, resume playback and reading progress, manage watchlists, select available audio/subtitle tracks, and use video, music, podcast and audiobook players. Read EPUB/KEPUB and PDF books, magazines and CBZ/CBR/CB7 comics. Book sources include OPDS catalogs (including Calibre and Kavita), Komga, Audiobookshelf and BookOrbit; Hardcover can import shelves and reading progress. Listening sources include OpenSubsonic and Podcast RSS/Atom, with discovery through Apple Podcasts and Podcast Index. File sources include SMB, WebDAV/Nextcloud, FTP/FTPES/FTPS, SFTP, NFSv3, DLNA, Google Drive, OneDrive, Dropbox and S3-compatible storage. Optional services include Trakt metadata/watchlists, OpenSubtitles search and your own SeerrNG requests. Public-library access varies by provider; compatible OPDS borrowing requires authorized access, while Hoopla titles open in Hoopla. Features and formats vary by device and source. This Apple version excludes game streaming and emulation, including Steam and Moonlight/GameStream, as well as Stremio, debrid, torrent and magnet features. A 31-day free trial unlocks the paid features available in this Apple version, with no subscription or automatic charge. After it ends, access requires an optional one-time lifetime purchase at the App Store price shown. Where a connected source explicitly permits it, supported personal media and books can be saved for offline use. Pleazyng provides no media, channels, catalog, accounts or content rights; users must connect only sources they are authorized to access. IPTV supports user-supplied M3U URLs/files, Xtream Codes and Stalker/Ministra portals, plus compatible Tunerr or Dispatcharr feeds, for authorized channels, guides and supported VOD. No IPTV source is bundled or suggested; recording, time-shift and downloads are disabled.
+> Pleazyng brings movies on your media server, music on a network drive and books on your Mac into one app. Connect Plex, Jellyfin or Emby, or open local, network and cloud files.
+>
+> Watch and listen
+>
+> Search your libraries, manage your watchlist and choose from the audio tracks and subtitles your server provides. Play music, podcasts and audiobooks from compatible sources. Save supported personal media and books for offline use when your source explicitly permits it.
+>
+> Read books and comics
+>
+> Open EPUB and KEPUB books, PDFs, magazines and CBZ, CBR or CB7 comics. Book sources include OPDS catalogs (including Calibre and Kavita), Komga, Audiobookshelf and BookOrbit. Hardcover can import shelves and reading progress.
+>
+> Connect your sources
+>
+> Listening sources include OpenSubsonic and Podcast RSS/Atom, with discovery through Apple Podcasts and Podcast Index. File sources include SMB, WebDAV/Nextcloud, FTP/FTPES/FTPS, SFTP, NFSv3, DLNA, Google Drive, OneDrive, Dropbox and S3-compatible storage. Optional services include Trakt metadata/watchlists, OpenSubtitles search and your own SeerrNG requests.
+>
+> Public-library access varies by provider. Compatible OPDS borrowing requires authorized access, while Hoopla titles open in Hoopla. Features and formats vary by device and source.
+>
+> Trial and lifetime access
+>
+> A 31-day free trial unlocks the paid features available in this Apple version, with no subscription or automatic charge. After it ends, access requires an optional one-time lifetime purchase at the App Store price shown.
+>
+> Content and availability
+>
+> Pleazyng provides no media, channels, catalog, accounts or content rights. Connect only sources you are authorized to access. IPTV supports user-supplied M3U URLs/files, Xtream Codes and Stalker/Ministra portals, plus compatible Tunerr or Dispatcharr feeds, for authorized channels, guides and supported VOD. No IPTV source is bundled or suggested. IPTV recording, time-shift and downloads are disabled.
+>
+> This Apple version excludes game streaming and emulation, including Steam and Moonlight/GameStream, as well as Stremio, debrid, torrent and magnet features.
 
 Use the matching description for each Apple product page. Do not claim that Pleazyng verifies a provider's licenses; it does not. Make clear that users must connect only sources they are authorized to access. Book/source protocols and individual formats vary by device, provider, account and media. Review screenshots to ensure they show no bundled sample playlist, third-party branded catalog, suggested channel, or playable content before users configure their own authorized source. Do not use screenshots from non-Apple builds.
 
@@ -160,7 +238,7 @@ behavior unless that exact build and target device support it.
   for the Developer Console. Inspect every icon, promotional-art and screenshot
   slot, replace stale assets and verify the saved metadata before resubmitting;
   this repository cannot show what is currently attached in the seller portal.
-- Google Play's saved draft uses the broad description above and its screenshot
+- Google Play's previous draft used broader copy and its screenshot
   receipts identify version 3.0.0 built with the Amazon flavor. Reconcile the
   draft to Android Play capabilities and refresh captures from the Play build
   before public production review.
