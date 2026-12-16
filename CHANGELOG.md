@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Allow iOS signing fixes to reach App Review from a verified main commit before the full platform release.
 - Check for the matching Apple simulator runtime before compiling and download it when missing.
 - Keep billing credentials separate from per-app store activation and gift availability.
 - Check the signing purpose of both Apple certificates before accepting a transaction.

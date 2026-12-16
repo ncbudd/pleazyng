@@ -1458,7 +1458,10 @@ require(
     and "COMMIT_SHA: ${{ github.sha }}" in freeze_source
     and "needs: [capture-candidate, freeze-requalified-source]" in trusted_gate
     and "inputs.candidate_ref == '' || needs.capture-candidate.result == 'success'" in trusted_gate
-    and "inputs.candidate_ref == '' }" in trusted_gate
+    and "inputs.candidate_ref == '' || inputs.mode == 'ios-store')" in trusted_gate
+    and "inputs.mode != 'ios-store'" in capture_request
+    and "python3 scripts/verify_embedded_release_ci.py --candidate-only" in named_step(trusted_gate, "Validate immutable release tag against trusted main")
+    and '[[ "$MODE" == ios-store && -z "$PACKAGING_SHA$PRODUCT_SHA" ]]' in trusted_gate
     and "needs.freeze-requalified-source.result == 'success'" in trusted_gate
     and "needs.capture-candidate.result == 'success'" in trusted_gate
     and "needs: [capture-candidate, select-runners]" in captured_ci
