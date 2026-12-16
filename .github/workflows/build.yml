@@ -2430,12 +2430,12 @@ jobs:
           shopt -s nullglob
           packages=(pleazyng-ios-*.ipa)
           if (( ${#packages[@]} == 0 )); then echo "No ios packages to inspect" >&2; exit 1; fi
-          options=()
           # An explicitly frozen historical recovery retains its original bytes.
           if [[ "${{ inputs.recovery_source_sha }}${{ inputs.reuse_platform_run_id }}" == "" ]]; then
-            options+=(--enforce)
+            python3 .package-tools/scripts/packaging/release_sizes.py "${packages[@]}" --enforce --output final-ios-package-size.json
+          else
+            python3 .package-tools/scripts/packaging/release_sizes.py "${packages[@]}" --output final-ios-package-size.json
           fi
-          python3 .package-tools/scripts/packaging/release_sizes.py "${packages[@]}" "${options[@]}" --output final-ios-package-size.json
 
       - name: Retain final ios package size evidence
         if: always()
