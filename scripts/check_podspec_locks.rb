@@ -29,6 +29,7 @@ specs = {
 errors = []
 specs.each do |platform, paths|
   lock_path = root.join(platform, 'Podfile.lock')
+  podfile_path = root.join(platform, 'Podfile')
   lock = Pod::Lockfile.from_file(lock_path)
   checksums = lock.to_hash.fetch('SPEC CHECKSUMS')
   source = lock_path.read
@@ -49,6 +50,24 @@ specs.each do |platform, paths|
       errors << "#{platform}/Podfile.lock: #{spec.name} metadata changed (#{actual} -> #{expected})"
     end
   end
+
+  # Keep the lockfile's Podfile checksum current alongside spec checksums.
+  # Otherwise an intentional Podfile update makes every immutable external
+  # pod appear stale even when its pinned URL and official checksum are intact.
+  podfile_line = source.lines.find { |line| line.start_with?('PODFILE CHECKSUM: ') }
+  abort "Missing or ambiguous Podfile checksum in #{lock_path}" unless
+    source.lines.count { |line| line.start_with?('PODFILE CHECKSUM: ') } == 1
+  expected_podfile_checksum = Digest::SHA1.hexdigest(podfile_path.read)
+  if podfile_line.chomp != "PODFILE CHECKSUM: #{expected_podfile_checksum}"
+    if update
+      source = source.sub(podfile_line,
+                          "PODFILE CHECKSUM: #{expected_podfile_checksum}\n")
+      puts "#{platform}: updated Podfile checksum"
+    else
+      errors << "#{platform}/Podfile.lock: Podfile checksum changed (#{podfile_line.split.last} -> #{expected_podfile_checksum})"
+    end
+  end
+
   lock_path.write(source) if update && source != lock_path.read
 end
 

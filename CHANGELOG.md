@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 - WinGet now installs the required Microsoft Visual C++ runtime when it’s missing.
+- Refresh Apple Podfile metadata locks and align release localization counts with generated catalogs.
 - TV playback settings now explain when to try HD detail, which videos skip it and how to compare the picture. HD detail remains off by default.
 - Start 10-bit HD directly on LG’s native player to avoid a black screen and a second startup. Recover faster if an HD texture freezes after Play.
 - Add optional SDR HD detail to TV mpv and Vega, Lanczos upscaling to TV ExoPlayer, native super resolution for smaller HarmonyOS video and a 24 Mbps Jellyfin/Emby option on Roku.

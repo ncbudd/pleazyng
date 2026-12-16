@@ -265,7 +265,7 @@ SPEC CHECKSUMS:
   os_media_controls: 83545e10a15d14636f39b412655b21700eddcec9
   package_info_plus: f0052d280d17aa382b932f399edf32507174e870
   pdfium_flutter: f29beeb612293cc42df95beee223a4925ce2458e
-  plezy_romm_macos: 98762231ebfc4aa94e062aca6a194b60880806ed
+  plezy_romm_macos: 3bfdb5fe620e22dea66a99b3ee29c598057ee382
   plezy_torrent: ee52d4465ecc7ffd8d1d6dbbb45280bfa1eb7817
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
@@ -282,6 +282,6 @@ SPEC CHECKSUMS:
   webview_flutter_wkwebview: 8ebf4fded22593026f7dbff1fbff31ea98573c8d
   window_manager: b729e31d38fb04905235df9ea896128991cad99e
 
-PODFILE CHECKSUM: 6805544259f4e1e728ca978f9d7a39c744a6df2d
+PODFILE CHECKSUM: 01417877cd8fd308adee527d017be850bacad041
 
 COCOAPODS: 1.17.0
