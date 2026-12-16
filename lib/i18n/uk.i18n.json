@@ -6892,6 +6892,18 @@
           "whenPlayLast": ""
         },
         "playbackVideo": {
+          "hdDetail": "",
+          "hdHint": "",
+          "hdScaleHint": "",
+          "hdHelp": "",
+          "hdTry": "",
+          "hdWorks": "",
+          "hdUpscaleHint": "",
+          "hdLg": "",
+          "hdSamsung": "",
+          "hdMpv": "",
+          "hdExo": "",
+          "hdTip": "",
           "decoder": "",
           "hardware": "",
           "software": "",

@@ -6,6 +6,7 @@ import '../../../../i18n/presentation_formats.dart';
 import '../../../../i18n/strings.g.dart';
 import '../../../../models/audio_channel_limit.dart';
 import '../../../../models/transcode_quality_preset.dart';
+import '../../../../models/video_backend.dart';
 import '../../../../screens/settings/playback_settings_screen.dart';
 import '../../../../services/motion_processing_service.dart';
 import '../../../../services/settings_service.dart';
@@ -17,6 +18,7 @@ import '../../../../widgets/settings_builder.dart';
 import '../../../core/prefs/ng_prefs.dart';
 import '../../kit/ng_dialogs.dart';
 import '../../kit/ng_rows.dart';
+import '../ng_hd_detail_help.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
 
@@ -138,22 +140,14 @@ class NgSetPlaybackVideo extends StatelessWidget {
       return NgSettingsPage(
         title: t.ng.s3.set.playback.videoAndHdr,
         children: [
-          if (PlatformDetector.usesNativeTvMedia())
+          if (PlatformDetector.usesNativeTvMedia() || (PlatformDetector.isTVDevice() && (mpv || exo))) ...[
             NgPrefSwitch(
               pref: SettingsService.webOsHdDetail,
-              label: 'HD detail (experimental)',
-              caption: PlatformDetector.isWebOSBuild()
-                  ? 'Reduce grain and sharpen 8-bit SDR HD with motion smoothing off. 10-bit video plays natively.'
-                  : 'Reduce grain and sharpen SDR HD with motion smoothing off. Includes 10-bit HEVC up to 24 fps.',
+              label: p.hdDetail,
+              caption: exo ? p.hdUpscaleHint : p.hdHint,
             ),
-          if (PlatformDetector.isTVDevice() && !PlatformDetector.usesNativeTvMedia() && (mpv || exo))
-            NgPrefSwitch(
-              pref: SettingsService.webOsHdDetail,
-              label: 'HD detail (experimental)',
-              caption: exo
-                  ? 'Use Lanczos upscaling for SDR HD on larger screens.'
-                  : 'Reduce grain and sharpen SDR HD. Your selected shader takes priority.',
-            ),
+            NgHdDetailHelp(host: VideoHost.current, exo: exo),
+          ],
           if (mpv || exo || engine == 'tvmpv' || engine == 'gstreamer')
             NgPrefChoice<bool>(
               pref: SettingsService.enableHardwareDecoding,

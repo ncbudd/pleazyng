@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'th',
-  entryCount: 5631,
-  length: 291486,
-  sha256Digest: 'f2ba9f5909bb87e89f847cb9be66b2454ebbf73d408b84e364301dc74fdfa3d4',
+  entryCount: 5643,
+  length: 291546,
+  sha256Digest: '1dd81ba579d7eeebcc6bc242ab97f95ec5631813818fb4a884f2d5aa5516899a',
   packedLength: 39756,
-  packedSha256Digest: '89712bcb2ae88dd2a4a111b107ebe283ba7e6f8a079f3fca145f5cf94a39e002',
+  packedSha256Digest: '84efb7fa1d2c926aa119c3e178655539a61e97da801b51c98f3f5f85926529b2',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5HKdmwpdAC2ImAuFlvqR8t4tAlnClnqMkAzMx8aMCiT4oWzzJ1cDfiALUacfr1VPUogU'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ5HLZmwtdAC2ImAuFlvqR8t4tAlnClnqMkAzMx8aMCiT4oWzzJ1cDfiALUacfr1VPUogU'
     '7KSZSODd1wrPfw9yy/Hyz12/fW4H0b/51gcubkMEWRmD91jp92Rhi9QxKsTeYm6wEzjhdhG9MBpwnDO96NnelIxKJhOOli9GBVKL'
     'B/WeRt87n6NBvq5mNgqmqWd0q9BEOtEJ4/JjgEXF3Hxnea3xHLUDCD9EU98RPPRLAwfd0KZzX10h++otlkoct5/2/9YaoeW0m45/'
     'PcF3WF+hGC60N/fu2I2QoV8aLDtiGONztmtDW5eBEdKB8/6zpl6nI5UGW1B0UzOKTCLjeN2jH7Epn3omS27HrW7atYyQwqWR3r9I'
@@ -551,7 +551,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'fkd51Gi9xavztLU0PTrgM8ZTeloJ+hUVjIHoeaM6FhTlZyhRd8A2C6Vlf1jg/Xn9+epqI3J5GfBsvUnm7g5QsYbKVAqTTvVnN5Sm'
     'bJqhTflG/gXZuhamtBqRwGfy5UmissZoh+aTtGWaohhbjV5wDNl6lQPWmDQWc8mmx14jBcBWEdZmTyoKYwLvdUAnS6z77ytT7Ndm'
     'XSLmAKOUW/aN+14EyyTaKenLDhor67DNDtdS4oQOOqm+ONXqlvN/DZUVijVmdFumcCzTUBpgZObBvglD2gSBLTcZ35+PTK3lXAI+'
-    'b6bYxxifjQM7eKyLkz/Bc1BriCfMSDIomVb3VaPKcHGc063GgepaVevhhmJT8wAAANOAS2H+6TlFAAGmtgKe5RGwoaqHscRn+wIA'
+    'b6bYxxifjQM7eKyLkz/Bc1BriCfMSDIomVb3VaPKcHGc063GgepaWJs4PQ5QagQAACOJv0qaIO5/AAGntgLa5REJV2U7scRn+wIA'
     'AAAABFla',
 );
 

@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -17,13 +17,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'zh_Hant',
-  entryCount: 5631,
-  length: 125685,
-  sha256Digest: 'da0583d24952808af324ec4c2e057f2bf69f3d3bfcc672d360817fe7d1926d12',
+  entryCount: 5643,
+  length: 125745,
+  sha256Digest: '3e260a9b2d4ab7a9750e868b29f8f00ac84d8c855c68a6d69c3286f9f677be24',
   packedLength: 36124,
-  packedSha256Digest: '53ff9fc93395a88e58ba8f313d8f4d7e52d60b8ba8f09a85b0c8dfd924dfa6ab',
+  packedSha256Digest: 'a4ca2278c29338c2c9cf687d078ad0bf39746e08ab9b3901a3b0fa9a7723cfc0',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4er0jNxdAC2ImSlluBxlKDB+ltyAmrtqd/rwvYE20HSMkVW5hhiig/hwcoYEpvbUeN6z'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4eswjNtdAC2ImSlluBxlKDB+ltyAmrtqd/rwvYE20HSMkVW5hhiig/hwcoYEpvbUeN6z'
     'llllypEyX6kof9KF0UmmCBlMPRW0qLhgO6mVagSgoPb+sXWU3JR+IY0nnGVPltc0U8XUJLcdlr2OJRxUjikALLxrfXMhYF+tsyAW'
     '80SOQsHy6+s4fvSajfwV8hX4beq8dhQaghwJoWvViF9B7ANiO6zyL17xqCpAVwVVGtxZ3rCdTkrmTp/7+ixA8U/uvLbP93acUX2G'
     'AsKeGVtiMIWHEgJn1JfJCygLo1uXAf6Es9P2JHOjbZTmPgf5GbO4CXJyvwyNzIY3GmF9Sxig/951QKtZMAYjJ98/VxrqOtUpQzRm'
@@ -504,7 +504,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     '4I+KecLGzlQ0Mf09gZSyG2iB/ZXuTr75Xm5iUqx9kUh67KHsDb6ERu5fO47eaq6qG0yOmKpIwl+JGRn9C8DrPjGn1iymMG0t3bjF'
     '2WwlNGs2MGsgnQYLnQVV7UkbZdb9WH0rch8f0jr6LvHBnggTIfmRuWkxRHjOUzv5aRAEpSz3wSaMO6m8n746l7YIFVZ1vDpDbbiI'
     'S4VA5pZLkFS+qpM8dn6Uulxo9eL7yOiiaLs/wkcPktRaODfDUJOSmz5GY30LNhcB3KFRmbuCw2KQ9rQBUzd+5ulXk0lyifQHmOu8'
-    'jNREiRrKIAaZWCL0HkS5AAD1Ps7M71U4fAAB+JkC9dUHgdevnbHEZ/sCAAAAAARZWg==',
+    'jNREiRrKIAaZZvq9ujuvAADlKV4f7u2KfQAB95kCsdYHixNHMLHEZ/sCAAAAAARZWg==',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

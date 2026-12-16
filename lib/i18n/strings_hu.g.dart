@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'hu',
-  entryCount: 5631,
-  length: 160297,
-  sha256Digest: 'b8b3f4201af065696891e9374edf78862a7ed01af5d1a95f2a4490c4891ee125',
+  entryCount: 5643,
+  length: 160357,
+  sha256Digest: '12b1f0b30c9db1e0da8506edaeffa9af6ed76eeab187376850b2fabf597cc51f',
   packedLength: 42212,
-  packedSha256Digest: 'e1a91e699cc56538377d86452289682e5a86c62495d5a24d4b7579df4a8a594e',
+  packedSha256Digest: '48cc7b7b72f0d33ca9ad726b5c9cf3b6298f6b01dbaafa7b0c3c6f2d10670563',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4nIopKJdAC2IhWxUMHsdHu6DXsP5Kpudpb4cJZSGQ+i4kg/P/dbyCNPYFIJAvrn6S2fk'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4nJkpKJdAC2IhWxUMHsdHu6DXsP5Kpudpb4cJZSGQ+i4kg/P/dbyCNPYFIJAvrn6S2fk'
     'Ew75zVy75I30t9+BYPU/2H+W4LHIvBvkZc/WU8HNeaAAUGrsrpHiueek5tV53trY5XoCGC/e0hK5wApnmXp3tq/d2glIZKBPv+ZQ'
     '9KV9BO9LasIQ3JBgmzb9qNR96WhBkG4wfB22KZiLwvrEDWxMEaV2Djt9Tm8Lcu3yD1pjHAZ43CBIt7F9yTzI0lFoevF+LlCXNute'
     'no0yRNFh4w5z4NR+oaAfsAgQ2eG1rbz4NVUXls9mgjxzyZxhXa0NCcrVH/M8poRRMA/J8e3ilkDnCoTU4ogw4grUz/TLOcKNObky'
@@ -584,7 +584,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     '5kwqH5fzelDfhbbkNlWSDneuPgkwt/p4dwsAlv8NJ/6zLucPVYMCyLHk0wbUTjZtjaQOsX7V/tLf5jjpYwLzQfSo2BonB2Kk5Mcl'
     'AL9LfnkCcvQQ1avDy4WE///Yfh0zXGkucEhaJbT0Eqj1wq6/AgKEwf2sc7G1xnOJmKd0wQ6E/6UB7b5hgR+JADH6fBeskpfBoI+G'
     'PNfGOnmhz9CoPno/6UU14Eva+VcRJIGKgxUV7jFD69BeP2G9/VNIbWrva8b6cG7Mol3y2+y3QgUQmRL9wJh1KDdtsfCNJC/5ynD4'
-    'b9v+9Mh2MSySsPtILajL1Re6nuaqb7eD/SOgAAAAI9aklU4W7jIAAb7JAqnkCVoM/jixxGf7AgAAAAAEWVo=',
+    'b9v+9Mh2MSySsPtILajL1Re6nuatWVRC818gAAAA8FuGID/jNo8AAb7JAuXkCf54fkGxxGf7AgAAAAAEWVo=',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

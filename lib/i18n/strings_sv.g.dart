@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'sv',
-  entryCount: 5631,
-  length: 139389,
-  sha256Digest: '5c97b1dd7a7892ac18bbdc516bec93d12095d799d1e3b8b8304448f04de228d5',
+  entryCount: 5643,
+  length: 139449,
+  sha256Digest: 'fdb18814c339e62288d29a42966d869f962ba3687d63d51420aee3371f7d117a',
   packedLength: 37812,
-  packedSha256Digest: 'd0f27bbad2e84a1a5a2e6084bbef0ab1a61edad0680745da6e92a1535879f5d5',
+  packedSha256Digest: '6518e7aba88bb4c570a1767b4f7637b20df84a209c807870e88d89c88ef95926',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4iB8k3RdAC2IhYxToJIteucLfUyMz95nvkgu5e8dbfdLgukq23XzHjtpJmYSgEeHhqwO'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4iC4k3RdAC2IhYxToJIteucLfUyMz95nvkgu5e8dbfdLgukq23XzHjtpJmYSgEeHhqwO'
     'viflpjiuLs6cLvz4dIFuV90e8jqibfEe/gDuUDWTBBqfJveMJeWTyqwgky/wwzTaQe1Fmj0Bc+FHHsr5kR8jj1e4TDZ45PqPce+O'
     'sRjb61xQ/7vpP67uuatvx7czJw59Jclgbu7o64meeUajnBD+01hQN4kErSlikSRpUWJjA1ucxIwePDd7LyPHYM9Cde8jyztyjVoK'
     'mqA8djmLAAJDlin+2BbOXXsu+quwUrz7ghJ8oB8tT+RXNPw2eOVoXMvK2ev6Md198nG818yEASmU2jwrw5MK3Fw2U+wuNU7TuL0F'
@@ -525,7 +525,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'DETg69fcyFdsscMiTHjTO32U9Wv4HJQS5YIIHJXOkQ2DJmrwYCnlP436SSCpMQzg+DuSJOXFERrBLqdpGxHgfoMSrgJa8C04EIMP'
     'JKJb/JC3ehmNbpUBkAGDExL8tcd4e41DLtqCOdDrNca3UEXMIN9aviqDrsrcAIcoB2HI2i7NILNKcMqf2T1wZ9ZeY3GWHFcBk8gz'
     '/JRW1/Ck+x2XBUqw8vUCXjvYQItDMtWlTAWf4fxAx3NkWTnvPgI3k1zsWjXFIkvwQG9ba9Qhpt01HHan6pihcVqCDGkNIFcTcbKL'
-    'MvZsIOxt9Pq2RAXvnUGfFww/o9Nkv62BbJyFP6w2EBRJSnhPB3JcfWcyphelgy2iEWbglFICAHh1j7aiz/0jAAGQpwL9wAhs9gDO'
+    'MvZsIOxt9Pq2RAXvnUGfFww/o9Nkv62BbJyFP6w2EBRJSnhPB3JcfWcyphelgy2iLl7/GmSVAA84vuGQXXnHAAGQpwK5wQgx4oig'
     'scRn+wIAAAAABFla',
 );
 

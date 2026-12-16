@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'zh',
-  entryCount: 5631,
-  length: 122859,
-  sha256Digest: '7ab291559c711326c04f89cb317922ed2554456dfb28ae9bcb2bf301c446a46b',
-  packedLength: 35596,
-  packedSha256Digest: '3d2ff3ec172b0b69db39060d320eba4bfe2d611358fa27430af9129e2d5710fb',
+  entryCount: 5643,
+  length: 122919,
+  sha256Digest: 'acab07b71698d95ba22a77048b6ebb64e3b2bc23a3e34b205b8c2bebfc96f1b8',
+  packedLength: 35592,
+  packedSha256Digest: 'f07948af489e6b04414ebc6f8df4a00a8a445178cc36560fe89afa444c5f0786',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4d/qisldAC2ImSmETRx94Ul6YYl6eLruZuL4PQYfyCNzqJp62nDR8c/vHGTTf7H0Uz3u'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4eAmishdAC2ImSmETRx94Ul6YYl6eLruZuL4PQYfyCNzqJp62nDR8c/vHGTTf7H0Uz3u'
     'XebSBgIXx9l/lT08PP2p4Sadn75Ev7QcAmEmdYLpcDYU8ZwnyQBWZiayMQvqOXjzyF35nYiBW6xYl6aAe73FJELocz8nnu5LjAyI'
     '4fTs09QNJACuQKdxm2tsD3m52y9p4eQRWJnnvXMBxAyRilFiAGVfwun6trhYbSOq4sZ7XZ0lX9G/uU39vkz3WeTWfRpUkRiyW2qo'
     'EWuHqvpqoNYmcxjCHLF+ekJ3um0PkUvjGUyYab9XKGQsNu8YG3zBbazK9Y8qHiqJUKt1nOO90YM21gNMJh21Wlr2Zo07mUdMyj2g'
@@ -496,7 +496,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'XdjbiD2wwMWzVL4M7W6qvfdTCxfI6+Q4rreezDEpqz7Z8EwiQVcuwnvvN4FlTShw1Vi1FJOFnvIIq3GegYMNBsXuv8ZLm5QVF4gJ'
     'uqqLipIHlRWi52UrfzDeSqGNEjQmEaODFQ6Ex4S4NHJL4BNGBSM4M59fSx+wVRI/ww3Zha+hFErzoimMgYp9CjNQs/XcjNyeAWj7'
     'w2VX7PZlY88ZA312sEZX6c1/BVuKQxQJ+WpZyt9P5O8TCYcjwe2Ql/Rs+MT7wJFxRKHxnH8aW2uwQqsqSmEhaHt2FrfFTl3TGAtT'
-    'eZQHNU4HqXByAAAAAABxL4PUvln7YwAB5ZUC678Hkia9brHEZ/sCAAAAAARZWg==',
+    'eZQHP+gXwYJYAJppWAjTliAjAAHklQKnwAeq5MZ0scRn+wIAAAAABFla',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

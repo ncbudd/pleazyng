@@ -7163,6 +7163,18 @@
           "whenPlayLast": "Last choice"
         },
         "playbackVideo": {
+          "hdDetail": "HD detail (experimental)",
+          "hdHint": "Soften grain and sharpen edges in SDR HD video.",
+          "hdScaleHint": "Try it when a 720p or 1080p picture looks soft on a larger screen.",
+          "hdHelp": "When should I use HD detail?",
+          "hdTry": "Try older shows that look soft or noisy. Leave it off if you prefer the original film grain.",
+          "hdWorks": "Turn motion smoothing off. 4K, HDR and Dolby Vision skip this filter.",
+          "hdUpscaleHint": "Upscale SDR HD video for a larger screen.",
+          "hdLg": "Use hardware decoding for 8-bit SDR HD. LG plays 10-bit video natively even when this is on.",
+          "hdSamsung": "Use hardware decoding for SDR HD. Samsung can also try 10-bit HEVC up to 24 fps. Slow playback switches back to the native player.",
+          "hdMpv": "Use SDR HD with other shaders and ambient lighting off. Your chosen shader takes priority.",
+          "hdExo": "ExoPlayer uses Lanczos scaling when the screen is larger than the video. It leaves grain intact.",
+          "hdTip": "Off by default. Replay the same scene with it on and off. Leave it off if edges look harsh or fine details disappear.",
           "decoder": "Decoder",
           "hardware": "Hardware",
           "software": "Software",

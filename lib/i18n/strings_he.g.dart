@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'he',
-  entryCount: 5631,
-  length: 174599,
-  sha256Digest: '50f0c76b4f91a2b640bb5799d4a394aa907a8672bd6d2362592dd5e2b632fc39',
+  entryCount: 5643,
+  length: 174659,
+  sha256Digest: '7a3f7d3ac26889da2bf704f489095ff07b536b6eef20aa12dc820cadc063a443',
   packedLength: 38060,
-  packedSha256Digest: '8ec943b62ccef1e5450f9d01b7060f55b38ad1dbf1ad2b2f6e2f694c6c7827ba',
+  packedSha256Digest: '8a683aebebf2dde04cfae1491a369b61c491fde8fe2279be4c7ede1c59ebf582',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4qoGlGtdAC2Ilup28IVoSX9+Q5XVIQ89wv25EEhfKiNHTmbibf2UvGsn7ZGsm2Z0KEvq'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4qpClGtdAC2Ilup28IVoSX9+Q5XVIQ89wv25EEhfKiNHTmbibf2UvGsn7ZGsm2Z0KEvq'
     'mPScUR65d19ODRkOzK9R9kuAsKEEgGYLAB3p5QhtGc6pFsB4nabzf6ex/L17VxysNF/uuZw6TODU21+CkW/EVrcAuNJrqf5e9z+C'
     'mPIZ92M0jK/U+GNOX1SYDtiZnPKK9r4j7HhpwbKFhB6tvacYlxOhr80meUQ5qQNI6Nc1iD3GcrTW1obqLPFW33lVW/JQnnf9ixdj'
     't4TUXhHE1D1+bP/r4wg0BF3GR+2rO0NDgFnCoW5m8v3LIyxTE42ID25h81Vj9skOyTYz07I04Cfr54ccyDS28lyKvA9ranOPdwbi'
@@ -528,8 +528,8 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'c2JcVtI9IDR2u4hrFbMW+6d2804RDPOgiMGre5e0HEI5oiSEgdS0dHKZ4byHpY+ZhS1632lA4Fp/MflL77w6aRcmfzUHx+qyTOL6'
     'gC9xPM5rLZPEnAsUyxptzf4Mfj+6WzfUjS4bpAlNjS2lRghmw0O633v3bhvcs1PBQYRE8UgSg8bc2E26qNyYTNYrit9yk2IdwNwl'
     '/gaSEB4LC3pTguUnCEGduTNctvTdUv/BralTDibCLeypn1pcKxBY1rCKu3Ja4oeOxURUS0qMu5uVLugjJjTKV1dO16lZMsbsT5hq'
-    '9RGhbZjMwuot+sdRtuvPnWtAqX9l2qiVVulGKzhq+nUe0+LiJPSWAkmOUKWG6qPfMc2dVJMgkUe+mE7rdUVvRGzSfSDz/zhBX2A0'
-    'XAAAFID++Q9QdywAAYepAofUCtEhJfaxxGf7AgAAAAAEWVo=',
+    '9RGhbZjMwuot+sdRtuvPnWtAqX9l2qiVVulGKzhq+nUe0+LiJPSWAkmOUKWG6qPfMc2dVJMgkUe+mE7rdUVvRGzSfSDz/+g/w3Cg'
+    'ZAAAE7hZdwG1zuUAAYepAsPUCs0EtoGxxGf7AgAAAAAEWVo=',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

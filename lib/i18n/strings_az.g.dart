@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'az',
-  entryCount: 5631,
-  length: 150947,
-  sha256Digest: '17d5dc70afb825d6418b99ad57e17c0daec72651d03a078150b3e0de5ddc3985',
+  entryCount: 5643,
+  length: 151007,
+  sha256Digest: 'eac5532745841b7ee4d450c439c0726075434aa2b3c281cc7393992aca7b8e20',
   packedLength: 40116,
-  packedSha256Digest: '8df89364bf135078b17d75e1a5a0381835224511a934daf066bce82e204079be',
+  packedSha256Digest: 'c4e47895e737b05850ac80dbaaac49938f0e1ede4396cba9a26e702d715d9549',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4k2inHJdAC2IhcxUMHsXGnMdSZpYcwSX5N9eY/17MCUrirGhTetqSsBfvw4MK/0Hu6Wz'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4k3enHJdAC2IhcxUMHsXGnMdSZpYcwSX5N9eY/17MCUrirGhTetqSsBfvw4MK/0Hu6Wz'
     'MHEw1ZNE7bfJwdDaJmWZl5ZwErIk8Qd0feEFTCX7YCCbQQUTDz8PPtuhjonfqjMM8HwFLy9gb+TKOhoVwbUGN0hc2I2Qxz1W7GkV'
     'KQh520YYtUiLHGQMtZSEqTCP6OX0kwXe2NqJotzfaDP0KIkVEWs5GQXIa3JlxYxdBepVGgDl0qbbstiqlJPm7TtG5K3nqOrK/Slz'
     'YNhUtt/Igg+308/6VsAacfjStNE3j9YCwSZ0RtQ9iX4DliRAFmPSKx6ImYhmQGoWT+FdI2in+N6LkhRPuMQF+7grbl88roKEUr4L'
@@ -556,7 +556,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'H10611YutrL0XUgO+VH4NdbvFLLbGVtFh1EoSOJCnBO0QhrX0Pjok5sQ88znzhSrpvUErKsk+s9eoWgN5ZopgKzWPdEVmTCvOLXb'
     'ud1uDaPSx1zTwQweO5+jzaBFxiJ2euFaImxJd3y9ZFk78pSMU6p06m7CrPiNuhqJbOWZ8Xdk0EPobM7FedGllyl2b9tQHBbjjOgz'
     'K6BTCBFx2bBxYf26/wV6R66o484c+qF1bCfYaUq2y4OpHBbucAMlF60iKsgyqY4CtxC2dys0RlDpJe/nsTYqI+geweZz/8O+fByX'
-    'OMI6LD+iEgW5FH3CornhKSUTE2nJtot5Kyesn5v7gAAAAO+9xwE40xdfAAGOuQKjmwnXC2ZgscRn+wIAAAAABFla',
+    'OMI6LD+iEgW5FH3CornhKSUTE2nJtot5MMEh2lYrgAAAAMvscf80vpxpAAGOuQLfmwnjmo09scRn+wIAAAAABFla',
 );
 
 final _templateCatalog = PackedTranslationTemplateCatalog(

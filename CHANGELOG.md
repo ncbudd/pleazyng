@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- TV playback settings now explain when to try HD detail, which videos skip it and how to compare the picture. HD detail remains off by default.
 - Start 10-bit HD directly on LG’s native player to avoid a black screen and a second startup. Recover faster if an HD texture freezes after Play.
 - Add optional SDR HD detail to TV mpv and Vega, Lanczos upscaling to TV ExoPlayer, native super resolution for smaller HarmonyOS video and a 24 Mbps Jellyfin/Emby option on Roku.
 - Samsung’s experimental HD detail mode can process 10-bit HEVC SDR up to 24 fps. LG keeps 10-bit playback native and offers HD detail for 8-bit SDR.

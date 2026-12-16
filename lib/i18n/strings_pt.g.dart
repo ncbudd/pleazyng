@@ -1,4 +1,4 @@
-// Packed translations v2; inputs-sha256: 846c6ff504fbc108f91863ecab81e81722d787c11507214930dff45a90936c36
+// Packed translations v2; inputs-sha256: 630acac5255c662bc1beafeaa5ca0b4d96ce55f9c4746849d80942b016d1fb35
 ///
 /// Generated file. Do not edit.
 ///
@@ -16,13 +16,13 @@ import 'package:plezy/utils/apple_store_profile.dart';
 
 final _plainTextCatalog = PackedTranslationCatalog(
   locale: 'pt',
-  entryCount: 5631,
-  length: 151160,
-  sha256Digest: '9ca7308cbb96bf204ead620202ea762737f240fcbe86a73a698902c68b4e601c',
+  entryCount: 5643,
+  length: 151220,
+  sha256Digest: 'bed6798061a1453793cb546c39769eff917497eeb55f5d27f08918389d73a389',
   packedLength: 39532,
-  packedSha256Digest: 'c91ff920caf93e8c5d70ee1cb04f17dfa5e8f5f244fdf0ccada6ffbf8891c7d1',
+  packedSha256Digest: '953a77ee369f2626cf9ec21a3b2e572e9ff48533c81721e49544ee73bb3c7e72',
   encoded:
-    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4k53mipdAC2IhYaUGBzWxI3E0JplgRJ3HoJhS9IZcqGBlb7bXQwVlvEw4EgdeEW8lZSO'
+    '/Td6WFoAAATm1rRGAgAhARQAAAD/5+wJ4k6zmildAC2IhYaUGBzWxI3E0JplgRJ3HoJhS9IZcqGBlb7bXQwVlvEw4EgdeEW8lZSO'
     'cOZNOf93I6nz0J3h11YEMCvHI3glz0L17lc7P5mEpnI6VkS7K6L4kfU3VOkQlqwNsJU+O8UeBcot3RGiNUiEZ4ApgibxBbL6qu/7'
     'NMRLxTM583Ae8ynX5uCVJbMs1JC5MIGKM/VKEBtuUV8r79NAwC0BBgAXlV8O4mXOn1h8aDovBzPpgb3ccMXVO1mhN1R9QKTBL2C0'
     'lufsoOLzmZ1K+QnpBKZADj9dPJenMKumCYCyOFDS6oIdLLr2sAtabuLG/ftDo3h55byMavoc5qiUOyBzoSHL+p2d1lSQrw+ezq9B'
@@ -548,7 +548,7 @@ final _plainTextCatalog = PackedTranslationCatalog(
     'u2jSyYOHneCeXZYAHlZt7MaXo0b0sviLbD5y3yB2ahevAryVvoV29EF5B3L91r9NdXZS2j40BvDcvj7DML6d6FVFQGXOHu1IN0AO'
     'gSXiRO4jjPLROILRSFogn+gp7dlw33NLMYwuWpTcsa/NPJaS/k+JEjXcaW1PmoZFo9M+z55oJj3zm4UwGNpV4D84beKO9rp+Uam8'
     'TAwBVUbEkHGOmcmSmaSacIzgUbmKdulg7Fgw2daA5Ep0XPzVjv+JzFzJFX5ZGoGcUSYotwMPIY+6lLS9gsuhvO9sVef217l2Q79D'
-    'nvJ0W2imSD3Jcb6Vz/BD7RYKnXSJwSqjSzAkL7LvGiM79J5YWsAqp6w624A9qwAAAAAzR8EzSSf+QwABxrQC+JwJ8RBVVLHEZ/sC'
+    'nvJ0W2imSD3Jcb6Vz/BD7RYKnXSJwSqjSzAkL7LvGiM79J5YWsAqp82DM9tW9wAAAAD4dcULlXeeAwABxbQCtJ0JuidasrHEZ/sC'
     'AAAAAARZWg==',
 );
 
