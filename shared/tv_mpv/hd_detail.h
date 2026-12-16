@@ -14,7 +14,6 @@ inline bool supportsHdDecoder(std::string_view decoder, std::string_view format)
          (decoder == "no" && (format == "yuv420p" || format == "yuvj420p" || format == "nv12"));
 }
 
-
 // Single-frame filter. Average the four immediate neighbours, attenuate
 // low-contrast residuals and limit edge overshoot to four code values.
 // Two cached scanlines keep every tap on the original frame.
@@ -50,8 +49,8 @@ inline void enhanceHd(uint8_t* rgba, int width, int height, size_t stride, std::
       const int v = (above[x] + below[x] + 1) / 2;
       const int avg = (h + v + 1) / 2;
       const int c = center[x], diff = c - avg;
-      out[x] = std::abs(diff) <= 6 ? (c + (c + avg + 1) / 2 + 1) / 2
-                                  : std::clamp(c + std::clamp(diff / 4, -4, 4), 0, 255);
+      out[x] =
+          std::abs(diff) <= 6 ? (c + (c + avg + 1) / 2 + 1) / 2 : std::clamp(c + std::clamp(diff / 4, -4, 4), 0, 255);
     }
     std::swap(above, center);
   }

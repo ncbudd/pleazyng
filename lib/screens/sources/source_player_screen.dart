@@ -1397,8 +1397,9 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                   value: -12,
                   label: t.audiobook.dailySleepSchedule,
                   subtitle: s.dailySleepEnabled
-                      ? MaterialLocalizations.of(context)
-                            .formatTimeOfDay(TimeOfDay(hour: s.dailySleepHour!, minute: s.dailySleepMinute!))
+                      ? MaterialLocalizations.of(
+                          context,
+                        ).formatTimeOfDay(TimeOfDay(hour: s.dailySleepHour!, minute: s.dailySleepMinute!))
                       : null,
                 ),
                 if (s.dailySleepEnabled) AppMenuItem(value: -13, label: t.audiobook.disableDailySleepSchedule),
@@ -2318,9 +2319,9 @@ class _SubtitleCuePickerSheetState extends State<_SubtitleCuePickerSheet> {
                         ),
                       ),
                       title: Text(plainText, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      onTap: () =>
-                          Navigator.of(context)
-                              .pop((cue: cue, playbackPositionMs: widget.playback.currentFilePositionMs)),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pop((cue: cue, playbackPositionMs: widget.playback.currentFilePositionMs)),
                     );
                   },
                 ),

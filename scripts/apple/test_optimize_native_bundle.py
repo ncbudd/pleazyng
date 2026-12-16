@@ -1,5 +1,7 @@
 """Exercise unsigned and versioned Apple cleanup without altering shared SDKs."""
+import hashlib
 import json
+import subprocess
 from pathlib import Path
 import plistlib
 import tempfile
@@ -75,11 +77,18 @@ class NativeBundleTests(unittest.TestCase):
 
     def test_versioned_macos_frameworks_keep_relative_links_and_reseal_changed_code(self):
         app, framework, assets = self.bundle('macos')
-        with patch.object(common, '_run', side_effect=self.tool), \
+        digest = hashlib.sha256((framework / 'Resources/Info.plist').read_bytes()).hexdigest()
+        signature = subprocess.CompletedProcess(
+            ['codesign'], 0, stdout='', stderr=f'Hash type=sha256 size=32\n-1={digest}\n',
+        )
+        with patch.object(common.subprocess, 'run', return_value=signature) as display, \
+                patch.object(common, '_run', side_effect=self.tool), \
                 patch.object(common, '_entitlements', return_value={'fixture': True}), \
                 patch.object(common, '_signature_identifier', return_value='org.fixture.App'), \
                 patch.object(common, '_is_ad_hoc_signature', return_value=False):
             report = native.optimize_bundle(app, platform='macos', identity='-', symbol_dir=self.symbols)
+        self.assertEqual(display.call_args.args[0][:3], ['codesign', '--display', '--verbose=6'])
+        self.assertEqual(report['frameworks'][0]['info_plist_seal'], f'sha256:{digest}')
         self.assertTrue((framework / 'App').is_symlink())
         self.assertTrue((framework / 'Resources').is_symlink())
         self.assertEqual(common.symbol_inventory(framework / 'App')['local_count'], 0)

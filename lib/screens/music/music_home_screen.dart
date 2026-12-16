@@ -330,10 +330,9 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
                   for (final station in _stations)
                     ListTile(
                       title: Text(station.title),
-                      onTap: () =>
-                          Navigator.of(context)
-                              .push<void>(MaterialPageRoute(builder: (_) => MusicStationScreen(station: station)))
-                              .then((_) => _refresh()),
+                      onTap: () => Navigator.of(context)
+                          .push<void>(MaterialPageRoute(builder: (_) => MusicStationScreen(station: station)))
+                          .then((_) => _refresh()),
                     ),
                 ],
               ),
@@ -469,28 +468,27 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
                           : const SizedBox.shrink(),
                     ),
                     FilledButton.tonal(
-                      onPressed: () =>
-                          Navigator.of(context)
-                              .push<void>(MaterialPageRoute(builder: (_) => const MusicSharedPlaylistsScreen())),
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push<void>(MaterialPageRoute(builder: (_) => const MusicSharedPlaylistsScreen())),
                       child: Text(t.musicTools.sharedPlaylists),
                     ),
                     FilledButton.tonal(
-                      onPressed: () =>
-                          Navigator.of(context)
-                              .push<void>(MaterialPageRoute(builder: (_) => const MusicSmartPlaylistScreen())),
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push<void>(MaterialPageRoute(builder: (_) => const MusicSmartPlaylistScreen())),
                       child: Text(t.playlists.smartPlaylist),
                     ),
                     FilledButton.tonal(
-                      onPressed: () =>
-                          Navigator.of(context)
-                              .push<void>(MaterialPageRoute(builder: (_) => const MusicStationScreen()))
-                              .then((_) => _refresh()),
+                      onPressed: () => Navigator.of(context)
+                          .push<void>(MaterialPageRoute(builder: (_) => const MusicStationScreen()))
+                          .then((_) => _refresh()),
                       child: Text(t.musicTools.stations),
                     ),
                     FilledButton.tonal(
-                      onPressed: () =>
-                          Navigator.of(context)
-                              .push<void>(MaterialPageRoute(builder: (_) => const MusicPromptScreen())),
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push<void>(MaterialPageRoute(builder: (_) => const MusicPromptScreen())),
                       child: Text(t.musicTools.prompt),
                     ),
                     FilledButton.tonal(

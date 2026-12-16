@@ -79,3 +79,6 @@ __pycache__/
 # Task-local Cloudflare emulator/build output
 /.wrangler/
 /server/cloudflare-oauth/.wrangler/
+
+# Local app-store account identifiers (never commit account details)
+/.store-logins.local.md

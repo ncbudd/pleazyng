@@ -1,6 +1,6 @@
 import 'dart:ffi';
 
-import '../../lib/utils/native_update_feed.dart';
+import 'package:plezy/utils/native_update_feed.dart';
 
 void main() {
   for (final entry in {

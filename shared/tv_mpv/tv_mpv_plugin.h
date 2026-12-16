@@ -25,11 +25,11 @@
 #include <vector>
 
 #include "../../scripts/tv_mpv/hdr_video.h"
+#include "hd_detail.h"
+#include "hd_detail_10.h"
 #include "include/mpv/client.h"
 #include "include/mpv/render.h"
 #include "opencl_devices.h"
-#include "hd_detail.h"
-#include "hd_detail_10.h"
 #ifdef PLEAZYNG_TIZEN_EMBEDDER
 #include "tizen_hdr_video_host.h"
 #endif
@@ -261,7 +261,8 @@ class Session {
   }
   int64_t open(
       const std::string& uri, const std::string& window, bool hardware, const std::string& fonts, bool motion,
-      const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false, bool hd_detail = false, bool hd_ten = false) {
+      const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false,
+      bool hd_detail = false, bool hd_ten = false) {
     uri_ = uri;
     fonts_ = fonts;
     hardware_ = hardware;
@@ -318,9 +319,11 @@ class Session {
       // webOS sandbox users may lack V4L2 access. Keep mpv's software
       // fallback and allow late video frames to be dropped for A/V sync.
       check(api_.set_option_string(core_, "vd-lavc-threads", "4"));
-      if (!hd_ten_) check(api_.set_option_string(core_, "vf",
-          "lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:"
-          "flags=bicubic:threads=4,format=rgba]"));
+      if (!hd_ten_)
+        check(api_.set_option_string(
+            core_, "vf",
+            "lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:"
+            "flags=bicubic:threads=4,format=rgba]"));
     }
     if (!fonts.empty()) {
       check(api_.set_option_string(core_, "sub-font-provider", "none"));
@@ -419,7 +422,8 @@ class Session {
     // picture. The decoder already knows the input format during this seek.
     if (hd_detail_ && !rendered_.load()) {
       const auto format = prop("video-dec-params/pixelformat");
-      if (!format.empty() && prop("hwdec-current") == "no" && (hd_ten_ ? format != "yuv420p10" : !supportsHdDecoder("no", format))) {
+      if (!format.empty() && prop("hwdec-current") == "no" &&
+          (hd_ten_ ? format != "yuv420p10" : !supportsHdDecoder("no", format))) {
         failed_ = true;
         return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("native decoder required: " + format)}};
       }
@@ -450,12 +454,14 @@ class Session {
         const auto primaries = prop("video-params/primaries");
         const auto source_w = number("width"), source_h = number("height");
         const auto decoded = prop("video-params/pixelformat");
-        if (rendered_.load() && (hd_ten_ ? decoded != "yuv420p10" : !supportsHdDecoder(prop("hwdec-current"), decoded))) {
+        if (rendered_.load() &&
+            (hd_ten_ ? decoded != "yuv420p10" : !supportsHdDecoder(prop("hwdec-current"), decoded))) {
           failed_ = true;
-          return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("use native decoder for this pixel format")}};
+          return {
+              {Value("failed"), Value(true)}, {Value("hdFailure"), Value("use native decoder for this pixel format")}};
         }
-        if (source_w > 1920 || source_h > 1080 || gamma == "pq" || gamma == "hlg" ||
-            primaries == "bt.2020" || number("current-tracks/video/dolby-vision-profile") > 0 ||
+        if (source_w > 1920 || source_h > 1080 || gamma == "pq" || gamma == "hlg" || primaries == "bt.2020" ||
+            number("current-tracks/video/dolby-vision-profile") > 0 ||
             (rendered_.load() && prop("video-out-params/pixelformat") != (hd_ten_ ? "yuv420p10" : "rgba"))) {
           failed_ = true;
           return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("unsupported decoded video format")}};
@@ -484,9 +490,10 @@ class Session {
         {Value("nativePlane"), Value(native_hdr_)},
         {Value("displayMode"), Value(native_hdr_ && rendered_.load() ? "HDR10 PQ 10-bit" : "")},
         {Value("output"), Value(
-                              native_hdr_ ? "tizen-vulkan-hdr10"
-                              : plane_    ? "webos-ndl"
-                                          : hd_detail_ && rendered_.load() ? "tv-hd-detail" : "libmpv-texture")},
+                              native_hdr_                      ? "tizen-vulkan-hdr10"
+                              : plane_                         ? "webos-ndl"
+                              : hd_detail_ && rendered_.load() ? "tv-hd-detail"
+                                                               : "libmpv-texture")},
         {Value("hardwareDecoder"), Value(rendered_.load() && !plane_ ? prop("hwdec-current") : std::string())},
         {Value("motionProvider"),
          Value(motion_filter_ ? prop("vf-metadata/plezy-motion/pleazyng-motion-provider") : std::string())},
@@ -775,8 +782,7 @@ class TvMpvPlugin : public flutter::Plugin {
               preset == map.end() ? "balanced" : std::get<std::string>(preset->second),
               start == map.end() ? 0.0 : start->second.LongValue() / 1000.0,
               require_ndl != map.end() && std::get<bool>(require_ndl->second),
-              hdr != map.end() && std::get<bool>(hdr->second),
-              detail != map.end() && std::get<bool>(detail->second),
+              hdr != map.end() && std::get<bool>(hdr->second), detail != map.end() && std::get<bool>(detail->second),
               ten != map.end() && std::get<bool>(ten->second));
           sessions_[id] = std::move(session);
           result->Success(Value(texture));

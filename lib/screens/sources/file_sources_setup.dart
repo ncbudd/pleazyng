@@ -82,8 +82,9 @@ Future<bool> _openLocalSession(
       active.requiresSelectionOnOpen(SettingsService.instance) ||
       createIfEmpty && active.profiles.length > 1;
   if (pick) {
-    final selected = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+    final selected = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
     if (selected != true) return false;
   }
   if (!context.mounted || active.active == null || !await active.awaitBindingSettle()) return false;
