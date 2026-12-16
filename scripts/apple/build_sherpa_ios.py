@@ -22,6 +22,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlparse
 from urllib.request import urlopen
 import zipfile
@@ -175,13 +177,23 @@ def download(spec: dict, cache: Path, *, max_download: int | None = None) -> Pat
     os.close(descriptor)
     temporary = Path(name)
     try:
-        with urlopen(spec["url"], timeout=60) as source, temporary.open("wb") as output:
-            total = 0
-            while chunk := source.read(1024 * 1024):
-                total += len(chunk)
-                if total > (MAX_DOWNLOAD if max_download is None else max_download):
-                    raise ValueError("Native source download exceeded its size bound")
-                output.write(chunk)
+        for attempt in range(4):
+            try:
+                with urlopen(spec["url"], timeout=60) as source, temporary.open("wb") as output:
+                    total = 0
+                    while chunk := source.read(1024 * 1024):
+                        total += len(chunk)
+                        if total > (MAX_DOWNLOAD if max_download is None else max_download):
+                            raise ValueError("Native source download exceeded its size bound")
+                        output.write(chunk)
+                break
+            except (URLError, TimeoutError, ConnectionError) as error:
+                if isinstance(error, HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
+                    raise
+                if attempt == 3:
+                    raise
+                print(f"Transient native download failure for {expected[:12]}, retry {attempt + 1}/3", flush=True)
+                time.sleep(2 ** (attempt + 1))
         if sha256(temporary) != expected:
             raise ValueError(f"Native download failed its SHA256 pin: {spec['url']}")
         temporary.replace(target)

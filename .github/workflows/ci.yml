@@ -893,7 +893,7 @@ jobs:
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-apple
         with:
-          hosted-xcode-version: '27.1'
+          hosted-xcode-version: '27.x'
           require-duo-sdk: ${{ matrix.slug == 'ios' && 'true' || 'false' }}
           flutter-version: ${{ env.FLUTTER_VERSION }}
       - name: Ensure CMake for the embedded Steam receiver

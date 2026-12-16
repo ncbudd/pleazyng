@@ -499,7 +499,7 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
             ("needs.select-runners.outputs.macos_arm64 == 'private' && ", ""),
             ('"ng-main-run-{0}",', ''),
             ('"gha-{0}-apple-native-test-{1}"', '"gha-apple-native-test-{1}"'),
-            ("hosted-xcode-version: '27.1'", "hosted-xcode-version: '26.3'"),
+            ("hosted-xcode-version: '27.x'", "hosted-xcode-version: '26.3'"),
             ('test "$(uname -m)" = arm64', 'true'),
         ]
         for before, after in changes:

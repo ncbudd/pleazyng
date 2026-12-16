@@ -1580,7 +1580,7 @@ macos_apple_build = named_step(
 compile_workflow = (ROOT / ".github/workflows/apple-compile.yml").read_text()
 require(
     "runs-on: xcode-27" in compile_workflow and "build-only: 'true'" in compile_workflow
-    and "hosted-xcode-version: '27.2'" in compile_workflow and "secrets:" not in compile_workflow
+    and "hosted-xcode-version: '27.x'" in compile_workflow and "secrets:" not in compile_workflow
     and "inputs.build-only == 'true'" in macos_apple_build
     and "CODE_SIGNING_ALLOWED=NO" in macos_apple_build,
     "Apple source changes must compile unsigned against the hosted shipping SDK",
@@ -1782,7 +1782,9 @@ for apple_job_name in ("build-ios", "build-tvos"):
 require(
     "timeout-minutes: 360" in apple_native
     and "75m xcodebuild test" in mobile_apple_test
-    and "hosted-xcode-version: '27.1'" in apple_native
+    and "hosted-xcode-version: '27.x'" in apple_native
+    and all("hosted-xcode-version: '27.x'" in named_step(job(target), "Setup Flutter")
+            for target in ("build-ios", "build-macos", "build-tvos"))
     and job("build-ios").count("hosted-xcode-version:") == 1
     and "require-duo-sdk: 'true'" in job("build-ios")
     and "verify_duo_sdk.py pleazyng-ios-unsigned.ipa" in job("build-ios")
@@ -2350,7 +2352,7 @@ require(
 require(
     "github.run_id)) || 'xcode-27' }}" in job("build-tvos").split("permissions:", 1)[0]
     and "needs.validate-trusted-ref.outputs.include_apple_store_build == 'true'" in job("build-tvos").split("permissions:", 1)[0]
-    and "hosted-xcode-version: '27.1'" in named_step(job("build-tvos"), "Setup Flutter")
+    and "hosted-xcode-version: '27.x'" in named_step(job("build-tvos"), "Setup Flutter")
     and "inputs.reuse_platform_run_id != '' && inputs.rebuild_tvos && needs.validate-trusted-ref.outputs.reuse_source_sha && needs.validate-trusted-ref.outputs.reuse_source_sha" in job("build-tvos")
     and 'test "$(uname -m)" = arm64' in named_step(job("build-tvos"), "Require native ARM host for tvOS AOT")
     and "(inputs.reuse_platform_run_id == '' || inputs.rebuild_tvos)" in job("build-tvos")

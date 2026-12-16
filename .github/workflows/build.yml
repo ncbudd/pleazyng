@@ -1939,7 +1939,7 @@ jobs:
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-apple
         with:
-          hosted-xcode-version: '27.1'
+          hosted-xcode-version: '27.x'
           require-duo-sdk: 'true'
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
@@ -2611,7 +2611,7 @@ jobs:
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-apple
         with:
-          hosted-xcode-version: '27.1'
+          hosted-xcode-version: '27.x'
           flutter-version: ${{ env.TVOS_FLUTTER_VERSION }}
 
       - name: Cache Pub dependencies
@@ -3247,6 +3247,7 @@ jobs:
         uses: ./.github/actions/setup-flutter-apple
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
+          hosted-xcode-version: '27.x'
 
       - name: Cache Pub dependencies
         if: ${{ steps.restore-notarization.outputs.restored != 'true' }}

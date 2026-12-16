@@ -5,7 +5,7 @@ inputs:
     description: Exact Flutter stable version.
     required: true
   hosted-xcode-version:
-    description: Exact Xcode version installed on the selected hosted image.
+    description: Installed version or 27.x for the newest stable Xcode 27 with Duo support.
     default: '26.5'
   require-duo-sdk:
     description: Select a Duo-capable toolchain on private iOS builders as well.
@@ -20,6 +20,23 @@ runs:
         HOSTED_XCODE_VERSION: ${{ inputs.hosted-xcode-version }}
       run: |
         set -euo pipefail
+        if [[ "$HOSTED_XCODE_VERSION" == '27.x' ]]; then
+          HOSTED_XCODE_VERSION="$(python3 - <<'PYTHON'
+        from pathlib import Path
+        import re
+        versions = []
+        for app in Path("/Applications").glob("Xcode_27.*.app"):
+            match = re.fullmatch(r"Xcode_(27\.\d+(?:\.\d+)?)\.app", app.name)
+            if match and (app / "Contents/Developer").is_dir():
+                version = tuple(map(int, match[1].split(".")))
+                if version >= (27, 1):
+                    versions.append((version, match[1]))
+        if not versions:
+            raise SystemExit("No stable Xcode 27.1 or newer in the 27 series installed")
+        print(max(versions)[1])
+        PYTHON
+          )"
+        fi
         [[ "$HOSTED_XCODE_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
         developer_dir="/Applications/Xcode_${HOSTED_XCODE_VERSION}.app/Contents/Developer"
         test -d "$developer_dir"
