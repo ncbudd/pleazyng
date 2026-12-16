@@ -1,0 +1,33 @@
+name: Apple search metadata
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Update only en-US keywords and subtitle on editable drafts
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: apple-search-metadata
+  cancel-in-progress: false
+jobs:
+  search:
+    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Inspect or sync Apple search fields
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLY: ${{ inputs.apply }}
+          PYTHONPATH: scripts
+        run: |
+          args=()
+          if [[ "$APPLY" == true ]]; then args+=(--apply); fi
+          python3 scripts/stores/apple_search_metadata.py "${args[@]}"

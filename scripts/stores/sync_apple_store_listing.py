@@ -10,6 +10,7 @@ import tempfile
 from urllib.parse import urlencode
 
 from build_apple_store_archive import AppleProfileAPI, _apple_api_token
+from stores.apple_search_metadata import KEYWORDS, search_field, subtitle
 from stores.prepare_apple_review_draft import (
     APP_ID, MUTABLE_VERSION_STATES, exact_version, version_records, version_state,
 )
@@ -102,6 +103,9 @@ def sync(api, platform: str, version: str, description: str, notes: str) -> dict
     if saved_description != description:
         raise ValueError('Apple did not retain the English (US) listing description')
 
+    keywords_changed = search_field(api, version_record, 'keywords', KEYWORDS, True)
+    subtitle_editable = subtitle(api, True)
+
     query = urlencode({'include': 'appStoreReviewDetail',
                        'fields[appStoreVersions]': 'appStoreReviewDetail',
                        'fields[appStoreReviewDetails]': 'notes'})
@@ -130,6 +134,7 @@ def sync(api, platform: str, version: str, description: str, notes: str) -> dict
         'description_sha256': hashlib.sha256(description.encode()).hexdigest(),
         'review_notes_sha256': hashlib.sha256(notes.encode()).hexdigest(),
         'description_changed': description_changed, 'review_notes_changed': notes_changed,
+        'keywords_changed': keywords_changed, 'subtitle_editable': subtitle_editable,
         'verified': True,
     }
 

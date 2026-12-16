@@ -11,9 +11,19 @@ Google Play short description (64 characters):
 
 > Plex, Jellyfin and Emby player with downloads and watchlist sync
 
-Apple App Store subtitle (24 characters):
+Apple App Store subtitle (25 characters):
 
-> Your media, in one place
+> For Plex, Jellyfin & Emby
+
+Apple App Store en-US version keywords for iOS, macOS and tvOS:
+
+> audiobooks,comics,ebooks,reader,media,player,video,music,podcasts,IPTV,movies,TV,EPUB,PDF,CBZ,OPDS
+
+The Apple search metadata workflow defaults to inspection. Apply updates only
+editable en-US drafts and shared app information. Normal draft preparation
+also syncs these fields. Published versions require an approved update.
+Keep the compatibility statement in the subtitle and use the keyword budget
+for media types, formats and functions. See [Apple’s product page guidance](https://developer.apple.com/app-store/product-page/).
 
 Amazon Appstore short description (64 characters):
 

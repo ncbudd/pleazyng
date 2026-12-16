@@ -14,7 +14,7 @@ class SyncAppleStoreListingTests(unittest.TestCase):
         self.api = Mock()
         self.localization = {
             'type': 'appStoreVersionLocalizations', 'id': 'locale-id',
-            'attributes': {'locale': 'en-US', 'description': self.description, 'keywords': 'preserved'},
+            'attributes': {'locale': 'en-US', 'description': self.description, 'keywords': listing.KEYWORDS},
         }
         self.version = {'type': 'appStoreVersions', 'id': 'version-id', 'attributes': {
             'platform': 'IOS', 'versionString': '3.0.54', 'appVersionState': 'PREPARE_FOR_SUBMISSION',
@@ -24,6 +24,8 @@ class SyncAppleStoreListingTests(unittest.TestCase):
         self.api.request.side_effect = self.request
 
     def items(self, path):
+        if path.endswith('/appInfos'):
+            return []
         if path.startswith('/v1/apps/'):
             return [self.version]
         if path == '/v1/appStoreVersions/version-id/appStoreVersionLocalizations':
@@ -39,9 +41,10 @@ class SyncAppleStoreListingTests(unittest.TestCase):
             return {'data': self.details}
         if path == '/v1/appStoreVersionLocalizations/locale-id':
             if method == 'PATCH':
-                self.assertEqual(body['data']['attributes'], {'description': self.description})
+                self.assertIn(body['data']['attributes'], [{'description': self.description}, {'keywords': listing.KEYWORDS}])
+                self.localization['attributes'].update(body['data']['attributes'])
                 self.assertEqual(body['data']['id'], 'locale-id')
-            return {'data': {'attributes': {'description': self.description, 'keywords': 'preserved'}}}
+            return {'data': self.localization}
         if path == '/v1/appStoreReviewDetails/review-id':
             if method == 'PATCH':
                 self.assertEqual(body['data']['attributes'], {'notes': self.notes})
@@ -95,6 +98,14 @@ class SyncAppleStoreListingTests(unittest.TestCase):
         self.assertFalse(result['review_notes_changed'])
         self.assertEqual(result['locale'], 'en-US')
         self.assertFalse(any(call.kwargs.get('method') == 'PATCH' for call in self.api.request.call_args_list))
+
+    def test_search_only_change_keeps_description_and_notes(self):
+        self.localization['attributes']['keywords'] = 'video'
+        result = listing.sync(self.api, 'IOS', '3.0.54', self.description, self.notes)
+        self.assertTrue(result['keywords_changed'])
+        self.assertFalse(result['description_changed'])
+        self.assertFalse(result['review_notes_changed'])
+        self.assertEqual(self.localization['attributes']['keywords'], listing.KEYWORDS)
 
     def test_sync_patches_only_description_and_reviewer_notes(self):
         self.localization['attributes']['description'] = 'old listing copy'
