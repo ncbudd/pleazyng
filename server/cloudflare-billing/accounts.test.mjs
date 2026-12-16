@@ -86,3 +86,13 @@ test('reject test, mismatched or revoked store products',()=>{
   assert.throws(()=>playResult({...play,testPurchaseContext:{}},'sku',false));
   assert.throws(()=>playResult(play,'other',false));
 });
+
+test('account ingress bounds streamed requests with no Content-Length',async()=>{
+  const {accountRoute} = await import('./accounts.mjs');
+  const env={PIPSTEAD_PLAY:'{"qualified":true}',ACCOUNT_LIMIT:{limit:()=>({success:true})},
+    ACCOUNTS:{idFromName:name=>name,get:name=>({fetch:async r=>Response.json({name,size:(await r.text()).length})})}};
+  const post=body=>accountRoute(new Request('https://billing.pleazyng.app/pipstead/account/v1/login?store=play',{
+    method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.7'},body}),env);
+  assert.deepEqual(await (await post('{}')).json(),{name:'pipstead',size:2});
+  assert.equal((await post('x'.repeat(65537))).status,413);
+});

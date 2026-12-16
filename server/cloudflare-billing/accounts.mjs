@@ -36,7 +36,15 @@ export async function accountRoute(request,env) {
   if (!(await env.ACCOUNT_LIMIT.limit({key:ip})).success) return fail(429);
   if (request.method==='POST') {
     if (request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json' ||
-        !request.headers.has('Content-Length') || Number(request.headers.get('Content-Length'))>65536) return fail(400);
+        !request.body || Number(request.headers.get('Content-Length'))>65536) return fail(400);
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request.body) {
+      size += chunk.byteLength;
+      if (size > 65536) return fail(413);
+      chunks.push(chunk);
+    }
+    request = new Request(request.url, {method:'POST', headers:request.headers, body:Buffer.concat(chunks)});
   }
   return env.ACCOUNTS.get(env.ACCOUNTS.idFromName(app)).fetch(request);
 }
