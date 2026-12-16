@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep webOS HD detail active when LG restricts direct decoder access and show the actual decoding path in playback statistics.
 - Choose webOS HD detail from the resolved playback stream and show native fallback reasons in playback statistics.
 - Add optional HD detail processing for SDR video on webOS with light grain reduction and bounded sharpening.
 - Add an opt-in webOS developer recorder for decoder counters, picture settings and scaling during playback.

@@ -124,6 +124,36 @@ void main() {
     }
   });
 
+  test('HD detail reports software texture output and clears its counters on stop', () async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => switch (call.method) {
+        'create' => 24,
+        'state' => {
+          'ready': true,
+          'frame': true,
+          'output': 'webos-hd-detail',
+          'hardwareDecoder': 'no',
+          'hdFrames': 41,
+          'hdDrops': 2,
+        },
+        'tracks' => [],
+        _ => null,
+      },
+    );
+    final player = PlayerSystem('tvmpv');
+    try {
+      await player.open(Media('file:///movie.mp4'));
+      expect((await player.getStats())['displayMode'], 'HD detail · software');
+      expect(await player.getProperty('frame-drop-count'), '2');
+      await player.stop();
+      expect(await player.getProperty('frame-drop-count'), isNull);
+    } finally {
+      await player.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  });
+
   testWidgets('TV mpv texture covers the previous route outside a narrow picture', (tester) async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       return switch (call.method) {

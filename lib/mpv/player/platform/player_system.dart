@@ -136,6 +136,9 @@ class PlayerSystem extends PlayerBase
 
   String? _window;
   String? _output, _decoder, _displayMode;
+  int? _detailFrames, _detailDrops;
+  final _detailClock = Stopwatch();
+  int _nextDetailReport = 0;
   int? _outputWidth, _outputHeight;
   @override
   String get logPrefix => playerType;
@@ -509,6 +512,10 @@ class PlayerSystem extends PlayerBase
         _schedulePoll(generation, id);
       } catch (error, stackTrace) {
         if (!_current(generation)) return;
+        if (detail) {
+          final kind = error is PlatformException ? error.code : error.runtimeType;
+          appLogger.w('[HD detail] open failed ($kind)');
+        }
         await _release();
         if (error is PlatformException &&
             {PlayerError.webOsProfile7NativeRouteFailed, PlayerError.nativeHdrOutputUnavailable}.contains(error.code)) {
@@ -600,6 +607,7 @@ class PlayerSystem extends PlayerBase
             message: 'LG native Dolby Vision output rejected the source.',
           );
         }
+        if (info['hdFailure'] case final String reason) appLogger.w('[HD detail] $reason');
         throw StateError('Could not prepare media');
       }
       if (playerType == 'tvmpv') _updateSurfaceGeometry(info);
@@ -703,7 +711,18 @@ class PlayerSystem extends PlayerBase
     _motionHeight = (info['motionHeight'] as num?)?.toInt();
     _output = info['output'] as String?;
     _decoder = info['hardwareDecoder'] as String?;
-    _displayMode = _output == 'webos-hd-detail' ? 'HD detail' : info['displayMode'] as String?;
+    _displayMode = info['displayMode'] as String?;
+    if (_output == 'webos-hd-detail') {
+      final decoder = _decoder == 'no' ? 'software' : _decoder ?? 'unknown';
+      _displayMode = 'HD detail · $decoder';
+      _detailFrames = info['hdFrames'] as int?;
+      _detailDrops = info['hdDrops'] as int?;
+      if (!_detailClock.isRunning) _detailClock.start();
+      if (_detailClock.elapsedMilliseconds >= _nextDetailReport) {
+        _reportDetail();
+        _nextDetailReport = _detailClock.elapsedMilliseconds + 5000;
+      }
+    }
     _outputWidth = (info['outputWidth'] as num?)?.toInt();
     _outputHeight = (info['outputHeight'] as num?)?.toInt();
     final duration = (info['duration'] as num?) ?? 0;
@@ -891,6 +910,7 @@ class PlayerSystem extends PlayerBase
     'motion-width' when playerType == 'tvmpv' => _motionWidth?.toString(),
     'motion-height' when playerType == 'tvmpv' => _motionHeight?.toString(),
     'hwdec-current' => _decoder,
+    'frame-drop-count' => _detailDrops?.toString(),
     'width' || 'dwidth' => _size.width.toInt().toString(),
     'height' || 'dheight' => _size.height.toInt().toString(),
     'seekable' => state.seekable ? 'yes' : 'no',
@@ -953,7 +973,19 @@ class PlayerSystem extends PlayerBase
     return !_closing;
   }
 
+  void _reportDetail() {
+    appLogger.i(
+      '[HD detail] decoder=$_decoder elapsedMs=${_detailClock.elapsedMilliseconds} rendered=$_detailFrames voDrops=$_detailDrops',
+    );
+  }
+
   Future<void> _release() async {
+    if (_detailClock.isRunning) _reportDetail();
+    _detailClock
+      ..stop()
+      ..reset();
+    _nextDetailReport = 0;
+    _detailFrames = _detailDrops = null;
     _poll?.cancel();
     final id = _id;
     _id = null;

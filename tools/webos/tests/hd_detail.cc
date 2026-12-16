@@ -2,6 +2,13 @@
 #include <cassert>
 
 int main() {
+  using pleazyng_tv::supportsHdDecoder;
+  assert(supportsHdDecoder("no", "yuv420p"));
+  assert(supportsHdDecoder("no", "nv12"));
+  assert(supportsHdDecoder("v4l2m2m-copy", "p010"));
+  assert(!supportsHdDecoder("no", "yuv420p10"));
+  assert(!supportsHdDecoder("", ""));
+  assert(!supportsHdDecoder("unknown", "yuv420p"));
   std::vector<uint8_t> rows;
   for (int w : {3, 9, 1280, 1920}) {
     const int stride = 4 * w + 16;

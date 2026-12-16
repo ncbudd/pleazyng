@@ -2,12 +2,19 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <string_view>
 #include <vector>
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
 
 namespace pleazyng_tv {
+inline bool supportsHdDecoder(std::string_view decoder, std::string_view format) {
+  return decoder == "v4l2m2m-copy" ||
+         (decoder == "no" && (format == "yuv420p" || format == "yuvj420p" || format == "nv12"));
+}
+
+
 // Single-frame filter. Average the four immediate neighbours, attenuate
 // low-contrast residuals and limit edge overshoot to four code values.
 // Two cached scanlines keep every tap on the original frame.

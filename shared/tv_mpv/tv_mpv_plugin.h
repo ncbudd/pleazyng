@@ -309,6 +309,9 @@ class Session {
       // Parallelize YUV conversion before libmpv's software output. On the C6
       // single-threaded conversion alone misses the 24 fps presentation budget.
       if (!hardware) throw std::runtime_error("HD detail requires hardware decoding");
+      // webOS sandbox users may lack V4L2 access. Keep mpv's software
+      // fallback and allow late video frames to be dropped for A/V sync.
+      check(api_.set_option_string(core_, "vd-lavc-threads", "4"));
       check(api_.set_option_string(core_, "vf",
           "lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:"
           "flags=bicubic:threads=4,format=rgba]"));
@@ -431,12 +434,18 @@ class Session {
         const auto gamma = prop("video-params/gamma");
         const auto primaries = prop("video-params/primaries");
         const auto source_w = number("width"), source_h = number("height");
+        // LG can deny direct V4L2 access to sandboxed clients. Software
+        // 8-bit 4:2:0 sustained 24 fps on C6, but 10-bit HEVC dropped about
+        // half its frames. Keep such streams on the native video plane.
+        if (rendered_.load() && !supportsHdDecoder(prop("hwdec-current"), prop("video-params/pixelformat"))) {
+          failed_ = true;
+          return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("use native decoder for this pixel format")}};
+        }
         if (source_w > 1920 || source_h > 1080 || gamma == "pq" || gamma == "hlg" ||
             primaries == "bt.2020" || number("current-tracks/video/dolby-vision-profile") > 0 ||
-            (rendered_.load() && (prop("hwdec-current") != "v4l2m2m-copy" ||
-                                 prop("video-out-params/pixelformat") != "rgba"))) {
+            (rendered_.load() && prop("video-out-params/pixelformat") != "rgba")) {
           failed_ = true;
-          return {{Value("failed"), Value(true)}};
+          return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("unsupported decoded video format")}};
         }
       }
       bool resized;
@@ -449,7 +458,7 @@ class Session {
       }
       if (resized) signal();
     }
-    return {
+    Map snapshot{
         {Value("loaded"), Value(loaded_)},
         {Value("ready"),
          Value(
@@ -486,6 +495,15 @@ class Session {
         {Value("nativeVideoPipelinePlaying"), Value(native_video_pipeline_playing_)},
         {Value("buffering"), Value(flag("paused-for-cache"))},
         {Value("ended"), Value(flag("eof-reached"))}};
+    if (hd_detail_) {
+      snapshot.emplace(Value("hdFrames"), Value(detail_frames_.load()));
+      int64_t dropped = 0;
+      if (api_.get_property(core_, "frame-drop-count", MPV_FORMAT_INT64, &dropped) >= 0)
+        snapshot.emplace(Value("hdDrops"), Value(dropped));
+      if (failed_ || render_failed_.load())
+        snapshot.emplace(Value("hdFailure"), Value(failed_ ? "media load failed" : "texture render failed"));
+    }
+    return snapshot;
   }
 
   List tracks() {
@@ -584,6 +602,7 @@ class Session {
 #endif
   std::string uri_, fonts_, motion_preset_;
   bool hd_detail_ = false;
+  std::atomic<int64_t> detail_frames_{0};
   std::vector<uint8_t> detail_rows_;
   bool hardware_ = false, motion_filter_ = false;
   mpv_handle* core_ = nullptr;
@@ -678,6 +697,7 @@ class Session {
           std::lock_guard<std::mutex> slot_lock(slot_->mutex);
           slot_->picture = std::move(picture);
         }
+        if (hd_detail_ && (updates & MPV_RENDER_UPDATE_FRAME)) ++detail_frames_;
         rendered_ = true;
 #ifdef PLEAZYNG_TIZEN_EMBEDDER
         if (game_rendered_ && (updates & MPV_RENDER_UPDATE_FRAME)) {
