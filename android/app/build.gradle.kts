@@ -1,6 +1,7 @@
 import com.android.build.api.artifact.SingleArtifact
 import java.io.FileInputStream
 import java.net.URL
+import java.util.Base64
 import java.util.Properties
 import java.util.UUID
 import java.util.zip.ZipFile
@@ -108,7 +109,7 @@ val automotiveExcludedPlugins = (automotiveProfile["excludedPlugins"] as List<St
 val packageProfileScript = rootProject.file("../scripts/packaging/android_package_profile.py")
 val packageProfilePython = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
 val dartDefines = providers.gradleProperty("dart-defines").orNull?.split(',')?.filter { it.isNotBlank() }
-  ?.map { String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8) }.orEmpty()
+  ?.map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }.orEmpty()
 val automotiveDartDefines = dartDefines.filter { it.startsWith("PLEAZYNG_AUTOMOTIVE_MEDIA=") }
 if (automotiveDartDefines.size > 1) throw GradleException("Duplicate Automotive Media Dart profile definitions")
 val dartAutomotiveMedia = automotiveDartDefines.singleOrNull() == automotiveProfile["dartDefine"]
@@ -1420,7 +1421,7 @@ android {
       jniLibs.srcDir(mpvLibcxxJniDir)
       java.srcDir(if (automotiveMediaBuild) "src/automotiveMedia/kotlin" else "src/fullMedia/kotlin")
       if (automotiveMediaBuild) {
-        java.exclude("io/flutter/plugins/GeneratedPluginRegistrant.java")
+        this.java.exclude("io/flutter/plugins/GeneratedPluginRegistrant.java")
         java.srcDir(layout.buildDirectory.dir("generated/automotivePlugins").get().asFile)
       } else {
         jniLibs.srcDir(File(rootDir, "../build/visualizer-native/jniLibs"))
