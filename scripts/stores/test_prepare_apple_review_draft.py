@@ -297,7 +297,7 @@ class AddVersionForReviewTests(unittest.TestCase):
                         'app_review_detail': {'contact_complete': True}}
 
     def test_add_exact_version_to_editable_review_without_submitting(self):
-        self.api.items.side_effect = [[], [], [self.item]]
+        self.api.items.side_effect = [[], [], [], [self.item]]
         self.api.request.side_effect = [{'data': self.submission}, {'data': self.item}]
         with patch.object(review, 'prepare', return_value=self.receipt):
             receipt = review.add_version_for_review(self.api, 'TV_OS', '3.0.51', '210')
@@ -309,7 +309,7 @@ class AddVersionForReviewTests(unittest.TestCase):
 
     def test_existing_exact_review_item_is_reused(self):
         self.receipt['observed_draft_state'] = 'READY_FOR_REVIEW'
-        self.api.items.side_effect = [[self.submission], [self.item]]
+        self.api.items.side_effect = [[], [self.submission], [self.item]]
         with patch.object(review, 'prepare', return_value=self.receipt):
             receipt = review.add_version_for_review(self.api, 'TV_OS', '3.0.51', '210')
         self.assertEqual(receipt['review_item_id'], 'review-item')
@@ -317,7 +317,7 @@ class AddVersionForReviewTests(unittest.TestCase):
 
     def test_existing_empty_draft_without_platform_is_reused(self):
         self.submission['attributes']['platform'] = None
-        self.api.items.side_effect = [[self.submission], [], [self.item]]
+        self.api.items.side_effect = [[], [self.submission], [], [self.item]]
         self.api.request.return_value = {'data': self.item}
         with patch.object(review, 'prepare', return_value=self.receipt):
             receipt = review.add_version_for_review(self.api, 'TV_OS', '3.0.51', '210')
@@ -338,7 +338,7 @@ class AddVersionForReviewTests(unittest.TestCase):
         foreign = {**self.submission, 'id': 'foreign', 'attributes': {
             **self.submission['attributes'], 'platform': None,
         }}
-        self.api.items.side_effect = [[foreign], [{'type': 'reviewSubmissionItems'}], [], [self.item]]
+        self.api.items.side_effect = [[], [foreign], [{'type': 'reviewSubmissionItems'}], [], [self.item]]
         self.api.request.side_effect = [{'data': self.submission}, {'data': self.item}]
         with patch.object(review, 'prepare', return_value=self.receipt):
             result = review.add_version_for_review(self.api, 'TV_OS', '3.0.51', '210')
@@ -368,10 +368,13 @@ class SubmitAppleReviewTests(unittest.TestCase):
         self.assertEqual(result['verified_review_state'], 'WAITING_FOR_REVIEW')
         self.assertEqual(api.request.call_args_list[0].args[1]['data']['attributes'], {'submitted': True})
 
-    def test_first_purchase_must_go_through_console(self):
+    def test_first_purchase_requires_an_editable_version(self):
         api = Mock()
+        api.items.side_effect = [[{'type': 'inAppPurchases', 'id': 'trial', 'attributes': {
+            'productId': 'pleazyng_7_day_trial', 'inAppPurchaseType': 'NON_CONSUMABLE', 'state': 'READY_TO_SUBMIT',
+        }}], []]
         with patch.object(review, 'purchase_states', return_value={'pleazyng_7_day_trial': 'READY_TO_SUBMIT'}):
-            with self.assertRaisesRegex(ValueError, 'submitted with the app version in App Store Connect'):
+            with self.assertRaisesRegex(ValueError, 'Expected one editable version for first-time purchase'):
                 review.submit_for_review(api, 'IOS', '3.0.51', '210')
         api.request.assert_not_called()
 

@@ -551,7 +551,7 @@ jobs:
     if: ${{ inputs.channel == 'app-store-ios' || inputs.channel == 'app-store-tvos' }}
     timeout-minutes: 120
     # Transporter uploads the existing signed IPA without compiling or executing it.
-    runs-on: macos-26-intel
+    runs-on: macos-26
     permissions:
       actions: read
       contents: read
@@ -658,6 +658,7 @@ jobs:
 
       - name: Upload binary to App Store Connect without submitting for review
         env:
+          APPLE_SIGNING_SHA: ${{ needs.validate-release.outputs.apple_source_sha }}
           APPLE_IPA_PATH: ${{ runner.temp }}/store-assets/${{ steps.apple-asset.outputs.asset }}
           APPLE_STORE_PLATFORM: ${{ steps.apple-asset.outputs.platform }}
           APPLE_RELEASE_TAG: ${{ needs.validate-release.outputs.release_tag }}

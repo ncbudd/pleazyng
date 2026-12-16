@@ -95,6 +95,7 @@ platform :ios do
       expected: expected, build: build, ipa_path: ipa, release_tag: release_tag,
       run_id: ENV.fetch('GITHUB_RUN_ID'), run_attempt: ENV.fetch('GITHUB_RUN_ATTEMPT'), uploaded: uploaded
     )
+    receipt[:signing_sha] = ENV['APPLE_SIGNING_SHA'] unless ENV['APPLE_SIGNING_SHA'].to_s.empty?
     receipt_path = ENV.fetch('APPLE_PROCESSING_RECEIPT_PATH')
     if expected[:platform] == 'IOS'
       # Persist an explicit unknown even if the optional size check cannot run.
