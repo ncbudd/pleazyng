@@ -10,6 +10,46 @@ export const digest = s => createHash('sha256').update(s).digest('hex');
 export class InvalidProof extends Error {}
 function requireProof(ok) { if (!ok) throw new InvalidProof(); }
 
+// Node validates X.509 structure but does not expose arbitrary extensions.
+// Walk only direct DER children so an OID in another value cannot match.
+function children(bytes) {
+  const items = [];
+  for (let i=0; i<bytes.length;) {
+    const tag = bytes[i++];
+    let size = bytes[i++];
+    if (size & 128) {
+      const n = size & 127;
+      requireProof(n>0 && n<=3 && i+n<=bytes.length && bytes[i]!==0);
+      size = bytes.readUIntBE(i,n);
+      requireProof(size>=128);
+      i += n;
+    }
+    requireProof(i+size<=bytes.length);
+    items.push({tag,value:bytes.subarray(i,i+size)});
+    i += size;
+  }
+  return items;
+}
+
+// Apple App Store Server Library checks leaf 1.2.840.113635.100.6.11.1
+// and intermediate 1.2.840.113635.100.6.2.1 in TBSCertificate.extensions.
+export function hasStoreExtension(raw, intermediate) {
+  const [cert] = children(raw);
+  if (cert?.tag!==0x30) return false;
+  const [tbs] = children(cert.value);
+  if (tbs?.tag!==0x30) return false;
+  const extensions = children(tbs.value).find(field=>field.tag===0xa3);
+  if (!extensions) return false;
+  const [list] = children(extensions.value);
+  if (list?.tag!==0x30) return false;
+  const oid = intermediate ? '2a864886f76364060201':'2a864886f76364060b01';
+  return children(list.value).some(ext=>{
+    if (ext.tag!==0x30) return false;
+    const [name] = children(ext.value);
+    return name?.tag===6 && name.value.toString('hex')===oid;
+  });
+}
+
 function appleJWS(raw) {
   const parts = raw.split('.');
   requireProof(parts.length === 3 && raw.length <= 49152);
@@ -20,6 +60,7 @@ function appleJWS(raw) {
   requireProof(digest(root.raw) === rootG3 && issuer.ca && !leaf.ca &&
     leaf.checkIssued(issuer) && issuer.checkIssued(root) &&
     leaf.verify(issuer.publicKey) && issuer.verify(root.publicKey) &&
+    hasStoreExtension(leaf.raw,false) && hasStoreExtension(issuer.raw,true) &&
     leaf.publicKey.asymmetricKeyDetails.namedCurve === 'prime256v1' &&
     verify('sha256',Buffer.from(h+'.'+p),{key:leaf.publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(s,'base64url')));
   const data = json(p);
