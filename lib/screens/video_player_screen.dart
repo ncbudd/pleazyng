@@ -41,6 +41,7 @@ import '../widgets/subtitle_automatic_fetch_status.dart';
 import '../models/subtitles/subtitle_search_result.dart';
 import '../mpv/player/player_native.dart';
 import '../mpv/player/platform/player_system.dart';
+import '../mpv/player/platform/player_webos.dart';
 
 import '../services/scrub_preview_source.dart';
 import '../media/media_backend.dart';
@@ -2106,7 +2107,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
-  Future<void> _startPlayerInitialization({required bool replaceCurrent}) {
+  Future<void> _startPlayerInitialization({required bool replaceCurrent, Duration? nativeResume}) {
     if (_shuttingDown) {
       return Future<void>.value();
     }
@@ -2122,7 +2123,12 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     unawaited(() async {
       try {
-        await _runPlayerInitializationAttempt(generation, replaceCurrent: replaceCurrent);
+        await _runPlayerInitializationAttempt(
+          generation,
+          replaceCurrent: replaceCurrent,
+          overrideBackend: nativeResume == null ? null : VideoBackend.system,
+          nativeResume: nativeResume,
+        );
       } catch (e, st) {
         appLogger.e('Unexpected player initialization lifecycle failure', error: e, stackTrace: st);
       } finally {
@@ -2236,6 +2242,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     int generation, {
     required bool replaceCurrent,
     VideoBackend? overrideBackend,
+    Duration? nativeResume,
   }) async {
     if (overrideBackend == null) {
       _webosProfile7FelRouteSelected = false;
@@ -2303,17 +2310,10 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             _currentMetadata.mediaVersions?.elementAtOrNull(_effectiveSelectedMediaIndex),
           );
       if (!mounted || !_isPlayerInitializationCurrent(generation)) return;
-      useHdDetail =
-          overrideBackend == null &&
-          PlatformDetector.isWebOSBuild() &&
-          !widget.isLive &&
-          settingsService.read(SettingsService.webOsHdDetail) &&
-          _motionModeForPlayback(settingsService) == MotionProcessingMode.off &&
-          supportsWebOsHdDetail(_currentMetadata.mediaVersions?.elementAtOrNull(_effectiveSelectedMediaIndex));
-      final backend =
-          overrideBackend ??
-          (useTvMotionPlayer || useHdDetail ? VideoBackend.mpv : SettingsService.preferredVideoBackend);
-      final videoEngine = VideoHost.current.resolve(backend);
+      final hdRequested = PlatformDetector.isWebOSBuild() && settingsService.read(SettingsService.webOsHdDetail);
+      String? hdReason;
+      var backend = overrideBackend ?? (useTvMotionPlayer ? VideoBackend.mpv : SettingsService.preferredVideoBackend);
+      var videoEngine = VideoHost.current.resolve(backend);
       final useExoPlayer = videoEngine == 'exoplayer';
 
       // Kick off getPlaybackData() before the Windows display-mode sync, the
@@ -2427,8 +2427,11 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
               // _resolveOpenResumePosition): a stacked item opens the file
               // holding it.
               startPosition: resolveOpenResumePosition(
-                requested: widget.initialPosition,
-                shuffleFromBeginning: widget.initialPosition == null && _opensShuffledFromBeginning(settingsService),
+                requested: nativeResume ?? widget.initialPosition,
+                shuffleFromBeginning:
+                    nativeResume == null &&
+                    widget.initialPosition == null &&
+                    _opensShuffledFromBeginning(settingsService),
                 viewOffsetMs: _currentMetadata.viewOffsetMs,
               ),
             ),
@@ -2448,6 +2451,40 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
           // unhandled async error. The later `await` still receives the error.
           _playbackDataFuture!.ignore();
         }
+      }
+      // Only LG's opt-in path needs the negotiated source before construction.
+      // Reuse the same future in _startPlayback, including its error handling.
+      if (hdRequested) {
+        final pending = _playbackDataFuture;
+        if (overrideBackend != null) {
+          hdReason = nativeResume == null ? 'fallback' : 'HD detail too slow';
+        } else if (widget.isLive || _offlineLibraryMode || pending == null) {
+          hdReason = 'live or offline';
+        } else if (!enableHardwareDecoding) {
+          hdReason = 'hardware decoding off';
+        } else if (_motionModeForPlayback(settingsService) != MotionProcessingMode.off) {
+          hdReason = 'motion enabled';
+        } else if (playbackCodecReady == null) {
+          final resolved = await pending.then<PlaybackContext?>((value) => value, onError: (Object _) => null);
+          if (!mounted || !_isPlayerInitializationCurrent(generation)) return;
+          final result = resolved?.result;
+          if (result == null || result.isOffline || result.videoUrl == null) {
+            hdReason = 'no online stream';
+          } else {
+            final version = result.selectedVersion;
+            final display = result.mediaInfo?.displayCriteria;
+            hdReason = webOsHdDetailBlockReason(version, display, isTranscoding: result.isTranscoding);
+            appLogger.i(
+              '[HD detail] source ${display?.width ?? version?.width}x${display?.height ?? version?.height} version=${result.selectedMediaIndex} parts=${version?.parts.length}',
+            );
+            if (hdReason == null) {
+              useHdDetail = true;
+              backend = VideoBackend.mpv;
+              videoEngine = VideoHost.current.resolve(backend);
+            }
+          }
+        }
+        appLogger.i('[HD detail] $videoEngine: ${hdReason ?? "requested"}');
       }
       if (widget.isLive) {
         // Live TV skips the resolver but honors the same saved quality
@@ -2522,6 +2559,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         requireWebOsDolbyVisionOutput: _webosProfile7FelRouteSelected,
       );
       if (useHdDetail && currentPlayer is PlayerSystem) currentPlayer.webOsHdDetail = true;
+      if (hdReason != null && currentPlayer is PlayerWebOS) currentPlayer.hdDetailStatus = 'Native · $hdReason';
       attemptPlayer = currentPlayer;
       await currentPlayer.setWorkspaceAudioFocusEnabled(allowInitialWorkspaceAudio);
       if (!mounted || generation != _playerInitializationGeneration) {
@@ -3032,6 +3070,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
 
       await _startPlayback(
+        nativeResume: nativeResume,
         selectDolbyVisionFallback: overrideBackend == null && !widget.isLive ? selectDolbyVisionFallback : null,
       );
       if (!_ownsPlayerInitializationAttempt(generation, currentPlayer)) {
@@ -3090,6 +3129,22 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (!_ownsPlayerInitializationAttempt(generation, currentPlayer)) {
         return;
       }
+      if (useHdDetail && currentPlayer is PlayerSystem) {
+        final itemKey = _currentMetadata.globalKey;
+        currentPlayer.onHdDetailTooSlow = (position) {
+          if (!_ownsPlayerInitializationAttempt(generation, currentPlayer) ||
+              _playerInitializationOperation != null ||
+              _currentMetadata.globalKey != itemKey ||
+              _watchTogetherOwnsPlaybackStart() ||
+              !_playbackIntentShouldPlay ||
+              _hasFatalPlaybackError) {
+            return;
+          }
+          currentPlayer.onHdDetailTooSlow = null;
+          appLogger.w('[HD detail] sustained low frame rate, resuming on native webOS');
+          unawaited(_startPlayerInitialization(replaceCurrent: true, nativeResume: position));
+        };
+      }
       committed = true;
     } catch (e, st) {
       if (overrideBackend == null && e is _WebOsProfile7FelNativeRouteRequired) {
@@ -3097,7 +3152,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         fallbackBackend = VideoBackend.mpv;
         appLogger.i('Profile 7 detected; retrying the original stream through LG native NDL output');
       } else if (useHdDetail && attemptPlayer?.playerType == 'tvmpv' && initPhase == 'starting playback') {
-        appLogger.w('HD detail unavailable, retrying with native webOS playback');
+        appLogger.w('[HD detail] unavailable, retrying with native webOS playback');
         fallbackBackend = VideoBackend.system;
       } else if (_webosProfile7FelRouteSelected &&
           attemptPlayer?.playerType == 'tvmpv' &&

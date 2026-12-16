@@ -267,9 +267,11 @@ class PlayerTizen extends PlayerBase
       primaryMediaReadyController.add(null);
     }
     setSeekable(!live && value.duration.end > Duration.zero);
-    handlePropertyChange('duration', value.duration.end.inMilliseconds / 1000);
-    handlePropertyChange('pause', !value.isPlaying);
-    handlePropertyChange('paused-for-cache', value.isBuffering);
+    handleTvSnapshot(
+      durationMs: value.duration.end.inMilliseconds,
+      playing: value.isPlaying,
+      buffering: value.isBuffering,
+    );
     handlePropertyChange('time-pos', value.position.inMilliseconds / 1000);
     _updateCaption();
     // initialize/seek/play update ValueNotifier optimistically. Only a later

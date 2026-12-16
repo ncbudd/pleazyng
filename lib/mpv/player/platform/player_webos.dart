@@ -33,6 +33,8 @@ import 'native_tv_video_framing.dart';
 class PlayerWebOS extends PlayerBase
     with NativeTvVideoFraming
     implements NativeVisualizationAudioSource, PlayerMediaSessionIdentity {
+  String? hdDetailStatus;
+
   PlayerWebOS({this.audioOnly = false}) : super(listenToNativeEvents: false);
 
   static const _methodChannel = MethodChannel('com.plezy/webos_media');
@@ -583,9 +585,7 @@ class PlayerWebOS extends PlayerBase
     if (!value.isInitialized) {
       return;
     }
-    handlePropertyChange('duration', value.duration.inMilliseconds / Duration.millisecondsPerSecond);
-    handlePropertyChange('pause', !value.isPlaying);
-    handlePropertyChange('paused-for-cache', value.isBuffering);
+    handleTvSnapshot(durationMs: value.duration.inMilliseconds, playing: value.isPlaying, buffering: value.isBuffering);
     handlePropertyChange('time-pos', value.position.inMilliseconds / Duration.millisecondsPerSecond);
     _updateCaption(value.position);
     if (value.buffered.isNotEmpty) {

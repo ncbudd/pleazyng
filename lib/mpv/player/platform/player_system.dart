@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:video_player_drm/video_player.dart' as captions;
 import 'package:video_player_drm/webos_video_plane.dart';
 
+import '../../../media/webos_hd_pacing.dart';
 import '../../../utils/app_logger.dart';
 import '../../../utils/platform_detector.dart';
 
@@ -136,6 +137,11 @@ class PlayerSystem extends PlayerBase
 
   String? _window;
   String? _output, _decoder, _displayMode;
+  int? _detailFrames, _detailDrops;
+  final _detailClock = Stopwatch();
+  int _nextDetailReport = 0;
+  WebOsHdPacing _pacing = WebOsHdPacing();
+  void Function(Duration)? onHdDetailTooSlow;
   int? _outputWidth, _outputHeight;
   @override
   String get logPrefix => playerType;
@@ -461,6 +467,7 @@ class PlayerSystem extends PlayerBase
               id,
               uri,
               hdDetail: detail,
+              hdStartMs: detail ? sourcePositionFor(start).inMilliseconds : 0,
               requireNativeOutput: requireNativeDolbyVisionOutput,
               nativeHdrOutput: nativeHdrOutput,
             );
@@ -499,7 +506,7 @@ class PlayerSystem extends PlayerBase
         }
         await _readTracks(id);
         if (!_current(generation)) return;
-        if (sourcePositionFor(start) > Duration.zero) await seek(start);
+        if (!detail && sourcePositionFor(start) > Duration.zero) await seek(start);
         if (!_current(generation)) return;
         await setVolume(state.volume);
         if (!_current(generation)) return;
@@ -509,6 +516,10 @@ class PlayerSystem extends PlayerBase
         _schedulePoll(generation, id);
       } catch (error, stackTrace) {
         if (!_current(generation)) return;
+        if (detail) {
+          final kind = error is PlatformException ? error.code : error.runtimeType;
+          appLogger.w('[HD detail] open failed ($kind)');
+        }
         await _release();
         if (error is PlatformException &&
             {PlayerError.webOsProfile7NativeRouteFailed, PlayerError.nativeHdrOutputUnavailable}.contains(error.code)) {
@@ -532,6 +543,7 @@ class PlayerSystem extends PlayerBase
     int id,
     Uri uri, {
     bool hdDetail = false,
+    int hdStartMs = 0,
     bool nativeSurface = true,
     bool motion = false,
     bool requireNativeOutput = false,
@@ -543,6 +555,7 @@ class PlayerSystem extends PlayerBase
       _texture = await methodChannel.invokeMethod<int>('create', {
         'id': id,
         if (hdDetail) 'hdDetail': true,
+        if (hdDetail && hdStartMs > 0) 'hdStartMs': hdStartMs,
         if (motion) ...{'motion': true, 'motionPreset': preset.name},
         if (nativeHdrOutput) 'nativeHdrOutput': true,
         'nativeSurface': nativeSurface,
@@ -600,6 +613,7 @@ class PlayerSystem extends PlayerBase
             message: 'LG native Dolby Vision output rejected the source.',
           );
         }
+        if (info['hdFailure'] case final String reason) appLogger.w('[HD detail] $reason');
         throw StateError('Could not prepare media');
       }
       if (playerType == 'tvmpv') _updateSurfaceGeometry(info);
@@ -703,7 +717,18 @@ class PlayerSystem extends PlayerBase
     _motionHeight = (info['motionHeight'] as num?)?.toInt();
     _output = info['output'] as String?;
     _decoder = info['hardwareDecoder'] as String?;
-    _displayMode = _output == 'webos-hd-detail' ? 'HD detail' : info['displayMode'] as String?;
+    _displayMode = info['displayMode'] as String?;
+    if (_output == 'webos-hd-detail') {
+      final decoder = _decoder == 'no' ? 'software' : _decoder ?? 'unknown';
+      _displayMode = 'HD detail · $decoder';
+      _detailFrames = info['hdFrames'] as int?;
+      _detailDrops = info['hdDrops'] as int?;
+      if (!_detailClock.isRunning) _detailClock.start();
+      if (_detailClock.elapsedMilliseconds >= _nextDetailReport) {
+        _reportDetail();
+        _nextDetailReport = _detailClock.elapsedMilliseconds + 5000;
+      }
+    }
     _outputWidth = (info['outputWidth'] as num?)?.toInt();
     _outputHeight = (info['outputHeight'] as num?)?.toInt();
     final duration = (info['duration'] as num?) ?? 0;
@@ -712,10 +737,27 @@ class PlayerSystem extends PlayerBase
         ? ''
         : _cues?.at(Duration(milliseconds: position.toInt()) - _subtitleDelay) ?? (info['caption'] as String? ?? '');
     setSeekable(!_live && duration > 0);
-    handlePropertyChange('duration', duration / 1000);
-    handlePropertyChange('time-pos', position / 1000);
-    handlePropertyChange('pause', info['playing'] != true);
-    handlePropertyChange('paused-for-cache', info['buffering'] == true);
+    final playing = info['playing'] == true;
+    final buffering = info['buffering'] == true;
+    if (playerType == 'tvmpv') {
+      handleTvSnapshot(durationMs: duration, playing: playing, buffering: buffering);
+      handlePropertyChange('time-pos', position / 1000);
+    } else {
+      handlePropertyChange('duration', duration / 1000);
+      handlePropertyChange('time-pos', position / 1000);
+      handlePropertyChange('pause', !playing);
+      handlePropertyChange('paused-for-cache', buffering);
+    }
+    if (_output == 'webos-hd-detail' && _detailFrames != null) {
+      final slow = _pacing.sample(
+        nowMs: _detailClock.elapsedMilliseconds,
+        positionMs: position.toInt(),
+        frames: _detailFrames!,
+        fps: (info['hdFps'] as num?)?.toDouble() ?? 0,
+        active: playing && !buffering && info['hdSeeking'] != true && state.rate == 1,
+      );
+      if (slow && _ready && !_ended) onHdDetailTooSlow?.call(Duration(milliseconds: position.toInt()) + timelineOffset);
+    }
     _updateSurfaceGeometry(info);
     if (!_videoOutputStarted && info['nativeVideoPacketAccepted'] == true) {
       _videoOutputStarted = true;
@@ -727,6 +769,7 @@ class PlayerSystem extends PlayerBase
       handlePlayerEvent('video-output-started', {'sourceId': id, 'positionSeconds': position / 1000});
     }
     if (!_rendered && info['frame'] == true) {
+      if (_output == 'webos-hd-detail') appLogger.i('[HD detail] first frame rendered');
       _rendered = true;
       handlePlayerEvent('playback-restart', {'sourceId': id, 'positionSeconds': position / 1000});
     }
@@ -808,6 +851,7 @@ class PlayerSystem extends PlayerBase
   Future<void> pause() => _control('pause');
   @override
   Future<void> seek(Duration position) async {
+    _pacing.interrupt();
     await runSeek(position, () => _control('seek', sourcePositionFor(position).inMilliseconds));
     if (_ended && _ready && _id != null) {
       _ended = false;
@@ -890,6 +934,7 @@ class PlayerSystem extends PlayerBase
     'motion-width' when playerType == 'tvmpv' => _motionWidth?.toString(),
     'motion-height' when playerType == 'tvmpv' => _motionHeight?.toString(),
     'hwdec-current' => _decoder,
+    'frame-drop-count' => _detailDrops?.toString(),
     'width' || 'dwidth' => _size.width.toInt().toString(),
     'height' || 'dheight' => _size.height.toInt().toString(),
     'seekable' => state.seekable ? 'yes' : 'no',
@@ -952,7 +997,20 @@ class PlayerSystem extends PlayerBase
     return !_closing;
   }
 
+  void _reportDetail() {
+    appLogger.i(
+      '[HD detail] decoder=$_decoder elapsedMs=${_detailClock.elapsedMilliseconds} activeMs=${_pacing.activeMs} activeUpdates=${_pacing.updates} rendered=$_detailFrames voDrops=$_detailDrops',
+    );
+  }
+
   Future<void> _release() async {
+    if (_detailClock.isRunning) _reportDetail();
+    _detailClock
+      ..stop()
+      ..reset();
+    _nextDetailReport = 0;
+    _pacing = WebOsHdPacing();
+    _detailFrames = _detailDrops = null;
     _poll?.cancel();
     final id = _id;
     _id = null;
