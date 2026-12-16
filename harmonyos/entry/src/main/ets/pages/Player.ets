@@ -37,6 +37,7 @@ struct Player {
   @State showLibrary: boolean = false;
   @State showPodcasts: boolean = false;
   @State podcastTitle: string = '';
+  @State superResolution: boolean = false;
   @State canPip: boolean = false;
 
   private contextForWindow(): common.UIAbilityContext {
@@ -145,6 +146,8 @@ struct Player {
     if (!this.surfaceId) return;
     const generation = ++this.generation;
     let preferredHdr = false;
+    const enhance = this.superResolution && !audioOnly && !preferSdr;
+    let detailRequested = false;
     const retrySdr = (error: BusinessError): boolean => {
       // The strategy selects a rendition of an adaptive URL. Reopening a
       // direct file with this flag cannot produce a compatible rendition.
@@ -170,9 +173,25 @@ struct Player {
         try {
           if (state === 'initialized') {
             if (!audioOnly) player.surfaceId = this.surfaceId;
+            // Keep the existing adaptive HDR selection on network sources.
+            if (enhance && !preferredHdr) {
+              try {
+                player.setPlaybackStrategy({ enableSuperResolution: true, preferredHdr: false });
+                detailRequested = true;
+              } catch (_) { /* Unsupported devices retain native playback. */ }
+            }
             await player.prepare();
           } else if (state === 'prepared') {
             this.duration = Math.max(0, player.duration);
+            if (detailRequested) {
+              const smaller = player.width > 0 && player.width < 1920 && player.height > 0 && player.height < 1080;
+              try {
+                await player.setSuperResolution(smaller);
+              } catch (_) {
+                if (this.player === player && smaller) this.status = 'Super resolution unavailable. Using native video.';
+              }
+              if (this.player !== player || generation !== this.generation) return;
+            }
             if (!this.inBackground || this.insidePip) await player.play();
           } else if (state === 'playing' || state === 'paused') {
             this.pip?.updatePiPControlStatus(PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE,
@@ -272,6 +291,10 @@ struct Player {
           TextInput({ text: this.address, placeholder: 'Media URL' }).onChange((s: string) => this.address = s)
           Flex({ wrap: FlexWrap.Wrap }) {
             Button('Open URL').onClick(() => this.open(this.address.trim(), false))
+            Button(this.superResolution ? 'Super resolution: On' : 'Super resolution: Off').onClick(() => {
+              this.superResolution = !this.superResolution;
+              this.status = 'Applies to the next lower-resolution video. HDR selection takes priority.';
+            })
             Button('Open file').onClick(() => this.chooseFile())
             if (canIUse('SystemCapability.OfficeService.PDFService.Core')) {
               Button('Read PDF').onClick(() => {

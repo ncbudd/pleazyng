@@ -1,5 +1,5 @@
 // Inputs are decoded canvases owned by the app. Vega's system video surface is opaque.
-export function createMixer(width, height) {
+export function createMixer(width, height, detail = false) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -40,7 +40,21 @@ export function createMixer(width, height) {
         ],
         [
           gl.FRAGMENT_SHADER,
-          `#version 300 es
+          detail ? `#version 300 es
+        precision highp float;
+        uniform sampler2D earlier;
+        in vec2 uv;
+        out vec4 pixel;
+        void main() {
+          vec3 c = texture(earlier,uv).rgb;
+          vec3 avg = 0.25 * (textureOffset(earlier,uv,ivec2(1,0)).rgb
+                             + textureOffset(earlier,uv,ivec2(-1,0)).rgb
+                             + textureOffset(earlier,uv,ivec2(0,1)).rgb
+                             + textureOffset(earlier,uv,ivec2(0,-1)).rgb);
+          float d = dot(c-avg, vec3(0.2126,0.7152,0.0722));
+          float adj = abs(d) <= 24.0/876.0 ? -0.25*d : clamp(0.25*d,-16.0/876.0,16.0/876.0);
+          pixel = vec4(clamp(c+adj,0.0,1.0),1.0);
+        }` : `#version 300 es
         precision mediump float;
         uniform sampler2D earlier, later;
         uniform float phase;
@@ -62,7 +76,7 @@ export function createMixer(width, height) {
         throw Error("Frame mixer unavailable");
       gl.useProgram(program);
       const phase = gl.getUniformLocation(program, "phase");
-      for (const i of [0, 1]) {
+      for (const i of (detail ? [0] : [0, 1])) {
         gl.activeTexture(gl.TEXTURE0 + i);
         const texture = gl.createTexture();
         if (!texture) throw Error("Frame mixer unavailable");
@@ -82,7 +96,8 @@ export function createMixer(width, height) {
         provider: "WebGL 2",
         draw(a, b, t) {
           if (closed) return;
-          for (const [i, frame] of [a, b].entries()) {
+          if (detail && uploaded[0] === a) return;
+          for (const [i, frame] of (detail ? [a] : [a, b]).entries()) {
             if (uploaded[i] === frame) continue;
             gl.activeTexture(gl.TEXTURE0 + i);
             gl.bindTexture(gl.TEXTURE_2D, textures[i]);
@@ -108,6 +123,7 @@ export function createMixer(width, height) {
     }
   }
   canvas.width = canvas.height = 0;
+  if (detail) throw Error("HD detail requires WebGL 2");
   return createCpuMixer(width, height);
 }
 

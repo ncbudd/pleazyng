@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Add optional SDR HD detail to TV mpv and Vega, Lanczos upscaling to TV ExoPlayer, native super resolution for smaller HarmonyOS video and a 24 Mbps Jellyfin/Emby option on Roku.
 - LG and Samsung HD detail can now process film-rate 10-bit HEVC SDR in a single pass. Show input depth and retain native playback for HDR and incompatible streams.
 - Stop repeated playback notifications on LG and Samsung TVs. Resume webOS HD detail directly at the saved position and return to native playback if frame delivery stays too slow.
 - Keep webOS HD detail active when LG restricts direct decoder access and show the actual decoding path in playback statistics.

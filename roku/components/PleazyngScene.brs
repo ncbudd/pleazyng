@@ -3,6 +3,7 @@ sub Init()
     m.heading = m.top.FindNode("heading")
     m.status = m.top.FindNode("status")
     m.player = m.top.FindNode("player")
+    m.highBitrate = false
     m.steamFrame = m.top.FindNode("steamFrame")
     m.steamFrame.ObserveField("loadStatus", "OnSteamPictureLoaded")
     m.steamGame = invalid
@@ -72,6 +73,11 @@ sub ShowHome(message as string)
     if m.episodes.Count() > 0 then entries.Push({title:"Return to podcast episodes", action:"episodes"})
     if m.mediaToken <> ""
         entries.Push({title:"Browse connected library", action:"library"})
+        if m.mediaSource <> "plex"
+            quality = "8 Mbps"
+            if m.highBitrate then quality = "24 Mbps"
+            entries.Push({title:"Video bitrate limit: " + quality, action:"quality"})
+        end if
         entries.Push({title:"Disconnect media server", action:"disconnect"})
     end if
     if m.accountAvailable and m.token = ""
@@ -97,7 +103,11 @@ sub OnMenuSelection(event as object)
         Prompt("server", "Jellyfin or Emby HTTPS server")
     else if action = "plex"
         Prompt("plexServer", "Plex HTTPS server")
+    else if action = "quality"
+        m.highBitrate = not m.highBitrate
+        ShowHome("Applies to the next Jellyfin or Emby video. Use 8 Mbps if playback buffers.")
     else if action = "disconnect"
+        m.highBitrate = false
         m.mediaToken = ""
         m.server = ""
         ShowHome("Media server disconnected.")
@@ -139,7 +149,9 @@ sub OnMenuSelection(event as object)
     else if action = "previous"
         LoadLibrary(m.mediaPage - 1)
     else if action = "play"
-        PlayVideo(m.server + "/Videos/" + entry.id + "/master.m3u8?MediaSourceId=" + entry.id + "&VideoCodec=h264&AudioCodec=aac&VideoBitrate=8000000", "hls", m.mediaToken)
+        bitrate = "8000000"
+        if m.highBitrate then bitrate = "24000000"
+        PlayVideo(m.server + "/Videos/" + entry.id + "/master.m3u8?MediaSourceId=" + entry.id + "&VideoCodec=h264&AudioCodec=aac&VideoBitrate=" + bitrate, "hls", m.mediaToken)
     else if action = "signin" or action = "register"
         m.accountAction = action
         Prompt("handle", "Pleazyng account name")

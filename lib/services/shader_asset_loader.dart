@@ -62,6 +62,30 @@ class ShaderAssetLoader {
     return shaderDir.path;
   }
 
+  // Keep the correction achromatic and bounded, matching the TV texture path.
+  static Future<String> tvDetailShader() async {
+    const source = r'''
+//!HOOK MAIN
+//!BIND HOOKED
+//!DESC Pleazyng SDR HD detail
+vec4 hook() {
+  vec4 c = HOOKED_tex(HOOKED_pos);
+  vec3 avg = 0.25 * (HOOKED_texOff(vec2(1,0)).rgb + HOOKED_texOff(vec2(-1,0)).rgb
+                    + HOOKED_texOff(vec2(0,1)).rgb + HOOKED_texOff(vec2(0,-1)).rgb);
+  float d = dot(c.rgb - avg, vec3(0.2126,0.7152,0.0722));
+  float adj = abs(d) <= 24.0/876.0 ? -0.25*d : clamp(0.25*d,-16.0/876.0,16.0/876.0);
+  return vec4(clamp(c.rgb + adj, 0.0, 1.0), c.a);
+}
+''';
+    final file = File(path.join(await _getShaderDirectory(), 'tv-detail-v1.glsl'));
+    if (!await file.exists() || await file.readAsString() != source) {
+      final pending = File('${file.path}.${const Uuid().v4()}');
+      await pending.writeAsString(source);
+      await pending.rename(file.path);
+    }
+    return file.path;
+  }
+
   /// Extract a single shader file from assets to the cache directory.
   /// Returns the absolute file path of the extracted shader.
   static Future<String?> _extractShader(String assetPath) {

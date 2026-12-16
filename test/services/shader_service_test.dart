@@ -34,6 +34,30 @@ void main() {
   Iterable<List<String>> replacements(_RecordingPlayer player) =>
       player.commands.where((command) => command.length > 2 && command[2] == 'set');
 
+  test('TV detail requires decoded SDR HD and clears on a swap to HDR', () async {
+    final player = _RecordingPlayer();
+    final service = ShaderService(player, tvDetail: true);
+    expect(await service.reapplyForContent(), isFalse);
+    player.properties.addAll({
+      'width': '1920',
+      'height': '960',
+      'video-params/gamma': 'bt.1886',
+      'video-params/primaries': 'bt.709',
+    });
+    expect(await service.reapplyForContent(), isTrue);
+    expect(replacements(player).single.last, contains('tv-detail-v1.glsl'));
+    player.properties['video-params/gamma'] = 'pq';
+    expect(await service.reapplyForContent(), isTrue);
+    expect(player.commands.last[2], 'clr');
+    player.properties['video-params/gamma'] = 'bt.1886';
+    player.properties['width'] = '3840';
+    expect(await service.reapplyForContent(), isFalse);
+    await service.applyPreset(ShaderPreset.nvscalerDefault);
+    player.properties['width'] = '1920';
+    expect(await service.reapplyForContent(), isFalse);
+    expect(service.currentPreset, ShaderPreset.nvscalerDefault);
+  });
+
   test('an escaped custom preset never reaches the MPV shader append command', () async {
     final supportDirectory = Directory(path.join(root.path, 'support'))..createSync(recursive: true);
     final sentinel = File(path.join(supportDirectory.path, 'sentinel.glsl'))..writeAsStringSync('sentinel');

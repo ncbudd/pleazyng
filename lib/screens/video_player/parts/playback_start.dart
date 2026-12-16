@@ -475,7 +475,14 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
             _armAutoPip(currentPlayer);
 
             // Video-processing presets: MPV GLSL plus ExoPlayer's Media3 GL resampler.
-            _shaderService = ShaderService(currentPlayer);
+            _shaderService = ShaderService(
+              currentPlayer,
+              tvDetail:
+                  PlatformDetector.isTVDevice() &&
+                  !widget.isLive &&
+                  SettingsService.instance.read(SettingsService.webOsHdDetail) &&
+                  _motionModeForPlayback(SettingsService.instance) == MotionProcessingMode.off,
+            );
             if (_shaderService!.isSupported) {
               // Ambient Lighting Service
               _ambientLightingService = AmbientLightingService(currentPlayer);

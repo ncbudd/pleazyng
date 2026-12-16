@@ -28,7 +28,10 @@ class ShaderService {
   /// Reference to ambient lighting service so its shader can stay in an atomic chain update.
   AmbientLightingService? ambientLightingService;
 
-  ShaderService(this._player);
+  ShaderService(this._player, {this.tvDetail = false});
+  final bool tvDetail;
+  bool _detailActive = false;
+  int _revision = 0;
 
   /// The preset applied to the chain — none while NVScaler is auto-skipped.
   ShaderPreset get currentPreset => _currentPreset;
@@ -70,6 +73,8 @@ class ShaderService {
       return;
     }
 
+    _revision++;
+    _detailActive = false;
     _requestedPreset = preset;
     try {
       if (_player.playerType == 'exoplayer') {
@@ -89,11 +94,48 @@ class ShaderService {
     }
   }
 
+  static bool _hd(int? w, int? h) => w != null && h != null && w >= 1280 && w <= 1920 && h >= 540 && h <= 1080;
+
+  Future<bool> _eligibleDetail() async {
+    if (_player.playerType == 'exoplayer') {
+      final stats = await _player.getStats();
+      return stats['sourceIsHdr'] == false &&
+          stats['videoMimeType'] != 'video/dolby-vision' &&
+          _hd(stats['videoWidth'] as int?, stats['videoHeight'] as int?);
+    }
+    Future<String> read(String key) async => (await _player.getProperty(key)) ?? '';
+    if (!_hd(int.tryParse(await read('width')), int.tryParse(await read('height')))) return false;
+    return const {'bt.1886', 'bt.709', 'srgb', 'gamma2.2', 'gamma2.4'}.contains(await read('video-params/gamma')) &&
+        await read('video-params/primaries') == 'bt.709' &&
+        (int.tryParse(await read('current-tracks/video/dolby-vision-profile')) ?? 0) == 0;
+  }
+
+  Future<bool> _refreshDetail() async {
+    final revision = _revision;
+    var enable = false;
+    try {
+      enable = ambientLightingService?.isEnabled != true && await _eligibleDetail();
+    } catch (_) {
+      // Unknown format or a player being torn down. Drop any previous filter.
+    }
+    if (revision != _revision || enable == _detailActive) return false;
+    if (_player.playerType == 'exoplayer') {
+      await _player.setProperty('exo-video-upscaling', enable ? 'yes' : 'no');
+    } else {
+      final detail = enable ? await ShaderAssetLoader.tvDetailShader() : null;
+      if (revision != _revision) return false;
+      await _applyChain(ShaderPreset.none, detail: detail);
+    }
+    _detailActive = enable;
+    return true;
+  }
+
   /// Re-decide the requested preset against the picture now decoded. Only
   /// an HDR-skipping NVScaler request depends on the content; anything else
   /// is a no-op. Returns whether the applied preset changed.
   Future<bool> reapplyForContent() async {
     final requested = _requestedPreset;
+    if (tvDetail && isSupported && !requested.isEnabled) return _refreshDetail();
     if (!supportsPreset(requested) || !_skipsOnHdr(requested)) return false;
 
     try {
@@ -117,8 +159,8 @@ class ShaderService {
 
   /// Replace mpv's chain for [preset] in one operation. This keeps renderer
   /// requirements such as Android's GPU output active while presets change.
-  Future<void> _applyChain(ShaderPreset preset) async {
-    final shaderPaths = await ShaderAssetLoader.getShadersForPreset(preset);
+  Future<void> _applyChain(ShaderPreset preset, {String? detail}) async {
+    final shaderPaths = detail != null ? [detail] : await ShaderAssetLoader.getShadersForPreset(preset);
     final ambientShader = ambientLightingService?.shaderPathForRebuild;
     final shaderChain = [...shaderPaths, ?ambientShader];
 

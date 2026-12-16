@@ -144,6 +144,14 @@ class NgSetPlaybackVideo extends StatelessWidget {
               label: 'HD detail (experimental)',
               caption: 'Reduce grain and sharpen SDR HD with motion smoothing off. Includes 10-bit HEVC up to 24 fps.',
             ),
+          if (PlatformDetector.isTVDevice() && !PlatformDetector.usesNativeTvMedia() && (mpv || exo))
+            NgPrefSwitch(
+              pref: SettingsService.webOsHdDetail,
+              label: 'HD detail (experimental)',
+              caption: exo
+                  ? 'Use Lanczos upscaling for SDR HD on larger screens.'
+                  : 'Reduce grain and sharpen SDR HD. Your selected shader takes priority.',
+            ),
           if (mpv || exo || engine == 'tvmpv' || engine == 'gstreamer')
             NgPrefChoice<bool>(
               pref: SettingsService.enableHardwareDecoding,

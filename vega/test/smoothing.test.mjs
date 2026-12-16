@@ -47,7 +47,7 @@ function harness(t, behaviors = []) {
       isLive: async () => false, canDecode: async () => true,
       getColorSpace: async () => behavior.color ?? {},
       getCodecParameterString: async () => "avc1.4d401e",
-      getDisplayWidth: async () => 3840, getDisplayHeight: async () => 2160,
+      getDisplayWidth: async () => behavior.width ?? 3840, getDisplayHeight: async () => behavior.height ?? 2160,
     };
     input.getPrimaryVideoTrack = async () => input.track;
     inputs.push(input);
@@ -296,4 +296,20 @@ test("unsupported HDR keeps native playback and dispose prevents future allocati
   await h.controller.start();
   assert.equal(h.inputs.length, 1);
   assert.equal(h.video.playCalls + h.video.pauseCalls, 0);
+});
+
+test("HD detail preserves source dimensions and never blends successive frames", async (t) => {
+  const hd = { width: 1920, height: 960, color: { primaries: "bt709" } };
+  const h = harness(t, [hd]);
+  h.strength.value = "detail";
+  await h.controller.start();
+  assert.equal(h.options[0].width, 1920);
+  assert.equal(h.options[0].height, 960);
+  assert.equal(h.mixers[0].draws[0][2], 0);
+  for (const behavior of [{}, { ...hd, failGpu: true }, { ...hd, color: { transfer: "pq" } }]) {
+    const f = harness(t, [behavior]);
+    f.strength.value = "detail";
+    await f.controller.start();
+    assert.equal(f.output.firstChild, null);
+  }
 });

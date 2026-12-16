@@ -81,7 +81,8 @@ export function createSmoothingController({
       return;
     }
     if (session) return;
-    status.textContent = "Preparing smoothing";
+    const detail = strength.value === "detail";
+    status.textContent = detail ? "Preparing HD detail" : "Preparing smoothing";
     const current = {
       input: null, iterator: null, mixer: null, first: null, second: null,
       tick: 0, watchdog: 0, canvases: new Set(),
@@ -89,7 +90,7 @@ export function createSmoothingController({
     session = current;
     function fallback() {
       if (session === current)
-        stop("Smoothing unavailable. Original playback continues.");
+        stop(detail ? "HD detail unavailable. Original playback continues." : "Smoothing unavailable. Original playback continues.");
     }
     try {
       current.input = createInput(mediaURL);
@@ -113,10 +114,12 @@ export function createSmoothingController({
       if (session !== current) return;
       if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) ||
         sourceWidth <= 0 || sourceHeight <= 0) return fallback();
-      const ratio = Math.min(1, 960 / sourceWidth, 540 / sourceHeight);
+      if (detail && (sourceWidth < 1280 || sourceWidth > 1920 || sourceHeight < 540 ||
+          sourceHeight > 1080 || color?.primaries !== "bt709")) return fallback();
+      const ratio = detail ? 1 : Math.min(1, 960 / sourceWidth, 540 / sourceHeight);
       const width = Math.max(1, Math.round(sourceWidth * ratio));
       const height = Math.max(1, Math.round(sourceHeight * ratio));
-      current.mixer = mixerFactory(width, height);
+      current.mixer = detail ? mixerFactory(width, height, true) : mixerFactory(width, height);
       const sink = createSink(track, { width, height, fit: "contain", poolSize: 2 });
       current.iterator = sink.canvases(video.currentTime);
       current.first = await nextCanvas(current);
@@ -152,9 +155,9 @@ export function createSmoothingController({
             const weight = strength.value === "performance" &&
               (phase < 0.25 || phase > 0.75) ? Math.round(phase) : phase;
             try {
-              current.mixer.draw(first, second, weight);
+              current.mixer.draw(first, second, detail ? 0 : weight);
             } catch (error) {
-              if (current.mixer.provider === "CPU") throw error;
+              if (detail || current.mixer.provider === "CPU") throw error;
               current.mixer.close();
               current.mixer = cpuMixerFactory(width, height);
               current.mixer.draw(first, second, weight);
@@ -162,7 +165,7 @@ export function createSmoothingController({
             if (output.firstChild !== current.mixer.canvas)
               output.replaceChildren(current.mixer.canvas);
             video.classList.add("filtered");
-            status.textContent = current.mixer.provider;
+            status.textContent = detail ? "HD detail · WebGL 2" : current.mixer.provider;
           }
           current.tick = environment.requestAnimationFrame(draw);
         } catch {
