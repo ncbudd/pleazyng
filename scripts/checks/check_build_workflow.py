@@ -2467,6 +2467,10 @@ android_ci_ffmpeg_prepare = named_step(android_ci, "Prepare verified Android FFm
 android_ffmpeg_gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
 android_ffmpeg_helper = (ROOT / "scripts/prepare_android_ffmpeg_source.py").read_text(encoding="utf-8")
 require(
+    'dependsOn("copyFlutterAssets${variant.name.replaceFirstChar { it.uppercase() }}")' in android_ffmpeg_gradle,
+    "Android package asset transformation must depend on Flutter's asset-copy task",
+)
+require(
     "prepare_android_ffmpeg_source.py" in android_ci_ffmpeg_prepare
     and "actions/cache/restore@" in android_ci
     and "actions/cache/save@" in android_ci

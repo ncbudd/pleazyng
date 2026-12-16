@@ -5,6 +5,7 @@
 - Keep Android settings tile density inherited from the settings group so interactive and plain rows have matching height.
 - Keep switch and checkbox rows on the density selected by their settings group, and scroll focused theme choices into view on D-pad entry.
 - Keep subtitle sheet footer actions in the track list so short sheets scroll instead of overflowing.
+- Declare Flutter asset copying as a dependency of Android package asset preparation under Gradle 9.
 - Update the Android build observer release check for all six packaged Android variants.
 - Keep the tvOS framework metadata check fixture's optimizer rooted in its temporary app tree.
 - WinGet now installs the required Microsoft Visual C++ runtime when it’s missing.

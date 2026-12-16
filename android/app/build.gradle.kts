@@ -1495,6 +1495,10 @@ androidComponents {
     val prepareAssets = tasks.register<PrepareAndroidPackageAssets>(
       "prepare${variant.name.replaceFirstChar { it.uppercase() }}PackageAssets"
     ) {
+      // The Flutter Gradle plugin copies its assets directly into the merged
+      // assets tree. Declare that producer explicitly so Gradle 9 does not
+      // reject the transform for reading another task's output out of order.
+      dependsOn("copyFlutterAssets${variant.name.replaceFirstChar { it.uppercase() }}")
       script.set(packageProfileScript)
       supportFiles.from(
         androidProfileFile,
