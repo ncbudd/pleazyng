@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep development store accounts, trial dates and offline access separate from the live app.
 - Check for the matching Apple simulator runtime before compiling and download it when missing.
 - Keep billing credentials separate from per-app store activation and gift availability.
 - Check the signing purpose of both Apple certificates before accepting a transaction.

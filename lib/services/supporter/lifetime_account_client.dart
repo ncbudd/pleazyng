@@ -7,6 +7,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../billing_environment.dart';
 import '../credential_key_store.dart';
 import '../../utils/abortable_http_request.dart';
 
@@ -39,6 +40,8 @@ class LifetimeAccountClient extends ChangeNotifier {
   // Windows and tvOS use native credential channels with restricted key names.
   static final _cacheKey = Platform.isWindows || const bool.fromEnvironment('TVOS_BUILD')
       ? 'pleazyng-lifetime-account-v1'
+      : billingSandbox
+      ? 'pleazyng.sandbox.account.v1'
       : 'pleazyng.lifetime.account.v1';
   static const _offlineGrace = Duration(days: 3);
   static final _handlePattern = RegExp(r'^[a-z0-9][a-z0-9._-]{3,39}$');
@@ -387,8 +390,12 @@ class LifetimeAccountClient extends ChangeNotifier {
       final response = await sendAbortableHttpRequest(
         _client,
         get ? 'GET' : 'POST',
-        Uri.https('billing.pleazyng.app', '/account/v1/$operation', {'store': store, ...?query}),
-        headers: {if (token != null) 'Authorization': 'Bearer $token', if (!get) 'Content-Type': 'application/json'},
+        Uri.https(billingHost, '/account/v1/$operation', {'store': store, ...?query}),
+        headers: {
+          if (billingSandbox) 'X-Billing-Test': billingTestPass,
+          if (token != null) 'Authorization': 'Bearer $token',
+          if (!get) 'Content-Type': 'application/json',
+        },
         body: get ? null : jsonEncode(body ?? const <String, dynamic>{}),
         timeout: const Duration(seconds: 12),
         maxResponseBytes: 64 * 1024,
@@ -564,7 +571,7 @@ class _LifetimeOfflineGrant {
       final value = jsonDecode(utf8.decode(message));
       if (value is! Map<String, dynamic> ||
           value['version'] != 1 ||
-          value['audience'] != 'pleazyng.account.v1' ||
+          value['audience'] != billingAudience ||
           value['accountId'] != accountId ||
           value['store'] != store ||
           value['device'] != device ||

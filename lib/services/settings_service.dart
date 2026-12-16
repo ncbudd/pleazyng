@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../billing_environment.dart';
 import '../games/steam_stream_preferences.dart';
 import '../media/ids.dart';
 import '../media/playback_rate.dart';
@@ -1017,14 +1018,20 @@ class SettingsService extends BaseSharedPreferencesService {
   /// Last confirmed lifetime unlock on this device. Runtime state owned
   /// by `SupporterService`: never exported, never reset, and only cleared on a
   /// confirmed revocation so an unreachable store cannot lock app access.
-  static const supporterEntitlementCached = BoolPref('supporter_entitlement_cached');
+  static const supporterEntitlementCached = BoolPref(
+    billingSandbox ? 'sandbox_supporter_entitlement_cached' : 'supporter_entitlement_cached',
+  );
 
   /// Start time for the Pleazyng 31-day, full-app trial. This is local
   /// runtime state: it is not exported or cleared by Reset All Settings.
-  static const appAccessTrialStartedAtEpochMs = IntPref('app_access_trial_started_at_ms');
+  static const appAccessTrialStartedAtEpochMs = IntPref(
+    billingSandbox ? 'sandbox_app_access_trial_started_at_ms' : 'app_access_trial_started_at_ms',
+  );
 
   /// Signed Android store-review grant; never an in-app purchase receipt.
-  static const storeReviewAccessGrant = StringPref('store_review_access_grant');
+  static const storeReviewAccessGrant = StringPref(
+    billingSandbox ? 'sandbox_store_review_access_grant' : 'store_review_access_grant',
+  );
   static const rememberTrackSelections = BoolPref('remember_track_selections', defaultValue: true);
 
   /// Ask which source audio and subtitle tracks to use before opening a video.

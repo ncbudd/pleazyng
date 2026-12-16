@@ -93,9 +93,10 @@ async function playToken(service) {
   return {Authorization:'Bearer '+token};
 }
 
-export function playResult(data, sku, gift) {
+export function playResult(data, sku, gift, sandbox=false) {
   const item = data.productLineItem?.[0];
-  requireProof(!data.testPurchaseContext && data.productLineItem?.length === 1 && item.productId === sku);
+  requireProof(sandbox ? data.testPurchaseContext?.fopType==='TEST' : !data.testPurchaseContext);
+  requireProof(data.productLineItem?.length === 1 && item.productId === sku);
   const offer = item.productOfferDetails;
   const state = data.purchaseStateContext?.purchaseState;
   if (state === 'PENDING') return {pending:true};
@@ -108,8 +109,8 @@ export function playResult(data, sku, gift) {
     order:data.obfuscatedExternalProfileId, buyer:data.obfuscatedExternalAccountId};
 }
 
-export function appleResult(tx, bundle, sku, gift, id) {
-  requireProof(tx.bundleId === bundle && tx.productId === sku && tx.environment === 'Production' &&
+export function appleResult(tx, bundle, sku, gift, id, sandbox=false) {
+  requireProof(tx.bundleId === bundle && tx.productId === sku && tx.environment === (sandbox ? 'Sandbox' : 'Production') &&
     tx.inAppOwnershipType === 'PURCHASED' && tx.quantity === 1 &&
     tx.type === (gift ? 'Consumable':'Non-Consumable') &&
     (gift ? tx.transactionId : tx.originalTransactionId) === id);
@@ -119,6 +120,7 @@ export function appleResult(tx, bundle, sku, gift, id) {
 export class Stores {
   constructor(env, app) {
     this.env = env;
+    this.sandbox = env.sandboxOnly === true;
     this.app = app;
     this.bundle = apps[app];
   }
@@ -142,7 +144,7 @@ export class Stores {
     return !!this.rollout(store);
   }
   gifts(store) {
-    return this.rollout(store)==='gifts' && !!this.env.RESEND_KEY && !!this.env.GIFT_FROM;
+    return (!this.sandbox || !!this.env.TEST_INBOX) && this.rollout(store)==='gifts' && !!this.env.RESEND_KEY && !!this.env.GIFT_FROM;
   }
   async check(store, proof, gift, initial=false) {
     const config = this.config(store);
@@ -155,29 +157,32 @@ export class Stores {
       const base = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'+this.bundle+'/purchases/';
       const token = encodeURIComponent(proof);
       const r = await request(base+'productsv2/tokens/'+token,{headers});
-      const result = playResult(await r.json(),sku,gift);
+      const result = playResult(await r.json(),sku,gift,this.sandbox);
       return {...result,proof,consume:()=>request(base+'products/'+sku+'/tokens/'+token+':consume',{method:'POST',headers})};
     }
     if (initial && !gift) {
       try {
         const tx = appleJWS(proof);
-        requireProof(appleResult(tx,this.bundle,sku,false,tx.originalTransactionId).owned);
+        requireProof(appleResult(tx,this.bundle,sku,false,tx.originalTransactionId,this.sandbox).owned);
         proof = tx.originalTransactionId;
       } catch { throw new InvalidProof(); }
     }
     requireProof(/^[0-9]{4,40}$/.test(proof));
     const token = jwt({alg:'ES256',kid:config.keyId},{iss:config.issuer,aud:'appstoreconnect-v1',bid:this.bundle},config.private_key);
-    const response = await request('https://api.storekit.apple.com/inApps/v1/transactions/'+proof,
+    const origin = this.sandbox ? 'https://api.storekit-sandbox.apple.com' : 'https://api.storekit.apple.com';
+    const response = await request(origin+'/inApps/v1/transactions/'+proof,
       {headers:{Authorization:'Bearer '+token}});
     const tx = appleJWS((await response.json()).signedTransactionInfo);
-    return {...appleResult(tx,this.bundle,sku,gift,proof),proof};
+    return {...appleResult(tx,this.bundle,sku,gift,proof,this.sandbox),proof};
   }
   async send(order, email, code) {
+    if (this.sandbox && (!this.env.TEST_INBOX || email!==this.env.TEST_INBOX)) throw new InvalidProof();
+    const origin = this.sandbox ? 'https://pleazyng-billing-test.snape.tech' : 'https://billing.pleazyng.app';
     const name = 'Pleazyng';
     const res = await request('https://api.resend.com/emails',{method:'POST',
       headers:{Authorization:'Bearer '+this.env.RESEND_KEY,'Content-Type':'application/json','Idempotency-Key':this.app+'-'+order},
-      body:JSON.stringify({from:this.env.GIFT_FROM,to:[email],subject:'A lifetime gift for '+name,
-        text:'Someone sent you lifetime access to '+name+'. Sign in or create your own account to claim it. Keep this personal link private.\n\nhttps://billing.pleazyng.app/gift/claim#'+this.app+'/'+code})});
+      body:JSON.stringify({from:this.env.GIFT_FROM,to:[email],subject:(this.sandbox?'[TEST] ':'')+'A lifetime gift for '+name,
+        text:'Someone sent you lifetime access to '+name+'. Sign in or create your own account to claim it. Keep this personal link private.\n\n'+origin+'/gift/claim#'+this.app+'/'+code})});
     if (!(await res.json()).id) throw new Error('Delivery unconfirmed');
   }
 }

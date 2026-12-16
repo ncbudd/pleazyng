@@ -200,7 +200,7 @@ export class Accounts {
       if (!offline) return json({owned});
       const seed = this.one("SELECT seed FROM keys WHERE name='offline'").seed;
       const key = createPrivateKey({key:Buffer.from('302e020100300506032b657004220420'+seed,'hex'),type:'pkcs8',format:'der'});
-      const payload = Buffer.from(JSON.stringify({version:1,audience:app+'.account.v1',accountId:uid,store,device,issuedAt:Math.floor(Date.now()/1000),owned}));
+      const payload = Buffer.from(JSON.stringify({version:1,audience:app+(this.env.sandboxOnly ? '.sandbox' : '')+'.account.v1',accountId:uid,store,device,issuedAt:Math.floor(Date.now()/1000),owned}));
       return json({owned,grant:{algorithm:'Ed25519',payload:payload.toString('base64url'),
         publicKey:createPublicKey(key).export({format:'jwk'}).x,signature:sign(null,payload,key).toString('base64url')}});
     }
@@ -218,6 +218,7 @@ export class Accounts {
     if (op==='gift-order') {
       if (!provider.gifts(store)) return fail(404);
       const email = typeof body.email==='string' ? body.email.trim():'';
+      if (this.env.sandboxOnly && email!==this.env.TEST_INBOX) return fail(400);
       if (email!==body.confirm?.trim() || email.length>254 ||
           !/^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(email)) return fail(400);
       if (!this.limit('orders:'+uid,5)) return fail(429);
