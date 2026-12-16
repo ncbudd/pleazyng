@@ -14,6 +14,7 @@ This index points to the main product guides, implementation records, and mainta
 - [Files, books, and listening](FILES_AND_BOOKS.md)
 - [Public-library setup](LENDING_SETUP.md)
 - [Universal media](UNIVERSAL_MEDIA.md)
+- [HD detail on TVs](features/hd-detail.md)
 - [SeerrNG requests](SEERRNG_REQUESTS.md)
 - [BookOrbit](BOOKORBIT.md)
 - [VLC feature parity](VLC_FEATURE_PARITY.md)

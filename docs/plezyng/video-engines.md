@@ -2,6 +2,8 @@
 
 Choose an engine under **Settings → Playback → Video player**. The selection applies to new video sessions. Dedicated music playback keeps its own player.
 
+For TV picture enhancement, see [HD detail on TVs](../features/hd-detail.md).
+
 | Target | Engines | Default |
 | --- | --- | --- |
 | Android phones, tablets and TV | mpv, Media3 ExoPlayer, Android MediaPlayer | mpv for new installs; an existing explicit selection is migrated |
