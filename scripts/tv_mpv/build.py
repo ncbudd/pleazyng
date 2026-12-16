@@ -119,6 +119,22 @@ def rewrite_webos_source_mirrors(checkout):
     source_manifest.write_text(manifest_text)
 
 
+def refresh_tizen_sysroot_snapshot(checkout):
+    """Use a retained Tizen snapshot and its reviewed, complete package lock."""
+    sysroot_script = checkout / "scripts/tizen/tizen_sysroot.py"
+    script_text = sysroot_script.read_text()
+    expired = "Tizen-6.0-Unified/tizen-6.0-unified_20251113.061353"
+    retained = "Tizen-6.0-Unified/tizen-6.0-unified_20261215.020730"
+    if script_text.count(expired) != 1:
+        raise ValueError("pinned TV recipe no longer has the expected Tizen Unified snapshot")
+    sysroot_script.write_text(script_text.replace(expired, retained))
+    lock = sysroot_script.with_name("tizen_sysroot.sha256")
+    lock_source = HERE / "tizen_sysroot.sha256"
+    if not lock_source.is_file():
+        raise FileNotFoundError(f"reviewed Tizen package lock is missing: {lock_source}")
+    shutil.copyfile(lock_source, lock)
+
+
 def lint_webos_ndl(checkout, arch, base, tool):
     """Use the actual Meson invocation and LG compiler wrapper for the staged mpv unit."""
     work = checkout / "builds/work/webOS" / arch
@@ -198,6 +214,8 @@ def compile_bundle(target, arch, out, webos_ndk=None):
         # Sourceware, SourceForge, and some GNOME/MacPorts hosts are unreachable
         # from the webOS JIT egress proxy. Mirrors serve byte-identical pinned archives.
         rewrite_webos_source_mirrors(checkout)
+        if target == "tizen":
+            refresh_tizen_sysroot_snapshot(checkout)
         # Share the checksum-pinned Linux cross-build functions for the TV font stack.
         scripts = checkout / "scripts"
         linux = (scripts / "build_libmpv_linux.sh").read_text()

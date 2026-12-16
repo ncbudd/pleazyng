@@ -152,6 +152,12 @@ if (automotiveMediaBuild) {
       filteredRegistrant.get().asFile.absolutePath
     )
   }
+  // The new Android DSL source directory type no longer exposes the legacy
+  // PatternFilterable API. Exclude the unfiltered generated source at the Java
+  // compile task boundary, then compile the profile-filtered copy below.
+  tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+    exclude("io/flutter/plugins/GeneratedPluginRegistrant.java")
+  }
   tasks.matching { it.name.startsWith("compile") && (it.name.endsWith("JavaWithJavac") || it.name.endsWith("Kotlin")) }
     .configureEach { dependsOn(prepareRegistrant) }
 }
@@ -1421,7 +1427,6 @@ android {
       jniLibs.srcDir(mpvLibcxxJniDir)
       java.srcDir(if (automotiveMediaBuild) "src/automotiveMedia/kotlin" else "src/fullMedia/kotlin")
       if (automotiveMediaBuild) {
-        this.java.getFilter().exclude("io/flutter/plugins/GeneratedPluginRegistrant.java")
         java.srcDir(layout.buildDirectory.dir("generated/automotivePlugins").get().asFile)
       } else {
         jniLibs.srcDir(File(rootDir, "../build/visualizer-native/jniLibs"))

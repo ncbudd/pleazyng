@@ -86,7 +86,10 @@ def validate_consumer(root: Path, lock: dict | None = None, *, additional_folder
     actual = {}
     marker = re.compile(r"package:sherpa_onnx(?:_|/)|sherpa-onnx/c-api|\bSherpa(?:Onnx|Offline)[A-Z]")
     extensions = {".dart", ".swift", ".m", ".mm", ".c", ".cc", ".cpp", ".h", ".hpp"}
-    generated = {"Pods", ".git", ".symlinks", ".dart_tool", ".build", "build", "ephemeral", "test", "tests"}
+    generated = {
+        "Pods", ".git", ".symlinks", ".dart_tool", ".build", ".cxx",
+        "build", "ephemeral", "test", "tests",
+    }
     for folder in ("lib", "packages", "ios", "native", *additional_folders):
         for directory, children, files in os.walk(root / folder):
             children[:] = [name for name in children if name not in generated]

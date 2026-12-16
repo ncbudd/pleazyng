@@ -9,6 +9,9 @@
 - Refresh Apple Podfile metadata locks and align release localization counts with generated catalogs.
 - Remove the unused `noDescriptionAvailable` translation key and regenerate locale outputs.
 - Fix Android Gradle Kotlin DSL resolution for Automotive package validation.
+- Exclude the full generated Automotive plugin registrant at Java compile time and use the retained, checksum-locked Tizen 6.0 Unified snapshot.
+- Deduplicate byte-identical source notices in the unsigned iOS developer package before creating the IPA.
+- Keep the Sherpa app-consumer audit scoped to maintained sources instead of generated Android CMake dependency trees.
 - TV playback settings now explain when to try HD detail, which videos skip it and how to compare the picture. HD detail remains off by default.
 - Start 10-bit HD directly on LG’s native player to avoid a black screen and a second startup. Recover faster if an HD texture freezes after Play.
 - Add optional SDR HD detail to TV mpv and Vega, Lanczos upscaling to TV ExoPlayer, native super resolution for smaller HarmonyOS video and a 24 Mbps Jellyfin/Emby option on Roku.

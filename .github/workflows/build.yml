@@ -2259,6 +2259,18 @@ jobs:
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
         run: flutter build ios --release --no-codesign --no-pub --verbose ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=true --split-debug-info=debug-info/ios
 
+      - name: Remove byte-identical source notices from unsigned IPA
+        if: needs.validate-trusted-ref.outputs.mode != 'ios-store'
+        working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          from scripts.apple.optimize_ios_bundle import deduplicate_identical_source_notices
+          removed = deduplicate_identical_source_notices(Path("build/ios/iphoneos/Pleazyng.app"))
+          print(json.dumps(removed, indent=2))
+          PY
+
       - name: Create unsigned developer IPA
         if: needs.validate-trusted-ref.outputs.mode != 'ios-store'
         working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
