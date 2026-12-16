@@ -46,6 +46,21 @@ def macho(symbols=("_SherpaOnnxGetVersionStr", "_SherpaOnnxCreateOfflineRecogniz
 
 
 class SherpaBuildTests(unittest.TestCase):
+    def test_flat_framework_keeps_notices_and_requires_root_plist_seal(self):
+        framework = self.root / "SherpaOnnxC.framework"
+        framework.mkdir()
+        (self.root / "LICENSE").write_bytes(b"license")
+        (self.root / "Notices").mkdir()
+        (self.root / "Notices/ORT").write_bytes(b"ort")
+        with patch.object(build, "run"), patch.object(build, "_verify_info_plist_seal") as verify:
+            notices = build.package_notices(framework, {"sherpa": self.root}, self.root)
+            verify.assert_called_once_with(framework)
+        self.assertEqual(notices, framework / "Notices")
+        self.assertFalse((framework / "Resources").exists())
+        self.assertEqual((notices / "sherpa-LICENSE").read_bytes(), b"license")
+        self.assertEqual((notices / "ORT").read_bytes(), b"ort")
+
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

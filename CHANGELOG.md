@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep all Sherpa license notices in the flat iOS framework and verify that its signature covers Info.plist before packaging.
 - Support account requests from clients that send the request body without a declared size.
 - Add Cloudflare account recovery, signed lifetime access and verified email gifts for supported Apple and Google Play stores.
 - Preserve internal framework links when packaging Intel and Apple Silicon apps through a linked build directory.

@@ -30,9 +30,9 @@ import zipfile
 import zlib
 
 if __package__:
-    from .optimize_ios_bundle import symbol_inventory
+    from .optimize_ios_bundle import _verify_info_plist_seal, symbol_inventory
 else:
-    from optimize_ios_bundle import symbol_inventory
+    from optimize_ios_bundle import _verify_info_plist_seal, symbol_inventory
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -384,6 +384,24 @@ def ort_builder():
     return build_onnxruntime_ios
 
 
+def package_notices(framework: Path, sources: dict[str, Path], ort_slice: Path | None) -> Path:
+    # A Resources directory makes codesign look for Resources/Info.plist.
+    # iOS uses a flat framework with its Info.plist at the bundle root.
+    notices = framework / "Notices"
+    notices.mkdir()
+    for name, folder in sources.items():
+        for notice in folder.iterdir():
+            if notice.is_file() and notice.name.upper().startswith(("LICENSE", "COPYING", "NOTICE")):
+                shutil.copyfile(notice, notices / (name + "-" + notice.name))
+    if ort_slice is not None:
+        for notice in (ort_slice / "Notices").iterdir():
+            shutil.copyfile(notice, notices / notice.name)
+    run(["codesign", "--force", "--sign", "-", framework])
+    run(["codesign", "--verify", "--strict", framework])
+    _verify_info_plist_seal(framework)
+    return notices
+
+
 def build_plugin(original: Path, dart_package: Path, work: Path, downloads: Path, lock: dict,
                  *, root: Path = ROOT) -> tuple[Path, dict]:
     source = work / "source"
@@ -429,17 +447,8 @@ def build_plugin(original: Path, dart_package: Path, work: Path, downloads: Path
     contract = verify_replacement(original / DEVICE / "SherpaOnnxC", binary, bindings)
     if tree_hashes(original / SIMULATOR) != tree_hashes(plugin / SIMULATOR):
         raise ValueError("The simulator framework must remain byte-for-byte unchanged")
-    notices = framework / "Resources/Notices"
-    notices.mkdir(parents=True)
-    for name, folder in {"sherpa-onnx": source, **dependencies}.items():
-        for notice in folder.iterdir():
-            if notice.is_file() and notice.name.upper().startswith(("LICENSE", "COPYING", "NOTICE")):
-                shutil.copyfile(notice, notices / (name + "-" + notice.name))
-    if ort_receipt is not None:
-        for notice in (ort_slice / "Notices").iterdir():
-            shutil.copyfile(notice, notices / notice.name)
-    run(["codesign", "--force", "--sign", "-", framework])
-    run(["codesign", "--verify", "--strict", framework])
+    notices = package_notices(framework, {"sherpa-onnx": source, **dependencies},
+                              ort_slice if ort_receipt is not None else None)
     podspec = plugin / "ios/sherpa_onnx_ios.podspec"
     text = podspec.read_text()
     anchor = "  s.source_files = 'sherpa_onnx_ios/Sources/sherpa_onnx_ios/SherpaOnnxIosPlugin.swift'"
