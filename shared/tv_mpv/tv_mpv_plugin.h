@@ -496,6 +496,8 @@ class Session {
         {Value("buffering"), Value(flag("paused-for-cache"))},
         {Value("ended"), Value(flag("eof-reached"))}};
     if (hd_detail_) {
+      snapshot.emplace(Value("hdSeeking"), Value(flag("seeking")));
+      snapshot.emplace(Value("hdFps"), Value(number("container-fps")));
       snapshot.emplace(Value("hdFrames"), Value(detail_frames_.load()));
       int64_t dropped = 0;
       if (api_.get_property(core_, "frame-drop-count", MPV_FORMAT_INT64, &dropped) >= 0)
@@ -746,13 +748,15 @@ class TvMpvPlugin : public flutter::Plugin {
           const auto require_ndl = map.find(Value("requireWebOsDolbyVisionOutput"));
           const auto hdr = map.find(Value("nativeHdrOutput"));
           const auto detail = map.find(Value("hdDetail"));
+          const auto start = map.find(Value("hdStartMs"));
           auto texture = session->open(
               std::get<std::string>(map.at(Value("uri"))),
               window == map.end() ? std::string() : std::get<std::string>(window->second),
               hardware == map.end() || std::get<bool>(hardware->second),
               fonts == map.end() ? std::string() : std::get<std::string>(fonts->second),
               motion != map.end() && std::get<bool>(motion->second),
-              preset == map.end() ? "balanced" : std::get<std::string>(preset->second), 0,
+              preset == map.end() ? "balanced" : std::get<std::string>(preset->second),
+              start == map.end() ? 0.0 : start->second.LongValue() / 1000.0,
               require_ndl != map.end() && std::get<bool>(require_ndl->second),
               hdr != map.end() && std::get<bool>(hdr->second),
               detail != map.end() && std::get<bool>(detail->second));

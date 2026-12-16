@@ -124,6 +124,85 @@ void main() {
     }
   });
 
+  test('LG and Samsung mpv polls emit transitions once and refresh on new sources', () async {
+    var running = false;
+    var polls = 0;
+    final initial = Completer<void>();
+    final changed = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'state') {
+        polls++;
+        if (polls == 3) initial.complete();
+        if (polls == 5) changed.complete();
+        return {'ready': true, 'playing': running, 'buffering': !running, 'duration': 90000, 'position': polls * 200};
+      }
+      return switch (call.method) {
+        'create' => 24,
+        'tracks' => [],
+        _ => null,
+      };
+    });
+    final player = PlayerSystem('tvmpv', hardwareDecoding: false);
+    final playing = <bool>[];
+    final buffering = <bool>[];
+    final durations = <Duration>[];
+    final subs = [
+      player.streams.playing.listen(playing.add),
+      player.streams.buffering.listen(buffering.add),
+      player.streams.duration.listen(durations.add),
+    ];
+    try {
+      await player.open(Media('file:///movie.mp4'));
+      await initial.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(polls, greaterThanOrEqualTo(3));
+      expect(playing, [false]);
+      expect(buffering, [true]);
+      expect(durations.where((d) => d.inSeconds == 90).length, 1);
+      running = true;
+      await changed.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(playing, [false, true]);
+      expect(buffering, [true, false]);
+      await player.open(Media('file:///second.mp4'));
+      await Future<void>.delayed(Duration.zero);
+      expect(playing, [false, true, true]);
+    } finally {
+      for (final sub in subs) {
+        await sub.cancel();
+      }
+      await player.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  });
+
+  test('only webOS detail starts at the saved source position before rendering', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        'create' => 24,
+        'state' => {'ready': true, 'frame': true, 'position': 2000},
+        'tracks' => [],
+        _ => null,
+      };
+    });
+    final player = PlayerSystem('tvmpv')..webOsHdDetail = true;
+    try {
+      await player.open(
+        Media('file:///test.mkv', start: const Duration(seconds: 22)),
+        timelineOffset: const Duration(seconds: 20),
+      );
+      final args = calls.firstWhere((c) => c.method == 'create').arguments as Map;
+      final lg = VideoHost.current == VideoHost.webos;
+      expect(args['hdDetail'], lg ? true : null);
+      expect(args['hdStartMs'], lg ? 2000 : null);
+      expect(calls.where((c) => c.method == 'seek').length, lg ? 0 : 1);
+    } finally {
+      await player.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  });
   test('HD detail reports software texture output and clears its counters on stop', () async {
     messenger.setMockMethodCallHandler(
       channel,

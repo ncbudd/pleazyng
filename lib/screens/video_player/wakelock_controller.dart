@@ -1,6 +1,7 @@
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../utils/app_logger.dart';
+import '../../utils/platform_detector.dart';
 
 typedef WakelockPlatformToggle = Future<void> Function(bool enabled);
 
@@ -45,4 +46,7 @@ class WakelockController {
   }
 }
 
-Future<void> _togglePlatformWakelock(bool enabled) => WakelockPlus.toggle(enable: enabled);
+Future<void> _togglePlatformWakelock(bool enabled) async {
+  // The LG embedder has no wakelock_plus channel. Tizen registers its own.
+  if (!PlatformDetector.isWebOSBuild()) await WakelockPlus.toggle(enable: enabled);
+}

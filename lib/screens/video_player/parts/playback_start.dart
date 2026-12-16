@@ -12,6 +12,7 @@ class _WebOsProfile7ServerHdrFallbackFailed implements Exception {
 
 extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
   Future<void> _startPlayback({
+    Duration? nativeResume,
     Future<bool> Function(DolbyVisionCompatibilityException)? selectDolbyVisionFallback,
   }) async {
     final currentPlayer = player;
@@ -424,7 +425,8 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
             isOffline: _isOfflinePlayback,
             offlineWatchService: offlineWatchService,
             requested:
-                (widget.initialPosition ??
+                (nativeResume ??
+                widget.initialPosition ??
                 (_externalSourceFor(_currentMetadata)?.onProgress == null
                     ? null
                     : _externalSourceFor(_currentMetadata)?.initialPosition)),

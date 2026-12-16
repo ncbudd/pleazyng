@@ -4,6 +4,7 @@ import 'package:plezy/media/media_part.dart';
 import 'package:plezy/media/media_stream.dart';
 import 'package:plezy/media/media_version.dart';
 import 'package:plezy/media/webos_hd_detail.dart';
+import 'package:plezy/media/webos_hd_pacing.dart';
 
 import 'package:plezy/services/playback_initialization_types.dart';
 
@@ -77,5 +78,35 @@ void main() {
     ]) {
       expect(webOsHdDetailBlockReason(source(), display, isTranscoding: false), isNotNull);
     }
+  });
+
+  test('only continuous slow playback triggers a native retry', () {
+    final meter = WebOsHdPacing();
+    bool sample(int now, int frames, {bool active = true, int offset = 0}) =>
+        meter.sample(nowMs: now, positionMs: now + offset, frames: frames, fps: 24, active: active);
+    for (var i = 0; i <= 4; i++) {
+      expect(sample(i * 1000, i * 24), isFalse);
+    }
+    expect(meter.updates, 96);
+    expect(meter.activeMs, 4000);
+    expect(sample(5000, 97), isFalse);
+    expect(sample(6000, 98, active: false), isFalse);
+    expect(sample(12000, 99), isFalse);
+    expect(sample(13000, 100), isFalse);
+    expect(meter.activeMs, 6000);
+    for (var i = 0; i <= 4; i++) {
+      expect(sample(14000 + i * 1000, 101 + i, offset: 30000), i == 4);
+    }
+  });
+
+  test('interrupted and discontinuous samples do not count as dropped playback', () {
+    final meter = WebOsHdPacing();
+    for (var i = 0; i < 12; i++) {
+      if (i.isEven) meter.interrupt();
+      expect(meter.sample(nowMs: i * 1000, positionMs: 0, frames: i, fps: 24, active: true), isFalse);
+    }
+    expect(meter.activeMs, 6000);
+    expect(meter.sample(nowMs: 18000, positionMs: 0, frames: 14, fps: 24, active: true), isFalse);
+    expect(meter.activeMs, 6000);
   });
 }

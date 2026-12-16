@@ -609,6 +609,20 @@ abstract class PlayerBase
     }
   }
 
+  num? _tvDurationMs;
+
+  /// TV controllers report full snapshots on every clock tick. Emit initial
+  /// state for each file, then only transitions. Replaying "playing" writes
+  /// progress and wakes media controls even when only the clock changed.
+  @protected
+  void handleTvSnapshot({required num durationMs, required bool playing, required bool buffering}) {
+    final initial = _tvDurationMs == null;
+    if (_tvDurationMs != durationMs) handlePropertyChange('duration', durationMs / 1000);
+    if (initial || state.playing != playing) handlePropertyChange('pause', !playing);
+    if (initial || state.buffering != buffering) handlePropertyChange('paused-for-cache', buffering);
+    _tvDurationMs = durationMs;
+  }
+
   void handlePropertyChange(String name, dynamic value, {int? sourceId}) {
     if (_disposed) return;
     switch (name) {
@@ -873,6 +887,7 @@ abstract class PlayerBase
     final sourceId = _finiteInt(data?['sourceId']);
     switch (name) {
       case 'start-file':
+        _tvDurationMs = null;
         _beginBufferSession();
         _deferringTrackList = false;
         _activeSourceId = sourceId;

@@ -2107,7 +2107,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
-  Future<void> _startPlayerInitialization({required bool replaceCurrent}) {
+  Future<void> _startPlayerInitialization({required bool replaceCurrent, Duration? nativeResume}) {
     if (_shuttingDown) {
       return Future<void>.value();
     }
@@ -2123,7 +2123,12 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     unawaited(() async {
       try {
-        await _runPlayerInitializationAttempt(generation, replaceCurrent: replaceCurrent);
+        await _runPlayerInitializationAttempt(
+          generation,
+          replaceCurrent: replaceCurrent,
+          overrideBackend: nativeResume == null ? null : VideoBackend.system,
+          nativeResume: nativeResume,
+        );
       } catch (e, st) {
         appLogger.e('Unexpected player initialization lifecycle failure', error: e, stackTrace: st);
       } finally {
@@ -2237,6 +2242,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     int generation, {
     required bool replaceCurrent,
     VideoBackend? overrideBackend,
+    Duration? nativeResume,
   }) async {
     if (overrideBackend == null) {
       _webosProfile7FelRouteSelected = false;
@@ -2421,8 +2427,11 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
               // _resolveOpenResumePosition): a stacked item opens the file
               // holding it.
               startPosition: resolveOpenResumePosition(
-                requested: widget.initialPosition,
-                shuffleFromBeginning: widget.initialPosition == null && _opensShuffledFromBeginning(settingsService),
+                requested: nativeResume ?? widget.initialPosition,
+                shuffleFromBeginning:
+                    nativeResume == null &&
+                    widget.initialPosition == null &&
+                    _opensShuffledFromBeginning(settingsService),
                 viewOffsetMs: _currentMetadata.viewOffsetMs,
               ),
             ),
@@ -2448,7 +2457,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (hdRequested) {
         final pending = _playbackDataFuture;
         if (overrideBackend != null) {
-          hdReason = 'fallback';
+          hdReason = nativeResume == null ? 'fallback' : 'HD detail too slow';
         } else if (widget.isLive || _offlineLibraryMode || pending == null) {
           hdReason = 'live or offline';
         } else if (!enableHardwareDecoding) {
@@ -3061,6 +3070,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
 
       await _startPlayback(
+        nativeResume: nativeResume,
         selectDolbyVisionFallback: overrideBackend == null && !widget.isLive ? selectDolbyVisionFallback : null,
       );
       if (!_ownsPlayerInitializationAttempt(generation, currentPlayer)) {
@@ -3118,6 +3128,22 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       await _initializeServices();
       if (!_ownsPlayerInitializationAttempt(generation, currentPlayer)) {
         return;
+      }
+      if (useHdDetail && currentPlayer is PlayerSystem) {
+        final itemKey = _currentMetadata.globalKey;
+        currentPlayer.onHdDetailTooSlow = (position) {
+          if (!_ownsPlayerInitializationAttempt(generation, currentPlayer) ||
+              _playerInitializationOperation != null ||
+              _currentMetadata.globalKey != itemKey ||
+              _watchTogetherOwnsPlaybackStart() ||
+              !_playbackIntentShouldPlay ||
+              _hasFatalPlaybackError) {
+            return;
+          }
+          currentPlayer.onHdDetailTooSlow = null;
+          appLogger.w('[HD detail] sustained low frame rate, resuming on native webOS');
+          unawaited(_startPlayerInitialization(replaceCurrent: true, nativeResume: position));
+        };
       }
       committed = true;
     } catch (e, st) {
