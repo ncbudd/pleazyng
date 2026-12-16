@@ -25,13 +25,17 @@ button{background:#a4eed9;border:0;border-radius:.5rem}
 <output aria-live="polite"></output>
 <noscript>Enable JavaScript to claim your gift.</noscript>
 <script nonce="${nonce}">
-const match=/^#(pleazyng|pipstead)\\/([0-9a-f]{64})$/.exec(location.hash);
+// Old email links carry the claim only in the fragment. Hand them to the new origin.
+if (/^#pipstead\\/[0-9a-f]{64}$/.test(location.hash)) {
+  location.replace('https://pipstead-billing.snape.tech/gift/claim'+location.hash);
+}
+const match=/^#(pleazyng)\\/([0-9a-f]{64})$/.exec(location.hash);
 history.replaceState(null,'',location.pathname);
 const form=document.querySelector('form'), out=document.querySelector('output');
 if(!match)out.textContent='Open the complete link from your gift email.';
 else {
-  const app=match[1], prefix=app==='pipstead'?'/pipstead':'';
-  document.getElementById('info').textContent='Sign in or create an account in '+(prefix?'Pipstead':'Pleazyng')+
+  const prefix='';
+  document.getElementById('info').textContent='Sign in or create an account in '+'Pleazyng'+
     '. Open Lifetime access, then your account, and choose the gift pairing code. It expires in 10 minutes. Never enter a password or recovery code here.';
   form.hidden=false;
   form.onsubmit=async event=>{

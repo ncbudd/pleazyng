@@ -48,22 +48,23 @@ Never start the old home connector for recovery.
 
 ## Native accounts and email gifts
 
-The SQLite Accounts object uses separate namespaces by app name within the
-same class. Pleazyng uses /account/v1/ and Pipstead /pipstead/account/v1/.
+This Worker owns only Pleazyng /account/v1/. Pipstead has moved to
+snapetech-org/pipstead/server/cloudflare-billing. **Before deploying this
+revision** follow that repository's HANDOFF.md to migrate the former named
+object and route old installs. Never transfer or delete the shared class.
 Keep the encrypted deployment secrets and the database signing seed intact.
 Use the existing production script with `--keep-secrets --upgrade-v1` only
 for the first migration from sandbox v1. Later uploads use `--keep-secrets`.
 Do not restore a version without the Accounts class after this migration.
 
-Use Worker secret bindings PLEAZYNG_APPLE, PLEAZYNG_PLAY, PIPSTEAD_APPLE and
-PIPSTEAD_PLAY. Each is a JSON object. Apple needs the In-App Purchase
+Use Worker secret bindings PLEAZYNG_APPLE and PLEAZYNG_PLAY. Each is a JSON object. Apple needs the In-App Purchase
 private_key (PEM), issuer and keyId. Google needs client_email and private_key
 from a purchase verification service account with consume permission for gifts.
 Use distinct least-privilege keys, never release signing credentials.
 Keep the store credentials separate from the rollout. Only after purchase,
 refund, restore, deletion and account recovery checks, set the Worker secret
 BILLING_ROLLOUT to a JSON map keyed by the exact store binding names. For
-example, `{"PIPSTEAD_APPLE":"purchases"}` enables only that storefront.
+example, `{"PLEAZYNG_APPLE":"purchases"}` enables only that storefront.
 Use `"gifts"` instead of `"purchases"` there to also allow new gift orders
 after gift qualification. Gifts require RESEND_KEY (sending only, scoped to
 the sender domain) and GIFT_FROM (verified sender). Replacing the map replaces
@@ -74,7 +75,7 @@ before their expiration dates in IAM. Verify their OAuth access before switching
 Turn gifts off before disabling a store so pending deliveries can finish.
 Check provider acceptance and bounces. Do not log email links or receipts.
 
-Both apps use the store-localized price based on US$2.99 for each product.
+Pleazyng uses the store-localized price based on US$2.99 for each product.
 Use the app name followed by _lifetime_unlock (non-consumable) or
 _lifetime_gift (consumable). Verify the gift order ID in the store response
 before delivery. Test the claim link in a different account, duplicate claims,

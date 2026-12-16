@@ -14,15 +14,15 @@ const hash = (password,salt) => scryptSync(password,salt,32,{N:32768,r:8,p:3,max
 const auth = ['register','recover','login'];
 const security = ['password','recovery-code','revoke-sessions'];
 const supported = [...auth,...security,'delete','logout','claim','state','gift-order','gift-purchase','gift-status','gift-pair','redeem'];
-const pattern = /^\/(pipstead\/)?account\/v1\/([a-z-]+)$/;
+const pattern = /^\/account\/v1\/([a-z-]+)$/;
 
 export async function accountRoute(request,env) {
   const url = new URL(request.url);
   const match = pattern.exec(url.pathname);
   if (!match) return fail(404);
-  const app = match[1] ? 'pipstead':'pleazyng';
+  const app = 'pleazyng';
   const store = url.searchParams.get('store');
-  const op = match[2];
+  const op = match[1];
   const provider = new Stores(env,app);
   if (!provider.enabled(store)) return fail(404);
   // The claim page may only deposit a gift. It never gets an account session.
@@ -139,8 +139,9 @@ export class Accounts {
   async fetch(request) {
     try {
       const url = new URL(request.url);
-      const [,prefix,op] = pattern.exec(url.pathname);
-      const app = prefix?'pipstead':'pleazyng';
+      const op = pattern.exec(url.pathname)?.[1];
+      if (!op || !supported.includes(op)) return fail(404);
+      const app = 'pleazyng';
       const store = url.searchParams.get('store');
       const provider = new Stores(this.env,app);
       if (!provider.enabled(store)) return fail(404);
@@ -268,7 +269,7 @@ export class Accounts {
   }
   async alarm() {
     const app = this.one("SELECT seed FROM keys WHERE name='application'")?.seed;
-    if (!app) return;
+    if (app!=='pleazyng') return;
     const provider = new Stores(this.env,app);
     const batch = this.run("SELECT * FROM gifts WHERE status='pending' ORDER BY created LIMIT 5");
     if (batch.length) await this.db.setAlarm(Date.now()+300000);

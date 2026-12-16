@@ -95,7 +95,7 @@ async function route(request, env) {
   const method = request.method;
   if (url.origin !== origin) return reply(404);
   if (path === '/gift/claim' && method === 'GET') return claimPage();
-  if (path.startsWith('/account/v1/') || path.startsWith('/pipstead/account/v1/')) return accountRoute(request,env);
+  if (path.startsWith('/account/v1/')) return accountRoute(request,env);
   if (path === '/health' && ['GET','HEAD'].includes(method)) return reply(200, 'ok');
   if ((path === '/lg/paymentwall/entitlement' && method === 'GET') ||
       (['/lg/paymentwall/identity','/lg/paymentwall/checkout'].includes(path) && method === 'POST') ||

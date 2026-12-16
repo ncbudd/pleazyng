@@ -17,7 +17,7 @@ function setup(app='pleazyng') {
   const storage = {sql:{exec(q,...args){return {toArray:()=>db.prepare(q).all(...args)};}},
     transactionSync(fn){db.exec('BEGIN');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}};
   const server = new Accounts({storage},{...playFixture(app),GIFT_FROM:'test',RESEND_KEY:'fixture'});
-  const base = 'https://billing.pleazyng.app/'+(app==='pipstead'?'pipstead/':'')+'account/v1/';
+  const base = 'https://billing.pleazyng.app/account/v1/';
   return async (op,body={},token,status=200)=>{
     const get = op==='state';
     const res=await server.fetch(new Request(base+op+'?store=play&offline=1&device='+'a'.repeat(64),{
@@ -47,8 +47,8 @@ test('recovery, session invalidation, signed states and deletion',async()=>{
   await call('state',{},reset.token,401);
 });
 
-test('separate apps, one owner, verified refund, durable gift retry and single redemption',async t=>{
-  const call=setup(), other=setup('pipstead');
+test('separate sessions, one owner, verified refund, durable gift retry and single redemption',async t=>{
+  const call=setup(), other=setup();
   const buyer=await call('register',{handle:'buyer1',password});
   const recipient=await call('register',{handle:'other1',password});
   await other('state',{},buyer.token,401);
@@ -101,11 +101,11 @@ test('reject test, mismatched or revoked store products',()=>{
 
 test('account ingress bounds streamed requests with no Content-Length',async()=>{
   const {accountRoute} = await import('./accounts.mjs');
-  const env={...playFixture('pipstead'),ACCOUNT_LIMIT:{limit:()=>({success:true})},
+  const env={...playFixture('pleazyng'),ACCOUNT_LIMIT:{limit:()=>({success:true})},
     ACCOUNTS:{idFromName:name=>name,get:name=>({fetch:async r=>Response.json({name,size:(await r.text()).length})})}};
-  const post=body=>accountRoute(new Request('https://billing.pleazyng.app/pipstead/account/v1/login?store=play',{
+  const post=body=>accountRoute(new Request('https://billing.pleazyng.app/account/v1/login?store=play',{
     method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.7'},body}),env);
-  assert.deepEqual(await (await post('{}')).json(),{name:'pipstead',size:2});
+  assert.deepEqual(await (await post('{}')).json(),{name:'pleazyng',size:2});
   assert.equal((await post('x'.repeat(65537))).status,413);
 });
 
@@ -148,24 +148,24 @@ test('expiry, logout and session revocation invalidate outstanding pairs',async 
 });
 
 test('credentials alone never open a store and each rollout is isolated',()=>{
-  const env={...playFixture('pipstead'),PLEAZYNG_PLAY:playFixture('pleazyng').PLEAZYNG_PLAY};
-  const app=new Stores(env,'pipstead');
-  const other=new Stores(env,'pleazyng');
-  env.PIPSTEAD_PLAY=JSON.stringify({...JSON.parse(env.PIPSTEAD_PLAY),qualified:true,gifts:true});
-  for (const mode of [undefined,'{','null','{"PIPSTEAD_PLAY":true}','{"PIPSTEAD_PLAY":"unknown"}']) {
+  const env=playFixture('pleazyng');
+  const app=new Stores(env,'pleazyng');
+  const other=new Stores(env,'other');
+  env.PLEAZYNG_PLAY=JSON.stringify({...JSON.parse(env.PLEAZYNG_PLAY),qualified:true,gifts:true});
+  for (const mode of [undefined,'{','null','{"PLEAZYNG_PLAY":true}','{"PLEAZYNG_PLAY":"unknown"}']) {
     env.BILLING_ROLLOUT=mode;
     assert.equal(app.enabled('play'),false);
   }
-  env.BILLING_ROLLOUT='{"PIPSTEAD_PLAY":"purchases"}';
+  env.BILLING_ROLLOUT='{"PLEAZYNG_PLAY":"purchases"}';
   assert.ok(app.enabled('play'));
   assert.equal(other.enabled('play'),false);
   assert.equal(app.enabled('apple'),false);
   assert.equal(app.gifts('play'),false);
-  env.BILLING_ROLLOUT='{"PIPSTEAD_PLAY":"gifts"}';
+  env.BILLING_ROLLOUT='{"PLEAZYNG_PLAY":"gifts"}';
   assert.equal(app.gifts('play'),false);
   env.RESEND_KEY='fixture';
   env.GIFT_FROM='test@example.org';
   assert.ok(app.gifts('play'));
-  env.PIPSTEAD_PLAY='{}';
+  env.PLEAZYNG_PLAY='{}';
   assert.equal(app.enabled('play'),false);
 });

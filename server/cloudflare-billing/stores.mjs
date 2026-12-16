@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { createHash, sign, verify, X509Certificate } from 'node:crypto';
 
-const apps = {pleazyng:'org.snapetech.pleazyng', pipstead:'ca.snapetech.pipstead'};
+const apps = {pleazyng:'org.snapetech.pleazyng'};
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const json = part => JSON.parse(Buffer.from(part,'base64url').toString());
 const rootG3 = '63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179';
@@ -172,7 +172,7 @@ export class Stores {
     return {...appleResult(tx,this.bundle,sku,gift,proof),proof};
   }
   async send(order, email, code) {
-    const name = this.app === 'pipstead' ? 'Pipstead' : 'Pleazyng';
+    const name = 'Pleazyng';
     const res = await request('https://api.resend.com/emails',{method:'POST',
       headers:{Authorization:'Bearer '+this.env.RESEND_KEY,'Content-Type':'application/json','Idempotency-Key':this.app+'-'+order},
       body:JSON.stringify({from:this.env.GIFT_FROM,to:[email],subject:'A lifetime gift for '+name,
