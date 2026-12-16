@@ -9,6 +9,13 @@ String? webOsHdDetailBlockReason(MediaVersion? version, MediaDisplayCriteria? di
   if (display?.hasDolbyVision == true || display?.isHdr == true || display?.primaries?.contains('2020') == true) {
     return 'HDR or wide gamut';
   }
+  // Prefer native playback for confirmed high-bit-depth sources. Converting
+  // 10-bit HEVC into the 8-bit texture on the C6 missed half the frame budget.
+  final depth = display?.bitDepth ?? 0;
+  final profile = display?.codecProfile?.toLowerCase().replaceAll(RegExp(r'[ _-]'), '');
+  if (depth > 8 || (depth <= 0 && (profile == 'main10' || profile == 'high10'))) {
+    return depth > 8 ? '$depth-bit source' : '10-bit profile';
+  }
   if ((version?.parts.length ?? 0) > 1) return 'multiple parts';
   final videos = version?.parts.firstOrNull?.streams.where((s) => s.kind == MediaStreamKind.video);
   if (videos != null && videos.length > 1) return 'multiple video tracks';

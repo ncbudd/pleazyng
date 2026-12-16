@@ -2475,7 +2475,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             final display = result.mediaInfo?.displayCriteria;
             hdReason = webOsHdDetailBlockReason(version, display, isTranscoding: result.isTranscoding);
             appLogger.i(
-              '[HD detail] source ${display?.width ?? version?.width}x${display?.height ?? version?.height} version=${result.selectedMediaIndex} parts=${version?.parts.length}',
+              '[HD detail] source ${display?.width ?? version?.width}x${display?.height ?? version?.height} version=${result.selectedMediaIndex} depth=${display?.bitDepth}',
             );
             if (hdReason == null) {
               useHdDetail = true;

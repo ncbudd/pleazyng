@@ -142,7 +142,8 @@ class NgSetPlaybackVideo extends StatelessWidget {
             const NgPrefSwitch(
               pref: SettingsService.webOsHdDetail,
               label: 'HD detail (experimental)',
-              caption: 'Reduce grain and sharpen SDR HD on next play. Uses TV MPV with motion smoothing off.',
+              caption:
+                  'Reduce grain and sharpen 8-bit SDR HD with motion smoothing off. 10-bit video uses native playback.',
             ),
           if (mpv || exo || engine == 'tvmpv' || engine == 'gstreamer')
             NgPrefChoice<bool>(

@@ -80,6 +80,25 @@ void main() {
     }
   });
 
+  test('known high bit depth bypasses the texture before a seek', () {
+    for (final display in const [
+      MediaDisplayCriteria(bitDepth: 10),
+      MediaDisplayCriteria(bitDepth: 12),
+      MediaDisplayCriteria(codecProfile: 'Main 10'),
+      MediaDisplayCriteria(codecProfile: 'main10'),
+      MediaDisplayCriteria(codecProfile: 'High_10'),
+    ]) {
+      expect(webOsHdDetailBlockReason(source(), display, isTranscoding: false), contains('bit'));
+    }
+    for (final display in const [
+      MediaDisplayCriteria(bitDepth: 8, codecProfile: 'Main 10'),
+      MediaDisplayCriteria(codecProfile: 'Main'),
+      MediaDisplayCriteria(),
+    ]) {
+      expect(webOsHdDetailBlockReason(source(), display, isTranscoding: false), isNull);
+    }
+  });
+
   test('only continuous slow playback triggers a native retry', () {
     final meter = WebOsHdPacing();
     bool sample(int now, int frames, {bool active = true, int offset = 0}) =>

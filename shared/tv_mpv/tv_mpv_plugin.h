@@ -409,6 +409,15 @@ class Session {
         if (end->reason == MPV_END_FILE_REASON_ERROR) failed_ = true;
       }
     }
+    // Exact resume can spend seconds discarding frames before the first
+    // picture. The decoder already knows the input format during this seek.
+    if (hd_detail_ && !rendered_.load()) {
+      const auto format = prop("video-dec-params/pixelformat");
+      if (!format.empty() && prop("hwdec-current") == "no" && !supportsHdDecoder("no", format)) {
+        failed_ = true;
+        return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("native decoder required: " + format)}};
+      }
+    }
     int w = int(number("dwidth")), h = int(number("dheight"));
     if (native_hdr_) {
       const int status = api_.hdr_status(this);

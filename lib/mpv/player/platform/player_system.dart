@@ -613,11 +613,14 @@ class PlayerSystem extends PlayerBase
             message: 'LG native Dolby Vision output rejected the source.',
           );
         }
-        if (info['hdFailure'] case final String reason) appLogger.w('[HD detail] $reason');
+        if (info['hdFailure'] case final String reason) {
+          appLogger.w('[HD detail] $reason after ${elapsed.elapsedMilliseconds}ms');
+        }
         throw StateError('Could not prepare media');
       }
       if (playerType == 'tvmpv') _updateSurfaceGeometry(info);
       if (info['ready'] == true) {
+        if (info.containsKey('hdSeeking')) appLogger.i('[HD detail] ready after ${elapsed.elapsedMilliseconds}ms');
         _ready = true;
         _trackRevision = info['trackRevision'] as int?;
         handlePlayerEvent('file-loaded', {'sourceId': id});
@@ -625,7 +628,12 @@ class PlayerSystem extends PlayerBase
         _update(info, id);
         return;
       }
-      if (canRetry && info['loaded'] == true && info['buffering'] != true) {
+      // mpv reports file-loaded before decoding from the preceding keyframe
+      // to the saved position. Only HD detail sends hdSeeking.
+      if (info['hdSeeking'] == true && elapsed.elapsed >= const Duration(seconds: 15)) {
+        throw TimeoutException('HD detail resume seek stalled');
+      }
+      if (canRetry && info['loaded'] == true && info['buffering'] != true && info['hdSeeking'] != true) {
         firstFrameWait ??= elapsed.elapsed;
         if (elapsed.elapsed - firstFrameWait > const Duration(seconds: 5)) {
           if (requireNativeOutput) {

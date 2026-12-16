@@ -203,6 +203,30 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     }
   });
+  test('webOS detail can seek for over five seconds before delivering its first frame', () async {
+    var polls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'state') {
+        polls++;
+        if (polls == 2) await Future<void>.delayed(const Duration(milliseconds: 5100));
+        return {'loaded': true, 'hdSeeking': polls <= 2, 'ready': polls > 2, 'frame': polls > 2};
+      }
+      return switch (call.method) {
+        'create' => 24,
+        'tracks' => [],
+        _ => null,
+      };
+    });
+    final player = PlayerSystem('tvmpv')..webOsHdDetail = true;
+    try {
+      await player.open(Media('file:///test.mkv', start: const Duration(seconds: 18)));
+      expect(polls, greaterThanOrEqualTo(3));
+    } finally {
+      await player.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  }, skip: VideoHost.current != VideoHost.webos);
+
   test('HD detail reports software texture output and clears its counters on stop', () async {
     messenger.setMockMethodCallHandler(
       channel,
