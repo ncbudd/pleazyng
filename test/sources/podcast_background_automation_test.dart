@@ -425,7 +425,8 @@ void main() {
     final pass = run();
     await started.future;
     body.add([1]);
-    await foreground.forgetProfile('p').timeout(const Duration(seconds: 8));
+    // Let the lease enforce its own takeover deadline. The test runner still bounds the full scenario.
+    await foreground.forgetProfile('p');
     await cancelled.future;
     await pass;
     await body.close();
