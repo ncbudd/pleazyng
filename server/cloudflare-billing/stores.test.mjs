@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasStoreExtension, InvalidProof } from './stores.mjs';
+import { hasStoreExtension, InvalidProof, Stores } from './stores.mjs';
 
 test('Apple transaction signing extensions must match the specific role and location',()=>{
   const der = (tag,...items)=>{
@@ -16,4 +16,15 @@ test('Apple transaction signing extensions must match the specific role and loca
   assert.equal(hasStoreExtension(cert(leaf,issuer),true),false);
   assert.equal(hasStoreExtension(der(48,der(48,leaf)),false),false);
   assert.throws(()=>hasStoreExtension(cert(leaf,issuer).subarray(0,-1),false),InvalidProof);
+});
+
+test('provider requests use Workers manual redirects and reject 3xx responses', async t=>{
+  const requests = t.mock.method(globalThis, 'fetch', async (url, init)=>{
+    assert.equal(url,'https://api.resend.com/emails');
+    assert.equal(init.redirect,'manual');
+    return new Response(null,{status:307,headers:{Location:'https://example.invalid/'}});
+  });
+  const provider = new Stores({RESEND_KEY:'fixture',GIFT_FROM:'sender@example.invalid'},'pipstead');
+  await assert.rejects(provider.send('fixture','recipient@example.invalid','fixture'), /Provider unavailable/);
+  assert.equal(requests.mock.callCount(),1);
 });

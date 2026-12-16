@@ -70,7 +70,8 @@ function appleJWS(raw) {
 }
 
 async function request(url, init) {
-  const response = await fetch(url,{...init, redirect:'error',signal:AbortSignal.timeout(4500)});
+  // Workers only supports follow or manual. Reject redirects below without forwarding credentials.
+  const response = await fetch(url,{...init, redirect:'manual',signal:AbortSignal.timeout(4500)});
   if (!response.ok) throw new Error('Provider unavailable');
   return response;
 }
