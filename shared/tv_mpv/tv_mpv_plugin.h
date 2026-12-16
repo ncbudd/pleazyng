@@ -305,6 +305,14 @@ class Session {
              {"audio-display", "no"}}) {
       check(api_.set_option_string(core_, option.first.c_str(), option.second.c_str()));
     }
+    if (hd_detail_) {
+      // Parallelize YUV conversion before libmpv's software output. On the C6
+      // single-threaded conversion alone misses the 24 fps presentation budget.
+      if (!hardware) throw std::runtime_error("HD detail requires hardware decoding");
+      check(api_.set_option_string(core_, "vf",
+          "lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:"
+          "flags=bicubic:threads=4,format=rgba]"));
+    }
     if (!fonts.empty()) {
       check(api_.set_option_string(core_, "sub-font-provider", "none"));
       check(api_.set_option_string(core_, "sub-fonts-dir", fonts.c_str()));
@@ -418,19 +426,18 @@ class Session {
       // dimensions. UHD fits at source resolution. Native planes bypass RGBA.
       constexpr double max_pixels = 4096.0 * 2160.0;
       const double scale = std::min(1.0, std::sqrt(max_pixels / (double(w) * h)));
-      int fitted_w = std::max(1, int(w * scale)), fitted_h = std::max(1, int(h * scale));
+      const int fitted_w = std::max(1, int(w * scale)), fitted_h = std::max(1, int(h * scale));
       if (hd_detail_) {
         const auto gamma = prop("video-params/gamma");
         const auto primaries = prop("video-params/primaries");
-        if (w > 1920 || h > 1080 || w < 1280 || h < 540 || gamma == "pq" || gamma == "hlg" ||
-            primaries == "bt.2020" || number("current-tracks/video/dolby-vision-profile") > 0) {
+        const auto source_w = number("width"), source_h = number("height");
+        if (source_w > 1920 || source_h > 1080 || gamma == "pq" || gamma == "hlg" ||
+            primaries == "bt.2020" || number("current-tracks/video/dolby-vision-profile") > 0 ||
+            (rendered_.load() && (prop("hwdec-current") != "v4l2m2m-copy" ||
+                                 prop("video-out-params/pixelformat") != "rgba"))) {
           failed_ = true;
           return {{Value("failed"), Value(true)}};
         }
-        // Ask libmpv to scale smaller HD frames before the detail pass.
-        const double fit = std::min(1920.0 / w, 1080.0 / h);
-        fitted_w = int(std::round(w * fit));
-        fitted_h = int(std::round(h * fit));
       }
       bool resized;
       {
