@@ -3,6 +3,8 @@
 ## [Unreleased]
 - Regenerate the TV theme golden after applying the selected theme across the shell and controls.
 - Keep Android settings tile density inherited from the settings group so interactive and plain rows have matching height.
+- Keep switch and checkbox rows on the density selected by their settings group, and scroll focused theme choices into view on D-pad entry.
+- Keep subtitle sheet footer actions in the track list so short sheets scroll instead of overflowing.
 - Update the Android build observer release check for all six packaged Android variants.
 - Keep the tvOS framework metadata check fixture's optimizer rooted in its temporary app tree.
 - WinGet now installs the required Microsoft Visual C++ runtime when it’s missing.
@@ -81,7 +83,7 @@
 - Implement and test the Linux Standard Dolby Vision carrier packer using ETSI CCM packets and [@CroqueMr's public carrier reference](https://github.com/CroqueMr/libreelec-CB1/blob/b52e599683636b1ae3771ebc01be413660df4fbb/CB1/src/cb1_transport_glsl.h). The packer preserves frame metadata and exact RGB8 scanout bytes.
 - Prepare the internal Linux atomic connector transaction for Standard Dolby Vision on supported RGB8 HDMI drivers. A matching pageflip and connector-state readback confirm kernel acceptance. Physical output qualification is pending. The driver contract comes from [@CroqueMr's AMD transport implementation](https://github.com/CroqueMr/libreelec-CB1/blob/b52e599683636b1ae3771ebc01be413660df4fbb/projects/Generic/patches/linux/linux-9920-amd-dcn-native-dv.patch).
 - Update the server toolchain to Go 1.27.5 and pin its matching container image to fix reachable Go standard-library vulnerabilities.
-- Focus the selected theme when opening Appearance settings with a D-pad.
+- Focus the selected theme and scroll it into view when opening Appearance settings with a D-pad.
 - Recover Plex servers during first sign-in when the resource list contains malformed entries or advertises a Plex Direct hostname over HTTP. Try Plex Direct hostnames over HTTPS and offer the consent-based Direct Plex setup for local servers that only advertise an HTTP address.
 - Discover compositor-offered Linux HDMI connectors and validate driver support and DRM lease ownership internally. Keep ownership status separate from actual Dolby Vision output in diagnostics; native DV HDMI presentation remains unfinished. The connector ABI reference comes from [@CroqueMr's driver implementation](https://github.com/CroqueMr/libreelec-CB1/blob/b52e599683636b1ae3771ebc01be413660df4fbb/projects/Generic/patches/linux/linux-9920-amd-dcn-native-dv.patch); the independently implemented client uses the [Wayland DRM lease protocol](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.49/staging/drm-lease/drm-lease-v1.xml).
 - Prevent canceled or superseded library sign-ins from saving patron credentials after profile teardown or revoking a newer session while secure storage is busy.

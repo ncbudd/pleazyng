@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -95,38 +97,45 @@ class ThemeSettingsScreen extends StatelessWidget {
     return SettingsPage(
       title: Text(t.settings.theme),
       children: [
-        SettingsGroup(
-          title: showPerks ? t.themeEditor.builtIn : null,
-          children: [for (final mode in _builtIns) option(mode)],
-        ),
-        if (showPerks) ...[
-          SettingsGroup(title: t.themeEditor.presets, children: [for (final mode in _presets) option(mode)]),
-          SettingsGroup(
-            title: t.themeEditor.custom,
-            children: [
-              option(settings.ThemeMode.custom),
-              FocusableListTile(
-                key: const ValueKey('theme_package'),
-                leading: const AppIcon(Symbols.code_rounded),
-                title: Text(t.settings.importSettings),
-                subtitle: Text(theme.customPackage?.name ?? t.themeEditor.custom),
-                onTap: () async {
-                  if (!await _ensureUnlocked(context, settings.ThemeMode.custom) || !context.mounted) return;
-                  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ThemePackageScreen()));
-                },
-              ),
-              FocusableListTile(
-                key: const ValueKey('theme_edit_custom'),
-                leading: const AppIcon(Symbols.edit_rounded, fill: 1),
-                title: Text(t.themeEditor.editCustom),
-                subtitle: Text(t.themeEditor.editCustomDescription),
-                trailing: AppIcon(locked ? Symbols.lock_rounded : Symbols.chevron_right_rounded, fill: 1),
-                onTap: () => _editCustom(context),
+        Column(
+          children: [
+            SettingsGroup(
+              title: showPerks ? t.themeEditor.builtIn : null,
+              children: [for (final mode in _builtIns) option(mode)],
+            ),
+            if (showPerks) ...[
+              SettingsGroup(title: t.themeEditor.presets, children: [for (final mode in _presets) option(mode)]),
+              SettingsGroup(
+                title: t.themeEditor.custom,
+                children: [
+                  option(settings.ThemeMode.custom),
+                  FocusableListTile(
+                    key: const ValueKey('theme_package'),
+                    leading: const AppIcon(Symbols.code_rounded),
+                    title: Text(t.settings.importSettings),
+                    subtitle: Text(theme.customPackage?.name ?? t.themeEditor.custom),
+                    onTap: () async {
+                      if (!await _ensureUnlocked(context, settings.ThemeMode.custom) || !context.mounted) return;
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(builder: (_) => const ThemePackageScreen()),
+                      );
+                    },
+                  ),
+                  FocusableListTile(
+                    key: const ValueKey('theme_edit_custom'),
+                    leading: const AppIcon(Symbols.edit_rounded, fill: 1),
+                    title: Text(t.themeEditor.editCustom),
+                    subtitle: Text(t.themeEditor.editCustomDescription),
+                    trailing: AppIcon(locked ? Symbols.lock_rounded : Symbols.chevron_right_rounded, fill: 1),
+                    onTap: () => _editCustom(context),
+                  ),
+                ],
               ),
             ],
-          ),
-        ],
-        const SizedBox(height: 24),
+            const SizedBox(height: 24),
+          ],
+        ),
       ],
     );
   }
@@ -231,7 +240,12 @@ class _ThemeOptionTileState extends State<_ThemeOptionTile> {
     if (_initialFocusRequested || !widget.autofocus) return;
     _initialFocusRequested = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.autofocus) _focusNode.requestFocus();
+      if (!mounted || !widget.autofocus) return;
+      _focusNode.requestFocus();
+      final context = _focusNode.context;
+      if (context != null) {
+        unawaited(Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 120)));
+      }
     });
   }
 

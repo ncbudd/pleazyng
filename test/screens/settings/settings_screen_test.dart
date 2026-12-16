@@ -146,7 +146,7 @@ void main() {
     expect(find.text('Settings launcher'), findsNothing, reason: 'system back must not pop the settings route');
   });
 
-  testWidgets('migrated rows retain the shared compact row geometry and activation', (tester) async {
+  testWidgets('migrated rows retain the shared platform row geometry and activation', (tester) async {
     final harness = await _pumpSettingsScreen(tester);
     addTearDown(() => harness.dispose(tester));
 
@@ -187,10 +187,9 @@ void main() {
         find.descendant(of: focusableFinder, matching: find.byType(ListTile)),
       );
 
-      expect(focusable.dense, isTrue, reason: '${row.title} must use the shared compact row density');
-      expect(focusable.visualDensity, const VisualDensity(vertical: -3));
+      expect(focusable.dense, isTrue, reason: '${row.title} must use dense row geometry');
       expect(materialTile.dense, isTrue);
-      expect(materialTile.visualDensity, const VisualDensity(vertical: -3));
+      expect(materialTile.visualDensity, VisualDensity.standard);
       expect(focusable.onTap, isNotNull, reason: '${row.title} must remain pointer activatable');
       expect(materialTile.onTap, isNotNull);
       expect(materialTile.focusNode, isNotNull, reason: '${row.title} must remain D-pad focusable');
@@ -235,7 +234,7 @@ void main() {
     expect(find.text(t.settings.clearImageCache), findsWidgets);
   });
 
-  testWidgets('special download and generic update rows keep rich content on the shared compact row', (tester) async {
+  testWidgets('special download and generic update rows keep rich content on the shared platform row', (tester) async {
     final harness = await _pumpSettingsScreen(tester);
     addTearDown(() => harness.dispose(tester));
 
@@ -251,9 +250,8 @@ void main() {
 
       expect(_navigationTileFor(t.settings.downloadLocationDefault), findsNothing);
       expect(materialDownloadTile.dense, isTrue);
-      expect(materialDownloadTile.visualDensity, const VisualDensity(vertical: -3));
+      expect(materialDownloadTile.visualDensity, VisualDensity.standard);
       expect(downloadTile.dense, isTrue);
-      expect(downloadTile.visualDensity, const VisualDensity(vertical: -3));
       expect(downloadTile.leading, isA<AppIcon>());
       expect(downloadTile.trailing, isA<AppIcon>());
       expect(subtitle.maxLines, 2);

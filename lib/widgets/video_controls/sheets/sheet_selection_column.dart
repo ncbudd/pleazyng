@@ -84,13 +84,13 @@ class _SheetSelectionColumnState extends State<SheetSelectionColumn> implements 
         SizedBox(height: 2, child: _selectionPending ? const LinearProgressIndicator(minHeight: 2) : null),
         Flexible(
           child: ListView.builder(
-            shrinkWrap: true,
             controller: _initialScroll.controller,
-            itemCount: widget.itemCount,
-            itemBuilder: (context, index) => widget.itemBuilder(context, index, this),
+            itemCount: widget.itemCount + widget.footer.length,
+            itemBuilder: (context, index) => index < widget.itemCount
+                ? widget.itemBuilder(context, index, this)
+                : widget.footer[index - widget.itemCount],
           ),
         ),
-        ...widget.footer,
       ],
     );
   }

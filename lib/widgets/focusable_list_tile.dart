@@ -135,6 +135,9 @@ class _FocusableListTileState extends State<FocusableListTile> with FocusableTil
     );
     if (hooked != null) return hooked;
     final automotive = PlatformDetector.isAutomotive();
+    final visualDensity = automotive
+        ? VisualDensity.standard
+        : widget.visualDensity ?? ListTileTheme.of(context).visualDensity ?? const VisualDensity(vertical: -3);
 
     return MouseRegion(
       cursor: widget.enabled && (widget.onTap != null || widget.onLongPress != null)
@@ -158,7 +161,7 @@ class _FocusableListTileState extends State<FocusableListTile> with FocusableTil
           enabled: widget.enabled,
           selected: widget.selected,
           contentPadding: widget.contentPadding,
-          visualDensity: automotive ? VisualDensity.standard : widget.visualDensity,
+          visualDensity: visualDensity,
           focusNode: effectiveFocusNode,
           autofocus: widget.autofocus,
           horizontalTitleGap: widget.horizontalTitleGap,
@@ -220,7 +223,7 @@ class FocusableSwitchListTile extends StatefulWidget {
     this.dense = true,
     this.focusNode,
     this.autofocus = false,
-    this.visualDensity = const VisualDensity(vertical: -3),
+    this.visualDensity,
     this.contentPadding,
     this.horizontalTitleGap,
     this.minLeadingWidth,
@@ -252,6 +255,9 @@ class _FocusableSwitchListTileState extends State<FocusableSwitchListTile>
     );
     if (hooked != null) return hooked;
     final automotive = PlatformDetector.isAutomotive();
+    final visualDensity = automotive
+        ? VisualDensity.standard
+        : widget.visualDensity ?? ListTileTheme.of(context).visualDensity ?? const VisualDensity(vertical: -3);
     return ClickableCursor(
       enabled: widget.onChanged != null,
       child: SwitchListTile(
@@ -261,7 +267,7 @@ class _FocusableSwitchListTileState extends State<FocusableSwitchListTile>
         value: widget.value,
         onChanged: widget.onChanged,
         dense: automotive ? false : widget.dense,
-        visualDensity: automotive ? VisualDensity.standard : widget.visualDensity,
+        visualDensity: visualDensity,
         contentPadding: widget.contentPadding,
         focusNode: effectiveFocusNode,
         autofocus: widget.autofocus,
@@ -300,7 +306,7 @@ class FocusableCheckboxListTile extends StatefulWidget {
     this.dense = true,
     this.focusNode,
     this.autofocus = false,
-    this.visualDensity = const VisualDensity(vertical: -3),
+    this.visualDensity,
     this.contentPadding,
     this.controlAffinity = ListTileControlAffinity.platform,
   });
@@ -333,6 +339,9 @@ class _FocusableCheckboxListTileState extends State<FocusableCheckboxListTile>
     );
     if (hooked != null) return hooked;
     final automotive = PlatformDetector.isAutomotive();
+    final visualDensity = automotive
+        ? VisualDensity.standard
+        : widget.visualDensity ?? ListTileTheme.of(context).visualDensity ?? const VisualDensity(vertical: -3);
     return ClickableCursor(
       enabled: widget.onChanged != null,
       child: CheckboxListTile(
@@ -343,7 +352,7 @@ class _FocusableCheckboxListTileState extends State<FocusableCheckboxListTile>
         onChanged: widget.onChanged,
         tristate: widget.tristate,
         dense: automotive ? false : widget.dense,
-        visualDensity: automotive ? VisualDensity.standard : widget.visualDensity,
+        visualDensity: visualDensity,
         contentPadding: widget.contentPadding,
         focusNode: effectiveFocusNode,
         autofocus: widget.autofocus,
