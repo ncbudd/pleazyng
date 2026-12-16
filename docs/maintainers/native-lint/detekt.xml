@@ -15,6 +15,7 @@
     <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$!usingMpvFallback || generation != sessionGeneration || activity !== currentActivity || mpvCore !== core || !core.isInitialized</ID>
     <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$(name == "dolby-vision-output" &amp;&amp; value !in setOf("yes", "no")) || (name == "hdr-sdr-conversion" &amp;&amp; value !in setOf("auto", "device", "player"))</ID>
     <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$(playerCore != null || mpvCore != null) &amp;&amp; token != null &amp;&amp; owner != null &amp;&amp; token != owner</ID>
+    <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$ahead == null || back == null || ahead &lt; 0 || back &lt; 0</ID>
     <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$generation != sessionGeneration || activity !== act || !usingMpvFallback || mpvCore !== core</ID>
     <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$generation != sessionGeneration || activity !== act || !usingMpvFallback || mpvCore !== replacementCore</ID>
     <ID>ComplexCondition:ExoPlayerPlugin.kt$ExoPlayerPlugin$generation == sessionGeneration &amp;&amp; activity === act &amp;&amp; usingMpvFallback &amp;&amp; mpvCore === core</ID>
@@ -28,6 +29,8 @@
     <ID>ComplexCondition:MpvPlayerCore.kt$MpvPlayerCore$pendingVideoRectUpdate.get() !== update || !isCurrentVideoOutputEpoch(update.epoch) || player !== p || activeGpuVoTarget != null</ID>
     <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$!isCurrentInitAttempt(attempt) || (!audioOnly &amp;&amp; activity !== coreContext) || (audioOnly &amp;&amp; applicationContext !== coreContext)</ID>
     <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$!pts.isFinite() || frames !in 1..512 || sampleRate !in 8000..384000 || channels !in 1..8</ID>
+    <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$ahead == null || back == null || ahead &lt; 0 || back &lt; 0</ID>
+    <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$android.system.OsConstants.S_ISDIR(mode) &amp;&amp; !android.system.OsConstants.S_ISLNK(mode) &amp;&amp; old.canonicalFile.parentFile == canonicalRoot &amp;&amp; !removeLiteRtCacheTree(old)</ID>
     <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$entry.optString("target") == target.socModel.lowercase() &amp;&amp; entry.optString("model") == model &amp;&amp; entry.optString("resolution") == resolution &amp;&amp; entry.optString("context_path") == expectedPath</ID>
     <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$filename.isBlank() || File(filename).name != filename || !filename.matches(Regex("[A-Za-z0-9._-]+\\.tflite")) || expectedBytes &lt;= 0 || !expectedSha256.matches(Regex("[0-9a-fA-F]{64}"))</ID>
     <ID>ComplexCondition:MpvPlayerPlugin.kt$MpvPlayerPlugin$left == null || top == null || right == null || bottom == null || devicePixelRatio == null || !devicePixelRatio.isFinite() || devicePixelRatio &lt;= 0.0</ID>
@@ -114,8 +117,9 @@
     <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handlePrepareAndroidLiteRtMotionRuntime(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleSubtitlePcmCapture(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleVisualizer(call: MethodCall, result: MethodChannel.Result)</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun installLiteRtModelAsset(context: Context, record: org.json.JSONObject, directory: File): File?</ID>
     <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun scheduleLiteRtModelDownload( url: URL, destination: File, expectedBytes: Long, expectedSha256: String )</ID>
-    <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibraries( context: Context, abi: String, includeSamsungLiteCore: Boolean ): File</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibrariesLocked( context: Context, abi: String, providers: Set&lt;String&gt;, includeGpu: Boolean ): File</ID>
     <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun verifyAnvilContextAsset( context: Context, target: AndroidHtpTarget, modelId: String, assetPath: String ): Boolean</ID>
     <ID>CyclomaticComplexMethod:MpvPropertyFailure.kt$private fun mpvErrorName(code: Int): String</ID>
     <ID>CyclomaticComplexMethod:MusicBrowserService.kt$MusicBrowserService$override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot?</ID>
@@ -127,6 +131,7 @@
     <ID>CyclomaticComplexMethod:Notifications.kt$NotificationService$@SuppressLint("MissingPermission") suspend fun updateNotification( taskWorker: TaskJobContext, taskStatus: TaskStatus, progress: Double = 2.0, timeRemaining: Long = -1000 )</ID>
     <ID>CyclomaticComplexMethod:Notifications.kt$NotificationService$private fun addNotificationActions( taskWorker: TaskJobContext, notificationType: NotificationType, builder: Builder )</ID>
     <ID>CyclomaticComplexMethod:Notifications.kt$NotificationService$private suspend fun updateGroupNotification( taskWorker: TaskJobContext, groupNotificationId: String, notificationType: NotificationType )</ID>
+    <ID>CyclomaticComplexMethod:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun fetchArtwork(bytes: ByteArray?, url: String?)</ID>
     <ID>CyclomaticComplexMethod:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun setMetadata(arguments: Map&lt;String, Any&gt;?)</ID>
     <ID>CyclomaticComplexMethod:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun showCarFailure(code: String)</ID>
     <ID>CyclomaticComplexMethod:PgsCompositionParser.kt$PgsCompositionParser$private fun decodeBitmap(obj: PgsObject, palette: IntArray): Bitmap</ID>
@@ -164,6 +169,7 @@
     <ID>EmptyFunctionBlock:AssNoOpSubtitleParser.kt$AssNoOpSubtitleParser${ }</ID>
     <ID>EmptyFunctionBlock:DeepLinkPlugin.kt$DeepLinkPlugin.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:DeepLinkPluginTest.kt$DeepLinkPluginTest.RecordingResult${}</ID>
+    <ID>EmptyFunctionBlock:ExoPlayerPlugin.kt$ExoPlayerPlugin.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:Helpers.kt$&lt;no name provided&gt;${ }</ID>
     <ID>EmptyFunctionBlock:LatmTrackOutput.kt$LatmTrackOutput.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:MatroskaLatmSupportTest.kt$MatroskaLatmSupportTest.FakeExtractorOutput${}</ID>
@@ -274,13 +280,15 @@
     <ID>LongMethod:MpvPlayerCore.kt$MpvPlayerCore$private fun handoffDestroyedSurface(reason: String, videoLost: Boolean)</ID>
     <ID>LongMethod:MpvPlayerCore.kt$MpvPlayerCore$private fun refreshVideoOutput(reason: String)</ID>
     <ID>LongMethod:MpvPlayerCore.kt$MpvPlayerCore$private suspend fun readStats(): Map&lt;String, Any?&gt;</ID>
+    <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$override fun onMethodCall(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun getAndroidMotionRuntimeCapabilities(context: Context): Map&lt;String, Any?&gt;</ID>
     <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleInitialize(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handlePrepareAndroidAnvilRuntime(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handlePrepareAndroidLiteRtMotionRuntime(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleSubtitlePcmCapture(call: MethodCall, result: MethodChannel.Result)</ID>
+    <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun installLiteRtModelAsset(context: Context, record: org.json.JSONObject, directory: File): File?</ID>
     <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun scheduleLiteRtModelDownload( url: URL, destination: File, expectedBytes: Long, expectedSha256: String )</ID>
-    <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibraries( context: Context, abi: String, includeSamsungLiteCore: Boolean ): File</ID>
+    <ID>LongMethod:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibrariesLocked( context: Context, abi: String, providers: Set&lt;String&gt;, includeGpu: Boolean ): File</ID>
     <ID>LongMethod:MpvSubtitleGeometryTest.kt$MpvSubtitleGeometryTest$private fun checkPositionedSign(renderScale: Float, changeRenderers: Boolean = false)</ID>
     <ID>LongMethod:Notifications.kt$NotificationReceiver$private suspend fun handleAction( context: Context, intent: Intent, bundle: Bundle, taskId: String )</ID>
     <ID>LongMethod:Notifications.kt$NotificationService$@SuppressLint("MissingPermission") suspend fun updateNotification( taskWorker: TaskJobContext, taskStatus: TaskStatus, progress: Double = 2.0, timeRemaining: Long = -1000 )</ID>
@@ -339,7 +347,6 @@
     <ID>LongParameterList:DoviBridge.kt$DoviBridge$( payload: ByteArray, payloadOffset: Int, payloadLength: Int, output: ByteArray, outputOffset: Int, outputCapacity: Int, mode: Int )</ID>
     <ID>LongParameterList:DoviBridge.kt$DoviBridge$( payload: ByteArray, payloadOffset: Int, payloadLength: Int, output: ByteArray, outputOffset: Int, outputCapacity: Int, mode: Int = 2 )</ID>
     <ID>LongParameterList:DownloadStorageGuard.kt$DownloadStorageGuard$( private val output: OutputStream, private val checkValue: Int, contentLength: Long, private val capacity: () -&gt; DownloadVolumeCapacity, private val removeIncomplete: () -&gt; Unit, private val isCapacityError: (IOException) -&gt; Boolean = { false }, private val nanoTime: () -&gt; Long = System::nanoTime )</ID>
-    <ID>LongParameterList:DvOutputPolicy.kt$DvOutputPolicy$( profile: Int?, isDolbyVisionFormat: Boolean, dolbyVisionAllowed: Boolean, isHdr: Boolean, displaySupportsHdr: Boolean, hdrConversionMode: String )</ID>
     <ID>LongParameterList:EndOfStreamPolicy.kt$EndOfStreamPolicy$( hasPlaybackOutput: Boolean, hasVideoOutput: Boolean, isLive: Boolean, durationMs: Long, positionMs: Long, frameStallMs: Long )</ID>
     <ID>LongParameterList:EndOfStreamPolicyTest.kt$EndOfStreamPolicyTest$( hasPlaybackOutput: Boolean = true, hasVideoOutput: Boolean = true, isLive: Boolean = false, durationMs: Long = 60_000L, positionMs: Long = 60_000L, frameStallMs: Long = EndOfStreamPolicy.FRAME_STALL_MS )</ID>
     <ID>LongParameterList:ExoPlayerCore.kt$ExoPlayerCore$( fontSize: Float, textColor: String, borderSize: Float, borderColor: String, bgColor: String, bgOpacity: Int, subtitlePosition: Int = 100, bold: Boolean = false, italic: Boolean = false, anchorToScreen: Boolean = false )</ID>
@@ -398,6 +405,8 @@
     <ID>MagicNumber:AndroidExitDiagnostics.kt$AndroidExitReportMapper$16</ID>
     <ID>MagicNumber:AndroidExitDiagnostics.kt$AndroidRuntimeDiagnostics$32</ID>
     <ID>MagicNumber:AndroidExitDiagnostics.kt$AndroidRuntimeDiagnostics$768_000</ID>
+    <ID>MagicNumber:ArtworkDecodePolicy.kt$ArtworkDecodePolicy$1024</ID>
+    <ID>MagicNumber:ArtworkDecodePolicy.kt$ArtworkDecodePolicy$16</ID>
     <ID>MagicNumber:AssHandler.kt$AssHandler$3</ID>
     <ID>MagicNumber:AssHandler.kt$AssHandler.Companion$0.2f</ID>
     <ID>MagicNumber:AssLatencyCalibrator.kt$AssLatencyCalibrator$0.5</ID>
@@ -544,7 +553,6 @@
     <ID>MagicNumber:DvBitstreamSanitizer.kt$DvBitstreamSanitizer$5</ID>
     <ID>MagicNumber:DvBitstreamSanitizer.kt$DvBitstreamSanitizer$7</ID>
     <ID>MagicNumber:DvBitstreamSanitizer.kt$DvBitstreamSanitizer$8</ID>
-    <ID>MagicNumber:DvOutputPolicy.kt$DvOutputPolicy$5</ID>
     <ID>MagicNumber:EglHdrCaps.kt$EglHdrCaps$10</ID>
     <ID>MagicNumber:EglHdrCaps.kt$EglHdrCaps$16</ID>
     <ID>MagicNumber:ExoPlayerCore.kt$ExoPlayerCore$0.001f</ID>
@@ -697,6 +705,7 @@
     <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$15_000</ID>
     <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$16384</ID>
     <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$1_000_000.0</ID>
+    <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$20</ID>
     <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$20_000L</ID>
     <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$24</ID>
     <ID>MagicNumber:MpvPlayerPlugin.kt$MpvPlayerPlugin$28</ID>
@@ -766,10 +775,11 @@
     <ID>MagicNumber:Notifications.kt$NotificationService$60000L</ID>
     <ID>MagicNumber:ObservingLoadControl.kt$ObservingLoadControl$1_000L</ID>
     <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$1000</ID>
-    <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$1024</ID>
     <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$10_000</ID>
-    <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$15_000</ID>
+    <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$200</ID>
+    <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$299</ID>
     <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$50</ID>
+    <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$5_000</ID>
     <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin.&lt;no name provided&gt;$1000.0</ID>
     <ID>MagicNumber:OsMediaControlsPlugin.kt$OsMediaControlsPlugin.&lt;no name provided&gt;$15.0</ID>
     <ID>MagicNumber:ParallelDownloadTaskRunner.kt$ParallelDownloadTaskRunner$1000L</ID>
@@ -821,7 +831,6 @@
     <ID>MagicNumber:PlezyActivity.kt$PlezyActivity$255</ID>
     <ID>MagicNumber:PlezyActivity.kt$PlezyActivity$255.0</ID>
     <ID>MagicNumber:PlezyActivity.kt$PlezyActivity$9</ID>
-    <ID>MagicNumber:PlezyActivity.kt$PlezyActivity.&lt;no name provided&gt;$33</ID>
     <ID>MagicNumber:PlezyPreparationPlugin.kt$PlezyPreparationPlugin$15</ID>
     <ID>MagicNumber:PlezyPreparationPlugin.kt$PlezyPreparationPlugin$30</ID>
     <ID>MagicNumber:PlezyPreparationPlugin.kt$PreparationWorker$1000L</ID>
@@ -880,6 +889,7 @@
     <ID>MagicNumber:SubtitleViewLayout.kt$SubtitleViewLayout$0.001f</ID>
     <ID>MagicNumber:SubtitleViewLayout.kt$SubtitleViewLayout$0.999f</ID>
     <ID>MagicNumber:SubtitleViewLayout.kt$SubtitleViewLayout$1.001f</ID>
+    <ID>MagicNumber:SystemBackDispatch.kt$36</ID>
     <ID>MagicNumber:SystemShelfArtworkProvider.kt$SystemShelfArtworkStore$0x3b</ID>
     <ID>MagicNumber:SystemShelfArtworkProvider.kt$SystemShelfArtworkStore$0x49454e44</ID>
     <ID>MagicNumber:SystemShelfArtworkProvider.kt$SystemShelfArtworkStore$0xd9</ID>
@@ -1113,7 +1123,6 @@
     <ID>MaxLineLength:FrameRateManager.kt$FrameRateManager$val watchdog = Runnable { firePendingCompletion("watchdog", switched = currentMatchesRequest(fps, targetModeId, startModeId)) }</ID>
     <ID>MaxLineLength:FrameRateManagerRestoreTest.kt$FrameRateManagerRestoreTest$private fun buildManager(activity: Activity): FrameRateManager</ID>
     <ID>MaxLineLength:FrameRateManagerSwitchTest.kt$FrameRateManagerSwitchTest$private fun buildManager(activity: Activity): FrameRateManager</ID>
-    <ID>MaxLineLength:GamesChannel.kt$GamesChannel$result.error(if (cause is SecurityException) "PAIRING_REQUIRED" else "UNAVAILABLE", "Connection could not complete", null)</ID>
     <ID>MaxLineLength:GpuVoPolicy.kt$GpuVoPolicy$5L, 8L -&gt; if (dolbyVision &amp;&amp; nativeDvDecoder(candidates, dvProfile) != null) DvRoute.DV_DECODER else DvRoute.BASE_LAYER</ID>
     <ID>MaxLineLength:GpuVoPolicy.kt$GpuVoPolicy$fun</ID>
     <ID>MaxLineLength:GpuVoPolicy.kt$GpuVoPolicy$private</ID>
@@ -1171,8 +1180,10 @@
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$PlayerDebugLog.d(TAG) { "Skipping stale MPV video output refresh after surface size ($reason, epoch=$refreshEpoch)" }</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$emitLog("info", "dv-engine", if (felEngineAvailable) "paired FEL engine available" else "compatibility engine")</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$emitLog("info", "video-route", "HDR-to-SDR conversion: $mode (displayHDR=$displayHdrSupported sdk=${Build.VERSION.SDK_INT})")</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$fileLocalDemuxerRestore = FileLocalDemuxerRestore(steadyDemuxerBudget, appliedDemuxerBudget, demuxerPressureGeneration)</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$if</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$if (appliedGpuVoTarget == null) attachSurfaces(p, video, osd) else rebuildVideoOutput(p) { attachSurfaces(p, video, osd) }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$if (demuxerPressureGeneration != restore.pressureGeneration &amp;&amp; duringFile != null) previous.narrowedTo(duringFile) else previous</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$private</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$private fun hasAttachedRealSurface(): Boolean</ID>
     <ID>MaxLineLength:MpvPlayerCore.kt$MpvPlayerCore$private fun isCurrentVideoOutputEpoch(epoch: Long): Boolean</ID>
@@ -1241,10 +1252,14 @@
     <ID>MaxLineLength:Notifications.kt$NotificationService$if (networkSpeed &lt;= 0.0) "-- MB/s" else if (networkSpeed &gt; 1) "${networkSpeed.roundToInt()} MB/s" else "${(networkSpeed * 1000).roundToInt()} kB/s"</ID>
     <ID>MaxLineLength:Notifications.kt$NotificationService$if (taskWorker.task.isDownloadTask()) R.drawable.outline_file_download_24 else R.drawable.outline_file_upload_24</ID>
     <ID>MaxLineLength:Notifications.kt$NotificationService$taskWorker.notificationConfig?.progressBar == true &amp;&amp; (notificationType == NotificationType.running || notificationType == NotificationType.paused)</ID>
+    <ID>MaxLineLength:ObservingLoadControl.kt$ObservingLoadControl$if (sharedBufferBytes &gt; 0 &amp;&amp; target &gt; 0 &amp;&amp; delegate.getAllocator(playerId).totalBytesAllocated &gt;= target) return false</ID>
+    <ID>MaxLineLength:ObservingLoadControl.kt$ObservingLoadControl$if (sharedTargetReached(parameters) &amp;&amp; parameters.bufferedDurationUs &gt;= minCapUs(parameters.playbackSpeed)) return false</ID>
     <ID>MaxLineLength:ObservingLoadControl.kt$ObservingLoadControl$override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean</ID>
     <ID>MaxLineLength:ObservingLoadControl.kt$ObservingLoadControl$private</ID>
+    <ID>MaxLineLength:ObservingLoadControl.kt$ObservingLoadControl$return sharedBufferBytes &gt; 0 &amp;&amp; target &gt; 0 &amp;&amp; delegate.getAllocator(parameters.playerId).totalBytesAllocated &gt;= target</ID>
     <ID>MaxLineLength:OpenFile.kt$Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION</ID>
     <ID>MaxLineLength:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$.</ID>
+    <ID>MaxLineLength:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$ArtworkDecodePolicy.readBounded(it, (connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L), current)</ID>
     <ID>MaxLineLength:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$if (key is String &amp;&amp; label is String &amp;&amp; label.isNotBlank()) builder.addCustomAction("$key:${MusicCarApi.snapshot["scope"]}:${MusicCarApi.snapshot["revision"]}", label, icon)</ID>
     <ID>MaxLineLength:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$putParcelable(androidx.media.utils.MediaConstants.PLAYBACK_STATE_EXTRAS_KEY_ERROR_RESOLUTION_ACTION_INTENT, pending)</ID>
     <ID>MaxLineLength:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$putString(androidx.media.utils.MediaConstants.PLAYBACK_STATE_EXTRAS_KEY_ERROR_RESOLUTION_ACTION_LABEL, text)</ID>
@@ -1368,7 +1383,7 @@
     <ID>NestedBlockDepth:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handlePrepareAndroidLiteRtMotionRuntime(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>NestedBlockDepth:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleSubtitlePcmCapture(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>NestedBlockDepth:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun installLiteRtModelAsset(context: Context, record: org.json.JSONObject, directory: File): File?</ID>
-    <ID>NestedBlockDepth:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibraries( context: Context, abi: String, includeSamsungLiteCore: Boolean ): File</ID>
+    <ID>NestedBlockDepth:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibrariesLocked( context: Context, abi: String, providers: Set&lt;String&gt;, includeGpu: Boolean ): File</ID>
     <ID>NestedBlockDepth:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun verifyAnvilContextAsset( context: Context, target: AndroidHtpTarget, modelId: String, assetPath: String ): Boolean</ID>
     <ID>NestedBlockDepth:MpvSubtitleGeometryTest.kt$MpvSubtitleGeometryTest$private fun checkPositionedSign(renderScale: Float, changeRenderers: Boolean = false)</ID>
     <ID>NestedBlockDepth:MusicNfcPlugin.kt$MusicNfcPlugin$override fun onMethodCall(call: MethodCall, result: MethodChannel.Result)</ID>
@@ -1377,7 +1392,6 @@
     <ID>NestedBlockDepth:Notifications.kt$NotificationReceiver$private suspend fun handleAction( context: Context, intent: Intent, bundle: Bundle, taskId: String )</ID>
     <ID>NestedBlockDepth:Notifications.kt$NotificationService$@SuppressLint("MissingPermission") private suspend fun displayNotification( taskWorker: TaskJobContext, notificationType: NotificationType, builder: Builder )</ID>
     <ID>NestedBlockDepth:Notifications.kt$NotificationService$private suspend fun updateGroupNotification( taskWorker: TaskJobContext, groupNotificationId: String, notificationType: NotificationType )</ID>
-    <ID>NestedBlockDepth:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun setMetadata(arguments: Map&lt;String, Any&gt;?)</ID>
     <ID>NestedBlockDepth:RommProcessBroker.kt$RommProcessBroker.Worker$internal fun sendInputs()</ID>
     <ID>NestedBlockDepth:SafUtilPlugin.kt$SafUtilPlugin$override fun onMethodCall( call: MethodCall, result: Result )</ID>
     <ID>NestedBlockDepth:SafUtilPlugin.kt$SafUtilPlugin$private fun onActivityResult( requestCode: Int, resultCode: Int, data: Intent? ): Boolean</ID>
@@ -1401,6 +1415,8 @@
     <ID>NewLineAtEndOfFile:Auth.kt$com.bbflight.background_downloader.Auth.kt</ID>
     <ID>NewLineAtEndOfFile:SharedStorage.kt$com.bbflight.background_downloader.SharedStorage.kt</ID>
     <ID>NewLineAtEndOfFile:WiFi.kt$com.bbflight.background_downloader.WiFi.kt</ID>
+    <ID>PackageNaming:ArtworkDecodePolicy.kt$package com.edde746.os_media_controls</ID>
+    <ID>PackageNaming:ArtworkDecodePolicyTest.kt$package com.edde746.os_media_controls</ID>
     <ID>PackageNaming:Auth.kt$package com.bbflight.background_downloader</ID>
     <ID>PackageNaming:AuthTaskRegistry.kt$package com.bbflight.background_downloader</ID>
     <ID>PackageNaming:BDPlugin.kt$package com.bbflight.background_downloader</ID>
@@ -1450,6 +1466,7 @@
     <ID>ReturnCount:AndroidExitDiagnostics.kt$PreviousExitReportStore$@Synchronized fun takeIfNew(report: PreviousExitReport): Map&lt;String, Any&gt;?</ID>
     <ID>ReturnCount:AppIconChannel.kt$AppIconSwitcher$fun set(id: String): Boolean</ID>
     <ID>ReturnCount:AppIconChannel.kt$AppIconSwitcher$private fun iconId(info: ActivityInfo): String?</ID>
+    <ID>ReturnCount:ArtworkDecodePolicy.kt$ArtworkDecodePolicy$fun readBounded(input: InputStream, expectedLength: Long = -1, current: () -&gt; Boolean = { true }): ByteArray?</ID>
     <ID>ReturnCount:AssLatencyCalibrator.kt$AssLatencyCalibrator$private fun tryComputeOffset(): Int?</ID>
     <ID>ReturnCount:AssMatroskaExtractor.kt$AssMatroskaExtractor$override fun binaryElement(id: Int, contentSize: Int, input: ExtractorInput)</ID>
     <ID>ReturnCount:AssRender.kt$AssRender$fun renderFrameAtlas( time: Long, atlasBuf: ByteBuffer, atlasMaxW: Int, atlasMaxH: Int, vertexBuf: ByteBuffer ): AssAtlasFrame?</ID>
@@ -1484,7 +1501,6 @@
     <ID>ReturnCount:DisplayModeSelector.kt$DisplayModeSelector$private fun resolutionMatch( fps: Float, currentMode: ModeInfo, supportedModes: List&lt;ModeInfo&gt;, videoWidth: Int, videoHeight: Int ): Selection?</ID>
     <ID>ReturnCount:DoviBridge.kt$DoviBridge$fun describeDisplayHdrCapabilities(context: Context): String</ID>
     <ID>ReturnCount:DoviBridge.kt$DoviBridge$fun displaySupportsDolbyVision(context: Context): Boolean</ID>
-    <ID>ReturnCount:DoviBridge.kt$DoviBridge$fun displaySupportsHdr(context: Context): Boolean</ID>
     <ID>ReturnCount:DoviConvertingTrackOutput.kt$DoviConvertingTrackOutput$private fun findNextStartCodeOffset(data: ByteArray, from: Int): Int?</ID>
     <ID>ReturnCount:DoviConvertingTrackOutput.kt$DoviConvertingTrackOutput$private fun findStartCodeEnd(data: ByteArray, from: Int): Int?</ID>
     <ID>ReturnCount:DoviConvertingTrackOutput.kt$DoviConvertingTrackOutput$private fun processSampleData(flags: Int, dataLen: Int): Boolean</ID>
@@ -1584,6 +1600,7 @@
     <ID>ReturnCount:MpvPlayerCore.kt$MpvPlayerCore$private suspend fun applySurfaceSizeInternal(p: MpvPlayer, force: Boolean = false)</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$fun hasNativeLibrary(name: String): Boolean</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$fun unavailable(): String</ID>
+    <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$override fun onMethodCall(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleHoldVideoDecoder(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleInitialize(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handlePrepareAndroidAnvilRuntime(call: MethodCall, result: MethodChannel.Result)</ID>
@@ -1591,11 +1608,16 @@
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleSubtitlePcmCapture(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handleVisualizer(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun installLiteRtModelAsset(context: Context, record: org.json.JSONObject, directory: File): File?</ID>
+    <ID>ReturnCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun removeLiteRtCacheTree(file: File): Boolean</ID>
     <ID>ReturnCount:MusicAudioRouteBridge.kt$MusicAudioRouteSnapshot$fun read(audio: AudioManager): Map&lt;String, Any&gt;?</ID>
     <ID>ReturnCount:MusicNfcPlugin.kt$MusicNfcPlugin$override fun onMethodCall(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ReturnCount:MusicNfcPlugin.kt$MusicNfcPlugin$private fun onTagDiscovered(scan: Scan, tag: Tag)</ID>
     <ID>ReturnCount:MusicWidgetProvider.kt$MusicWidgetProvider$override fun onReceive(context: Context, intent: Intent)</ID>
     <ID>ReturnCount:Notifications.kt$NotificationService$@SuppressLint("MissingPermission") suspend fun updateNotification( taskWorker: TaskJobContext, taskStatus: TaskStatus, progress: Double = 2.0, timeRemaining: Long = -1000 )</ID>
+    <ID>ReturnCount:ObservingLoadControl.kt$ObservingLoadControl$override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean</ID>
+    <ID>ReturnCount:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun decodeDownsampled(bytes: ByteArray): Bitmap?</ID>
+    <ID>ReturnCount:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun downloadArtwork(url: String, current: () -&gt; Boolean): Bitmap?</ID>
+    <ID>ReturnCount:OsMediaControlsPlugin.kt$OsMediaControlsPlugin$private fun setMetadata(arguments: Map&lt;String, Any&gt;?)</ID>
     <ID>ReturnCount:OsdPlanePolicy.kt$OsdPlanePolicy$fun fixedSizeFor(viewWidth: Int, viewHeight: Int, renderScale: Float): Size?</ID>
     <ID>ReturnCount:ParallelDownloadTaskRunner.kt$ParallelDownloadTaskRunner$private fun parentTaskStatus(): TaskStatus?</ID>
     <ID>ReturnCount:PermissionsService.kt$PermissionsService.Companion$fun getPermissionStatus( context: Context, permissionType: PermissionType ): PermissionStatus</ID>
@@ -1665,7 +1687,7 @@
     <ID>ReturnCount:ZlibMatroskaExtractor.kt$ZlibMatroskaExtractor$private fun peekBlockTrackNumber(input: ExtractorInput): Int?</ID>
     <ID>ReturnCount:ZlibMatroskaExtractor.kt$internal fun rewriteZlibTextBlock(data: ByteArray, limit: Int, inflater: Inflater): ByteArray?</ID>
     <ID>SpreadOperator:ExoPlayerCore.kt$ExoPlayerCore$( /* adjustPeriodTimeOffsets = */ true, /* clipDurations = */ false, *sources.toTypedArray() )</ID>
-    <ID>SpreadOperator:ExoPlayerCore.kt$ExoPlayerCore$( // Video metrics "videoCodec" to videoFormat?.codecs, "videoMimeType" to videoFormat?.sampleMimeType, "videoWidth" to videoFormat?.width, "videoHeight" to videoFormat?.height, "surfaceWidth" to surfaceView?.width?.takeIf { it &gt; 0 }, "surfaceHeight" to surfaceView?.height?.takeIf { it &gt; 0 }, "videoFps" to (videoFormat?.frameRate?.takeIf { it &gt; 0 } ?: detectedFrameRate.takeIf { it &gt; 0 }), "sourceIsHdr" to sourceIsHdr, "videoBitrate" to videoFormat?.bitrate, "videoDecoderName" to videoDecoderName, "videoDecoderHardware" to videoDecoderName?.let { decoderInitHardware }, "videoDroppedFrames" to player.videoDecoderCounters?.droppedBufferCount, "videoRenderedFrames" to player.videoDecoderCounters?.renderedOutputBufferCount, "videoResumeStallRecoveries" to resumeStallRecoveryCount, "videoUpscalingRequested" to videoUpscalingRequested, "videoUpscalingConfigured" to videoUpscalingConfigured, "videoUpscalingStatus" to videoUpscalingStatus, "videoUpscalingOutputWidth" to videoUpscalingOutputSize?.first, "videoUpscalingOutputHeight" to videoUpscalingOutputSize?.second, "videoUpscalingProvider" to if (videoUpscalingConfigured) "Media3 GL · Lanczos" else null, // ASS overlay swap timing (vsync-pinned; late = past the swap-time budget) "subSwapCount" to assSubtitleView?.swapCount, "subLateSwaps" to assSubtitleView?.lateSwapCount, "subMaxLateMs" to assSubtitleView?.maxLateMs, // ASS libass render cost (changed renders rewrite the atlas; histogram // buckets: ≤10/≤25/≤42/≤84/&gt;84 ms) "subRenderCount" to assSubtitleView?.renderCount, "subChangedRenders" to assSubtitleView?.changedRenderCount, "subOverflows" to assSubtitleView?.overflowCount, "subLibassLastMs" to assSubtitleView?.lastLibassMs, "subLibassMaxMs" to assSubtitleView?.maxLibassMs, "subLibassHist" to assSubtitleView?.libassMsHistogram, // ASS render-ahead: hits = served from a pre-rendered frame (GL-only path); // minLead ≥ 0 means changed content reached the queue before the video // frame's vsync — the frame-perfection signal. "subSpecHits" to assSubtitleView?.specHits, "subSpecMisses" to assSubtitleView?.specMisses, "subSpecSkips" to assSubtitleView?.specSkips, "subPrefetches" to assSubtitleView?.prefetchCount, "subBlankClears" to assSubtitleView?.blankClearCount, "subCoalesced" to assSubtitleView?.coalescedRequestCount, "subStaleGeneration" to assSubtitleView?.staleGenerationCount, "subSupersededBeforeSwap" to assSubtitleView?.supersededBeforeSwapCount, "subStaleBeforeSwap" to assSubtitleView?.staleBeforeSwapCount, "subMinLeadMs" to assSubtitleView?.minLeadChangedMs, "subPhaseLeadMs" to assSubtitleView?.phaseLeadMs, "subLastLeadMs" to assSubtitleView?.lastSwapLeadMs, "subLastHeadroomMs" to assSubtitleView?.lastSwapHeadroomMs, "subLastSleepMs" to assSubtitleView?.lastScheduledSleepMs, // Actual on-screen present time vs the video frame's release target (ground // truth for frame-perfection; null/false on emulator + pre-29 devices). "subPresentTimingEnabled" to assSubtitleView?.presentTimingEnabled, "subPresentSource" to assSubtitleView?.presentSource, "subPresentErrMs" to assSubtitleView?.lastPresentErrorMs, "subWorstPresentErrMs" to assSubtitleView?.worstPresentErrorMs, "subPresentMeasured" to assSubtitleView?.presentMeasuredCount, "subPresentInvalid" to assSubtitleView?.presentInvalidCount, "subPresentDropped" to assSubtitleView?.presentDroppedCount, "subPresentErrHist" to assSubtitleView?.presentErrorHistogram, // Color info "colorSpace" to videoFormat?.colorInfo?.colorSpace, "colorRange" to videoFormat?.colorInfo?.colorRange, "colorTransfer" to videoFormat?.colorInfo?.colorTransfer, "hdrStaticInfo" to (videoFormat?.colorInfo?.hdrStaticInfo != null), // Audio metrics "audioCodec" to audioFormat?.codecs, "audioMimeType" to audioFormat?.sampleMimeType, "audioSampleRate" to audioFormat?.sampleRate, "audioChannels" to audioFormat?.channelCount, "audioBitrate" to audioFormat?.bitrate?.takeIf { it &gt; 0 }, "audioDecoderName" to audioDecoderInitName, "audioOutputEncoding" to audioTrackConfig?.encoding, "audioOutputChannels" to audioTrackConfig?.channelConfig?.let { Integer.bitCount(it) }, "audioOutputChannelConfig" to audioTrackConfig?.channelConfig, "audioOutputTunneling" to audioTrackConfig?.tunneling, "audioOutputOffload" to audioTrackConfig?.offload, "audioOutputBufferSize" to audioTrackConfig?.bufferSize, "audioNormalization" to audioNormalizationEnabled, "audioNormalizationEffect" to audioNormalization.describe, "audioLastSinkError" to lastAudioSinkError, "audioRecoveryAttempts" to audioRecoveryAttempts, "audioRecoveryLastAction" to lastAudioRecoveryAction, "audioRecoveryLastReason" to lastAudioRecoveryReason, "audioDirectOutputBlockedMimes" to directAudioOutputBlockedAfterFailure.toList(), // Tunneling "tunneledPlayback" to currentTunneledPlayback, "tunnelingStatus" to getTunnelingStatus(player), // Buffer metrics "bufferedPositionMs" to player.bufferedPosition, "currentPositionMs" to player.currentPosition, // Both read-ahead ceilings. The smaller binds, so a Maximum Buffer that appears to do // nothing on a high bitrate file is explained by the byte target sitting beside it. "bufferTargetBytes" to resolvedTargetBufferBytes, "bufferMaxMs" to resolvedBufferDurations?.maxBufferMs, "totalBufferedDurationMs" to player.totalBufferedDuration, // Playback state "playbackSpeed" to player.playbackParameters.speed, "isPlaying" to player.isPlaying, "playbackState" to player.playbackState, // DV conversion (query extractor's track output, which is set during extraction) *( activeDoviMkvWrapper?.doviTrackOutput ?: activeDoviMp4Wrapper?.doviTrackOutput ).let { dovi -&gt; arrayOf( "dvConversionActive" to (dovi?.conversionActive == true), "dvConversionMode" to dvMode.name, "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"), "dvSourceProfile" to dvPlaybackInfo?.sourceProfile, "dvPlaybackPath" to dvPlaybackInfo?.path, "dvPlaybackReason" to dvPlaybackInfo?.reason, "dvStrippedInitNals" to (dovi?.strippedInitNalCount ?: 0L), "dvStrippedNals" to (dovi?.strippedNalCount ?: 0L), "dvStrippedRpuNals" to (dovi?.strippedRpuNalCount ?: 0L), "dvStrippedElNals" to (dovi?.strippedElNalCount ?: 0L), "dvConvertedRpus" to (dovi?.convertedRpuCount ?: 0L), "dvRpuConversionFailures" to (dovi?.rpuConversionFailureCount ?: 0L), "dvRpuOutputTooSmall" to (dovi?.rpuOutputTooSmallCount ?: 0L), "dvAvgRpuConversionUs" to (dovi?.averageRpuConversionTimeUs ?: 0L), "dvAvgSampleProcessingUs" to (dovi?.averageSampleProcessingTimeUs ?: 0L) ) } )</ID>
+    <ID>SpreadOperator:ExoPlayerCore.kt$ExoPlayerCore$( // Video metrics "videoCodec" to videoFormat?.codecs, "videoMimeType" to videoFormat?.sampleMimeType, "videoWidth" to videoFormat?.width, "videoHeight" to videoFormat?.height, "surfaceWidth" to surfaceView?.width?.takeIf { it &gt; 0 }, "surfaceHeight" to surfaceView?.height?.takeIf { it &gt; 0 }, "videoFps" to (videoFormat?.frameRate?.takeIf { it &gt; 0 } ?: detectedFrameRate.takeIf { it &gt; 0 }), "sourceIsHdr" to sourceIsHdr, "videoBitrate" to videoFormat?.bitrate, "videoDecoderName" to videoDecoderName, "videoDecoderHardware" to videoDecoderName?.let { decoderInitHardware }, "videoDroppedFrames" to player.videoDecoderCounters?.droppedBufferCount, "videoRenderedFrames" to player.videoDecoderCounters?.renderedOutputBufferCount, "videoResumeStallRecoveries" to resumeStallRecoveryCount, "videoUpscalingRequested" to videoUpscalingRequested, "videoUpscalingConfigured" to videoUpscalingConfigured, "videoUpscalingStatus" to videoUpscalingStatus, "videoUpscalingOutputWidth" to videoUpscalingOutputSize?.first, "videoUpscalingOutputHeight" to videoUpscalingOutputSize?.second, "videoUpscalingProvider" to if (videoUpscalingConfigured) "Media3 GL · Lanczos" else null, // ASS overlay swap timing (vsync-pinned; late = past the swap-time budget) "subSwapCount" to assSubtitleView?.swapCount, "subLateSwaps" to assSubtitleView?.lateSwapCount, "subMaxLateMs" to assSubtitleView?.maxLateMs, // ASS libass render cost (changed renders rewrite the atlas; histogram // buckets: ≤10/≤25/≤42/≤84/&gt;84 ms) "subRenderCount" to assSubtitleView?.renderCount, "subChangedRenders" to assSubtitleView?.changedRenderCount, "subOverflows" to assSubtitleView?.overflowCount, "subLibassLastMs" to assSubtitleView?.lastLibassMs, "subLibassMaxMs" to assSubtitleView?.maxLibassMs, "subLibassHist" to assSubtitleView?.libassMsHistogram, // ASS render-ahead: hits = served from a pre-rendered frame (GL-only path); // minLead ≥ 0 means changed content reached the queue before the video // frame's vsync — the frame-perfection signal. "subSpecHits" to assSubtitleView?.specHits, "subSpecMisses" to assSubtitleView?.specMisses, "subSpecSkips" to assSubtitleView?.specSkips, "subPrefetches" to assSubtitleView?.prefetchCount, "subBlankClears" to assSubtitleView?.blankClearCount, "subCoalesced" to assSubtitleView?.coalescedRequestCount, "subStaleGeneration" to assSubtitleView?.staleGenerationCount, "subSupersededBeforeSwap" to assSubtitleView?.supersededBeforeSwapCount, "subStaleBeforeSwap" to assSubtitleView?.staleBeforeSwapCount, "subMinLeadMs" to assSubtitleView?.minLeadChangedMs, "subPhaseLeadMs" to assSubtitleView?.phaseLeadMs, "subLastLeadMs" to assSubtitleView?.lastSwapLeadMs, "subLastHeadroomMs" to assSubtitleView?.lastSwapHeadroomMs, "subLastSleepMs" to assSubtitleView?.lastScheduledSleepMs, // Actual on-screen present time vs the video frame's release target (ground // truth for frame-perfection; null/false on emulator + pre-29 devices). "subPresentTimingEnabled" to assSubtitleView?.presentTimingEnabled, "subPresentSource" to assSubtitleView?.presentSource, "subPresentErrMs" to assSubtitleView?.lastPresentErrorMs, "subWorstPresentErrMs" to assSubtitleView?.worstPresentErrorMs, "subPresentMeasured" to assSubtitleView?.presentMeasuredCount, "subPresentInvalid" to assSubtitleView?.presentInvalidCount, "subPresentDropped" to assSubtitleView?.presentDroppedCount, "subPresentErrHist" to assSubtitleView?.presentErrorHistogram, // Color info "colorSpace" to videoFormat?.colorInfo?.colorSpace, "colorRange" to videoFormat?.colorInfo?.colorRange, "colorTransfer" to videoFormat?.colorInfo?.colorTransfer, "hdrStaticInfo" to (videoFormat?.colorInfo?.hdrStaticInfo != null), // Audio metrics "audioCodec" to audioFormat?.codecs, "audioMimeType" to audioFormat?.sampleMimeType, "audioSampleRate" to audioFormat?.sampleRate, "audioChannels" to audioFormat?.channelCount, "audioBitrate" to audioFormat?.bitrate?.takeIf { it &gt; 0 }, "audioDecoderName" to audioDecoderInitName, "audioOutputEncoding" to audioTrackConfig?.encoding, "audioOutputChannels" to audioTrackConfig?.channelConfig?.let { Integer.bitCount(it) }, "audioOutputChannelConfig" to audioTrackConfig?.channelConfig, "audioOutputTunneling" to audioTrackConfig?.tunneling, "audioOutputOffload" to audioTrackConfig?.offload, "audioOutputBufferSize" to audioTrackConfig?.bufferSize, "audioNormalization" to audioNormalizationEnabled, "audioNormalizationEffect" to audioNormalization.describe, "audioLastSinkError" to lastAudioSinkError, "audioRecoveryAttempts" to audioRecoveryAttempts, "audioRecoveryLastAction" to lastAudioRecoveryAction, "audioRecoveryLastReason" to lastAudioRecoveryReason, "audioDirectOutputBlockedMimes" to directAudioOutputBlockedAfterFailure.toList(), // Tunneling "tunneledPlayback" to currentTunneledPlayback, "tunnelingStatus" to getTunnelingStatus(player), // Buffer metrics "bufferedPositionMs" to player.bufferedPosition, "currentPositionMs" to player.currentPosition, // Both read-ahead ceilings. The smaller binds, so a Maximum Buffer that appears to do // nothing on a high bitrate file is explained by the byte target sitting beside it. "bufferTargetBytes" to resolvedTargetBufferBytes, "sharedBufferTargetBytes" to observingLoadControl?.sharedBufferBytes, "bufferMaxMs" to resolvedBufferDurations?.maxBufferMs, "totalBufferedDurationMs" to player.totalBufferedDuration, // Playback state "playbackSpeed" to player.playbackParameters.speed, "isPlaying" to player.isPlaying, "playbackState" to player.playbackState, // DV conversion (query extractor's track output, which is set during extraction) *( activeDoviMkvWrapper?.doviTrackOutput ?: activeDoviMp4Wrapper?.doviTrackOutput ).let { dovi -&gt; arrayOf( "dvConversionActive" to (dovi?.conversionActive == true), "dvConversionMode" to dvMode.name, "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"), "dvSourceProfile" to dvPlaybackInfo?.sourceProfile, "dvPlaybackPath" to dvPlaybackInfo?.path, "dvPlaybackReason" to dvPlaybackInfo?.reason, "dvStrippedInitNals" to (dovi?.strippedInitNalCount ?: 0L), "dvStrippedNals" to (dovi?.strippedNalCount ?: 0L), "dvStrippedRpuNals" to (dovi?.strippedRpuNalCount ?: 0L), "dvStrippedElNals" to (dovi?.strippedElNalCount ?: 0L), "dvConvertedRpus" to (dovi?.convertedRpuCount ?: 0L), "dvRpuConversionFailures" to (dovi?.rpuConversionFailureCount ?: 0L), "dvRpuOutputTooSmall" to (dovi?.rpuOutputTooSmallCount ?: 0L), "dvAvgRpuConversionUs" to (dovi?.averageRpuConversionTimeUs ?: 0L), "dvAvgSampleProcessingUs" to (dovi?.averageSampleProcessingTimeUs ?: 0L) ) } )</ID>
     <ID>SpreadOperator:GameStreamPlatformViewFactory.kt$GameStreamPlatformViewFactory.Session$(name, *types)</ID>
     <ID>SpreadOperator:MediaPlaybackService.kt$MediaPlaybackService$(*compactIndices.toIntArray())</ID>
     <ID>SpreadOperator:MpvPlayerCore.kt$MpvPlayerCore$(*args)</ID>
@@ -1687,6 +1709,7 @@
     <ID>SwallowedException:PlezyActivity.kt$PlezyActivity$e: Settings.SettingNotFoundException</ID>
     <ID>SwallowedException:SafUtilPlugin.kt$SafUtilPlugin$err: Exception</ID>
     <ID>SwallowedException:TaskWorker.kt$TaskWorker$e: Exception</ID>
+    <ID>SwallowedException:VoiceSearchChannel.kt$VoiceSearchChannel$e: ActivityNotFoundException</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:DownloadStorageGuard.kt$DownloadStorageGuard$IndexOutOfBoundsException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:MusicNfcPlugin.kt$MusicNfcPlugin$IllegalStateException()</ID>
     <ID>ThrowsCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun copyAndVerifyLiteRtModel( input: java.io.InputStream, output: FileOutputStream, expectedBytes: Long, expectedSha256: String, deadlineElapsedRealtime: Long? = null, connection: HttpURLConnection? = null, onProgress: ((Long) -&gt; Unit)? = null )</ID>
@@ -1694,7 +1717,7 @@
     <ID>ThrowsCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun handlePrepareAndroidLiteRtMotionRuntime(call: MethodCall, result: MethodChannel.Result)</ID>
     <ID>ThrowsCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun installLiteRtModelAsset(context: Context, record: org.json.JSONObject, directory: File): File?</ID>
     <ID>ThrowsCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun scheduleLiteRtModelDownload( url: URL, destination: File, expectedBytes: Long, expectedSha256: String )</ID>
-    <ID>ThrowsCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibraries( context: Context, abi: String, includeSamsungLiteCore: Boolean ): File</ID>
+    <ID>ThrowsCount:MpvPlayerPlugin.kt$MpvPlayerPlugin$private fun stageLiteRtRuntimeLibrariesLocked( context: Context, abi: String, providers: Set&lt;String&gt;, includeGpu: Boolean ): File</ID>
     <ID>ThrowsCount:ParallelDownloadTaskRunner.kt$ParallelDownloadTaskRunner$private fun createChunks( task: Task, headers: MutableMap&lt;String, MutableList&lt;String&gt;&gt; ): List&lt;Chunk&gt;</ID>
     <ID>TooGenericExceptionCaught:AppIconChannel.kt$AppIconChannel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AppIconChannel.kt$AppIconSelection$e: Exception</ID>
@@ -1838,22 +1861,19 @@
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not create the LiteRT runtime plugin directory")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not create the Samsung LiteCore staging directory")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not install ANVIL asset $assetPath")</ID>
-    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not install LiteRT model ${destination.name}")</ID>
-    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not install staged LiteRT library $name")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not install the Samsung LiteCore checksum marker")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not install the Samsung LiteCore runtime")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not make the LiteRT plugin directory readable")</ID>
-    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not read the packaged LiteRT library size for $name")</ID>
+    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not read packaged LiteRT library metadata for $name")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not remove an incomplete LiteRT model download")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not replace ANVIL asset ${destination.name}")</ID>
-    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not replace LiteRT model ${destination.name}")</ID>
-    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not replace staged LiteRT library $name")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not replace the Samsung LiteCore checksum marker")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not replace the previous Samsung LiteCore runtime")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not set executable permissions on LiteRT library $name")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not set permissions on Samsung LiteCore library $name")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Could not set permissions on the Samsung LiteCore runtime directory")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("LiteRT has no runtime libraries for this process ABI")</ID>
+    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("LiteRT library exceeds its packaged size")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("LiteRT model $filename is not bundled and has no pinned download URL")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("LiteRT model URL did not create an HTTP connection")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("LiteRT model download exceeded its time limit")</ID>
@@ -1869,7 +1889,7 @@
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("Samsung LiteCore runtime assets are incomplete")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("The packaged LiteRT library disappeared: $name")</ID>
     <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("The packaged LiteRT library is missing: $name")</ID>
-    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("The staged LiteRT library has the wrong size: $name")</ID>
+    <ID>UseCheckOrError:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalStateException("The staged LiteRT library is corrupt: $name")</ID>
     <ID>UseCheckOrError:MusicNfcPlugin.kt$MusicNfcPlugin$throw IllegalStateException()</ID>
     <ID>UseCheckOrError:ParallelDownloadTaskRunner.kt$ParallelDownloadTaskRunner$throw IllegalStateException("Server does not accept ranges - cannot chunk download")</ID>
     <ID>UseCheckOrError:ParallelDownloadTaskRunner.kt$ParallelDownloadTaskRunner$throw IllegalStateException("Server does not provide content length - cannot chunk download. If you know the length, set Range or Known-Content-Length header")</ID>
@@ -1878,6 +1898,7 @@
     <ID>UseCheckOrError:WatchNextProviderTest.kt$CapturingTvProvider$throw IllegalStateException("Injected query failure")</ID>
     <ID>UseRequire:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalArgumentException("LiteRT model download URL is not pinned to the approved artifact revision")</ID>
     <ID>UseRequire:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalArgumentException("LiteRT model manifest entry is invalid")</ID>
+    <ID>UseRequire:MpvPlayerPlugin.kt$MpvPlayerPlugin$throw IllegalArgumentException("LiteRT packed model entry is invalid")</ID>
     <ID>UseRequire:PlezyActivity.kt$PlezyActivity$throw IllegalArgumentException("Expected a finite numeric value")</ID>
     <ID>UseRequire:SteamStreamPlatformViewFactory.kt$SteamStreamPlatformViewFactory.Session$throw IllegalArgumentException("Text too long")</ID>
     <ID>UtilityClassWithPublicConstructor:Callbacks.kt$Callbacks</ID>
@@ -1892,6 +1913,7 @@
     <ID>VariableNaming:PlezyActivity.kt$PlezyActivity$private val PIP_CHANNEL = "com.plezy/pip"</ID>
     <ID>VariableNaming:PlezyActivity.kt$PlezyActivity$private val TEXT_INPUT_CHANNEL = "com.plezy/text_input"</ID>
     <ID>VariableNaming:PlezyActivity.kt$PlezyActivity$private val THEME_CHANNEL = "com.plezy/theme"</ID>
+    <ID>WildcardImport:ArtworkDecodePolicyTest.kt$import org.junit.jupiter.api.Assertions.*</ID>
     <ID>WildcardImport:MilkRustRendererServiceTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:MpvPlayerCore.kt$import com.edde746.mpv.*</ID>
     <ID>WildcardImport:MpvPlayerCore.kt$import kotlinx.coroutines.*</ID>
