@@ -176,7 +176,7 @@ void main() {
     }
   });
 
-  test('only webOS detail starts at the saved source position before rendering', () async {
+  test('LG and Samsung detail starts at the saved source position before rendering', () async {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
@@ -187,17 +187,20 @@ void main() {
         _ => null,
       };
     });
-    final player = PlayerSystem('tvmpv')..webOsHdDetail = true;
+    final player = PlayerSystem('tvmpv')
+      ..webOsHdDetail = true
+      ..hdDetail10 = true;
     try {
       await player.open(
         Media('file:///test.mkv', start: const Duration(seconds: 22)),
         timelineOffset: const Duration(seconds: 20),
       );
       final args = calls.firstWhere((c) => c.method == 'create').arguments as Map;
-      final lg = VideoHost.current == VideoHost.webos;
-      expect(args['hdDetail'], lg ? true : null);
-      expect(args['hdStartMs'], lg ? 2000 : null);
-      expect(calls.where((c) => c.method == 'seek').length, lg ? 0 : 1);
+      final tv = VideoHost.current == VideoHost.webos || VideoHost.current == VideoHost.tizen;
+      expect(args['hdDetail10'], tv ? true : null);
+      expect(args['hdDetail'], tv ? true : null);
+      expect(args['hdStartMs'], tv ? 2000 : null);
+      expect(calls.where((c) => c.method == 'seek').length, tv ? 0 : 1);
     } finally {
       await player.dispose();
       messenger.setMockMethodCallHandler(channel, null);
@@ -217,7 +220,9 @@ void main() {
         _ => null,
       };
     });
-    final player = PlayerSystem('tvmpv')..webOsHdDetail = true;
+    final player = PlayerSystem('tvmpv')
+      ..webOsHdDetail = true
+      ..hdDetail10 = true;
     try {
       await player.open(Media('file:///test.mkv', start: const Duration(seconds: 18)));
       expect(polls, greaterThanOrEqualTo(3));
@@ -235,7 +240,7 @@ void main() {
         'state' => {
           'ready': true,
           'frame': true,
-          'output': 'webos-hd-detail',
+          'output': 'tv-hd-detail',
           'hardwareDecoder': 'no',
           'hdFrames': 41,
           'hdDrops': 2,

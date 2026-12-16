@@ -424,6 +424,8 @@ typedef enum mpv_render_param_type {
    * See MPV_RENDER_PARAM_SW_STRIDE for alignment requirements.
    */
   MPV_RENDER_PARAM_SW_POINTER = 20,
+  // Private synchronous converter, gated by mpv_pleazyng_detail_abi.
+  MPV_RENDER_PARAM_PLEAZYNG_DETAIL = 0x505a,
   /**
    * Required parameters for initializing the Direct3D 11 renderer. Valid
    * for mpv_render_context_create().

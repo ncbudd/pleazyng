@@ -138,12 +138,11 @@ class NgSetPlaybackVideo extends StatelessWidget {
       return NgSettingsPage(
         title: t.ng.s3.set.playback.videoAndHdr,
         children: [
-          if (PlatformDetector.isWebOSBuild())
+          if (PlatformDetector.usesNativeTvMedia())
             const NgPrefSwitch(
               pref: SettingsService.webOsHdDetail,
               label: 'HD detail (experimental)',
-              caption:
-                  'Reduce grain and sharpen 8-bit SDR HD with motion smoothing off. 10-bit video uses native playback.',
+              caption: 'Reduce grain and sharpen SDR HD with motion smoothing off. Includes 10-bit HEVC up to 24 fps.',
             ),
           if (mpv || exo || engine == 'tvmpv' || engine == 'gstreamer')
             NgPrefChoice<bool>(

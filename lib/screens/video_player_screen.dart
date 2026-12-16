@@ -41,6 +41,7 @@ import '../widgets/subtitle_automatic_fetch_status.dart';
 import '../models/subtitles/subtitle_search_result.dart';
 import '../mpv/player/player_native.dart';
 import '../mpv/player/platform/player_system.dart';
+import '../mpv/player/platform/player_tizen.dart';
 import '../mpv/player/platform/player_webos.dart';
 
 import '../services/scrub_preview_source.dart';
@@ -2250,6 +2251,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       _webosProfile7FelServerSdrFallback = false;
     }
     var useHdDetail = false;
+    var tenBitDetail = false;
     var initPhase = 'starting';
     Completer<bool>? playbackCodecReady;
     Player? attemptPlayer;
@@ -2310,7 +2312,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             _currentMetadata.mediaVersions?.elementAtOrNull(_effectiveSelectedMediaIndex),
           );
       if (!mounted || !_isPlayerInitializationCurrent(generation)) return;
-      final hdRequested = PlatformDetector.isWebOSBuild() && settingsService.read(SettingsService.webOsHdDetail);
+      final hdRequested = PlatformDetector.usesNativeTvMedia() && settingsService.read(SettingsService.webOsHdDetail);
       String? hdReason;
       var backend = overrideBackend ?? (useTvMotionPlayer ? VideoBackend.mpv : SettingsService.preferredVideoBackend);
       var videoEngine = VideoHost.current.resolve(backend);
@@ -2452,7 +2454,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
           _playbackDataFuture!.ignore();
         }
       }
-      // Only LG's opt-in path needs the negotiated source before construction.
+      // The TV detail path needs the negotiated source before construction.
       // Reuse the same future in _startPlayback, including its error handling.
       if (hdRequested) {
         final pending = _playbackDataFuture;
@@ -2479,6 +2481,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             );
             if (hdReason == null) {
               useHdDetail = true;
+              tenBitDetail = tvHdDetail10(display);
               backend = VideoBackend.mpv;
               videoEngine = VideoHost.current.resolve(backend);
             }
@@ -2558,7 +2561,11 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         videoPlayerSlot: videoSlot.index,
         requireWebOsDolbyVisionOutput: _webosProfile7FelRouteSelected,
       );
-      if (useHdDetail && currentPlayer is PlayerSystem) currentPlayer.webOsHdDetail = true;
+      if (useHdDetail && currentPlayer is PlayerSystem) {
+        currentPlayer.webOsHdDetail = true;
+        currentPlayer.hdDetail10 = tenBitDetail;
+      }
+      if (hdReason != null && currentPlayer is PlayerTizen) currentPlayer.hdDetailStatus = 'Native · $hdReason';
       if (hdReason != null && currentPlayer is PlayerWebOS) currentPlayer.hdDetailStatus = 'Native · $hdReason';
       attemptPlayer = currentPlayer;
       await currentPlayer.setWorkspaceAudioFocusEnabled(allowInitialWorkspaceAudio);
@@ -3141,7 +3148,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             return;
           }
           currentPlayer.onHdDetailTooSlow = null;
-          appLogger.w('[HD detail] sustained low frame rate, resuming on native webOS');
+          appLogger.w('[HD detail] sustained low frame rate, resuming on native TV player');
           unawaited(_startPlayerInitialization(replaceCurrent: true, nativeResume: position));
         };
       }
@@ -3152,7 +3159,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         fallbackBackend = VideoBackend.mpv;
         appLogger.i('Profile 7 detected; retrying the original stream through LG native NDL output');
       } else if (useHdDetail && attemptPlayer?.playerType == 'tvmpv' && initPhase == 'starting playback') {
-        appLogger.w('[HD detail] unavailable, retrying with native webOS playback');
+        appLogger.w('[HD detail] unavailable, retrying with native TV playback');
         fallbackBackend = VideoBackend.system;
       } else if (_webosProfile7FelRouteSelected &&
           attemptPlayer?.playerType == 'tvmpv' &&

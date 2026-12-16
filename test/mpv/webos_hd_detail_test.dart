@@ -10,6 +10,7 @@ import 'package:plezy/services/playback_initialization_types.dart';
 
 void main() {
   MediaVersion source({
+    String? codec,
     int w = 1920,
     int h = 960,
     bool hdr = false,
@@ -18,6 +19,7 @@ void main() {
     bool interlaced = false,
   }) => MediaVersion(
     id: 'v',
+    videoCodec: codec,
     width: w,
     height: h,
     parts: [
@@ -77,6 +79,21 @@ void main() {
       MediaDisplayCriteria(width: 3840),
     ]) {
       expect(webOsHdDetailBlockReason(source(), display, isTranscoding: false), isNotNull);
+    }
+  });
+
+  test('try planar HEVC Main 10 only for film-rate SDR HD', () {
+    for (final d in const [MediaDisplayCriteria(bitDepth: 10), MediaDisplayCriteria(codecProfile: 'Main 10')]) {
+      expect(tvHdDetail10(d), isTrue);
+      expect(webOsHdDetailBlockReason(source(codec: 'hevc'), d, isTranscoding: false), isNull);
+      for (final v in [
+        source(codec: 'av1'),
+        source(codec: 'hevc', fps: 30),
+        source(codec: 'hevc', hdr: true),
+        source(codec: 'hevc', dv: true),
+      ]) {
+        expect(webOsHdDetailBlockReason(v, d, isTranscoding: false), isNotNull);
+      }
     }
   });
 

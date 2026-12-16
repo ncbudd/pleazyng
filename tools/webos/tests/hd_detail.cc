@@ -1,4 +1,5 @@
 #include "../../../shared/tv_mpv/hd_detail.h"
+#include "../../../shared/tv_mpv/hd_detail_10.h"
 #include <cassert>
 
 int main() {
@@ -30,5 +31,28 @@ int main() {
     assert(run(254) == 255 && run(1) == 0);
     assert(run(100) == 100);  // No previous frame retained.
   }
+  // Include a scalar tail and padding on every plane.
+  uint16_t y[3][36], u[2][20], v[2][20];
+  uint8_t out[3][144];
+  uint8_t* planes[] = {reinterpret_cast<uint8_t*>(y), reinterpret_cast<uint8_t*>(u), reinterpret_cast<uint8_t*>(v)};
+  ptrdiff_t strides[] = {sizeof(y[0]), sizeof(u[0]), sizeof(v[0])};
+  auto convert = [&](int level, int center, int cb = 512, int cr = 512) {
+    for (auto& row : y) std::fill_n(row, 36, level);
+    for (auto& row : u) std::fill_n(row, 20, cb);
+    for (auto& row : v) std::fill_n(row, 20, cr);
+    for (auto& row : out) std::fill_n(row, 144, 17);
+    y[1][16] = center;
+    pleazyng_tv::detail10(out[0], 144, 33, 3, planes, strides);
+    for (auto& row : out) {
+      for (int i = 3; i < 132; i += 4) assert(row[i] == 255);
+      for (int i = 132; i < 144; ++i) assert(row[i] == 17);
+    }
+    return out[1][64];
+  };
+  assert(convert(64, 64) == 0 && out[2][128] == 0);
+  assert(convert(940, 940) == 255 && out[2][128] == 255);
+  assert(convert(250, 250, 409, 960) >= 254 && out[1][65] <= 1 && out[1][66] <= 1);
+  assert(convert(400, 420) < 103);
+  assert(convert(400, 500) >= 130 && out[1][64] <= 132);
   return 0;
 }

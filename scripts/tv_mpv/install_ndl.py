@@ -37,3 +37,5 @@ def integrate(tree):
 
 if __name__ == "__main__":
     integrate(Path(sys.argv[1]))
+    from install_detail import integrate as install_detail
+    install_detail(Path(sys.argv[1]))

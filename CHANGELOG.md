@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-- Resume webOS HD detail without counting an active seek as a missing frame. Send known 10-bit video straight to native playback.
+- LG and Samsung HD detail can now process film-rate 10-bit HEVC SDR in a single pass. Show input depth and retain native playback for HDR and incompatible streams.
 - Stop repeated playback notifications on LG and Samsung TVs. Resume webOS HD detail directly at the saved position and return to native playback if frame delivery stays too slow.
 - Keep webOS HD detail active when LG restricts direct decoder access and show the actual decoding path in playback statistics.
 - Choose webOS HD detail from the resolved playback stream and show native fallback reasons in playback statistics.

@@ -76,6 +76,7 @@ class PlayerTizen extends PlayerBase
   String get logPrefix => 'Tizen media';
   @override
   String get playerType => 'tizen';
+  String? hdDetailStatus;
   @override
   int get mediaSessionGeneration => _generation;
   @override

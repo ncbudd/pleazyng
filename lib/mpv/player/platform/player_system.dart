@@ -36,6 +36,7 @@ class PlayerSystem extends PlayerBase
   final String playerType;
   final bool hardwareDecoding;
   bool webOsHdDetail = false;
+  bool hdDetail10 = false;
   bool _requireWebOsDolbyVisionOutput = false;
   bool _activeWebOsDolbyVisionOutputRequired = false;
 
@@ -383,7 +384,9 @@ class PlayerSystem extends PlayerBase
         !requireNativeDolbyVisionOutput &&
         !_nextTvHdrOutput &&
         playerType == 'tvmpv' &&
-        PlatformDetector.isWebOSBuild();
+        PlatformDetector.usesNativeTvMedia();
+    final ten = detail && hdDetail10;
+    hdDetail10 = false;
     webOsHdDetail = false; // A subsequent source needs its own eligibility check.
     final nativeHdrOutput = _nextTvHdrOutput;
     _nextTvHdrOutput = false;
@@ -467,6 +470,7 @@ class PlayerSystem extends PlayerBase
               id,
               uri,
               hdDetail: detail,
+              hdDetail10: ten,
               hdStartMs: detail ? sourcePositionFor(start).inMilliseconds : 0,
               requireNativeOutput: requireNativeDolbyVisionOutput,
               nativeHdrOutput: nativeHdrOutput,
@@ -543,6 +547,7 @@ class PlayerSystem extends PlayerBase
     int id,
     Uri uri, {
     bool hdDetail = false,
+    bool hdDetail10 = false,
     int hdStartMs = 0,
     bool nativeSurface = true,
     bool motion = false,
@@ -555,6 +560,7 @@ class PlayerSystem extends PlayerBase
       _texture = await methodChannel.invokeMethod<int>('create', {
         'id': id,
         if (hdDetail) 'hdDetail': true,
+        if (hdDetail10) 'hdDetail10': true,
         if (hdDetail && hdStartMs > 0) 'hdStartMs': hdStartMs,
         if (motion) ...{'motion': true, 'motionPreset': preset.name},
         if (nativeHdrOutput) 'nativeHdrOutput': true,
@@ -726,9 +732,9 @@ class PlayerSystem extends PlayerBase
     _output = info['output'] as String?;
     _decoder = info['hardwareDecoder'] as String?;
     _displayMode = info['displayMode'] as String?;
-    if (_output == 'webos-hd-detail') {
+    if (_output == 'tv-hd-detail') {
       final decoder = _decoder == 'no' ? 'software' : _decoder ?? 'unknown';
-      _displayMode = 'HD detail · $decoder';
+      _displayMode = info['hdDepth'] == 10 ? 'HD detail · 10-bit input · $decoder' : 'HD detail · $decoder';
       _detailFrames = info['hdFrames'] as int?;
       _detailDrops = info['hdDrops'] as int?;
       if (!_detailClock.isRunning) _detailClock.start();
@@ -756,7 +762,7 @@ class PlayerSystem extends PlayerBase
       handlePropertyChange('pause', !playing);
       handlePropertyChange('paused-for-cache', buffering);
     }
-    if (_output == 'webos-hd-detail' && _detailFrames != null) {
+    if (_output == 'tv-hd-detail' && _detailFrames != null) {
       final slow = _pacing.sample(
         nowMs: _detailClock.elapsedMilliseconds,
         positionMs: position.toInt(),
@@ -777,7 +783,7 @@ class PlayerSystem extends PlayerBase
       handlePlayerEvent('video-output-started', {'sourceId': id, 'positionSeconds': position / 1000});
     }
     if (!_rendered && info['frame'] == true) {
-      if (_output == 'webos-hd-detail') appLogger.i('[HD detail] first frame rendered');
+      if (_output == 'tv-hd-detail') appLogger.i('[HD detail] first frame rendered');
       _rendered = true;
       handlePlayerEvent('playback-restart', {'sourceId': id, 'positionSeconds': position / 1000});
     }

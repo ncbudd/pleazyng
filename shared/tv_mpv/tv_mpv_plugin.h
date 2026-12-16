@@ -29,6 +29,7 @@
 #include "include/mpv/render.h"
 #include "opencl_devices.h"
 #include "hd_detail.h"
+#include "hd_detail_10.h"
 #ifdef PLEAZYNG_TIZEN_EMBEDDER
 #include "tizen_hdr_video_host.h"
 #endif
@@ -260,12 +261,17 @@ class Session {
   }
   int64_t open(
       const std::string& uri, const std::string& window, bool hardware, const std::string& fonts, bool motion,
-      const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false, bool hd_detail = false) {
+      const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false, bool hd_detail = false, bool hd_ten = false) {
     uri_ = uri;
     fonts_ = fonts;
     hardware_ = hardware;
     require_ndl_ = require_ndl;
     hd_detail_ = hd_detail && !motion && !require_hdr && !require_ndl && window.empty();
+    hd_ten_ = hd_detail_ && hd_ten;
+    if (hd_ten_) {
+      auto abi = reinterpret_cast<int (*)()>(dlsym(api_.lib, "mpv_pleazyng_detail_abi"));
+      if (!abi || abi() != 1) throw std::runtime_error("HD detail converter unavailable");
+    }
     plane_ = !require_hdr && !motion && hardware && !window.empty() && api_.ndl_acquire && api_.ndl_status &&
              api_.ndl_release && api_.ndl_overlay && api_.ndl_acquire(window.c_str());
     if (require_ndl && !plane_) throw std::runtime_error("required LG native Dolby Vision output is unavailable");
@@ -295,7 +301,7 @@ class Session {
              {"vo", native_hdr_ ? "pleazyng-hdr"
                     : plane_    ? "webos-ndl"
                                 : "libmpv"},
-             {"hwdec", hardware ? "v4l2m2m-copy" : "no"},
+             {"hwdec", hardware && !hd_ten_ ? "v4l2m2m-copy" : "no"},
              {"hwdec-codecs", "all"},
              {"pause", "yes"},
              {"keep-open", "yes"},
@@ -312,7 +318,7 @@ class Session {
       // webOS sandbox users may lack V4L2 access. Keep mpv's software
       // fallback and allow late video frames to be dropped for A/V sync.
       check(api_.set_option_string(core_, "vd-lavc-threads", "4"));
-      check(api_.set_option_string(core_, "vf",
+      if (!hd_ten_) check(api_.set_option_string(core_, "vf",
           "lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:"
           "flags=bicubic:threads=4,format=rgba]"));
     }
@@ -413,7 +419,7 @@ class Session {
     // picture. The decoder already knows the input format during this seek.
     if (hd_detail_ && !rendered_.load()) {
       const auto format = prop("video-dec-params/pixelformat");
-      if (!format.empty() && prop("hwdec-current") == "no" && !supportsHdDecoder("no", format)) {
+      if (!format.empty() && prop("hwdec-current") == "no" && (hd_ten_ ? format != "yuv420p10" : !supportsHdDecoder("no", format))) {
         failed_ = true;
         return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("native decoder required: " + format)}};
       }
@@ -443,16 +449,14 @@ class Session {
         const auto gamma = prop("video-params/gamma");
         const auto primaries = prop("video-params/primaries");
         const auto source_w = number("width"), source_h = number("height");
-        // LG can deny direct V4L2 access to sandboxed clients. Software
-        // 8-bit 4:2:0 sustained 24 fps on C6, but 10-bit HEVC dropped about
-        // half its frames. Keep such streams on the native video plane.
-        if (rendered_.load() && !supportsHdDecoder(prop("hwdec-current"), prop("video-params/pixelformat"))) {
+        const auto decoded = prop("video-params/pixelformat");
+        if (rendered_.load() && (hd_ten_ ? decoded != "yuv420p10" : !supportsHdDecoder(prop("hwdec-current"), decoded))) {
           failed_ = true;
           return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("use native decoder for this pixel format")}};
         }
         if (source_w > 1920 || source_h > 1080 || gamma == "pq" || gamma == "hlg" ||
             primaries == "bt.2020" || number("current-tracks/video/dolby-vision-profile") > 0 ||
-            (rendered_.load() && prop("video-out-params/pixelformat") != "rgba")) {
+            (rendered_.load() && prop("video-out-params/pixelformat") != (hd_ten_ ? "yuv420p10" : "rgba"))) {
           failed_ = true;
           return {{Value("failed"), Value(true)}, {Value("hdFailure"), Value("unsupported decoded video format")}};
         }
@@ -482,7 +486,7 @@ class Session {
         {Value("output"), Value(
                               native_hdr_ ? "tizen-vulkan-hdr10"
                               : plane_    ? "webos-ndl"
-                                          : hd_detail_ && rendered_.load() ? "webos-hd-detail" : "libmpv-texture")},
+                                          : hd_detail_ && rendered_.load() ? "tv-hd-detail" : "libmpv-texture")},
         {Value("hardwareDecoder"), Value(rendered_.load() && !plane_ ? prop("hwdec-current") : std::string())},
         {Value("motionProvider"),
          Value(motion_filter_ ? prop("vf-metadata/plezy-motion/pleazyng-motion-provider") : std::string())},
@@ -505,6 +509,7 @@ class Session {
         {Value("buffering"), Value(flag("paused-for-cache"))},
         {Value("ended"), Value(flag("eof-reached"))}};
     if (hd_detail_) {
+      snapshot.emplace(Value("hdDepth"), Value(hd_ten_ ? 10 : 8));
       snapshot.emplace(Value("hdSeeking"), Value(flag("seeking")));
       snapshot.emplace(Value("hdFps"), Value(number("container-fps")));
       snapshot.emplace(Value("hdFrames"), Value(detail_frames_.load()));
@@ -612,7 +617,7 @@ class Session {
   uintptr_t picture_key_ = 0;
 #endif
   std::string uri_, fonts_, motion_preset_;
-  bool hd_detail_ = false;
+  bool hd_detail_ = false, hd_ten_ = false;
   std::atomic<int64_t> detail_frames_{0};
   std::vector<uint8_t> detail_rows_;
   bool hardware_ = false, motion_filter_ = false;
@@ -695,14 +700,16 @@ class Session {
         auto picture = std::make_shared<Picture>(size[0], size[1]);
         size_t stride = picture->stride;
         char format[] = "rgba";
+        auto convert = &detail10;
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_SW_SIZE, size},
             {MPV_RENDER_PARAM_SW_FORMAT, format},
             {MPV_RENDER_PARAM_SW_STRIDE, &stride},
             {MPV_RENDER_PARAM_SW_POINTER, picture->rgba.get()},
+            {hd_ten_ ? MPV_RENDER_PARAM_PLEAZYNG_DETAIL : MPV_RENDER_PARAM_INVALID, hd_ten_ ? &convert : nullptr},
             {}};
         check(api_.render_context_render(render_, params));
-        if (hd_detail_) enhanceHd(picture->rgba.get(), size[0], size[1], stride, detail_rows_);
+        if (hd_detail_ && !hd_ten_) enhanceHd(picture->rgba.get(), size[0], size[1], stride, detail_rows_);
         picture->packForFlutter();
         {
           std::lock_guard<std::mutex> slot_lock(slot_->mutex);
@@ -756,6 +763,7 @@ class TvMpvPlugin : public flutter::Plugin {
           const auto preset = map.find(Value("motionPreset"));
           const auto require_ndl = map.find(Value("requireWebOsDolbyVisionOutput"));
           const auto hdr = map.find(Value("nativeHdrOutput"));
+          const auto ten = map.find(Value("hdDetail10"));
           const auto detail = map.find(Value("hdDetail"));
           const auto start = map.find(Value("hdStartMs"));
           auto texture = session->open(
@@ -768,7 +776,8 @@ class TvMpvPlugin : public flutter::Plugin {
               start == map.end() ? 0.0 : start->second.LongValue() / 1000.0,
               require_ndl != map.end() && std::get<bool>(require_ndl->second),
               hdr != map.end() && std::get<bool>(hdr->second),
-              detail != map.end() && std::get<bool>(detail->second));
+              detail != map.end() && std::get<bool>(detail->second),
+              ten != map.end() && std::get<bool>(ten->second));
           sessions_[id] = std::move(session);
           result->Success(Value(texture));
           return;
