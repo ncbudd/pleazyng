@@ -126,11 +126,22 @@ export class Stores {
     const raw = this.env[(this.app+'_'+store).toUpperCase()];
     if (raw) return JSON.parse(raw);
   }
+  rollout(store) {
+    if (!this.bundle || !['apple','play'].includes(store)) return;
+    const name = (this.app+'_'+store).toUpperCase();
+    try {
+      const mode = JSON.parse(this.env.BILLING_ROLLOUT || '{}')?.[name];
+      if (mode !== 'purchases' && mode !== 'gifts') return;
+      const config = this.config(store);
+      if (!config?.private_key || !(store==='apple' ? config.issuer && config.keyId : config.client_email)) return;
+      return mode;
+    } catch { return; }
+  }
   enabled(store) {
-    return this.config(store)?.qualified === true;
+    return !!this.rollout(store);
   }
   gifts(store) {
-    return this.enabled(store) && this.config(store).gifts === true && !!this.env.RESEND_KEY && !!this.env.GIFT_FROM;
+    return this.rollout(store)==='gifts' && !!this.env.RESEND_KEY && !!this.env.GIFT_FROM;
   }
   async check(store, proof, gift, initial=false) {
     const config = this.config(store);

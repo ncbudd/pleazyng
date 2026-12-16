@@ -6,11 +6,17 @@ import { Accounts } from './accounts.mjs';
 import { Stores, digest, playResult, appleResult } from './stores.mjs';
 
 const password = 'test passphrase with enough characters';
+function playFixture(app) {
+  const name = app.toUpperCase()+'_PLAY';
+  return {[name]:JSON.stringify({client_email:'test@example.org',private_key:'fixture'}),
+    BILLING_ROLLOUT:JSON.stringify({[name]:'gifts'})};
+}
+
 function setup(app='pleazyng') {
   const db = new DatabaseSync(':memory:');
   const storage = {sql:{exec(q,...args){return {toArray:()=>db.prepare(q).all(...args)};}},
     transactionSync(fn){db.exec('BEGIN');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}};
-  const server = new Accounts({storage},{[app.toUpperCase()+'_PLAY']:'{"qualified":true,"gifts":true}',GIFT_FROM:'test',RESEND_KEY:'fixture'});
+  const server = new Accounts({storage},{...playFixture(app),GIFT_FROM:'test',RESEND_KEY:'fixture'});
   const base = 'https://billing.pleazyng.app/'+(app==='pipstead'?'pipstead/':'')+'account/v1/';
   return async (op,body={},token,status=200)=>{
     const get = op==='state';
@@ -95,7 +101,7 @@ test('reject test, mismatched or revoked store products',()=>{
 
 test('account ingress bounds streamed requests with no Content-Length',async()=>{
   const {accountRoute} = await import('./accounts.mjs');
-  const env={PIPSTEAD_PLAY:'{"qualified":true}',ACCOUNT_LIMIT:{limit:()=>({success:true})},
+  const env={...playFixture('pipstead'),ACCOUNT_LIMIT:{limit:()=>({success:true})},
     ACCOUNTS:{idFromName:name=>name,get:name=>({fetch:async r=>Response.json({name,size:(await r.text()).length})})}};
   const post=body=>accountRoute(new Request('https://billing.pleazyng.app/pipstead/account/v1/login?store=play',{
     method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.7'},body}),env);
@@ -114,7 +120,7 @@ test('browser claim is isolated from native authentication and has a fresh scrip
   assert.ok(csp.includes("'nonce-"+html.match(/<script nonce="([^"]+)"/)[1]+"'"));
   assert.doesNotMatch(html,/type="password"|Authorization:|\/login|\/register/);
   const origin='https://billing.pleazyng.app';
-  const env={PLEAZYNG_PLAY:'{"qualified":true}'};
+  const env=playFixture('pleazyng');
   const attempt=(op,source,headers={})=>accountRoute(new Request(origin+'/account/v1/'+op+'?store=play',{
     method:'POST',headers:{Origin:source,'CF-Connecting-IP':'192.0.2.1',...headers},body:'{}'}),env);
   for(const op of ['login','register','gift-pair','delete','recover','logout'])
@@ -139,4 +145,27 @@ test('expiry, logout and session revocation invalidate outstanding pairs',async 
   const last=await pair(other.token);
   await call('logout',{},other.token);
   await redeem(last);
+});
+
+test('credentials alone never open a store and each rollout is isolated',()=>{
+  const env={...playFixture('pipstead'),PLEAZYNG_PLAY:playFixture('pleazyng').PLEAZYNG_PLAY};
+  const app=new Stores(env,'pipstead');
+  const other=new Stores(env,'pleazyng');
+  env.PIPSTEAD_PLAY=JSON.stringify({...JSON.parse(env.PIPSTEAD_PLAY),qualified:true,gifts:true});
+  for (const mode of [undefined,'{','null','{"PIPSTEAD_PLAY":true}','{"PIPSTEAD_PLAY":"unknown"}']) {
+    env.BILLING_ROLLOUT=mode;
+    assert.equal(app.enabled('play'),false);
+  }
+  env.BILLING_ROLLOUT='{"PIPSTEAD_PLAY":"purchases"}';
+  assert.ok(app.enabled('play'));
+  assert.equal(other.enabled('play'),false);
+  assert.equal(app.enabled('apple'),false);
+  assert.equal(app.gifts('play'),false);
+  env.BILLING_ROLLOUT='{"PIPSTEAD_PLAY":"gifts"}';
+  assert.equal(app.gifts('play'),false);
+  env.RESEND_KEY='fixture';
+  env.GIFT_FROM='test@example.org';
+  assert.ok(app.gifts('play'));
+  env.PIPSTEAD_PLAY='{}';
+  assert.equal(app.enabled('play'),false);
 });

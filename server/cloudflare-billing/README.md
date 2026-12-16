@@ -60,9 +60,17 @@ PIPSTEAD_PLAY. Each is a JSON object. Apple needs the In-App Purchase
 private_key (PEM), issuer and keyId. Google needs client_email and private_key
 from a purchase verification service account with consume permission for gifts.
 Use distinct least-privilege keys, never release signing credentials.
-Set qualified to true only after store purchase, refund, restore, deletion,
-and account recovery checks. To accept new gifts also provide RESEND_KEY,
-GIFT_FROM (verified mailbox) and set gifts to true on approved stores.
+Keep the store credentials separate from the rollout. Only after purchase,
+refund, restore, deletion and account recovery checks, set the Worker secret
+BILLING_ROLLOUT to a JSON map keyed by the exact store binding names. For
+example, `{"PIPSTEAD_APPLE":"purchases"}` enables only that storefront.
+Use `"gifts"` instead of `"purchases"` there to also allow new gift orders
+after gift qualification. Gifts require RESEND_KEY (sending only, scoped to
+the sender domain) and GIFT_FROM (verified sender). Replacing the map replaces
+all selections. Omitted stores, invalid maps and unknown modes are disabled.
+Never re-download or replace signing keys to change this map. Legacy flags
+inside credential JSON do not enable sales. Rotate uploaded Google certificates
+before their expiration dates in IAM. Verify their OAuth access before switching.
 Turn gifts off before disabling a store so pending deliveries can finish.
 Check provider acceptance and bounces. Do not log email links or receipts.
 
