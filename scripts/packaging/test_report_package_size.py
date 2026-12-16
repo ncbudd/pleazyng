@@ -66,6 +66,28 @@ class PackageSizeTests(unittest.TestCase):
         self.assertEqual(len(report['duplicates'][0]['paths']), 2)
         self.assertIn('duplicate bundled source', report['violations'][0])
 
+    def test_identical_qairt_notice_pair_is_retained_without_failing_package(self):
+        notice = b'Qualcomm required notice text\n' * 3000
+        report = sizes.measure(self.zip({
+            'assets/licenses/qairt/NOTICE.txt': notice,
+            'assets/licenses/qairt/QNN_NOTICE.txt': notice,
+        }))
+        self.assertEqual(report['violations'], [])
+        self.assertEqual(len(report['duplicates']), 1)
+        self.assertEqual(report['duplicates'][0]['paths'], [
+            'assets/licenses/qairt/NOTICE.txt',
+            'assets/licenses/qairt/QNN_NOTICE.txt',
+        ])
+
+    def test_qairt_notice_exception_rejects_an_additional_duplicate(self):
+        notice = b'Qualcomm required notice text\n' * 3000
+        report = sizes.measure(self.zip({
+            'assets/licenses/qairt/NOTICE.txt': notice,
+            'assets/licenses/qairt/QNN_NOTICE.txt': notice,
+            'assets/licenses/qairt/OTHER_NOTICE.txt': notice,
+        }))
+        self.assertTrue(any('duplicate bundled source' in error for error in report['violations']))
+
     def test_directory_hardlinks_count_once_and_directory_symlinks_are_not_followed(self):
         app = self.root / 'runtime'
         app.mkdir()

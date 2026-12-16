@@ -24,6 +24,12 @@ MAX_ENTRY = 4 * 1024**3
 MAX_DUPLICATE_HASH = 256 * 1024**2
 BLOCK = 1024 * 1024
 ANDROID_ABIS = frozenset({'arm64-v8a', 'armeabi-v7a', 'x86_64'})
+KNOWN_REQUIRED_DUPLICATE_NOTICES = (
+    frozenset({
+        'assets/licenses/qairt/NOTICE.txt',
+        'assets/licenses/qairt/QNN_NOTICE.txt',
+    }),
+)
 
 
 def canonical_name(name):
@@ -75,6 +81,26 @@ def hash_source(stream, expected):
 
 def needs_hash(name, size):
     return 64 * 1024 <= size <= MAX_DUPLICATE_HASH and (source_file(name) or category(name) == 'models')
+
+
+def required_duplicate_notice_set(copies):
+    """Allow only documented, byte-identical license notices shipped by vendors.
+
+    Qualcomm's QAIRT package currently supplies the same notice under its
+    general and QNN-specific filenames. Keep both named compliance files in
+    Android packages while avoiding a false packaging failure for that exact
+    pair. Any additional path with the same bytes still fails the duplicate
+    check.
+    """
+    paths = set()
+    for row in copies:
+        name = row['path']
+        marker = 'assets/licenses/qairt/'
+        index = name.rfind(marker)
+        if index < 0:
+            return False
+        paths.add(name[index:])
+    return frozenset(paths) in KNOWN_REQUIRED_DUPLICATE_NOTICES
 
 
 def entry(name, size, compressed=None, kind='file', checksum=None):
@@ -234,7 +260,8 @@ def violations(rows, expected_abis=None, *, android_package=False):
         duplicates.append({'category': group, 'sha256': checksum,
                            'redundant_bytes': sum(row['bytes'] for row in copies[1:]),
                            'paths': [row['path'] for row in copies]})
-        if group in {'source_and_notices', 'models'}:
+        if (group in {'source_and_notices', 'models'}
+                and not (group == 'source_and_notices' and required_duplicate_notice_set(copies))):
             errors.append('duplicate bundled ' + group + ': ' + ', '.join(row['path'] for row in copies))
     if expected_abis is not None:
         expected = set(expected_abis)
