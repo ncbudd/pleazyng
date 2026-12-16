@@ -6,10 +6,18 @@ UID-scoped outbound firewall inside that VM. Keep the public hostname
 `billing.pleazyng.app` so existing Pleazyng builds and Paymentwall callbacks
 keep their URLs.
 
-## Live deployment checkpoint — 2026-12-16
+## Cold standby — 2026-12-16
 
-The dedicated Cloudflare Tunnel connector and billing application both run
-on Timeways. The entire hostname goes to the Timeways TLS proxy. The home
+The [Cloudflare billing Worker](../../server/cloudflare-billing/README.md)
+now serves the hostname without an origin. The Timeways billing service is
+stopped. Its socket and dedicated connector are disabled. Follow the Worker
+recovery procedure before reactivating this installation. The instructions
+below describe the former origin and its recovery requirements.
+
+## Earlier Timeways cutover — 2026-12-16
+
+The dedicated Cloudflare Tunnel connector and billing application both ran
+on Timeways. The entire hostname went to the Timeways TLS proxy. The home
 connector is disabled and the home container is stopped. Both billing state
 directories were empty at cutover. Keep one authoritative state directory
 on Timeways and recheck it before any rollback.

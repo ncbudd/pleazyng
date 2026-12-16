@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Move the LG Paymentwall sandbox to Cloudflare so test checkout and delivery checks work independently of the previous servers.
 - Reuse the release’s Mac runner selection when queued Apple checks start after the capacity report expires.
 - Validate the required SpatialAudioBridge notice pair inside the actual iOS or tvOS app directory.
 - Remove verified static tvOS wrappers before optimizing and signing the packaged frameworks.
