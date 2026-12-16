@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Regenerate the TV theme golden after applying the selected theme across the shell and controls.
 - Keep Android settings tile density inherited from the settings group so interactive and plain rows have matching height.
 - Update the Android build observer release check for all six packaged Android variants.
 - Keep the tvOS framework metadata check fixture's optimizer rooted in its temporary app tree.
