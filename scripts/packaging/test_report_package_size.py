@@ -66,6 +66,20 @@ class PackageSizeTests(unittest.TestCase):
         self.assertEqual(len(report['duplicates'][0]['paths']), 2)
         self.assertIn('duplicate bundled source', report['violations'][0])
 
+    def test_apple_spatial_audio_notice_only_allows_the_two_bundle_paths(self):
+        notice = (Path(__file__).resolve().parents[2] / 'assets/licenses/SpatialAudioBridge.txt').read_bytes()
+        app = 'Payload/Pleazyng.app/'
+        pair = {
+            app + 'Frameworks/App.framework/flutter_assets/assets/licenses/SpatialAudioBridge.txt': notice,
+            app + 'MPVKit__MPVKit.bundle/licenses/spatialaudiobridge/Sources/SpatialAudioBridge/Resources/ThirdPartyNotices.txt': notice,
+        }
+        report = sizes.measure(self.zip(pair, 'app.ipa'))
+        self.assertEqual(report['violations'], [])
+        self.assertEqual(len(report['duplicates']), 1)
+        pair[app + 'extra/licenses/ThirdPartyNotices.txt'] = notice
+        report = sizes.measure(self.zip(pair, 'extra.ipa'))
+        self.assertTrue(any('duplicate bundled source' in error for error in report['violations']))
+
     def test_identical_qairt_notice_pair_is_retained_without_failing_package(self):
         notice = b'Qualcomm required notice text\n' * 3000
         report = sizes.measure(self.zip({

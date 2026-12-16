@@ -83,7 +83,7 @@ def needs_hash(name, size):
     return 64 * 1024 <= size <= MAX_DUPLICATE_HASH and (source_file(name) or category(name) == 'models')
 
 
-def required_duplicate_notice_set(copies):
+def required_duplicate_notice_set(copies, *, android_package, apple_package):
     """Allow only documented, byte-identical license notices shipped by vendors.
 
     Qualcomm's QAIRT package currently supplies the same notice under its
@@ -93,7 +93,15 @@ def required_duplicate_notice_set(copies):
     check.
     """
     paths = {row['path'] for row in copies}
-    return any(len(copies) == len(pair) and paths == {prefix + name for name in pair}
+    # Flutter's in-app license viewer and MPVKit's own resource bundle
+    # both ship SpatialAudioBridge's third-party notices.
+    if apple_package and len(copies) == 2 and paths == {
+        'Payload/Pleazyng.app/Frameworks/App.framework/flutter_assets/assets/licenses/SpatialAudioBridge.txt',
+        'Payload/Pleazyng.app/MPVKit__MPVKit.bundle/licenses/spatialaudiobridge/'
+        'Sources/SpatialAudioBridge/Resources/ThirdPartyNotices.txt',
+    }:
+        return True
+    return android_package and any(len(copies) == len(pair) and paths == {prefix + name for name in pair}
                for prefix in ('', 'base/') for pair in KNOWN_REQUIRED_DUPLICATE_NOTICES)
 
 
@@ -225,7 +233,7 @@ def directory_entries(path):
     return result
 
 
-def violations(rows, expected_abis=None, *, android_package=False):
+def violations(rows, expected_abis=None, *, android_package=False, apple_package=False):
     errors, sources = [], defaultdict(list)
     names = {row['path'] for row in rows}
     native_abis = set()
@@ -256,7 +264,8 @@ def violations(rows, expected_abis=None, *, android_package=False):
                            'redundant_bytes': sum(row['bytes'] for row in copies[1:]),
                            'paths': [row['path'] for row in copies]})
         if (group in {'source_and_notices', 'models'}
-                and not (android_package and group == 'source_and_notices' and required_duplicate_notice_set(copies))):
+                and not (group == 'source_and_notices' and required_duplicate_notice_set(
+                    copies, android_package=android_package, apple_package=apple_package))):
             errors.append('duplicate bundled ' + group + ': ' + ', '.join(row['path'] for row in copies))
     if expected_abis is not None:
         expected = set(expected_abis)
@@ -307,7 +316,8 @@ def measure(path, *, profile=None, expected_abis=None):
     for row in rows:
         totals[row['category']] += row['bytes']
     errors, duplicates, abis = violations(rows, expected_abis,
-                                          android_package=path.suffix.lower() in {'.apk', '.aab'})
+                                          android_package=path.suffix.lower() in {'.apk', '.aab'},
+                                          apple_package=path.suffix.lower() == '.ipa')
     if profile in {'automotive-audio', 'automotive-play-upload'}:
         if __package__:
             from .android_package_profile import automotive_payload_violations
