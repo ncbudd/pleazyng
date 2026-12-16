@@ -59,7 +59,9 @@ class ThinMacosTests(unittest.TestCase):
         helper = self.source / "Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
         helper.parent.mkdir(parents=True)
         helper.write_bytes(universal())
-        output = self.root / "Thin.app"
+        (self.root / "scratch").mkdir()
+        (self.root / "build").symlink_to("scratch", target_is_directory=True)
+        output = self.root / "build/Thin.app"
         result = thin.thin_app(self.source, output, "arm64")
         self.assertEqual(len(result["images"]), 3)
         self.assertTrue((output / "Contents/Frameworks/Media.framework/Media").is_symlink())

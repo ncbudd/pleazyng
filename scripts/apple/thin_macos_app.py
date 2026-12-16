@@ -82,6 +82,9 @@ def selected_slice(data: bytes, architecture: str) -> tuple[bytes, dict]:
 
 
 def inventory(app: Path) -> tuple[dict[str, dict], dict[str, str]]:
+    # Compare resolved targets against the same physical root even when the
+    # build directory is a symlink to local APFS scratch.
+    app = app.resolve(strict=True)
     files, links = {}, {}
     for path in sorted(app.rglob("*")):
         relative = path.relative_to(app).as_posix()
