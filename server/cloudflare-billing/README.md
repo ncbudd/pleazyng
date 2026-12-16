@@ -1,11 +1,10 @@
 # Pleazyng billing on Cloudflare
 
 As of 2026-12-16, the `pleazyng-billing` Worker serves
-`billing.pleazyng.app/*`. Its only public billing feature is the LG
-Paymentwall sandbox. A SQLite-backed Durable Object stores random session IDs,
+`billing.pleazyng.app/*`. The LG Paymentwall sandbox stays separate from native store billing. A SQLite-backed Durable Object stores random session IDs,
 expiry times and test delivery flags. Sessions expire after ten minutes and
 the next checkout prunes expired rows. The table holds at most 2,000 sessions.
-No account, payment credential, entitlement or gift is stored here.
+The sandbox table never stores accounts or production claims.
 
 The test callback accepts only the configured Paymentwall source network
 and a valid version 3 signature. Only positive test events for known,
@@ -15,7 +14,7 @@ new sandbox checkout and poll its status to verify storage.
 
 ## Deploy and verify
 
-1. Run `node --test worker.test.mjs` here with Node 24 and Go installed.
+1. Run `node --test *.test.mjs` here with Node 24 and Go installed.
    `go run render.go` renders the sandbox from the existing Go checkout
    template with placeholders. Keep its source and Worker tests in sync.
 2. Provide `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ACCOUNT_API_TOKEN` via
@@ -47,7 +46,29 @@ still takes precedence. Only then remove the Worker route and repeat the
 ingress and sandbox tests. Existing test sessions do not transfer.
 Never start the old home connector for recovery.
 
-The Go service remains the reference for disabled features. Before enabling
-live payments, gifts or accounts, implement and qualify persistent ownership,
-recovery, revocation, store verification, account authentication and backup
-on the chosen runtime. No configuration switch enables them on this Worker.
+## Native accounts and email gifts
+
+The SQLite Accounts object uses separate namespaces by app name within the
+same class. Pleazyng uses /account/v1/ and Pipstead /pipstead/account/v1/.
+Keep the encrypted deployment secrets and the database signing seed intact.
+Use the existing production script with `--keep-secrets --upgrade-v1` only
+for the first migration from sandbox v1. Later uploads use `--keep-secrets`.
+Do not restore a version without the Accounts class after this migration.
+
+Use Worker secret bindings PLEAZYNG_APPLE, PLEAZYNG_PLAY, PIPSTEAD_APPLE and
+PIPSTEAD_PLAY. Each is a JSON object. Apple needs the In-App Purchase
+private_key (PEM), issuer and keyId. Google needs client_email and private_key
+from a purchase verification service account with consume permission for gifts.
+Use distinct least-privilege keys, never release signing credentials.
+Set qualified to true only after store purchase, refund, restore, deletion,
+and account recovery checks. To accept new gifts also provide RESEND_KEY,
+GIFT_FROM (verified mailbox) and set gifts to true on approved stores.
+Turn gifts off before disabling a store so pending deliveries can finish.
+Check provider acceptance and bounces. Do not log email links or receipts.
+
+Both apps use the store-localized price based on US$2.99 for each product.
+Use the app name followed by _lifetime_unlock (non-consumable) or
+_lifetime_gift (consumable). Verify the gift order ID in the store response
+before delivery. Test the claim link in a different account, duplicate claims,
+retry after mail failure, refund and offline grant refresh. Only production
+transactions are accepted. Do not enable live LG payments on these routes.

@@ -1,0 +1,130 @@
+import { Buffer } from 'node:buffer';
+import { createHash, sign, verify, X509Certificate } from 'node:crypto';
+
+const apps = {pleazyng:'org.snapetech.pleazyng', pipstead:'ca.snapetech.pipstead'};
+const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+const json = part => JSON.parse(Buffer.from(part,'base64url').toString());
+const rootG3 = '63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179';
+export const digest = s => createHash('sha256').update(s).digest('hex');
+
+export class InvalidProof extends Error {}
+function requireProof(ok) { if (!ok) throw new InvalidProof(); }
+
+function appleJWS(raw) {
+  const parts = raw.split('.');
+  requireProof(parts.length === 3 && raw.length <= 49152);
+  const [h,p,s] = parts;
+  const header = json(h);
+  requireProof(header.alg === 'ES256' && header.x5c?.length === 3);
+  const [leaf,issuer,root] = header.x5c.map(x=>new X509Certificate(Buffer.from(x,'base64')));
+  requireProof(digest(root.raw) === rootG3 && issuer.ca && !leaf.ca &&
+    leaf.checkIssued(issuer) && issuer.checkIssued(root) &&
+    leaf.verify(issuer.publicKey) && issuer.verify(root.publicKey) &&
+    leaf.publicKey.asymmetricKeyDetails.namedCurve === 'prime256v1' &&
+    verify('sha256',Buffer.from(h+'.'+p),{key:leaf.publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(s,'base64url')));
+  const data = json(p);
+  requireProof(Number.isSafeInteger(data.signedDate) && data.signedDate <= Date.now()+300000 &&
+    [leaf,issuer,root].every(c=>Date.parse(c.validFrom)<=data.signedDate && Date.parse(c.validTo)>=data.signedDate));
+  return data;
+}
+
+async function request(url, init) {
+  const response = await fetch(url,{...init, redirect:'error',signal:AbortSignal.timeout(4500)});
+  if (!response.ok) throw new Error('Provider unavailable');
+  return response;
+}
+
+function jwt(header, payload, key) {
+  const iat = Math.floor(Date.now()/1000);
+  const data = encode({typ:'JWT',...header})+'.'+encode({...payload,iat,exp:iat+300});
+  return data+'.'+sign('sha256',Buffer.from(data),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+}
+
+async function playToken(service) {
+  const url = 'https://oauth2.googleapis.com/token';
+  const assertion = jwt({alg:'RS256'},{iss:service.client_email,aud:url,
+    scope:'https://www.googleapis.com/auth/androidpublisher'},service.private_key);
+  const res = await request(url,{method:'POST',body:new URLSearchParams({
+    grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
+  const token = (await res.json()).access_token;
+  if (!token) throw new Error('Missing access token');
+  return {Authorization:'Bearer '+token};
+}
+
+export function playResult(data, sku, gift) {
+  const item = data.productLineItem?.[0];
+  requireProof(!data.testPurchaseContext && data.productLineItem?.length === 1 && item.productId === sku);
+  const offer = item.productOfferDetails;
+  const state = data.purchaseStateContext?.purchaseState;
+  if (state === 'PENDING') return {pending:true};
+  if (!['CANCELLED','PURCHASED'].includes(state)) throw new Error('Unknown purchase state');
+  if (state === 'CANCELLED') return {owned:false};
+  if (!offer || offer.quantity !== 1 || !['CONSUMPTION_STATE_CONSUMED','CONSUMPTION_STATE_YET_TO_BE_CONSUMED'].includes(offer.consumptionState))
+    throw new Error('Incomplete purchase');
+  const consumed = offer.consumptionState === 'CONSUMPTION_STATE_CONSUMED';
+  return {owned:offer.refundableQuantity !== 0 && (gift || !consumed), consumed,
+    order:data.obfuscatedExternalProfileId, buyer:data.obfuscatedExternalAccountId};
+}
+
+export function appleResult(tx, bundle, sku, gift, id) {
+  requireProof(tx.bundleId === bundle && tx.productId === sku && tx.environment === 'Production' &&
+    tx.inAppOwnershipType === 'PURCHASED' && tx.quantity === 1 &&
+    tx.type === (gift ? 'Consumable':'Non-Consumable') &&
+    (gift ? tx.transactionId : tx.originalTransactionId) === id);
+  return {owned:!tx.revocationDate,order:tx.appAccountToken?.toLowerCase()};
+}
+
+export class Stores {
+  constructor(env, app) {
+    this.env = env;
+    this.app = app;
+    this.bundle = apps[app];
+  }
+  config(store) {
+    if (!this.bundle || !['apple','play'].includes(store)) return;
+    const raw = this.env[(this.app+'_'+store).toUpperCase()];
+    if (raw) return JSON.parse(raw);
+  }
+  enabled(store) {
+    return this.config(store)?.qualified === true;
+  }
+  gifts(store) {
+    return this.enabled(store) && this.config(store).gifts === true && !!this.env.RESEND_KEY && !!this.env.GIFT_FROM;
+  }
+  async check(store, proof, gift, initial=false) {
+    const config = this.config(store);
+    if (!config) throw new Error('Missing verifier');
+    const sku = this.app + (gift ? '_lifetime_gift':'_lifetime_unlock');
+    requireProof(typeof proof === 'string');
+    if (store === 'play') {
+      requireProof(/^[A-Za-z0-9_+.=:/-]{12,4096}$/.test(proof));
+      const headers = await playToken(config);
+      const base = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'+this.bundle+'/purchases/';
+      const token = encodeURIComponent(proof);
+      const r = await request(base+'productsv2/tokens/'+token,{headers});
+      const result = playResult(await r.json(),sku,gift);
+      return {...result,proof,consume:()=>request(base+'products/'+sku+'/tokens/'+token+':consume',{method:'POST',headers})};
+    }
+    if (initial && !gift) {
+      try {
+        const tx = appleJWS(proof);
+        requireProof(appleResult(tx,this.bundle,sku,false,tx.originalTransactionId).owned);
+        proof = tx.originalTransactionId;
+      } catch { throw new InvalidProof(); }
+    }
+    requireProof(/^[0-9]{4,40}$/.test(proof));
+    const token = jwt({alg:'ES256',kid:config.keyId},{iss:config.issuer,aud:'appstoreconnect-v1',bid:this.bundle},config.private_key);
+    const response = await request('https://api.storekit.apple.com/inApps/v1/transactions/'+proof,
+      {headers:{Authorization:'Bearer '+token}});
+    const tx = appleJWS((await response.json()).signedTransactionInfo);
+    return {...appleResult(tx,this.bundle,sku,gift,proof),proof};
+  }
+  async send(order, email, code) {
+    const name = this.app === 'pipstead' ? 'Pipstead' : 'Pleazyng';
+    const res = await request('https://api.resend.com/emails',{method:'POST',
+      headers:{Authorization:'Bearer '+this.env.RESEND_KEY,'Content-Type':'application/json','Idempotency-Key':this.app+'-'+order},
+      body:JSON.stringify({from:this.env.GIFT_FROM,to:[email],subject:'A lifetime gift for '+name,
+        text:'Someone sent you lifetime access to '+name+'. Sign in or create your own account to claim it. Keep this personal link private.\n\nhttps://billing.pleazyng.app/gift/claim#'+this.app+'/'+code})});
+    if (!(await res.json()).id) throw new Error('Delivery unconfirmed');
+  }
+}
