@@ -68,7 +68,7 @@ def apply_apple_store_source_filter(root: Path) -> tuple[dict[Path, bytes], dict
             ("import '../games/game_models.dart';\n", "", "profile GameLibrary import"),
             (
                 """                  provider.bindSteamAdmission((profileId) async {
-                    if (appleStoreRestricted) return null;
+                    if (appleStoreRestricted || automotiveMediaOnly) return null;
                     if (!context.mounted) return null;
                     final sources = context.read<SourceController>();
                     await sources.ready;
@@ -209,6 +209,14 @@ def apply_apple_store_source_filter(root: Path) -> tuple[dict[Path, bytes], dict
         original = path.read_bytes()
         text = original.decode("utf-8")
         for old, new, label in replacements:
+            if label == "profile Steam admission closure":
+                # Frozen builds predate the Automotive exclusion. Accept exactly
+                # one known closure and reject partial, mixed or duplicate routes.
+                legacy = old.replace("appleStoreRestricted || automotiveMediaOnly", "appleStoreRestricted")
+                if text.count("provider.bindSteamAdmission(") != 1:
+                    raise ValueError("Apple Store source filter expected one profile Steam admission closure")
+                if legacy in text:
+                    old = legacy
             text = _replace_once(text, old, new, label=label)
         if relative == "lib/providers/companion_remote_provider.dart":
             close_call = "    _closeSteamInternet();\n"

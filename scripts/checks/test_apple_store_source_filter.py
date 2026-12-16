@@ -48,8 +48,19 @@ class AppleStoreSourceFilterTest(unittest.TestCase):
 
     def test_legacy_layout_without_tv_shell(self):
         shutil.rmtree(self.root / "lib/ng")
+        profile = self.root / "lib/navigation/profile_session_screen.dart"
+        profile.write_text(profile.read_text().replace("appleStoreRestricted || automotiveMediaOnly", "appleStoreRestricted"))
         _, receipt = apply_apple_store_source_filter(self.root)
         self.assertEqual({entry["path"] for entry in receipt["files"]}, set(BASE))
+        self.assertNotIn("bindSteamAdmission", profile.read_text())
+
+    def test_unknown_admission_guard_fails_closed(self):
+        profile = self.root / "lib/navigation/profile_session_screen.dart"
+        text = profile.read_text().replace("appleStoreRestricted || automotiveMediaOnly", "anotherCondition")
+        profile.write_text(text)
+        with self.assertRaisesRegex(ValueError, "profile Steam admission closure"):
+            apply_apple_store_source_filter(self.root)
+        self.assertEqual(profile.read_text(), text)
 
     def test_route_change_fails_before_any_source_is_modified(self):
         (self.root / SYSTEM).write_text("")
