@@ -1,4 +1,5 @@
 import '../../../../mpv/player/platform/player_system.dart';
+import '../../../../mpv/player/platform/player_webos.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform, ProcessInfo;
@@ -673,7 +674,7 @@ class PerformanceStatsService {
       motionHeight: (native['motionHeight'] as num?)?.toInt() ?? _parseInt(videoResults?[43]),
       outputWidth: (native['outputWidth'] as num?)?.toInt(),
       outputHeight: (native['outputHeight'] as num?)?.toInt(),
-      displayMode: native['displayMode'] as String?,
+      displayMode: player is PlayerWebOS ? (player as PlayerWebOS).hdDetailStatus : native['displayMode'] as String?,
       videoWidth: videoWidth,
       videoHeight: videoHeight,
       videoFps: _parseDouble(results[3]),

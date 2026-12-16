@@ -33,6 +33,8 @@ import 'native_tv_video_framing.dart';
 class PlayerWebOS extends PlayerBase
     with NativeTvVideoFraming
     implements NativeVisualizationAudioSource, PlayerMediaSessionIdentity {
+  String? hdDetailStatus;
+
   PlayerWebOS({this.audioOnly = false}) : super(listenToNativeEvents: false);
 
   static const _methodChannel = MethodChannel('com.plezy/webos_media');

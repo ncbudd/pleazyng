@@ -727,6 +727,7 @@ class PlayerSystem extends PlayerBase
       handlePlayerEvent('video-output-started', {'sourceId': id, 'positionSeconds': position / 1000});
     }
     if (!_rendered && info['frame'] == true) {
+      if (_output == 'webos-hd-detail') appLogger.i('[HD detail] first frame rendered');
       _rendered = true;
       handlePlayerEvent('playback-restart', {'sourceId': id, 'positionSeconds': position / 1000});
     }
