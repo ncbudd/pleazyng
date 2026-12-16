@@ -199,6 +199,7 @@ def read_size_cleanup_receipt(path: Path, *, version: str, build: str) -> dict:
             or not isinstance(cleanup.get('frameworks'), list)
             or any(not isinstance(item, dict) or any(item.get(key) is not True for key in
                    ('signature_verified', 'exports_preserved', 'uuid_preserved'))
+                   or not isinstance(item.get('info_plist_seal'), str) or not item['info_plist_seal']
                    for item in cleanup.get('frameworks', []))):
         raise ValueError('iOS size cleanup receipt does not match the verified exported app')
     return cleanup

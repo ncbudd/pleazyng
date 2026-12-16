@@ -326,6 +326,40 @@ def _is_ad_hoc_signature(framework: Path) -> bool:
     return re.search(r"(?m)^Signature=adhoc\s*$", result.stderr) is not None
 
 
+def _verify_info_plist_seal(framework: Path) -> str:
+    """Require the framework signature to bind its actual Info.plist bytes."""
+    info_path = framework / "Info.plist"
+    if not info_path.is_file():
+        versioned_info = framework / "Resources/Info.plist"
+        if not versioned_info.is_file():
+            raise BundleSizeError(f"Signed framework has no Info.plist: {framework.name}")
+        info_path = versioned_info
+    result = subprocess.run(
+        ["codesign", "--display", "--verbose=6", str(framework)],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise subprocess.CalledProcessError(
+            result.returncode, result.args, result.stdout, result.stderr,
+        )
+    output = result.stdout + result.stderr
+    algorithms = {"sha1": "sha1", "sha256": "sha256", "sha384": "sha384"}
+    hash_types = re.findall(r"(?m)^Hash type=(sha1|sha256|sha384) size=(\d+)\s*$", output)
+    plist_slots = re.findall(r"(?m)^-1=([0-9a-fA-F]+)\s*$", output)
+    if not hash_types or not plist_slots:
+        raise BundleSizeError(f"Signature details omit the Info.plist CodeDirectory slot: {framework.name}")
+    actual = info_path.read_bytes()
+    for (algorithm, size), slot in zip(hash_types, plist_slots):
+        if len(slot) != int(size) * 2:
+            continue
+        expected = hashlib.new(algorithms[algorithm], actual).hexdigest()
+        if slot.lower() == expected.lower():
+            return f"{algorithm}:{expected}"
+    raise BundleSizeError(
+        f"Signature does not seal the current Info.plist bytes: {framework.name}"
+    )
+
+
 def _bundle_bytes(path: Path) -> int:
     return sum(item.stat().st_size for item in path.rglob("*") if item.is_file() and not item.is_symlink())
 
@@ -482,9 +516,11 @@ def optimize_framework(framework: Path, *, identity: str | None, keychain: str |
         for name in removed:
             (assets / name).unlink()
         if identity is not None:
+            # Build a fresh CodeDirectory after replacing the executable. Do
+            # not preserve signature metadata from an upstream or ad-hoc
+            # signature; the signing tool must bind this bundle's Info.plist.
             sign = ["codesign", "--force", "--sign", identity, "--identifier", bundle_identifier,
-                    "--timestamp=none", "--preserve-metadata=flags",
-                    "--generate-entitlement-der"]
+                    "--timestamp=none", "--generate-entitlement-der"]
             if keychain:
                 sign += ["--keychain", keychain]
             if entitlements:
@@ -493,6 +529,7 @@ def optimize_framework(framework: Path, *, identity: str | None, keychain: str |
                 sign += ["--entitlements", str(entitlement_file)]
             _run([*sign, str(staged)])
             _run(["codesign", "--verify", "--strict", str(staged)])
+            info_plist_seal = _verify_info_plist_seal(staged)
             if _signature_identifier(staged) != bundle_identifier:
                 raise BundleSizeError(f"Re-signing did not restore the framework bundle identifier: {framework.name}")
             if _entitlements(staged) != entitlements:
@@ -520,7 +557,8 @@ def optimize_framework(framework: Path, *, identity: str | None, keychain: str |
             "signature_identifier_repaired": identifier_mismatch,
             "ad_hoc_signature_repaired": ad_hoc_signature,
             "exports_preserved": True, "uuid_preserved": True,
-            "runtime_sections_preserved": True, "signature_verified": identity is not None}
+            "runtime_sections_preserved": True, "signature_verified": identity is not None,
+            "info_plist_seal": info_plist_seal if identity is not None else None}
 
 
 def optimize_bundle(app: Path, *, identity: str, keychain: str | None = None) -> dict:

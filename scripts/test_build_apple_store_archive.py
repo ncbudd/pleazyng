@@ -64,7 +64,8 @@ class SizeCleanupReceiptTests(unittest.TestCase):
         valid = {'schema_version': 1, 'platform': 'ios',
                  'scope': 'staged_frameworks_before_host_signing', 'app_bundle_id': BUNDLE,
                  'app_version': '3.0.56', 'app_build': '215', 'app_store_download_verified': False,
-                 'frameworks': [{'signature_verified': True, 'exports_preserved': True, 'uuid_preserved': True}]}
+                 'frameworks': [{'signature_verified': True, 'exports_preserved': True, 'uuid_preserved': True,
+                                 'info_plist_seal': 'sha256:fixture'}]}
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / 'receipt.json'
             path.write_text(json.dumps(valid))

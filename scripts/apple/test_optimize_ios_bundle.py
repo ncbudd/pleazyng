@@ -116,6 +116,9 @@ class FrameworkTests(unittest.TestCase):
         self.ad_hoc_signature_patch = patch.object(size, "_is_ad_hoc_signature", return_value=False)
         self.ad_hoc_signature_patch.start()
         self.addCleanup(self.ad_hoc_signature_patch.stop)
+        self.info_plist_seal_patch = patch.object(size, "_verify_info_plist_seal", return_value="sha256:fixture")
+        self.info_plist_seal_patch.start()
+        self.addCleanup(self.info_plist_seal_patch.stop)
 
     def framework(self, name="Example", *, local=True):
         framework = self.app / "Frameworks" / f"{name}.framework"
