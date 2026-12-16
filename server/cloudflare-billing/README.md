@@ -49,9 +49,11 @@ Never start the old home connector for recovery.
 ## Native accounts and email gifts
 
 This Worker owns only Pleazyng /account/v1/. Pipstead has moved to
-snapetech-org/pipstead/server/cloudflare-billing. **Before deploying this
-revision** follow that repository's HANDOFF.md to migrate the former named
-object and route old installs. Never transfer or delete the shared class.
+snapetech-org/pipstead/server/cloudflare-billing. The cutover is complete. See that
+repository's HANDOFF.md for route checks. Never transfer or delete the shared class.
+Preserve `PIPSTEAD_APPLE`, `PIPSTEAD_PLAY`, `RESEND_KEY` and `GIFT_FROM` on
+`pleazyng-billing`. Do not remove, replace, move or copy these bindings.
+The dedicated Pipstead Worker receives independent credentials from the owner.
 Keep the encrypted deployment secrets and the database signing seed intact.
 Use the existing production script with `--keep-secrets --upgrade-v1` only
 for the first migration from sandbox v1. Later uploads use `--keep-secrets`.
