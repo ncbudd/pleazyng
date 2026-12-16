@@ -170,6 +170,13 @@ class SherpaBuildTests(unittest.TestCase):
         source.write_text(original)
         lock = {"app_profile": {"consumer_files": {"lib/service.dart": build.sha256(source)}}}
         self.assertEqual(build.validate_consumer(self.root, lock), lock["app_profile"]["consumer_files"])
+        sidecar = source.with_name("._service.dart")
+        sidecar.write_bytes(bytes.fromhex("00051607ff"))
+        build.validate_consumer(self.root, lock)
+        sidecar.write_bytes(b"\xff")
+        with self.assertRaises(UnicodeDecodeError):
+            build.validate_consumer(self.root, lock)
+        sidecar.unlink()
         for changed in (original.replace("moonshine", "whisper"), original + "\n speech.OfflineTts(config);",
                         original + "\n provider = 'new-provider';"):
             source.write_text(changed)

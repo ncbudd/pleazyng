@@ -76,6 +76,17 @@ class HostedCleanupTests(unittest.TestCase):
         self.assertFalse(self.sidecar.exists())
         self.assertTrue(self.protected.exists())
 
+    def test_split_ios_suite_only_cleans_ios(self):
+        env = {'GITHUB_JOB': 'apple-native-ios-suite'}
+        self.assertNotEqual(self.invoke(**env, APPLE_SCRATCH_JOB='macos').returncode, 0)
+        self.assertTrue(self.sidecar.exists())
+        ios = self.root / 'p123-1-ios'
+        self.workspace.rename(ios)
+        result = self.invoke(ios, **env, APPLE_SCRATCH_JOB='ios')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((ios / 'lib/._source.dart').exists())
+        self.assertTrue(self.protected.exists())
+
     def test_split_apple_native_suite_job_cleans_only_its_owned_workspace(self):
         task_root = self.root / 'p123-1-tvos'
         task_root.mkdir()

@@ -99,6 +99,12 @@ def validate_consumer(root: Path, lock: dict | None = None, *, additional_folder
                 path = Path(directory) / name
                 if path.suffix not in extensions or name.startswith("GeneratedPluginRegistrant."):
                     continue
+                # A macOS resource fork can share the source file extension.
+                # Only skip AppleDouble metadata, never malformed source text.
+                if name.startswith("._"):
+                    with path.open("rb") as stream:
+                        if stream.read(4) == bytes.fromhex("00051607"):
+                            continue
                 text = path.read_text(encoding="utf-8")
                 if marker.search(text):
                     actual[path.relative_to(root).as_posix()] = sha256(path)

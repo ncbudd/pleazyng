@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Run private Apple native tests from local Mac storage and keep AppleDouble metadata out of speech source validation.
 - Keep both SpatialAudioBridge license notices in Apple packages while checking for unexpected duplicates.
 - Use the same hosted Xcode toolchain for macOS, iOS and tvOS releases and retry interrupted speech dependency downloads.
 - Verify Apple framework metadata from embedded signatures when codesign omits the hash, and align macOS dependencies with the enabled plugins.

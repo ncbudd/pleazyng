@@ -146,7 +146,10 @@ if [[ "$scratch_mode" == "local-xcode" ]]; then
   runner_temp_real="$(cd "$RUNNER_TEMP" && /bin/pwd -P)"
   local_xcode_root="$runner_temp_real/pleazyng-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${scratch_job}-xcode"
   local_build_dir="$local_xcode_root/build"
-  if [[ "${GITHUB_JOB:-}" == build-ios || "${GITHUB_JOB:-}" == build-macos ]]; then
+  # Keep native sources on APFS. Tooling can recreate binary AppleDouble
+  # sidecars on NFS after the initial cleanup and before source validation.
+  if [[ "${GITHUB_JOB:-}" == build-ios || "${GITHUB_JOB:-}" == build-macos ||
+        "${GITHUB_JOB:-}" == apple-native-suite || "${GITHUB_JOB:-}" == apple-native-ios-suite ]]; then
     local_tmp_real="$(cd /tmp && /bin/pwd -P)"
     local_source_root="$local_tmp_real/p${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${scratch_job}"
   fi

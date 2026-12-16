@@ -20,6 +20,7 @@ fi
 case "${GITHUB_JOB:-}:${APPLE_SCRATCH_JOB:-}" in
   build-ios:*) scratch_job="ios" ;;
   build-macos:*) scratch_job="macos" ;;
+  apple-native-ios-suite:ios) scratch_job="ios" ;;
   apple-native-test:ios|apple-native-test:macos|apple-native-test:tvos) scratch_job="$APPLE_SCRATCH_JOB" ;;
   apple-native-suite:ios|apple-native-suite:macos|apple-native-suite:tvos) scratch_job="$APPLE_SCRATCH_JOB" ;;
   apple-native-suite:*)
