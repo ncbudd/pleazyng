@@ -11,19 +11,25 @@ Google Play short description (64 characters):
 
 > Plex, Jellyfin and Emby player with downloads and watchlist sync
 
-Apple App Store subtitle (25 characters):
+Apple App Store subtitle (28 characters):
 
-> For Plex, Jellyfin & Emby
+> Video Player, Music & Reader
 
-Apple App Store en-US version keywords for iOS, macOS and tvOS:
+Apple App Store en-US version keywords use the signed build’s supported sources.
+The shorter lists of formats leave room for music and reader when the shared
+subtitle is locked. Apple TV emphasizes live playback and omits offline saves.
 
-> audiobooks,comics,ebooks,reader,media,player,video,music,podcasts,IPTV,movies,TV,EPUB,PDF,CBZ,OPDS
+| Platform | With the new subtitle | With locked app information |
+| --- | --- | --- |
+| IOS | Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV,EPUB,PDF,CBZ,manga,offline,OPDS,media,RSS | Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV,music,reader,EPUB,PDF,CBZ,manga,offline |
+| MAC_OS | Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV,EPUB,PDF,CBZ,manga,NAS,SMB,OPDS,DLNA,NFS | Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV,music,reader,EPUB,PDF,CBZ,NAS,SMB,OPDS,TV |
+| TV_OS | Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV,movies,live,TV,M3U,NAS,SMB,DLNA,EPG,VOD | Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV,music,reader,movies,live,TV,M3U,NAS,DLNA |
 
 The Apple search metadata workflow defaults to inspection. Apply updates only
 editable en-US drafts and shared app information. Normal draft preparation
 also syncs these fields. Published versions require an approved update.
-Keep the compatibility statement in the subtitle and use the keyword budget
-for media types, formats and functions. See [Apple’s product page guidance](https://developer.apple.com/app-store/product-page/).
+Use the subtitle for the broader player and reader features. Keep server
+compatibility terms limited to supported sources. See [Apple’s product page guidance](https://developer.apple.com/app-store/product-page/).
 
 Amazon Appstore short description (64 characters):
 

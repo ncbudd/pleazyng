@@ -5,11 +5,27 @@ import tempfile
 
 from build_apple_store_archive import AppleProfileAPI, _apple_api_token
 from stores.prepare_apple_review_draft import (
-    APP_ID, LIVE, MUTABLE_VERSION_STATES, PLATFORMS, exact_record, platform_versions, version_state,
+    APP_ID, MUTABLE_VERSION_STATES, PLATFORMS, exact_record, platform_versions, version_state,
 )
 
-SUBTITLE = 'For Plex, Jellyfin & Emby'
-KEYWORDS = 'audiobooks,comics,ebooks,reader,media,player,video,music,podcasts,IPTV,movies,TV,EPUB,PDF,CBZ,OPDS'
+SUBTITLE = 'Video Player, Music & Reader'
+# Only integrations supported by the signed Apple editions. Reserve the rest
+# for terms that differ by form factor and avoid repeating the subtitle.
+COMMON = 'Plex,Jellyfin,Emby,audiobooks,comics,ebooks,podcasts,IPTV'
+KEYWORDS = {
+    'IOS': COMMON + ',EPUB,PDF,CBZ,manga,offline,OPDS,media,RSS',
+    'MAC_OS': COMMON + ',EPUB,PDF,CBZ,manga,NAS,SMB,OPDS,DLNA,NFS',
+    'TV_OS': COMMON + ',movies,live,TV,M3U,NAS,SMB,DLNA,EPG,VOD',
+}
+
+
+# When the shared subtitle is locked, keep music and reader searchable
+# independently of the live or queued app info.
+LOCKED_SUBTITLE_KEYWORDS = {
+    'IOS': COMMON + ',music,reader,EPUB,PDF,CBZ,manga,offline',
+    'MAC_OS': COMMON + ',music,reader,EPUB,PDF,CBZ,NAS,SMB,OPDS,TV',
+    'TV_OS': COMMON + ',music,reader,movies,live,TV,M3U,NAS,DLNA',
+}
 
 
 def search_field(api, parent, field, value, apply):
@@ -59,14 +75,17 @@ def run(api, apply):
             if state in {'REPLACED_WITH_NEW_VERSION', 'REMOVED_FROM_SALE'}:
                 continue
             print(platform, version['attributes']['versionString'], state)
-            if not apply and (state in LIVE or version in editable):
-                search_field(api, version, 'keywords', KEYWORDS, False)
-    if apply and not drafts:
+            if not apply:
+                search_field(api, version, 'keywords', KEYWORDS[platform], False)
+    if not apply:
+        subtitle(api, False)
+        return
+    if not drafts:
         raise ValueError('No editable versions. No changes made.')
+    keywords = KEYWORDS if subtitle(api, True) else LOCKED_SUBTITLE_KEYWORDS
     for draft in drafts:
         print(draft['attributes']['platform'], draft['attributes']['versionString'])
-        search_field(api, draft, 'keywords', KEYWORDS, True)
-    subtitle(api, apply)
+        search_field(api, draft, 'keywords', keywords[draft['attributes']['platform']], True)
 
 
 if __name__ == '__main__':
