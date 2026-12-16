@@ -3040,7 +3040,7 @@ jobs:
     if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_macos) && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'macos-validation') }}
     needs: [validate-trusted-ref, select-runners]
     timeout-minutes: 240
-    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-macos"]}}', github.run_id)) || 'macos-26-intel' }}
+    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-macos"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       actions: read
       id-token: write
@@ -3424,6 +3424,19 @@ jobs:
       - name: Remove AppleDouble sidecars before macOS Xcode build
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}
         run: bash "$GITHUB_WORKSPACE/scripts/clean_appledouble_sidecars.sh" "$PLEZYNG_APPLE_WORKSPACE"
+
+      - name: Prepare universal macOS native dependencies
+        if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}
+        timeout-minutes: 140
+        working-directory: ${{ env.PLEZYNG_APPLE_WORKSPACE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/games/build_romm_apple.py macos
+          python3 scripts/p2p/build_apple.py macos
+          if [[ -f scripts/apple/build_sherpa_macos.py ]]; then
+            python3 scripts/apple/build_sherpa_macos.py --path-file build/macos-sherpa-native/plugin-path.txt
+          fi
 
       - name: Build macOS
         if: ${{ steps.restore-notarization.outputs.restored != 'true' && (inputs.macos_compilation_job_id == '') }}

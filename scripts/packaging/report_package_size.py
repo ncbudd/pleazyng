@@ -92,15 +92,10 @@ def required_duplicate_notice_set(copies):
     pair. Any additional path with the same bytes still fails the duplicate
     check.
     """
-    paths = set()
-    for row in copies:
-        name = row['path']
-        marker = 'assets/licenses/qairt/'
-        index = name.rfind(marker)
-        if index < 0:
-            return False
-        paths.add(name[index:])
-    return frozenset(paths) in KNOWN_REQUIRED_DUPLICATE_NOTICES
+    paths = {row['path'] for row in copies}
+    return any(len(copies) == len(pair) and paths == {prefix + name for name in pair}
+               for prefix in ('', 'base/') for pair in KNOWN_REQUIRED_DUPLICATE_NOTICES)
+
 
 
 def entry(name, size, compressed=None, kind='file', checksum=None):
@@ -261,7 +256,7 @@ def violations(rows, expected_abis=None, *, android_package=False):
                            'redundant_bytes': sum(row['bytes'] for row in copies[1:]),
                            'paths': [row['path'] for row in copies]})
         if (group in {'source_and_notices', 'models'}
-                and not (group == 'source_and_notices' and required_duplicate_notice_set(copies))):
+                and not (android_package and group == 'source_and_notices' and required_duplicate_notice_set(copies))):
             errors.append('duplicate bundled ' + group + ': ' + ', '.join(row['path'] for row in copies))
     if expected_abis is not None:
         expected = set(expected_abis)

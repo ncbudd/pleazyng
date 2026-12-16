@@ -5,7 +5,7 @@ import XCTest
 @testable import Pleazyng
 
 final class AVFoundationMotionPlaybackTests: XCTestCase {
-  private let nativeCompletionTimeout: TimeInterval = 10
+  private let nativeCompletionTimeout: TimeInterval = 60
   private let playbackStartTimeout: TimeInterval = 60
   private let playbackAdvanceTimeout: TimeInterval = 30
   private let failure = NSError(

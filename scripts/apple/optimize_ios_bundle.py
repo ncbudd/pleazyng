@@ -326,6 +326,61 @@ def _is_ad_hoc_signature(framework: Path) -> bool:
     return re.search(r"(?m)^Signature=adhoc\s*$", result.stderr) is not None
 
 
+def _embedded_plist_seal(binary: Path, actual: bytes) -> str:
+    """Read special slot -1 directly when codesign omits verbose slot details."""
+    if __package__:
+        from . import macho_size as macho
+    else:
+        import macho_size as macho
+
+    algorithms = {1: "sha1", 2: "sha256", 3: "sha256", 4: "sha384"}
+    seals = []
+    for _, image in macho._slices(memoryview(binary.read_bytes())):
+        endian, wide = macho.THIN_FORMATS[bytes(image[:4])]
+        count, length = macho._unpack(endian + "II", image, 16)
+        commands = macho._range(image, 32 if wide else 28, length)
+        offset = 0
+        signature = None
+        for _ in range(count):
+            command, size = macho._unpack(endian + "II", commands, offset)
+            if size < 8 or offset + size > length:
+                raise BundleSizeError("Invalid signed Mach-O load command")
+            if command == 0x1D:  # LC_CODE_SIGNATURE
+                if size != 16 or signature is not None:
+                    raise BundleSizeError("Invalid Mach-O code signature command")
+                signature = macho._range(image, *macho._unpack(endian + "II", commands, offset + 8))
+            offset += size
+        if signature is None:
+            raise BundleSizeError("Missing embedded framework signature")
+        magic, total, entries = macho._unpack(">III", signature)
+        if magic != 0xFADE0CC0 or total > len(signature) or 12 + entries * 8 > total:
+            raise BundleSizeError("Invalid embedded signature index")
+        primary = False
+        for index in range(entries):
+            kind, start = macho._unpack(">II", signature, 12 + 8 * index)
+            if kind != 0 and not 0x1000 <= kind < 0x1005:
+                continue
+            primary |= kind == 0
+            magic, size = macho._unpack(">II", signature, start)
+            if magic != 0xFADE0C02 or size < 44 or start + size > total:
+                raise BundleSizeError("Invalid framework CodeDirectory")
+            directory = macho._range(signature, start, size)
+            hashes, _, special = macho._unpack(">III", directory, 16)
+            width, hash_type = macho._unpack(">BB", directory, 36)
+            algorithm = algorithms.get(hash_type)
+            if not algorithm or special < 1 or hashes - special * width < 44:
+                raise BundleSizeError("Missing Info.plist seal")
+            digest = hashlib.new(algorithm, actual).digest()
+            if hash_type == 3:
+                digest = digest[:20]
+            if width != len(digest) or macho._range(directory, hashes - width, width) != digest:
+                raise BundleSizeError(f"Signature does not seal the current Info.plist bytes: {binary.name}")
+            seals.append(f"{algorithm}:{digest.hex()}")
+        if not primary:
+            raise BundleSizeError("Missing primary framework CodeDirectory")
+    return seals[0]
+
+
 def _verify_info_plist_seal(framework: Path) -> str:
     """Require the framework signature to bind its actual Info.plist bytes."""
     info_path = framework / "Info.plist"
@@ -346,9 +401,10 @@ def _verify_info_plist_seal(framework: Path) -> str:
     algorithms = {"sha1": "sha1", "sha256": "sha256", "sha384": "sha384"}
     hash_types = re.findall(r"(?m)^Hash type=(sha1|sha256|sha384) size=(\d+)\s*$", output)
     plist_slots = re.findall(r"(?m)^-1=([0-9a-fA-F]+)\s*$", output)
-    if not hash_types or not plist_slots:
-        raise BundleSizeError(f"Signature details omit the Info.plist CodeDirectory slot: {framework.name}")
     actual = info_path.read_bytes()
+    if not hash_types or not plist_slots:
+        executable = plistlib.loads(actual)["CFBundleExecutable"]
+        return _embedded_plist_seal(framework / executable, actual)
     for (algorithm, size), slot in zip(hash_types, plist_slots):
         if len(slot) != int(size) * 2:
             continue

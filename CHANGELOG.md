@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Verify Apple framework metadata from embedded signatures when codesign omits the hash, and align macOS dependencies with the enabled plugins.
 - Regenerate the TV theme golden after applying the selected theme across the shell and controls.
 - Keep Android settings tile density inherited from the settings group so interactive and plain rows have matching height.
 - Keep switch and checkbox rows on the density selected by their settings group, and scroll focused theme choices into view on D-pad entry.
