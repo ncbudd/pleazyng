@@ -172,7 +172,7 @@ class AppleRunnerRoutingTests(unittest.TestCase):
     @patch("release_all_platforms.wait_for_run")
     @patch("release_all_platforms.workflow_runs")
     @patch("release_all_platforms.command")
-    def test_captured_dispatch_starts_jit_only_for_private_ci_override(
+    def test_captured_dispatch_watches_for_rosetta_unless_mac_unavailable(
         self, _command, workflow_runs, wait_for_run_mock, variables,
     ) -> None:
         run = {
@@ -182,7 +182,7 @@ class AppleRunnerRoutingTests(unittest.TestCase):
         }
         workflow_runs.return_value = [run]
         for pool, signing_unavailable, expected in (
-            ("", False, False),
+            ("", False, True),
             ("private", False, True),
             ("private", True, False),
         ):

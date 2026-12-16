@@ -147,6 +147,14 @@ def main():
     args.output.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+            if args.workflow == '.github/workflows/build.yml':
+                # Independent of the signing route. Only captured releases consume this output.
+                intel = plan(result['requested_pool'], os.environ.get('RUNNER_CAPACITY_RECEIPT', ''),
+                             repository=result['repository'], event=os.environ.get('GITHUB_EVENT_NAME', ''),
+                             ref=result['source_ref'], actor=os.environ.get('GITHUB_ACTOR', ''),
+                             workflow=args.workflow, apple_pool='private')
+                route = 'private' if intel['routes']['macos_arm64'] == 'private' else 'public'
+                output.write(f'intel_rosetta={route}\n')
             for key, route in result['routes'].items():
                 output.write(f'{key}={route}\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'):

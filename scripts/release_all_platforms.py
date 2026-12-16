@@ -879,9 +879,8 @@ def select_apple_runner_pool(requested: str) -> str:
 
 
 def captured_release_uses_private_ci(candidate_ref: str | None, *, signing_unavailable: bool) -> bool:
-    """Match the explicit private qualification override in the captured workflow."""
-    return (bool(candidate_ref) and not signing_unavailable
-            and configured_repo_variables().get("APPLE_NATIVE_CI_RUNNER_POOL") == "private")
+    """Watch captured main releases for the capacity-selected Rosetta job too."""
+    return bool(candidate_ref) and not signing_unavailable
 
 
 def private_apple_host_reachable() -> bool:

@@ -192,6 +192,7 @@ jobs:
       windows_arm64: ${{ steps.select.outputs.windows_arm64 }}
       macos_arm64: ${{ steps.select.outputs.macos_arm64 }}
       webos: ${{ steps.select.outputs.webos }}
+      intel_rosetta: ${{ steps.select.outputs.intel_rosetta }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -345,8 +346,24 @@ jobs:
     name: Candidate isolation
     needs: capture-candidate
     uses: ./.github/workflows/native-emulator-isolation.yml
+    with:
+      separate_intel_check: true
     permissions:
       contents: read
+
+  candidate-intel:
+    name: Candidate isolation / Intel macOS under Rosetta
+    needs: [capture-candidate, select-runners]
+    runs-on: ${{ github.repository == 'snapetech-org/pleazyng' && github.actor == 'snapetech' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner_pool != 'public' && inputs.tvos_runner_pool != 'hosted' && !inputs.private_apple_signing_unavailable && needs.select-runners.outputs.intel_rosetta == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-intel-rosetta"]}}', github.run_id)) || 'macos-26' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise Intel macOS containment under Rosetta
+        run: bash scripts/games/test_macos_intel.sh
 
   candidate-security:
     name: Candidate security
@@ -359,8 +376,8 @@ jobs:
 
   record-qualified-source:
     name: Record qualified source
-    needs: [capture-candidate, release-ci, build-linux, candidate-isolation, candidate-security]
-    if: ${{ needs.capture-candidate.result == 'success' && needs.release-ci.result == 'success' && needs.build-linux.result == 'success' && needs.candidate-isolation.result == 'success' && needs.candidate-security.result == 'success' }}
+    needs: [capture-candidate, release-ci, build-linux, candidate-isolation, candidate-intel, candidate-security]
+    if: ${{ needs.capture-candidate.result == 'success' && needs.release-ci.result == 'success' && needs.build-linux.result == 'success' && needs.candidate-isolation.result == 'success' && needs.candidate-intel.result == 'success' && needs.candidate-security.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

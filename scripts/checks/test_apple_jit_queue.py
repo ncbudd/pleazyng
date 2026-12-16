@@ -78,6 +78,17 @@ class AppleQueueTests(unittest.TestCase):
         self.assertTrue(queue.is_apple_job(job, "42", run))
         self.assertFalse(queue.is_apple_job(job, "43", run))
 
+    def test_rosetta_requires_captured_trusted_release_and_scoped_job(self):
+        run, job = private_release_ci()
+        run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.60'
+        job['name'] = 'Candidate isolation / Intel macOS under Rosetta'
+        job['labels'][-1] = 'gha-42-intel-rosetta'
+        self.assertTrue(queue.is_apple_job(job, '42', run))
+        for key, value in [('event', 'pull_request'), ('actor', {'login': 'other'}),
+                           ('head_branch', 'other'), ('display_title', 'action:release:pool:public:tag:v3.0.60')]:
+            self.assertFalse(queue.is_apple_job(job, '42', {**run, key: value}))
+        self.assertFalse(queue.is_apple_job({**job, 'labels': job['labels'][:-1]}, '42', run))
+
     def test_hybrid_release_admits_only_same_revision_apple_ci(self):
         run, job = private_release_ci()
         run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.60'

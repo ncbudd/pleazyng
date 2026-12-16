@@ -1450,9 +1450,9 @@ require(
     "Captured release CI must reuse the exact local suite on validated main with minimal permissions",
 )
 require(
-    "needs: [capture-candidate, release-ci, build-linux, candidate-isolation, candidate-security]" in job("record-qualified-source")
+    "needs: [capture-candidate, release-ci, build-linux, candidate-isolation, candidate-intel, candidate-security]" in job("record-qualified-source")
     and all(f"needs.{lane}.result == 'success'" in job("record-qualified-source") for lane in
-            ("capture-candidate", "release-ci", "build-linux", "candidate-isolation", "candidate-security"))
+            ("capture-candidate", "release-ci", "build-linux", "candidate-isolation", "candidate-intel", "candidate-security"))
     and "--qualification-only --proof" in job("record-qualified-source")
     and "needs: record-qualified-source" in freeze_source
     and "needs.record-qualified-source.result == 'success'" in freeze_source

@@ -118,6 +118,13 @@ class RunnerPoolTests(unittest.TestCase):
                 dependencies = [dependencies] if isinstance(dependencies, str) else dependencies
                 self.assertIn('select-runners', dependencies, (workflow, jobid))
                 if 'select-runners' in str(job.get('runs-on', '')):
+                    if jobid == 'candidate-intel':
+                        self.assertIn("outputs.intel_rosetta == 'private'", job['runs-on'])
+                        self.assertIn("|| 'macos-26'", job['runs-on'])
+                        self.assertIn("github.actor == 'snapetech'", job['runs-on'])
+                        self.assertIn('capture-candidate', dependencies)
+                        self.assertEqual(job['permissions'], {'contents': 'read'})
+                        continue
                     self.assertEqual(job['steps'][0]['name'], 'Require available runner capacity', (workflow, jobid))
                     self.assertIn("== 'unavailable'", job['steps'][0]['if'])
         for jobid in ('build-windows', 'windows-store-native', 'windows-native-test'):

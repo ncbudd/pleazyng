@@ -18,6 +18,10 @@ on:
       - 'test/android/**'
       - 'lib/**/romm*/**'
   workflow_call:
+    inputs:
+      separate_intel_check:
+        type: boolean
+        default: false
   workflow_dispatch:
   schedule:
     - cron: '41 6 * * 1'
@@ -35,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-26-intel]
+        os: ${{ fromJSON(inputs.separate_intel_check && '["ubuntu-24.04","windows-2025"]' || '["ubuntu-24.04","windows-2025","macos-26"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -43,7 +47,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Exercise real worker faults and sandbox boundaries
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: python3 scripts/games/test_romm_process.py
       - name: Exercise Windows AppContainer and worker faults
         if: runner.os == 'Windows'
@@ -55,7 +59,11 @@ jobs:
           $developer = Join-Path $installation 'Common7\Tools\VsDevCmd.bat'
           & cmd.exe /d /s /c "call `"$developer`" -no_logo -arch=x64 && python scripts/games/test_romm_process.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise Intel macOS containment under Rosetta
+        if: runner.os == 'macOS'
+        run: bash scripts/games/test_macos_intel.sh
       - name: Compile production host and worker
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           cmake -S native/games/romm -B "$RUNNER_TEMP/romm-native" -DPLEZY_ROMM_BUILD_CORES=OFF -DPLEZY_ROMM_ISOLATED=ON -DPLEZY_ROMM_NATIVE_TESTS=ON

@@ -28,6 +28,7 @@ APPLE_CI_JOBS = {
 PRIVATE_APPLE_JOBS = {
     BUILD_WORKFLOW: {
         **APPLE_CI_JOBS,
+        "Candidate isolation / Intel macOS under Rosetta": "intel-rosetta",
         "Preflight iOS Store signing entitlements": "preflight-ios",
         "build-ios": "build-ios",
         "Build tvOS developer package (arm64)": "build-tvos",
@@ -129,6 +130,8 @@ def is_apple_job(job: dict, run_id: str, run: dict) -> bool:
         return False
     if set(labels) != expected or len(labels) != len(expected):
         return False
+    if suffix == "intel-rosetta":
+        return bool(re.fullmatch(r"action:release:pool:(?:hybrid|private):tag:v[0-9]+\.[0-9]+\.[0-9]+", run.get("display_title") or ""))
     if name not in APPLE_CI_JOBS:
         return True
     # The unsigned suite is admitted only as a same-commit reusable job of

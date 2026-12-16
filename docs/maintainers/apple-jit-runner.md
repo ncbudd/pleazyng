@@ -30,8 +30,13 @@ packages may select private Apple JIT explicitly when the Mac is online.
 `--apple-arm-runner-pool hosted|private` selects the signed/notarized macOS
 package route. `--ios-runner-pool private` selects the explicitly requested
 signed Apple route. Each private native CI job uses its run-scoped
-`gha-<run-id>-apple-native-test` label. Hosted CI uses Xcode 26.5. Private CI
-uses Xcode 27.0 with the macOS, iOS Simulator and tvOS Simulator 27.0 SDKs.
+`gha-<run-id>-apple-native-test` label. The Intel emulator containment check defaults to the MacBook Air for trusted
+captured releases with available capacity. It builds x86_64 binaries and checks
+their architecture before running the packaged tests under Rosetta. Hosted-only
+runs, pull requests and releases without private capacity use hosted Apple
+Silicon with Rosetta. The job has read-only access and no signing inputs.
+Hosted Apple compilation selects the newest installed stable Xcode 27.x
+starting at 27.1. Private iOS tests require Xcode and simulator SDK 27.1 or newer.
 
 ## Pinned tvOS host tools on Apple silicon
 
