@@ -82,17 +82,21 @@ void main() {
     }
   });
 
-  test('try planar HEVC Main 10 only for film-rate SDR HD', () {
+  test('LG bypasses Main 10 before open while Tizen retains the film-rate SDR path', () {
     for (final d in const [MediaDisplayCriteria(bitDepth: 10), MediaDisplayCriteria(codecProfile: 'Main 10')]) {
       expect(tvHdDetail10(d), isTrue);
-      expect(webOsHdDetailBlockReason(source(codec: 'hevc'), d, isTranscoding: false), isNull);
+      for (final height in [960, 1080]) {
+        final v = source(codec: 'hevc', h: height);
+        expect(webOsHdDetailBlockReason(v, d, isTranscoding: false), '10-bit source');
+        expect(webOsHdDetailBlockReason(v, d, isTranscoding: false, allowTenBit: true), isNull);
+      }
       for (final v in [
         source(codec: 'av1'),
         source(codec: 'hevc', fps: 30),
         source(codec: 'hevc', hdr: true),
         source(codec: 'hevc', dv: true),
       ]) {
-        expect(webOsHdDetailBlockReason(v, d, isTranscoding: false), isNotNull);
+        expect(webOsHdDetailBlockReason(v, d, isTranscoding: false, allowTenBit: true), isNotNull);
       }
     }
   });
@@ -114,6 +118,18 @@ void main() {
     ]) {
       expect(webOsHdDetailBlockReason(source(), display, isTranscoding: false), isNull);
     }
+  });
+
+  test('a frozen first texture retries promptly, excluding pauses and seeks', () {
+    final meter = WebOsHdPacing();
+    bool sample(int now, {bool active = true}) =>
+        meter.sample(nowMs: now, positionMs: 22000, frames: 3, fps: 23.976, active: active);
+    expect(sample(0), isFalse);
+    expect(sample(800), isFalse);
+    expect(sample(1000, active: false), isFalse);
+    expect(sample(2200), isFalse);
+    expect(sample(3000), isFalse);
+    expect(sample(3200), isTrue);
   });
 
   test('only continuous slow playback triggers a native retry', () {

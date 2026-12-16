@@ -36,6 +36,9 @@ class WebOsHdPacing {
     _lastMs = nowMs;
     _position = positionMs;
     _frames = frames;
+    // A single ready redraw is not proof of continuous playback. Avoid a
+    // four-second black screen when the texture never advances after Play.
+    if (updates == 0 && _windowMs >= 1000 && fps >= 15 && fps <= 30.1) return true;
     if (_windowMs < 4000) return false;
     // Only abandon a sustained severe shortfall at normal playback speed.
     final slow = fps >= 15 && fps <= 30.1 && _windowFrames * 1000 < _windowMs * fps * 0.7;

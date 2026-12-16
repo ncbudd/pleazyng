@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Start 10-bit HD directly on LG’s native player to avoid a black screen and a second startup. Recover faster if an HD texture freezes after Play.
 - Add optional SDR HD detail to TV mpv and Vega, Lanczos upscaling to TV ExoPlayer, native super resolution for smaller HarmonyOS video and a 24 Mbps Jellyfin/Emby option on Roku.
 - LG and Samsung HD detail can now process film-rate 10-bit HEVC SDR in a single pass. Show input depth and retain native playback for HDR and incompatible streams.
 - Stop repeated playback notifications on LG and Samsung TVs. Resume webOS HD detail directly at the saved position and return to native playback if frame delivery stays too slow.

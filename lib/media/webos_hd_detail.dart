@@ -4,13 +4,21 @@ import 'media_version.dart';
 
 /// Null means the selected rendition can try the SDR filter. The native
 /// renderer also checks decoded dimensions, transfer and primaries.
-String? webOsHdDetailBlockReason(MediaVersion? version, MediaDisplayCriteria? display, {required bool isTranscoding}) {
+String? webOsHdDetailBlockReason(
+  MediaVersion? version,
+  MediaDisplayCriteria? display, {
+  required bool isTranscoding,
+  bool allowTenBit = false,
+}) {
   if (isTranscoding) return 'transcode';
   if (display?.hasDolbyVision == true || display?.isHdr == true || display?.primaries?.contains('2020') == true) {
     return 'HDR or wide gamut';
   }
   final depth = display?.bitDepth ?? 0;
   final ten = tvHdDetail10(display);
+  // On webOS the first texture can be a redraw with no subsequent video.
+  // Pick the native plane before opening mpv or performing a resume seek.
+  if (ten && !allowTenBit) return '10-bit source';
   if (depth > 8 && !ten) return '$depth-bit source';
   if (depth <= 0 && _profile(display) == 'high10') return '10-bit profile';
   if ((version?.parts.length ?? 0) > 1) return 'multiple parts';

@@ -2475,7 +2475,12 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
           } else {
             final version = result.selectedVersion;
             final display = result.mediaInfo?.displayCriteria;
-            hdReason = webOsHdDetailBlockReason(version, display, isTranscoding: result.isTranscoding);
+            hdReason = webOsHdDetailBlockReason(
+              version,
+              display,
+              isTranscoding: result.isTranscoding,
+              allowTenBit: PlatformDetector.isTizenBuild(),
+            );
             appLogger.i(
               '[HD detail] source ${display?.width ?? version?.width}x${display?.height ?? version?.height} version=${result.selectedMediaIndex} depth=${display?.bitDepth}',
             );
