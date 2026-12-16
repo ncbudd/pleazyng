@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ensure_simulator_runtime import ensure_runtime
 from select_test_destination import cleanup_device, create_fresh_device, select_device_template
 
 
@@ -32,6 +33,22 @@ class DestinationTests(unittest.TestCase):
                                     'udid': f'00000000-0000-0000-0000-{i + 1:012d}', 'isAvailable': True,
                                     'deviceTypeIdentifier': 'com.apple.CoreSimulator.SimDeviceType.Test'}]
             for i, runtime in enumerate(runtimes)}}
+
+    def test_missing_runtime_downloads_exact_sdk_and_rechecks_inventory(self):
+        missing = self.payload()
+        missing['runtimes'].pop(1)
+        with patch('ensure_simulator_runtime.subprocess.check_output', return_value='26.2'), \
+                patch('ensure_simulator_runtime.simctl', side_effect=[json.dumps(missing), json.dumps(self.payload())]), \
+                patch('ensure_simulator_runtime.subprocess.run') as install:
+            ensure_runtime('iOS', 'iphonesimulator')
+            install.assert_called_once_with(['xcodebuild', '-downloadPlatform', 'iOS', '-buildVersion', '26.2'], check=True)
+
+    def test_installed_runtime_needs_no_download(self):
+        with patch('ensure_simulator_runtime.subprocess.check_output', return_value='26.2'), \
+                patch('ensure_simulator_runtime.simctl', return_value=json.dumps(self.payload())), \
+                patch('ensure_simulator_runtime.subprocess.run') as install:
+            ensure_runtime('tvOS', 'appletvsimulator')
+            install.assert_not_called()
 
     def test_old_first_runtime_does_not_override_the_selected_sdk(self):
         runtime, _ = select_device_template(self.payload(), 'iOS', '26.2')

@@ -12,6 +12,8 @@ on:
       - 'packages/**/macos/**'
       - 'packages/**/darwin/**'
       - 'mpv-build.lock.json'
+      - 'scripts/apple/ensure_simulator_runtime.py'
+      - 'scripts/apple/select_test_destination.py'
       - '.github/actions/apple-native-reliability/**'
       - '.github/actions/setup-flutter-apple/**'
       - '.github/workflows/apple-compile.yml'
@@ -60,6 +62,13 @@ jobs:
         with:
           hosted-xcode-version: '27.x'
           flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Verify iOS simulator availability
+        if: matrix.slug == 'ios'
+        env:
+          SIMULATOR_RUNTIME: iOS
+          SIMULATOR_SDK: iphonesimulator
+          PREFERRED_SIMULATOR_TYPE: com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
+        run: python3 scripts/apple/ensure_simulator_runtime.py
       - name: Ensure CMake for the embedded Steam receiver
         shell: bash
         run: |
