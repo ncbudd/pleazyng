@@ -1421,7 +1421,9 @@ android {
       jniLibs.srcDir(mpvLibcxxJniDir)
       java.srcDir(if (automotiveMediaBuild) "src/automotiveMedia/kotlin" else "src/fullMedia/kotlin")
       if (automotiveMediaBuild) {
-        this.java.exclude("io/flutter/plugins/GeneratedPluginRegistrant.java")
+        this.java.setExcludes(
+          this.java.excludes + "io/flutter/plugins/GeneratedPluginRegistrant.java"
+        )
         java.srcDir(layout.buildDirectory.dir("generated/automotivePlugins").get().asFile)
       } else {
         jniLibs.srcDir(File(rootDir, "../build/visualizer-native/jniLibs"))
