@@ -1435,9 +1435,11 @@ trusted_gate = job("validate-trusted-ref")
 require(
     "uses: ./.github/workflows/ci.yml" in captured_ci
     and "name: Release CI" in captured_ci
-    and "needs: capture-candidate" in captured_ci
+    and "needs: [capture-candidate, select-runners]" in captured_ci
     and "contents: read" in captured_ci and "actions: read" in captured_ci
     and "secrets: inherit" not in captured_ci
+    and "release_apple_route: ${{ needs.select-runners.outputs.macos_arm64 }}" in captured_ci
+    and "inputs.action == 'release' && inputs.apple_runner_pool == 'private' && inputs.release_apple_route == 'private'" in ci_text
     and "build_linux_packages: false" in captured_ci and "build-linux" in job("record-qualified-source")
     and "execution_profile: hybrid" in captured_ci
     and "github.ref == 'refs/heads/main'" in capture_request
@@ -1459,7 +1461,7 @@ require(
     and "inputs.candidate_ref == '' }" in trusted_gate
     and "needs.freeze-requalified-source.result == 'success'" in trusted_gate
     and "needs.capture-candidate.result == 'success'" in trusted_gate
-    and "needs: capture-candidate" in captured_ci
+    and "needs: [capture-candidate, select-runners]" in captured_ci
     and "needs.freeze-qualified-source.result == 'success'" in job("create-release")
     and "inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped'" in job("create-release")
     and "--create-tag" in freeze_source

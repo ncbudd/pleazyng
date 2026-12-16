@@ -325,7 +325,7 @@ jobs:
 
   release-ci:
     name: Release CI
-    needs: capture-candidate
+    needs: [capture-candidate, select-runners]
     if: ${{ needs.capture-candidate.result == 'success' && (inputs.action == 'build' || inputs.action == 'release') && (inputs.runner_pool == 'public' || inputs.runner_pool == 'private' || inputs.runner_pool == 'hybrid') }}
     uses: ./.github/workflows/ci.yml
     permissions:
@@ -339,6 +339,8 @@ jobs:
       # Signed App Store releases explicitly reserve the Apple Silicon JIT for
       # exact-source native qualification; unsigned and ordinary CI stay hosted.
       apple_runner_pool: ${{ inputs.private_apple_signing_unavailable && 'hosted' || vars.APPLE_NATIVE_CI_RUNNER_POOL == 'private' && 'private' || inputs.tvos_runner_pool }}
+      # Reuse this run's validated Apple selection after source validation.
+      release_apple_route: ${{ needs.select-runners.outputs.macos_arm64 }}
       # Explicitly document that the early signing preflight is independent;
       # its result gates only build-ios below.
 

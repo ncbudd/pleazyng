@@ -76,6 +76,11 @@ class PackageSizeTests(unittest.TestCase):
         report = sizes.measure(self.zip(pair, 'app.ipa'))
         self.assertEqual(report['violations'], [])
         self.assertEqual(len(report['duplicates']), 1)
+        tvos = {key.replace(app, 'Payload/Runner.app/'): notice for key in pair}
+        self.assertEqual(sizes.measure(self.zip(tvos, 'tvos.ipa'))['violations'], [])
+        mixed = {next(iter(pair)): notice, list(tvos)[1]: notice}
+        self.assertTrue(sizes.measure(self.zip(mixed, 'mixed.ipa'))['violations'])
+        self.assertTrue(sizes.measure(self.zip(tvos, 'wrong.apk'))['violations'])
         pair[app + 'extra/licenses/ThirdPartyNotices.txt'] = notice
         report = sizes.measure(self.zip(pair, 'extra.ipa'))
         self.assertTrue(any('duplicate bundled source' in error for error in report['violations']))

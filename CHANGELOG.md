@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Reuse the release’s Mac runner selection when queued Apple checks start after the capacity report expires.
+- Validate the required SpatialAudioBridge notice pair inside the actual iOS or tvOS app directory.
 - Remove verified static tvOS wrappers before optimizing and signing the packaged frameworks.
 - Run iOS simulator tests on hosted Xcode and use installed Python for Mac packaging.
 - Require manual selection of reviewed branches for pull request checks and keep automatic push checks on main.

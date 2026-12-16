@@ -95,12 +95,16 @@ def required_duplicate_notice_set(copies, *, android_package, apple_package):
     paths = {row['path'] for row in copies}
     # Flutter's in-app license viewer and MPVKit's own resource bundle
     # both ship SpatialAudioBridge's third-party notices.
-    if apple_package and len(copies) == 2 and paths == {
-        'Payload/Pleazyng.app/Frameworks/App.framework/flutter_assets/assets/licenses/SpatialAudioBridge.txt',
-        'Payload/Pleazyng.app/MPVKit__MPVKit.bundle/licenses/spatialaudiobridge/'
-        'Sources/SpatialAudioBridge/Resources/ThirdPartyNotices.txt',
-    }:
-        return True
+    if apple_package and len(copies) == 2:
+        # The product directory comes from Xcode and differs between platforms.
+        root = PurePosixPath(copies[0]['path']).parts[:2]
+        if len(root) == 2 and root[0] == 'Payload' and PurePosixPath(root[1]).suffix == '.app':
+            app = '/'.join(root)
+            return paths == {
+                f'{app}/Frameworks/App.framework/flutter_assets/assets/licenses/SpatialAudioBridge.txt',
+                f'{app}/MPVKit__MPVKit.bundle/licenses/spatialaudiobridge/'
+                'Sources/SpatialAudioBridge/Resources/ThirdPartyNotices.txt',
+            }
     return android_package and any(len(copies) == len(pair) and paths == {prefix + name for name in pair}
                for prefix in ('', 'base/') for pair in KNOWN_REQUIRED_DUPLICATE_NOTICES)
 
