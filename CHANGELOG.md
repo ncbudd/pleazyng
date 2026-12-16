@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Run iOS simulator tests on hosted Xcode and use installed Python for Mac packaging.
 - Require manual selection of reviewed branches for pull request checks and keep automatic push checks on main.
 - Match the macOS CocoaPods lock to the prepared Sherpa plugin with its bundled license notices.
 - Verify Intel macOS emulator isolation under Rosetta on Apple Silicon, using the MacBook Air for trusted releases when available.

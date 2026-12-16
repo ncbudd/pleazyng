@@ -1377,13 +1377,8 @@ require(
     and apple_runner[2] == private_apple_target,
     "Apple native qualification must select compatible ARM64 capacity and scope JIT to its exact trusted run",
 )
-apple_ios_runner = re.search(
-    r"(?m)^    runs-on: \$\{\{ (.+) && fromJSON\(format\('([^']+)', github\.run_id, matrix\.slug\)\) \|\| 'xcode-27' \}\}$",
-    apple_native_ios,
-)
 require(
-    apple_ios_runner is not None and set(apple_ios_runner[1].split(" && ")) == private_apple_conditions
-    and apple_ios_runner[2] == private_apple_target
+    "    runs-on: xcode-27\n" in apple_native_ios
     and "fail-fast: false" in apple_native and "matrix:" in apple_native
     and all(f"platform: {platform}" in apple_native for platform in ("macOS", "tvOS"))
     and "platform: iOS" in apple_native_ios

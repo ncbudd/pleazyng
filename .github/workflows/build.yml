@@ -3104,12 +3104,18 @@ jobs:
             .github
             scripts
 
-      - name: Setup pinned Mac Python
+      - name: Select installed Mac Python
         id: macos-python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.14.8'
-          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import sys
+          if sys.version_info < (3, 11):
+              raise SystemExit("Mac packaging needs Python 3.11 or newer")
+          print(f"python-path={sys.executable}")
+          PYTHON
 
       - name: Verify the approved historical Mac delivery contract
         if: steps.macos-delivery-profile.outputs.legacy == 'true'
@@ -3821,13 +3827,6 @@ jobs:
           sparse-checkout: |
             .github
             scripts
-
-      - name: Setup pinned Mac Python
-        id: macos-python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.14.8'
-          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
       - name: Verify the approved historical Mac delivery contract
         if: steps.macos-delivery-profile.outputs.legacy == 'true'

@@ -875,7 +875,7 @@ jobs:
       LANG: en_US.UTF-8
     steps: &apple-native-steps
       - name: Require available runner capacity
-        if: ${{ needs.select-runners.outputs.macos_arm64 == 'unavailable' }}
+        if: ${{ matrix.slug != 'ios' && needs.select-runners.outputs.macos_arm64 == 'unavailable' }}
         shell: bash
         run: |
           echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2
@@ -942,7 +942,8 @@ jobs:
         include:
           - platform: iOS
             slug: ios
-    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-{1}"]}}', github.run_id, matrix.slug)) || 'xcode-27' }}
+    # The signing Mac has the 27.0 simulator. Run the full newer SDK suite on hosted Xcode.
+    runs-on: xcode-27
     permissions:
       contents: read
     env:
