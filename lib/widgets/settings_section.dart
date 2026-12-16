@@ -82,9 +82,8 @@ class SettingsHelpHint extends StatelessWidget {
 /// (background focus). The group adds no [Focus] nodes of its own; traversal
 /// order and externally-owned tile focus nodes are untouched.
 ///
-/// Children inherit the compact row geometry the `Focusable*ListTile`s default
-/// to, so a plain [ListTile] used as a non-interactive info row lines up with
-/// its interactive siblings instead of standing 11px taller.
+/// Children inherit the platform's row geometry, so a plain [ListTile] used as
+/// a non-interactive info row lines up with its interactive siblings.
 class SettingsGroup extends StatelessWidget {
   final String? title;
   final List<Widget> children;

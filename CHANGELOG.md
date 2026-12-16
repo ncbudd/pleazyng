@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Keep Android settings tile density inherited from the settings group so interactive and plain rows have matching height.
+- Update the Android build observer release check for all six packaged Android variants.
 - Keep the tvOS framework metadata check fixture's optimizer rooted in its temporary app tree.
 - WinGet now installs the required Microsoft Visual C++ runtime when it’s missing.
 - Refresh Apple Podfile metadata locks and align release localization counts with generated catalogs.

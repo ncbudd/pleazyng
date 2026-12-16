@@ -58,7 +58,7 @@ class FocusableListTile extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.contentPadding,
-    this.visualDensity = const VisualDensity(vertical: -3),
+    this.visualDensity,
     this.horizontalTitleGap,
     this.minLeadingWidth,
   });
