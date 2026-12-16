@@ -134,7 +134,7 @@ def is_apple_job(job: dict, run_id: str, run: dict) -> bool:
     # The unsigned suite is admitted only as a same-commit reusable job of
     # a versioned release. Standalone ci.yml keeps using hosted runners.
     return bool(
-        re.fullmatch(r"action:release:pool:public:tag:v[0-9]+\.[0-9]+\.[0-9]+", run.get("display_title") or "")
+        re.fullmatch(r"action:release:pool:(?:public|hybrid):tag:v[0-9]+\.[0-9]+\.[0-9]+", run.get("display_title") or "")
         and any(isinstance(workflow, dict)
                 and workflow.get("path") == f"{REPOSITORY}/.github/workflows/ci.yml@{sha}"
                 and workflow.get("ref") == "refs/heads/main" and workflow.get("sha") == sha

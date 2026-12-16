@@ -78,6 +78,13 @@ class AppleQueueTests(unittest.TestCase):
         self.assertTrue(queue.is_apple_job(job, "42", run))
         self.assertFalse(queue.is_apple_job(job, "43", run))
 
+    def test_hybrid_release_admits_only_same_revision_apple_ci(self):
+        run, job = private_release_ci()
+        run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.60'
+        self.assertTrue(queue.is_apple_job(job, '42', run))
+        self.assertFalse(queue.is_apple_job(job, '42', {**run, 'referenced_workflows': []}))
+        self.assertFalse(queue.is_apple_job(job, '42', {**run, 'event': 'pull_request'}))
+
     def test_only_exact_private_release_ci_job_is_admitted(self):
         run, job = private_release_ci()
         self.assertTrue(queue.is_apple_job(job, '42', run))
