@@ -102,6 +102,8 @@ def main():
     parser.add_argument("language", choices=["kotlin", "swift", "clang"])
     parser.add_argument("--tool", required=True, help="detekt CLI jar, SwiftLint or clang-tidy executable")
     parser.add_argument("--database", type=Path, help="clang compilation database directory for additional targets")
+    parser.add_argument("--files-from", type=Path,
+                        help="analyze only tracked Kotlin or Swift files listed one per line")
     parser.add_argument("--changed-lines", metavar="BASE", help="check changed implementation and header lines in a target compilation database")
     parser.add_argument("--compiler-arg", action="append", default=[], help="target flags applied by the actual compiler wrapper")
     parser.add_argument("--compiled-root", type=Path, default=ROOT, help="exact checkout used to compile the target")
@@ -111,13 +113,25 @@ def main():
     args = parser.parse_args()
     os.chdir(ROOT)
     if args.language == "kotlin":
-        subprocess.run(["java", "-Xmx1g", "-jar", args.tool, "--input", ",".join(tracked("*.kt")),
+        files = tracked("*.kt")
+        if args.files_from:
+            selected = set(args.files_from.read_text().splitlines())
+            files = [path for path in files if path in selected]
+            if not files:
+                raise SystemExit("No changed tracked Kotlin files were supplied")
+        subprocess.run(["java", "-Xmx1g", "-jar", args.tool, "--input", ",".join(files),
                         "--base-path", str(ROOT), "--baseline", str(BASE / "detekt.xml")], check=True)
     elif args.language == "swift":
         # The repository contains more Swift source files than can reliably fit
         # in one hosted runner's ARG_MAX. SwiftLint supports the same explicit
         # file list through these Xcode-compatible environment variables.
-        files = [str((ROOT / path).resolve()) for path in tracked("*.swift")]
+        paths = tracked("*.swift")
+        if args.files_from:
+            selected = set(args.files_from.read_text().splitlines())
+            paths = [path for path in paths if path in selected]
+            if not paths:
+                raise SystemExit("No changed tracked Swift files were supplied")
+        files = [str((ROOT / path).resolve()) for path in paths]
         swift_env = os.environ.copy()
         swift_env["SCRIPT_INPUT_FILE_COUNT"] = str(len(files))
         swift_env.update({f"SCRIPT_INPUT_FILE_{index}": path for index, path in enumerate(files)})

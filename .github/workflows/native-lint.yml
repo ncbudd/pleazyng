@@ -20,6 +20,32 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Select changed native source files
+        id: native-scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-${PUSH_BASE:-HEAD^}}"
+          if [[ "$base" =~ ^0+$ ]]; then base=HEAD^; fi
+          git diff --name-only --diff-filter=ACMRT "$base" HEAD -- > "$RUNNER_TEMP/native-lint-changed-paths"
+          python3 - "$RUNNER_TEMP/native-lint-changed-paths" "$RUNNER_TEMP" "$GITHUB_OUTPUT" <<'PY'
+          from pathlib import Path
+          import sys
+
+          paths = Path(sys.argv[1]).read_text().splitlines()
+          kotlin = [path for path in paths if path.endswith(".kt")]
+          swift = [path for path in paths if path.endswith(".swift")]
+          clang_suffixes = {".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm"}
+          clang = [path for path in paths if Path(path).suffix in clang_suffixes
+                   and path.startswith(("native/", "scripts/tv_mpv/"))]
+          with Path(sys.argv[3]).open("a") as output:
+              for name, files in (("kotlin", kotlin), ("swift", swift), ("clang", clang)):
+                  output.write(f"{name}={'true' if files else 'false'}\n")
+                  file_list = Path(sys.argv[2]) / f"native-lint-{name}-files"
+                  file_list.write_text("\n".join(files) + "\n")
+                  output.write(f"{name}_files={file_list}\n")
+          PY
       - name: Verify findings and test-count ratchets
         if: matrix.language == 'kotlin'
         env:
@@ -31,13 +57,13 @@ jobs:
           python3 scripts/checks/test_native_ratchet.py
           python3 scripts/checks/native_ratchet.py "$(git merge-base HEAD "$base")"
       - name: Load detekt
-        if: matrix.language == 'kotlin'
+        if: matrix.language == 'kotlin' && steps.native-scope.outputs.kotlin == 'true'
         run: |
           curl -fLsS --retry 3 https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar -o "$RUNNER_TEMP/detekt.jar"
           echo "2ce2ff952e150baf28a29cda70a363b0340b3e81a55f43e51ec5edffc3d066c1  $RUNNER_TEMP/detekt.jar" | sha256sum -c -
           echo "LINTER=$RUNNER_TEMP/detekt.jar" >> "$GITHUB_ENV"
       - name: Load SwiftLint
-        if: matrix.language == 'swift'
+        if: matrix.language == 'swift' && steps.native-scope.outputs.swift == 'true'
         run: |
           curl -fLsS --retry 3 https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip -o "$RUNNER_TEMP/swiftlint.zip"
           echo "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d  $RUNNER_TEMP/swiftlint.zip" | sha256sum -c -
@@ -45,16 +71,24 @@ jobs:
           chmod +x "$RUNNER_TEMP/swiftlint/swiftlint-static"
           echo "LINTER=$RUNNER_TEMP/swiftlint/swiftlint-static" >> "$GITHUB_ENV"
       - name: Load clang-tidy
-        if: matrix.language == 'clang'
+        if: matrix.language == 'clang' && steps.native-scope.outputs.clang == 'true'
         run: |
           echo 'clang-tidy==19.1.0.1 --hash=sha256:511fb73f2c8d86a3b34eee7c4a91306bdb17fc6f9565a662dd5ffa7b4836891d' > "$RUNNER_TEMP/clang.txt"
           python3 -m venv "$RUNNER_TEMP/clang"
           "$RUNNER_TEMP/clang/bin/pip" install --no-deps --require-hashes -r "$RUNNER_TEMP/clang.txt"
           echo "LINTER=$RUNNER_TEMP/clang/bin/clang-tidy" >> "$GITHUB_ENV"
       - name: Analyze native sources
+        if: steps.native-scope.outputs[matrix.language] == 'true'
         env:
           LANGUAGE: ${{ matrix.language }}
-        run: python3 scripts/checks/native_lint.py "$LANGUAGE" --tool "$LINTER"
+          KOTLIN_FILES: ${{ steps.native-scope.outputs.kotlin_files }}
+          SWIFT_FILES: ${{ steps.native-scope.outputs.swift_files }}
+        run: |
+          case "$LANGUAGE" in
+            kotlin) python3 scripts/checks/native_lint.py "$LANGUAGE" --tool "$LINTER" --files-from "$KOTLIN_FILES" ;;
+            swift) python3 scripts/checks/native_lint.py "$LANGUAGE" --tool "$LINTER" --files-from "$SWIFT_FILES" ;;
+            clang) python3 scripts/checks/native_lint.py "$LANGUAGE" --tool "$LINTER" ;;
+          esac
   native-targets:
     name: C++ target (${{ matrix.engine }})
     runs-on: ubuntu-24.04
