@@ -4,28 +4,24 @@ The target is the existing Timeways Linux VM with 1 GiB RAM and one vCPU.
 The deployment uses systemd, the existing TLS proxy, a filesystem jail and a
 UID-scoped outbound firewall inside that VM. Keep the public hostname
 `billing.pleazyng.app` so existing Pleazyng builds and Paymentwall callbacks
-keep their URLs. When this hostname already has live billing routes, route only
-`/account/v1/` to this service and preserve the existing hostname fallback.
+keep their URLs.
 
-## Live deployment checkpoint — 2026-11-30
+## Live deployment checkpoint — 2026-12-16
 
-The Timeways deployment is present; do not repeat the initial host installation
-or replace the existing Tunnel fallback. A read-only check found the billing
-socket, service and egress unit active. The ingress socket was
-`root:pleazyng-billing-ingress` mode `0660`. The Cloudflare Tunnel was healthy
-and its remote configuration routed `/account/v1/` and the two Paymentwall
-sandbox paths to the TLS origin before the existing hostname fallback.
+The dedicated Cloudflare Tunnel connector and billing application both run
+on Timeways. The entire hostname goes to the Timeways TLS proxy. The home
+connector is disabled and the home container is stopped. Both billing state
+directories were empty at cutover. Keep one authoritative state directory
+on Timeways and recheck it before any rollback.
 
-Public HTTPS probes returned `/health` 200, `/paymentwall/lg/sandbox` 200,
-`/paymentwall/lg/sandbox/status` 400 without its required UID,
-`/paymentwall/lg/pingback` 403 without a signed provider callback, and
-`/lg/paymentwall/entitlement` 503 while live Paymentwall is disabled. Account
-capabilities for Amazon and Play returned 404, so cross-store accounts were not
-available in that checked deployment. These dated observations do not establish
-the current service or provider state. The probe confirmed routing and the test page;
-it does not prove a Paymentwall test purchase, signed pingback, live entitlement,
-or enforcement of the host firewall across reload and reboot. Keep paid
-entitlements disabled until the provider and store gates below pass.
+With both home components offline, Cloudflare reported four healthy
+connections from Timeways. The public ingress script passed. Health and the
+sandbox page returned 200, sandbox status without a UID returned 400, and
+an unsigned pingback returned 403. Entitlement returned 503 and account
+capabilities returned 404 with live billing and accounts disabled. These
+checks do not qualify a purchase or a signed provider callback.
+
+## Provider checkpoint — 2026-11-30
 
 The host configuration was inspected on the same date: lifetime accounts,
 Amazon/Play stores, live Paymentwall, and Paymentwall Status API were disabled;
@@ -61,13 +57,8 @@ current DNS for `billing.pleazyng.app`. Inventory the other services' bind
 addresses, container and VPN networks, and public IPs or VIPs that route back
 to them. Capture a baseline of their health and the current proxy/firewall
 configuration. Keep a working management session during rollout. Use the
-existing site's certificate and DNS workflow. If a CDN or tunnel is already
-in front of the vhost, preserve its current fallback route and add
-path-specific rules for `/account/v1/`, `/paymentwall/lg/sandbox`, and
-`/paymentwall/lg/sandbox/status` to the billing TLS origin. Keep the pingback
-route on its existing path. Use the connector's verified origin addresses at
-the TLS proxy and pass only its verified client address. A DNS-only origin is
-simpler for the billing IP allowlist.
+existing site's certificate and DNS workflow. Keep the dedicated tunnel and the
+Nginx route allowlist in place. Preserve the public callback URLs.
 
 Prepare the new machine-local configuration while paid features are disabled.
 Coordinate any access, quiet-hours change, or production reload with the host
@@ -117,18 +108,18 @@ owner. The supplied files do not install themselves.
    start the egress unit and start the billing socket. Verify the public
    Unix socket is root:pleazyng-billing-ingress 0660 and the private state
    directory is 0700. Check logs for egress and namespace setup errors.
-5. **Wire the account path without replacing existing billing routes.** For
-   the current Timeways topology, install
-   `server/deploy/timeways-billing/nginx-billing-site.conf` as a dedicated
-   Nginx site. Update its connector source allowlist from the live Tunnel
-   connections, retain a TLS certificate name valid for the tunnel's
-   `originServerName`, run `nginx -t`, then reload Nginx. In the remotely
-   managed Cloudflare Tunnel configuration, put a hostname-and-path rule for
-   `billing.pleazyng.app` and `^/account/v1/.*$` before the existing hostname
-   fallback. Point it to the TLS origin with certificate verification enabled,
-   set `httpHostHeader` to `billing.pleazyng.app`, and set `originServerName`
-   to a name covered by the origin certificate. Preserve the existing fallback
-   service and final 404 rule; do not replace them. The proxy must overwrite
+5. **Route the billing hostname to Timeways.** Run the dedicated connector
+   as `pleazyng-billing-tunnel.service` on Timeways. Its Cloudflare token is
+   loaded via systemd credentials. Maintain the dedicated
+   `/usr/local/bin/pleazyng-cloudflared` binary when updating the connector.
+   Install `server/deploy/timeways-billing/nginx-billing-site.conf` as a
+   dedicated Nginx site. Allow only the local connector's source address
+   for the TLS origin connection. This can differ from its address at
+   Cloudflare. Validate with `nginx -t` before a graceful reload.
+   Configure one tunnel rule for all of `billing.pleazyng.app` with TLS
+   verification enabled, `httpHostHeader` set to `billing.pleazyng.app`
+   and `originServerName` set to the certificate name `matrix.timeways.net`.
+   Keep the final unmatched-host 404. The proxy must overwrite
    `X-Pleazyng-Client-IP` with the verified Cloudflare client address and strip
    untrusted forwarding headers. A direct proxy deployment must use the socket
    peer address instead. Validate the proxy config before reload. Keep access
@@ -154,9 +145,13 @@ owner. The supplied files do not install themselves.
    certificate expiry. Use an alert when paid service health or egress
    enforcement fails.
 
-For rollback, disable the billing socket and service and revert only its
-vhost or DNS change. Keep the database and private credential files for
-recovery. Leave the billing UID filter installed until the service is stopped.
+For a connector failure, restore the previous verified connector build and
+configuration while continuing to use the Timeways billing socket. Before
+moving a connector to another host, allow its verified source at the proxy
+and check public health through it before retiring the old connection.
+Do not restore the split routing rules or use stale billing state.
+Keep the database and private credential files for recovery.
+Leave the billing UID filter installed until the service is stopped.
 Check every existing Timeways service from the baseline again.
 
 ## Qualify and enable storefronts
