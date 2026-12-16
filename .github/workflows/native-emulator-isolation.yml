@@ -2,7 +2,7 @@ name: Native emulator isolation
 
 on:
   push:
-    branches: [main, 'audit-remediation/**']
+    branches: [main]
     paths:
       - '.github/workflows/native-emulator-isolation.yml'
       - '.github/actions/**'

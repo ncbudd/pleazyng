@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Require manual selection of reviewed branches for pull request checks and keep automatic push checks on main.
 - Match the macOS CocoaPods lock to the prepared Sherpa plugin with its bundled license notices.
 - Verify Intel macOS emulator isolation under Rosetta on Apple Silicon, using the MacBook Air for trusted releases when available.
 - Refresh store and package descriptions to explain which libraries, files and playback options each edition supports.

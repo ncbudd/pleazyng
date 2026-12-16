@@ -4,7 +4,7 @@ name: Security regressions
 # secret-free public GitHub-hosted checks. Keep permissions read-only.
 on:
   push:
-    branches: [main, 'audit-remediation/**']
+    branches: [main]
     paths-ignore:
       - 'CHANGELOG.md'
       - 'UPSTREAM_ATTRIBUTION.md'

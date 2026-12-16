@@ -1,19 +1,11 @@
-# Untrusted pull-request code runs only on disposable public GitHub-hosted
-# runners, with read-only repository access and no repository secrets.
+# Run manually on a reviewed repository ref. Keep access read-only and secret-free.
 name: Pull request checks
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: pull-request-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DASH__SUPPRESS_ANALYTICS: "true"
@@ -33,10 +25,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Validate changelog entry
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         env:
-          CHANGELOG_BASE: ${{ github.event.pull_request.base.sha }}
-          CHANGELOG_HEAD: ${{ github.event.pull_request.head.sha }}
+          CHANGELOG_BASE: origin/main
+          CHANGELOG_HEAD: ${{ github.sha }}
         run: python3 scripts/changelog.py validate --mode range --base "$CHANGELOG_BASE" --head "$CHANGELOG_HEAD"
 
       - name: Select affected suites
@@ -75,7 +67,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out pull request merge commit
+      - name: Check out reviewed revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
@@ -165,7 +157,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out pull request merge commit
+      - name: Check out reviewed revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0

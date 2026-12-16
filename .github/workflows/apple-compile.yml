@@ -17,29 +17,12 @@ on:
       - '.github/workflows/apple-compile.yml'
       - 'scripts/checks/clang_compilation_fragments.py'
       - 'scripts/checks/native_lint.py'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'ios/**'
-      - 'macos/**'
-      - 'tvos/**'
-      - 'shared/apple/**'
-      - 'native/**/apple/**'
-      - 'packages/**/ios/**'
-      - 'packages/**/macos/**'
-      - 'packages/**/darwin/**'
-      - 'mpv-build.lock.json'
-      - '.github/actions/apple-native-reliability/**'
-      - '.github/actions/setup-flutter-apple/**'
-      - '.github/workflows/apple-compile.yml'
-      - 'scripts/checks/clang_compilation_fragments.py'
-      - 'scripts/checks/native_lint.py'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: apple-compile-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   compile:
     name: Unsigned Apple compile (${{ matrix.platform }})
@@ -104,7 +87,7 @@ jobs:
       - name: Select clang-tidy for changed Apple native sources
         shell: bash
         env:
-          TARGET_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TARGET_BASE: ${{ github.event.before }}
         run: |
           base="${TARGET_BASE:-HEAD^}"
           if [[ "$GITHUB_REF" == refs/heads/integration/upstream-* || "$base" =~ ^0+$ ]]; then base=origin/main; fi

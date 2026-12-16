@@ -1,37 +1,41 @@
-"""Keep integration PR validation single-head and avoid duplicate push suites."""
+"""Keep pull requests manual and preserve post-merge checks."""
 
 from pathlib import Path
-import re
 import unittest
 
+import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+
+WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 
 
-def workflow_event_block(text: str, event: str) -> str:
-    header = text.split("\njobs:", 1)[0]
-    match = re.search(rf"(?ms)^  {re.escape(event)}:\n(.*?)(?=^  [A-Za-z][\w-]*:\n|\Z)", header)
-    return match.group(0) if match else ""
+def triggers(path):
+    events = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["on"]
+    if isinstance(events, str):
+        events = [events]
+    return dict.fromkeys(events) if isinstance(events, list) else events
 
 
 class IntegrationWorkflowConcurrencyTests(unittest.TestCase):
-    def test_full_pull_request_suite_runs_once_per_current_pr_head(self):
-        text = (ROOT / ".github/workflows/pull-request.yml").read_text(encoding="utf-8")
-        self.assertFalse(workflow_event_block(text, "push"))
-        self.assertIn("pull_request:", text)
-        self.assertIn("github.event.pull_request.number || github.run_id", text)
-        self.assertIn("workflow_dispatch:", text)
-        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
+    def test_no_automatic_pr_or_topic_branch_runs(self):
+        for path in WORKFLOWS.glob("*.y*ml"):
+            with self.subTest(workflow=path.name):
+                events = triggers(path)
+                for event in events:
+                    self.assertFalse(event.startswith("pull_request"), event)
+                    self.assertNotIn(event, {"merge_group", "issue_comment", "check_run", "check_suite"})
+                if "push" in events:
+                    self.assertEqual(events["push"].get("branches"), ["main"])
 
-    def test_specialist_suites_only_push_on_main_and_run_on_pr_changes(self):
+    def test_review_suite_is_manual_only(self):
+        self.assertEqual(set(triggers(WORKFLOWS / "pull-request.yml")), {"workflow_dispatch"})
+
+    def test_specialist_suites_keep_manual_and_main_checks(self):
         for name in ("android-native-checks", "apple-compile", "native-lint", "native-patches"):
             with self.subTest(workflow=name):
-                text = (ROOT / f".github/workflows/{name}.yml").read_text(encoding="utf-8")
-                push = workflow_event_block(text, "push")
-                self.assertTrue(push, "main must retain post-merge validation")
-                self.assertRegex(push, r"(?m)^    branches: \[main\]$")
-                self.assertNotIn("integration/upstream-", push)
-                self.assertIn("pull_request:", text)
+                events = triggers(WORKFLOWS / f"{name}.yml")
+                self.assertIn("workflow_dispatch", events)
+                self.assertEqual(events["push"]["branches"], ["main"])
 
 
 if __name__ == "__main__":

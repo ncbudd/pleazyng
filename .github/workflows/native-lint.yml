@@ -1,7 +1,5 @@
 name: Native static analysis
 on:
-  pull_request:
-    paths: ['**/*.kt', '**/*.swift', 'native/**', 'scripts/tv_mpv/**', 'docs/maintainers/native-lint/**', 'android/app/lint-baseline.xml', 'scripts/checks/native_*.py', '.github/workflows/native-lint.yml']
   push:
     branches: [main]
     paths: ['**/*.kt', '**/*.swift', 'native/**', 'scripts/tv_mpv/**', 'docs/maintainers/native-lint/**', 'android/app/lint-baseline.xml', 'scripts/checks/native_*.py', '.github/workflows/native-lint.yml']
@@ -23,10 +21,9 @@ jobs:
       - name: Select changed native source files
         id: native-scope
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
         run: |
-          base="${PR_BASE:-${PUSH_BASE:-HEAD^}}"
+          base="${PUSH_BASE:-HEAD^}"
           if [[ "$base" =~ ^0+$ ]]; then base=HEAD^; fi
           git diff --name-only --diff-filter=ACMRT "$base" HEAD -- > "$RUNNER_TEMP/native-lint-changed-paths"
           python3 - "$RUNNER_TEMP/native-lint-changed-paths" "$RUNNER_TEMP" "$GITHUB_OUTPUT" <<'PY'
@@ -49,10 +46,9 @@ jobs:
       - name: Verify findings and test-count ratchets
         if: matrix.language == 'kotlin'
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
         run: |
-          base="${PR_BASE:-${PUSH_BASE:-HEAD^}}"
+          base="${PUSH_BASE:-HEAD^}"
           if [[ "$GITHUB_REF" == refs/heads/integration/upstream-* || "$base" =~ ^0+$ ]]; then base=origin/main; fi
           python3 scripts/checks/test_native_ratchet.py
           python3 scripts/checks/native_ratchet.py "$(git merge-base HEAD "$base")"
@@ -129,7 +125,7 @@ jobs:
           cmake --build "$RUNNER_TEMP/engine" --parallel 2
       - name: Check changed native implementation and header lines with target flags
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.before }}
         run: |
           base="${BASE:-HEAD^}"
           if [[ "$GITHUB_REF" == refs/heads/integration/upstream-* || "$base" =~ ^0+$ ]]; then base=origin/main; fi
@@ -149,7 +145,7 @@ jobs:
         run: python scripts/games/prepare_steam.py
       - name: Compile Windows sinks and analyze changes against their SDK
         env:
-          TARGET_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TARGET_BASE: ${{ github.event.before }}
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

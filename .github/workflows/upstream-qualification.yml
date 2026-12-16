@@ -1,7 +1,5 @@
 name: Upstream checkpoint qualification
 on:
-  push:
-    branches: ['qualification/upstream-*']
   workflow_dispatch:
 permissions:
   contents: read
