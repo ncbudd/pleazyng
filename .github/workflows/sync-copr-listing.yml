@@ -1,0 +1,73 @@
+name: Sync COPR project listing
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pleazyng-copr-delivery
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  listing:
+    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install COPR API client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/copr-api"
+          "$RUNNER_TEMP/copr-api/bin/pip" install --disable-pip-version-check copr==2.9
+      - name: Sync public project text without submitting a build
+        env:
+          COPR_LOGIN: ${{ secrets.COPR_LOGIN }}
+          COPR_USERNAME: ${{ secrets.COPR_USERNAME }}
+          COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+          COPR_PROJECT: ${{ vars.COPR_PROJECT }}
+        run: |
+          "$RUNNER_TEMP/copr-api/bin/python" - <<'PY'
+          import os
+          from copr.v3 import Client
+
+          project = ('slskdn', 'pleazyng')
+          if os.environ['COPR_PROJECT'] != '/'.join(project):
+              raise SystemExit('Unexpected COPR project')
+          homepage = 'https://github.com/snapetech-org/pleazyng'
+          listing = {
+              'homepage': homepage,
+              'description': (
+                  'Play movies, shows and music from Plex, Jellyfin or Emby with Pleazyng. '
+                  'Open local and network files, switch audio tracks and subtitles, and '
+                  'download supported titles for offline playback. Bring your own media.\n\n'
+                  'Pleazyng is an independent GPL-3.0-only fork of Plezy maintained by SnapeTech.'
+              ),
+              'instructions': (
+                  'Check the repository table below for your Fedora version and architecture. '
+                  'Enable the repository with `sudo dnf copr enable slskdn/pleazyng`, '
+                  'then install with `sudo dnf install pleazyng`.\n\n'
+                  f'Report issues at {homepage}/issues'
+              ),
+          }
+          try:
+              proxy = Client({
+                  'copr_url': 'https://copr.fedorainfracloud.org',
+                  'login': os.environ['COPR_LOGIN'],
+                  'username': os.environ['COPR_USERNAME'],
+                  'token': os.environ['COPR_TOKEN'],
+                  'connection_attempts': 1,
+              }).project_proxy
+              before = proxy.get(*project)
+              changes = {k: v for k, v in listing.items() if before[k] != v}
+              if changes:
+                  proxy.edit(*project, **changes)
+              after = proxy.get(*project)
+          except Exception as error:
+              raise SystemExit(f'COPR listing sync failed ({type(error).__name__})') from None
+          if any(after[k] != v for k, v in listing.items()):
+              raise SystemExit('COPR listing readback differs')
+          if before['chroot_repos'] != after['chroot_repos']:
+              raise SystemExit('COPR target list changed during sync')
+          print('Verified COPR listing and targets. Updated fields:', sorted(changes))
+          PY
