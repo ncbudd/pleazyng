@@ -94,6 +94,9 @@ class FrameworkMetadataTest(unittest.TestCase):
         # Source the production functions without invoking the script's build entry point.
         self.functions = self.root / "functions.sh"
         self.functions.write_text(SCRIPT.read_text().split("# Main entry point.", 1)[0])
+        optimizer = self.root / "scripts/apple/optimize_native_bundle.py"
+        optimizer.parent.mkdir(parents=True)
+        optimizer.write_text("raise SystemExit(0)\n")
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -193,7 +196,7 @@ class FrameworkMetadataTest(unittest.TestCase):
             "TARGET_NAME": "Runner", "TARGET_BUILD_DIR": str(products),
             "BUILT_PRODUCTS_DIR": str(products), "WRAPPER_NAME": "Runner.app",
             "TVOS_DEPLOYMENT_TARGET": "16.0", "PLATFORM_NAME": "appletvsimulator",
-            "CODE_SIGNING_ALLOWED": "NO",
+            "CODE_SIGNING_ALLOWED": "NO", "FLUTTER_APPLICATION_PATH": str(self.root),
         }, check=True, capture_output=True, text=True)
         for name, path in sources.items():
             self.assertEqual((path / "Info.plist").read_bytes(), original[name])

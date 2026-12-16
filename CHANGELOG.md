@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep the tvOS framework metadata check fixture's optimizer rooted in its temporary app tree.
 - WinGet now installs the required Microsoft Visual C++ runtime when it’s missing.
 - Refresh Apple Podfile metadata locks and align release localization counts with generated catalogs.
 - TV playback settings now explain when to try HD detail, which videos skip it and how to compare the picture. HD detail remains off by default.
