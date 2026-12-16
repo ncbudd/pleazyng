@@ -1342,7 +1342,6 @@
     "mediaUnavailable": "此内容不再可用。",
     "errorLoadingFileInfo": "加载文件信息时出错：${error}",
     "errorLoadingSeries": "加载剧集时出错",
-    "noDescriptionAvailable": "暂无描述",
     "noProfilesAvailable": "没有可用的用户资料",
     "contactAdminForProfiles": "请联系服务器管理员添加用户资料",
     "unableToDetermineLibrarySection": "无法确定此项目所属的媒体库",

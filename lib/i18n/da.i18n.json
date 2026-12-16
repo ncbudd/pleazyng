@@ -1344,7 +1344,6 @@
     "mediaUnavailable": "Dette indhold er ikke længere tilgængeligt.",
     "errorLoadingFileInfo": "Fejl ved indlæsning af filinfo: ${error}",
     "errorLoadingSeries": "Fejl ved indlæsning af serie",
-    "noDescriptionAvailable": "Ingen beskrivelse tilgængelig",
     "noProfilesAvailable": "Ingen profiler tilgængelige",
     "contactAdminForProfiles": "Kontakt din serveradministrator for at tilføje profiler",
     "unableToDetermineLibrarySection": "Kunne ikke finde bibliotekssektionen for dette element",

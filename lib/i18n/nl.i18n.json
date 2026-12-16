@@ -1344,7 +1344,6 @@
     "mediaUnavailable": "Deze inhoud is niet langer beschikbaar.",
     "errorLoadingFileInfo": "Fout bij laden van bestandsinformatie: ${error}",
     "errorLoadingSeries": "Fout bij laden van serie",
-    "noDescriptionAvailable": "Geen beschrijving beschikbaar",
     "noProfilesAvailable": "Geen profielen beschikbaar",
     "contactAdminForProfiles": "Neem contact op met je serverbeheerder om profielen toe te voegen",
     "unableToDetermineLibrarySection": "Kan bibliotheeksectie voor dit item niet bepalen",

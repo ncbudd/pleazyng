@@ -1337,7 +1337,6 @@
     "mediaUnavailable": "Kandungan ini tidak lagi tersedia.",
     "errorLoadingFileInfo": "Fail pengecasan kesilapan info: ${error}",
     "errorLoadingSeries": "Kesilapan siri pengisian",
-    "noDescriptionAvailable": "Tiada penerangan yang tersedia",
     "noProfilesAvailable": "Tiada profil yang tersedia",
     "contactAdminForProfiles": "Hubungi pentadbir pelayan anda untuk menambah profil",
     "unableToDetermineLibrarySection": "Tidak dapat menentukan bahagian perpustakaan untuk item ini",

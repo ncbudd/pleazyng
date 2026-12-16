@@ -915,7 +915,6 @@
     "mediaUnavailable": "Este conteúdo já não está disponível.",
     "errorLoadingFileInfo": "Erro ao carregar as informações do ficheiro: ${error}",
     "errorLoadingSeries": "Erro ao carregar a série",
-    "noDescriptionAvailable": "Nenhuma descrição disponível",
     "noProfilesAvailable": "Nenhum perfil disponível",
     "contactAdminForProfiles": "Contacte o administrador do servidor para adicionar perfis",
     "unableToDetermineLibrarySection": "Não foi possível determinar a secção da biblioteca deste item",

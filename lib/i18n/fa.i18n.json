@@ -1344,7 +1344,6 @@
     "mediaUnavailable": "این محتوا دیگر در دسترس نیست.",
     "errorLoadingFileInfo": "خطای بارگذاری فایل اطلاعات: ${error}",
     "errorLoadingSeries": "خطای شارژ سری",
-    "noDescriptionAvailable": "هیچ توضیحی در دسترس نیست",
     "noProfilesAvailable": "هیچ پروفایل در دسترس",
     "contactAdminForProfiles": "تماس با مدیر سرور برای اضافه کردن پروفایل ها",
     "unableToDetermineLibrarySection": "نمی توانم بخش کتابخانه را برای این موضوع تعیین کنم",

@@ -1342,7 +1342,6 @@
     "mediaUnavailable": "このコンテンツは利用できなくなりました。",
     "errorLoadingFileInfo": "ファイル情報の読み込みエラー: ${error}",
     "errorLoadingSeries": "シリーズの読み込みエラー",
-    "noDescriptionAvailable": "説明はありません",
     "noProfilesAvailable": "利用可能なプロフィールがありません",
     "contactAdminForProfiles": "プロフィールを追加するには、サーバー管理者に連絡してください",
     "unableToDetermineLibrarySection": "このアイテムのライブラリセクションを判別できません",

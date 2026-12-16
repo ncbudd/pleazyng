@@ -1356,7 +1356,6 @@
     "mediaUnavailable": "Цей контент більше не доступний.",
     "errorLoadingFileInfo": "Помилка завантаження файлу інформація: ${error}",
     "errorLoadingSeries": "Серія помилок завантаження",
-    "noDescriptionAvailable": "Опис не доступний",
     "noProfilesAvailable": "Доступні профілі немає",
     "contactAdminForProfiles": "Зв'яжіться з адміністратором сервера, щоб додати профілі",
     "unableToDetermineLibrarySection": "Неможливо визначити розділ бібліотеки для цього пункту",

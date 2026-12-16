@@ -1372,7 +1372,6 @@
     "mediaUnavailable": "هذا المحتوى لم يعد متاحا.",
     "errorLoadingFileInfo": "أخطاء تحميل ملف المعلومات: ${error}",
     "errorLoadingSeries": "خطأ سلسلة تحميل",
-    "noDescriptionAvailable": "لا توجد وصفات متاحة",
     "noProfilesAvailable": "لا توجد ملفات تعريف متاحة",
     "contactAdminForProfiles": "اتصل بمدير الخادم لإضافة ملفات تعريف",
     "unableToDetermineLibrarySection": "غير قادر على تحديد قسم المكتبة لهذا العنصر",

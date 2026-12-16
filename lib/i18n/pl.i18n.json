@@ -1358,7 +1358,6 @@
     "mediaUnavailable": "Ta treść nie jest już dostępna.",
     "errorLoadingFileInfo": "Błąd ładowania informacji o pliku: ${error}",
     "errorLoadingSeries": "Błąd ładowania serialu",
-    "noDescriptionAvailable": "Brak dostępnego opisu",
     "noProfilesAvailable": "Brak dostępnych profili",
     "contactAdminForProfiles": "Skontaktuj się z administratorem serwera, aby dodać profile",
     "unableToDetermineLibrarySection": "Nie można określić sekcji biblioteki dla tego elementu",

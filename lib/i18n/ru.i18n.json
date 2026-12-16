@@ -1358,7 +1358,6 @@
     "mediaUnavailable": "Этот контент больше недоступен.",
     "errorLoadingFileInfo": "Ошибка загрузки информации о файле: ${error}",
     "errorLoadingSeries": "Ошибка загрузки сериала",
-    "noDescriptionAvailable": "Описание недоступно",
     "noProfilesAvailable": "Профили недоступны",
     "contactAdminForProfiles": "Обратитесь к администратору сервера для добавления профилей",
     "unableToDetermineLibrarySection": "Не удаётся определить раздел библиотеки для этого элемента",

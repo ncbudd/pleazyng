@@ -1344,7 +1344,6 @@
     "mediaUnavailable": "Det här innehållet är inte längre tillgängligt.",
     "errorLoadingFileInfo": "Fel vid laddning av filinformation: ${error}",
     "errorLoadingSeries": "Fel vid laddning av serie",
-    "noDescriptionAvailable": "Ingen beskrivning tillgänglig",
     "noProfilesAvailable": "Inga profiler tillgängliga",
     "contactAdminForProfiles": "Kontakta din serveradministratör för att lägga till profiler",
     "unableToDetermineLibrarySection": "Kan inte avgöra biblioteksavdelningen för detta objekt",

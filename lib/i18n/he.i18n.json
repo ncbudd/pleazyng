@@ -1346,7 +1346,6 @@
     "mediaUnavailable": "תוכן זה כבר לא זמין.",
     "errorLoadingFileInfo": "טעות טעינה קובץ מידע: ${error}",
     "errorLoadingSeries": "שגיאות סדרת טעינה",
-    "noDescriptionAvailable": "אין תיאור זמין",
     "noProfilesAvailable": "אין פרופיל זמין",
     "contactAdminForProfiles": "צור קשר עם מנהל השרת שלך כדי להוסיף פרופיל",
     "unableToDetermineLibrarySection": "אי אפשר לקבוע את סעיף הספרייה עבור פריט זה",

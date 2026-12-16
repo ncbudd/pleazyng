@@ -1344,7 +1344,6 @@
     "mediaUnavailable": "Бұл мазмұн енді қолжетімді емес.",
     "errorLoadingFileInfo": "Файл ақпаратын жүктеу қатесі: ${error}",
     "errorLoadingSeries": "Сериалды жүктеу қатесі",
-    "noDescriptionAvailable": "Сипаттамасы жоқ",
     "noProfilesAvailable": "Профильдер жоқ",
     "contactAdminForProfiles": "Профиль қосу үшін администраторға хабарласыңыз",
     "unableToDetermineLibrarySection": "Кітапхана бөлімін анықтау мүмкін болмады",

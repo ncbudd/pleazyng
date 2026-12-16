@@ -1346,7 +1346,6 @@
     "mediaUnavailable": "Ce contenu n’est plus disponible.",
     "errorLoadingFileInfo": "Erreur lors du chargement des informations sur le fichier : ${error}",
     "errorLoadingSeries": "Erreur lors du chargement de la série",
-    "noDescriptionAvailable": "Aucune description disponible",
     "noProfilesAvailable": "Aucun profil disponible",
     "contactAdminForProfiles": "Contactez votre administrateur serveur pour ajouter des profils",
     "unableToDetermineLibrarySection": "Impossible de déterminer la section de la bibliothèque pour cet élément",

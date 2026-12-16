@@ -1344,7 +1344,6 @@
     "mediaUnavailable": "Bu məzmun artıq əlçatan deyil.",
     "errorLoadingFileInfo": "Fayl məlumatı yüklənərkən xəta: ${error}",
     "errorLoadingSeries": "Serial yüklənərkən xəta",
-    "noDescriptionAvailable": "Təsvir əlçatan deyil",
     "noProfilesAvailable": "Profil yoxdur",
     "contactAdminForProfiles": "Profil əlavə etmək üçün server inzibatçınızla əlaqə saxlayın",
     "unableToDetermineLibrarySection": "Bu element üçün kitabxana bölməsi müəyyən edilə bilmədi",

@@ -1350,7 +1350,6 @@
     "mediaUnavailable": "This content is no longer available.",
     "errorLoadingFileInfo": "Error loading file info: ${error}",
     "errorLoadingSeries": "Error loading series",
-    "noDescriptionAvailable": "No description available",
     "noProfilesAvailable": "No profiles available",
     "contactAdminForProfiles": "Contact your server administrator to add profiles",
     "unableToDetermineLibrarySection": "Unable to determine library section for this item",
