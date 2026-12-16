@@ -307,7 +307,6 @@ EmbedFlutterFrameworks() {
     NormalizeFrameworkMinimumOSVersion "$framework" "$minimum_os_version"
     CodeSignFramework "$framework"
   done
-  python3 "$FLUTTER_APPLICATION_PATH/scripts/apple/optimize_native_bundle.py" --xcode-phase
 }
 
 SyncRunnerVersion() {

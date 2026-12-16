@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Remove verified static tvOS wrappers before optimizing and signing the packaged frameworks.
 - Run iOS simulator tests on hosted Xcode and use installed Python for Mac packaging.
 - Require manual selection of reviewed branches for pull request checks and keep automatic push checks on main.
 - Match the macOS CocoaPods lock to the prepared Sherpa plugin with its bundled license notices.

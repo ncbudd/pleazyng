@@ -522,6 +522,7 @@
 				7C33FC680D67B3859BF9AE6C /* [CP] Embed Pods Frameworks */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				A511C0000000000000000002 /* Prune verified static MPVKit wrappers */,
+				A511C0000000000000000003 /* Optimize tvOS release bundle */,
 			);
 			buildRules = (
 			);
@@ -818,6 +819,18 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/prune_static_mpv_frameworks.py\"\n";
+		};
+		A511C0000000000000000003 /* Optimize tvOS release bundle */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Optimize tvOS release bundle";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\npython3 \"$SRCROOT/../scripts/apple/optimize_native_bundle.py\" --xcode-phase\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

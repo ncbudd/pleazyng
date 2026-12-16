@@ -602,7 +602,7 @@ class XcodePhaseIntegrationTests(unittest.TestCase):
         assert prune_phase is not None
         self.assertLess(phase_ids.index(phase.group(1)), phase_ids.index(prune_phase.group(1)))
 
-    def test_prune_phase_is_last_on_each_runner_target(self) -> None:
+    def test_prune_phase_precedes_optimization_on_each_runner_target(self) -> None:
         repo = Path(__file__).resolve().parents[2]
         for platform in ("ios", "tvos", "macos"):
             with self.subTest(platform=platform):
@@ -634,6 +634,12 @@ class XcodePhaseIntegrationTests(unittest.TestCase):
                 phase_ids = re.findall(r"([0-9A-F]{24}) /\* .*? \*/", build_phases.group(1))
                 self.assertTrue(phase_ids)
                 self.assertIn(phase_id, phase_ids)
+                cleanup = {"ios": "Optimize iOS release bundle", "tvos": "Optimize tvOS release bundle",
+                           "macos": "Verify native macOS plugins"}[platform]
+                self.assertLess(build_phases.group(1).index(phase_id), build_phases.group(1).index(cleanup))
+                if platform == "tvos":
+                    self.assertIn("optimize_native_bundle.py", project)
+                    self.assertNotIn("optimize_native_bundle.py", (repo / "tvos/scripts/xcode_appletv.sh").read_text())
 
     def test_simulator_probe_uses_the_frozen_tvos_package_revision(self) -> None:
         repo = Path(__file__).resolve().parents[2]
