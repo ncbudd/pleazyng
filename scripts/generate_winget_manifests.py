@@ -63,6 +63,9 @@ def main() -> int:
         f"  - Architecture: {architecture}\n"
         f"    InstallerUrl: {installer_url}\n"
         f"    InstallerSha256: {digest}\n"
+        "    Dependencies:\n"
+        "      PackageDependencies:\n"
+        f"        - PackageIdentifier: Microsoft.VCRedist.2015+.{architecture}\n"
         for architecture in architectures
     )
 
