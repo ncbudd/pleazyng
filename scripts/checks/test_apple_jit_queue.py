@@ -300,6 +300,16 @@ class AppleQueueTests(unittest.TestCase):
         self.assertEqual(api.call_args.args,
                          ("api", "repos/snapetech-org/pleazyng/actions/runs/42/jobs?per_page=30&page=2"))
 
+    def test_hybrid_release_drains_only_after_all_live_work_finishes(self):
+        run = {**failed_release(), 'display_title': 'action:release:pool:hybrid:tag:v3.0.60'}
+        failed = {'name': 'Release CI / Apple native reliability', 'status': 'completed', 'conclusion': 'failure'}
+        jobs = [failed, apple_job()]
+        self.assertTrue(release.failed_build_has_drained(run, jobs))
+        self.assertFalse(release.failed_build_has_drained(run, jobs + [apple_job('in_progress')]))
+        self.assertFalse(release.failed_build_has_drained(run, jobs + [{'name': 'webOS', 'status': 'in_progress'}]))
+        self.assertFalse(release.failed_build_has_drained(run, [failed]))
+        self.assertFalse(release.failed_build_has_drained({**run, 'actor': {'login': 'other'}}, jobs))
+
     def test_cancellation_waits_for_public_jobs_and_queued_packages(self):
         failed = {"name": "WebOS", "status": "completed", "conclusion": "failure"}
         pending_apple = apple_job()

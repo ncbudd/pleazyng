@@ -160,7 +160,9 @@ def is_failed_release_build(run: dict, jobs: list[dict]) -> bool:
         and run.get("head_branch") == "main"
         and repository.get("full_name") == REPOSITORY
         and path.split("@", 1)[0] == ".github/workflows/build.yml"
-        and re.match(r"^action:(?:build|release):pool:private(?::|$)", title) is not None
+        and (re.match(r"^action:(?:build|release):pool:private(?::|$)", title) is not None
+             or (re.fullmatch(r"action:release:pool:hybrid:tag:v[0-9]+\.[0-9]+\.[0-9]+", title)
+                 and any(is_apple_job(job, str(run.get("id")), run) for job in jobs)))
         and any(job.get("conclusion") in {"failure", "timed_out", "cancelled"} for job in jobs)
     )
 
