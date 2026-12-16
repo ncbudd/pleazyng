@@ -6,6 +6,46 @@ import 'package:http/testing.dart';
 import 'package:plezy/services/supporter/lifetime_account_client.dart';
 
 void main() {
+  test('gift pairing uses only the authenticated store and never caches the code', () async {
+    final token = List.filled(64, 'a').join();
+    final suffix = List.filled(32, 'b').join();
+    String? saved;
+    var store = 'play';
+    final client = LifetimeAccountClient(
+      store: 'play',
+      read: (_) async => saved,
+      write: (_, value) async {
+        saved = value;
+      },
+      client: MockClient((request) async {
+        switch (request.url.pathSegments.last) {
+          case 'capabilities':
+            return http.Response('{"available":true,"giftPairing":true}', 200);
+          case 'login':
+            return http.Response(
+              jsonEncode({'handle': 'alice', 'accountId': '5a5ed9bb-84fb-4f2a-a321-4b657bf7d02e', 'token': token}),
+              200,
+            );
+          case 'state':
+            return http.Response('{"owned":false}', 200);
+          case 'gift-pair':
+            expect(request.headers['authorization'], 'Bearer $token');
+            expect(request.method, 'POST');
+            return http.Response(jsonEncode({'pair': '$store.$suffix'}), 200);
+          default:
+            return http.Response('', 404);
+        }
+      }),
+    );
+    addTearDown(client.dispose);
+    await client.refresh();
+    await client.signIn('alice', 'a test only passphrase', create: false);
+    expect(await client.giftPair(), 'play.$suffix');
+    expect(saved, isNot(contains(suffix)));
+    store = 'apple';
+    await expectLater(client.giftPair(), throwsA(isA<LifetimeAccountFailure>()));
+  });
+
   test('keeps verified access during an outage, then processes a refund and sign-out', () async {
     var now = DateTime.utc(2026, 11, 30);
     var owned = true;

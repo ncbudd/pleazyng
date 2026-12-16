@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Claim email gifts with a short-lived pairing code from your signed-in app. The gift page never asks for your password.
 - Keep all Sherpa license notices in the flat iOS framework and verify that its signature covers Info.plist before packaging.
 - Support account requests from clients that send the request body without a declared size.
 - Add Cloudflare account recovery, signed lifetime access and verified email gifts for supported Apple and Google Play stores.

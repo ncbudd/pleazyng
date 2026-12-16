@@ -13,7 +13,7 @@ const passwordOK = s => typeof s==='string' && Buffer.byteLength(s)>=14 && Buffe
 const hash = (password,salt) => scryptSync(password,salt,32,{N:32768,r:8,p:3,maxmem:48*1024*1024}).toString('hex');
 const auth = ['register','recover','login'];
 const security = ['password','recovery-code','revoke-sessions'];
-const supported = [...auth,...security,'delete','logout','claim','state','gift-order','gift-purchase','gift-status','redeem'];
+const supported = [...auth,...security,'delete','logout','claim','state','gift-order','gift-purchase','gift-status','gift-pair','redeem'];
 const pattern = /^\/(pipstead\/)?account\/v1\/([a-z-]+)$/;
 
 export async function accountRoute(request,env) {
@@ -25,12 +25,14 @@ export async function accountRoute(request,env) {
   const op = match[2];
   const provider = new Stores(env,app);
   if (!provider.enabled(store)) return fail(404);
-  const web = request.headers.has('Origin');
-  if ((web && (request.headers.get('Origin')!==url.origin ||
-      !['register','login','redeem','logout'].includes(op))) || !request.headers.get('CF-Connecting-IP')) return fail(403);
+  // The claim page may only deposit a gift. It never gets an account session.
+  if (!request.headers.get('CF-Connecting-IP')) return fail(403);
+  if (op==='redeem') {
+    if (request.headers.get('Origin')!==url.origin || request.headers.has('Authorization')) return fail(403);
+  } else if (request.headers.has('Origin')) return fail(403);
   if (request.method !== (['state','capabilities'].includes(op)?'GET':'POST')) return fail(405);
   if (op === 'capabilities') return json({available:true,import:true,accountSecurity:true,durableOffline:true,
-    nativeGift:provider.gifts(store),recoverNativeGift:true});
+    giftPairing:true,nativeGift:provider.gifts(store),recoverNativeGift:true});
   if (!supported.includes(op)) return fail(404);
   const ip = request.headers.get('CF-Connecting-IP');
   if (!(await env.ACCOUNT_LIMIT.limit({key:ip})).success) return fail(429);
@@ -57,6 +59,8 @@ export class Accounts {
     this.run('CREATE TABLE IF NOT EXISTS users(uid TEXT PRIMARY KEY, handle TEXT UNIQUE, salt TEXT, password TEXT, recovery TEXT, revision INTEGER DEFAULT 0)');
     this.run('CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid TEXT, expiry INTEGER)');
     this.run('CREATE INDEX IF NOT EXISTS by_user ON sessions(uid,expiry)');
+    this.run('CREATE TABLE IF NOT EXISTS pairs(pair TEXT PRIMARY KEY, token TEXT UNIQUE, store TEXT, expiry INTEGER)');
+    this.run('CREATE INDEX IF NOT EXISTS pair_expiry ON pairs(expiry)');
     this.run('CREATE TABLE IF NOT EXISTS claims(store TEXT, proof TEXT, uid TEXT, PRIMARY KEY(store,proof))');
     this.run('CREATE INDEX IF NOT EXISTS owner ON claims(uid)');
     this.run('CREATE TABLE IF NOT EXISTS gifts(ref TEXT PRIMARY KEY, buyer TEXT, store TEXT, created INTEGER, email TEXT, proof TEXT, secret TEXT UNIQUE, recipient TEXT, status TEXT, UNIQUE(store,proof))');
@@ -147,7 +151,11 @@ export class Accounts {
       }
       if (auth.includes(op)) return this.db.transactionSync(()=>this.authenticate(op,body));
       const bearer = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('Authorization')||'');
-      const token = bearer && digest(bearer[1]);
+      let token = bearer && digest(bearer[1]);
+      if (op==='redeem') {
+        if (bearer || typeof body.pair!=='string' || !/^[a-f0-9]{32}$/.test(body.pair)) return fail(400);
+        token = this.one('SELECT token FROM pairs WHERE pair=? AND store=? AND expiry>?',digest(body.pair),store,Date.now())?.token;
+      }
       const user = token && this.session(token);
       if (!user) return fail(401);
       if (security.includes(op)||op==='delete'||op==='logout')
@@ -198,6 +206,14 @@ export class Accounts {
     return this.gift({op,body,store,uid,token,provider});
   }
   async gift({op,body,store,uid,token,provider}) {
+    if (op==='gift-pair') {
+      const pair = randomBytes(16).toString('hex');
+      this.db.transactionSync(()=>{
+        this.run('DELETE FROM pairs WHERE expiry<=? OR token=?',Date.now(),token);
+        this.run('INSERT INTO pairs VALUES(?,?,?,?)',digest(pair),token,store,Date.now()+600000);
+      });
+      return json({pair:store+'.'+pair});
+    }
     if (op==='gift-order') {
       if (!provider.gifts(store)) return fail(404);
       const email = typeof body.email==='string' ? body.email.trim():'';
@@ -240,6 +256,8 @@ export class Accounts {
       if (!payment.owned || payment.order!==order.ref) return fail(422);
       if (!this.session(token)) return fail(401);
       return this.db.transactionSync(()=>{
+        const valid = this.one('DELETE FROM pairs WHERE pair=? AND token=? AND store=? AND expiry>? RETURNING token',digest(body.pair),token,store,Date.now());
+        if (!valid) return fail(401);
         const claimed = this.one("UPDATE gifts SET recipient=?,secret=NULL,status='claimed' WHERE ref=? AND status='fulfilled' RETURNING ref",uid,order.ref);
         if (!claimed) return fail(409);
         this.run('UPDATE users SET revision=revision+1 WHERE uid=?',uid);

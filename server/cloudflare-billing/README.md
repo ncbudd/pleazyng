@@ -72,3 +72,20 @@ _lifetime_gift (consumable). Verify the gift order ID in the store response
 before delivery. Test the claim link in a different account, duplicate claims,
 retry after mail failure, refund and offline grant refresh. Only production
 transactions are accepted. Do not enable live LG payments on these routes.
+
+## Gift claim security
+
+Recipients sign in only inside the installed app. In the lifetime account
+screen, request a gift pairing code. Enter it on the HTTPS claim page from
+the email. It is scoped to the app, store and current session. A newer code,
+sign-out or session revocation invalidates it. Pairing expires after ten
+minutes. The email link and pairing code are both needed. Neither is an
+account password, a recovery code or a session credential. Do not send a
+pairing code to support. Refresh access in the app after claiming.
+
+The browser cannot call native account operations. The claim page removes
+the link fragment from history immediately, uses a per-response CSP nonce,
+and sends no credentials, referrers or third-party requests. Never enable
+request-body collection or URL logging for this service. Preserve the
+Worker's closed route on quota exhaustion. Keep live account and purchase
+verification secrets out of previews and app signing workflows.

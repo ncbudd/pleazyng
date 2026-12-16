@@ -418,6 +418,24 @@ class _LifetimeAccountDialogState extends State<_LifetimeAccountDialog> {
                             success: t.appAccess.accountIdCopied,
                           ),
                   ),
+                  if (account.giftPairing)
+                    _action(
+                      '${t.appAccess.giftTitle} · ${t.companionRemote.pairing.codeTitle}',
+                      _busy
+                          ? null
+                          : () => _run(() async {
+                              final pairing = await account.giftPair();
+                              if (!context.mounted) return;
+                              await showDialog<void>(
+                                context: context,
+                                builder: (dialog) => AlertDialog(
+                                  title: Text(t.companionRemote.pairing.codeTitle),
+                                  content: SelectableText(pairing),
+                                  actions: [_action(t.common.close, () => Navigator.pop(dialog))],
+                                ),
+                              );
+                            }),
+                    ),
                   if (account.accountSecurity)
                     ExpansionTile(
                       title: Text(t.appAccess.accountSecurity),

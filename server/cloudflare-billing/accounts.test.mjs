@@ -67,9 +67,15 @@ test('separate apps, one owner, verified refund, durable gift retry and single r
   assert.equal((await call('gift-status',{},buyer.token)).status,'fulfilled');
   await call('gift-purchase',payment,buyer.token);
   assert.equal(mailAttempts,2);
-  await call('redeem',{code:delivered},buyer.token,409);
-  await call('redeem',{code:delivered},recipient.token);
-  await call('redeem',{code:delivered},recipient.token,409);
+  const pairFor = async token => (await call('gift-pair',{},token)).pair.split('.')[1];
+  await call('redeem',{code:delivered,pair:await pairFor(buyer.token)},null,409);
+  const stale = await pairFor(recipient.token);
+  const pair = await pairFor(recipient.token);
+  await call('redeem',{code:delivered,pair:stale},null,401);
+  await call('redeem',{code:delivered,pair},recipient.token,400);
+  await call('redeem',{code:delivered,pair},null);
+  await call('redeem',{code:delivered,pair},null,401);
+  await call('redeem',{code:delivered,pair:await pairFor(recipient.token)},null,409);
   assert.ok((await call('state',{},recipient.token)).owned);
   owned=false;
   assert.equal((await call('state',{},buyer.token)).owned,false);
@@ -95,4 +101,42 @@ test('account ingress bounds streamed requests with no Content-Length',async()=>
     method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.7'},body}),env);
   assert.deepEqual(await (await post('{}')).json(),{name:'pipstead',size:2});
   assert.equal((await post('x'.repeat(65537))).status,413);
+});
+
+test('browser claim is isolated from native authentication and has a fresh script nonce', async()=>{
+  const {claimPage}=await import('./claim.mjs');
+  const {accountRoute}=await import('./accounts.mjs');
+  const page=claimPage(), html=await page.text();
+  const csp=page.headers.get('Content-Security-Policy');
+  assert.doesNotMatch(csp,/unsafe-inline|unsafe-eval/);
+  assert.notEqual(csp,claimPage().headers.get('Content-Security-Policy'));
+  assert.match(csp,/frame-ancestors 'none'/);
+  assert.ok(csp.includes("'nonce-"+html.match(/<script nonce="([^"]+)"/)[1]+"'"));
+  assert.doesNotMatch(html,/type="password"|Authorization:|\/login|\/register/);
+  const origin='https://billing.pleazyng.app';
+  const env={PLEAZYNG_PLAY:'{"qualified":true}'};
+  const attempt=(op,source,headers={})=>accountRoute(new Request(origin+'/account/v1/'+op+'?store=play',{
+    method:'POST',headers:{Origin:source,'CF-Connecting-IP':'192.0.2.1',...headers},body:'{}'}),env);
+  for(const op of ['login','register','gift-pair','delete','recover','logout'])
+    assert.equal((await attempt(op,origin)).status,403);
+  assert.equal((await attempt('redeem','https://example.org')).status,403);
+  assert.equal((await attempt('redeem',origin,{Authorization:'Bearer test'})).status,403);
+});
+
+test('expiry, logout and session revocation invalidate outstanding pairs',async t=>{
+  const call=setup();
+  const first=await call('register',{handle:'testuser',password});
+  const pair=async token=>(await call('gift-pair',{},token)).pair.split('.')[1];
+  const redeem=async pair=>call('redeem',{pair,code:'c'.repeat(64)},null,401);
+  const initial=await pair(first.token);
+  const other=await call('login',{handle:'testuser',password});
+  await call('revoke-sessions',{password,all:false},other.token);
+  await redeem(initial);
+  const next=await pair(other.token);
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now+601000);
+  await redeem(next);
+  const last=await pair(other.token);
+  await call('logout',{},other.token);
+  await redeem(last);
 });

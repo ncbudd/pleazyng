@@ -56,6 +56,7 @@ class LifetimeAccountClient extends ChangeNotifier {
   bool _available = false;
   bool _canImport = false;
   bool _nativeGift = false;
+  bool _giftPairing = false;
   bool _recoverNativeGift = false;
   bool _accountSecurity = false;
   bool _durableOffline = false;
@@ -66,6 +67,7 @@ class LifetimeAccountClient extends ChangeNotifier {
   bool get available => _available || signedIn;
   bool get canImport => _canImport;
   bool get nativeGift => _nativeGift;
+  bool get giftPairing => signedIn && _giftPairing;
   bool get recoverNativeGift => _recoverNativeGift;
   bool get accountSecurity => _accountSecurity;
   bool get signedIn => _session != null;
@@ -93,6 +95,7 @@ class LifetimeAccountClient extends ChangeNotifier {
     final capabilities = await _request('capabilities', get: true);
     _available = capabilities['available'] == true;
     _canImport = _available && capabilities['import'] == true;
+    _giftPairing = _available && capabilities['giftPairing'] == true;
     _nativeGift = _available && capabilities['nativeGift'] == true;
     _recoverNativeGift = _available && capabilities['recoverNativeGift'] == true;
     _accountSecurity = _available && capabilities['accountSecurity'] == true;
@@ -166,6 +169,17 @@ class LifetimeAccountClient extends ChangeNotifier {
     }
     return code;
   }
+
+  Future<String> giftPair() => _serial.run(() async {
+    final session = _requireSession();
+    if (!giftPairing) throw const LifetimeAccountFailure(LifetimeAccountError.unavailable);
+    final result = await _request('gift-pair', token: session.token);
+    final pair = result['pair'];
+    if (pair is! String || !pair.startsWith('$store.') || !RegExp(r'^(apple|play)\.[0-9a-f]{32}$').hasMatch(pair)) {
+      throw const LifetimeAccountFailure(LifetimeAccountError.unavailable);
+    }
+    return pair;
+  });
 
   _LifetimeSession _requireSession() =>
       _session ?? (throw const LifetimeAccountFailure(LifetimeAccountError.signedOut));
