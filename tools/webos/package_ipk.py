@@ -28,7 +28,7 @@ AR_MAGIC = b"!<arch>\n"
 AR_BLOCK = 60
 PACKAGER_VERSION = "2"
 MAINTAINER = "SnapeTech <noreply@github.com>"
-DESCRIPTION = "Plex media client for LG webOS TVs."
+DESCRIPTION = "Play movies, shows and music from Plex, Jellyfin or Emby on LG webOS TVs."
 ROOT = Path(__file__).resolve().parents[2]
 VISUALIZER_FILES = {
     "libmilkrust_native.so": ("librarySha256", 256 * 1024 * 1024),

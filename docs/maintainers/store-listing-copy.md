@@ -33,13 +33,13 @@ also syncs these fields. Published versions require an approved update.
 Use the subtitle for the broader player and reader features. Keep server
 compatibility terms limited to supported sources. See [Apple’s product page guidance](https://developer.apple.com/app-store/product-page/).
 
-Amazon Appstore short description (64 characters):
+Amazon Appstore short description (73 characters):
 
-> Browse and play your Plex, Jellyfin or Emby libraries on Fire TV
+> Watch movies and shows from your Plex, Jellyfin or Emby server on Fire TV
 
-AppStream summary (30 characters):
+AppStream summary (56 characters):
 
-> Plex, Jellyfin and Emby client
+> Play movies, shows and music from Plex, Jellyfin or Emby
 
 ## Cross-platform package description
 
@@ -47,7 +47,11 @@ Use this for general-purpose desktop/package listings only when the package
 supports the described controls and media. It is not a default for phone or TV
 store listings.
 
-> Pleazyng connects to your own Plex, Jellyfin or Emby server so you can browse and play available video and music, continue from saved progress, manage watchlists, and choose available audio and subtitle tracks. Depending on the server and device, you can also use supported Live TV and DVR, offline downloads, and Watch Together playback. Features and playback quality depend on the server, account permissions, media, device and distribution channel. Pleazyng does not provide media or a server. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
+> Search your Plex, Jellyfin or Emby libraries, resume a show or play an album. Pleazyng also opens local and network files, so you can listen to audiobooks and podcasts or read EPUB books, PDFs and comics without a media server.
+>
+> Choose audio tracks and subtitles, adjust playback speed and save supported titles for offline use. With a compatible server, you can also watch live TV, use DVR or start a Watch Together session with others who have access to the same title on that server.
+>
+> Bring your own media. Playback and offline access depend on your device, source and permissions.
 
 ## Amazon Appstore: Fire TV
 
@@ -57,25 +61,25 @@ Dolby Vision, downloads, Watch Together, or cross-device claim.
 
 **Short description:**
 
-> Browse and play your Plex, Jellyfin or Emby libraries on Fire TV
+> Watch movies and shows from your Plex, Jellyfin or Emby server on Fire TV
 
 **Long description:**
 
-> Pleazyng for Fire TV lets you browse and play video from your own Plex, Jellyfin or Emby media server using a Fire TV remote.
+> Find a movie for tonight or pick up a show where you left off. Pleazyng connects your Fire TV to your own Plex, Jellyfin or Emby server.
 >
-> Connect to a server account, choose a library and title, then play available video. During playback, select audio and subtitle tracks provided by your server and use the playback controls available on your device.
+> Use your remote to browse your library, choose a title and start watching. During playback, switch audio tracks or turn on subtitles when your server provides them.
 >
-> Pleazyng does not provide movies, shows, server accounts or hosted media. You need network access and access to a compatible server. Available titles and playback options depend on your server, media, account permissions and Fire TV device.
+> You need network access and an account on a compatible server. Pleazyng supplies no movies, shows, channels or server accounts. Available titles and playback options depend on your server, account permissions, media and Fire TV device.
 >
 > Pleazyng uses Trakt but is not endorsed or certified by Trakt.
 
-**Feature bullets:**
+**Feature bullets**
 
-- Connect to a Plex, Jellyfin or Emby server you use.
-- Browse video libraries with a Fire TV remote.
-- Resume server-saved playback progress.
-- Select the audio and subtitle tracks your server provides.
-- Use your own media; Pleazyng does not include video content.
+- Browse movies and shows with your Fire TV remote.
+- Connect to your Plex, Jellyfin or Emby server.
+- Resume a show from the position saved on your server.
+- Choose available audio tracks and subtitles.
+- Bring your own library. No video content is included.
 
 Keep the app title and publisher identity consistent with the installed app and
 the seller account. Do not include prices, ASINs, unrelated platform names,
@@ -86,7 +90,9 @@ listing metadata must not state the app or IAP price.
 
 > Pick up a show where you left off, find a movie on your watchlist or play music from your own Plex, Jellyfin or Emby server. Pleazyng is a media player for Android phones, tablets and TV.
 >
-> Choose an audio track or turn on subtitles while you watch. On supported devices and servers, you can download titles for offline viewing, watch live TV, use DVR or start a Watch Together session.
+> Choose an audio track or turn on subtitles while you watch. Adjust playback speed and audio sync, or watch in HDR or Dolby Vision on compatible devices.
+>
+> On supported devices and servers, you can download titles for offline viewing, watch live TV, use DVR or start a Watch Together session with people who can access the same media on your server.
 >
 > You need access to a compatible server. Pleazyng supplies no media or server. Available features and playback quality depend on your server, account, media and device. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
 
@@ -211,7 +217,13 @@ other mobile platforms or app marketplaces in Apple metadata.
 
 ## Microsoft Store
 
-> Pleazyng connects your Windows PC to your own Plex, Jellyfin or Emby server. Browse and play available media, follow saved playback progress, manage watchlists, and use the audio, subtitle and playback controls supported by your server and device. Pleazyng does not provide media or a server. Available titles and features depend on your server, account, media and Windows device. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
+> Search your Plex, Jellyfin or Emby libraries, resume a show or play an album. Pleazyng also opens local and network files, so you can listen to audiobooks and podcasts or read EPUB books, PDFs and comics without a media server.
+>
+> Choose audio tracks and subtitles, adjust playback speed and save supported titles for offline use. With a compatible server, you can also watch live TV, use DVR or start a Watch Together session with others who have access to the same title on that server.
+>
+> Bring your own media. Playback and offline access depend on your device, source and permissions.
+>
+> Pleazyng uses Trakt but is not endorsed or certified by Trakt.
 
 Use screenshots from the Windows Store package and show the desktop experience.
 Do not imply that TV remotes, Fire TV, Apple devices or Android-only functions
@@ -219,11 +231,53 @@ are part of the Windows package.
 
 ## Samsung and LG TV stores
 
-> Pleazyng connects your TV to your own Plex, Jellyfin or Emby server. Browse and play available video with your TV remote. Available titles and playback options depend on your server, account, media and TV model. Pleazyng does not provide media or a server. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
+### Samsung TV
+
+> Watch movies, pick up a show where you left off or play music from your Plex, Jellyfin or Emby server on your Samsung TV. Use your remote to search connected libraries, choose audio tracks and turn on subtitles.
+>
+> Pleazyng supports H.264 video up to 1080p with AAC or MP3 audio on Samsung TV. Your server may convert other formats for playback. Features depend on your server and TV.
+>
+> You need access to a compatible media server. Pleazyng does not supply a streaming catalog. Published and maintained by Snape Technologies Limited.
+
+Search tags
+
+> Plex,Jellyfin,Emby,media,video,music,movies,player
+
+### LG webOS TV
+
+Use this purchase disclosure only for the seven-day trial edition with the matching lifetime offer.
+
+> Watch movies, catch up on shows or play music from your own Plex, Jellyfin or Emby server on your LG TV. Use your remote to browse your library, choose a title and start playing.
+>
+> Try all features for seven days, then unlock Pleazyng for life with a one-time purchase at a USD 2.99 base price. There is no subscription.
+>
+> You need access to a compatible server. Pleazyng does not provide media or a server. Available titles and playback options depend on your server, account, files and TV model. Pleazyng uses Trakt but is not endorsed or certified by Trakt.
 
 Use actual captures from the matching Tizen or webOS package and TV model. Do not
 claim HDR, Dolby Vision, a codec, audio format, resolution, IAP or playback
 behavior unless that exact build and target device support it.
+
+## Roku Streaming Store
+
+On-device description
+
+> Watch videos from your Plex, Jellyfin or Emby server on Roku. Browse your library with the remote or listen to a podcast from an RSS feed. Bring your own media and HTTPS sources.
+
+Online description
+
+> Choose a movie from your personal library or listen to the latest episode of a podcast on your TV. Pleazyng lets you browse your Plex, Jellyfin or Emby server with the Roku remote.
+>
+> Connect using your HTTPS server address and a Plex access token or your Jellyfin or Emby sign-in. You can also open an authorized MP4 or HLS stream or browse a public podcast RSS feed over HTTPS.
+>
+> Pleazyng includes no media, channels or server accounts. Playback depends on your source, network, file format and Roku device.
+
+## Huawei AppGallery
+
+For the HarmonyOS NEXT build only. Verify against the signed package before submission.
+
+> Watch videos from your Plex, Jellyfin or Emby library on a HarmonyOS phone or tablet. Open a local file or media link, listen to podcasts from a public HTTPS RSS feed or pick up a PDF at the last page you read.
+>
+> Server playback requires a compatible file that your device can play directly. Use your Plex access token or Jellyfin or Emby account to connect. Pleazyng provides no media or server accounts.
 
 ## Store links
 

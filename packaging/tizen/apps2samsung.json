@@ -1,6 +1,6 @@
 {
   "name": "Pleazyng",
-  "description": "Native Flutter client for Plex, Jellyfin and Emby on Samsung TVs. Experimental; Tizen 6.0 or later.",
+  "description": "Play movies, shows and music from Plex, Jellyfin or Emby on Samsung TVs. Experimental support for Tizen 6.0 or later.",
   "category": "media",
   "repo": "snapetech-org/pleazyng",
   "source": "release",

@@ -18,7 +18,7 @@ METADATA = {
     "vendor": "SnapeTech",
     "maintainer": "SnapeTech <noreply@github.com>",
     "url": "https://github.com/snapetech-org/pleazyng",
-    "description": "Plex client with Jellyfin and Emby support, offline downloads, and HDR",
+    "description": "Play movies, shows and music from Plex, Jellyfin or Emby",
 }
 
 ICON_SIZES = [16, 32, 48, 64, 128, 256, 512]

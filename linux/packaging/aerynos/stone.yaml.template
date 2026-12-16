@@ -12,10 +12,20 @@ upstreams   :
         hash: @@WEBKIT_SHA256@@
         rename: webkit-x64.deb
         unpack: false
-summary     : Media client for Plex, Jellyfin and Emby
+summary     : Play movies, shows and music from Plex, Jellyfin or Emby
 description : |
-    Browse and play media from Plex, Jellyfin and Emby servers, with
-    offline downloads and configurable playback tools.
+    Search your Plex, Jellyfin or Emby libraries, resume a show or play an
+    album. Pleazyng also opens local and network files, so you can listen to
+    audiobooks and podcasts or read EPUB books, PDFs and comics without a
+    media server.
+
+    Choose audio tracks and subtitles, adjust playback speed and save
+    supported titles for offline use. With a compatible server, you can also
+    watch live TV, use DVR or start a Watch Together session with others who
+    have access to the same title on that server.
+
+    Bring your own media. Playback and offline access depend on your device,
+    source and permissions.
 license     : GPL-3.0-only
 architectures:
     - x86_64

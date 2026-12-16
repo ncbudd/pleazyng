@@ -6,7 +6,7 @@
 Name:           pleazyng
 Version:        3.0.33
 Release:        4%{?dist}
-Summary:        Plex client with Jellyfin and Emby support, offline downloads, and HDR
+Summary:        Play movies, shows and music from Plex, Jellyfin or Emby
 License:        GPL-3.0-only
 URL:            https://github.com/snapetech-org/pleazyng
 Source0:        pleazyng-linux-x64.tar.gz
@@ -60,15 +60,18 @@ ExclusiveArch:  x86_64 aarch64
 AutoReqProv:    no
 
 %description
-Pleazyng is an enhanced Plex client that also supports Jellyfin and Emby. Browse
-movies, shows, and music across your servers, search connected libraries, and
-keep watchlists and viewing progress in sync. Download media for offline
-playback. Watch Live TV and DVR where your server supports them. Choose audio
-tracks and subtitles, adjust playback speed and audio sync, and use HDR or
-Dolby Vision on supported devices. Watch Together keeps playback in sync when
-everyone can access the same media on the same server. Use Pleazyng on phones,
-tablets, TVs, and desktop computers. You’ll need your own Plex, Jellyfin, or
-Emby server. Features vary by server, device, and media.
+Search your Plex, Jellyfin or Emby libraries, resume a show or play an
+album. Pleazyng also opens local and network files, so you can listen to
+audiobooks and podcasts or read EPUB books, PDFs and comics without a media
+server.
+
+Choose audio tracks and subtitles, adjust playback speed and save supported
+titles for offline use. With a compatible server, you can also watch live
+TV, use DVR or start a Watch Together session with others who have access to
+the same title on that server.
+
+Bring your own media. Playback and offline access depend on your device,
+source and permissions.
 
 %prep
 %setup -q -c -T

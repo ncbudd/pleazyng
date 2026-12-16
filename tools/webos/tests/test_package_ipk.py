@@ -210,7 +210,7 @@ class PackageIpkTests(unittest.TestCase):
                 for key, value in [line.split(":", 1)]
             }
             self.assertEqual(control_fields["Maintainer"], "SnapeTech <noreply@github.com>")
-            self.assertEqual(control_fields["Description"], "Plex media client for LG webOS TVs.")
+            self.assertEqual(control_fields["Description"], "Play movies, shows and music from Plex, Jellyfin or Emby on LG webOS TVs.")
             self.assertNotIn("nobody@example.com", control)
             self.assertNotIn("This is a webOS application.", control)
             data_files = verify_package.read_tar_members(

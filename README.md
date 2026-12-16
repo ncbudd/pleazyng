@@ -6,7 +6,7 @@
 
 <p align="center"><a href="https://pleazyng.app/">pleazyng.app</a> · <a href="https://pleazyng.app/features.html">Feature comparison</a></p>
 
-A cross-platform media client for Plex, Jellyfin, Emby, standalone files, books, music, and podcasts, maintained as a fork of [Plezy](https://github.com/edde746/plezy).
+Watch movies, resume shows and play music from Plex, Jellyfin or Emby. Open local files, listen to podcasts and audiobooks, or read ebooks and comics. Pleazyng is an independently maintained fork of [Plezy](https://github.com/edde746/plezy).
 
 Pleazyng started as a downstream fork for feature requests that Plezy upstream had declined, left open, or not yet shipped. The table below maps those upstream gaps to the corresponding downstream implementation.  Our app has evolved from those roots, to encompass other media domains and integrations.
 

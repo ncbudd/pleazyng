@@ -4,14 +4,14 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>Pleazyng</name>
-  <summary>Plex, Jellyfin and Emby client</summary>
+  <summary>Play movies, shows and music from Plex, Jellyfin or Emby</summary>
   <developer>
     <name>SnapeTech</name>
   </developer>
   <description>
-    <p>Pleazyng is an enhanced Plex client that also supports Jellyfin and Emby. Browse movies, shows, and music across your servers, search connected libraries, and keep watchlists and viewing progress in sync.</p>
-    <p>Download media for offline playback. Watch Live TV and DVR where your server supports them. Choose audio tracks and subtitles, adjust playback speed and audio sync, and use HDR or Dolby Vision on supported devices.</p>
-    <p>Watch Together keeps playback in sync when everyone can access the same media on the same server. Use Pleazyng on phones, tablets, TVs, and desktop computers. You’ll need your own Plex, Jellyfin, or Emby server. Features vary by server, device, and media.</p>
+    <p>Search your Plex, Jellyfin or Emby libraries, resume a show or play an album. Pleazyng also opens local and network files, so you can listen to audiobooks and podcasts or read EPUB books, PDFs and comics without a media server.</p>
+    <p>Choose audio tracks and subtitles, adjust playback speed and save supported titles for offline use. With a compatible server, you can also watch live TV, use DVR or start a Watch Together session with others who have access to the same title on that server.</p>
+    <p>Bring your own media. Playback and offline access depend on your device, source and permissions.</p>
   </description>
   <launchable type="desktop-id">org.snapetech.pleazyng.desktop</launchable>
   <url type="homepage">https://github.com/snapetech-org/pleazyng</url>

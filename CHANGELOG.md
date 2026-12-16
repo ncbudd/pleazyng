@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Refresh store and package descriptions to explain which libraries, files and playback options each edition supports.
 - Run private Apple native tests from local Mac storage and keep AppleDouble metadata out of speech source validation.
 - Keep both SpatialAudioBridge license notices in Apple packages while checking for unexpected duplicates.
 - Use the same hosted Xcode toolchain for macOS, iOS and tvOS releases and retry interrupted speech dependency downloads.

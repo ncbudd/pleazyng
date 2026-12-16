@@ -21,7 +21,7 @@ from native_payload import development_artifact  # noqa: E402
 LOCK_PATH = ROOT / "tools" / "webos" / "compatibility.json"
 APP_ID = "org.snapetech.pleazyng"
 EXPECTED_MAINTAINER = "SnapeTech <noreply@github.com>"
-EXPECTED_DESCRIPTION = "Plex media client for LG webOS TVs."
+EXPECTED_DESCRIPTION = "Play movies, shows and music from Plex, Jellyfin or Emby on LG webOS TVs."
 APP_ROOT = PurePosixPath("usr/palm/applications") / APP_ID
 GEN_SNAPSHOT = "linux-x64/gen_snapshot"
 RUNTIME_LIBRARIES = (

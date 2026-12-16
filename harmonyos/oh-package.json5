@@ -2,6 +2,6 @@
   "modelVersion": "6.0.0",
   "name": "pleazyng",
   "version": "1.0.0",
-  "description": "Pleazyng native playback for HarmonyOS",
+  "description": "Play local files, podcasts and videos from Plex, Jellyfin or Emby on HarmonyOS",
   "dependencies": {}
 }

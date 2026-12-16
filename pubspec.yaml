@@ -1,5 +1,5 @@
 name: plezy
-description: "A cross-platform Pleazyng client for Plex, Jellyfin, and Emby"
+description: "Media player for Plex, Jellyfin, Emby and local files with a built-in ebook reader"
 publish_to: "none"
 version: 3.0.60+219
 

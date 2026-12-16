@@ -98,7 +98,7 @@ function New-AppxManifest {
   <Applications>
     <Application Id="Pleazyng" Executable="pleazyng.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="$SafeAppDisplayName"
-                          Description="Plex client with Jellyfin and Emby support, offline downloads, and HDR"
+                          Description="Play movies, shows and music from Plex, Jellyfin or Emby"
                           BackgroundColor="transparent"
                           Square150x150Logo="assets\Square150x150Logo.png"
                           Square44x44Logo="assets\Square44x44Logo.png">

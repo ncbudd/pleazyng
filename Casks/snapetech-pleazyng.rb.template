@@ -4,7 +4,7 @@ cask "snapetech-pleazyng" do
 
   url "https://github.com/snapetech-org/pleazyng/releases/download/v#{version}/@@ASSET_NAME@@"
   name "Pleazyng"
-  desc "Media client for Plex, Jellyfin, and Emby"
+  desc "Media player for Plex, Jellyfin, Emby and local files with a built-in ebook reader"
   homepage "https://github.com/snapetech-org/pleazyng"
 
   livecheck do

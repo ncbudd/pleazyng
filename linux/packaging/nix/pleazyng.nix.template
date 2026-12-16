@@ -94,7 +94,7 @@ pkgs.buildFHSEnv {
       $out/share/icons/hicolor/512x512/apps/pleazyng.png
   '';
   meta = {
-    description = "Pleazyng media client for Plex, Jellyfin and Emby";
+    description = "Media player for Plex, Jellyfin, Emby and local files with a built-in ebook reader";
     homepage = "https://github.com/snapetech-org/pleazyng";
     license = pkgs.lib.licenses.gpl3Only;
     mainProgram = "pleazyng";
