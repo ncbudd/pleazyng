@@ -301,6 +301,16 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
       }
       var result = playbackContext.result;
       if (!attempt.isCurrent) return;
+      final display = result.mediaInfo?.displayCriteria;
+      if (currentPlayer is PlayerSystem &&
+          currentPlayer.webOsHdDetail &&
+          (result.isTranscoding ||
+              display?.hasDolbyVision == true ||
+              display?.isHdr == true ||
+              (display?.width ?? 0) > 1920 ||
+              (display?.height ?? 0) > 1080)) {
+        throw PlatformException(code: 'system-video-open', message: 'Use native playback for this rendition.');
+      }
       final wasWebOsProfile7ServerHdrFallback = _webosProfile7FelServerHdrFallback;
       final shouldAttemptWebOsProfile7 = shouldAttemptWebOsProfile7NativeRoute(
         source: result.mediaInfo?.displayCriteria,

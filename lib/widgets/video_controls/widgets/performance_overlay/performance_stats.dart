@@ -596,6 +596,7 @@ class PerformanceStats {
   /// display confirms it showed off its vsync (Android 13+ feedback).
   /// `decoder-frame-drop-count` is the `--framedrop=decoder` path.
   String get droppedFramesFormatted {
+    if (frameDropCount == null && decoderFrameDropCount == null) return t.common.notAvailable;
     final total = (frameDropCount ?? 0) + (decoderFrameDropCount ?? 0);
     return total.toString();
   }

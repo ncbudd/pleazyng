@@ -72,6 +72,7 @@ import '../media/account_ref.dart';
 import '../utils/session_identifier.dart';
 import '../database/app_database.dart';
 import '../media/media_version.dart';
+import '../media/webos_hd_detail.dart';
 import '../models/transcode_quality_preset.dart';
 import '../media/media_source_info.dart';
 import '../mpv/player/platform/native_tv_playback_metadata.dart';
@@ -2241,6 +2242,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       _webosProfile7FelServerHdrFallback = false;
       _webosProfile7FelServerSdrFallback = false;
     }
+    var useHdDetail = false;
     var initPhase = 'starting';
     Completer<bool>? playbackCodecReady;
     Player? attemptPlayer;
@@ -2301,7 +2303,16 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             _currentMetadata.mediaVersions?.elementAtOrNull(_effectiveSelectedMediaIndex),
           );
       if (!mounted || !_isPlayerInitializationCurrent(generation)) return;
-      final backend = overrideBackend ?? (useTvMotionPlayer ? VideoBackend.mpv : SettingsService.preferredVideoBackend);
+      useHdDetail =
+          overrideBackend == null &&
+          PlatformDetector.isWebOSBuild() &&
+          !widget.isLive &&
+          settingsService.read(SettingsService.webOsHdDetail) &&
+          _motionModeForPlayback(settingsService) == MotionProcessingMode.off &&
+          supportsWebOsHdDetail(_currentMetadata.mediaVersions?.elementAtOrNull(_effectiveSelectedMediaIndex));
+      final backend =
+          overrideBackend ??
+          (useTvMotionPlayer || useHdDetail ? VideoBackend.mpv : SettingsService.preferredVideoBackend);
       final videoEngine = VideoHost.current.resolve(backend);
       final useExoPlayer = videoEngine == 'exoplayer';
 
@@ -2510,6 +2521,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         videoPlayerSlot: videoSlot.index,
         requireWebOsDolbyVisionOutput: _webosProfile7FelRouteSelected,
       );
+      if (useHdDetail && currentPlayer is PlayerSystem) currentPlayer.webOsHdDetail = true;
       attemptPlayer = currentPlayer;
       await currentPlayer.setWorkspaceAudioFocusEnabled(allowInitialWorkspaceAudio);
       if (!mounted || generation != _playerInitializationGeneration) {
@@ -3084,6 +3096,9 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         _webosProfile7FelRouteSelected = true;
         fallbackBackend = VideoBackend.mpv;
         appLogger.i('Profile 7 detected; retrying the original stream through LG native NDL output');
+      } else if (useHdDetail && attemptPlayer?.playerType == 'tvmpv' && initPhase == 'starting playback') {
+        appLogger.w('HD detail unavailable, retrying with native webOS playback');
+        fallbackBackend = VideoBackend.system;
       } else if (_webosProfile7FelRouteSelected &&
           attemptPlayer?.playerType == 'tvmpv' &&
           initPhase == 'starting playback' &&
