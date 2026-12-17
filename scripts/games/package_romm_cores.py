@@ -97,6 +97,45 @@ def parse_inputs(values):
     return result
 
 
+def pack_host_headers(host: Path, libretro: Path, miniaudio: Path) -> None:
+    """Keep the original build headers in a deterministic, independently readable TAR."""
+    host.mkdir(parents=True, exist_ok=True)
+    headers = {"include/libretro.h": libretro, "include/miniaudio.h": miniaudio}
+    legacy = []
+    if host.is_symlink() or (host / "include").is_symlink():
+        raise ValueError("Unexpected link in host source output")
+    for name, source in headers.items():
+        if source.is_symlink() or not source.is_file():
+            raise ValueError(f"Invalid host source header: {name}")
+        raw = host / name
+        if raw.exists() or raw.is_symlink():
+            if raw.is_symlink() or not raw.is_file() or digest(raw) != digest(source):
+                raise ValueError(f"Unexpected existing host header: {name}")
+            legacy.append(raw)
+
+    with tempfile.TemporaryDirectory(prefix=".headers-", dir=host) as temporary:
+        packed = Path(temporary) / "include.tar.xz"
+        with lzma.open(packed, "wb", format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
+                       filters=SOURCE_FILTERS) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w|") as archive:
+                for name, source in headers.items():
+                    # Fixed metadata keeps the archive identical across ABI workspaces.
+                    member = tarfile.TarInfo(name)
+                    member.size = source.stat().st_size
+                    with source.open("rb") as contents:
+                        archive.addfile(member, contents)
+        with tarfile.open(packed, "r:xz") as archive:
+            if archive.getnames() != list(headers):
+                raise ValueError("Incomplete host header archive")
+            for name, source in headers.items():
+                with archive.extractfile(name) as restored:
+                    if restored.read() != source.read_bytes():
+                        raise ValueError(f"Host header round trip failed: {name}")
+        packed.replace(host / packed.name)
+    for path in legacy:
+        path.unlink()
+
+
 def stage_host_sources(values, output):
     """Include the actual header implementations, their notices and build recipe."""
     roots = {}
@@ -131,9 +170,9 @@ def stage_host_sources(values, output):
                    *(ROOT / 'shared/process').glob('*.h'),
                    *(ROOT / 'android/app/src/main/kotlin/com/edde746/plezy/games').glob('Romm*.kt')):
         copies[source] = 'build-recipe/' + source.relative_to(ROOT).as_posix()
-    copies.update({roots['libretro_common'] / 'include/libretro.h': 'host/include/libretro.h',
-                   roots['miniaudio'] / 'miniaudio.h': 'host/include/miniaudio.h',
-                   roots['miniaudio'] / 'LICENSE': 'host/miniaudio-LICENSE',
+    pack_host_headers(output / 'host', roots['libretro_common'] / 'include/libretro.h',
+                      roots['miniaudio'] / 'miniaudio.h')
+    copies.update({roots['miniaudio'] / 'LICENSE': 'host/miniaudio-LICENSE',
                    ROOT / 'LICENSE': 'host/GPL-3.0.txt',
                    ROOT / 'native/visualizer/notices/MilkRust-AGPL-3.0.txt': 'host/AGPL-3.0.txt'})
     for source, relative in copies.items():

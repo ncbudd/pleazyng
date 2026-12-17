@@ -299,6 +299,28 @@ class AppleCacheTests(unittest.TestCase):
             helper.unlink()
             self.assertFalse(apple.cache_valid(root, 'recipe', 'macos'))
 
+    def test_header_archive_preserves_contents_across_abis_and_replaces_only_known_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            api, audio = root / "libretro.h", root / "miniaudio.h"
+            api.write_bytes(b"libretro source\r\n")
+            audio.write_bytes(b"miniaudio source\n")
+            host = root / "host"
+            (host / "include").mkdir(parents=True)
+            raw = host / "include/miniaudio.h"
+            raw.write_bytes(audio.read_bytes())
+            package.pack_host_headers(host, api, audio)
+            self.assertFalse(raw.exists())
+            expected = (host / "include.tar.xz").read_bytes()
+            os.utime(audio, (123, 123))
+            package.pack_host_headers(root / "other", api, audio)
+            self.assertEqual((root / "other/include.tar.xz").read_bytes(), expected)
+            raw.write_bytes(b"unexpected")
+            with self.assertRaisesRegex(ValueError, "Unexpected existing"):
+                package.pack_host_headers(host, api, audio)
+            self.assertEqual(raw.read_bytes(), b"unexpected")
+            self.assertEqual((host / "include.tar.xz").read_bytes(), expected)
+
     def test_corresponding_source_contains_the_desktop_worker_and_transport(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -329,6 +351,10 @@ class AppleCacheTests(unittest.TestCase):
                                  (package.ROOT / relative).read_bytes())
             self.assertTrue((output / 'host/GPL-3.0.txt').is_file())
             self.assertTrue((output / 'host/AGPL-3.0.txt').is_file())
+            self.assertEqual((output / 'host/miniaudio-LICENSE').read_bytes(), b'fixture notice')
+            with tarfile.open(output / 'host/include.tar.xz') as headers:
+                self.assertEqual(headers.extractfile('include/libretro.h').read(), b'fixture API')
+                self.assertEqual(headers.extractfile('include/miniaudio.h').read(), b'fixture audio')
 
     def test_cache_verifies_every_framework_and_corresponding_source(self):
         with tempfile.TemporaryDirectory() as temporary:

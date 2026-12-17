@@ -11,7 +11,7 @@ Confidence is **high** in the measured old-artifact inventories, exact-byte comp
 ## 2026-12-17 follow-up
 
 Use [3.0.60 release artifacts](https://github.com/snapetech-org/pleazyng/actions/runs/50072381028)
-as the Android, iOS, tvOS and Linux x64 portable reference. Compare one
+as the Android, iOS, tvOS, Linux x64, webOS ARM and Tizen ARM tester reference. Compare one
 distribution format at a time. Measurements below isolate individual changes.
 
 - **Flutter** removes the redundant 4,175,136-byte sign-in upscale. Check
@@ -42,6 +42,21 @@ distribution format at a time. Measurements below isolate individual changes.
   increased compression time and dictionary memory. Savings are unmeasured.
 - **Apple** size targets, link-map accounting and native build changes are in
   [Apple app size](apple-app-size.md). The processed warning remains open.
+
+## Shared source headers and TV downloads
+
+The 3.0.60 webOS ARM IPK measured 79,836,482 bytes and the Tizen ARM tester
+TPK measured 73,811,102 bytes. Both sizes exclude surrounding artifact ZIPs
+and separate developer handoffs. Those releases, the Fire TV APK and the Linux
+x64 portable bundle carried identical libretro and miniaudio headers.
+
+Distributions with the RomM core host now stage both complete headers in
+`host/include.tar.xz` beside the notices. Extraction recreates both original
+`include/` paths. The pinned headers occupied 4,386,956 bytes before packing
+and 519,616 bytes afterward. The Tizen and Fire TV ZIP members previously
+occupied 721,067 bytes and the new archive took 519,776 bytes with raw DEFLATE
+level 6. That comparison isolates the headers and excludes package metadata.
+The restricted iOS build does not carry these headers.
 
 ## Implemented changes
 

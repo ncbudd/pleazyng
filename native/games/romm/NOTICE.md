@@ -7,6 +7,8 @@ source is copied into Pleazyng. Its player is served by the user's server.
 
 The host's build pins libretro-common's API header (MIT) and miniaudio
 (dual public domain/MIT-0). Distributions must retain their upstream notices.
+The host source directory includes both original headers in `include.tar.xz`.
+Extract it with `tar -xJf include.tar.xz` to restore the `include/` directory.
 Normal application builds include Gambatte, mGBA and FCEUmm from immutable
 source pins. The packages retain each source tree's license files, exact
 corresponding source archives, host implementation/header notices and build
