@@ -62,6 +62,13 @@ class ReleaseSizePolicyTests(unittest.TestCase):
         self.assertEqual(signed['maximum_payload_bytes'], 246726066)
         self.assertEqual(signed['ceiling_basis'], 'measured_release_plus_3_percent')
 
+    def test_appimage_has_an_independent_limit_and_excludes_zsync(self):
+        name = 'pleazyng-linux-x86_64.AppImage'
+        selected = policy_for(name, self.policy)
+        self.assertEqual(selected['baseline_archive_bytes'], 355645944)
+        self.assertEqual(selected['maximum_archive_bytes'], 366315323)
+        self.assertEqual(policy_for(name + '.zsync', self.policy)['kind'], 'metadata')
+
     def test_app_store_symbols_do_not_exhaust_runtime_budget(self):
         policy = {'schema_version': 1, 'profiles': [{'pattern': '*.ipa', 'maximum_payload_bytes': 4}],
                   'default_runtime_archive_ceiling': 10000}

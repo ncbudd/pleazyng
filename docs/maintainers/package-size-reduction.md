@@ -30,6 +30,13 @@ distribution format at a time. Measurements below isolate individual changes.
   383,901,383 bytes to 382,151,661 bytes. Both decompressed streams had SHA-256
   `72777e7de87e7544b1b8b6744462342a69280dc962a9c8d004c611f06a261d33`.
   The same packaging command applies on ARM64.
+- **AppImage** keeps 128 KiB random-read blocks and uses Zstandard level 22.
+  The 3.0.60 x64 AppImage was 355,645,944 bytes including its runtime. Repacking
+  its 354,701,312-byte padded SquashFS region produced 351,203,328 bytes, saving
+  3,497,984 bytes. The extracted trees matched across 1,526 entries by path,
+  mode, timestamp, link count, symlink target and SHA-256 of regular files.
+  This measures a filesystem repack with squashfs-tools 4.6.1. Recheck the
+  release AppImage, sidecar and update path with the pinned packager.
 - **Windows** uses ZIP level 9 for ARM64 portable and solid LZMA2 ultra for
   the installer. Verify install and upgrade on both architectures. Allow for
   increased compression time and dictionary memory. Savings are unmeasured.

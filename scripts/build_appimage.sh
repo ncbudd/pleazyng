@@ -39,10 +39,13 @@ install -Dm644 "$root/linux/packaging/appimage/pleazyng.desktop" "$app_dir/usr/s
 install -Dm644 "$root/assets/pleazyng.png" "$app_dir/pleazyng.png"
 install -Dm644 "$root/assets/pleazyng.png" "$app_dir/usr/share/icons/hicolor/512x512/apps/pleazyng.png"
 image="$output/pleazyng-linux-x86_64.AppImage"
+# Keep the 128 KiB random-read blocks. Spend more CPU at package time
+# without making the runtime decompress larger blocks on cold launch.
 # appimagetool follows OWD when locating zsyncmake's output, including when
 # another AppImage supplied an inherited OWD. Pin it to the artifact directory.
 (cd "$output" && OWD="$output" APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$version" \
-  "$tool" --no-appstream --runtime-file "$runtime" \
+  "$tool" --no-appstream --runtime-file "$runtime" --comp zstd \
+  --mksquashfs-opt=-Xcompression-level --mksquashfs-opt=22 \
   --updateinformation "gh-releases-zsync|${repository%/*}|${repository#*/}|latest|${image##*/}.zsync" \
   "$app_dir" "$image")
 python3 "$root/scripts/verify_appimage_update.py" --image "$image" --repository "$repository"
