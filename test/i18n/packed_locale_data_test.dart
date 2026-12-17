@@ -91,7 +91,7 @@ void main() {
 
   test('keys and mutation rejection do not decode an unrequested locale', () {
     final bad = PackedLocaleData(
-      encoded: 'invalid base64!',
+      encoded: 'invalid XZ!',
       asset: const PackedAsset(asset: 'fixture', length: 0, sha256Digest: '', packedLength: 0, packedSha256Digest: ''),
     );
     final view = PackedLocaleView({'bad': bad}, (data) => data.languages);

@@ -1205,6 +1205,53 @@ python3 scripts/stores/apple_download_sizes.py \
 estimate caveat. Missing data is a reason to check the processed build again,
 not evidence that a smaller upload has solved the cellular warning.
 
+### Offline catalogs in native Dart snapshots
+
+The native snapshot now holds the original XZ bytes in Latin-1 strings.
+Dart folds adjacent byte escapes at compile time. The decoder copies the code
+units into a byte buffer on the first lookup and retains both existing SHA-256
+checks and all decompression bounds. The generated Dart source grows because
+each byte uses four printable characters. The compiled representation shrinks
+because each byte takes one code unit instead of Base64's four per three bytes.
+
+Paired Dart 3.13.7 component measurements against
+`daea2f73a299d83364642b8432f9c5fc2770df46` used identical flags for each pair.
+The ARM64 compiler came from the pinned Flutter Android release engine. The
+Store column describes the Dart configuration, not a signed iPhone build.
+
+| Target and translation profile | Before (bytes) | After (bytes) | Saved (bytes) |
+| --- | ---: | ---: | ---: |
+| ARM64, ordinary | 7,340,936 | 6,751,112 | 589,824 |
+| ARM64, Store | 6,882,184 | 6,423,432 | 458,752 |
+| Linux x64, ordinary | 7,439,240 | 6,882,184 | 557,056 |
+| Linux x64, Store | 7,029,640 | 6,538,120 | 491,520 |
+
+All 140 XZ streams matched byte for byte. The Linux comparison rendered
+2,038,737 values in each profile, including regional fallback, parameterized
+messages, custom plural resolvers and synchronous and asynchronous construction.
+Outputs matched exactly. Both architectures contained all 68 restricted
+catalogs in ordinary builds and zero in Store builds. After DEFLATE level 6,
+the ARM64 Store component saved only 11,054 bytes. Actual download savings
+depend on how the distribution channel processes executable code.
+
+A separate Linux x64 executable comparing CLDR display names and unit patterns
+shrank from 7,067,856 to 7,019,088 bytes. All 20,939 strings and the complete
+485,430-byte serialized result matched. Do not sum isolated executable deltas
+as a prediction of a complete app build.
+
+To compare the previous and current translation generators on a resolved
+checkout, run the following from the repository root. The display-data tool
+compares against the older constant maps. Run it on both revisions to isolate
+the byte representation change.
+
+```sh
+python3 scripts/localization/measure_packed_translations.py \
+  --baseline-ref daea2f73a299d83364642b8432f9c5fc2770df46 \
+  --output /absolute/scratch/translation-byte-comparison
+python3 scripts/codegen/measure_locale_display_data.py \
+  --output /absolute/scratch/locale-byte-comparison
+```
+
 ## Validation of the third reduction pass
 
 41 focused tests passed on the repository-pinned Flutter 3.47.8 engine. They

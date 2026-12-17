@@ -7,7 +7,6 @@ generation needs only Python and never changes CLDR data or depends on host ICU.
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 import lzma
@@ -73,7 +72,8 @@ def render(data: dict) -> dict[str, str]:
         raw = json.dumps(values, ensure_ascii=False, separators=(',', ':')).encode()
         packed = lzma.compress(raw, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
                                filters=[{'id': lzma.FILTER_LZMA2, 'preset': 9, 'dict_size': DICTIONARY_BYTES}])
-        encoded = base64.b64encode(packed).decode()
+        # Adjacent byte escapes compile to a single Latin-1 string.
+        encoded = ''.join(f'\\x{byte:02x}' for byte in packed)
         catalogs += [f"  '{locale}': PackedLocaleData(", '    encoded:']
         fragments = [f"      '{encoded[index:index + 100]}'" for index in range(0, len(encoded), 100)]
         fragments[-1] += ','

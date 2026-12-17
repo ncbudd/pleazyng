@@ -30,7 +30,7 @@ class PackedLocaleData {
   Map<String, List<String>> get lists => _values.lists;
 
   _LocaleValues _decode() {
-    final values = jsonDecode(utf8.decode(decodePackedAsset((asset, base64Decode(encoded))))) as Map<String, dynamic>;
+    final values = jsonDecode(utf8.decode(decodePackedAsset((asset, latin1.encode(encoded))))) as Map<String, dynamic>;
     return (
       languages: _strings(values['languages']),
       territories: _strings(values['territories']),
