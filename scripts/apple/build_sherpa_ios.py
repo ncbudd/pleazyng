@@ -363,6 +363,16 @@ def tree_hashes(root: Path) -> dict:
     return result
 
 
+def optimize_apple_bridge(source: Path) -> None:
+    """Keep the DSP and inference settings independent of the C ABI wrapper."""
+    with (source / "CMakeLists.txt").open("a") as cmake:
+        cmake.write("""
+# Pleazyng Apple speech bridge profile
+target_compile_options(sherpa-onnx-c-api PRIVATE "$<$<CONFIG:Release>:-Oz>")
+target_link_options(sherpa-onnx-c-api PRIVATE "$<$<CONFIG:Release>:-Wl,-dead_strip>")
+""")
+
+
 def cmake_command(source: Path, work: Path, dependencies: dict, lock: dict) -> list:
     return ["cmake", "-S", str(source), "-B", str(work),
             "-DCMAKE_TOOLCHAIN_FILE=" + str(source / "toolchains/ios.toolchain.cmake"),
@@ -409,6 +419,7 @@ def build_plugin(original: Path, dart_package: Path, work: Path, downloads: Path
     if sha256(source / "sherpa-onnx/c-api/c-api.h") != lock["upstream_plugin"]["c_api_header_sha256"]:
         raise ValueError("Pinned Sherpa source and Flutter package disagree on C struct layouts")
     profile = apply_app_profile(source, lock, root=root)
+    optimize_apple_bridge(source)
     dependencies = {}
     for spec in lock["dependencies"]:
         folder = work / "dependencies" / spec["name"]

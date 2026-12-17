@@ -197,6 +197,26 @@ def extract_python_dependency(archive: Path, target: Path) -> None:
         raise ValueError("The pinned pure-Python flatbuffers build tool is missing")
 
 
+def optimize_graph_build(source: Path) -> None:
+    """Size-optimize model loading and graph rewriting in the private ORT build.
+
+    Append after upstream target creation so the target-local options take
+    precedence over Release defaults. Do not change inference kernels, provider
+    implementations, thread pools, math libraries or third-party build flags.
+    """
+    path = source / "cmake/CMakeLists.txt"
+    with path.open("a") as cmake:
+        cmake.write("""
+# Pleazyng Apple graph construction profile
+foreach(_pleazyng_target IN ITEMS onnxruntime_graph onnxruntime_optimizer)
+  if(TARGET ${_pleazyng_target})
+    target_compile_options(${_pleazyng_target} PRIVATE "$<$<CONFIG:Release>:-Oz>")
+  endif()
+endforeach()
+unset(_pleazyng_target)
+""")
+
+
 def build_command(source: Path, build: Path, config: Path) -> list[str]:
     return [sys.executable, str(source / "tools/ci_build/build.py"),
             "--build_dir", str(build), "--config", "Release", "--update", "--build", "--parallel", "4",
@@ -319,6 +339,7 @@ def prepare(root: Path, downloads: Path, sherpa_lock: dict, env: dict) -> tuple[
             extract_archive(archive, source, include=build_source_file, max_extract=1024 * 1024**2)
             if (source / "VERSION_NUMBER").read_text().strip() != profile["version"]:
                 raise ValueError("The pinned ONNX Runtime source version changed")
+            optimize_graph_build(source)
             input_hashes = localize_dependencies(source, profile, work / "inputs", downloads)
             python_dir = work / "python"
             extract_python_dependency(download(profile["python_dependency"], downloads), python_dir)

@@ -71,6 +71,27 @@ class OnnxRuntimeBuildTests(unittest.TestCase):
         path.write_text(json.dumps(receipt))
         return cache, library, path, receipt
 
+    def test_size_options_are_local_to_graph_and_bridge_targets(self):
+        source = self.root / "source"
+        (source / "cmake").mkdir(parents=True)
+        base = "project(apple)\n"
+        graph = source / "cmake/CMakeLists.txt"
+        bridge = source / "CMakeLists.txt"
+        for path in (graph, bridge):
+            path.write_text(base)
+        build.optimize_graph_build(source)
+        sherpa.optimize_apple_bridge(source)
+        for path in (graph, bridge):
+            text = path.read_text()
+            self.assertTrue(text.startswith(base))
+            self.assertIn("$<$<CONFIG:Release>:-Oz>", text)
+            self.assertNotIn("CMAKE_CXX_FLAGS", text)
+            self.assertNotIn("onnxruntime_providers", text)
+            self.assertNotIn("mlas", text)
+        self.assertIn("onnxruntime_graph onnxruntime_optimizer", graph.read_text())
+        self.assertIn("target_link_options(sherpa-onnx-c-api PRIVATE", bridge.read_text())
+        self.assertIn("-dead_strip", bridge.read_text())
+
     def test_static_device_archive_rejects_architecture_platform_and_floor_regressions(self):
         library = self.root / "library"
         library.write_bytes(static_archive())

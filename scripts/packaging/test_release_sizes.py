@@ -66,11 +66,11 @@ class ReleaseSizePolicyTests(unittest.TestCase):
         policy = {'schema_version': 1, 'profiles': [{'pattern': '*.ipa', 'maximum_payload_bytes': 4}],
                   'default_runtime_archive_ceiling': 10000}
         files = {'Payload/Test.app/Test': b'code', 'Symbols/test.symbols': b'x' * 100,
-                 'SwiftSupport/iphoneos/test.dylib': b'lib'}
+                 'SwiftSupport/iphoneos/test.dylib': b'lib', 'Signatures/a': b'sig'}
         reports, errors = measure_release([self.archive('test.ipa', files)], policy=policy)
         self.assertFalse(errors)
         self.assertEqual(reports[0]['runtime_payload_bytes'], 4)
-        self.assertEqual(reports[0]['upload_metadata_bytes'], 103)
+        self.assertEqual(reports[0]['upload_metadata_bytes'], 106)
         self.assertEqual(reports[0]['largest_files'][0]['category'], 'native_code')
         files['Payload/Test.app/Symbols/a'] = b'x'
         _, errors = measure_release([self.archive('test.ipa', files)], policy=policy)

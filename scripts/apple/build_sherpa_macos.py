@@ -204,6 +204,7 @@ def build_plugin(root: Path, original: Path, dart: Path, work: Path, downloads: 
     if sha256(source / "sherpa-onnx/c-api/c-api.h") != speech["upstream_plugin"]["c_api_header_sha256"]:
         raise ValueError("The pinned Mac speech source changed the shared C struct layouts")
     profile = shared.apply_app_profile(source, speech, root=root)
+    shared.optimize_apple_bridge(source)
     dependencies = {}
     for spec in speech["dependencies"]:
         folder = work / "dependencies" / spec["name"]

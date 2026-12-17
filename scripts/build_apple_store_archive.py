@@ -394,7 +394,13 @@ def archive(platform: str, archive_path: Path, export_path: Path, derived_data: 
             if (source_root / 'scripts/apple/report_app_size.py').is_file():
                 from apple.report_app_size import build_report
                 size_report_path = Path(f'pleazyng-{platform}-size-report.json')
-                size_report_path.write_text(json.dumps(build_report(destination), indent=2) + '\n')
+                size_report = build_report(destination)
+                size_report_path.write_text(json.dumps(size_report, indent=2) + '\n')
+                scenario = size_report.get('encryption_scenario')
+                if platform == 'ios' and scenario and scenario['payload_scenario_bytes'] > 180_000_000:
+                    print('::warning title=iOS code size::Local encryption scenario '
+                          f"{scenario['payload_scenario_bytes'] / 1e6:.1f} MB exceeds 180 MB. "
+                          'Check processed device download sizes in App Store Connect.')
                 report['size_report_file'] = size_report_path.name
             with destination.open('rb') as stream:
                 checksum = hashlib.sha256()

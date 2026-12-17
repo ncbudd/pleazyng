@@ -65,11 +65,26 @@ class AppSizeReportTests(unittest.TestCase):
     def test_native_diagnostics_are_attached_without_changing_package_totals(self):
         from test_macho_size import macho
         report = build_report(self.ipa(extra={"Payload/Pleazyng.app/Pleazyng": macho()}))
+        scenario = report["encryption_scenario"]
+        self.assertGreater(scenario["compression_at_risk_bytes"], 64000)
+        self.assertEqual(scenario["payload_scenario_bytes"],
+                         report["summary"]["payload_compressed_bytes"] + scenario["compression_at_risk_bytes"])
+        self.assertEqual(scenario["images"][0]["path"], "Pleazyng")
         self.assertEqual(report["native_code"]["summary"]["parsed_files"], 1)
         self.assertEqual(report["native_code"]["summary"]["declared_encryption_range_bytes"], 65536)
         self.assertEqual(report["native_code"]["summary"]["currently_encrypted_bytes"], 0)
         self.assertEqual(report["native_code"]["images"][0]["path"], "Pleazyng")
         self.assertFalse(report["app_store_download_verified"])
+
+    def test_encryption_scenario_does_not_charge_stored_code_twice(self):
+        from test_macho_size import macho
+        path = self.root / "stored.ipa"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("Payload/Test.app/Test", macho())
+        self.assertEqual(build_report(path)["encryption_scenario"]["compression_at_risk_bytes"], 0)
+        encrypted = self.ipa(extra={"Payload/Pleazyng.app/Pleazyng": macho(cryptid=1)})
+        self.assertIsNone(build_report(encrypted)["encryption_scenario"])
+        self.assertIsNone(build_report(self.ipa())["encryption_scenario"])
 
     def test_unsupported_native_image_is_explicit_without_losing_measured_bytes(self):
         report = build_report(self.ipa())

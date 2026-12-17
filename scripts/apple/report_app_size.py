@@ -83,6 +83,40 @@ def _summarize(files: list[dict]) -> dict:
     }
 
 
+def encryption_scenario(report: dict) -> dict | None:
+    """Model the loss of local compression in declared plaintext ranges.
+
+    Per-range DEFLATE is independent of ZIP dictionary history. This is a
+    sensitivity calculation, never a download qualification or upper bound.
+    """
+    native = report["native_code"]
+    if report["format"] != "ipa" or native["unparsed_images"]:
+        return None
+    costs = []
+    for image in native["images"]:
+        if len(image["slices"]) != 1:
+            return None  # Do not combine multiple device architectures.
+        part = image["slices"][0]
+        ranges = part.get("encryption_ranges", [])
+        if not ranges:
+            continue
+        if len(ranges) != 1 or ranges[0]["currently_encrypted"]:
+            return None
+        region = ranges[0]
+        saved = max(0, region["bytes"] - region["observed_deflate6_bytes"])
+        # A member already stored without ZIP compression cannot grow again.
+        delta = min(saved, max(0, image["bytes"] - image["compressed_bytes"]))
+        costs.append({"path": image["path"], "compression_at_risk_bytes": delta})
+    if not costs:
+        return None
+    increase = sum(row["compression_at_risk_bytes"] for row in costs)
+    return {"measurement": "Local IPA scenario with incompressible declared code ranges. "
+                           "Excludes thinning and store repackaging. Cannot qualify a download.",
+            "payload_scenario_bytes": report["summary"]["payload_compressed_bytes"] + increase,
+            "compression_at_risk_bytes": increase,
+            "images": sorted(costs, key=lambda item: -item["compression_at_risk_bytes"])}
+
+
 def compare_reports(baseline: dict, current: dict) -> dict:
     if baseline.get("schema") != SCHEMA_VERSION or current.get("schema") != SCHEMA_VERSION:
         raise ValueError("Size reports use incompatible schemas")
@@ -214,6 +248,7 @@ def build_report(path: Path | str, baseline: dict | None = None) -> dict:
         "duplicate_resources": sorted(duplicates, key=lambda item: -item["redundant_bytes"]),
         "native_code": summarize_native_images(native_images, native_errors),
     }
+    report["encryption_scenario"] = encryption_scenario(report)
     if baseline is not None:
         report["comparison"] = compare_reports(baseline, report)
     return report

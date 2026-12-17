@@ -226,6 +226,7 @@ def prepare(root: Path, downloads: Path, speech_lock: dict, env: dict, architect
             extract_archive(archive, source, include=shared.build_source_file, max_extract=1024 * 1024**2)
             if (source / "VERSION_NUMBER").read_text().strip() != profile["version"]:
                 raise ValueError("The pinned macOS runtime source version changed")
+            shared.optimize_graph_build(source)
             inputs = shared.localize_dependencies(source, profile, work / "inputs", downloads)
             python_dir = work / "python"
             shared.extract_python_dependency(download(profile["python_dependency"], downloads), python_dir)

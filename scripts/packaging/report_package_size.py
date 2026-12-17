@@ -146,7 +146,7 @@ def zip_entries(path):
             parts = PurePosixPath(row['path']).parts
             if path.suffix.lower() == '.ipa':
                 # Xcode also exports symbol packages and SwiftSupport alongside Payload.
-                if parts[0] in {'Symbols', 'SwiftSupport', 'BCSymbolMaps'}:
+                if parts[0] in {'Symbols', 'SwiftSupport', 'BCSymbolMaps', 'Signatures'}:
                     row['category'] = 'upload_metadata'
                 elif (len(parts) == 3 and parts[0] == 'Payload' and parts[1].endswith('.app')
                       and parts[2] == parts[1][:-4]):
