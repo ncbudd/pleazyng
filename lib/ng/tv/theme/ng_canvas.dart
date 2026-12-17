@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+import '../../../services/settings_service.dart';
 
 abstract final class NgCanvas {
   static const Size size = Size(1200, 675);
@@ -18,13 +22,52 @@ class NgCanvasScale extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final settings = SettingsService.instanceOrNull;
+    if (settings == null) return _surface(SettingsService.ngDisplayScale.defaultValue, child);
+
+    final pref = SettingsService.ngDisplayScale;
+    return ValueListenableBuilder<int>(
+      valueListenable: settings.listenable(pref),
+      child: desktop
+          ? CallbackShortcuts(
+              bindings: {
+                for (final meta in [false, true]) ...{
+                  SingleActivator(LogicalKeyboardKey.equal, control: !meta, meta: meta): () => _step(settings, 1),
+                  SingleActivator(LogicalKeyboardKey.equal, control: !meta, meta: meta, shift: true): () =>
+                      _step(settings, 1),
+                  SingleActivator(LogicalKeyboardKey.add, control: !meta, meta: meta): () => _step(settings, 1),
+                  SingleActivator(LogicalKeyboardKey.add, control: !meta, meta: meta, shift: true): () =>
+                      _step(settings, 1),
+                  SingleActivator(LogicalKeyboardKey.numpadAdd, control: !meta, meta: meta): () => _step(settings, 1),
+                  SingleActivator(LogicalKeyboardKey.minus, control: !meta, meta: meta): () => _step(settings, -1),
+                  SingleActivator(LogicalKeyboardKey.numpadSubtract, control: !meta, meta: meta): () =>
+                      _step(settings, -1),
+                  SingleActivator(LogicalKeyboardKey.digit0, control: !meta, meta: meta): () =>
+                      unawaited(settings.reset(pref)),
+                },
+              },
+              child: child,
+            )
+          : child,
+      builder: (_, percent, child) => _surface(percent, child!),
+    );
+  }
+
+  static void _step(SettingsService settings, int delta) {
+    const pref = SettingsService.ngDisplayScale;
+    const options = SettingsService.ngDisplayScaleOptions;
+    final index = options.indexOf(settings.read(pref));
+    final next = (index + delta).clamp(0, options.length - 1);
+    if (next != index) unawaited(settings.write(pref, options[next]));
+  }
+
+  Widget _surface(int percent, Widget child) => LayoutBuilder(
     builder: (context, constraints) {
       final viewport = constraints.biggest;
       if (viewport.isEmpty || !viewport.isFinite) return const SizedBox.shrink();
       final fit = math.min(viewport.width / NgCanvas.size.width, viewport.height / NgCanvas.size.height);
-      // Wide desktop windows gain columns and rows. Keep compact windows within the layout budget.
-      final scale = desktop ? math.min(1.25, fit) : fit;
+      final scale = fit * percent / 100;
       final logical = viewport / scale;
       final outer = MediaQuery.of(context);
       final scrolling = ScrollConfiguration.of(context);

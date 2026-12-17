@@ -182,6 +182,7 @@ List<SettingsSearchEntry> settingsSearchCatalog() => [
     filterPage: true,
     terms: [
       t.settings.display,
+      t.settings.displayScale,
       t.livingRoom.fitScreen,
       t.livingRoom.fitHelp,
       t.accessibility.title,

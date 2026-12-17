@@ -1,8 +1,57 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/ng/tv/theme/ng_canvas.dart';
 
+import 'package:plezy/services/settings_service.dart';
+
+import '../../../test_helpers/prefs.dart';
+
 void main() {
+  testWidgets('4K desktop matches TV and saves keyboard zoom changes', (tester) async {
+    resetSharedPreferencesForTest();
+    final settings = await SettingsService.getInstance();
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(3840, 2160);
+    tester.view.devicePixelRatio = 1;
+    const tile = ValueKey('tile');
+
+    Future<void> showCanvas({required bool desktop}) => tester.pumpWidget(
+      NgCanvasScale(
+        desktop: desktop,
+        child: const Focus(
+          autofocus: true,
+          child: Center(child: SizedBox.square(key: tile, dimension: 100)),
+        ),
+      ),
+    );
+
+    await showCanvas(desktop: false);
+    final tvTileWidth = tester.getRect(find.byKey(tile)).width;
+    expect(tvTileWidth, closeTo(320, .01));
+    await showCanvas(desktop: true);
+    await tester.pump();
+    expect(tester.getRect(find.byKey(tile)).width, closeTo(tvTileWidth, .01));
+
+    Future<void> zoom(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
+
+    await zoom(LogicalKeyboardKey.equal);
+    expect(settings.read(SettingsService.ngDisplayScale), 110);
+    expect(tester.getRect(find.byKey(tile)).width, closeTo(352, .01));
+    await zoom(LogicalKeyboardKey.minus);
+    await zoom(LogicalKeyboardKey.minus);
+    expect(settings.read(SettingsService.ngDisplayScale), 90);
+    expect(tester.getRect(find.byKey(tile)).width, closeTo(288, .01));
+    await zoom(LogicalKeyboardKey.digit0);
+    expect(settings.read(SettingsService.ngDisplayScale), 100);
+    expect(tester.getRect(find.byKey(tile)).width, closeTo(tvTileWidth, .01));
+  });
+
   testWidgets('live resolution and density changes keep the same TV composition', (tester) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;

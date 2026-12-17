@@ -52,6 +52,13 @@ class NgSetAppearance extends StatelessWidget {
             (5, t.settings.comfortable),
           ],
         ),
+        NgPrefChoice<int>(
+          pref: SettingsService.ngDisplayScale,
+          label: t.settings.displayScale,
+          options: [
+            for (final percent in SettingsService.ngDisplayScaleOptions) (percent, formatPercent(percent / 100)),
+          ],
+        ),
         NgPageRow(label: a.theme, value: themeModeLabel(theme.themeMode), page: (_) => const NgSetTheme()),
         SettingsBuilder(
           prefs: const [SettingsService.contentScreensaverEnabled, SettingsService.contentScreensaverDelayMinutes],

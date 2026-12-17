@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../i18n/presentation_formats.dart';
 import '../../i18n/strings.g.dart';
+import '../../ng/ng_bootstrap.dart';
 import '../../providers/catalog_sources_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/settings_service.dart' hide ThemeMode;
@@ -63,6 +64,17 @@ class AppearanceSettingsScreen extends StatelessWidget {
               subtitle: t.accessibility.summary,
               destinationBuilder: (_) => const AccessibilitySettingsScreen(),
             ),
+            if (ngTvUiEnabled && PlatformDetector.isDesktopOS() && !PlatformDetector.isAutomotiveMedia())
+              SettingSelectionTile<int>(
+                pref: SettingsService.ngDisplayScale,
+                icon: Symbols.zoom_in_rounded,
+                title: t.settings.displayScale,
+                subtitleBuilder: (percent) => formatPercent(percent / 100),
+                options: [
+                  for (final percent in SettingsService.ngDisplayScaleOptions)
+                    DialogOption(value: percent, title: formatPercent(percent / 100)),
+                ],
+              ),
             if (PlatformDetector.isAutomotive()) _displayScaleSelector(),
             if (Platform.isAndroid) _visualEffectsSelector(context),
           ],

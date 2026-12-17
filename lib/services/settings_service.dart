@@ -922,6 +922,11 @@ class SettingsService extends BaseSharedPreferencesService {
   static const continueWatchingOnHome = BoolPref('continue_watching_on_home', defaultValue: true);
   static const nextUpOnHome = BoolPref('next_up_on_home', defaultValue: true);
   static const tvFullCardLayout = BoolPref('tv_full_card_layout', defaultValue: false);
+  static const ngDisplayScaleOptions = [80, 90, 100, 110, 120];
+  static const ngDisplayScale = IntPref('ng_display_scale', defaultValue: 100, transform: _normalizeNgDisplayScale);
+
+  static int _normalizeNgDisplayScale(int percent) => ngDisplayScaleOptions.contains(percent) ? percent : 100;
+
   static const accessibilityTextScale = DoublePref(
     'accessibility_text_scale',
     defaultValue: 1,
@@ -2287,7 +2292,7 @@ class SettingsService extends BaseSharedPreferencesService {
   ///
   /// Group one: reset *and* exported — the ordinary case.
   static final List<Pref<Object?>> _resetAndPortablePrefs = [
-    accessibilityTextScale, reduceMotion, highContrast, boldInterfaceText, largeTouchTargets,
+    ngDisplayScale, accessibilityTextScale, reduceMotion, highContrast, boldInterfaceText, largeTouchTargets,
     enableDebugLogging,
     webOsHdDetail,
     enableHardwareDecoding,
