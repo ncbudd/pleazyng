@@ -118,8 +118,9 @@ def version_key(version):
     return parts + (0,) * (3 - len(parts))
 
 
-def eligible_previous_version(api, platform, version):
-    versions = platform_versions(api, platform)
+def eligible_previous_version(api, platform, version, *, versions=None):
+    versions = platform_versions(api, platform) if versions is None else versions
+    print('Existing Apple versions:', [(e['attributes']['versionString'], version_state(e)) for e in versions[:10]])
     live_versions = [entry for entry in versions if version_state(entry) in LIVE]
     current = max(live_versions,
                   key=lambda entry: version_key(entry['attributes']['versionString']), default=None)
@@ -150,7 +151,16 @@ def prepare(api, platform, version, build_number, *, inspect_only=False, previou
     new_version = None
     create_version = False
     if not drafts and create_update:
-        new_version = eligible_previous_version(api, platform, version)
+        versions = platform_versions(api, platform)
+        new_version = eligible_previous_version(api, platform, version, versions=versions)
+        candidates = [entry for entry in versions
+                      if version_state(entry) in EDITABLE and
+                      version_key(entry['attributes']['versionString']) < version_key(version)]
+        if len(candidates) == 1:
+            return prepare(api, platform, version, build_number,
+                           previous_draft=candidates[0]['attributes']['versionString'])
+        if candidates:
+            raise ValueError('Multiple earlier editable app versions')
         create_version = True
         draft = None
     elif replace_draft:
