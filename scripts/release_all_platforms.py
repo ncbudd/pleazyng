@@ -337,6 +337,24 @@ def packaging_repair_was_validation_only(run: dict) -> bool:
     return True
 
 
+def assembly_stopped_before_publication(run: dict) -> bool:
+    """Allow corrected recovery tooling after one failed artifact verification."""
+    if (run.get("status") != "completed" or run.get("conclusion") != "failure"
+            or run.get("run_attempt") != 1 or ":assembly:source:" not in run.get("display_title", "")):
+        return False
+    inventory = gh_json("api", f"repos/{PLEZY_REPO}/actions/runs/{run['id']}/jobs?filter=all&per_page=100")
+    jobs = inventory.get("jobs", [])
+    assembly = [job for job in jobs if job.get("name") == "create-release"]
+    if (len(jobs) != inventory.get("total_count") or len(assembly) != 1
+            or assembly[0].get("conclusion") != "failure"):
+        return False
+    steps = assembly[0].get("steps", [])
+    required = {"Recover verified platform artifacts": "failure", "Create Release": "skipped",
+                "Append signed Apple assets without replacing existing release assets": "skipped"}
+    return all([s.get("conclusion") for s in steps if s.get("name") == name] == [result]
+               for name, result in required.items())
+
+
 def matching_packaging_repair_run(title: str) -> dict | None:
     """Find this immutable repair across later main snapshots, without duplicates."""
     pages = gh_json("api", "--paginate", "--slurp",
@@ -356,7 +374,7 @@ def matching_packaging_repair_run(title: str) -> dict | None:
             or not isinstance(run.get("id"), int)
             or re.fullmatch(r"[0-9a-f]{40}", run.get("head_sha", "")) is None):
             raise ReleaseError("Packaging repair run has an unexpected workflow or source identity.")
-        if not packaging_repair_was_validation_only(run):
+        if not packaging_repair_was_validation_only(run) and not assembly_stopped_before_publication(run):
             real_matches.append(run)
     if len(real_matches) > 1:
         raise ReleaseError("Multiple runs already claim this packaging repair; inspect their side effects.")

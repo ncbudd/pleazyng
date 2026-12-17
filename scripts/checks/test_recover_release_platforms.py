@@ -2036,14 +2036,14 @@ class TvosRuntimeDependencyReceiptTests(unittest.TestCase):
         self.ipa_paths = {}
         self.receipt = self._make_receipt()
 
-    def _make_ipa(self, name, executable):
+    def _make_ipa(self, name, executable, build='196'):
         path = self.root / name
         with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('Payload/Runner.app/Info.plist', plistlib.dumps({
                 'CFBundleIdentifier': 'org.snapetech.pleazyng',
                 'CFBundleExecutable': 'Runner',
                 'CFBundleShortVersionString': '3.0.37',
-                'CFBundleVersion': '196',
+                'CFBundleVersion': build,
                 'DTPlatformName': 'appletvos',
             }))
             archive.writestr('Payload/Runner.app/Runner', executable)
@@ -2148,6 +2148,15 @@ class TvosRuntimeDependencyReceiptTests(unittest.TestCase):
             self.receipt = changed
             with self.subTest(key=key), self.assertRaises(recovery.RecoveryError):
                 self._verify()
+
+    def test_store_build_override_must_match_the_attested_ipa(self):
+        record = self.receipt['inputs'][1]
+        record['product_build'] = '207'
+        with self.assertRaisesRegex(recovery.RecoveryError, 'app identity'):
+            self._verify()
+        path = self._make_ipa(record['filename'], b'\xcf\xfa\xed\xfe' + b'fixture-runner-signed', '207')
+        record['ipa_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self._verify()
 
     def test_each_ipa_input_binds_product_packaging_and_workflow_sources(self):
         original = copy.deepcopy(self.receipt)

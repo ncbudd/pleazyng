@@ -2202,7 +2202,15 @@ def verify_tvos_runtime_dependency_receipt(directory, source, repository=REPOSIT
         ipa_path = directory / name
         if not ipa_path.is_file() or ipa_path.is_symlink():
             raise RecoveryError(f'tvOS runtime dependency receipt input is missing: {name}')
-        _validate_tvos_runtime_input(by_name[name], ipa_path, expected)
+        identity = expected
+        if name == 'pleazyng-tvos-appstore.ipa':
+            # The signed export can use a Store build override. Its attested
+            # per-IPA receipt must match the actual bundle and package digest.
+            build = by_name[name].get('product_build')
+            if not isinstance(build, str) or not re.fullmatch(r'[1-9][0-9]*', build):
+                raise RecoveryError('Invalid tvOS Store receipt build number')
+            identity = {**expected, 'product_build': build}
+        _validate_tvos_runtime_input(by_name[name], ipa_path, identity)
     with receipt_path.open('rb') as receipt_file:
         return hashlib.file_digest(receipt_file, 'sha256').hexdigest()
 

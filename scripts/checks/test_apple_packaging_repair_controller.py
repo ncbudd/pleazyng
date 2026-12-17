@@ -192,6 +192,19 @@ class PackagingRepairControllerTests(unittest.TestCase):
                     release.ensure_release(self.tag, self.repair, **self.options())
                 dispatch.assert_not_called()
 
+    def test_failed_assembly_needs_unexecuted_publication_steps(self):
+        run = dict(id=42, status="completed", conclusion="failure", run_attempt=1,
+                   display_title="release:assembly:source:37:qualification:37")
+        steps = [dict(name="Recover verified platform artifacts", conclusion="failure"),
+                 dict(name="Create Release", conclusion="skipped"),
+                 dict(name="Append signed Apple assets without replacing existing release assets", conclusion="skipped")]
+        jobs = [dict(name="create-release", conclusion="failure", steps=steps)]
+        with patch.object(release, "gh_json", return_value=dict(total_count=1, jobs=jobs)):
+            self.assertTrue(release.assembly_stopped_before_publication(run))
+            self.assertFalse(release.assembly_stopped_before_publication({**run, "run_attempt": 2}))
+            steps[1]["conclusion"] = "failure"
+            self.assertFalse(release.assembly_stopped_before_publication(run))
+
     def test_dedupe_inventory_must_be_complete_and_unique(self):
         for pages in ([{'workflow_runs': [], 'total_count': 101}],
                       [{'workflow_runs': [{'display_title': 'repair'}, {'display_title': 'repair'}]}]):
