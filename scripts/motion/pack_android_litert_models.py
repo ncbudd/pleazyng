@@ -30,7 +30,10 @@ BLOCK_BYTES = 64 * 1024
 
 def file_hash(path: Path) -> str:
     with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+        digest = hashlib.sha256()
+        for block in iter(lambda: source.read(BLOCK_BYTES), b""):
+            digest.update(block)
+        return digest.hexdigest()
 
 
 def model_group(provider: str, record: dict, abis: set[str]) -> str | None:
@@ -107,13 +110,24 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
                 if not 0 < total <= MAX_PACK_BYTES:
                     raise ValueError(f"Model pack exceeds the runtime size limit: {group}")
                 pack = staging / f"{group}.xz"
+                # Model offsets are manifest-driven. Put the one Tensor file
+                # larger than the dictionary first, so it cannot evict the
+                # shared weights between its smaller siblings.
+                ordered = sorted(files.items(), key=lambda pair: (
+                    group == "google-tensor" and pair[1]["bytes"] <= DICTIONARY_BYTES, pair[0]
+                ))
+                # Use the byte's position in a four-byte word as part of
+                # LZMA's literal context. No data transform or decoder change.
+                options = {"id": lzma.FILTER_LZMA2, "preset": 6, "dict_size": DICTIONARY_BYTES}
+                if group in {"gpu", "google-tensor"}:
+                    options.update(lc=2, lp=2, pb=2)
                 offsets = {}
                 offset = 0
                 with lzma.open(
                     pack, "wb", format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
-                    filters=[{"id": lzma.FILTER_LZMA2, "preset": 6, "dict_size": DICTIONARY_BYTES}],
+                    filters=[options],
                 ) as compressed:
-                    for filename, record in sorted(files.items()):
+                    for filename, record in ordered:
                         offsets[filename] = offset
                         with (source / filename).open("rb") as original:
                             shutil.copyfileobj(original, compressed, BLOCK_BYTES)
@@ -125,7 +139,7 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
                 # Verify the exact serialized stream, including its footer,
                 # before any build can put it in a signed release.
                 with lzma.open(pack, "rb") as restored:
-                    for filename, record in sorted(files.items()):
+                    for filename, record in ordered:
                         digest = hashlib.sha256()
                         remaining = record["bytes"]
                         while remaining:

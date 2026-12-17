@@ -56,7 +56,14 @@ distribution format at a time. Measurements below isolate individual changes.
 
 ## Android model and source layout
 
-The twelve full-distribution motion models stay inside the package. The implemented lossless packs occupy **23,551,192 bytes**, compared with **75,987,344 bytes** of original model files: **52,436,152 bytes (50.01 MiB)** less representation inside the asset tree. Every extracted model was checked against its original SHA-256. This is not a promise of a 50.01 MiB reduction in a compressed AAB or download; ZIP compression has already compressed some original data.
+All twelve offline models from the 3.0.60 Fire TV APK were decoded and compared
+byte for byte with the revised packs. Their 75,987,344 original bytes took
+23,551,192 bytes of XZ data in 3.0.60 and **22,053,496 bytes** in the new packs,
+saving **1,497,696 additional bytes** before archive overhead. The GPU pack saves
+1,102,016 bytes on each ABI. The Google Tensor pack saves 395,680 bytes on
+ARM64. The generic NPU pack is unchanged. The new streams use four-byte
+literal positioning and store the largest Tensor file first. The existing
+manifest still supplies every offset, length and checksum.
 
 The pure-Java XZ decoder has a 17 MiB decoder-memory limit, bounded manifest/file lengths and output sizes, per-model SHA-256 verification, temporary writes and atomic promotion. It expands only the selected model/provider closure and fallback, reuses verified installed native libraries where supported, and removes obsolete cache generations. It does not add vendor-native code downloads or require a network connection for bundled models. First-use cache bytes and latency still require device measurement.
 

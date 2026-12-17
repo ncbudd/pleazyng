@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pack_android_litert_models import ARTIFACT_REVISION, pack_models
+from pack_android_litert_models import ARTIFACT_REVISION, DICTIONARY_BYTES, pack_models
 
 
 class AndroidLiteRtModelPackTest(unittest.TestCase):
@@ -49,7 +49,7 @@ class AndroidLiteRtModelPackTest(unittest.TestCase):
             for record in model["variants"]["720p"].values():
                 metadata = record["packed"]
                 packed = (self.output / metadata["file"]).read_bytes()
-                raw = lzma.decompress(packed)
+                raw = lzma.decompress(packed, memlimit=17 * 1024**2)
                 self.assertEqual(metadata["bytes"], len(packed))
                 self.assertEqual(metadata["sha256"], hashlib.sha256(packed).hexdigest())
                 self.assertEqual(metadata["unpacked_bytes"], len(raw))
@@ -57,6 +57,21 @@ class AndroidLiteRtModelPackTest(unittest.TestCase):
                     raw[metadata["offset"]:metadata["offset"] + record["bytes"]],
                     self.originals[record["file"]],
                 )
+
+    def test_large_tensor_goes_first_and_all_manifest_slices_match(self):
+        provider = "google-tensor-g6"
+        record = self.manifest["models"]["anvil-s"]["variants"]["720p"][provider]
+        data = self.originals[record["file"]] = b"X" * (DICTIONARY_BYTES + 1)
+        record.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+        (self.source / record["file"]).write_bytes(data)
+        self.write_manifest()
+        pack_models(self.source, self.output, {"arm64-v8a"})
+        result = json.loads((self.output / "manifest.json").read_text())
+        decoded = lzma.decompress((self.output / "google-tensor.xz").read_bytes(), memlimit=17 * 1024**2)
+        for model, expected in (("anvil-s", 0), ("anvil-m", len(data))):
+            item = result["models"][model]["variants"]["720p"][provider]
+            self.assertEqual(item["packed"]["offset"], expected)
+            self.assertEqual(decoded[expected:expected + item["bytes"]], self.originals[item["file"]])
 
     def test_switching_to_armv7_removes_incompatible_and_stale_packs(self):
         pack_models(self.source, self.output, {"arm64-v8a"})
