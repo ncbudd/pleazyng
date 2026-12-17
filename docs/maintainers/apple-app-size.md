@@ -1205,6 +1205,44 @@ python3 scripts/stores/apple_download_sizes.py \
 estimate caveat. Missing data is a reason to check the processed build again,
 not evidence that a smaller upload has solved the cellular warning.
 
+### 3.0.60 native size investigation
+
+**Prioritize output containers and size-optimized compilation for an Apple
+component experiment.** The Apple driver at
+[mpv-build 02b898e](https://github.com/snapetech-org/mpv-build/blob/02b898e1fb7ca57eb2bd6c627d8abcdb070d03aa/Sources/BuildScripts/XCFrameworkBuild/main.swift#L925)
+enables all FFmpeg muxers. The released host dSYM has 178 distinct
+`_ff_*_muxer` names, 362 `_ff_*_demuxer` names and only eight
+`_ff_*_encoder` names. These are symbol counts. Shared implementations,
+aliases, indirect callers and linker folding prevent converting them into
+a byte estimate. The earlier encoder reduction is already present.
+
+1. Compare the pinned source build against a variant with size optimization
+   for libavformat's container-writing code. Leave decoder, SIMD and renderer
+   optimization unchanged. [FFmpegKit's iOS driver](https://github.com/arthenica/ffmpeg-kit/wiki/ios.sh)
+   offers a size-first build, and [Apple describes the compiler
+   tradeoffs](https://developer.apple.com/videos/play/wwdc2019/409/).
+   Compare device slices, link maps, throughput and recording latency.
+2. Separately inventory every output-format lookup and nested muxer in the
+   pinned MPV and FFmpeg sources. The app's source-player picker enforces
+   MKV, MKA and TS. That picker does not establish an exhaustive allowlist.
+   Check IPTV stream recording, buffered dump-cache, custom MPV properties,
+   audio passthrough, image output and all indirect dependencies. Compare
+   retained API and input-format lists, then exercise actual recordings
+   and read them back before changing the native dependency pin.
+3. Keep the full speech loader. [ONNX Runtime's basic minimal
+   build](https://onnxruntime.ai/docs/build/custom.html#minimal-build)
+   drops ONNX-format loading and runtime optimization. Type reduction needs
+   per-node type information from ORT conversion. Any trial needs paired
+   Moonshine and Silero output, initialization and fallback checks across
+   CPU, CoreML and XNNPACK before adoption.
+
+The signed Material Symbols font contained 402 mapped code points.
+Pinning GRAD at 0 and opsz at 24 with fontTools 4.61.1 retained FILL and
+wght and reduced the font by 881,612 raw bytes. However, 36 of 3,216
+outline/advance comparisons differed at fills 0 and 1 and weights 400,
+500, 600 and 700. The trial did not establish a visible difference or
+pixel equivalence. Keep the original variable font and all runtime axes.
+
 ### Offline catalogs in native Dart snapshots
 
 The native snapshot now holds the original XZ bytes in Latin-1 strings.
