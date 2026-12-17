@@ -335,7 +335,7 @@ class AppleCacheTests(unittest.TestCase):
             with patch.object(package, 'git', side_effect=clean_revision):
                 package.stage_host_sources([f'libretro_common={common}', f'miniaudio={audio}'], output)
             for relative in (
-                'native/games/romm/retro_host.cpp', 'native/games/romm/retro_proxy.cpp',
+                'native/elf_exports.cmake', 'native/games/romm/retro_host.cpp', 'native/games/romm/retro_proxy.cpp',
                 'native/games/romm/retro_unavailable.cpp',
                 'native/games/romm/retro_worker.cpp', 'native/games/romm/retro_protocol.h',
                 'native/games/romm/retro_sandbox.h', 'native/games/romm/retro_windows_sandbox.h',

@@ -116,6 +116,7 @@ foreach(unit IN LISTS common_units)
   list(APPEND gambatte_sources "${gambatte}/libretro-common/${unit}")
 endforeach()
 add_library(gambatte_libretro SHARED ${gambatte_sources})
+plezy_elf_exports(gambatte_libretro retro_*)
 target_include_directories(gambatte_libretro PRIVATE
   "${gambatte}/src" "${gambatte}/include" "${romm_gambatte_SOURCE_DIR}/common"
   "${romm_gambatte_SOURCE_DIR}/common/resample" "${gambatte}/libretro"

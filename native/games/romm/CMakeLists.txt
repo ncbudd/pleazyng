@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(plezy_retro LANGUAGES C CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/../../elf_exports.cmake")
 # This ABI uses C++17 UTF-8 path strings. Newer compiler defaults must not
 # silently switch std::filesystem::u8string() to char8_t.
 set(CMAKE_CXX_STANDARD 17)
@@ -40,6 +41,10 @@ if(PLEZY_ROMM_DESCRIPTOR_SANDBOX)
 endif()
 if(PLEZY_ROMM_ISOLATED)
   add_library(plezy_retro SHARED retro_proxy.cpp)
+  # The isolated core supplies decoded stereo PCM. Keep device playback,
+  # conversion, resampling and all OS backends in the host.
+  target_compile_definitions(plezy_retro PRIVATE MA_NO_DECODING MA_NO_ENCODING
+    MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH MA_NO_ENGINE MA_NO_GENERATION)
   if(PLEZY_ROMM_APPLE_EXTENSION)
     target_sources(plezy_retro PRIVATE retro_apple_proxy.cpp)
     target_compile_definitions(plezy_retro PRIVATE PLEZY_RETRO_APPLE_EXTENSION)
@@ -51,6 +56,7 @@ if(PLEZY_ROMM_ISOLATED)
   elseif(ANDROID)
     target_sources(plezy_retro PRIVATE retro_android_proxy.cpp)
     add_library(plezy_retro_worker SHARED retro_worker.cpp retro_host.cpp retro_android_worker.cpp)
+    plezy_elf_exports(plezy_retro_worker Java_* JNI_*)
     target_compile_definitions(plezy_retro_worker PRIVATE PLEZY_RETRO_DESCRIPTOR_INPUTS)
     target_link_libraries(plezy_retro_worker PRIVATE log android dl m)
     target_link_options(plezy_retro_worker PRIVATE "-Wl,-z,max-page-size=16384")
@@ -89,6 +95,7 @@ else()
   add_library(plezy_retro SHARED retro_unavailable.cpp)
 endif()
 target_compile_features(plezy_retro PRIVATE cxx_std_17)
+plezy_elf_exports(plezy_retro plezy_retro_* Java_* JNI_*)
 target_include_directories(plezy_retro PRIVATE "${romm_libretro_common_SOURCE_DIR}/include" "${romm_miniaudio_SOURCE_DIR}")
 set_target_properties(plezy_retro PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 if(WIN32)

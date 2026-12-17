@@ -45,6 +45,8 @@ set_target_properties(ass PROPERTIES
 target_include_directories(ass INTERFACE "${LIBASS_ROOT}/include")
 
 add_library(${CMAKE_PROJECT_NAME} SHARED AssKt.c AssPack.c SurfaceTxProbe.c)
+include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/elf_exports.cmake")
+plezy_elf_exports(asskt Java_* JNI_*)
 add_dependencies(${CMAKE_PROJECT_NAME} libass_prebuilt_${LIBASS_ABI_TARGET})
 # HarfBuzz brings C++; link the shared STL that the app already packages.
 # (SurfaceTxProbe resolves its libandroid/libsync entry points via dlsym, so no extra link.)

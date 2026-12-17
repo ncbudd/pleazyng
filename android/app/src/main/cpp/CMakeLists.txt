@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(plezy_native)
+include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/elf_exports.cmake")
 
 option(PLEAZYNG_AUTOMOTIVE_MEDIA "Build the dedicated Automotive Music native profile" OFF)
 option(DOVI_ENABLE_LIBDOVI "Link real libdovi" ON)
@@ -10,6 +11,7 @@ set(LITERT_ANDROID_RUNTIME_ROOT "" CACHE PATH "Path to staged LiteRT Android sha
 
 if(NOT PLEAZYNG_AUTOMOTIVE_MEDIA)
 add_library(dovi_bridge SHARED dovi_bridge.cpp)
+plezy_elf_exports(dovi_bridge Java_* JNI_*)
 
 if(DOVI_ENABLE_LIBDOVI)
     add_library(dovi_static STATIC IMPORTED)
@@ -33,6 +35,7 @@ endforeach()
 
 add_library(ffmpegJNI SHARED
     media3_ffmpeg_decoder/ffmpeg_jni.cc)
+plezy_elf_exports(ffmpegJNI Java_* JNI_*)
 target_compile_features(ffmpegJNI PRIVATE cxx_std_17)
 target_include_directories(ffmpegJNI PRIVATE
     "${MPV_FFMPEG_ROOT}/include/${ANDROID_ABI}"
@@ -49,6 +52,7 @@ if(NOT PLEAZYNG_AUTOMOTIVE_MEDIA)
 # Runtime-gated optional renderer. The app works without libmilkrust_native.so;
 # releases must supply the qualified library for each packaged Android ABI.
 add_library(plezy_milkrust_host SHARED milkrust_host.cpp)
+plezy_elf_exports(plezy_milkrust_host Java_* JNI_*)
 target_compile_features(plezy_milkrust_host PRIVATE cxx_std_17)
 target_link_libraries(plezy_milkrust_host PRIVATE android jnigraphics EGL dl log)
 
@@ -78,6 +82,7 @@ if(EXISTS "${LITERT_RUNTIME_LIBRARY}" AND EXISTS "${LITERT_COMPILED_MODEL_HEADER
         IMPORTED_LOCATION "${LITERT_RUNTIME_LIBRARY}")
 
     add_library(plezy_litert_motion SHARED plezy_litert_motion.cpp)
+    plezy_elf_exports(plezy_litert_motion plezy_litert_motion_*)
     target_compile_features(plezy_litert_motion PRIVATE cxx_std_17)
     target_include_directories(plezy_litert_motion PRIVATE
         "${LITERT_GENERATED_CONFIG_ROOT}"

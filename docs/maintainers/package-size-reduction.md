@@ -202,3 +202,33 @@ Current source now resolves the launcher-owned job temporary directory before ap
 ## Decisions retained
 
 No new on-demand native payload service was introduced. Bundled offline motion functionality, full-app platform features, exact required corresponding source and notices remain. Codec/renderer consolidation is a separate compatibility-sensitive project and was not used as a packaging shortcut. No feature or runtime compatibility claim is inferred from a smaller file alone.
+
+### Private ELF code and emulator PCM playback
+
+Following the [Android NDK symbol visibility guidance](https://developer.android.com/ndk/guides/symbol-visibility),
+optimized ELF builds use target-specific anonymous export maps and section
+garbage collection. They preserve Java entry points, library lifecycle hooks,
+the LiteRT motion interface, the public emulator proxy and libretro functions.
+The worker retains its JNI entry point. Its internal audio functions are linked
+inside the worker. The emulator host already receives decoded PCM, so miniaudio
+builds the device layer, conversion, resampling and platform backends without
+the independent file readers, writers, synthesis and node graph.
+
+Linux x64 paired measurements used GCC 14 Release builds, the header and core
+sources from the 3.0.60 Fire package, and identical stripping. The Gambatte
+comparison compiled the corresponding target and visibility settings in
+isolation. Both libraries loaded and returned the same API versions. All 20
+proxy functions and 25 libretro exports remained present.
+
+| Stripped component | Before (bytes) | After (bytes) | Raw DEFLATE level 6 saving (bytes) |
+| --- | ---: | ---: | ---: |
+| Emulator proxy | 819,712 | 228,392 | 266,999 |
+| Gambatte | 3,155,680 | 2,215,416 | 89,752 |
+
+These are component results. The Android symbol inventory of the nine
+affected libraries in the prior Fire APK matched 146 public exports per ABI
+out of 15,454 definitions on ARM64 and 15,479 on ARMv7. It cannot predict
+the final linked APK size. Recheck the packaged symbols, JNI startup,
+subtitles, playback, motion, visualizer and game sessions on each target.
+The Linux packaged-worker test requires Landlock ABI 3 or later. A failed
+probe on a host without Landlock does not qualify emulator playback.

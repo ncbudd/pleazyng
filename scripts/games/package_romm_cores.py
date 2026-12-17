@@ -156,7 +156,7 @@ def stage_host_sources(values, output):
         if expected is None or git(source, 'rev-parse', 'HEAD').decode().strip() != expected or git(source, 'diff', 'HEAD', '--'):
             raise ValueError('Host dependency differs from its immutable source pin')
     copies = {ROOT / path: 'build-recipe/' + path for path in (
-        'native/games/romm/CMakeLists.txt', 'native/games/romm/cores/CMakeLists.txt',
+        'native/elf_exports.cmake', 'native/games/romm/CMakeLists.txt', 'native/games/romm/cores/CMakeLists.txt',
         'native/games/romm/core-sources.json',
         'native/games/romm/NOTICE.md', 'scripts/games/package_romm_cores.py',
         'scripts/games/stage_android_romm_notices.py',

@@ -159,6 +159,8 @@ else()
 endif()
 if(ANDROID)
   add_library(plezy_steam SHARED steam_jni.cpp)
+  include("${PLEZY_ROOT}/native/elf_exports.cmake")
+  plezy_elf_exports(plezy_steam Java_* JNI_*)
   target_link_libraries(plezy_steam PRIVATE plezy_steam_runtime log android)
 endif()
 
