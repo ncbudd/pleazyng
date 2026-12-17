@@ -206,7 +206,7 @@ class RuntimeMarkerTests(unittest.TestCase):
         self.assertIn("PropertyListSerialization.propertyList", source)
         self.assertIn("\"info_dictionary\": infoDictionary", source)
 
-    @unittest.skipUnless(shutil.which("swift"), "Swift compiler is not installed")
+    @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler is not installed")
     def test_foundation_bundle_identity_survives_mobile_notice_resource_root(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -222,9 +222,13 @@ class RuntimeMarkerTests(unittest.TestCase):
             env["SWIFT_MODULECACHE_PATH"] = str(module_cache)
             script = Path(__file__).resolve().parents[1] / "apple/static-mpv-framework-probe/inspect_bundle.swift"
 
+            # Compile Foundation once with the cold module cache, then time only the inspections.
+            inspector = root / "inspect-bundle"
+            subprocess.run(["swiftc", str(script), "-o", str(inspector)], env=env, check=True, timeout=300)
+
             def inspect() -> dict[str, object]:
                 result = subprocess.run(
-                    ["swift", str(script), str(app)],
+                    [str(inspector), str(app)],
                     capture_output=True,
                     text=True,
                     env=env,

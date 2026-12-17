@@ -22,8 +22,18 @@ def select_device_template(payload, platform, sdk_version, preferred_type=None):
                 if runtime.get('isAvailable') is True and f'.{platform}-' in runtime.get('identifier', '')
                 and version_pair(runtime['version']) == expected]
     for runtime in sorted(runtimes, key=lambda value: tuple(map(int, value['version'].split('.'))), reverse=True):
+        # The toolchain-wide list can include hardware incompatible with this runtime.
+        available = {model['identifier'] for model in payload.get('devicetypes', [])}
+        if 'supportedDeviceTypes' in runtime:
+            family = 'iPhone' if platform == 'iOS' else 'Apple TV'
+            supported = [model['identifier'] for model in runtime['supportedDeviceTypes']
+                         if model.get('name', '').startswith(family) and model['identifier'] in available]
+            if preferred_type and preferred_type not in supported:
+                raise ValueError(f'{preferred_type} is incompatible with {runtime["identifier"]}')
+            if supported:
+                return runtime, preferred_type or supported[0]
+            continue
         if preferred_type:
-            available = {model['identifier'] for model in payload.get('devicetypes', [])}
             if preferred_type not in available:
                 raise ValueError(f'Selected simulator toolchain lacks {preferred_type}')
             return runtime, preferred_type

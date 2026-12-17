@@ -34,6 +34,17 @@ class DestinationTests(unittest.TestCase):
                                     'deviceTypeIdentifier': 'com.apple.CoreSimulator.SimDeviceType.Test'}]
             for i, runtime in enumerate(runtimes)}}
 
+    def test_runtime_excludes_incompatible_toolchain_model_without_existing_devices(self):
+        payload = self.payload()
+        payload['devices'] = {}
+        models = [{'name': 'iPhone ' + name, 'identifier': 'com.apple.CoreSimulator.SimDeviceType.iPhone-' + name}
+                  for name in ('Duo', 'Pro')]
+        payload['devicetypes'] = models
+        payload['runtimes'][1]['supportedDeviceTypes'] = models[1:]
+        self.assertEqual(select_device_template(payload, 'iOS', '26.2')[1], models[1]['identifier'])
+        with self.assertRaisesRegex(ValueError, 'incompatible'):
+            select_device_template(payload, 'iOS', '26.2', models[0]['identifier'])
+
     def test_missing_runtime_downloads_exact_sdk_and_rechecks_inventory(self):
         missing = self.payload()
         missing['runtimes'].pop(1)

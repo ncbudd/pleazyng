@@ -67,7 +67,6 @@ jobs:
         env:
           SIMULATOR_RUNTIME: iOS
           SIMULATOR_SDK: iphonesimulator
-          PREFERRED_SIMULATOR_TYPE: com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
         run: python3 scripts/apple/ensure_simulator_runtime.py
       - name: Ensure CMake for the embedded Steam receiver
         shell: bash

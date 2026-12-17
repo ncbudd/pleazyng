@@ -207,7 +207,6 @@ runs:
       env:
         SIMULATOR_RUNTIME: ${{ steps.scratch.outputs.runtime }}
         SIMULATOR_SDK: ${{ steps.scratch.outputs.sdk }}
-        PREFERRED_SIMULATOR_TYPE: ${{ inputs.platform == 'iOS' && 'com.apple.CoreSimulator.SimDeviceType.iPhone-Duo' || '' }}
       run: python3 scripts/apple/ensure_simulator_runtime.py
 
     - name: Stage iOS DV runtime before compiling the Swift test host
@@ -512,7 +511,6 @@ runs:
       if: inputs.build-only != 'true'
       id: destination
       env:
-        PREFERRED_SIMULATOR_TYPE: ${{ inputs.platform == 'iOS' && 'com.apple.CoreSimulator.SimDeviceType.iPhone-Duo' || '' }}
         SIMULATOR_RUNTIME: ${{ steps.scratch.outputs.runtime }}
         SIMULATOR_SDK: ${{ steps.scratch.outputs.sdk }}
         STATIC_DESTINATION: ${{ steps.scratch.outputs.destination }}
