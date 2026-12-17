@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Restore the previous and next buttons for Home recommendations.
 - Alert the billing operator to elevated sign-in failures, gift activity and delivery errors without including customer details.
 - Recheck lifetime access after 30 days offline. Reconnect to verify an existing purchase without paying again.
 - Verify and stage the webOS libiconv source before cross-compilation so a GNU server outage cannot block the build.

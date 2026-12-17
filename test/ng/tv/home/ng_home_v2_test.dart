@@ -362,6 +362,25 @@ void main() {
       await dispose(tester, feed);
     });
 
+    testWidgets('spotlight arrows cycle through recommendations in both directions', (tester) async {
+      final (_, _, _, feed) = await pump(tester, const {});
+      NgSpotlight spotlight() => tester.widget<NgSpotlight>(find.byType(NgSpotlight));
+      final labels = MaterialLocalizations.of(tester.element(find.byType(NgSpotlight)));
+      final initial = spotlight().index;
+      final count = spotlight().picks.length;
+      expect(count, greaterThan(1));
+
+      await tester.tap(find.bySemanticsLabel(labels.previousPageTooltip));
+      await tester.pumpAndSettle();
+      expect(spotlight().index, (initial - 1) % count);
+
+      await tester.tap(find.bySemanticsLabel(labels.nextPageTooltip));
+      await tester.pumpAndSettle();
+      expect(spotlight().index, initial);
+
+      await dispose(tester, feed);
+    });
+
     testWidgets('the spotlight rotates while idle in the rows but holds still while Play or Details has focus', (
       tester,
     ) async {

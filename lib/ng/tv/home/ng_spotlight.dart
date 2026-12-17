@@ -26,6 +26,7 @@ import '../theme/ng_obsidian.dart';
 import '../theme/ng_perf.dart';
 import '../theme/ng_tokens.dart';
 import '../parts/ng_fit_lines.dart';
+import '../kit/ng_buttons.dart';
 import '../kit/ng_kit_theme.dart' show NgKit;
 import '../parts/ng_logo_glow.dart';
 import '../widgets/ng_dither_mask.dart';
@@ -161,7 +162,6 @@ class _NgSpotlightState extends State<NgSpotlight> {
     final repeat = event is KeyRepeatEvent;
     bool handled;
     if (key == LogicalKeyboardKey.arrowLeft) {
-      // TV-SPEC 9: Left/Right past the buttons move to the previous or next pick.
       // S2: Left from Play opens the rail like every first column; only Right past Details changes the pick.
       handled = isPlay ? widget.onKey(NgSpotlightKey.left) : _move(NgSpotlightKeys.play);
     } else if (key == LogicalKeyboardKey.arrowRight) {
@@ -301,31 +301,34 @@ class _NgSpotlightState extends State<NgSpotlight> {
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          // The pager marks sit on the buttons' line, right after them (not floating in the hero's far corner), and
-          // go with the buttons while the hero follows focus.
-          if (picks.length > 1 && widget.showActions)
-            Positioned(
-              left: 224,
-              top: NgSpotlightLayout.pillsTop + 15.5,
-              child: Opacity(
-                opacity: widget.actionsVisible ? 1 : 0,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < picks.length; i++)
-                      AnimatedContainer(
-                        duration: NgPerf.reduced ? const Duration(milliseconds: 120) : tokens.heroCrossfade,
-                        margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
-                        width: i == widget.index ? 19 : 10,
-                        height: 2.2,
-                        decoration: BoxDecoration(
-                          color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.38),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                    if (picks.length > 1 && widget.actionsVisible) ...[
+                      const SizedBox(width: 16),
+                      NgIconButton(
+                        icon: 'left',
+                        name: MaterialLocalizations.of(context).previousPageTooltip,
+                        size: tokens.buttonHeight,
+                        onPressed: () => widget.onStep(-1),
                       ),
+                      const SizedBox(width: 8),
+                      for (var i = 0; i < picks.length; i++)
+                        AnimatedContainer(
+                          duration: NgPerf.reduced ? const Duration(milliseconds: 120) : tokens.heroCrossfade,
+                          margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
+                          width: i == widget.index ? 19 : 10,
+                          height: 2.2,
+                          decoration: BoxDecoration(
+                            color: i == widget.index ? tokens.textPrimary : tokens.textPrimary.withValues(alpha: 0.38),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      NgIconButton(
+                        icon: 'chev',
+                        name: MaterialLocalizations.of(context).nextPageTooltip,
+                        size: tokens.buttonHeight,
+                        onPressed: () => widget.onStep(1),
+                      ),
+                    ],
                   ],
                 ),
               ),
