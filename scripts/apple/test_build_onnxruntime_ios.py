@@ -74,7 +74,7 @@ class OnnxRuntimeBuildTests(unittest.TestCase):
     def test_size_options_are_local_to_graph_and_bridge_targets(self):
         source = self.root / "source"
         (source / "cmake").mkdir(parents=True)
-        base = "project(apple)\n"
+        base = "project(onnxruntime C CXX ASM)\n"
         graph = source / "cmake/CMakeLists.txt"
         bridge = source / "CMakeLists.txt"
         for path in (graph, bridge):
@@ -88,7 +88,18 @@ class OnnxRuntimeBuildTests(unittest.TestCase):
             self.assertNotIn("CMAKE_CXX_FLAGS", text)
             self.assertNotIn("onnxruntime_providers", text)
             self.assertNotIn("mlas", text)
-        self.assertIn("onnxruntime_graph onnxruntime_optimizer", graph.read_text())
+        options = graph.read_text()
+        self.assertIn("onnxruntime_graph onnxruntime_optimizer onnxruntime_session", options)
+        self.assertIn("onnx onnx_proto coreml_proto libprotobuf-lite", options)
+        self.assertIn("NOT _pleazyng_alias AND NOT _pleazyng_imported", options)
+        self.assertIn("-fmacro-prefix-map=${_pleazyng_work}=.", options)
+        self.assertNotIn("-fdebug-prefix-map", options)
+        with self.assertRaisesRegex(ValueError, "pinned ORT project"):
+            build.optimize_graph_build(source)
+        self.assertEqual(graph.read_text(), options)
+        graph.write_text("project(unknown)\n")
+        with self.assertRaisesRegex(ValueError, "pinned ORT project"):
+            build.optimize_graph_build(source)
         self.assertIn("target_link_options(sherpa-onnx-c-api PRIVATE", bridge.read_text())
         self.assertIn("-dead_strip", bridge.read_text())
 

@@ -198,22 +198,41 @@ def extract_python_dependency(archive: Path, target: Path) -> None:
 
 
 def optimize_graph_build(source: Path) -> None:
-    """Size-optimize model loading and graph rewriting in the private ORT build.
-
-    Append after upstream target creation so the target-local options take
-    precedence over Release defaults. Do not change inference kernels, provider
-    implementations, thread pools, math libraries or third-party build flags.
-    """
+    """Compact graph, session setup and model serialization without tuning math kernels."""
     path = source / "cmake/CMakeLists.txt"
-    with path.open("a") as cmake:
-        cmake.write("""
+    text = path.read_text()
+    project = "project(onnxruntime C CXX ASM)"
+    if text.count(project) != 1 or "# Pleazyng Apple source paths" in text:
+        raise ValueError("Review the pinned ORT project before applying Apple size options")
+    # The extracted sources and the generated dependency sources share a private
+    # build root. Shorten __FILE__ strings, retaining relative paths and leaving
+    # the debugger's source mapping untouched. Do this before target creation.
+    text = text.replace(project, project + """
+# Pleazyng Apple source paths
+get_filename_component(_pleazyng_work "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+add_compile_options("$<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>>:-fmacro-prefix-map=${_pleazyng_work}=.>")
+unset(_pleazyng_work)
+""")
+    # Apply -Oz last, and only to the private build's own compilation targets.
+    # Never propagate it to execution providers, inference kernels or consumers.
+    path.write_text(text + """
 # Pleazyng Apple graph construction profile
-foreach(_pleazyng_target IN ITEMS onnxruntime_graph onnxruntime_optimizer)
+foreach(_pleazyng_target IN ITEMS onnxruntime_graph onnxruntime_optimizer onnxruntime_session
+                                   onnx onnx_proto coreml_proto libprotobuf-lite)
   if(TARGET ${_pleazyng_target})
-    target_compile_options(${_pleazyng_target} PRIVATE "$<$<CONFIG:Release>:-Oz>")
+    get_target_property(_pleazyng_alias ${_pleazyng_target} ALIASED_TARGET)
+    get_target_property(_pleazyng_imported ${_pleazyng_target} IMPORTED)
+    get_target_property(_pleazyng_type ${_pleazyng_target} TYPE)
+    if(NOT _pleazyng_alias AND NOT _pleazyng_imported AND
+       _pleazyng_type MATCHES "^(STATIC|OBJECT)_LIBRARY$")
+      target_compile_options(${_pleazyng_target} PRIVATE "$<$<CONFIG:Release>:-Oz>")
+    endif()
   endif()
 endforeach()
 unset(_pleazyng_target)
+unset(_pleazyng_alias)
+unset(_pleazyng_imported)
+unset(_pleazyng_type)
 """)
 
 

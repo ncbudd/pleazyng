@@ -31,6 +31,12 @@ about 37.7 MB of processed savings. The 180 MB internal target requires 57.7 MB.
 | Compiled asset catalog | 25,010,424 |
 | SherpaOnnxC | 24,567,376 |
 
+A comparison with the 3.0.52 build 214 artifact below showed a payload drop
+from 322,714,135 bytes to 246,726,066 bytes, including 18,014,592 bytes less in
+the Flutter AOT executable. The older archive itself measured 191,984,069 bytes.
+Its identity differs from the earlier 121 MB upload description, so the two
+archives cannot establish a processed-size trend.
+
 For this archive the local encryption scenario produced 227,762,355 bytes,
 roughly 9.94 MB below Apple's figure. It models lost ZIP compression in
 declared encryption ranges. Do not carry the difference forward as a correction
@@ -43,10 +49,18 @@ non-executable data and unassigned padding. Static library totals are a guide to
 where to investigate. They exclude Flutter AOT and other separate frameworks.
 The sidecar remains outside the signed app.
 
-Release builds for iOS and macOS request `-Oz` for ONNX Runtime graph loading
-and optimization and for the Sherpa C API wrapper. Linker dead stripping applies
-to the wrapper. Inference kernels and execution providers retain their existing
-build settings. Before accepting a size delta, compare the same build variant,
+Release builds for iOS and macOS request `-Oz` for ONNX Runtime graph loading,
+optimization, session setup, locally built model schema/serialization libraries
+and the Sherpa C API wrapper. Linker dead stripping applies to the wrapper.
+Provider and math-kernel optimization levels stay unchanged. The compiler maps
+the temporary build prefix in ORT source location macros to a relative path.
+The released 3.0.60 speech binary contained about 123 KB of those prefixes
+across distinct strings. This is an opportunity size, not measured savings.
+Debug information still uses the original source paths.
+
+A Linux CMake compile fixture confirmed the Release/Debug split, paths with
+spaces, alias and imported target handling, and the absence of `-Oz` on mock
+kernel and provider targets. Before accepting a size delta, compare the same build variant,
 check the export and provider receipts, and exercise on-device speech and VAD.
 The next signed archive and processed download remain unmeasured.
 
@@ -112,7 +126,7 @@ The next signed archive and processed download remain unmeasured.
 - The static ONNX Runtime within that device framework is built from pinned
   source with unused operator registrations excluded. CPU, CoreML and XNNPACK,
   full ONNX/ORT loading, graph optimizers, exceptions and all types/versions of
-  retained operators remain. The iOS 13 deployment floor is explicit and checked
+  retained operators remain. The iOS 15.5 ORT deployment floor is explicit and checked
   in every archive member. A separately keyed native cache persists verified
   outputs across normal Apple build runners.
 - Release Swift CocoaPod glue and the separate Apple DV runtime use `-Osize`.
@@ -602,7 +616,7 @@ The app and published Sherpa wrapper guards still run before each build. New
 model, API or provider usage requires updating the reviewed profile; it cannot
 silently reach a removed implementation.
 
-The builder preserves **iOS 13**, accepts only a static arm64 iOS archive, checks
+The current ORT builder targets **iOS 15.5**, accepts only a static arm64 iOS archive, checks
 every member's deployment metadata and requires the CPU/CoreML/XNNPACK factories
 and public ORT API. The surrounding Sherpa framework still passes its original
 182-export/130-eager-binding contract. Original simulator slices remain intact.
