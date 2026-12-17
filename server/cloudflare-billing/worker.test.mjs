@@ -68,3 +68,29 @@ test('fail closed on private routes, origin, configuration and quota errors',asy
   env.SECRET='';
   assert.equal((await get(page)).status,503);
 });
+
+test('former Pipstead account paths stay closed here and only complete legacy gift fragments are forwarded', async () => {
+  const { get } = setup();
+  for (const action of ['capabilities', 'state', 'scores', 'redeem']) {
+    const response = await get('/pipstead/account/v1/' + action + '?store=play', {},
+      ['scores', 'redeem'].includes(action) ? '{}' : undefined);
+    assert.equal(response.status, 404);
+  }
+  const page = await get('/gift/claim');
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  const script = (await page.text()).match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1];
+  const { runInNewContext } = await import('node:vm');
+  const token = 'a'.repeat(64);
+  function follow(hash) {
+    const links = [];
+    const location = { hash, pathname:'/gift/claim', replace:url=>links.push(url) };
+    const history = { replaceState(_state, _title, path) { assert.equal(path, '/gift/claim'); } };
+    const document = { querySelector:()=>({}), getElementById:()=>({}) };
+    runInNewContext(script,{location,history,document});
+    return links;
+  }
+  assert.deepEqual(follow('#pipstead/'+token),['https://pipstead-billing.snape.tech/gift/claim#pipstead/'+token]);
+  for (const hash of ['#pleazyng/'+token, '#pipstead/short', '#pipstead/'+token+'?extra=1', '']) {
+    assert.deepEqual(follow(hash), []);
+  }
+});

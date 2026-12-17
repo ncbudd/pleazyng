@@ -7,7 +7,9 @@ import argparse
 from pathlib import Path, PurePosixPath
 import plistlib
 import re
+import subprocess
 import sys
+import tempfile
 import zipfile
 
 
@@ -122,6 +124,39 @@ def verify_no_restricted_feature_payload(executable: bytes, *, label: str = "App
             f"{', '.join(marker.decode('ascii', errors='replace') for marker in found)}; "
             f"AOT marker diagnostics: {diagnostics}"
         )
+
+
+def verify_sherpa_distribution(ipa: Path) -> None:
+    """Inspect the final exported IPA after Xcode has replaced local signatures."""
+    from apple.optimize_ios_bundle import _verify_info_plist_seal
+
+    with tempfile.TemporaryDirectory(prefix="ios-signature-") as directory:
+        root = Path(directory)
+        with zipfile.ZipFile(ipa) as archive:
+            apps = [name.removesuffix("/Info.plist") for name in archive.namelist()
+                    if re.fullmatch(r"Payload/[^/]+[.]app/Info[.]plist", name)]
+            if len(apps) != 1:
+                raise AppleStoreIPAError("Expected exactly one iOS app")
+            prefix = apps[0] + "/Frameworks/SherpaOnnxC.framework/"
+            archive.extractall(root, [name for name in archive.namelist() if name.startswith(prefix)])
+            executable = plistlib.loads(archive.read(apps[0] + "/Info.plist"))["CFBundleExecutable"]
+            app_binary = archive.extract(apps[0] + "/" + executable, root)
+        framework = root / prefix
+        if not (framework / "Info.plist").is_file() or (framework / "Resources").exists():
+            raise AppleStoreIPAError("Expected a flat Sherpa framework with a root Info.plist")
+        subprocess.run(["codesign", "--verify", "--strict", str(framework)], check=True)
+        seal = _verify_info_plist_seal(framework)
+        identities = []
+        for target in (app_binary, str(framework)):
+            report = subprocess.check_output(["codesign", "-dvvv", target], stderr=subprocess.STDOUT, text=True)
+            authority = re.search(r"^Authority=(Apple Distribution: .+)$", report, re.M)
+            team = re.search(r"^TeamIdentifier=([A-Z0-9]{10})$", report, re.M)
+            if not authority or not team:
+                raise AppleStoreIPAError("Expected an Apple Distribution signature on the app and Sherpa")
+            identities.append((authority[1], team[1]))
+        if identities[0] != identities[1]:
+            raise AppleStoreIPAError("Sherpa and the iOS app have different signing identities")
+        print(f"Verified Sherpa distribution signature and Info.plist seal {seal}")
 
 
 def verify_ipa(
@@ -296,6 +331,7 @@ def main() -> int:
     parser.add_argument("--platform", choices=sorted(_PLATFORM_NAMES), required=True)
     parser.add_argument("--expected-version")
     parser.add_argument("--expected-build")
+    parser.add_argument("--verify-sherpa-distribution", action="store_true")
     parser.add_argument("--bundle-id", default=APP_BUNDLE_ID)
     parser.add_argument("--require-size-optimized", action="store_true",
                         help="Require the original bundle cleanup profile without the Whisper web runtime")
@@ -318,6 +354,8 @@ def main() -> int:
             packed_asset_source=args.packed_asset_source,
             native_profile_source=args.native_profile_source,
         )
+        if args.verify_sherpa_distribution:
+            verify_sherpa_distribution(args.ipa)
     except (AppleStoreIPAError, OSError) as error:
         print(f"App Store IPA metadata verification failed: {error}", file=sys.stderr)
         return 1

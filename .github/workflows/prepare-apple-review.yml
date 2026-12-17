@@ -26,6 +26,10 @@ on:
         description: Exact App Store Connect build number when using an Apple Store version override
         type: string
         required: false
+      ios_candidate_sha:
+        description: Exact iOS candidate commit verified by the processing receipt before full release
+        type: string
+        required: false
       inspect_build_numbers_only:
         description: Read App Store Connect build numbers for apple_store_version without changing anything
         type: boolean
@@ -116,6 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          IOS_CANDIDATE_SHA: ${{ inputs.ios_candidate_sha }}
           PLATFORM: ${{ inputs.platform }}
           PROCESSING_RUN: ${{ inputs.processing_run }}
           PREVIOUS_DRAFT_TAG: ${{ inputs.previous_draft_tag }}
@@ -217,7 +222,28 @@ jobs:
           if [[ "$AUTOMATIC_UPDATE" == true ]]; then
             jq -r '.body // ""' <<< "$release_json" > "$RUNNER_TEMP/apple-release-notes.txt"
           fi
-          source="$(python3 -c 'import sys; from refresh_release_facts import tag_commit; print(tag_commit(sys.argv[1]))' "$RELEASE_TAG")"
+          source_tag="$RELEASE_TAG"
+          if [[ -n "$IOS_CANDIDATE_SHA" ]]; then
+            [[ "$PLATFORM" == IOS && "$IOS_CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ &&
+               -n "$APPLE_STORE_BUILD_NUMBER_INPUT" && -z "$CAPTURE_RUN$TVOS_CAPTURE_RUN" &&
+               ( "$INSPECT_ONLY" == true || "$SUBMIT_FOR_REVIEW" == true ) ]]
+            gh run download "$PROCESSING_RUN" --repo "$GITHUB_REPOSITORY" \
+              -n "apple-processing-app-store-ios-$RELEASE_TAG" -D "$RUNNER_TEMP/processed-ios"
+            jq -e --arg sha "$IOS_CANDIDATE_SHA" --arg tag "$RELEASE_TAG" \
+              --arg version "$APPLE_STORE_VERSION_INPUT" --arg build "$APPLE_STORE_BUILD_NUMBER_INPUT" \
+              --argjson id "$PROCESSING_RUN" --argjson attempt "$(jq -er .run_attempt <<< "$run")" \
+              '.signing_sha == $sha and .release_tag == $tag and .app_id == "6826955231" and
+               .github_run_id == $id and .github_run_attempt == $attempt and .platform == "IOS" and
+               .marketing_version == $version and .build_number == $build and
+               .processing_state == "VALID" and .asc_linkage == "transported_this_run"' \
+              "$RUNNER_TEMP/processed-ios/apple-processing-receipt.json" >/dev/null
+            source_tag="$RELEASE_TAG-candidate.$IOS_CANDIDATE_SHA"
+            if [[ "$AUTOMATIC_UPDATE" == true ]]; then
+              echo '- Fixes an issue with the packaging of the speech recognition framework on iOS.' > "$RUNNER_TEMP/apple-release-notes.txt"
+            fi
+          fi
+          source="$(python3 -c 'import sys; from refresh_release_facts import tag_commit; print(tag_commit(sys.argv[1]))' "$source_tag")"
+          [[ -z "$IOS_CANDIDATE_SHA" || "$source" == "$IOS_CANDIDATE_SHA" ]]
           spec="$(gh api "repos/$GITHUB_REPOSITORY/contents/pubspec.yaml?ref=$source" --jq .content | base64 -d)"
           version_build="$(printf '%s\n' "$spec" | python3 scripts/pubspec_version.py /dev/stdin)"
           [[ "$version_build" == "${RELEASE_TAG#v}"+* ]]
