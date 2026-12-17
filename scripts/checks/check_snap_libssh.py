@@ -13,6 +13,23 @@ TRIPLETS = {"amd64": "x86_64-linux-gnu", "arm64": "aarch64-linux-gnu"}
 LIBRARIES = {"libssh-4": "libssh.so.4", "libssh-gcrypt-4": "libssh-gcrypt.so.4"}
 MINIMUM = "0.10.6-2ubuntu0.6"
 SECURITY_MINIMUMS = {
+    # USN-9806-1
+    "perl-base": "5.38.2-3.2ubuntu0.8",
+    # USN-9807-1
+    "xdg-dbus-proxy": "0.1.5-1ubuntu0.3",
+    # USN-9814-1
+    "gstreamer1.0-plugins-base": "1.24.2-1ubuntu0.9",
+    "libgstreamer-gl1.0-0": "1.24.2-1ubuntu0.9",
+    "libgstreamer-plugins-base1.0-0": "1.24.2-1ubuntu0.9",
+    # USN-9841-1
+    "libavahi-client3": "0.8-13ubuntu6.3",
+    "libavahi-common-data": "0.8-13ubuntu6.3",
+    "libavahi-common3": "0.8-13ubuntu6.3",
+    # USN-9842-1
+    "libgdk-pixbuf-2.0-0": "2.42.10+dfsg-3ubuntu3.4",
+    "libgdk-pixbuf2.0-common": "2.42.10+dfsg-3ubuntu3.4",
+    # USN-9878-1
+    "libgstreamer1.0-0": "1.24.2-1ubuntu0.3",
     # USN-9462-1
     "libasound2-data": "1.2.11-1ubuntu0.6",
     "libasound2t64": "1.2.11-1ubuntu0.6",
