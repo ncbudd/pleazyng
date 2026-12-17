@@ -19,9 +19,8 @@ import 'ng_rail_entries.dart';
 /// the rail is open and Right (or choosing the current page) puts focus straight back on it. Hosted screens
 /// reach the rail the way they reach MainScreen's sidebar, through [MainScreenFocusScope.focusSidebar].
 ///
-/// Back, in order (TV-SPEC 18): close the profile panel; close the rail (focus back on the content); let the
-/// hosted page fold its own detail; from another page's content, go Home; from Home's content,
-/// [onBackAtHome] (press Back twice to exit). The rail never asks to exit.
+/// Back closes an open panel first. From the rail it returns to Home and collapses the rail. From content it
+/// closes any folded detail, then returns to Home. Back at Home calls [onBackAtHome] for exit confirmation.
 class NgShellFrame extends StatefulWidget {
   const NgShellFrame({
     super.key,
@@ -130,25 +129,7 @@ class NgShellFrameState extends State<NgShellFrame> {
     _removeSteps
       ..add(
         _ladder.add(
-          // R9 (matches Keith's MainScreen): at Home the open rail does not close on Back, the press falls through
-          // to the exit prompt (press Back again). On every other page Back closes the rail first.
-          NgBackStep(
-            rung: NgBackRung.closeOverlay,
-            isActive: () => _railOpen && !_onHome,
-            run: closeRail,
-            debugLabel: 'rail',
-          ),
-        ),
-      )
-      ..add(
-        _ladder.add(
-          // R9: Back from Home's content opens the rail (Keith: content goes to the sidebar first).
-          NgBackStep(
-            rung: NgBackRung.focusRail,
-            isActive: () => !_railOpen && !isPanelOpen && _onHome,
-            run: openRail,
-            debugLabel: 'home-rail',
-          ),
+          NgBackStep(rung: NgBackRung.closeOverlay, isActive: () => _railOpen, run: _goHome, debugLabel: 'rail'),
         ),
       )
       ..add(
@@ -170,7 +151,7 @@ class NgShellFrameState extends State<NgShellFrame> {
         _ladder.add(
           NgBackStep(
             rung: NgBackRung.goHome,
-            isActive: () => !_railOpen && widget.homeEntryId != null && widget.currentEntryId != widget.homeEntryId,
+            isActive: () => widget.homeEntryId != null && !_onHome,
             run: _goHome,
             debugLabel: 'home',
           ),
@@ -245,13 +226,10 @@ class NgShellFrameState extends State<NgShellFrame> {
     });
   }
 
-  /// Back from another page's content: Home, with its first Keep watching card focused.
+  /// Return Home and put focus back in the content.
   void _goHome() {
-    widget.onGoHome();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _railOpen) return;
-      widget.onContentNeedsFocus();
-    });
+    if (widget.homeEntryId != null) widget.onGoHome();
+    closeRail(restore: false);
   }
 
   void _choose(NgRailEntry entry) {

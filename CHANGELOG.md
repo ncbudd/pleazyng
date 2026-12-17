@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Open show, movie, season and episode details from their labels. Back from Settings or the open navigation rail returns to Home with the rail collapsed, and Back from Home asks to exit.
 - Match desktop browsing tile scale to TV at 4K. Adjust Display Scale in Appearance or use Ctrl+Plus, Ctrl+Minus and Ctrl+0 on desktop.
 - Restore the previous and next buttons for Home recommendations.
 - Alert the billing operator to elevated sign-in failures, gift activity and delivery errors without including customer details.

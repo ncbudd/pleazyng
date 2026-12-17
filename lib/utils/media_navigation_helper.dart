@@ -137,6 +137,62 @@ MediaDetailNavigationTarget mediaDetailNavigationTargetFor(MediaItem item, {Medi
   return MediaDetailNavigationTarget(metadata: metadataOverride ?? item);
 }
 
+/// The destination named by a media caption.
+enum MediaDetailLinkTarget { title, season, episode }
+
+MediaItem? mediaDetailLinkItemFor(MediaItem item, MediaDetailLinkTarget link) {
+  switch (link) {
+    case MediaDetailLinkTarget.title:
+      if (item.isMovie || item.isShow) return item;
+      final showId = item.isEpisode
+          ? item.grandparentId
+          : item.isSeason
+          ? item.grandparentId ?? item.parentId
+          : null;
+      if (showId == null) return null;
+      return MediaItem(
+        id: showId,
+        backend: item.backend,
+        kind: MediaKind.show,
+        title: item.displayTitle,
+        thumbPath: item.grandparentThumbPath ?? (item.isSeason ? item.parentThumbPath : null),
+        artPath: item.grandparentArtPath,
+        serverId: item.serverId,
+        serverName: item.serverName,
+        libraryId: item.libraryId,
+        libraryTitle: item.libraryTitle,
+      );
+    case MediaDetailLinkTarget.season:
+      if (item.isSeason) return item;
+      final seasonId = item.parentId;
+      if (!item.isEpisode || seasonId == null) return null;
+      return MediaItem(
+        id: seasonId,
+        backend: item.backend,
+        kind: MediaKind.season,
+        title: item.parentTitle ?? t.common.seasonNumber(number: item.parentIndex ?? ''),
+        index: item.parentIndex,
+        thumbPath: item.parentThumbPath,
+        parentId: item.grandparentId,
+        parentTitle: item.grandparentTitle,
+        serverId: item.serverId,
+        serverName: item.serverName,
+        libraryId: item.libraryId,
+        libraryTitle: item.libraryTitle,
+      );
+    case MediaDetailLinkTarget.episode:
+      return item.isEpisode ? item : null;
+  }
+}
+
+Future<void> navigateToMediaDetailLink(BuildContext context, MediaItem destination, {bool isOffline = false}) async {
+  if (isOffline || destination.isCatalogItem) {
+    await navigateToMediaItemDetails(context, destination, isOffline: isOffline);
+    return;
+  }
+  await FoldBrowserScope.detailNavigator(context).push<bool>(mediaDetailRoute(metadata: destination));
+}
+
 bool shouldOpenEpisodeDetailsForActivation({
   required bool playDirectly,
   required ContinueWatchingAction continueWatchingAction,

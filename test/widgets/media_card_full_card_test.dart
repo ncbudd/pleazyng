@@ -639,14 +639,14 @@ void main() {
       expect(cardData.flagsCollection.isButton, isTrue);
       expect(cardData.hasAction(ui.SemanticsAction.tap), isTrue);
 
-      for (final detailLabel in ['Semantic Series', 'S2']) {
+      for (final detailLabel in ['Semantic Series', 'S2', 'Decorative Episode Title']) {
         final detailData = tester.getSemantics(find.bySemanticsLabel(detailLabel)).getSemanticsData();
         expect(detailData.flagsCollection.isButton, isTrue);
         expect(detailData.hasAction(ui.SemanticsAction.tap), isTrue);
         expect(detailData.hint, t.mediaMenu.viewDetails);
       }
 
-      expect(find.bySemanticsLabel(RegExp('Decorative Episode Title|Decorative episode summary')), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Decorative episode summary')), findsNothing);
     }
 
     semantics.dispose();

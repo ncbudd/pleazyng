@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
 import '../../../utils/media_navigation_helper.dart';
 import '../../../widgets/media_context_menu.dart';
 
@@ -47,7 +48,13 @@ class AppHomeActions implements NgHomeActions {
       unawaited(navigateToMediaItem(context, item, playDirectly: true, forcePlay: true));
 
   @override
-  void details(BuildContext context, MediaItem item) => unawaited(navigateToMediaItem(context, item));
+  void details(BuildContext context, MediaItem item) {
+    if (item.kind == MediaKind.episode) {
+      unawaited(navigateToMediaItemDetails(context, item));
+    } else {
+      unawaited(navigateToMediaItem(context, item));
+    }
+  }
 
   @override
   void showMenu(BuildContext focusContext) =>

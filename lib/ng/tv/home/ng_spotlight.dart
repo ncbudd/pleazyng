@@ -12,6 +12,7 @@ import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../providers/multi_server_provider.dart';
+import '../../../utils/media_navigation_helper.dart' show MediaDetailLinkTarget;
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
@@ -33,6 +34,7 @@ import '../widgets/ng_dither_mask.dart';
 import '../widgets/ng_frost.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_captions.dart';
+import 'ng_detail_links.dart';
 
 /// Which item's art the backdrop has on screen. The spotlight text follows it, so a new pick's logo and text appear
 /// together with its art and never over the previous pick's picture (R9 P1).
@@ -442,7 +444,7 @@ class _SpotlightText extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (kicker.isNotEmpty) ...[kickerText, const SizedBox(height: NgSpotlightLayout.kickerGap)],
-          head,
+          NgDetailLink(item: item, target: MediaDetailLinkTarget.title, child: head),
         ],
       ),
     );
@@ -499,15 +501,19 @@ class _SpotlightText extends StatelessWidget {
             left: 0,
             top: NgSpotlightLayout.metaTop - 2,
             width: NgSpotlightLayout.synopsisWidth,
-            child: Text(
-              episodeTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.text(
-                12,
-                16,
-                identical(tokens, NgTokens.tv) ? NgObsidian.platinumBright : tokens.textPrimary,
-                weight: FontWeight.w600,
+            child: NgDetailLink(
+              item: item,
+              target: MediaDetailLinkTarget.episode,
+              child: Text(
+                episodeTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.text(
+                  12,
+                  16,
+                  identical(tokens, NgTokens.tv) ? NgObsidian.platinumBright : tokens.textPrimary,
+                  weight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -524,10 +530,9 @@ class _SpotlightText extends StatelessWidget {
                 children: [
                   if (meta.isNotEmpty)
                     Flexible(
-                      child: Text(
-                        meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: NgEpisodeDetailLine(
+                        item: item,
+                        meta: meta,
                         // An episode's own line ("S1 E5 · Title") is the semibold subtitle of the stack (S4).
                         style: item.kind == MediaKind.episode && !libraryMeta
                             ? tokens.text(

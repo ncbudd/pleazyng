@@ -5,12 +5,14 @@ import 'package:plezy/media/media_hub.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/navigation/navigation_tabs.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/core/home/home_cache.dart';
 import 'package:plezy/ng/core/home/home_feed.dart';
 import 'package:plezy/ng/core/home/home_row.dart';
 import 'package:plezy/ng/tv/focus/ng_focus_key.dart';
 import 'package:plezy/ng/tv/focus/ng_focus_target.dart';
 import 'package:plezy/ng/tv/home/ng_home_actions.dart';
+import 'package:plezy/ng/tv/home/ng_home_cards.dart';
 import 'package:plezy/ng/tv/home/ng_home_screen.dart';
 import 'package:plezy/ng/tv/home/ng_spotlight.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
@@ -85,6 +87,7 @@ MediaItem _episode(String id, String show, {int? offset}) => testMediaItem(
   id: id,
   kind: MediaKind.episode,
   title: 'Episode $id',
+  parentId: 'season-$show',
   grandparentId: show,
   grandparentTitle: 'Show $show',
   parentIndex: 1,
@@ -422,9 +425,43 @@ void main() {
     near(tester.getRect(rows.at(1)).height, 30, 'second row height');
   });
 
-  testWidgets('Back (TV-SPEC 18): the rail closes onto the card; from Home content, press twice to exit', (
-    tester,
-  ) async {
+  testWidgets('caption clicks open the named detail without activating the card', (tester) async {
+    final previous = UiHooks.detailRoute;
+    final requests = <DetailRouteRequest>[];
+    UiHooks.detailRoute = (request) {
+      requests.add(request);
+      return MaterialPageRoute<bool>(builder: (_) => const Scaffold(body: Text('Opened detail')));
+    };
+    addTearDown(() => UiHooks.detailRoute = previous);
+
+    final h = await _pump(tester);
+    final card = find.ancestor(of: find.text('Show a'), matching: find.byType(NgHomeCard)).first;
+    final labels = [
+      (find.descendant(of: card, matching: find.text('Show a')), 'a', MediaKind.show, null),
+      (find.descendant(of: card, matching: find.text('Season 1')), 'season-a', MediaKind.season, null),
+      (find.descendant(of: card, matching: find.textContaining('E2')), 'kw1', MediaKind.episode, null),
+    ];
+    for (final (finder, id, kind, episodeId) in labels) {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+      expect(requests.last.metadata.id, id);
+      expect(requests.last.metadata.kind, kind);
+      expect(requests.last.initialEpisodeId, episodeId);
+      expect(find.text('Opened detail'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Opened detail'))).pop();
+      await tester.pumpAndSettle();
+    }
+
+    final spotlight = find.byType(NgSpotlight);
+    final movie = h.feed.model.spotlight.first;
+    await tester.tap(find.descendant(of: spotlight, matching: find.text(movie.displayTitle)));
+    await tester.pumpAndSettle();
+    expect(requests.last.metadata.id, movie.id);
+    expect(requests.last.metadata.kind, MediaKind.movie);
+    expect(h.actions.calls, isEmpty);
+  });
+
+  testWidgets('Back from the Home rail collapses it before asking to exit', (tester) async {
     final h = await _pump(tester);
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     final card = focusedNgKey(tester);
@@ -432,17 +469,19 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(h.frameState.isRailOpen, isTrue);
 
-    // R9 (Keith's MainScreen): at Home the open rail does not close on Back; the press goes to the exit prompt.
     await _back(tester);
-    expect(h.exitBacks, 1, reason: 'Back in the Home rail arms the exit');
-    expect(h.frameState.isRailOpen, isTrue);
+    expect(h.exitBacks, 0);
+    expect(h.frameState.isRailOpen, isFalse);
+    expect(focusedNgKey(tester), h.card(0, 0));
     await _back(tester);
-    expect(h.exitBacks, 2, reason: 'the second press goes to the shell, which exits inside its window');
+    expect(h.exitBacks, 1, reason: 'Back on collapsed Home asks to exit');
+    await _back(tester);
+    expect(h.exitBacks, 2, reason: 'the second press confirms exit');
   });
 
-  testWidgets('Back from another page goes Home onto the first Keep watching card', (tester) async {
+  testWidgets('Back from Settings goes Home onto the first Keep watching card', (tester) async {
     final h = await _pump(tester);
-    h.rebuild(() => h.current = _movies.id);
+    h.rebuild(() => h.current = _settings.id);
     await tester.pumpAndSettle();
     await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(focusedNgKey(tester), h.card(1, 0));
@@ -453,15 +492,12 @@ void main() {
     expect(h.frameState.isRailOpen, isFalse);
     expect(focusedNgKey(tester), h.card(0, 0));
 
-    // R9: Back from Home's content opens the rail first; the next Back (in the rail) arms the exit.
     await _back(tester);
-    expect(h.frameState.isRailOpen, isTrue);
-    expect(h.exitBacks, 0);
-    await _back(tester);
+    expect(h.frameState.isRailOpen, isFalse);
     expect(h.exitBacks, 1);
   });
 
-  testWidgets('Back with the rail open on another page only closes the rail', (tester) async {
+  testWidgets('Back with the rail open on another page returns to Home and collapses the rail', (tester) async {
     final h = await _pump(tester);
     h.rebuild(() => h.current = _movies.id);
     await tester.pumpAndSettle();
@@ -469,7 +505,7 @@ void main() {
     expect(h.frameState.isRailOpen, isTrue);
     await _back(tester);
     expect(h.frameState.isRailOpen, isFalse);
-    expect(h.goHome, 0);
+    expect(h.goHome, 1);
     expect(h.exitBacks, 0);
   });
 

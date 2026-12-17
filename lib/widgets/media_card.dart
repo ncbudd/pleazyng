@@ -837,7 +837,8 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
                 _ClickableText(
                   text: item.displayTitle,
                   style: MediaCard._gridTitleStyle,
-                  onTap: () => _navigateToFocusedDetail(context, item, isOffline: widget.isOffline),
+                  onTap: () =>
+                      _navigateToCaption(context, item, MediaDetailLinkTarget.title, isOffline: widget.isOffline),
                 )
               else
                 ExcludeSemantics(
@@ -1063,7 +1064,12 @@ class _MediaCardList extends StatelessWidget {
                       _ClickableText(
                         text: (item as MediaItem).displayTitle,
                         style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
-                        onTap: () => _navigateToFocusedDetail(context, item as MediaItem, isOffline: isOffline),
+                        onTap: () => _navigateToCaption(
+                          context,
+                          item as MediaItem,
+                          MediaDetailLinkTarget.title,
+                          isOffline: isOffline,
+                        ),
                       )
                     else
                       ExcludeSemantics(
@@ -1606,7 +1612,7 @@ class _CatalogBadges extends StatelessWidget {
   }
 }
 
-/// "S# E# · Episode title" with the season number linking to the season.
+/// "S# E# · Episode title" with separate season and episode links.
 Widget _buildEpisodeSubtitleRow(
   BuildContext context,
   MediaItem mi, {
@@ -1615,21 +1621,39 @@ Widget _buildEpisodeSubtitleRow(
   required bool isOffline,
 }) {
   final seasonLabel = 'S${mi.parentIndex}';
+  final episodeNumber = _episodeNumberSuffix(mi);
   return Row(
     children: [
       if (enableDetailLinks)
         _ClickableText(
           text: seasonLabel,
           style: style,
-          onTap: () => _navigateToFocusedDetail(context, mi, isOffline: isOffline),
+          onTap: () => _navigateToCaption(context, mi, MediaDetailLinkTarget.season, isOffline: isOffline),
         )
       else
         ExcludeSemantics(child: Text(seasonLabel, style: style)),
-      ExcludeSemantics(child: Text('${_episodeNumberSuffix(mi)} · ', style: style)),
+      if (enableDetailLinks && episodeNumber.isNotEmpty)
+        _ClickableText(
+          text: episodeNumber,
+          style: style,
+          onTap: () => _navigateToCaption(context, mi, MediaDetailLinkTarget.episode, isOffline: isOffline),
+        )
+      else if (episodeNumber.isNotEmpty)
+        ExcludeSemantics(child: Text(episodeNumber, style: style)),
+      ExcludeSemantics(child: Text(' · ', style: style)),
       Expanded(
-        child: ExcludeSemantics(
-          child: Text(mi.displaySubtitle ?? mi.displayTitle, maxLines: 1, overflow: .ellipsis, style: style),
-        ),
+        child: enableDetailLinks
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _ClickableText(
+                  text: mi.displaySubtitle ?? mi.displayTitle,
+                  style: style,
+                  onTap: () => _navigateToCaption(context, mi, MediaDetailLinkTarget.episode, isOffline: isOffline),
+                ),
+              )
+            : ExcludeSemantics(
+                child: Text(mi.displaySubtitle ?? mi.displayTitle, maxLines: 1, overflow: .ellipsis, style: style),
+              ),
       ),
     ],
   );
@@ -1649,15 +1673,11 @@ bool _hasPointerDetailLinks(MediaItem mi) {
 
 /// Whether this media item has a clickable title that navigates somewhere.
 /// Episodes/seasons navigate to their parent show; movies navigate to their detail page.
-bool _hasClickableTitle(MediaItem mi) {
-  if (mi.isEpisode) return mi.grandparentId != null;
-  if (mi.isSeason) return mi.parentId != null;
-  if (mi.isMovie) return true;
-  return false;
-}
+bool _hasClickableTitle(MediaItem mi) => mediaDetailLinkItemFor(mi, MediaDetailLinkTarget.title) != null;
 
-void _navigateToFocusedDetail(BuildContext context, MediaItem item, {bool isOffline = false}) {
-  navigateToMediaItemDetails(context, item, isOffline: isOffline);
+void _navigateToCaption(BuildContext context, MediaItem item, MediaDetailLinkTarget target, {required bool isOffline}) {
+  final destination = mediaDetailLinkItemFor(item, target);
+  if (destination != null) unawaited(navigateToMediaDetailLink(context, destination, isOffline: isOffline));
 }
 
 /// Text widget that shows hover underline + pointer cursor only in pointer mode.
@@ -1699,8 +1719,6 @@ class _ClickableTextState extends State<_ClickableText> {
               ),
       ),
     );
-
-    if (isKeyboard) return text;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,

@@ -13,6 +13,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
+import '../../../utils/media_navigation_helper.dart' show MediaDetailLinkTarget;
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
@@ -27,6 +28,7 @@ import '../widgets/ng_edge_gate.dart';
 import '../parts/ng_fit_lines.dart';
 import '../widgets/ng_text_fit.dart';
 import 'ng_captions.dart';
+import 'ng_detail_links.dart';
 
 /// Directional and action keys a card hands back to its row.
 enum NgCardKey { left, right, up, down, select, play, menu }
@@ -287,11 +289,15 @@ class _NgHomeCardState extends State<NgHomeCard> {
                 colors: [Colors.transparent, Color(0xF0000000)],
               ),
             ),
-            child: Text(
-              item.displayTitle,
-              style: NgTokens.of(context).captionTitle(Colors.white),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            child: NgDetailLink(
+              item: item,
+              target: MediaDetailLinkTarget.title,
+              child: Text(
+                item.displayTitle,
+                style: NgTokens.of(context).captionTitle(Colors.white),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ),
@@ -387,16 +393,20 @@ class _NgHomeCardState extends State<NgHomeCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    widget.item.displayTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens
-                        .captionTitle(_focused ? tokens.textPrimary : tokens.textBody)
-                        .copyWith(
-                          fontSize: NgHomeCard.gridTitleSize,
-                          height: NgHomeCard.gridTitleLine / NgHomeCard.gridTitleSize,
-                        ),
+                  NgDetailLink(
+                    item: widget.item,
+                    target: MediaDetailLinkTarget.title,
+                    child: Text(
+                      widget.item.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens
+                          .captionTitle(_focused ? tokens.textPrimary : tokens.textBody)
+                          .copyWith(
+                            fontSize: NgHomeCard.gridTitleSize,
+                            height: NgHomeCard.gridTitleLine / NgHomeCard.gridTitleSize,
+                          ),
+                    ),
                   ),
                   if (details.isNotEmpty)
                     Text(
@@ -418,14 +428,18 @@ class _NgHomeCardState extends State<NgHomeCard> {
               left: widget.alignCaptionEnd ? null : 0,
               right: widget.alignCaptionEnd ? 0 : null,
               top: focusedTop + (focusedQualityLine && _focused ? 16 : 0),
-              child: NgTitleYearText(
-                key: const ValueKey('ng-card-title-line'),
-                title: widget.item.displayTitle,
-                year: year,
-                titleStyle: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
-                yearStyle: tokens.text(9.5, 14, tokens.textQuaternary, weight: FontWeight.w500),
-                maxWidth: NgHomeCard.captionMaxWidth,
-                alignEnd: widget.alignCaptionEnd,
+              child: NgDetailLink(
+                item: widget.item,
+                target: MediaDetailLinkTarget.title,
+                child: NgTitleYearText(
+                  key: const ValueKey('ng-card-title-line'),
+                  title: widget.item.displayTitle,
+                  year: year,
+                  titleStyle: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
+                  yearStyle: tokens.text(9.5, 14, tokens.textQuaternary, weight: FontWeight.w500),
+                  maxWidth: NgHomeCard.captionMaxWidth,
+                  alignEnd: widget.alignCaptionEnd,
+                ),
               ),
             ),
         ],
@@ -483,18 +497,29 @@ class _NgHomeCardState extends State<NgHomeCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                NgStepTitle(
-                  NgCaptions.landscapeTitle(widget.item),
-                  // Brightens on focus (S4): #B8C0CC at rest, white focused.
-                  style: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
-                  maxLines: 1,
-                  minScale: 1,
+                NgDetailLink(
+                  item: widget.item,
+                  target: MediaDetailLinkTarget.title,
+                  child: NgStepTitle(
+                    NgCaptions.landscapeTitle(widget.item),
+                    // Brightens on focus (S4): #B8C0CC at rest, white focused.
+                    style: tokens.captionTitle(_focused ? tokens.textPrimary : tokens.textBody),
+                    maxLines: 1,
+                    minScale: 1,
+                  ),
                 ),
                 const SizedBox(height: 1),
-                NgFitText(
-                  NgCaptions.landscapeMeta(widget.item),
-                  style: tokens.caption.copyWith(color: _focused ? tokens.textTertiary : tokens.textQuaternary),
-                ),
+                if (widget.item.kind == MediaKind.episode)
+                  NgEpisodeDetailLine(
+                    item: widget.item,
+                    meta: NgCaptions.landscapeMeta(widget.item),
+                    style: tokens.caption.copyWith(color: _focused ? tokens.textTertiary : tokens.textQuaternary),
+                  )
+                else
+                  NgFitText(
+                    NgCaptions.landscapeMeta(widget.item),
+                    style: tokens.caption.copyWith(color: _focused ? tokens.textTertiary : tokens.textQuaternary),
+                  ),
               ],
             ),
           ),
