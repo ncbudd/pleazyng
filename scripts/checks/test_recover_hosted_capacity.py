@@ -110,6 +110,18 @@ class HostedCapacityTests(unittest.TestCase):
         self.assertIn("Requires investigation", self.recover())
         self.mutate.assert_not_called()
 
+    def test_unassigned_compatibility_launch_retries_its_own_gate_only(self):
+        for prefix in ("Release CI / ", ""):
+            launch = {**self.tvos, "name": prefix + "iOS compatibility launch"}
+            gate = {**self.apple_gate, "name": prefix + "Apple native reliability"}
+            self.jobs = [{"jobs": [launch, gate]}]
+            self.assertIn("Requested retry", self.recover())
+            self.mutate.assert_called_once()
+            self.mutate.reset_mock()
+            launch["name"] = ("" if prefix else "Release CI / ") + "iOS compatibility launch"
+            self.assertIn("No hosted suite allocation failure recorded", self.recover())
+            self.mutate.assert_not_called()
+
     def test_aggregate_failure_needs_a_matching_suite_allocation_failure(self):
         package = {**self.tvos, "name": "Build tvOS developer package (arm64)"}
         self.jobs = [{"jobs": [package, self.apple_gate]}]

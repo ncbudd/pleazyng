@@ -155,7 +155,9 @@ def classify_attempt(repository, run_id, attempt):
     # is a consequence of an unavailable suite when every other failure above
     # was verified. The same failed-jobs request also reruns this dependency.
     for name in suite_gates:
-        if not any(f"{name} ({platform})" in capacity_failures for platform in APPLE_SUITE_PLATFORMS):
+        compatibility = name.removesuffix("Apple native reliability") + "iOS compatibility launch"
+        if compatibility not in capacity_failures and not any(
+                f"{name} ({platform})" in capacity_failures for platform in APPLE_SUITE_PLATFORMS):
             return [], f"No hosted suite allocation failure recorded for {name}"
     return [job["name"] for job in jobs], ""
 
