@@ -18,7 +18,9 @@ static void write_sample(unsigned char *p, size_t i, int bytes, unsigned value) 
 }
 static void native_depth_identity(int width, int height, int bits, int xs, int ys) {
     const int bytes = bits > 8 ? 2 : 1;
-    const size_t samples = (size_t)width * height + 2 * ((width + (1 << xs) - 1) >> xs) * ((height + (1 << ys) - 1) >> ys);
+    const size_t chroma_width = ((size_t)width + (1u << xs) - 1) >> xs;
+    const size_t chroma_height = ((size_t)height + (1u << ys) - 1) >> ys;
+    const size_t samples = (size_t)width * height + 2 * chroma_width * chroma_height;
     const size_t blocks = (size_t)((width + 31) / 32) * ((height + 31) / 32);
     unsigned char *a = malloc(samples * bytes), *out = malloc(samples * bytes);
     PzFlow *f = calloc(blocks, sizeof(*f)), *b = calloc(blocks, sizeof(*b));

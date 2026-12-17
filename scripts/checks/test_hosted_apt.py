@@ -51,6 +51,30 @@ class HostedAptTest(unittest.TestCase):
             self.assertIn("URIs: https://vendor.example/ubuntu", updated)
             self.assertNotRegex(updated.split("\n\n", 1)[1], r"(?m)^Enabled: no$")
 
+    def test_feed_matching_uses_only_active_source_hosts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = root / "etc/apt/sources.list.d"
+            sources.mkdir(parents=True)
+            other_list = (
+                "deb https://example.org/packages.microsoft.com noble main # packages.microsoft.com\n"
+                "deb https://packages.microsoft.com.example.org/ubuntu noble main\n"
+                "# deb https://packages.microsoft.com/ubuntu noble main\n"
+            )
+            vendor_list = "deb-src [arch=amd64 signed-by=/key.gpg] https://PACKAGES.MICROSOFT.COM/ubuntu noble main\n"
+            other_stanza = (
+                "Types: deb\nURIs: https://example.org/ubuntu\n"
+                "# https://packages.microsoft.com/ubuntu\nSuites: noble\n"
+            )
+            vendor_stanza = "Types: deb\nURIs:\n https://packages.microsoft.com/ubuntu\nSuites: noble\nEnabled: yes\n"
+            plain = sources / "vendor.list"
+            deb822 = sources / "vendor.sources"
+            plain.write_text(other_list + vendor_list)
+            deb822.write_text(other_stanza + "\n" + vendor_stanza)
+            apt.configure(root, "github-hosted", "amd64")
+            self.assertEqual(plain.read_text(), other_list + "# Disabled on disposable hosted runners: " + vendor_list)
+            self.assertEqual(deb822.read_text(), other_stanza + "\n" + vendor_stanza.replace("Enabled: yes", "Enabled: no"))
+
     def test_arm64_azure_mirror_uses_official_ports_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

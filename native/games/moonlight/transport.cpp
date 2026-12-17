@@ -174,7 +174,8 @@ int Transport::run(const Launch& launch, std::shared_ptr<steam::Sink> sink) {
     if (!s.decoder_ || length < 0) return;
     const int decoded = opus_multistream_decode(s.decoder_, reinterpret_cast<const uint8_t*>(data), length,
                                                s.pcm_.data(), s.samples_, 0);
-    if (decoded > 0) s.sink_->samples(s.pcm_.data(), decoded * s.channels_);
+    if (decoded > 0 && decoded <= s.samples_)
+      s.sink_->samples(s.pcm_.data(), size_t(decoded) * s.channels_);
   };
   audio.cleanup = [] {
     auto& s = *active.load();

@@ -164,7 +164,6 @@ def main():
             summary.write('| Workload | Selected pool | Reason |\n|---|---|---|\n')
             for key, route in result['routes'].items():
                 summary.write(f"| {key} | {route} | {result['reasons'][key]} |\n")
-    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == '__main__':

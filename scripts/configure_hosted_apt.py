@@ -10,6 +10,32 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import urlsplit
+
+
+def is_microsoft_feed(uri: str) -> bool:
+    try:
+        parsed = urlsplit(uri)
+        return parsed.scheme in ("http", "https") and parsed.hostname == "packages.microsoft.com"
+    except ValueError:
+        return False
+
+
+def disable_microsoft_stanza(stanza: str) -> str:
+    uris = re.search(r"(?im)^URIs:[ \t]*([^\n]*(?:\n[ \t]+[^\n]+)*)", stanza)
+    if uris is None or not any(is_microsoft_feed(uri) for uri in uris[1].split()):
+        return stanza
+    enabled = r"(?im)^Enabled:[ \t]*[^\n]*"
+    if re.search(enabled, stanza):
+        return re.sub(enabled, "Enabled: no", stanza)
+    return stanza.rstrip() + "\nEnabled: no\n"
+
+
+def disable_microsoft_list_entry(line: str) -> str:
+    entry = re.match(r"^[ \t]*deb(?:-src)?[ \t]+(?:\[[^]\n]*\][ \t]+)?(\S+)", line)
+    if entry and is_microsoft_feed(entry[1]):
+        return f"# Disabled on disposable hosted runners: {line}"
+    return line
 
 
 def configure(root: Path, environment: str, architecture: str) -> dict:
@@ -31,18 +57,10 @@ def configure(root: Path, environment: str, architecture: str) -> dict:
         if path.suffix == ".sources":
             stanzas = re.split(r"(\n\s*\n)", updated)
             for index in range(0, len(stanzas), 2):
-                stanza = stanzas[index]
-                if "packages.microsoft.com" in stanza and not re.search(r"(?im)^Enabled:\s*no\s*$", stanza):
-                    stanzas[index] = stanza.rstrip() + "\nEnabled: no\n"
+                stanzas[index] = disable_microsoft_stanza(stanzas[index])
             updated = "".join(stanzas)
         elif path.suffix == ".list":
-            lines = updated.splitlines(keepends=True)
-            updated = "".join(
-                f"# Disabled on disposable hosted runners: {line}"
-                if "packages.microsoft.com" in line and not line.lstrip().startswith("#")
-                else line
-                for line in lines
-            )
+            updated = "".join(disable_microsoft_list_entry(line) for line in updated.splitlines(keepends=True))
         if updated != original:
             path.write_text(updated)
             changed.append(str(path.relative_to(root)))
