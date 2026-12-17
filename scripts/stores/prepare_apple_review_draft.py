@@ -326,9 +326,25 @@ def release_rejected_app_version(api, platform, version_link):
         return
     if len(matches) != 1:
         raise ValueError('This exact app version is attached to multiple unresolved Apple submissions')
-    _, item = matches[0]
+    submission, item = matches[0]
     if item.get('attributes', {}).get('state') not in {'REJECTED', 'UNRESOLVED_ISSUES'}:
         raise ValueError('The exact app version is attached to an unresolved submission but is not a rejected item')
+    if platform == 'MAC_OS' and submission['attributes'].get('platform') == platform:
+        # Release only the rejected Mac item after the replacement passed
+        # listing checks. Never cancel a review or change sibling items.
+        exact_record([submission], 'reviewSubmissions', lambda _: True)
+        exact_record([item], 'reviewSubmissionItems', lambda _: True)
+        active = [entry for entry in draft_review_items(api, submission['id'])
+                  if entry.get('attributes', {}).get('state') != 'REMOVED']
+        if active != [item]:
+            raise ValueError('The rejected Mac review must contain only the exact app version')
+        api.request(f'/v1/reviewSubmissionItems/{item["id"]}', {'data': {
+            'type': 'reviewSubmissionItems', 'id': item['id'], 'attributes': {'removed': True},
+        }}, method='PATCH')
+        if any(entry.get('id') == item['id'] and entry.get('attributes', {}).get('state') != 'REMOVED'
+               for entry in draft_review_items(api, submission['id'])):
+            raise ValueError('Apple did not release the rejected Mac review item')
+        return
     raise ValueError('Remove this rejected app version from its unresolved submission in App Store Connect '
                      '(App Review > Resolve > remove the app version item). The existing IAP draft will '
                      'then adopt the released version for combined resubmission.')

@@ -89,6 +89,23 @@ class PrepareAppleReviewDraftTests(unittest.TestCase):
     def test_explicit_rejected_version_reuses_the_same_listing(self):
         self.check_previous_version_update('REJECTED')
 
+    def test_release_only_the_exact_rejected_mac_item(self):
+        link = {'type': 'appStoreVersions', 'id': 'mac'}
+        submission = {'id': 'old', 'type': 'reviewSubmissions',
+                      'attributes': {'platform': 'MAC_OS', 'state': 'UNRESOLVED_ISSUES'}}
+        item = {'id': 'one', 'type': 'reviewSubmissionItems', 'attributes': {'state': 'REJECTED'},
+                'relationships': {'appStoreVersion': {'data': link}}}
+        api = Mock()
+        api.items.side_effect = [[submission], [item], [item, {'id': 'second'}]]
+        with self.assertRaisesRegex(ValueError, 'only the exact'):
+            review.release_rejected_app_version(api, 'MAC_OS', link)
+        api.request.assert_not_called()
+        api.items.side_effect = [[submission], [item], [item], []]
+        review.release_rejected_app_version(api, 'MAC_OS', link)
+        api.request.assert_called_once_with('/v1/reviewSubmissionItems/one', {'data': {
+            'type': 'reviewSubmissionItems', 'id': 'one', 'attributes': {'removed': True},
+        }}, method='PATCH')
+
     def test_update_previous_draft_and_attach_build_in_one_request(self):
         self.check_previous_version_update('PREPARE_FOR_SUBMISSION')
 
