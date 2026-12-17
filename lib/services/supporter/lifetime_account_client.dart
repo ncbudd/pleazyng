@@ -373,8 +373,10 @@ class LifetimeAccountClient extends ChangeNotifier {
     if (_disposed) return;
     _session = session;
     _expiryTimer?.cancel();
-    final remaining = session?.ownedUntil?.difference(_now());
-    if (remaining != null && remaining > Duration.zero) _expiryTimer = Timer(remaining, _notify);
+    final remaining = session?.accessExpiry?.difference(_now());
+    if (remaining != null && remaining > Duration.zero && (session?.grantsAccess(_now()) ?? false)) {
+      _expiryTimer = Timer(remaining, _notify);
+    }
     _notify();
   }
 
@@ -511,7 +513,21 @@ class _LifetimeSession {
     return List.generate(32, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
-  bool grantsAccess(DateTime now) => offlineGrant?.owned ?? (ownedUntil?.isAfter(now) ?? false);
+  DateTime? get accessExpiry {
+    final grant = offlineGrant;
+    if (grant == null) return ownedUntil;
+    return grant.owned ? grant.issuedAt.add(const Duration(days: 30)) : null;
+  }
+
+  bool grantsAccess(DateTime now) {
+    final expiry = accessExpiry;
+    if (expiry == null || !expiry.isAfter(now)) return false;
+    // Reject future grants after a clock rollback. Allow ordinary clock skew.
+    final issued = offlineGrant?.issuedAt;
+    return issued == null
+        ? expiry.difference(now) <= const Duration(days: 3, minutes: 5)
+        : !issued.isAfter(now.add(const Duration(minutes: 5)));
+  }
 
   _LifetimeSession withOwnership(DateTime? expires, bool owned) =>
       _LifetimeSession(handle, accountId, token, device, ownedUntil: expires, checkedOwned: owned);
@@ -533,11 +549,12 @@ class _LifetimeSession {
 }
 
 class _LifetimeOfflineGrant {
-  const _LifetimeOfflineGrant(this.envelope, this.publicKey, this.owned);
+  const _LifetimeOfflineGrant(this.envelope, this.publicKey, this.owned, this.issuedAt);
 
   final Map<String, dynamic> envelope;
   final String publicKey;
   final bool owned;
+  final DateTime issuedAt;
 
   static Future<_LifetimeOfflineGrant?> verify(
     Object? raw,
@@ -577,6 +594,7 @@ class _LifetimeOfflineGrant {
           value['device'] != device ||
           value['issuedAt'] is! int ||
           (value['issuedAt'] as int) < 0 ||
+          (value['issuedAt'] as int) > 253402300799 ||
           value['owned'] is! bool) {
         return null;
       }
@@ -584,6 +602,7 @@ class _LifetimeOfflineGrant {
         {'algorithm': 'Ed25519', 'payload': payload, 'signature': signature},
         trustedKey,
         value['owned'] as bool,
+        DateTime.fromMillisecondsSinceEpoch((value['issuedAt'] as int) * 1000, isUtc: true),
       );
     } on Exception {
       return null;

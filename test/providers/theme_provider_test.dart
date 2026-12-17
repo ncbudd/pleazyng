@@ -308,6 +308,7 @@ void main() {
 
         var notified = 0;
         p.addListener(() => notified++);
+        await svc.write(settings.SettingsService.supporterVerifiedAtMs, DateTime.now().millisecondsSinceEpoch);
         await svc.write(settings.SettingsService.supporterEntitlementCached, true);
         await supporter.init();
 
@@ -324,6 +325,7 @@ void main() {
 
     test('losing the entitlement falls back to System without touching the stored choice', () async {
       final svc = await _store(settings.ThemeMode.glacier);
+      await svc.write(settings.SettingsService.supporterVerifiedAtMs, DateTime.now().millisecondsSinceEpoch);
       await svc.write(settings.SettingsService.supporterEntitlementCached, true);
       final platform = FakeInAppPurchasePlatform();
       addTearDown(platform.close);

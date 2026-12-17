@@ -17,6 +17,7 @@ import '../../test_helpers/supporter_store_fakes.dart';
 
 Future<void> _cacheEntitlement(bool value) async {
   final settings = await SettingsService.getInstance();
+  await settings.write(SettingsService.supporterVerifiedAtMs, DateTime.now().millisecondsSinceEpoch);
   await settings.write(SettingsService.supporterEntitlementCached, value);
 }
 
@@ -94,6 +95,24 @@ void main() {
   });
 
   group('cached entitlement', () {
+    test('undated, expired and future store flags cannot unlock startup', () async {
+      final settings = await SettingsService.getInstance();
+      await settings.write(SettingsService.supporterEntitlementCached, true);
+      final now = DateTime.now();
+      for (final timestamp in [
+        0,
+        now.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+        now.add(const Duration(days: 1)).millisecondsSinceEpoch,
+      ]) {
+        await settings.write(SettingsService.supporterVerifiedAtMs, timestamp);
+        final service = SupporterService.forTesting(availability: SupporterAvailability.purchasable);
+        addTearDown(service.dispose);
+        expect(service.hasLifetimeUnlock, isFalse);
+        await service.init();
+        expect(service.hasLifetimeUnlock, isFalse);
+      }
+    });
+
     test('a purchasable service is unlocked from the cache before init completes', () async {
       await _cacheEntitlement(true);
       final service = SupporterService.forTesting(availability: SupporterAvailability.purchasable);

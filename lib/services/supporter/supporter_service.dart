@@ -215,7 +215,7 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
            purchased ??
            (availability == SupporterAvailability.purchasable &&
                !lgPaymentwallBuild &&
-               (SettingsService.instanceOrNull?.read(SettingsService.supporterEntitlementCached) ?? false)),
+               _recentPurchase(SettingsService.instanceOrNull)),
        _appleStoreBuild = appleStoreBuild,
        _isLGPaymentwallBuild = lgPaymentwallBuild,
        _trialStartedAtEpochMs = appleStoreBuild
@@ -746,10 +746,9 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
         } on LgPaymentwallFailure {
           _setStoreState(_storeState.value.copyWith(error: () => SupporterError.paymentRestoreFailed));
         }
-      } else if (settings.read(SettingsService.supporterEntitlementCached) && !_purchased) {
-        // Other store caches only ever raise a lifetime entitlement here;
-        // lowering it takes a confirmed store revocation.
+      } else if (!_isLGPaymentwallBuild && _recentPurchase(settings)) {
         _purchased = true;
+        _scheduleStoreExpiry(settings.read(SettingsService.supporterVerifiedAtMs));
       }
       _trialStartedAtEpochMs = _appleStoreBuild ? 0 : settings.read(SettingsService.appAccessTrialStartedAtEpochMs);
       if (supportsReviewAccess) {
@@ -834,7 +833,7 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
         SupporterAvailability.hidden => false,
         SupporterAvailability.free => true,
         SupporterAvailability.purchasable =>
-          (!_lgPaymentwallBuild && settings.read(SettingsService.supporterEntitlementCached)) ||
+          (!_lgPaymentwallBuild && _recentPurchase(settings)) ||
               (!(appleStoreBuild ?? _appleStoreTarget) &&
                   _trialIsActive(settings.read(SettingsService.appAccessTrialStartedAtEpochMs))),
       };
@@ -1833,11 +1832,32 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
     }
   }
 
+  static const _storeGrace = Duration(days: 30);
+  Timer? _storeExpiry;
+
+  static bool _recentPurchase(SettingsService? settings) {
+    if (settings == null || !settings.read(SettingsService.supporterEntitlementCached)) return false;
+    final age = DateTime.now().millisecondsSinceEpoch - settings.read(SettingsService.supporterVerifiedAtMs);
+    return age >= 0 && age < _storeGrace.inMilliseconds;
+  }
+
+  void _scheduleStoreExpiry(int verifiedAt) {
+    _storeExpiry?.cancel();
+    final remaining = verifiedAt + _storeGrace.inMilliseconds - DateTime.now().millisecondsSinceEpoch;
+    _storeExpiry = Timer(Duration(milliseconds: remaining), () => _setPurchased(false));
+  }
+
   /// Commits a confirmed entitlement change and caches it.
   void _setPurchased(bool purchased) {
-    if (isDisposed || _purchased == purchased) return;
+    if (isDisposed) return;
+    if (!_isLGPaymentwallBuild) {
+      final verifiedAt = purchased ? DateTime.now().millisecondsSinceEpoch : 0;
+      _storeExpiry?.cancel();
+      if (purchased) _scheduleStoreExpiry(verifiedAt);
+      unawaited(_persist(purchased, verifiedAt));
+    }
+    if (_purchased == purchased) return;
     _purchased = purchased;
-    if (!_isLGPaymentwallBuild) unawaited(_persist(purchased));
     if (purchased) {
       _trialExpiryTimer?.cancel();
     } else {
@@ -1846,9 +1866,10 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
     safeNotifyListeners();
   }
 
-  Future<void> _persist(bool purchased) async {
+  Future<void> _persist(bool purchased, int verifiedAt) async {
     try {
       final settings = await SettingsService.getInstance();
+      await settings.write(SettingsService.supporterVerifiedAtMs, verifiedAt);
       await settings.write(SettingsService.supporterEntitlementCached, purchased);
     } catch (error, stackTrace) {
       appLogger.e('Pleazyng access: caching the lifetime unlock failed', error: error, stackTrace: stackTrace);
@@ -1868,6 +1889,7 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
     _lgGiftCheckout.dispose();
     _lgPaymentwallClient?.close();
     _accountRefreshTimer?.cancel();
+    _storeExpiry?.cancel();
     lifetimeAccount?.dispose();
     _reviewExpiryTimer?.cancel();
     unawaited(_purchaseSubscription?.cancel());

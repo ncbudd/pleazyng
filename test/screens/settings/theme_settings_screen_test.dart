@@ -51,14 +51,13 @@ Future<_Harness> _pumpPicker(
   addTearDown(tester.view.resetPhysicalSize);
 
   final supporter = SupporterService.forTesting(availability: availability);
-  addTearDown(supporter.dispose);
   final theme = ThemeProvider(supporter: supporter);
-  addTearDown(theme.dispose);
   final harness = _Harness(supporter, theme);
 
   Future<void> openSheet(BuildContext context) async {
     harness.sheetOpened++;
     if (!purchaseInSheet) return;
+    await SettingsService.instance.write(SettingsService.supporterVerifiedAtMs, DateTime.now().millisecondsSinceEpoch);
     await SettingsService.instance.write(SettingsService.supporterEntitlementCached, true);
     await supporter.init();
   }
@@ -69,8 +68,8 @@ Future<_Harness> _pumpPicker(
     InputModeTracker(
       child: MultiProvider(
         providers: [
-          ChangeNotifierProvider<SupporterService>.value(value: supporter),
-          ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+          ChangeNotifierProvider<SupporterService>(create: (_) => supporter, lazy: false),
+          ChangeNotifierProvider<ThemeProvider>(create: (_) => theme, lazy: false),
         ],
         child: Consumer<ThemeProvider>(
           builder: (_, provider, _) => MaterialApp(

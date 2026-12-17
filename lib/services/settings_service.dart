@@ -1015,9 +1015,10 @@ class SettingsService extends BaseSharedPreferencesService {
   static const subtitleAnchorToScreen = BoolPref('subtitle_anchor_to_screen');
   static const cleanedOldImageCache = BoolPref('cleaned_old_image_cache');
 
-  /// Last confirmed lifetime unlock on this device. Runtime state owned
-  /// by `SupporterService`: never exported, never reset, and only cleared on a
-  /// confirmed revocation so an unreachable store cannot lock app access.
+  /// Runtime-only store cache. An undated flag needs fresh store verification.
+  static const supporterVerifiedAtMs = IntPref(
+    billingSandbox ? 'sandbox_supporter_verified_at_ms' : 'supporter_verified_at_ms',
+  );
   static const supporterEntitlementCached = BoolPref(
     billingSandbox ? 'sandbox_supporter_entitlement_cached' : 'supporter_entitlement_cached',
   );

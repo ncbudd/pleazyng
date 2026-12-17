@@ -7,13 +7,34 @@ import 'package:http/testing.dart';
 import 'package:plezy/services/supporter/lifetime_account_client.dart';
 
 void main() {
-  test('signed lifetime access survives years, restart and unavailable capabilities until a verified refund', () async {
+  test('offline grant expires at 30 days across restart and renews only on verification', () async {
+    final fixture = await _AccountFixture.create();
+    final first = fixture.client();
+    await fixture.signIn(first);
+    final issued = fixture.now;
+    fixture.now = issued.subtract(const Duration(hours: 1));
+    expect(first.owned, isFalse);
+    fixture.now = issued.add(const Duration(days: 30));
+    expect(first.owned, isFalse);
+    first.dispose();
+    fixture.status['capabilities'] = 503;
+    final restored = fixture.client();
+    addTearDown(restored.dispose);
+    await expectLater(restored.refresh(), throwsA(_unavailable));
+    expect(restored.owned, isFalse);
+    expect(restored.signedIn, isTrue);
+    fixture.status.clear();
+    await restored.refresh(force: true);
+    expect(restored.owned, isTrue);
+  });
+
+  test('signed access tolerates a short outage and ends on verified refund', () async {
     final fixture = await _AccountFixture.create();
     final first = fixture.client();
     await fixture.signIn(first);
     expect(first.owned, isTrue);
     expect(jsonDecode(fixture.cache!)['ownedUntil'], isNull);
-    fixture.now = fixture.now.add(const Duration(days: 3650));
+    fixture.now = fixture.now.add(const Duration(days: 29));
     fixture.status['capabilities'] = 503;
     first.dispose();
 

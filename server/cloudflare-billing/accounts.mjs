@@ -54,8 +54,12 @@ export async function accountRoute(request,env) {
 // One SQLite object per application. No await inside a credential or ownership mutation.
 export class Accounts {
   constructor(ctx,env) {
+    this.ctx = ctx;
     this.db = ctx.storage;
     this.env = env;
+    if (env.BILLING_ALERT_TO && !env.sandboxOnly) {
+      this.run('CREATE TABLE IF NOT EXISTS billing_alerts(event TEXT PRIMARY KEY,since INTEGER,count INTEGER,sent INTEGER)');
+    }
     this.run('CREATE TABLE IF NOT EXISTS users(uid TEXT PRIMARY KEY, handle TEXT UNIQUE, salt TEXT, password TEXT, recovery TEXT, revision INTEGER DEFAULT 0)');
     this.run('CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid TEXT, expiry INTEGER)');
     this.run('CREATE INDEX IF NOT EXISTS by_user ON sessions(uid,expiry)');
@@ -136,7 +140,44 @@ export class Accounts {
     this.run('DELETE FROM sessions WHERE uid=? AND (token!=? OR ?=1)',uid,token,Number(body.all));
     return json();
   }
+  // Fixed categories only. Never persist or email request data, identifiers or exceptions.
+  #observe(event) {
+    const threshold = {authentication:12, giftOrders:10, unavailable:5, delivery:3}[event];
+    const {sandboxOnly, BILLING_ALERT_TO:to, RESEND_KEY:key, GIFT_FROM:from} = this.env;
+    if (sandboxOnly || !threshold || !to || !key || !from) return;
+    try {
+      const now = Date.now();
+      const {count,sent} = this.one(`INSERT INTO billing_alerts VALUES(?,?,1,0)
+        ON CONFLICT(event) DO UPDATE SET
+          count=CASE WHEN since<=? THEN 1 ELSE count+1 END,
+          since=CASE WHEN since<=? THEN excluded.since ELSE since END
+        RETURNING count,sent`,event,now,now-900000,now-900000);
+      if (count<threshold || (sent && now-sent<3600000)) return;
+      // Reserve before I/O to bound mail even when the provider fails.
+      this.run('UPDATE billing_alerts SET sent=? WHERE event=?',now,event);
+      this.ctx.waitUntil(fetch('https://api.resend.com/emails',{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
+        headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',
+          'Idempotency-Key':'billing-pleazyng-'+event+'-'+now},
+        body:JSON.stringify({from,to:[to],subject:'pleazyng billing alert: '+event,
+          text:count+' '+event+' events in a 15 minute window. Check the pleazyng BILLING-SECURITY.md.'}),
+      }).then(response=>{ if (!response.ok) console.warn('Billing notification failed'); })
+        .catch(()=>console.warn('Billing notification failed')));
+    } catch { console.warn('Billing monitoring unavailable'); }
+  }
   async fetch(request) {
+    const response = await this.#handle(request);
+    const op = pattern.exec(new URL(request.url).pathname)?.[1];
+    if ((auth.includes(op)||security.includes(op)) && [400,401,429].includes(response.status)) {
+      this.#observe('authentication');
+    } else if (op==='gift-order' && response.ok) {
+      this.#observe('giftOrders');
+    } else if (response.status>=500) {
+      this.#observe('unavailable');
+    }
+    return response;
+  }
+  async #handle(request) {
     try {
       const url = new URL(request.url);
       const op = pattern.exec(url.pathname)?.[1];
@@ -289,7 +330,7 @@ export class Accounts {
         if (order.store==='play' && !payment.consumed) await payment.consume();
         await provider.send(order.ref,order.email,order.secret);
         this.run("UPDATE gifts SET email=NULL,secret=?,status='fulfilled' WHERE ref=? AND status='pending'",digest(order.secret),order.ref);
-      } catch { return json({pending:true,status:'pending',order:order.ref}); }
+      } catch { this.#observe('delivery'); return json({pending:true,status:'pending',order:order.ref}); }
     }
     return json({order:order.ref,status:'fulfilled'});
   }

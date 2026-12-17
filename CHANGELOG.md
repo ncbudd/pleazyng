@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Alert the billing operator to elevated sign-in failures, gift activity and delivery errors without including customer details.
+- Recheck lifetime access after 30 days offline. Reconnect to verify an existing purchase without paying again.
 - Verify and stage the webOS libiconv source before cross-compilation so a GNU server outage cannot block the build.
 - Recheck Google Play ownership after returning to Pleazyng or refreshing account access so refunds take effect without reopening the app.
 - Run iOS signing checks and Apple uploads on the same hosted Xcode image as the iOS archive.

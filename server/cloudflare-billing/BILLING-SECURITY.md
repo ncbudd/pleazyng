@@ -1,0 +1,9 @@
+# Billing security alerts and offline access
+
+Keep production sales disabled until the provider and device checks pass. The production Accounts object sends aggregate alerts to the operator address in the Cloudflare secret `BILLING_ALERT_TO`. Use the existing Cloudflare notification recipient. Never set this binding on sandbox Workers. Keep the Resend sender and key scoped to transactional mail. No alert uses a request-supplied destination, customer data, transaction ID, exception, or URL.
+
+Each app counts events in separate 15-minute windows. Alert at 12 rejected or throttled authentication requests, 10 accepted gift reservations, 5 server errors in the account object, or 3 failed gift fulfillment attempts. These counts exclude traffic rejected before the object. Each category can attempt one alert per hour per app. Delivery shares Resend with gift mail, so check provider status independently during an outage. A delivery failure leaves the pending gift in its retry queue. Never replay orders manually based on an alert.
+
+Check Cloudflare traffic, error rates, and store and mail provider status first. Check that the approved rollout matches the affected store. For a suspected compromise, pause the affected store rollout, preserve evidence, and rotate affected credentials with the operator. Confirm the affected store is closed before resuming incident work. Keep raw body, token, claim link, and customer logging disabled. Cloudflare budget notifications cover account-wide usage and do not cap spend.
+
+After 30 days without confirmation, a signed offline account grant or a cached native purchase requires a new check. Restore an existing purchase without buying again. An undated native flag requires verification on upgrade. A store SDK may return cached history. Offline clients cannot receive immediate refund notifications. Legacy unsigned account access retains its shorter three-day window.
