@@ -165,7 +165,9 @@ def prepare(api, platform, version, build_number, *, inspect_only=False, previou
         draft = None
     elif replace_draft:
         draft = exact_version(version_records(api, platform, previous_draft), platform, previous_draft)
-        if version_state(draft) not in {'PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW'}:
+        # An explicitly selected rejected first listing can be revised in
+        # place. Never withdraw a pending review or create a second listing.
+        if version_state(draft) not in MUTABLE_VERSION_STATES:
             raise ValueError('Only an editable previous draft can be updated')
     else:
         draft = exact_version(drafts, platform, version)

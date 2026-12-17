@@ -86,8 +86,14 @@ class PrepareAppleReviewDraftTests(unittest.TestCase):
         }}
         self.api.items.side_effect = [[], [record], [{**self.exact, 'attributes': self.build}]]
 
+    def test_explicit_rejected_version_reuses_the_same_listing(self):
+        self.check_previous_version_update('REJECTED')
+
     def test_update_previous_draft_and_attach_build_in_one_request(self):
-        self.previous_draft()
+        self.check_previous_version_update('PREPARE_FOR_SUBMISSION')
+
+    def check_previous_version_update(self, state):
+        self.previous_draft(state)
         draft_path = '/v1/appStoreVersions/draft'
 
         def request(path, body=None, *, method=None):
