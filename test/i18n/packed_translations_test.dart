@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/packed_translations.dart';
 
@@ -31,7 +33,7 @@ const _wrongValue = (
 
 PackedTranslationCatalog _catalog(_Fixture fixture, int entries, {String? packedHash}) => PackedTranslationCatalog(
   locale: 'fixture',
-  encoded: fixture.encoded,
+  encoded: latin1.decode(base64Decode(fixture.encoded)),
   entryCount: entries,
   length: fixture.length,
   sha256Digest: fixture.sha256,

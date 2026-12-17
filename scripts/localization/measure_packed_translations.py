@@ -11,7 +11,6 @@ is removed identically; actual Slang, intl and translation bodies remain.
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import importlib.util
 import json
@@ -25,10 +24,10 @@ from urllib.parse import unquote, urlparse
 import zlib
 
 if __package__:
-    from .pack_plain_translations import EXTRA_CATALOG, GETTER_NAME, blocks, input_fingerprint, transform, verify_processed
+    from .pack_plain_translations import EXTRA_CATALOG, GETTER_NAME, blocks, catalog_bytes, input_fingerprint, transform, verify_processed
     from .postprocess_apple_store_l10n import process_source
 else:
-    from pack_plain_translations import EXTRA_CATALOG, GETTER_NAME, blocks, input_fingerprint, transform, verify_processed
+    from pack_plain_translations import EXTRA_CATALOG, GETTER_NAME, blocks, catalog_bytes, input_fingerprint, transform, verify_processed
     from postprocess_apple_store_l10n import process_source
 
 
@@ -380,9 +379,7 @@ def restricted_catalog_payloads(sources: dict[str, str]) -> list[bytes]:
     for source in sources.values():
         for descriptor in EXTRA_CATALOG.finditer(source):
             if descriptor[1].startswith('_restricted'):
-                encoded = ''.join(re.findall(r"^    '([A-Za-z0-9+/=]+)'[,]?$", descriptor[4], re.M))
-                base64.b64decode(encoded, validate=True)
-                result.append(encoded.encode('ascii'))
+                result.append(catalog_bytes(descriptor[4]))
     return result
 
 

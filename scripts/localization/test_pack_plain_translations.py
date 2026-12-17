@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.localization.pack_plain_translations import interpolation_template, literal_value, transform, verify_processed
+from scripts.localization.pack_plain_translations import (
+    byte_literals, catalog_bytes, interpolation_template, literal_value, transform, verify_processed,
+)
 
 
 def catalog(locale: str, entries: str, parent: str = 'Translations') -> str:
@@ -37,6 +39,16 @@ class PlainTranslationPackingTests(unittest.TestCase):
                 "\t@override String count({required num n}) => resolver(n, one: 'un', other: '$n');\n"),
             'strings_fr_CA.g.dart': catalog('fr_ca', "\t@override String get hello => 'Allô';\n", 'TranslationsFr'),
         }
+
+    def test_byte_literals_round_trip_all_octets_without_dart_interpolation(self):
+        payload = bytes(range(256))
+        literals = byte_literals(payload)
+        self.assertNotIn('$', literals)
+        self.assertTrue(literals.isascii())
+        self.assertEqual(catalog_bytes('  encoded:\n' + literals + ','), payload)
+        for malformed in (r'\x0', r'\xgg', r'\u0100', '$value', 'AP8=', r'\xff' * 26):
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                catalog_bytes("  encoded:\n    '" + malformed + "',")
 
     def test_literal_decoder_preserves_escapes_and_unicode(self):
         self.assertEqual(literal_value(r"'Price: \$5, it\'s here\n'"), "Price: $5, it's here\n")

@@ -12,7 +12,6 @@ classes dispatch sparse tables through the generated inheritance chain.
 from __future__ import annotations
 
 import argparse
-import base64
 from dataclasses import dataclass
 import hashlib
 import json
@@ -24,7 +23,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 DIRECTORY = Path('lib/i18n')
-MARKER = '// Packed translations v2; inputs-sha256: '
+MARKER = '// Packed translations v3; inputs-sha256: '
 CATALOG_IMPORT = "import 'packed_translations.dart';\n"
 BLOCK = re.compile(r'// Path: ([^\n]+)\n(?:typedef[^\n]*\n)?class ([A-Za-z0-9_$]+)[^\n]*\{\n')
 GETTER = re.compile(r'(?m)^(\t(?:@override )?String get ([A-Za-z0-9_$]+) => )(.+);\n')
@@ -139,13 +138,33 @@ def input_fingerprint(root: Path) -> str:
     return digest.hexdigest()
 
 
+def byte_literals(payload: bytes) -> str:
+    """Dart folds adjacent literals into one Latin-1 string in native snapshots."""
+    escaped = ''.join(f'\\x{byte:02x}' for byte in payload)
+    return '\n'.join(f"    '{escaped[i:i + 100]}'" for i in range(0, len(escaped), 100))
+
+
+def catalog_bytes(body: str) -> bytes:
+    """Read only the exact byte-literal syntax emitted by the generator."""
+    _, separator, literals = body.partition('  encoded:\n')
+    if not separator or not literals.endswith(','):
+        raise ValueError('Missing translation byte literals')
+    payload = bytearray()
+    for line in literals[:-1].splitlines():
+        if not re.fullmatch(r"    '(?:\\x[0-9a-f]{2}){1,25}'", line):
+            raise ValueError('Invalid translation byte literal')
+        payload.extend(bytes.fromhex(line[5:-1].replace('\\x', '')))
+    if not payload or byte_literals(payload) + ',' != literals:
+        raise ValueError('Noncanonical translation byte literals')
+    return bytes(payload)
+
+
 def _descriptor(locale: str, values: list, *, name: str = '_plainTextCatalog',
                 templates: bool = False, restricted: bool = False) -> str:
     raw = json.dumps(values, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     packed = lzma.compress(raw, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
                            filters=[{'id': lzma.FILTER_LZMA2, 'preset': 9, 'dict_size': DICTIONARY_BYTES}])
-    encoded = base64.b64encode(packed).decode('ascii')
-    fragments = '\n'.join(f"    '{encoded[index:index + 100]}'" for index in range(0, len(encoded), 100))
+    fragments = byte_literals(packed)
     constructor = 'PackedTranslationTemplateCatalog' if templates else 'PackedTranslationCatalog'
     gate = 'appleStoreRestricted ? null : ' if restricted else ''
     return (
@@ -432,8 +451,7 @@ def _verify_catalog(body: str, *, name: str, count: int, templates: bool = False
 
     if integer('entryCount') != count:
         raise ValueError(f'Packed translation catalog length changed: {name}')
-    encoded = ''.join(re.findall(r"^    '([A-Za-z0-9+/=]+)'[,]?$", body, re.M))
-    packed = base64.b64decode(encoded, validate=True)
+    packed = catalog_bytes(body)
     if len(packed) != integer('packedLength') or hashlib.sha256(packed).hexdigest() != string('packedSha256Digest'):
         raise ValueError(f'Packed translation checksum mismatch: {name}')
     decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=8 * 1024 * 1024)

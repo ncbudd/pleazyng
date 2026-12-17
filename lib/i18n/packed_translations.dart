@@ -28,7 +28,9 @@ abstract class _PackedCatalog {
   final PackedAsset _asset;
 
   List<dynamic> _decodeEntries() {
-    final bytes = decodePackedAsset((_asset, base64Decode(_encoded)));
+    // Each generated code unit represents one original XZ byte. Only the
+    // requested catalog is materialized, including on web targets.
+    final bytes = decodePackedAsset((_asset, latin1.encode(_encoded)));
     final decoded = jsonDecode(utf8.decode(bytes));
     if (decoded is! List || decoded.length != _entryCount) {
       throw FormatException('Invalid translation table: ${_asset.asset}');
