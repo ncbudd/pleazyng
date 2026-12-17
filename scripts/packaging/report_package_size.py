@@ -143,6 +143,19 @@ def zip_entries(path):
             mode = item.external_attr >> 16
             kind = 'symlink' if stat.S_ISLNK(mode) else 'file'
             row = entry(item.filename, item.file_size, item.compress_size, kind)
+            parts = PurePosixPath(row['path']).parts
+            if path.suffix.lower() == '.ipa':
+                # Xcode also exports symbol packages and SwiftSupport alongside Payload.
+                if parts[0] in {'Symbols', 'SwiftSupport', 'BCSymbolMaps'}:
+                    row['category'] = 'upload_metadata'
+                elif (len(parts) == 3 and parts[0] == 'Payload' and parts[1].endswith('.app')
+                      and parts[2] == parts[1][:-4]):
+                    row['category'] = 'native_code'
+                elif 'flutter_assets' in parts and row['category'] == 'native_code':
+                    row['category'] = 'resources'
+            if (path.suffix.lower() == '.apk' and len(parts) == 3 and parts[0] == 'lib'
+                    and parts[2].endswith('.so')):
+                row['jni_stored'] = item.compress_type == zipfile.ZIP_STORED
             if kind == 'file' and needs_hash(row['path'], row['bytes']):
                 with archive.open(item) as stream:
                     row['sha256'] = hash_source(stream, row['bytes'])
@@ -335,10 +348,15 @@ def measure(path, *, profile=None, expected_abis=None):
         else:
             from android_package_profile import automotive_payload_violations
         errors.extend(automotive_payload_violations(row['path'] for row in rows))
+    if path.suffix.lower() == '.apk':
+        report['stored_jni_bytes'] = sum(row['bytes'] for row in rows if row.get('jni_stored'))
+    runtime = [row for row in rows if row['category'] != 'upload_metadata']
+    if representation == 'zip':
+        report['runtime_zip_member_bytes'] = sum(row['compressed_bytes'] for row in runtime)
     report.update({'runtime_payload_bytes': sum(totals.values()) - totals['upload_metadata'],
                    'upload_metadata_bytes': totals['upload_metadata'],
                    'category_bytes': dict(sorted(totals.items())), 'abis': abis,
-                   'largest_files': sorted(rows, key=lambda row: (-row['bytes'], row['path']))[:50],
+                   'largest_files': sorted(runtime, key=lambda row: (-row['bytes'], row['path']))[:50],
                    'entry_count': len(rows), 'duplicates': duplicates, 'violations': errors,
                    'payload_measurement': 'uncompressed regular files plus links; hardlinked data counted once'})
     return report

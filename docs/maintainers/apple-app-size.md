@@ -1,6 +1,6 @@
 # Apple app size
 
-Keep the largest reported iOS download variant at or below **195,000,000 bytes** to
+Keep the largest reported iOS download variant at or below **180,000,000 bytes** to
 leave room beneath the **200,000,000-byte** cellular warning threshold. This is
 a download budget, not an IPA upload-size or installed-size limit. Apple can
 change its estimates when encrypting and recompressing the app for distribution.
@@ -1152,7 +1152,7 @@ python3 scripts/stores/apple_download_sizes.py \
   --processing-receipt /path/to/apple-processing-receipt.json --strict
 ```
 
-`--strict` exits 2 unless all reported variants meet the 195 MB target. Omit
+`--strict` exits 2 unless all reported variants meet the 180 MB target. Omit
 `--strict` to record results without a failing status. Results still have
 `final_distribution_size_confirmed: false`, reflecting Apple's published
 estimate caveat. Missing data is a reason to check the processed build again,

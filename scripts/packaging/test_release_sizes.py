@@ -55,9 +55,38 @@ class ReleaseSizePolicyTests(unittest.TestCase):
 
     def test_checked_in_ceiling_is_a_measured_format_specific_comparison(self):
         selected = policy_for('pleazyng-ios-unsigned.ipa', self.policy)
-        self.assertEqual(selected['baseline_archive_bytes'], 182328359)
-        self.assertEqual(selected['maximum_archive_bytes'], 191444777)
-        self.assertNotEqual(policy_for('pleazyng-ios-appstore.ipa', self.policy)['ceiling_basis'], selected['ceiling_basis'])
+        self.assertEqual(selected['baseline_archive_bytes'], 145070713)
+        self.assertEqual(selected['maximum_archive_bytes'], 149422835)
+        signed = policy_for('pleazyng-ios-appstore.ipa', self.policy)
+        self.assertEqual(signed['baseline_archive_bytes'], 154636889)
+        self.assertEqual(signed['maximum_payload_bytes'], 246726066)
+        self.assertEqual(signed['ceiling_basis'], 'measured_release_plus_3_percent')
+
+    def test_app_store_symbols_do_not_exhaust_runtime_budget(self):
+        policy = {'schema_version': 1, 'profiles': [{'pattern': '*.ipa', 'maximum_payload_bytes': 4}],
+                  'default_runtime_archive_ceiling': 10000}
+        files = {'Payload/Test.app/Test': b'code', 'Symbols/test.symbols': b'x' * 100,
+                 'SwiftSupport/iphoneos/test.dylib': b'lib'}
+        reports, errors = measure_release([self.archive('test.ipa', files)], policy=policy)
+        self.assertFalse(errors)
+        self.assertEqual(reports[0]['runtime_payload_bytes'], 4)
+        self.assertEqual(reports[0]['upload_metadata_bytes'], 103)
+        self.assertEqual(reports[0]['largest_files'][0]['category'], 'native_code')
+        files['Payload/Test.app/Symbols/a'] = b'x'
+        _, errors = measure_release([self.archive('test.ipa', files)], policy=policy)
+        self.assertIn('runtime exceeds', errors[0])
+
+    def test_apk_detects_stored_jni_without_counting_other_assets(self):
+        name = 'pleazyng-android-arm64-v8a.apk'
+        members = {'lib/arm64-v8a/libapp.so': b'a' * 100, 'assets/foo.so': b'asset'}
+        path = self.archive(name, members)
+        reports, errors = measure_release([path])
+        self.assertEqual(reports[0]['stored_jni_bytes'], 100)
+        self.assertIn('uncompressed APK', errors[0])
+        with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as output:
+            for key, value in members.items():
+                output.writestr(key, value)
+        self.assertEqual(measure_release([path])[1], [])
 
     def test_ratchet_compares_qualified_receipt_and_detects_payload_growth(self):
         small = self.archive('app.apk', {'assets/data': b'x'})

@@ -22,13 +22,14 @@ def policy_for(name, policy):
     kind = selected.get('kind', 'runtime' if name.lower().endswith(RUNTIME_SUFFIXES) else 'metadata')
     maximum = selected.get('maximum_archive_bytes')
     baseline = selected.get('baseline_archive_bytes')
+    growth = selected.get('growth_percent', 5)
     if maximum is None and baseline is not None:
-        maximum = baseline + max(1024**2, (baseline * 5 + 99) // 100)
+        maximum = baseline + max(1024**2, (baseline * growth + 99) // 100)
     if maximum is None and kind == 'runtime':
         maximum = policy['default_runtime_archive_ceiling']
     return {**selected, 'profile': selected.get('profile', name), 'kind': kind,
             'maximum_archive_bytes': maximum,
-            'ceiling_basis': 'measured_release_plus_5_percent' if baseline is not None
+            'ceiling_basis': f'measured_release_plus_{growth}_percent' if baseline is not None
                 else 'explicit_policy_ceiling_not_a_size_estimate' if maximum is not None else 'not_applicable'}
 
 
@@ -62,6 +63,12 @@ def measure_release(paths, *, policy=None, baseline=None):
             report['audited_baseline_archive_bytes'] = selection['baseline_archive_bytes']
         if selection['maximum_archive_bytes'] is not None and report['archive_bytes'] > selection['maximum_archive_bytes']:
             report['violations'].append(f"archive exceeds {selection['maximum_archive_bytes']} byte ceiling: {report['archive_bytes']}")
+        if selection.get('require_compressed_jni') and report.get('stored_jni_bytes', 0):
+            report['violations'].append(f"uncompressed APK native libraries: {report['stored_jni_bytes']} bytes")
+        if 'maximum_payload_bytes' in selection:
+            limit = report['payload_ceiling_bytes'] = selection['maximum_payload_bytes']
+            if report['runtime_payload_bytes'] is None or report['runtime_payload_bytes'] > limit:
+                report['violations'].append(f"runtime exceeds {limit} byte ceiling: {report['runtime_payload_bytes']}")
         if path.name in previous:
             report['violations'].extend(compare(report, previous[path.name]))
         for error in report['violations']:

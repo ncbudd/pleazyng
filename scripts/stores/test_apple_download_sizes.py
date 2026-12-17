@@ -30,7 +30,7 @@ BUILD_WITH_BUNDLES = BUILD + '?include=buildBundles&limit%5BbuildBundles%5D=50'
 VARIANTS = '/v1/buildBundles/main-app/buildBundleFileSizes?limit=200'
 
 
-def variant(device='iPhone17,1', download=190_000_000, install=390_000_000, os_version='18.0'):
+def variant(device='iPhone17,1', download=170_000_000, install=390_000_000, os_version='18.0'):
     return {'type': 'buildBundleFileSizes', 'id': device, 'attributes': {
         'deviceModel': device, 'osVersion': os_version,
         'downloadBytes': download, 'installBytes': install,
@@ -75,10 +75,10 @@ class AppleDownloadSizeTests(unittest.TestCase):
         next_page = '/v1/buildBundles/main-app/buildBundleFileSizes?cursor=2'
         self.api.responses[VARIANTS]['links'] = {
             'next': 'https://api.appstoreconnect.apple.com' + next_page}
-        self.api.responses[next_page] = {'data': [variant('iPad16,3', 194_000_000, 500_000_000)]}
+        self.api.responses[next_page] = {'data': [variant('iPad16,3', 179_000_000, 500_000_000)]}
         result = sizes.collect(self.api, RECEIPT)
         self.assertEqual(result['state'], 'within_target')
-        self.assertEqual(result['max_download_bytes'], 194_000_000)
+        self.assertEqual(result['max_download_bytes'], 179_000_000)
         self.assertEqual(result['max_install_bytes'], 500_000_000)
         self.assertEqual(len(result['variants']), 2)
         self.assertTrue(result['metrics_complete'])
@@ -88,8 +88,8 @@ class AppleDownloadSizeTests(unittest.TestCase):
 
     def test_uses_decimal_mb_and_inclusive_thresholds(self):
         for download, state, target, cellular in [
-            (195_000_000, 'within_target', True, True),
-            (195_000_001, 'over_target', False, True),
+            (180_000_000, 'within_target', True, True),
+            (180_000_001, 'over_target', False, True),
             (200_000_000, 'over_target', False, True),
             (200_000_001, 'over_cellular_limit', False, False),
         ]:
@@ -122,7 +122,7 @@ class AppleDownloadSizeTests(unittest.TestCase):
         self.assertEqual(result['state'], 'unknown')
         self.assertIsNone(result['within_target'])
         self.assertFalse(result['metrics_complete'])
-        self.assertEqual(result['max_download_bytes'], 190_000_000)
+        self.assertEqual(result['max_download_bytes'], 170_000_000)
 
     def test_known_over_budget_variant_fails_even_when_other_metrics_are_pending(self):
         self.api.responses[VARIANTS]['data'] = [variant(download=212_900_000), variant('iPad16,3', None)]
@@ -189,7 +189,7 @@ class AppleDownloadSizeTests(unittest.TestCase):
             sizes.collect(self.api, RECEIPT)
 
     def test_malformed_download_counts_cannot_pass(self):
-        for value in [-1, 0, True, '194000000', 194_000_000.0]:
+        for value in [-1, 0, True, '194000000', 179_000_000.0]:
             with self.subTest(value=value):
                 self.api.responses[VARIANTS]['data'] = [variant(download=value)]
                 with self.assertRaises(ValueError):

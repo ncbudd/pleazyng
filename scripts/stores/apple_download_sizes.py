@@ -3,7 +3,7 @@
 
 This performs GET requests only and never uploads or changes review state. The
 normal delivery records unknown/pending metrics without failing a valid upload.
-Use --strict to require every reported variant to fit the 195 MB target.
+Use --strict to require every reported variant to fit the 180 MB target.
 
 Apple can change these estimates when it encrypts and recompresses the app for
 distribution, so this receipt does not claim a final distribution size.
@@ -24,7 +24,7 @@ from build_apple_store_archive import AppleProfileAPI, BUNDLE, _apple_api_token
 
 
 APP_ID = '6826955231'
-TARGET_BYTES = 195_000_000
+TARGET_BYTES = 180_000_000
 CELLULAR_LIMIT_BYTES = 200_000_000
 MAX_REQUESTS = 16
 REQUEST_WINDOW_SECONDS = 90
@@ -246,7 +246,7 @@ def summary(result):
     maximum = result['max_download_bytes']
     size = f'{maximum / 1_000_000:.2f} MB' if maximum is not None else 'unknown'
     return (f"App Store Connect download size: {result['state']}; reported maximum {size}; "
-            'target 195 MB; cellular limit 200 MB. Final distribution size remains unconfirmed.')
+            'target 180 MB; cellular limit 200 MB. Final distribution size remains unconfirmed.')
 
 
 def main(argv=None):
@@ -254,7 +254,7 @@ def main(argv=None):
     parser.add_argument('--processing-receipt', type=Path, required=True,
                         help='Append qualification to an existing exact iOS processing receipt')
     parser.add_argument('--strict', action='store_true',
-                        help='Exit 2 unless all reported download sizes are within 195 MB')
+                        help='Exit 2 unless all reported download sizes are within 180 MB')
     args = parser.parse_args(argv)
     receipt = json.loads(args.processing_receipt.read_text())
     if not isinstance(receipt, dict):
@@ -273,7 +273,10 @@ def main(argv=None):
     temporary = args.processing_receipt.with_name(args.processing_receipt.name + '.tmp')
     temporary.write_text(json.dumps(receipt, indent=2) + '\n')
     temporary.replace(args.processing_receipt)
-    print(summary(result))
+    if result['within_target'] is False:
+        print('::warning title=iOS download exceeds size budget::' + summary(result))
+    else:
+        print(summary(result))
     return 2 if args.strict and result['within_target'] is not True else 0
 
 
