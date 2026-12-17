@@ -58,6 +58,23 @@ occupied 721,067 bytes and the new archive took 519,776 bytes with raw DEFLATE
 level 6. That comparison isolates the headers and excludes package metadata.
 The restricted iOS build does not carry these headers.
 
+## webOS desktop model exclusion
+
+The Linux Flutter build stages the desktop ANVIL graph on webOS.
+`VideoHost.webos` routes video to the system player or `tvmpv`, while
+`_configureDesktopPme` requires `mpv` and the desktop provider runtime.
+Only the webOS packager removes `anvil-s-540p.onnx` and repairs its Flutter
+manifest. It retains the file when the TV MPV library is absent or any
+desktop provider manifest, motion engine or ONNX Runtime library is present.
+The native TV player, other models and ANVIL license stay intact.
+
+The local repack reproduced the 79,836,482-byte 3.0.60 IPK with its original
+SHA-256. Removing the graph and its manifest entry alone yielded 76,668,964
+bytes. A size-only trial also applying the host header and sign-in asset
+changes measured 72,301,184 bytes. This trial reuses the old
+executable, which can still request the previous artwork. Only a fresh build
+with the updated Dart code can be used for device testing or distribution.
+
 ## Implemented changes
 
 | Platform | Change | Features and delivery retained |

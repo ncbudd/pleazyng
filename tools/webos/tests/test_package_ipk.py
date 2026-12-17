@@ -47,6 +47,33 @@ def make_staging_tree(root: Path) -> tuple[Path, Path]:
 
 
 class PackageIpkTests(unittest.TestCase):
+    def test_tv_player_prunes_only_unused_desktop_model_and_manifest_entry(self):
+        from native_flutter_assets import codec
+        from optimize_runtime import DESKTOP_GRAPH, optimize
+
+        tv = "lib/libpleazyng_tv_mpv.so"
+        for marker in (None, tv, "lib/libonnxruntime.so.1", "providers.linux.tsv", "lib/libplezy_motion_engine.so"):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as temporary:
+                _, app = make_staging_tree(Path(temporary))
+                (app / "lib").mkdir()
+                if marker:
+                    (app / tv).touch()
+                    (app / marker).touch()
+                assets = app / "data/flutter_assets"
+                retained = "assets/motion_models/tv-provider.onnx"
+                paths = (DESKTOP_GRAPH, retained, "assets/licenses/ANVIL_MIT_LICENSE.txt")
+                for name in paths:
+                    (assets / name).parent.mkdir(parents=True, exist_ok=True)
+                    (assets / name).write_bytes(b"preserved bytes")
+                manifest = assets / "AssetManifest.bin"
+                manifest.write_bytes(codec.encode_manifest({key: [{"asset": key}] for key in paths}))
+                report = optimize(app)
+                expected = set(paths) - ({DESKTOP_GRAPH} if marker == tv else set())
+                self.assertEqual(set(codec.decode_manifest(manifest.read_bytes())), expected)
+                self.assertEqual({key for key in paths if (assets / key).exists()}, expected)
+                self.assertEqual(report["flutterAssets"]["removed"], sorted(set(paths) - expected))
+                self.assertEqual(optimize(app)["flutterAssets"]["savedBytes"], 0)
+
     def test_build_inputs_are_removed_but_corresponding_sources_stay_bundled(self) -> None:
         with tempfile.TemporaryDirectory(dir=os.environ["PLEZY_WEBOS_TEST_TMP"]) as temporary:
             output, app = make_staging_tree(Path(temporary))

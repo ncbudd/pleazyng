@@ -22,6 +22,22 @@ APP_NATIVE = (
 )
 
 
+# Flutter builds webOS as Linux. VideoHost.webos resolves MPV to tvmpv,
+# while _configureDesktopPme requires the desktop mpv backend and runtime.
+DESKTOP_GRAPH = "assets/motion_models/anvil-s-540p.onnx"
+
+
+def _unused_desktop_assets(app: Path) -> tuple[str, ...]:
+    if not (app / "lib/libpleazyng_tv_mpv.so").is_file():
+        return ()
+    # Preserve the graph if any desktop provider is staged in a future TV build.
+    markers = ("providers.linux.tsv", "libplezy_motion_engine.so", "libonnxruntime.so")
+    for directory in (app, app / "lib"):
+        if any(file.name.startswith(markers) for file in directory.iterdir()):
+            return ()
+    return (DESKTOP_GRAPH,)
+
+
 def _tree_bytes(root: Path) -> int:
     return sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
 
@@ -57,7 +73,8 @@ def optimize(app: Path, symbols: Path | None = None, *, strip: str | None = None
     before = _tree_bytes(app)
     removed = prune_development_files(app)
     flutter_assets = app / "data/flutter_assets"
-    asset_report = prune_assets(flutter_assets) if flutter_assets.exists() else None
+    asset_report = (prune_assets(flutter_assets, remove_paths=_unused_desktop_assets(app))
+                    if flutter_assets.exists() else None)
     records = []
     if symbols is not None:
         symbols = symbols.absolute()
