@@ -309,6 +309,8 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   /// The time stamp of the key-down that started the current hold.
   Duration? _holdStamp;
+  /// A Back press with the controls hidden: the player leaves when that press is released (see the KeyUp branch).
+  bool _exitArmed = false;
 
   late NgPlayerState _last;
   FocusNode? _returnNode;
@@ -687,6 +689,13 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
     }
     if (event is KeyUpEvent) {
       if (left || right) _holdStamp = null;
+      // Leaving runs on the RELEASE of the Back press that armed it: exiting on KeyDown popped the player while the
+      // key was still held, so the KeyUp reached Home, Android turned it into a second (system) Back and Home opened
+      // its rail with the focus left on the row.
+      if (back && _exitArmed) {
+        _exitArmed = false;
+        widget.commands.exit();
+      }
       return KeyEventResult.handled;
     }
     final first = event is KeyDownEvent;
@@ -701,7 +710,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
           case _Mode.controls:
             _hideControls();
           case _Mode.hidden:
-            widget.commands.exit();
+            _exitArmed = true;
         }
       }
       return KeyEventResult.handled;

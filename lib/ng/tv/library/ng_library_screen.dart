@@ -15,6 +15,7 @@ import '../../../karaoke/karaoke_strings.dart';
 import '../../../media/library_query.dart' show LibraryFilter;
 import '../../../media/library_genre.dart';
 import '../../../media/media_hub.dart';
+import '../../../media/media_library.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../media/media_playlist.dart';
@@ -2352,6 +2353,18 @@ abstract final class NgLibraryTabCache {
   /// Quietly pre-warms Recommended hubs for the top visible video libraries
   /// (e.g. Movies & TV Shows) after Home finishes initial paint so the first
   /// switch to a library opens immediately.
+  /// One library's Recommended hubs as its page shows them: from the cache while fresh (unless [force]), else
+  /// fetched and cached under the key the page itself uses (Home reads the TV libraries' Continue watching here).
+  static Future<List<MediaHub>> hubsForLibrary(AppLibraryData data, MediaLibrary library, {bool force = false}) async {
+    final subject = NgLibrarySubject.single(library);
+    final key = '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
+    final cached = force ? null : get(key)?.hubs;
+    if (cached != null) return cached;
+    final hubs = ngPrepareHubs(await data.hubs(library));
+    putHubs(key, hubs);
+    return hubs;
+  }
+
   static Future<void> prewarmSubjects(AppLibraryData data, List<NgLibrarySubject> subjects) async {
     for (final s in subjects.take(2)) {
       final key = '${s.primary.globalKey}|${s.members.map((m) => m.globalKey).join(',')}';

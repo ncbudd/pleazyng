@@ -33,6 +33,7 @@ import '../../core/home/home_row.dart';
 import '../../core/home/home_engine.dart' show HomeContext;
 import '../../core/home/home_title_key.dart';
 import '../../core/home/spotlight_picker.dart';
+import '../../core/library/ng_library_data.dart';
 import '../../core/library/ng_library_prefs.dart';
 import '../../core/prefs/ng_prefs.dart';
 import '../kit/ng_buttons.dart' show NgPill;
@@ -49,15 +50,97 @@ import 'ng_hero_band.dart';
 import 'ng_home_cards.dart';
 import 'ng_home_view_all.dart';
 import 'ng_spotlight.dart';
+import '../library/ng_library_screen.dart' show NgLibraryTabCache;
+
+/// Next episodes from the show libraries' own Continue Watching hubs (Plex `tv.inprogress`): a show the viewer is
+/// part way through, whose next episode the server-wide On Deck can leave out (it applies its own window). The
+/// TV Shows page lists them, so Home's Keep watching takes them too: a finished episode is followed by the next
+/// one (12-17).
+class NgLibraryNextUp extends ChangeNotifier {
+  NgLibraryNextUp(this._load);
+
+  /// Loads the episodes; [force] skips the library pages' cache (back from playback, progress just changed).
+  final Future<List<MediaItem>> Function({bool force}) _load;
+  List<MediaItem> _items = const [];
+  int _generation = 0;
+  bool _disposed = false;
+
+  List<MediaItem> get items => _items;
+
+  Future<void> refresh({bool force = false}) async {
+    final generation = ++_generation;
+    try {
+      final items = await _load(force: force);
+      if (_disposed || generation != _generation) return;
+      _items = List.unmodifiable(items);
+      notifyListeners();
+    } catch (_) {
+      // best-effort: Keep watching still has the server's Continue Watching and On Deck.
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// The unwatched episodes of a library's Continue Watching hubs, one per show.
+@visibleForTesting
+List<MediaItem> ngLibraryNextUpEpisodes(List<MediaHub> hubs) {
+  final seen = <String>{};
+  return [
+    for (final hub in hubs)
+      if (_isLibraryContinueHub(hub))
+        for (final item in hub.items)
+          if (item.kind == MediaKind.episode && !item.hasActiveProgress && seen.add(homeTitleKey(item))) item,
+  ];
+}
+
+bool _isLibraryContinueHub(MediaHub hub) {
+  final key = '${hub.identifier ?? ''} ${hub.id} ${hub.title}'.toLowerCase();
+  return key.contains('inprogress') || key.contains('continue') || key.contains('ondeck') || key.contains('on deck');
+}
+
+/// [onDeck] then the [extra] episodes of shows it does not already hold.
+@visibleForTesting
+List<MediaItem> ngMergeKeepWatching(List<MediaItem> onDeck, List<MediaItem> extra) {
+  if (extra.isEmpty) return onDeck;
+  final seen = {for (final item in onDeck) homeTitleKey(item)};
+  final added = [
+    for (final item in extra)
+      if (seen.add(homeTitleKey(item))) item,
+  ];
+  return added.isEmpty ? onDeck : [...onDeck, ...added];
+}
 
 /// Adapts `DiscoverProvider` (Keith's Home data: Continue Watching / Next Up and the server hubs) to the feed.
 class DiscoverShelfSource implements HomeShelfSource {
-  DiscoverShelfSource(this.discover);
+  DiscoverShelfSource(this.discover, {this.nextUp});
 
   final DiscoverProvider discover;
 
+  /// Next episodes from the show libraries, appended to Continue Watching.
+  final NgLibraryNextUp? nextUp;
+
+  List<MediaItem>? _base;
+  List<MediaItem>? _extra;
+  List<MediaItem> _merged = const [];
+
+  /// The same list instance until either part changes: the feed rebuilds only on a new list.
   @override
-  List<MediaItem> get onDeck => discover.onDeck;
+  List<MediaItem> get onDeck {
+    final base = discover.onDeck;
+    final extra = nextUp?.items ?? const <MediaItem>[];
+    if (!identical(base, _base) || !identical(extra, _extra)) {
+      _base = base;
+      _extra = extra;
+      // While Continue Watching itself is still out, wait for it: the extra row alone would flash first.
+      _merged = base.isEmpty && discover.isLoading ? base : ngMergeKeepWatching(base, extra);
+    }
+    return _merged;
+  }
 
   @override
   List<MediaHub> get hubs => discover.hubs;
@@ -69,13 +152,22 @@ class DiscoverShelfSource implements HomeShelfSource {
   bool get areHubsLoading => discover.areHubsLoading;
 
   @override
-  Future<void> load() => discover.load();
+  Future<void> load() {
+    unawaited(nextUp?.refresh());
+    return discover.load();
+  }
 
   @override
-  void addListener(VoidCallback listener) => discover.addListener(listener);
+  void addListener(VoidCallback listener) {
+    discover.addListener(listener);
+    nextUp?.addListener(listener);
+  }
 
   @override
-  void removeListener(VoidCallback listener) => discover.removeListener(listener);
+  void removeListener(VoidCallback listener) {
+    discover.removeListener(listener);
+    nextUp?.removeListener(listener);
+  }
 }
 
 /// Focus keys of Home.
@@ -203,6 +295,46 @@ class NgHomeScreenState extends State<NgHomeScreen>
   late final NgHomeActions _actions = NgCloudHomeActions.wrap(widget.actions ?? const AppHomeActions(), _cloud);
   NgCloudFeed? _cloud;
   DiscoverProvider? _discover;
+  NgLibraryNextUp? _nextUp;
+  LibrariesProvider? _libraries;
+  String _showLibraryKeys = '';
+
+  /// The libraries usually land after Home's first load: ask again once the show libraries are known (or change).
+  void _onLibraries() {
+    final libraries = _libraries;
+    if (libraries == null || !mounted) return;
+    final keys = [
+      for (final library in libraries.libraries)
+        if (library.kind == MediaKind.show) library.globalKey,
+    ].join(',');
+    if (keys == _showLibraryKeys) return;
+    _showLibraryKeys = keys;
+    if (keys.isNotEmpty) unawaited(_nextUp?.refresh());
+  }
+
+  /// The show libraries' Continue Watching hubs, from the library pages' cache when warm (fetching fills it, so
+  /// opening TV Shows next is instant). At most three libraries, the order the rail lists them.
+  Future<List<MediaItem>> _loadLibraryNextUp({bool force = false}) async {
+    if (!mounted) return const [];
+    final hidden = context.read<HiddenLibrariesProvider>().hiddenLibraryKeys;
+    final shows = context
+        .read<LibrariesProvider>()
+        .libraries
+        .where((library) => library.kind == MediaKind.show && !hidden.contains(library.globalKey))
+        .take(3)
+        .toList();
+    if (shows.isEmpty) return const [];
+    final data = AppLibraryData(context.read<MultiServerProvider>());
+    final result = <MediaItem>[];
+    for (final library in shows) {
+      try {
+        result.addAll(ngLibraryNextUpEpisodes(await NgLibraryTabCache.hubsForLibrary(data, library, force: force)));
+      } catch (_) {
+        // best-effort: one library failing leaves the others.
+      }
+    }
+    return result;
+  }
   final NgHeroFollow _follow = NgHeroFollow();
 
   Future<MediaItem?> _resolveLogo(MediaItem item) {
@@ -264,7 +396,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
       _seed = profileId;
       _feed = HomeFeed(
         binding: _binding,
-        source: DiscoverShelfSource(discover),
+        source: DiscoverShelfSource(discover, nextUp: _nextUp = NgLibraryNextUp(_loadLibraryNextUp)),
         cache: const FileHomeCacheStore(),
         profileKey: profileId,
         titles: HomeRowTitles(
@@ -275,6 +407,12 @@ class NgHomeScreenState extends State<NgHomeScreen>
         ),
       );
       unawaited(discover.load());
+      try {
+        _libraries = context.read<LibrariesProvider>()..addListener(_onLibraries);
+      } on ProviderNotFoundException {
+        // No libraries above Home (a test shell): Keep watching is the server's rows only.
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onLibraries());
       _extras = _defaultExtras(profileId);
       _ownsExtras = _extras != null;
     }
@@ -413,6 +551,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
     _feed.removeListener(_onFeed);
     if (_ownsFeed) _feed.dispose();
+    _libraries?.removeListener(_onLibraries);
+    _nextUp?.dispose();
     _extras?.removeListener(_onExtras);
     if (_ownsExtras) _extras?.dispose();
     _cloud?.dispose();
@@ -500,6 +640,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     _rememberKeepWatchingFocus(keepRemembered: true);
     final discover = _discover;
     if (discover == null) return;
+    unawaited(_nextUp?.refresh(force: true));
     if (discover.refreshIfStale()) return;
     unawaited(discover.refreshContinueWatching());
   }
@@ -743,7 +884,23 @@ class NgHomeScreenState extends State<NgHomeScreen>
         _follow.release();
         if (_showHero && _spotlight.isNotEmpty) {
           _band.currentState?.animateTop();
+          // While the hero follows a card it is in band mode; release() switches it back, and that rebuild undid a
+          // focus request made in the same frame (focus went to Play, then straight back to the card, so the hero
+          // showed its pick with the ring left on the row). Focus Play now and again once the hero has rebuilt.
+          void take(int framesLeft) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              final at = controller.focusedKey;
+              if (at != NgSpotlightKeys.play && at != NgSpotlightKeys.details) {
+                if (!controller.focus(NgSpotlightKeys.play)) controller.focusRegion(NgSpotlightKeys.region);
+              }
+              // Held for a few frames: the band's own rebuild can land a frame after the hero's.
+              if (framesLeft > 0) take(framesLeft - 1);
+            });
+          }
+
           controller.focus(NgSpotlightKeys.play);
+          take(3);
         }
         return true;
       case NgCardKey.select:

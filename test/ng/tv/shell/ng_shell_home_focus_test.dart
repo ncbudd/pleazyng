@@ -564,6 +564,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Up from the first row reaches Play also after the hero has followed a card (12-17)', (tester) async {
+    await _pump(tester);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(seconds: 2));
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(focusedNgKey(tester), NgSpotlightKeys.play);
+    await tester.pump(const Duration(seconds: 3));
+    expect(focusedNgKey(tester), NgSpotlightKeys.play, reason: 'nothing pulls focus back to the row');
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(focusedNgKey(tester), NgSpotlightKeys.details);
+  });
+
   testWidgets(
     'Up from the first row reaches the spotlight; Right past Details changes the pick, Left from Play opens the rail',
     (tester) async {
