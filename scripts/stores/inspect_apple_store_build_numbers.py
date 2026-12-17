@@ -76,6 +76,19 @@ def main():
         api = AppleProfileAPI(_apple_api_token(Path(directory)))
         receipt = inspect(api, args.version)
         receipt['uploads'] = inspect_uploads(api, args.version)
+        filters = urlencode({'filter[versionString]': args.version})
+        receipt['listings'] = []
+        for listing in api.items(f'/v1/apps/{APP_ID}/appStoreVersions?{filters}'):
+            attrs = listing['attributes']
+            if attrs['versionString'] != args.version or attrs['platform'] not in PLATFORMS:
+                continue
+            linked = api.request(f'/v1/appStoreVersions/{listing["id"]}/build').get('data') or {}
+            build = linked.get('attributes', {})
+            receipt['listings'].append({
+                'platform': attrs['platform'], 'state': attrs.get('appVersionState') or attrs.get('appStoreState'),
+                'build': build.get('version'), 'expired': build.get('expired'),
+                'processing_state': build.get('processingState'),
+            })
     args.receipt.write_text(json.dumps(receipt, indent=2) + '\n')
     print(f"Found {receipt['count']} App Store Connect builds for {args.version}; read-only inspection")
 
