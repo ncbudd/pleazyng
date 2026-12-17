@@ -551,7 +551,7 @@ jobs:
     if: ${{ inputs.channel == 'app-store-ios' || inputs.channel == 'app-store-tvos' }}
     timeout-minutes: 120
     # Transporter uploads the existing signed IPA without compiling or executing it.
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       actions: read
       contents: read

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Run iOS signing checks and Apple uploads on the same hosted Xcode image as the iOS archive.
 - Keep development store accounts, trial dates and offline access separate from the live app.
 - Allow iOS signing fixes to reach App Review from a verified main commit before the full platform release.
 - Check for the matching Apple simulator runtime before compiling and download it when missing.
