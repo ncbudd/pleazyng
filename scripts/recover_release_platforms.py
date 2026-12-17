@@ -1352,7 +1352,24 @@ def verify_source_run(run_id, head_sha, version, repository=REPOSITORY, *, allow
                 step.get('name') == 'Build signed tvOS App Store IPA' and step.get('conclusion') == 'success'
                 for step in tvos_job.get('steps', []))
             if qualification_run is not None and original_tvos_has_store:
-                raise RecoveryError('Supplemental qualification assembles the original unsigned platform release')
+                # A successful capture may already contain both signed packages.
+                # Never combine them with a separate qualification or rebuilt job.
+                if (str(qualification_run) != str(run_id) or source.get('conclusion') != 'success'
+                        or rebuilt_jobs - REBUILT_JOBS or windows_repackaging):
+                    raise RecoveryError('Signed Apple reuse requires the original successful capture')
+                ios_job = next(job for job in jobs if job.get('name') == 'build-ios')
+                for producer, required in (
+                    (ios_job, ('Build signed iOS App Store IPA', 'Attest signed iOS App Store IPA',
+                               'Retain iOS signing report', 'Upload IPA')),
+                    (tvos_job, ('Build signed tvOS App Store IPA', 'Attest signed tvOS App Store package',
+                                'Retain tvOS signing report')),
+                ):
+                    if producer.get('run_id') != int(run_id) or producer.get('head_sha') != source_sha:
+                        raise RecoveryError('Signed Apple producer differs from the captured run')
+                    for step_name in required:
+                        steps = [s for s in producer.get('steps', []) if s.get('name') == step_name]
+                        if len(steps) != 1 or (steps[0].get('status'), steps[0].get('conclusion')) != ('completed', 'success'):
+                            raise RecoveryError(f'Missing signed capture evidence: {step_name}')
             for required_step in (
                     'Package unsigned tvOS developer IPA',
                     'Verify unsigned tvOS runtime dependencies',

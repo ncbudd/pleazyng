@@ -793,6 +793,28 @@ class SourceProofTests(unittest.TestCase):
         with self.assertRaisesRegex(recovery.RecoveryError, 'original unsigned release assets'):
             self.prove(head_sha=sha, qualification_run=84, rebuild_ios=True)
 
+    def test_signed_capture_requires_both_original_attested_packages(self):
+        sha = self.source['head_sha']
+        self.source.update(conclusion='success', run_attempt=3)
+        self.compare.update(status='identical', files=[])
+        self.jobs[-2].update(conclusion='success')
+        for name, steps in (
+            ('Build tvOS developer package (arm64)', ['Build signed tvOS App Store IPA',
+                'Attest signed tvOS App Store package', 'Retain tvOS signing report']),
+            ('build-ios', ['Build signed iOS App Store IPA', 'Attest signed iOS App Store IPA',
+                'Retain iOS signing report', 'Upload IPA']),
+        ):
+            job = next(j for j in self.jobs if j['name'] == name)
+            job.update(run_attempt=2, run_id=42, head_sha=sha)
+            job.setdefault('steps', []).extend(dict(name=s, status='completed', conclusion='success') for s in steps)
+        with patch.object(recovery, 'supplemental_ci_proof', return_value={'ci_run_id': 42}):
+            self.assertTrue(self.prove(head_sha=sha, qualification_run=42, freeze=True)['original_tvos_has_store'])
+            with self.assertRaisesRegex(recovery.RecoveryError, 'original successful capture'):
+                self.prove(head_sha=sha, qualification_run=84, freeze=True)
+            job['steps'][1]['conclusion'] = 'failure'
+            with self.assertRaisesRegex(recovery.RecoveryError, 'Missing signed capture evidence'):
+                self.prove(head_sha=sha, qualification_run=42, freeze=True)
+
     def test_supplemental_release_auto_selects_only_the_verified_skipped_windows_package_route(self):
         sha = self.source['head_sha']
         self.source.update(id=42, status='completed', conclusion='failure', run_attempt=1,
