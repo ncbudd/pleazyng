@@ -255,7 +255,7 @@ jobs:
                   any(.steps[]; .name == "Verify focused signed IPA and build attestation" and .conclusion == "success"))] |
                   select(length == 1) | .[0].id')"
               log="$RUNNER_TEMP/ios-transport.log"
-              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > "$log"
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" --allow-escape-sequences > "$log"
               grep -Fq "APPLE_SIGNING_SHA: $IOS_CANDIDATE_SHA" "$log"
               grep -Fqx "  APPLE_STORE_BUILD_NUMBER: $APPLE_STORE_BUILD_NUMBER_INPUT" <(cut -d' ' -f2- "$log")
               grep -Fqx "  APPLE_STORE_VERSION: $APPLE_STORE_VERSION_INPUT" <(cut -d' ' -f2- "$log")
