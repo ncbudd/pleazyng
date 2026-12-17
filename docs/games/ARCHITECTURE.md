@@ -21,7 +21,7 @@ The shared Steam core now supports mono/stereo/quad/5.1 Opus and up to four inde
 
 ## User flow
 
-1. Enable Games for the current profile in Services settings.
+1. Open Games from navigation. If you hid it for this profile, show it again in Services settings.
 2. Open Games. Run one bounded local scan, without preventing manual entry.
 3. Choose a computer. An already authorized computer loads its games. Otherwise show a fresh four-digit PIN and the host-approval instructions.
 4. For Sunshine, optionally scan the QR on another device to open its PIN page. The code contains the host URL only. The user approves the connection on the host. Host credentials and PIN are not included in a QR or the profile library.

@@ -1,6 +1,5 @@
 import '../screens/sources/source_navigation.dart';
 import '../sources/source_controller.dart';
-import '../sources/publication_shelf.dart';
 import 'dart:async';
 import 'dart:ui' show lerpDouble;
 import '../media/ids.dart';
@@ -733,10 +732,8 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
   Iterable<String> _sourceLibraryFocusKeys() sync* {
     yield 'source:files';
-    if (!context.read<LibrariesProvider>().isLoading) {
-      for (final shelf in context.read<SourceController?>()?.shelves ?? <PublicationShelf>{}) {
-        yield 'source:${shelf.name}';
-      }
+    for (final shelf in visiblePublicationShelves(context.read<SourceController?>())) {
+      yield 'source:${shelf.name}';
     }
   }
 
@@ -976,7 +973,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final hasRequestsSource = context.watch<SeerrAccountProvider?>()?.isConnected ?? false;
     final hasExploreSource = context.watch<CatalogSourcesProvider?>()?.hasAnySource ?? false;
     final fileSources = context.watch<SourceController?>();
-    final hasFileSources = fileSources != null && !fileSources.blocked && fileSources.sources.isNotEmpty;
+    final hasFileSources = fileSources != null && !fileSources.blocked;
     // Nullable watch: rail tests (and any host without the profile session
     // scope) simply never show the Now Playing item. TV-only — it is the
     // way back into the now-playing screen there; desktop already has the
@@ -1467,7 +1464,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final librariesProvider = context.watch<LibrariesProvider>();
     final isLoading = !widget.isOfflineMode && librariesProvider.isLoading;
     final isLibrariesTabSelected = widget.selectedTab == NavigationTabId.libraries;
-    final sourceShelves = context.watch<SourceController?>()?.shelves ?? <PublicationShelf>{};
+    final sourceShelves = visiblePublicationShelves(context.watch<SourceController?>());
     final allEmpty = !widget.isOfflineMode && visibleRows.isEmpty && hiddenLibraryCount == 0 && sourceShelves.isEmpty;
     final headerLabelColor = isLibrariesTabSelected ? t.text : t.textMuted;
 
@@ -1561,7 +1558,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                       ),
                     ),
                   ),
-                  filesLibraryItem(),
                 ] else if (allEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.all(16),
@@ -1570,41 +1566,39 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                       style: TextStyle(fontSize: 12, color: t.textMuted),
                     ),
                   ),
-                  filesLibraryItem(),
-                ] else ...[
-                  if (visibleRows.isNotEmpty) _buildLibraryGroupedColumn(visibleRows, t),
-                  filesLibraryItem(),
-                  for (final shelf in sourceShelves)
-                    Builder(
-                      builder: (context) {
-                        final isSelected =
-                            widget.selectedTab == NavigationTabId.libraries &&
-                            widget.selectedLibraryKey == 'source:${shelf.name}';
-                        return NavigationRailItem(
-                          icon: shelfIcon(shelf),
-                          selectedIcon: shelfIcon(shelf),
-                          label: Text(
-                            shelfLabel(shelf),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                              color: isSelected ? t.text : t.textMuted,
-                            ),
-                            overflow: TextOverflow.ellipsis,
+                ] else if (visibleRows.isNotEmpty)
+                  _buildLibraryGroupedColumn(visibleRows, t),
+                filesLibraryItem(),
+                for (final shelf in sourceShelves)
+                  Builder(
+                    builder: (context) {
+                      final isSelected =
+                          widget.selectedTab == NavigationTabId.libraries &&
+                          widget.selectedLibraryKey == 'source:${shelf.name}';
+                      return NavigationRailItem(
+                        icon: shelfIcon(shelf),
+                        selectedIcon: shelfIcon(shelf),
+                        label: Text(
+                          shelfLabel(shelf),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                            color: isSelected ? t.text : t.textMuted,
                           ),
-                          isSelected: isSelected,
-                          iconSize: 18,
-                          expandedHeight: 40,
-                          focusNode: _focusTracker.get('source:${shelf.name}'),
-                          onTap: () => widget.onLibrarySelected('source:${shelf.name}'),
-                          onNavigateRight: widget.onNavigateToContent,
-                        );
-                      },
-                    ),
-                  if (hiddenLibraryCount > 0) ...[
-                    _buildHiddenLibrariesHeader(hiddenLibraryCount, t),
-                    if (_hiddenLibrariesExpanded) _buildLibraryGroupedColumn(hiddenRows, t),
-                  ],
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        isSelected: isSelected,
+                        iconSize: 18,
+                        expandedHeight: 40,
+                        focusNode: _focusTracker.get('source:${shelf.name}'),
+                        onTap: () => widget.onLibrarySelected('source:${shelf.name}'),
+                        onNavigateRight: widget.onNavigateToContent,
+                      );
+                    },
+                  ),
+                if (!isLoading && hiddenLibraryCount > 0) ...[
+                  _buildHiddenLibrariesHeader(hiddenLibraryCount, t),
+                  if (_hiddenLibrariesExpanded) _buildLibraryGroupedColumn(hiddenRows, t),
                 ],
               ],
             ),

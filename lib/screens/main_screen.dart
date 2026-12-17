@@ -832,7 +832,7 @@ class _MainScreenState extends State<MainScreen>
   void _handleFileSourcesChanged() {
     if (!mounted) return;
     final sources = _navigationSources;
-    final available = sources != null && !sources.blocked && sources.sources.isNotEmpty;
+    final available = sources != null && !sources.blocked;
     if (_hasFileSources == available) return;
     _hasFileSources = available;
     _handleTabAvailabilityChanged();

@@ -113,7 +113,7 @@ void main() {
       );
     });
 
-    test('Games is opt-in and works without a media-server connection', () {
+    test('Games follows visibility and works without a media-server connection', () {
       expect(NavigationTab.getVisibleTabs(isOffline: false).map((t) => t.id), isNot(contains(NavigationTabId.games)));
       expect(
         NavigationTab.getVisibleTabs(isOffline: true, hasGames: true).map((t) => t.id),

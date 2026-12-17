@@ -67,9 +67,7 @@ class _Sources extends ChangeNotifier implements SourceController {
 void main() {
   testWidgets('browse-only platform loads the persisted catalog and retires profile-owned details', (tester) async {
     resetSharedPreferencesForTest();
-    final settings = await SettingsService.getInstance();
-    await settings.write(SettingsService.showGamesTabForProfile('alice'), true);
-    await settings.write(SettingsService.showGamesTabForProfile('bob'), true);
+    await SettingsService.getInstance();
     final db = SourceDatabase(NativeDatabase.memory());
     final repository = SourceRepository(db);
     final profile = _Profile();

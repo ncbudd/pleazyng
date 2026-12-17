@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Find eBooks, Audiobooks and Comics under Libraries before connecting a source. Open a shelf to import files or connect a catalog. Games is visible by default on supported devices with setup for Steam Remote Play and Moonlight.
 - Open show, movie, season and episode details from their labels. Back from Settings or the open navigation rail returns to Home with the rail collapsed, and Back from Home asks to exit.
 - Match desktop browsing tile scale to TV at 4K. Adjust Display Scale in Appearance or use Ctrl+Plus, Ctrl+Minus and Ctrl+0 on desktop.
 - Restore the previous and next buttons for Home recommendations.

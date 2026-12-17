@@ -1,6 +1,5 @@
 import '../../../screens/sources/source_navigation.dart';
 import '../../../screens/settings/services_settings_screen.dart';
-import '../../../sources/publication_shelf.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -550,7 +549,7 @@ class NgTvShellState extends State<NgTvShell>
   void _handleFileSourcesChanged() {
     if (!mounted) return;
     final sources = _navigationSources;
-    final available = sources != null && !sources.blocked && sources.sources.isNotEmpty;
+    final available = sources != null && !sources.blocked;
     if (_hasFileSources == available) return;
     _hasFileSources = available;
     _handleTabAvailabilityChanged();
@@ -984,7 +983,7 @@ class NgTvShellState extends State<NgTvShell>
             libraryKey: 'source:files',
             icon: Symbols.folder_open_rounded,
           ),
-          for (final shelf in sources?.shelves ?? const <PublicationShelf>{})
+          for (final shelf in visiblePublicationShelves(sources))
             NgRailEntry(
               id: 'source:${shelf.name}',
               action: NgRailAction.library,

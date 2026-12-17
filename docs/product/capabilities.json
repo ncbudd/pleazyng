@@ -100,7 +100,7 @@
       "restrictedChannels": [
         "appleStore"
       ],
-      "note": "Enabled per profile from Games on the welcome screen or the searchable Games connector. Browsing and connecting a game library do not establish receiver or emulator availability.",
+      "note": "Games is visible by default on supported builds and can be hidden per profile. Browsing and connecting a game library do not establish receiver or emulator availability.",
       "evidence": [
         "lib/screens/settings/services_settings_screen.dart",
         "lib/screens/games/games_screen.dart"

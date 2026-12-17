@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../../i18n/strings.g.dart';
 import '../../sources/publication_shelf.dart';
 import '../../sources/source_controller.dart';
+import '../../sources/source_models.dart';
+import '../../utils/platform_detector.dart';
 import '../../widgets/app_menu.dart';
 
 String shelfLabel(PublicationShelf shelf) => switch (shelf) {
@@ -24,8 +26,27 @@ IconData shelfIcon(PublicationShelf shelf) => switch (shelf) {
   PublicationShelf.videos => Symbols.movie_rounded,
 };
 
+/// Configured shelves plus the reading and listening shelves users can set up here.
+Set<PublicationShelf> visiblePublicationShelves(SourceController? sources) {
+  if (sources == null || sources.blocked) return const {};
+  final canRead = PlatformDetector.canReadPublications;
+  return {
+    if (canRead) PublicationShelf.ebooks,
+    PublicationShelf.audiobooks,
+    if (canRead) PublicationShelf.comics,
+    ...sources.shelves,
+  };
+}
+
+List<FileSourceKind> suggestedPublicationSources(PublicationShelf? shelf) => switch (shelf) {
+  PublicationShelf.ebooks => [FileSourceKind.opds, FileSourceKind.bookorbit],
+  PublicationShelf.audiobooks => [FileSourceKind.audiobookshelf, FileSourceKind.bookorbit],
+  PublicationShelf.comics => [FileSourceKind.komga, FileSourceKind.opds],
+  _ => const [],
+};
+
 List<AppMenuEntry<String>> sourceLibraryMenu(BuildContext context) => [
-  for (final shelf in context.read<SourceController?>()?.shelves ?? <PublicationShelf>{})
+  for (final shelf in visiblePublicationShelves(context.read<SourceController?>()))
     AppMenuItem(value: 'source:${shelf.name}', label: shelfLabel(shelf), icon: shelfIcon(shelf)),
   AppMenuItem(value: 'source:files', label: t.fileSources.title, icon: Symbols.folder_open_rounded),
 ];

@@ -935,6 +935,30 @@ class _SourcesScreenState extends State<SourcesScreen> {
     );
   }
 
+  List<FileSourceKind> _publicationSetupOptions(SourceController sources) {
+    if (widget.offlineOnly ||
+        widget.source != null ||
+        widget.folder != null ||
+        sources.blocked ||
+        _loading ||
+        _error != null ||
+        _entries.isNotEmpty ||
+        _query.isNotEmpty) {
+      return const [];
+    }
+    return suggestedPublicationSources(widget.shelf);
+  }
+
+  String _publicationSetupHelp(FileSourceKind kind) => switch (kind) {
+    FileSourceKind.opds => t.connectorBrowser.opds,
+    FileSourceKind.audiobookshelf => t.connectorBrowser.audiobookshelf,
+    FileSourceKind.komga => t.connectorBrowser.komga,
+    FileSourceKind.bookorbit => t.connectorBrowser.bookorbit,
+    _ => '',
+  };
+
+  void _addPublicationSource(FileSourceKind kind) => unawaited(_pushThenLoad(AddSourceScreen(initialKind: kind)));
+
   /// The data of the TV front end's page: the same rows, filters, options and actions as the Material build.
   TvSources _tvData({
     required SourceController sources,
@@ -949,6 +973,29 @@ class _SourcesScreenState extends State<SourcesScreen> {
   }) {
     final grid = widget.shelf != null || widget.source?.kind == FileSourceKind.remoteCloud;
     final sections = <TvSourcesSection>[];
+    final publicationSetup = _publicationSetupOptions(sources);
+    if (publicationSetup.isNotEmpty) {
+      sections.add(
+        TvSourcesSection(
+          rows: [
+            for (final kind in publicationSetup)
+              TvSourcesRow(
+                title: sourceKindName(kind),
+                subtitle: _publicationSetupHelp(kind),
+                glyph: TvSourcesGlyph.source,
+                marker: FileSourceMark(kind),
+                chevron: true,
+                onTap: () => _addPublicationSource(kind),
+              ),
+            TvSourcesRow(
+              title: t.fileSources.importFiles,
+              glyph: TvSourcesGlyph.file,
+              onTap: () => unawaited(sourceAction(context, _import)),
+            ),
+          ],
+        ),
+      );
+    }
     if (widget.offlineOnly && _downloadJobs.isNotEmpty) {
       sections.add(
         TvSourcesSection(
@@ -1250,7 +1297,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         }
       },
       emptyText: root ? t.fileSources.emptyHint : t.fileSources.empty,
-      showEmpty: entries.isEmpty && !_loading,
+      showEmpty: entries.isEmpty && !_loading && publicationSetup.isEmpty,
       onLoadMore: _next == null || _loading ? null : () => _load(more: true),
       loadMoreLabel: t.fileSources.loadMore,
     );
@@ -1364,6 +1411,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
       );
       if (tv != null) return tv;
     }
+    final publicationSetup = _publicationSetupOptions(sources);
     return FocusedScrollScaffold(
       automaticallyImplyLeading: !widget.embedded,
       title:
@@ -1684,7 +1732,21 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   ),
                 if (_loading)
                   const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
-                if (entries.isEmpty && !_loading)
+                if (publicationSetup.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  for (final kind in publicationSetup)
+                    SourceTile(
+                      title: sourceKindName(kind),
+                      subtitle: _publicationSetupHelp(kind),
+                      leading: FileSourceMark(kind),
+                      onTap: () => _addPublicationSource(kind),
+                    ),
+                  SourceTile(
+                    title: t.fileSources.importFiles,
+                    icon: Symbols.file_open_rounded,
+                    onTap: () => unawaited(sourceAction(context, _import)),
+                  ),
+                ] else if (entries.isEmpty && !_loading)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Text(root ? t.fileSources.emptyHint : t.fileSources.empty),

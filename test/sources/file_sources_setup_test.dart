@@ -119,8 +119,17 @@ void main() {
     expect((routes.latest! as MaterialPageRoute).builder(launchContext), isA<ProfileSwitchScreen>());
     Navigator.of(launchContext).pop(false);
     expect(await opening, isFalse);
-    expect(SettingsService.instance.read(SettingsService.showGamesTabForProfile('protected')), isFalse);
+    final pref = SettingsService.showGamesTabForProfile('protected');
+    expect(SettingsService.instance.prefs.containsKey(pref.key), isFalse);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Games visibility defaults on and honors an explicit profile opt-out', (tester) async {
+    final settings = SettingsService.instance;
+    final pref = SettingsService.showGamesTabForProfile('games-visibility');
+    expect(settings.read(pref), isTrue);
+    await settings.write(pref, false);
+    expect(settings.read(pref), isFalse);
   });
 
   for (final goal in [IndependentStartGoal.music, IndependentStartGoal.podcasts, IndependentStartGoal.liveTv]) {

@@ -343,8 +343,9 @@ void main() {
     expect(tester.takeException(), isNull);
     await capture(tester, 'books-large-text-phone');
   });
-  testWidgets('conditional shelves use the shared menu items', (tester) async {
-    sources.shelves = {PublicationShelf.ebooks, PublicationShelf.audiobooks};
+  testWidgets('reading shelves are available before connecting a source', (tester) async {
+    sources.sources = [];
+    sources.shelves = {};
     await pump(
       tester,
       Builder(
@@ -361,8 +362,9 @@ void main() {
     );
     expect(find.text(t.fileSources.ebooks), findsOneWidget);
     expect(find.text(t.fileSources.audiobooks), findsOneWidget);
-    expect(find.text(t.fileSources.comics), findsNothing);
-    sources.shelves.add(PublicationShelf.comics);
+    expect(find.text(t.fileSources.comics), findsOneWidget);
+    expect(find.text(t.fileSources.magazines), findsNothing);
+    sources.shelves.add(PublicationShelf.magazines);
     await pump(
       tester,
       Builder(
@@ -377,8 +379,31 @@ void main() {
       MonoPalette.dark,
       const Size(390, 844),
     );
-    expect(find.text(t.fileSources.comics), findsOneWidget);
+    expect(find.text(t.fileSources.magazines), findsOneWidget);
   });
+
+  testWidgets('empty reading shelves open the setup for a suitable source', (tester) async {
+    sources.sources = [];
+    for (final (shelf, label, kind) in [
+      (PublicationShelf.ebooks, 'OPDS', FileSourceKind.opds),
+      (PublicationShelf.audiobooks, 'Audiobookshelf', FileSourceKind.audiobookshelf),
+      (PublicationShelf.comics, 'Komga', FileSourceKind.komga),
+    ]) {
+      await pump(tester, SourcesScreen(key: ValueKey(shelf), shelf: shelf), MonoPalette.dark, const Size(390, 844));
+      final source = find.byWidgetPredicate((widget) => widget is SourceTile && widget.title == label);
+      for (var attempt = 0; attempt < 50 && source.evaluate().isEmpty; attempt++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+      expect(find.textContaining(t.fileSources.importFiles), findsOneWidget);
+      await tester.tap(source);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AddSourceScreen>(find.byType(AddSourceScreen)).initialKind, kind);
+      Navigator.of(tester.element(find.byType(AddSourceScreen))).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('cloud setup exposes missing registration and uses Microsoft sign-in artwork', (tester) async {
     await pump(tester, AddSourceScreen(existing: sources.sources[1]), MonoPalette.light, const Size(390, 844));
     expect(find.text(t.fileSources.microsoftSignIn), findsOneWidget);
