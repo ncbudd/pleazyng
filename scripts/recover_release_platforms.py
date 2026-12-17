@@ -316,6 +316,16 @@ def skipped_without_runner(job):
             and job.get("steps") == [])
 
 
+def unexecuted_assembly(job):
+    """Draining a failed build can cancel assembly before a runner is assigned."""
+    return skipped_without_runner(job) or (
+        job.get("name") == "create-release"
+        and (job.get("status"), job.get("conclusion")) == ("completed", "cancelled")
+        and job.get("runner_id") in (None, 0) and job.get("runner_name") in (None, "")
+        and job.get("steps") == []
+    )
+
+
 def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple=None,
                        recover_completed_capture=False, recover_failed_capture=False,
                        rebuild_apple_jobs=()):
@@ -367,7 +377,7 @@ def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple
             if not skipped_without_runner(job) or type(job.get("id")) is not int:
                 raise RecoveryError(f"Assembly recovery requires an unexecuted {name} job")
             skipped[name] = job["id"]
-        if any(job.get("name") == "create-release" and not skipped_without_runner(job)
+        if any(job.get("name") == "create-release" and not unexecuted_assembly(job)
                for page in history for job in page):
             raise RecoveryError("An earlier attempt executed release assembly")
         options["require_candidate_guards"] = True
@@ -384,7 +394,7 @@ def embedded_source_ci(repository, source_sha, source_run, *, supplemental_apple
             if not skipped_without_runner(job) or type(job.get("id")) is not int:
                 raise RecoveryError(f"Failed-capture recovery requires an unexecuted {name} job")
             skipped[name] = job["id"]
-        if any(job.get("name") == "create-release" and not skipped_without_runner(job)
+        if any(job.get("name") == "create-release" and not unexecuted_assembly(job)
                for page in history for job in page):
             raise RecoveryError("An earlier attempt executed release assembly")
         failures = {job.get("name") for job in jobs

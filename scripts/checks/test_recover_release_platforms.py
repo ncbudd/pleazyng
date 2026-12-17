@@ -646,6 +646,13 @@ class SkippedAssemblyTests(unittest.TestCase):
             'Record qualified source': 2, 'Freeze qualified source': 3, 'create-release': 4,
         })
 
+    def test_drained_assembly_must_have_no_runner_or_steps(self):
+        self.prove(earlier_assembly='cancelled')
+        job = dict(name='create-release', status='completed', conclusion='cancelled', steps=[])
+        for change in (dict(runner_id=12), dict(runner_name='runner'), dict(steps=None),
+                       dict(steps=[{'name': 'checkout'}]), dict(status='queued')):
+            self.assertFalse(recovery.unexecuted_assembly({**job, **change}))
+
     def test_recovery_rejects_a_failed_candidate_and_executed_steps(self):
         for options, message in (
             ({'run_conclusion': 'failure'}, 'completed successful captured release'),
