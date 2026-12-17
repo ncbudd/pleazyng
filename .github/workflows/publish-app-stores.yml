@@ -610,6 +610,7 @@ jobs:
           done < apple-attestation-inputs.txt
           verify_args=(--platform "$APPLE_STORE_PLATFORM" --expected-version "$APPLE_STORE_VERSION")
           if [[ -n "$APPLE_STORE_BUILD_NUMBER" ]]; then verify_args+=(--expected-build "$APPLE_STORE_BUILD_NUMBER"); fi
+          if [[ "$APPLE_STORE_PLATFORM" == ios ]]; then verify_args+=(--verify-sherpa-distribution); fi
           python3 "$GITHUB_WORKSPACE/scripts/verify_apple_store_ipa.py" "$IPA_ASSET" "${verify_args[@]}"
 
       - name: Download signed IPA from the verified build run
@@ -644,6 +645,7 @@ jobs:
               'any(.[]; .verificationResult.signature.certificate.runInvocationURI == $invocation)' >/dev/null
           verify_args=(--platform "$APPLE_STORE_PLATFORM" --expected-version "$APPLE_STORE_VERSION")
           if [[ -n "$APPLE_STORE_BUILD_NUMBER" ]]; then verify_args+=(--expected-build "$APPLE_STORE_BUILD_NUMBER"); fi
+          if [[ "$APPLE_STORE_PLATFORM" == ios ]]; then verify_args+=(--verify-sherpa-distribution); fi
           python3 "$GITHUB_WORKSPACE/scripts/verify_apple_store_ipa.py" "$IPA_ASSET" "${verify_args[@]}"
 
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0

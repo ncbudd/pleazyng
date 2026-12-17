@@ -6,10 +6,11 @@ import plistlib
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_apple_store_ipa import AppleStoreIPAError, verify_ipa
+from verify_apple_store_ipa import AppleStoreIPAError, verify_ipa, verify_sherpa_distribution
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +21,28 @@ class AppleStoreIPAMetadataTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="apple-store-ipa-metadata-")
         self.addCleanup(self.temporary.cleanup)
         self.ipa = Path(self.temporary.name) / "signed.ipa"
+
+    def test_exported_sherpa_requires_sealed_matching_distribution_identity(self):
+        self.write_ipa()
+        prefix = "Payload/Pleazyng.app/Frameworks/SherpaOnnxC.framework/"
+        with zipfile.ZipFile(self.ipa, "a") as archive:
+            archive.writestr(prefix + "Info.plist", plistlib.dumps({"CFBundleExecutable": "SherpaOnnxC"}))
+        identity = "Authority=Apple Distribution: Example (ABCDEFGHIJ)\nTeamIdentifier=ABCDEFGHIJ\n"
+        with patch("subprocess.run") as strict, patch("subprocess.check_output") as display, \
+                patch("apple.optimize_ios_bundle._verify_info_plist_seal", return_value="sha256:test") as seal:
+            display.return_value = identity
+            verify_sherpa_distribution(self.ipa)
+            self.assertEqual(strict.call_args.args[0][:3], ["codesign", "--verify", "--strict"])
+            seal.assert_called_once()
+            for invalid in ("Signature=adhoc", identity.replace("Example", "Other"),
+                            identity.replace("Distribution", "Development")):
+                display.side_effect = [identity, invalid]
+                with self.assertRaises(AppleStoreIPAError):
+                    verify_sherpa_distribution(self.ipa)
+            with zipfile.ZipFile(self.ipa, "a") as archive:
+                archive.writestr(prefix + "Resources/Notices/LICENSE", "notice")
+            with self.assertRaisesRegex(AppleStoreIPAError, "flat Sherpa"):
+                verify_sherpa_distribution(self.ipa)
 
     def write_ipa(self, *, platform="ios", torrent=False, other_framework=None, iptv_preset=False,
                   extension=True, app_changes=None, excluded_notice=None,
