@@ -1390,9 +1390,11 @@ android {
 
   packaging {
     jniLibs {
-      // Fire TV device and emulator artifacts have separate ABI sets. Compress so
-      // Fire OS can stage a smaller download and extract only the device ABI.
-      if (System.getenv("AMAZON") != null) {
+      // AGP sets extractNativeLibs together with compression. The release wrapper
+      // opts standalone APKs in, leaving Play bundle packaging at its default.
+      if (System.getenv("AMAZON") != null ||
+        providers.gradleProperty("pleazyngCompressApkJni").orNull?.toBooleanStrict() == true
+      ) {
         useLegacyPackaging = true
       }
       // pickFirst only suppresses the duplicate libc++ merge error; the

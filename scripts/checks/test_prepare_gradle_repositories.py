@@ -117,6 +117,15 @@ class GradleRepositoryTests(unittest.TestCase):
 
 
 class ObservedAndroidBuildTests(unittest.TestCase):
+    def test_only_standalone_release_apks_request_compressed_native_libraries(self):
+        flag = "ORG_GRADLE_PROJECT_pleazyngCompressApkJni"
+        with patch.dict(observer.os.environ, {}, clear=True):
+            for kind, mode, expected in (("apk", "--release", "true"), ("apk", "--debug", None),
+                                         ("appbundle", "--release", None)):
+                args = ["flutter", "--verbose", "build", kind, mode]
+                self.assertEqual(observer.release_environment(args).get(flag), expected)
+                self.assertNotIn(flag, observer.os.environ)
+
     def test_child_exit_status_is_retained_with_periodic_diagnostics(self):
         with patch.object(observer, "diagnostics") as diagnose, contextlib.redirect_stdout(io.StringIO()) as output:
             result = observer.run([sys.executable, "-c", "import time; time.sleep(.15); raise SystemExit(7)"], interval=.02, diagnose_every=.03)

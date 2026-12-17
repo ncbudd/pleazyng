@@ -25,10 +25,20 @@ def diagnostics():
             print(f"Android build diagnostics unavailable: {type(error).__name__}", flush=True)
 
 
+def release_environment(command):
+    env = os.environ.copy()
+    # Only standalone APKs need to transport their native libraries themselves.
+    # Preserve Play's in-place native loading and avoid changing local debug installs.
+    if (command and Path(command[0]).name == "flutter" and "--release" in command
+            and any(list(command[i:i + 2]) == ["build", "apk"] for i in range(len(command) - 1))):
+        env["ORG_GRADLE_PROJECT_pleazyngCompressApkJni"] = "true"
+    return env
+
+
 def run(command, *, interval=60, diagnose_every=600):
     started = time.monotonic()
     next_diagnostics = started + diagnose_every
-    child = subprocess.Popen(command, start_new_session=True)
+    child = subprocess.Popen(command, start_new_session=True, env=release_environment(command))
     previous = {}
 
     def forward(signum, _frame):
