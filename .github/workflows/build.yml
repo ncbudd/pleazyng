@@ -5265,7 +5265,7 @@ jobs:
         shell: bash
         run: |
           cd "$BUNDLE_DIR"
-          tar -czf "$GITHUB_WORKSPACE/pleazyng-linux-${{ matrix.arch }}.tar.gz" *
+          tar -I "gzip -9n" -cf "$GITHUB_WORKSPACE/pleazyng-linux-${{ matrix.arch }}.tar.gz" *
 
       - name: Build x64 AppImage
         if: ${{ (matrix.arch == 'x64') && (matrix.format == 'portable') }}
@@ -5803,7 +5803,7 @@ jobs:
             exit 1
           fi
           mkdir -p artifacts/windows-arm64-portable
-          (cd artifacts/windows-arm64-build && zip -q -r ../windows-arm64-portable/pleazyng-windows-arm64-portable.zip .)
+          (cd artifacts/windows-arm64-build && zip -9 -q -r ../windows-arm64-portable/pleazyng-windows-arm64-portable.zip .)
           unzip -tq artifacts/windows-arm64-portable/pleazyng-windows-arm64-portable.zip
           # Keep verified raw build inputs outside the publish inventory.
           mkdir -p build-inputs
