@@ -16,6 +16,40 @@ separate from Apple's processed per-device downloads; the existing
 `scripts/stores/apple_download_sizes.py` receipt is still required for that
 measurement. Neither report supplies runtime memory or production P90 evidence.
 
+## Signed 3.0.60 baseline and follow-up
+
+[Release run 50072381028](https://github.com/snapetech-org/pleazyng/actions/runs/50072381028)
+produced a 154,636,889-byte signed IPA. The app payload measured 246,726,066 bytes
+before ZIP compression and 123,984,345 bytes in ZIP members. Apple's warning
+reported a 237.7 MB processed size. Meeting the 200 MB threshold requires
+about 37.7 MB of processed savings. The 180 MB internal target requires 57.7 MB.
+
+| Component | Uncompressed bytes |
+| --- | ---: |
+| Host executable | 81,476,848 |
+| Flutter AOT App framework binary | 46,433,680 |
+| Compiled asset catalog | 25,010,424 |
+| SherpaOnnxC | 24,567,376 |
+
+For this archive the local encryption scenario produced 227,762,355 bytes,
+roughly 9.94 MB below Apple's figure. It models lost ZIP compression in
+declared encryption ranges. Do not carry the difference forward as a correction
+factor. Only the processed device variants qualify a replacement build.
+
+The iOS archive now reports the largest contributors to live host instructions in
+`host_code` when the device linker map is available. It groups archive members by
+library basename, counts overlapped addresses once, and excludes dead symbols,
+non-executable data and unassigned padding. Static library totals are a guide to
+where to investigate. They exclude Flutter AOT and other separate frameworks.
+The sidecar remains outside the signed app.
+
+Release builds for iOS and macOS request `-Oz` for ONNX Runtime graph loading
+and optimization and for the Sherpa C API wrapper. Linker dead stripping applies
+to the wrapper. Inference kernels and execution providers retain their existing
+build settings. Before accepting a size delta, compare the same build variant,
+check the export and provider receipts, and exercise on-device speech and VAD.
+The next signed archive and processed download remain unmeasured.
+
 ## Changes and preserved behavior
 
 - Colored Flutter brand marks share `assets/pleazyng.webp`. The adaptive preview
@@ -25,10 +59,9 @@ measurement. Neither report supplies runtime memory or production P90 evidence.
 - Runtime logos, the adaptive preview and both wordmarks use smaller lossless
   WebP exports generated from the same approved artwork. Native PNG exports
   remain byte-for-byte unchanged; every decoded runtime RGBA pixel matches.
-- The 3840 × 2560 product illustration uses lossless WebP. Its dimensions,
-  alpha and every decoded RGBA pixel match the approved PNG. The PNG remains
-  the checksum-pinned source. `generate_brand_assets.py` regenerates and checks
-  the runtime WebP and records the helper scripts in the branding manifest.
+- Sign-in uses the 1536 × 1024 illustration with high-quality scaling. The
+  pre-upscaled 3840 × 2560 marketing export stays outside the Flutter bundle.
+  Compare large displays visually because the scaling filters may differ.
 - Connector marks reference a curated set of constant Simple Icons glyphs
   instead of the entire runtime glyph/color catalogs. Existing provider aliases
   remain, and other providers use the existing Brandfetch or monogram fallback.

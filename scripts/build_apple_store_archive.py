@@ -306,6 +306,10 @@ def archive(platform: str, archive_path: Path, export_path: Path, derived_data: 
             }))
             env = _archive_environment(source_packages)
             size_receipt = derived_data.absolute() / 'pleazyng-ios-size-cleanup.json'
+            host_code = derived_data.absolute() / 'pleazyng-host-code.json'
+            if platform == 'ios':
+                host_code.unlink(missing_ok=True)
+                env['PLEAZYNG_HOST_CODE_REPORT'] = str(host_code)
             if size_profile:
                 size_receipt.unlink(missing_ok=True)
                 env['PLEAZYNG_SIZE_RECEIPT_PATH'] = str(size_receipt)
@@ -395,6 +399,8 @@ def archive(platform: str, archive_path: Path, export_path: Path, derived_data: 
                 from apple.report_app_size import build_report
                 size_report_path = Path(f'pleazyng-{platform}-size-report.json')
                 size_report = build_report(destination)
+                if platform == 'ios' and host_code.is_file():
+                    size_report['host_code'] = json.loads(host_code.read_text())
                 size_report_path.write_text(json.dumps(size_report, indent=2) + '\n')
                 scenario = size_report.get('encryption_scenario')
                 if platform == 'ios' and scenario and scenario['payload_scenario_bytes'] > 180_000_000:

@@ -395,6 +395,41 @@ def inspect_registry(raw, records, expected):
                    'metadata_sha256': digest(json.dumps(actual, sort_keys=True, separators=(',', ':')).encode())}
 
 
+def host_code_breakdown(objects, symbols, image):
+    """Attribute live instruction ranges once, excluding data, aliases and stripped symbols."""
+    labels = {}
+    for index, path in objects.items():
+        # Keep static archive/framework names only, never paths or symbol names.
+        match = re.search(r'([^/()]+)\([^()]+\)$', path)
+        if match:
+            label = match[1]
+        elif path == 'linker synthesized':
+            label = 'linker synthesized'
+        else:
+            label = 'standalone objects'
+        labels[index] = label.encode('utf-8', errors='replace').decode()[:160]
+    sections = [(row['address'], row['address'] + row['size'])
+                for row in image.sections if row['executable']]
+    totals = {}
+    cursor = 0
+    for address, size, index, _ in sorted(symbols, key=lambda item: item[0]):
+        if not size or address + size <= cursor:
+            continue
+        for start, end in sections:
+            if start <= address < end:
+                label = labels.get(index, 'unknown')
+                stop = min(address + size, end)
+                totals[label] = totals.get(label, 0) + stop - max(cursor, address)
+                cursor = stop
+                break
+    return {
+        'scope': 'iOS host live instruction symbols before export, excluding unassigned padding',
+        'attributed_bytes': sum(totals.values()),
+        'largest_inputs': [{'input': name, 'bytes': count} for name, count in
+                           sorted(totals.items(), key=lambda item: (-item[1], item[0]))[:40]],
+    }
+
+
 def verify_link_map(path, object_path, image, registry):
     raw = regular_bytes(path, 256 * 1024 * 1024)
     # Xcode's link map is a byte-oriented diagnostic. Some toolchain/object
@@ -445,6 +480,7 @@ def verify_link_map(path, object_path, image, registry):
             and tables[0][1] == (registry['registered_count'] + 1) * 8,
             'Link map registry does not match the table verified in the executable')
     return {'link_map_sha256': digest(raw), 'registry_object_index': owner,
+            'host_code': host_code_breakdown(objects, symbols, image),
             'verified_api_count': len(APIS), 'vendor_registry_extracted': False}
 
 
@@ -506,6 +542,12 @@ def main():
             temporary = destination.with_suffix('.pending.json')
             temporary.write_text(json.dumps(report, indent=2) + '\n')
             temporary.replace(destination)
+            # The archive helper provides a fresh, non-bundled staging path per invocation.
+            sidecar = os.environ.get('PLEAZYNG_HOST_CODE_REPORT')
+            if sidecar:
+                Path(sidecar).write_text(json.dumps({
+                    'link_map_sha256': report['link_map_sha256'], **report['host_code']
+                }) + '\n')
         print(json.dumps(report, sort_keys=True))
     except (RegistryError, OSError, ValueError, UnicodeError, struct.error) as exc:
         print(f'iOS FFmpeg registry verification failed: {exc}', file=sys.stderr)

@@ -1,12 +1,40 @@
 # Package-size reduction implementation and qualification
 
-Date: 2026-12-15. Baseline: the published `v3.0.55` artifacts inspected independently of the reported “806 MB” Android observation. That observation has no confirmed version, distribution channel or measurement type and is not used as a baseline.
+Original baseline (2026-12-15) includes the published `v3.0.55` artifacts inspected independently of the reported “806 MB” Android observation. That observation has no confirmed version, distribution channel or measurement type and is not used as a baseline.
 
 ## Status
 
 The package construction changes below are implemented. Fresh native Android, Apple, Windows, Linux, webOS, Tizen, Vega and HarmonyOS release builds and physical-device qualification remain required. Roku's current development ZIP was built locally. No optimized release or new App Store processed-size measurement is claimed by this record.
 
 Confidence is **high** in the measured old-artifact inventories, exact-byte compression round trips and bounded structural checks. Confidence in final optimized installer sizes is **unknown until fresh builds**. Source/linker checks do not establish playback, UI, device or storefront qualification.
+
+## 2026-12-17 follow-up
+
+Use [3.0.60 release artifacts](https://github.com/snapetech-org/pleazyng/actions/runs/50072381028)
+as the Android, iOS, tvOS and Linux x64 portable reference. Compare one
+distribution format at a time. Measurements below isolate individual changes.
+
+- **Flutter** removes the redundant 4,175,136-byte sign-in upscale. Check
+  phone, tablet and large-screen layouts against the original illustration.
+- **Standalone Android** uses native library compression for release APKs built
+  through `scripts/run_android_build.py`. Installation can use more disk space
+  because Android extracts shared libraries. Measure clean install and upgrade
+  storage separately. Play AAB native packaging is unchanged.
+- **Samsung** keeps all 16 libraries offline. In the released Fire TV APK the
+  originals occupied 66,807,144 bytes raw or 19,413,043 bytes as ZIP members.
+  The new staged assets occupied 10,649,552 bytes including their index. All 15
+  XZ streams and the one raw file matched the originals byte for byte after
+  recovery. APK and AAB inventory checks validate the packed set and hashes.
+  Test a cold launch, warm cache and recovery after cache deletion on Exynos.
+- **Linux** recompressing the x64 portable TAR with gzip level 9 changed
+  383,901,383 bytes to 382,151,661 bytes. Both decompressed streams had SHA-256
+  `72777e7de87e7544b1b8b6744462342a69280dc962a9c8d004c611f06a261d33`.
+  The same packaging command applies on ARM64.
+- **Windows** uses ZIP level 9 for ARM64 portable and solid LZMA2 ultra for
+  the installer. Verify install and upgrade on both architectures. Allow for
+  increased compression time and dictionary memory. Savings are unmeasured.
+- **Apple** size targets, link-map accounting and native build changes are in
+  [Apple app size](apple-app-size.md). The processed warning remains open.
 
 ## Implemented changes
 
@@ -84,7 +112,7 @@ The actual current-source Roku development ZIP is **105,523 archive bytes**, **1
 
 The inventory separates runtime payload from AAB upload-only debug/symbol metadata. It checks wrong ABI sets, incompatible vendor assets, duplicate model/source contents, build-only objects/libraries/debug payload and the Automotive audio contract. Corresponding-source archives are separately classified and retain build inputs intentionally.
 
-`scripts/packaging/release_size_policy.json` contains initial ceilings. Known old archives permit 5% growth over independently measured `v3.0.55` bytes. Roku 8 MiB, HarmonyOS 256 MiB and Vega 512 MiB are explicit initial limits, not measured baselines or claimed optimized sizes. Unknown profiles initially use the documented default until a qualified receipt replaces that provisional policy. These permissive first-build limits do not prove the package is small enough.
+`scripts/packaging/release_size_policy.json` contains initial ceilings. Updated 3.0.60 profiles permit 3% growth. Other measured 3.0.55 profiles permit 5%. Both use a 1 MiB minimum allowance. The signed iOS payload also has a separate 246,726,066-byte cap. Roku 8 MiB, HarmonyOS 256 MiB and Vega 512 MiB are explicit initial limits, not measured baselines or claimed optimized sizes. Unknown profiles initially use the documented default until a qualified receipt replaces that provisional policy. These permissive first-build limits do not prove the package is small enough.
 
 After a successful native release, adopt its qualified schema-2 manifest and pass `--baseline`; matching artifact/profile/representation pairs then reject growth greater than the larger of 3% or 1 MiB. Do not compare an APK with its wrapping TAR, an AAB upload with a device download, or a universal DMG with a thin one.
 

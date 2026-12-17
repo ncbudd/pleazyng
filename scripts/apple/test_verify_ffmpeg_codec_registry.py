@@ -209,6 +209,25 @@ class FinalCodecRegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(RegistryError, 'table verified'):
                 verify_link_map(mapping, obj, image, registry)
 
+    def test_host_breakdown_counts_each_live_instruction_once_without_paths(self):
+        image, registry = inspect_registry(fixture()[0], RECORDS, EXPECTED)
+        with tempfile.TemporaryDirectory() as temporary:
+            obj = Path(temporary) / 'allcodecs.o'
+            obj.write_bytes(b'prepared')
+            mapping = obj.with_suffix('.txt')
+            link_map(mapping, obj, registry['registry_address'], 3)
+            text = mapping.read_text().replace('# Sections:', '[ 2] /private/libmedia.a(codec.o)\n# Sections:')
+            mapping.write_text(text.replace(
+                '# Dead Stripped Symbols:',
+                f'0x{BASE + 0x840:X} 0x10 [ 2] _code\n'
+                f'0x{BASE + 0x840:X} 0x10 [ 2] _alias\n'
+                '# Dead Stripped Symbols:\n'
+                f'0x{BASE + 0x880:X} 0x30 [ 2] _unused\n'))
+            summary = verify_link_map(mapping, obj, image, registry)['host_code']
+            self.assertEqual(summary['attributed_bytes'], 5 * 4 + 16)
+            self.assertIn({'input': 'libmedia.a', 'bytes': 16}, summary['largest_inputs'])
+            self.assertNotIn('/private', json.dumps(summary))
+
     def test_map_preserves_non_utf8_diagnostic_bytes_without_weakening_checks(self):
         image, registry = inspect_registry(fixture()[0], RECORDS, EXPECTED)
         with tempfile.TemporaryDirectory() as temporary:
