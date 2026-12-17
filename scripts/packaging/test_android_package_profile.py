@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
+import lzma
 import json
 import os
 from pathlib import Path
@@ -68,6 +70,33 @@ class ProfileTest(unittest.TestCase):
         (flutter / "AssetManifest.json").write_text(json.dumps({key: [key] for key in manifest}))
         (source / "audio-license.txt").write_text("retained license")
         return source
+
+    def test_samsung_assets_round_trip_with_bounded_existing_decoder_contract(self):
+        source = self.assets()
+        folder = Path("litert/samsung/litecore/lib/arm64-v8a")
+        original = source / folder / "libgraphgen.so"
+        original.parent.mkdir(parents=True)
+        data = b"verified offline payload" * 15000
+        original.write_bytes(data)
+        neighbor = original.with_name("libsmall.so")
+        neighbor.write_bytes(b"small")
+        sums = source / "litert/samsung/SHA256SUMS"
+        sums.write_text(hashlib.sha256(data).hexdigest() + "  ./litecore/lib/arm64-v8a/libgraphgen.so\n")
+        out = self.root / "output"
+        report = module.stage_assets(source, out, automotive=False)
+        self.assertGreater(report["liteCoreSavedBytes"], 0)
+        self.assertEqual(original.read_bytes(), data)
+        self.assertFalse((out / folder / original.name).exists())
+        self.assertEqual((out / folder / neighbor.name).read_bytes(), b"small")
+        pack = (out / folder / "libgraphgen.so.xz").read_bytes()
+        metadata = json.loads((out / folder / "packed.json").read_text())[original.name]
+        self.assertEqual(metadata, {"bytes": len(data), "packedBytes": len(pack),
+                                    "sha256": hashlib.sha256(pack).hexdigest()})
+        self.assertEqual(lzma.decompress(pack, memlimit=17 * 1024**2), data)
+        sums.write_text("0" * 64 + "  litecore/lib/arm64-v8a/libgraphgen.so\n")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            module.stage_assets(source, out, automotive=False)
+        self.assertEqual((out / folder / "libgraphgen.so.xz").read_bytes(), pack)
 
     def test_full_profile_retains_native_features_and_input(self):
         source = self.assets()

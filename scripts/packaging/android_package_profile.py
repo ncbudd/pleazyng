@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 from collections.abc import Iterable
 import fnmatch
+import hashlib
+import lzma
 import importlib.util
 import json
 import os
@@ -83,6 +85,49 @@ def write_registrant(source: Path, output: Path) -> dict:
     return {"excludedPluginRegistrations": removed}
 
 
+def pack_litecore(stage: Path) -> int:
+    """Pack private Samsung assets only. JNI libraries remain Android-managed."""
+    root = stage / "litert/samsung"
+    folder = root / "litecore/lib/arm64-v8a"
+    if not folder.is_dir():
+        return 0
+    index = folder / "packed.json"
+    if index.exists() or any(folder.glob("*.so.xz")):
+        raise ValueError("Expected an unpacked Samsung runtime")
+    hashes = {}
+    for line in (root / "SHA256SUMS").read_text().splitlines():
+        if line.strip():
+            digest, name = line.split(maxsplit=1)
+            hashes[name.removeprefix("*").removeprefix("./")] = digest.lower()
+    packed, saved = {}, 0
+    for library in sorted(folder.glob("*.so")):
+        size = library.stat().st_size
+        if not 128 * 1024 <= size <= 64 * 1024**2:
+            continue
+        target = library.with_suffix(".so.xz")
+        with library.open("rb") as source, lzma.open(
+            target, "wb", format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
+            filters=[{"id": lzma.FILTER_LZMA2, "preset": 6, "dict_size": 4 * 1024**2}],
+        ) as stream:
+            shutil.copyfileobj(source, stream, 65536)
+        if target.stat().st_size >= size:
+            target.unlink()
+            continue
+        with lzma.open(target, "rb") as decoded:
+            digest = hashlib.file_digest(decoded, "sha256").hexdigest()
+        if digest != hashes.get(library.relative_to(root).as_posix()):
+            raise ValueError(f"Samsung runtime pack failed checksum verification: {library.name}")
+        with target.open("rb") as source:
+            packed[library.name] = {"bytes": size, "packedBytes": target.stat().st_size,
+                                    "sha256": hashlib.file_digest(source, "sha256").hexdigest()}
+        saved += size - target.stat().st_size
+        library.unlink()
+    if packed:
+        index.write_text(json.dumps(packed, sort_keys=True, separators=(",", ":")))
+        saved -= index.stat().st_size
+    return saved
+
+
 def stage_assets(source: Path, output: Path, *, automotive: bool, native_validation: bool = False) -> dict:
     source, output = Path(source), Path(output)
     if (source.is_symlink() or not source.is_dir() or output.is_symlink()
@@ -114,6 +159,9 @@ def stage_assets(source: Path, output: Path, *, automotive: bool, native_validat
                 flutter, remove_paths=selected.get("removedFlutterPaths", ()),
                 remove_prefixes=selected.get("removedFlutterPrefixes", ()),
             )
+        if not automotive and has_flutter:
+            result["liteCoreSavedBytes"] = pack_litecore(stage)
+            result["savedBytes"] += result["liteCoreSavedBytes"]
         backup = Path(temporary) / "previous"
         if output.exists():
             os.replace(output, backup)

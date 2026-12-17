@@ -962,10 +962,7 @@ open class MpvPlayerPlugin(
       LITERT_OPENVINO_RUNTIME_LIBRARIES.all(::hasNativeLibrary)
     val liteRtBaseAvailable = liteRtBaseLibraries.all(::hasNativeLibrary)
     val liteRtGpuAvailable = liteRtBaseAvailable && liteRtGpuLibraries.all(::hasNativeLibrary)
-    val samsungLiteCoreLibraries = context.assets.list(LITERT_SAMSUNG_LITECORE_ASSET_DIR)
-      .orEmpty()
-      .filter { it.endsWith(".so") }
-      .toSet()
+    val samsungLiteCoreLibraries = samsungLibraryAssets(context).keys
     val samsungLiteCoreAvailable = assetExists(context, LITERT_SAMSUNG_MANIFEST_ASSET) &&
       samsungLiteCoreLibraries.containsAll(LITERT_SAMSUNG_LITECORE_REQUIRED_LIBRARIES)
     val litertNpuProviders = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1401,10 +1398,8 @@ open class MpvPlayerPlugin(
           ?: throw IllegalStateException("Samsung LiteCore checksum manifest is invalid")
         match.groupValues[2].removePrefix("./") to match.groupValues[1]
       }
-      val assetNames = context.assets.list(LITERT_SAMSUNG_LITECORE_ASSET_DIR)
-        .orEmpty()
-        .filter { it.endsWith(".so") }
-        .sorted()
+      val libraryAssets = samsungLibraryAssets(context)
+      val assetNames = libraryAssets.keys.sorted()
       if (!assetNames.containsAll(LITERT_SAMSUNG_LITECORE_REQUIRED_LIBRARIES)) {
         throw IllegalStateException("Samsung LiteCore runtime assets are incomplete")
       }
@@ -1424,15 +1419,31 @@ open class MpvPlayerPlugin(
           if (!stagingLibraryDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the Samsung LiteCore staging directory")
           }
+          val packs = if (libraryAssets.values.any { it.endsWith(".xz") }) {
+            context.assets.open("$LITERT_SAMSUNG_LITECORE_ASSET_DIR/packed.json")
+              .bufferedReader().use { org.json.JSONObject(it.readText()) }
+          } else {
+            null
+          }
           for (name in assetNames) {
             val relativePath = "litecore/lib/arm64-v8a/$name"
             val expectedHash = expectedHashes[relativePath]
               ?: throw IllegalStateException("Samsung LiteCore manifest is missing $relativePath")
-            val assetPath = "$LITERT_SAMSUNG_LITECORE_ASSET_DIR/$name"
+            val assetFile = libraryAssets.getValue(name)
+            val assetPath = "$LITERT_SAMSUNG_LITECORE_ASSET_DIR/$assetFile"
             val destination = File(stagingLibraryDirectory, name)
             context.assets.open(assetPath).use { input ->
               FileOutputStream(destination).use { output ->
-                input.copyTo(output)
+                if (assetFile.endsWith(".xz")) {
+                  val pack = checkNotNull(packs).getJSONObject(name)
+                  val size = pack.getLong("bytes")
+                  PackedMotionModel.extract(
+                    input, output, pack.getLong("packedBytes"), pack.getString("sha256"),
+                    size, 0L, size, expectedHash
+                  )
+                } else {
+                  input.copyTo(output)
+                }
                 output.fd.sync()
               }
             }
@@ -1472,6 +1483,13 @@ open class MpvPlayerPlugin(
     }
     pruneLiteRtDirectories(runtimeRoot, generation) { it.startsWith("litert-") }
     return directory
+  }
+
+  private fun samsungLibraryAssets(context: Context): Map<String, String> {
+    val files = context.assets.list(LITERT_SAMSUNG_LITECORE_ASSET_DIR).orEmpty()
+      .filter { it.endsWith(".so") || it.endsWith(".so.xz") }
+    val byName = files.associateBy { it.removeSuffix(".xz") }
+    return if (byName.size == files.size) byName else emptyMap()
   }
 
   private fun pruneLiteRtDirectories(root: File, keep: String, eligible: (String) -> Boolean) {
