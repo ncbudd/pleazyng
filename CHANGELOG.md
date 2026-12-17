@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Recheck Google Play ownership after returning to Pleazyng or refreshing account access so refunds take effect without reopening the app.
 - Run iOS signing checks and Apple uploads on the same hosted Xcode image as the iOS archive.
 - Keep development store accounts, trial dates and offline access separate from the live app.
 - Allow iOS signing fixes to reach App Review from a verified main commit before the full platform release.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -476,6 +477,24 @@ void main() {
       expect(service.isUnlocked, isFalse);
       expect(notifications(), 1);
       expect(await _cachedEntitlement(), isFalse);
+    });
+
+    test('Play revocation clears local ownership on resume or explicit refresh without an app restart', () async {
+      for (final resume in [true, false]) {
+        play.pastPurchases = [playPurchase(acknowledged: true)];
+        final service = _purchasable(play.store);
+        await service.init();
+        expect(service.hasLifetimeUnlock, isTrue);
+        play.pastPurchases = [];
+        if (resume) {
+          service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        } else {
+          await service.refreshAccountAccess();
+        }
+        await pumpEventQueue();
+        expect(service.hasLifetimeUnlock, isFalse);
+        expect(await _cachedEntitlement(), isFalse);
+      }
     });
 
     test('a refund check that started before a purchase completed cannot revoke it', () async {

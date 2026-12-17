@@ -518,7 +518,23 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
     }
   }
 
+  Future<void>? _playRecheck;
+
+  // Google Play and the account grant are independent sources of access.
+  // A revoked purchase may no longer produce a purchase-stream event.
+  Future<void> _recheckPlayPurchase() async {
+    final store = _store;
+    if (!_ready || isDisposed || !_purchased || store is! PlaySupporterStore || _storeState.value.isBusy) return;
+    await (_playRecheck ??= _refreshEntitlement(store).then<void>((_) {}).whenComplete(() => _playRecheck = null));
+  }
+
+  Future<void> refreshAccountAccess() async {
+    await _recheckPlayPurchase();
+    await lifetimeAccount?.refresh(force: true);
+  }
+
   Future<void> _refreshLifetimeAccount({bool force = false}) async {
+    await _recheckPlayPurchase();
     try {
       await lifetimeAccount?.refresh(force: force);
       await recoverGiftPurchases();

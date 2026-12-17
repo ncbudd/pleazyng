@@ -397,7 +397,7 @@ class _LifetimeAccountDialogState extends State<_LifetimeAccountDialog> {
                         ? t.appAccess.accountNoUnlock
                         : t.appAccess.accountAccessPending,
                   ),
-                  _action(t.appAccess.accountRefresh, _busy ? null : () => _run(() => account.refresh(force: true))),
+                  _action(t.appAccess.accountRefresh, _busy ? null : () => _run(widget.service.refreshAccountAccess)),
                   if (account.canImport)
                     _action(
                       t.appAccess.accountLinkPurchase,
