@@ -13,7 +13,7 @@
     "gated": "The capability intentionally stays disabled or experimental until its stated external or platform evidence exists."
   },
   "release": {
-    "version": "3.0.55",
+    "version": "3.0.60",
     "publicationStatus": "published",
     "publicLatestAvailable": true,
     "releasesPage": "https://github.com/snapetech-org/pleazyng/releases",
@@ -60,10 +60,10 @@
         "Server checks"
       ]
     },
-    "tag": "v3.0.55",
-    "publishedAt": "2026-12-05T00:41:57Z",
-    "sourceCommit": "9d87ea55f068d0647fb9dfb120a9d24108feddb6",
-    "evidence": "docs/maintainers/releases/v3.0.55.json",
+    "tag": "v3.0.60",
+    "publishedAt": "2026-12-17T19:23:22Z",
+    "sourceCommit": "a9efd080755b67f7eb0b8a451f0c18c4d0b60db0",
+    "evidence": "docs/maintainers/releases/v3.0.60.json",
     "requiredPlatforms": [
       "android",
       "linux-x64",
