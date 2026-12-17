@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Verify and stage the webOS libiconv source before cross-compilation so a GNU server outage cannot block the build.
 - Recheck Google Play ownership after returning to Pleazyng or refreshing account access so refunds take effect without reopening the app.
 - Run iOS signing checks and Apple uploads on the same hosted Xcode image as the iOS archive.
 - Keep development store accounts, trial dates and offline access separate from the live app.

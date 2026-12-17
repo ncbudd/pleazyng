@@ -1623,6 +1623,32 @@ jobs:
         with:
           ref: ${{ inputs.recovery_source_sha || github.sha }}
           persist-credentials: false
+      - name: Stage verified GNU libiconv for the webOS runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          recipe="$(python3 -c 'from scripts.tv_mpv.build import RECIPE; print(RECIPE)')"
+          curl -fsSL --retry 4 --retry-all-errors \
+            "https://raw.githubusercontent.com/ales-drnz/libmpv-scripts/$recipe/scripts/shared/_sources.sha256" \
+            -o "$RUNNER_TEMP/tv-sources.sha256"
+          read -r digest url < <(awk '$2 ~ /^https:\/\/ftp.gnu.org\/pub\/gnu\/libiconv\/libiconv-[0-9.]+[.]tar[.]gz$/ {print $1, $2}' "$RUNNER_TEMP/tv-sources.sha256")
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/gnu-source"
+          archive="$RUNNER_TEMP/gnu-source/$digest"
+          for base in https://mirrors.kernel.org/gnu https://mirror.csclub.uwaterloo.ca/gnu https://ftp.gnu.org.uk/gnu https://ftp.gnu.org/pub/gnu; do
+            if curl -fsSL --connect-timeout 12 --max-time 90 --retry 2 "$base/libiconv/${url##*/}" -o "$archive" &&
+               echo "$digest  $archive" | sha256sum --check; then
+              exit 0
+            fi
+          done
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: webos-gnu-source
+          path: ${{ runner.temp }}/gnu-source/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
       - name: Download and verify dav1d 1.5.1
         shell: bash
         run: |
@@ -1761,6 +1787,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/tv-native
           key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-tv-native-v1-webos-armv7l-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/tv_mpv/*.py', 'scripts/tv_mpv/*.c', 'scripts/tv_mpv/*.h', 'shared/tv_mpv/**', 'scripts/tv_mpv/*.sh', 'scripts/tv_mpv/*.patch', 'scripts/tv_mpv/dav1d-COPYING', 'tools/webos/compatibility.json', 'scripts/tizen/sdk-linux-arm.json', 'scripts/tizen/toolchain.json', 'scripts/tizen/bootstrap_linux.py') }}
+
+      # prefetch() independently verifies the bytes against the checked-out recipe.
+      - name: Restore verified GNU source into the content-addressed TV cache
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: webos-gnu-source
+          path: ${{ runner.temp }}/tv-native/sources
 
       - name: Build and verify the WebOS ARM package
         id: webos-build
