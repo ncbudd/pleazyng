@@ -48,6 +48,23 @@ def inspect(api, version: str) -> dict:
             'count': len(builds), 'read_only': True}
 
 
+def inspect_uploads(api, version: str) -> list[dict]:
+    # Failed deliveries can disappear from /builds before Apple creates a build.
+    filters = urlencode({'filter[cfBundleShortVersionString]': version})
+    uploads = []
+    for item in api.items(f'/v1/apps/{APP_ID}/buildUploads?{filters}'):
+        attrs = item['attributes']
+        if (item.get('type') != 'buildUploads' or attrs.get('cfBundleShortVersionString') != version
+                or attrs.get('platform') not in PLATFORMS):
+            raise ValueError('Unexpected Apple upload identity')
+        state = attrs.get('state') or {}
+        uploads.append({'platform': attrs['platform'], 'build_number': attrs.get('cfBundleVersion'),
+                        'state': state.get('state'), 'uploaded_date': attrs.get('uploadedDate'),
+                        'errors': [{key: issue.get(key) for key in ('code', 'description', 'message')}
+                                   for issue in state.get('errors') or []]})
+    return uploads
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version', required=True)
@@ -56,7 +73,9 @@ def main():
     if not re.fullmatch(r'\d+\.\d+\.\d+', args.version):
         parser.error('Expected a stable App Store marketing version')
     with tempfile.TemporaryDirectory(prefix='pleazyng-apple-build-inventory-') as directory:
-        receipt = inspect(AppleProfileAPI(_apple_api_token(Path(directory))), args.version)
+        api = AppleProfileAPI(_apple_api_token(Path(directory)))
+        receipt = inspect(api, args.version)
+        receipt['uploads'] = inspect_uploads(api, args.version)
     args.receipt.write_text(json.dumps(receipt, indent=2) + '\n')
     print(f"Found {receipt['count']} App Store Connect builds for {args.version}; read-only inspection")
 

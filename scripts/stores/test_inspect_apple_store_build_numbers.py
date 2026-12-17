@@ -36,6 +36,17 @@ class InspectAppleStoreBuildNumbersTests(unittest.TestCase):
         self.assertIn('filter%5BpreReleaseVersion.version%5D=3.0.52', self.api.items.call_args.args[0])
         self.assertTrue(all(call.kwargs.get('method') != 'PATCH' for call in self.api.request.call_args_list))
 
+    def test_failed_upload_retains_errors_without_asset_details(self):
+        self.api.items.return_value = [{'type': 'buildUploads', 'attributes': {
+            'cfBundleShortVersionString': '3.0.52', 'cfBundleVersion': '14', 'platform': 'IOS',
+            'state': {'state': 'FAILED', 'errors': [{'code': 'ITMS-90035', 'description': 'Signature'}]},
+            'assetToken': 'not-in-receipt'}}]
+        result = inventory.inspect_uploads(self.api, '3.0.52')
+        self.assertEqual(result[0]['errors'][0]['code'], 'ITMS-90035')
+        self.assertNotIn('not-in-receipt', str(result))
+        with self.assertRaises(ValueError):
+            inventory.inspect_uploads(self.api, '3.0.53')
+
     def test_rejects_wrong_version_or_platform(self):
         self.api.request.side_effect = lambda path: {
             'data': {'type': 'preReleaseVersions', 'attributes': {'version': '9.9.9', 'platform': 'IOS'}}
