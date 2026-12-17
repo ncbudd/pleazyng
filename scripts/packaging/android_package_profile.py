@@ -11,9 +11,9 @@ import argparse
 from collections.abc import Iterable
 import fnmatch
 import hashlib
-import lzma
 import importlib.util
 import json
+import lzma
 import os
 from pathlib import Path
 import re
@@ -85,6 +85,14 @@ def write_registrant(source: Path, output: Path) -> dict:
     return {"excludedPluginRegistrations": removed}
 
 
+def stream_sha256(source) -> str:
+    # Android builds also run on Python 3.10.
+    digest = hashlib.sha256()
+    for block in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(block)
+    return digest.hexdigest()
+
+
 def pack_litecore(stage: Path) -> int:
     """Pack private Samsung assets only. JNI libraries remain Android-managed."""
     root = stage / "litert/samsung"
@@ -114,12 +122,12 @@ def pack_litecore(stage: Path) -> int:
             target.unlink()
             continue
         with lzma.open(target, "rb") as decoded:
-            digest = hashlib.file_digest(decoded, "sha256").hexdigest()
+            digest = stream_sha256(decoded)
         if digest != hashes.get(library.relative_to(root).as_posix()):
             raise ValueError(f"Samsung runtime pack failed checksum verification: {library.name}")
         with target.open("rb") as source:
             packed[library.name] = {"bytes": size, "packedBytes": target.stat().st_size,
-                                    "sha256": hashlib.file_digest(source, "sha256").hexdigest()}
+                                    "sha256": stream_sha256(source)}
         saved += size - target.stat().st_size
         library.unlink()
     if packed:

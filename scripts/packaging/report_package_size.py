@@ -128,6 +128,45 @@ def entry(name, size, compressed=None, kind='file', checksum=None):
     return result
 
 
+def verify_litecore_assets(archive, prefix):
+    """Validate the final APK/AAB after Android has merged and filtered assets."""
+    root = prefix + 'assets/litert/samsung/'
+    folder = root + 'litecore/lib/arm64-v8a/'
+    entries = {item.filename: item for item in archive.infolist() if item.filename.startswith(root)}
+    packs = {name[len(folder):-3]: item for name, item in entries.items()
+             if name.startswith(folder) and name.endswith('.so.xz')}
+    index = folder + 'packed.json'
+    if not packs and index not in entries:
+        return  # Older releases shipped the original, uncompressed libraries.
+    sums = root + 'SHA256SUMS'
+    for name in (index, sums):
+        if name not in entries or entries[name].file_size > 128 * 1024:
+            raise ValueError(f'Missing or oversized LiteCore manifest: {name}')
+    metadata = json.loads(archive.read(index))
+    if not isinstance(metadata, dict) or set(metadata) != set(packs):
+        raise ValueError('LiteCore pack inventory differs from packed.json')
+    originals = {name[len(folder):] for name in entries if name.startswith(folder) and name.endswith('.so')}
+    expected = set()
+    for line in archive.read(sums).decode().splitlines():
+        if not line.strip():
+            continue
+        _, name = line.split(maxsplit=1)
+        name = root + name.removeprefix('*').removeprefix('./')
+        if name.startswith(folder) and name.endswith('.so'):
+            expected.add(name[len(folder):])
+    if originals & set(packs) or originals | set(packs) != expected:
+        raise ValueError('Missing or duplicated LiteCore runtime assets')
+    for name, item in packs.items():
+        record = metadata[name]
+        if (not isinstance(record, dict) or record.get('packedBytes') != item.file_size
+                or type(record.get('bytes')) is not int or not 0 < record['bytes'] <= 64 * 1024**2
+                or not 0 < item.file_size < record['bytes']):
+            raise ValueError(f'Invalid LiteCore pack length: {name}')
+        with archive.open(item) as source:
+            if hash_source(source, item.file_size) != record.get('sha256'):
+                raise ValueError(f'Invalid LiteCore pack checksum: {name}')
+
+
 def zip_entries(path):
     result = []
     with zipfile.ZipFile(path) as archive:
@@ -135,6 +174,8 @@ def zip_entries(path):
             raise ValueError('Package contains too many entries')
         if sum(item.file_size for item in archive.infolist()) > MAX_PAYLOAD:
             raise ValueError('Package payload exceeds inventory bounds')
+        if path.suffix.lower() in {'.apk', '.aab'}:
+            verify_litecore_assets(archive, 'base/' if path.suffix.lower() == '.aab' else '')
         for item in archive.infolist():
             if item.is_dir():
                 continue

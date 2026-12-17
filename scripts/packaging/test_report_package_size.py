@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import json
@@ -43,6 +44,30 @@ class PackageSizeTests(unittest.TestCase):
         self.assertEqual(report['abis'], ['armeabi-v7a'])
         self.assertTrue(any('Samsung runtime' in error for error in report['violations']))
         self.assertTrue(any('build-only' in error for error in report['violations']))
+
+    def test_samsung_final_packages_verify_mixed_raw_and_packed_libraries(self):
+        for prefix, suffix in (('', '.apk'), ('base/', '.aab')):
+            with self.subTest(suffix=suffix):
+                root = prefix + 'assets/litert/samsung/'
+                folder = root + 'litecore/lib/arm64-v8a/'
+                data = b'packed'
+                digest = hashlib.sha256(data).hexdigest()
+                pack = folder + 'large.so.xz'
+                small = folder + 'small.so'
+                index = folder + 'packed.json'
+                entries = {
+                    root + 'SHA256SUMS': ''.join(f'{digest}  ./litecore/lib/arm64-v8a/{n}.so\n'
+                                                  for n in ('large', 'small')).encode(),
+                    small: b'raw', pack: data,
+                    index: json.dumps({'large.so': {'sha256': digest, 'bytes': 1000,
+                                                    'packedBytes': len(data)}}).encode(),
+                }
+                self.assertEqual(sizes.measure(self.zip(entries, 'app' + suffix))['violations'], [])
+                for invalid in ({**entries, pack: b'broken'}, {**entries, folder + 'large.so': b'raw'},
+                                *(dict((k, v) for k, v in entries.items() if k != omit)
+                                  for omit in (small, pack, index))):
+                    with self.assertRaisesRegex(ValueError, 'LiteCore'):
+                        sizes.measure(self.zip(invalid, 'app' + suffix))
 
     def test_unexpected_android_abi_is_counted_without_counting_source_fixtures(self):
         for prefix, suffix in (('', '.apk'), ('base/', '.aab')):
