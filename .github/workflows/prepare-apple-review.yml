@@ -26,6 +26,10 @@ on:
         description: Exact App Store Connect build number when using an Apple Store version override
         type: string
         required: false
+      timed_out_upload_run:
+        description: For delayed iOS processing, pair the original upload with a successful inventory run
+        type: string
+        required: false
       ios_candidate_sha:
         description: Exact iOS candidate commit verified by the processing receipt before full release
         type: string
@@ -120,6 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          TIMED_OUT_UPLOAD: ${{ inputs.timed_out_upload_run }}
           IOS_CANDIDATE_SHA: ${{ inputs.ios_candidate_sha }}
           PLATFORM: ${{ inputs.platform }}
           PROCESSING_RUN: ${{ inputs.processing_run }}
@@ -177,6 +182,11 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
+          if [[ -n "$TIMED_OUT_UPLOAD" ]]; then
+            [[ "$PLATFORM" == IOS && -n "$IOS_CANDIDATE_SHA" && "$TIMED_OUT_UPLOAD" =~ ^[1-9][0-9]*$ ]]
+            workflow=prepare-apple-review.yml
+            title="inspect-apple-build-numbers:$RELEASE_TAG:IOS"
+          fi
           run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROCESSING_RUN")"
           jq -e --arg repo "$GITHUB_REPOSITORY" --arg title "$title" --arg legacy_title "$legacy_title" --arg path ".github/workflows/$workflow" \
             --arg platform "$PLATFORM" '.path == $path and .head_branch == "main" and
@@ -227,16 +237,42 @@ jobs:
             [[ "$PLATFORM" == IOS && "$IOS_CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ &&
                -n "$APPLE_STORE_BUILD_NUMBER_INPUT" && -z "$CAPTURE_RUN$TVOS_CAPTURE_RUN" &&
                ( "$INSPECT_ONLY" == true || "$SUBMIT_FOR_REVIEW" == true ) ]]
-            gh run download "$PROCESSING_RUN" --repo "$GITHUB_REPOSITORY" \
-              -n "apple-processing-app-store-ios-$RELEASE_TAG" -D "$RUNNER_TEMP/processed-ios"
-            jq -e --arg sha "$IOS_CANDIDATE_SHA" --arg tag "$RELEASE_TAG" \
-              --arg version "$APPLE_STORE_VERSION_INPUT" --arg build "$APPLE_STORE_BUILD_NUMBER_INPUT" \
-              --argjson id "$PROCESSING_RUN" --argjson attempt "$(jq -er .run_attempt <<< "$run")" \
-              '.signing_sha == $sha and .release_tag == $tag and .app_id == "6826955231" and
-               .github_run_id == $id and .github_run_attempt == $attempt and .platform == "IOS" and
-               .marketing_version == $version and .build_number == $build and
-               .processing_state == "VALID" and .asc_linkage == "transported_this_run"' \
-              "$RUNNER_TEMP/processed-ios/apple-processing-receipt.json" >/dev/null
+            if [[ -n "$TIMED_OUT_UPLOAD" ]]; then
+              gh run download "$PROCESSING_RUN" --repo "$GITHUB_REPOSITORY" \
+                -n "apple-review-draft-IOS-$RELEASE_TAG" -D "$RUNNER_TEMP/verified-ios"
+              jq -e --arg version "$APPLE_STORE_VERSION_INPUT" --arg build "$APPLE_STORE_BUILD_NUMBER_INPUT" \
+                '.app_id == "6826955231" and .store_version == $version and .read_only == true and
+                 any(.uploads[]; .platform == "IOS" and .build_number == $build and .state == "COMPLETE" and .errors == []) and
+                 any(.builds[]; .platform == "IOS" and .build_number == $build and .processing_state == "VALID" and .expired == false)' \
+                "$RUNNER_TEMP/verified-ios/apple-review-draft.json" >/dev/null
+              upload="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TIMED_OUT_UPLOAD")"
+              jq -e --arg repo "$GITHUB_REPOSITORY" --arg title "action:publish-app-stores:pool:public:tag:$RELEASE_TAG:channel:app-store-ios" \
+                '.path == ".github/workflows/publish-app-stores.yml" and .head_branch == "main" and
+                 .head_repository.full_name == $repo and .event == "workflow_dispatch" and
+                 .display_title == $title and .conclusion == "failure"' <<< "$upload" >/dev/null
+              job_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TIMED_OUT_UPLOAD/attempts/$(jq -er .run_attempt <<< "$upload")/jobs" |
+                jq -er '[.jobs[] | select(.name == "Upload to Apple App Store Connect" and .conclusion == "failure" and
+                  any(.steps[]; .name == "Verify focused signed IPA and build attestation" and .conclusion == "success"))] |
+                  select(length == 1) | .[0].id')"
+              log="$RUNNER_TEMP/ios-transport.log"
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > "$log"
+              grep -Fq "APPLE_SIGNING_SHA: $IOS_CANDIDATE_SHA" "$log"
+              grep -Fqx "  APPLE_STORE_BUILD_NUMBER: $APPLE_STORE_BUILD_NUMBER_INPUT" <(cut -d' ' -f2- "$log")
+              grep -Fqx "  APPLE_STORE_VERSION: $APPLE_STORE_VERSION_INPUT" <(cut -d' ' -f2- "$log")
+              grep -Fq 'Successfully uploaded package to App Store Connect' "$log"
+              grep -Fq 'App Store Connect did not validate the exact build within the bounded wait' "$log"
+            else
+              gh run download "$PROCESSING_RUN" --repo "$GITHUB_REPOSITORY" \
+                -n "apple-processing-app-store-ios-$RELEASE_TAG" -D "$RUNNER_TEMP/processed-ios"
+              jq -e --arg sha "$IOS_CANDIDATE_SHA" --arg tag "$RELEASE_TAG" \
+                --arg version "$APPLE_STORE_VERSION_INPUT" --arg build "$APPLE_STORE_BUILD_NUMBER_INPUT" \
+                --argjson id "$PROCESSING_RUN" --argjson attempt "$(jq -er .run_attempt <<< "$run")" \
+                '.signing_sha == $sha and .release_tag == $tag and .app_id == "6826955231" and
+                 .github_run_id == $id and .github_run_attempt == $attempt and .platform == "IOS" and
+                 .marketing_version == $version and .build_number == $build and
+                 .processing_state == "VALID" and .asc_linkage == "transported_this_run"' \
+                "$RUNNER_TEMP/processed-ios/apple-processing-receipt.json" >/dev/null
+            fi
             source_tag="$RELEASE_TAG-candidate.$IOS_CANDIDATE_SHA"
             if [[ "$AUTOMATIC_UPDATE" == true ]]; then
               echo '- Fixes an issue with the packaging of the speech recognition framework on iOS.' > "$RUNNER_TEMP/apple-release-notes.txt"
