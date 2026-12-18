@@ -66,8 +66,22 @@ class FireTVAPKTest(unittest.TestCase):
             signature = 'Signer #1 certificate SHA-256 digest: ' + 'a' * 64
             if debug:
                 signature += '\nSigner #1 certificate DN: CN=Android Debug, O=Android, C=US'
-            badging = "package: name='org.snapetech.pleazyng' versionName='3.0.0' versionCode='218'\n"
+            version_code = {
+                'device': 3218, 'emulator': 3218, 'tablet': 500000218,
+                'automotive': 1000000218,
+            }[profile]
+            min_sdk = 28 if profile == 'automotive' else 25
+            badging = (
+                "package: name='org.snapetech.pleazyng' versionName='3.0.0' "
+                f"versionCode='{version_code}'\nsdkVersion:'{min_sdk}'\n"
+            )
+            if profile == 'tablet':
+                badging += "uses-feature: name='android.hardware.touchscreen'\n"
+            elif profile == 'automotive':
+                badging += "uses-feature: name='android.hardware.type.automotive'\n"
             manifest = MANIFEST if tv else ''
+            if profile == 'tablet':
+                manifest = MANIFEST.replace('LEANBACK_LAUNCHER', 'LAUNCHER')
             if prohibit_extraction:
                 manifest = manifest.replace('  E: application (line=2)\n',
                                             '  E: application (line=2)\n'
@@ -114,6 +128,19 @@ class FireTVAPKTest(unittest.TestCase):
         self.assertEqual(receipt['profile'], 'emulator')
         with self.assertRaisesRegex(ValueError, 'exactly'):
             self.inspect(abis=('armeabi-v7a', 'arm64-v8a', 'x86_64'))
+
+    def test_tablet_requires_touch_launcher_and_both_arm_abis(self):
+        receipt = self.inspect(profile='tablet')
+        self.assertEqual(receipt['profile'], 'tablet')
+        self.assertTrue(receipt['launcher'])
+        self.assertTrue(receipt['touchscreen_required'])
+        self.assertFalse(receipt['automotive_required'])
+
+    def test_automotive_requires_automotive_feature_and_arm64_only(self):
+        receipt = self.inspect(profile='automotive', abis=('arm64-v8a',))
+        self.assertEqual(receipt['profile'], 'automotive')
+        self.assertTrue(receipt['automotive_required'])
+        self.assertFalse(receipt['touchscreen_required'])
 
     def test_device_and_emulator_pair_require_matching_identity_version_and_signer(self):
         device = self.inspect()

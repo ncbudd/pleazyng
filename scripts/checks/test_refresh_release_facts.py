@@ -22,6 +22,10 @@ class ReleaseFactsTests(unittest.TestCase):
             destination.write_bytes((facts.ROOT / name).read_bytes())
         self.metadata = json.loads((facts.ROOT / 'docs/maintainers/releases/v3.0.3.json').read_text())
         self.metadata['assets'] = [{'name': name, 'size': 100} for name in self.metadata.pop('assetNames')]
+        self.metadata['assets'].extend({'name': name, 'size': 100} for name in (
+            'pleazyng-amazon-tablet.apk', 'pleazyng-amazon-tablet-provenance.json',
+            'pleazyng-amazon-automotive.apk', 'pleazyng-amazon-automotive-provenance.json',
+        ))
 
     def test_published_branch_target_is_separate_from_immutable_source_and_refresh_is_idempotent(self):
         commit = 'a' * 40

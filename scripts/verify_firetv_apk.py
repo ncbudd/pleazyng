@@ -63,6 +63,11 @@ def has_launcher(xmltree: str, category: str) -> bool:
     return False
 
 
+def has_tv_launcher(xmltree: str) -> bool:
+    """Compatibility wrapper retained for existing Fire TV verifier callers."""
+    return has_launcher(xmltree, 'android.intent.category.LEANBACK_LAUNCHER')
+
+
 def inspect_apk(apk: Path, build_tools: Path, *, require_compressed_jni: bool = False,
                 profile: str = 'device') -> dict:
     if profile not in PROFILE_ABIS:
