@@ -3021,6 +3021,8 @@ def validate_release_outputs(
         "pleazyng-linux-x86_64.AppImage",
         "pleazyng-tizen-arm-tester-handoff.zip",
         "pleazyng-amazon-firetv.apk", "pleazyng-amazon-firetv-provenance.json",
+        "pleazyng-amazon-tablet.apk", "pleazyng-amazon-tablet-provenance.json",
+        "pleazyng-amazon-automotive.apk", "pleazyng-amazon-automotive-provenance.json",
     }
     if include_webos_release:
         required.update({
@@ -3041,7 +3043,7 @@ def validate_release_outputs(
         "ANDROID_KEYSTORE_BASE64", "ANDROID_STORE_PASSWORD", "ANDROID_KEY_PASSWORD", "ANDROID_KEY_ALIAS",
     }
     if android_signing.issubset(secrets):
-        required.update({"pleazyng-android-play.aab", "pleazyng-amazon-firetv.apk", "pleazyng-automotive-music.apk", "pleazyng-automotive-play.aab"})
+        required.update({"pleazyng-android-play.aab", "pleazyng-amazon-firetv.apk", "pleazyng-amazon-tablet.apk", "pleazyng-amazon-automotive.apk", "pleazyng-automotive-music.apk", "pleazyng-automotive-play.aab"})
     if all(publication_settings.get(name, "").strip() for name in MSSTORE_BUILD_VARIABLES):
         required.add("pleazyng-windows.msixbundle")
     if prepare_homebrew_cask:

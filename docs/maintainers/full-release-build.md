@@ -214,7 +214,7 @@ passes. Its separate iOS 26 launch check restores the verified app on a hosted
 check fails, retry its job within the same run to reuse the existing app and
 passing native tests.
 
-Android developer, Play, Fire TV and Automotive jobs each retain their outputs.
+Android developer, Play, Amazon Fire TV, tablet and Automotive jobs each retain their outputs.
 Linux compiles the bundle once per architecture. Each architecture's distro,
 Flatpak, Snap and portable jobs consume its verified bundle independently.
 The candidate uses its actual x64 package checks for Linux smoke evidence.

@@ -8,6 +8,8 @@
     {"pattern":"pleazyng-android-armeabi-v7a.apk","profile":"android-armv7","abis":["armeabi-v7a"],"baseline_archive_bytes":225370860,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
     {"pattern":"pleazyng-android-x86_64.apk","profile":"android-x64","abis":["x86_64"],"baseline_archive_bytes":325321622,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
     {"pattern":"pleazyng-amazon-firetv.apk","profile":"firetv-device","abis":["armeabi-v7a","arm64-v8a"],"baseline_archive_bytes":255728105,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
+    {"pattern":"pleazyng-amazon-tablet.apk","profile":"amazon-tablet","abis":["armeabi-v7a","arm64-v8a"],"require_compressed_jni":true},
+    {"pattern":"pleazyng-amazon-automotive.apk","profile":"amazon-automotive","abis":["arm64-v8a"],"require_compressed_jni":true},
     {"pattern":"pleazyng-amazon-firetv-emulator-x86_64.apk","profile":"firetv-emulator","abis":["x86_64"],"baseline_archive_bytes":163773132,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
     {"pattern":"pleazyng-automotive-music.apk","profile":"automotive-audio","baseline_archive_bytes":312116954,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
     {"pattern":"pleazyng-android-play.aab","profile":"android-play-upload","abis":["armeabi-v7a","arm64-v8a","x86_64"],"baseline_archive_bytes":609918875,"baseline_release":"v3.0.60","growth_percent":3},

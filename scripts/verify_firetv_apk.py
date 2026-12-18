@@ -11,10 +11,15 @@ import subprocess
 import zipfile
 import xml.etree.ElementTree as ET
 
-PROFILE_ABIS = {'device': {'armeabi-v7a', 'arm64-v8a'}, 'emulator': {'x86_64'}}
+PROFILE_ABIS = {
+    'device': {'armeabi-v7a', 'arm64-v8a'},
+    'emulator': {'x86_64'},
+    'tablet': {'armeabi-v7a', 'arm64-v8a'},
+    'automotive': {'arm64-v8a'},
+}
 
 
-def has_tv_launcher(xmltree: str) -> bool:
+def has_launcher(xmltree: str, category: str) -> bool:
     """Read aapt's compiled manifest tree, including activity-alias launchers."""
     root = ET.Element('root')
     stack = [(-1, root)]
@@ -53,7 +58,7 @@ def has_tv_launcher(xmltree: str) -> bool:
             for intent in activity.findall('intent-filter'):
                 actions = {node.get('android:name') for node in intent.findall('action')}
                 categories = {node.get('android:name') for node in intent.findall('category')}
-                if 'android.intent.action.MAIN' in actions and 'android.intent.category.LEANBACK_LAUNCHER' in categories:
+                if 'android.intent.action.MAIN' in actions and category in categories:
                     return True
     return False
 
@@ -61,7 +66,7 @@ def has_tv_launcher(xmltree: str) -> bool:
 def inspect_apk(apk: Path, build_tools: Path, *, require_compressed_jni: bool = False,
                 profile: str = 'device') -> dict:
     if profile not in PROFILE_ABIS:
-        raise ValueError('Unknown Fire TV package profile')
+        raise ValueError('Unknown Amazon package profile')
     signature = subprocess.run(
         [str(build_tools / 'apksigner'), 'verify', '--verbose', '--print-certs', str(apk)],
         check=True, capture_output=True, text=True,
@@ -76,27 +81,39 @@ def inspect_apk(apk: Path, build_tools: Path, *, require_compressed_jni: bool = 
         check=True, capture_output=True, text=True,
     ).stdout
     if not re.search(r"^package: name='org\.snapetech\.pleazyng' ", badging, re.MULTILINE):
-        raise ValueError('Unexpected Fire TV package identity')
+        raise ValueError('Unexpected Amazon package identity')
     manifest = subprocess.run(
         [str(build_tools / 'aapt'), 'dump', 'xmltree', str(apk), 'AndroidManifest.xml'],
         check=True, capture_output=True, text=True,
     ).stdout
-    if not has_tv_launcher(manifest):
-        raise ValueError('Fire TV APK has no enabled exported Leanback launcher entry')
-    if re.search(r"^uses-feature: name='android.hardware.touchscreen'", badging, re.MULTILINE):
-        raise ValueError('Fire TV APK must not require a touchscreen')
+    leanback_launcher = has_launcher(manifest, 'android.intent.category.LEANBACK_LAUNCHER')
+    phone_launcher = has_launcher(manifest, 'android.intent.category.LAUNCHER')
+    touchscreen_required = bool(re.search(
+        r"^uses-feature: name='android.hardware.touchscreen'$", badging, re.MULTILINE))
+    automotive_required = bool(re.search(
+        r"^uses-feature: name='android.hardware.type.automotive'$", badging, re.MULTILINE))
+    if profile in {'device', 'emulator'}:
+        if not leanback_launcher:
+            raise ValueError('Fire TV APK has no enabled exported Leanback launcher entry')
+        if touchscreen_required or automotive_required:
+            raise ValueError('Fire TV APK must be touchscreen-optional and exclude Automotive')
+    elif profile == 'tablet':
+        if not phone_launcher or not touchscreen_required or automotive_required:
+            raise ValueError('Amazon Tablet APK must have a launcher, require touch and exclude Automotive')
+    elif not automotive_required or touchscreen_required:
+        raise ValueError('Amazon Automotive APK must require automotive hardware and leave touch optional')
     with zipfile.ZipFile(apk) as archive:
         names = set(archive.namelist())
         abis = sorted({name.split('/')[1] for name in names
                        if name.startswith('lib/') and name.endswith('/libflutter.so')})
         if set(abis) != PROFILE_ABIS[profile]:
-            raise ValueError(f'Fire TV {profile} APK must contain exactly {sorted(PROFILE_ABIS[profile])}')
+            raise ValueError(f'Amazon {profile} APK must contain exactly {sorted(PROFILE_ABIS[profile])}')
         native_abis = {name.split('/')[1] for name in names
                        if name.startswith('lib/') and name.endswith('.so')}
         if native_abis != PROFILE_ABIS[profile]:
-            raise ValueError('Fire TV APK contains libraries for an incompatible ABI')
+            raise ValueError('Amazon APK contains libraries for an incompatible ABI')
         if not all(f'lib/{abi}/libapp.so' in names for abi in abis):
-            raise ValueError('Fire TV APK must include the Flutter AOT application runtime for its profile ABIs')
+            raise ValueError('Amazon APK must include the Flutter AOT runtime for its profile ABIs')
         if 'assets/AppstoreAuthenticationKey.pem' not in names:
             raise ValueError('Amazon Appstore authentication public key is missing')
         if require_compressed_jni:
@@ -105,11 +122,27 @@ def inspect_apk(apk: Path, build_tools: Path, *, require_compressed_jni: bool = 
                 if entry.filename.startswith('lib/') and entry.filename.endswith('.so')
             ]
             if any(entry.compress_type != zipfile.ZIP_DEFLATED for entry in native_libraries):
-                raise ValueError('Fire TV APK must compress native libraries to reduce install staging space')
+                raise ValueError('Amazon APK must compress native libraries to reduce install staging space')
             if re.search(r'android:extractNativeLibs(?:\([^)]*\))?=\(type 0x12\)0x0\b', manifest):
-                raise ValueError('Fire TV APK must allow extraction of its compressed native libraries')
-    version = re.search(r"versionName='([^']+)'", badging)
+                raise ValueError('Amazon APK must allow extraction of its compressed native libraries')
+    min_sdk = re.search(r"^sdkVersion:'([0-9]+)'", badging, re.MULTILINE)
+    if profile == 'device' and (not min_sdk or int(min_sdk.group(1)) != 25):
+        raise ValueError('Amazon Fire TV APK must declare the verified API 25 minimum')
+    if profile == 'tablet' and (not min_sdk or int(min_sdk.group(1)) != 25):
+        raise ValueError('Amazon Tablet APK must declare the verified API 25 minimum')
+    if profile == 'automotive' and (not min_sdk or int(min_sdk.group(1)) != 28):
+        raise ValueError('Amazon Automotive APK must declare the verified API 28 minimum')
     version_code = re.search(r"versionCode='([0-9]+)'", badging)
+    if not version_code:
+        raise ValueError('Amazon APK does not declare a version code')
+    code = int(version_code.group(1))
+    if profile == 'device' and not 3000 < code < 500_000_000:
+        raise ValueError('Amazon Fire TV APK has an invalid Fire TV version-code range')
+    if profile == 'tablet' and not 500_000_000 < code < 1_000_000_000:
+        raise ValueError('Amazon Tablet APK has an invalid tablet version-code range')
+    if profile == 'automotive' and not 1_000_000_000 < code < 2_000_000_000:
+        raise ValueError('Amazon Automotive APK has an invalid Automotive version-code range')
+    version = re.search(r"versionName='([^']+)'", badging)
     with apk.open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
     return {
@@ -119,8 +152,11 @@ def inspect_apk(apk: Path, build_tools: Path, *, require_compressed_jni: bool = 
         'version': version.group(1) if version else None,
         'version_code': int(version_code.group(1)) if version_code else None,
         'signer_sha256': [digest.lower() for digest in certificates],
-        'abis': abis, 'leanback_launcher': True, 'debug_certificate': False,
-        'qualification': 'static APK verification; Fire TV device playback and IAP testing still required',
+        'abis': abis, 'leanback_launcher': leanback_launcher, 'launcher': phone_launcher,
+        'touchscreen_required': touchscreen_required, 'automotive_required': automotive_required,
+        'min_sdk': int(min_sdk.group(1)) if min_sdk else None,
+        'debug_certificate': False,
+        'qualification': 'static APK verification; device playback and IAP testing still required',
     }
 
 
@@ -140,7 +176,16 @@ def verify_receipt(apk: Path, receipt_path: Path) -> dict:
             or receipt.get('sha256') != digest
             or receipt.get('size_bytes') != apk.stat().st_size
             or receipt.get('package') != 'org.snapetech.pleazyng'
-            or receipt.get('leanback_launcher') is not True
+            or (receipt.get('profile') in {'device', 'emulator'} and receipt.get('leanback_launcher') is not True)
+            or (receipt.get('profile') == 'tablet' and (
+                receipt.get('launcher') is not True or receipt.get('touchscreen_required') is not True
+                or receipt.get('automotive_required') is not False))
+            or (schema == 2 and receipt.get('profile') == 'device' and (
+                receipt.get('touchscreen_required') is not False or receipt.get('automotive_required') is not False
+                or receipt.get('min_sdk') != 25))
+            or (schema == 2 and receipt.get('profile') == 'automotive' and (
+                receipt.get('automotive_required') is not True or receipt.get('touchscreen_required') is not False
+                or receipt.get('min_sdk') != 28))
             or receipt.get('debug_certificate') is not False
             or not valid_abis
             or not receipt.get('signer_sha256')

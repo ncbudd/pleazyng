@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Submit a verified Fire TV APK to the existing Amazon Appstore listing."""
+"""Submit verified Fire TV, Fire tablet, and Automotive APKs to Amazon."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -14,6 +15,9 @@ from urllib.parse import quote, urlencode
 
 STORE = "developer.amazon.com"
 LARGE_APK_BYTES = 300_000_000
+# Amazon's Fire TV tab contains a nested Vega subgroup: 105 total Fire TV
+# entries are 102 Android Fire TV models plus 3 Vega OS models.
+EXPECTED_AMAZON_MODEL_COUNTS = {"firetv": 102, "tablet": 40, "automotive": 2, "vega": 3}
 
 
 class AmazonError(RuntimeError):
@@ -43,7 +47,7 @@ def request(host, method, path, *, token=None, payload=None, apk=None, etag=None
         if apk is None:
             connection.request(method, path, body=body, headers=headers)
         else:
-            headers.update({"Content-Type": "application/octet-stream", "fileName": apk.name})
+            headers.update({"Content-Type": "application/vnd.android.package-archive", "fileName": apk.name})
             with apk.open("rb") as stream:
                 headers["Content-Length"] = str(os.fstat(stream.fileno()).st_size)
                 connection.request(method, path, body=stream, headers=headers)
@@ -115,6 +119,72 @@ def targeting_choices(targeting):
     )
 
 
+def device_profile(name):
+    normalized = " ".join(name.casefold().replace("-", " ").split())
+    if normalized in {
+        "fire tv stick 4k select",
+        "fire tv stick hd (2nd generation)",
+        "fire tv stick 4k",
+    }:
+        return "vega"
+    if any(marker in normalized for marker in ("automotive", "bmw", "stellantis", "wagoneer", "grand cherokee")):
+        return "automotive"
+    if any(marker in normalized for marker in ("fire tv", "firetv", "fire television")):
+        return "firetv"
+    if any(marker in normalized for marker in (
+        "kindle fire", "fire hd", "fire max", "fire tablet", "fire 7", "fire 8", "fire 10", "fire kids",
+    )):
+        return "tablet"
+    if normalized.startswith("fire "):
+        return "tablet"
+    return None
+
+
+def target_binary(store, edit, apk, profile, receipt):
+    path = edit + "/apks" + resource_path(apk) + "/targeting"
+    targeting, etag = store.call(f"read {profile} targeting", "GET", path)
+    if not isinstance(targeting, dict) or not isinstance(targeting.get("amazonDevices"), list):
+        raise ValueError(f"Amazon returned invalid targeting for the {profile} APK")
+    updated = json.loads(json.dumps(targeting))
+    selected = 0
+    class_counts = {key: 0 for key in EXPECTED_AMAZON_MODEL_COUNTS}
+    for device in updated["amazonDevices"]:
+        if not isinstance(device, dict) or not isinstance(device.get("id"), str) or not isinstance(device.get("name"), str):
+            raise ValueError(f"Amazon returned an invalid device while targeting the {profile} APK")
+        if device.get("status") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
+            raise ValueError("Amazon returned an unknown device-targeting status")
+        category = device_profile(device["name"])
+        if category in class_counts:
+            class_counts[category] += 1
+        if category == profile and device["status"] != "DISABLED":
+            device["status"] = "TARGETING"
+            selected += 1
+        elif device["status"] != "DISABLED":
+            device["status"] = "NOT_TARGETING"
+    for device in updated.get("nonAmazonDevices", []):
+        if not isinstance(device, dict) or device.get("status") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
+            raise ValueError(f"Amazon returned invalid non-Amazon targeting for the {profile} APK")
+        if device["status"] != "DISABLED":
+            device["status"] = "NOT_TARGETING"
+    if updated.get("otherAndroidDevices") != "DISABLED":
+        updated["otherAndroidDevices"] = "NOT_TARGETING"
+    if selected == 0:
+        raise ValueError(f"Amazon reports no compatible {profile} device models for this APK")
+    for category, expected in EXPECTED_AMAZON_MODEL_COUNTS.items():
+        if class_counts[category] != expected:
+            raise ValueError(
+                f"Amazon's current {category} model catalog changed: expected {expected}, "
+                f"found {class_counts[category]}; review device names before changing targeting"
+            )
+    store.call(f"set {profile} targeting", "PUT", path, payload=updated, etag=require_etag(etag))
+    confirmed, _ = store.call(f"verify {profile} targeting", "GET", path)
+    if targeting_choices(confirmed) != targeting_choices(updated):
+        raise ValueError(f"Amazon did not apply the requested {profile} device targeting")
+    receipt[f"{profile}_targeted_devices"] = selected
+    receipt[f"{profile}_catalog_devices"] = class_counts[profile]
+    receipt["vega_catalog_devices"] = class_counts["vega"]
+
+
 def attach_large_binary(store, edit, file_id):
     for delay in (2, 4, 8, 15, 30, 60, 60, 60, 60, 60, 0):
         try:
@@ -153,6 +223,33 @@ def replace_binary(store, edit, old, apk, code):
             raise ValueError("Amazon did not preserve the existing APK device targeting")
     if updated["versionCode"] != code:
         raise ValueError("Amazon reported an unexpected replacement APK version code")
+    return updated
+
+
+def upload_binary(store, edit, apk, code, profile, receipt):
+    if apk.stat().st_size <= LARGE_APK_BYTES:
+        uploaded, _ = store.call("upload new APK", "POST", edit + "/apks/upload", apk=apk)
+    else:
+        response, _ = store.call("upload large APK", "POST", edit + "/apks/large/upload", apk=apk)
+        file_id = response.get("fileId")
+        if not isinstance(file_id, str) or not file_id:
+            raise ValueError("Amazon large upload did not return a file ID")
+        uploaded = attach_large_binary(store, edit, file_id)
+    if not isinstance(uploaded, dict) or not uploaded.get("id") or uploaded.get("versionCode") != code:
+        raise ValueError(f"Amazon did not add the expected {profile} APK")
+    target_binary(store, edit, uploaded, profile, receipt)
+
+
+def profile_for_version_code(code):
+    if type(code) is not int or code < 1:
+        raise ValueError("Amazon returned an invalid APK version code")
+    if code < 500_000_000:
+        return "firetv"
+    if code < 1_000_000_000:
+        return "tablet"
+    if code < 2_000_000_000:
+        return "automotive"
+    raise ValueError("Amazon returned an APK outside the supported device-profile ranges")
 
 
 def fill_required_release_notes(store, edit, tag):
@@ -166,12 +263,13 @@ def fill_required_release_notes(store, edit, tag):
         if (current.get("recentChanges") or "").strip():
             continue
         current["recentChanges"] = (
-            f"Pleazyng {tag[1:]} for Fire TV. Full release notes are available in the Pleazyng project on GitHub."
+            f"Pleazyng {tag[1:]} for Fire TV, Fire tablets, and Amazon Automotive. "
+            "Full release notes are available in the Pleazyng project on GitHub."
         )
         store.call("set required release notes", "PUT", path, payload=current, etag=require_etag(etag))
 
 
-def submit(store, apk, code, tag, receipt):
+def submit(store, packages, tag, receipt):
     active, _ = store.call("read open edit", "GET")
     if active and active.get("id"):
         raise RuntimeError("Amazon has an open edit. Automatic delivery will wait for it to be resolved.")
@@ -181,29 +279,47 @@ def submit(store, apk, code, tag, receipt):
     commit_attempted = False
     try:
         existing, _ = store.call("list copied APKs", "GET", edit + "/apks")
-        if not isinstance(existing, list) or len(existing) != 1:
-            raise RuntimeError("Automatic delivery requires exactly one existing Amazon APK")
-        old = existing[0]
-        current_code = old["versionCode"]
-        if type(current_code) is not int or current_code < 1:
-            raise ValueError("Amazon returned an invalid current APK version code")
-        receipt["previous_version_code"] = current_code
-        if current_code < code:
-            replace_binary(store, edit, old, apk, code)
-            versions, _ = store.call("verify draft APK", "GET", edit + "/apks")
-            if [item["versionCode"] for item in versions] != [code]:
-                raise RuntimeError("The Amazon draft does not contain exactly the expected APK")
-            fill_required_release_notes(store, edit, tag)
-            _, etag = store.call("read draft before validation", "GET", edit)
-            _, etag = store.call("validate draft", "POST", edit + "/validate", etag=require_etag(etag))
-            if not etag:
-                _, etag = store.call("read validated draft", "GET", edit)
-            commit_etag = require_etag(etag)
-            commit_attempted = True
-            receipt["commit_attempted"] = True
-            store.call("submit for review", "POST", edit + "/commit", etag=commit_etag)
-            return "submitted_for_review"
-        return "already_current_or_newer"
+        if not isinstance(existing, list) or not existing:
+            raise RuntimeError("Amazon returned no existing APKs for the application")
+        old_by_profile = {}
+        for old in existing:
+            profile = profile_for_version_code(old.get("versionCode"))
+            if profile in old_by_profile:
+                raise RuntimeError(f"Amazon has multiple existing {profile} APKs; refusing ambiguous targeting")
+            old_by_profile[profile] = old
+        receipt["previous_version_codes"] = {
+            profile: item["versionCode"] for profile, item in old_by_profile.items()
+        }
+        requested = {profile: item["version_code"] for profile, item in packages.items()}
+        if set(packages) != {"firetv", "tablet", "automotive"}:
+            raise ValueError("Amazon submission requires all three device-profile APKs")
+        if all(old_by_profile.get(profile, {}).get("versionCode", 0) >= code
+               for profile, code in requested.items()):
+            return "already_current_or_newer"
+        for profile, item in packages.items():
+            old = old_by_profile.get(profile)
+            if old:
+                current_code = old["versionCode"]
+                if current_code >= item["version_code"]:
+                    raise RuntimeError(f"Amazon {profile} APK is already at or ahead of the requested version")
+                updated_apk = replace_binary(store, edit, old, item["apk"], item["version_code"])
+                target_binary(store, edit, updated_apk, profile, receipt)
+            else:
+                upload_binary(store, edit, item["apk"], item["version_code"], profile, receipt)
+        versions, _ = store.call("verify draft APKs", "GET", edit + "/apks")
+        actual = {profile_for_version_code(item.get("versionCode")): item.get("versionCode") for item in versions}
+        if actual != requested or len(versions) != 3:
+            raise RuntimeError("The Amazon draft does not contain the three expected device-profile APKs")
+        fill_required_release_notes(store, edit, tag)
+        _, etag = store.call("read draft before validation", "GET", edit)
+        _, etag = store.call("validate draft", "POST", edit + "/validate", etag=require_etag(etag))
+        if not etag:
+            _, etag = store.call("read validated draft", "GET", edit)
+        commit_etag = require_etag(etag)
+        commit_attempted = True
+        receipt["commit_attempted"] = True
+        store.call("submit for review", "POST", edit + "/commit", etag=commit_etag)
+        return "submitted_for_review"
     finally:
         if not commit_attempted:
             try:
@@ -219,17 +335,25 @@ def main():
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--version-code", type=int)
+    parser.add_argument("--tablet-apk", type=Path)
+    parser.add_argument("--tablet-version-code", type=int)
+    parser.add_argument("--automotive-apk", type=Path)
+    parser.add_argument("--automotive-version-code", type=int)
     parser.add_argument("--tag")
     parser.add_argument("--sha256")
     parser.add_argument("--receipt", type=Path, required=True)
     args = parser.parse_args()
     if not args.probe and (not args.apk or not args.apk.is_file() or not args.version_code
-                           or args.version_code < 1 or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag or "")
+                           or not args.tablet_apk or not args.tablet_apk.is_file() or not args.tablet_version_code
+                           or not args.automotive_apk or not args.automotive_apk.is_file() or not args.automotive_version_code
+                           or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag or "")
                            or not args.sha256
                            or not re.fullmatch(r"[0-9a-f]{64}", args.sha256)):
         parser.error("submission requires a verified APK, release tag, version code, and SHA256")
-    receipt = {"state": "failed", "release_tag": args.tag, "apk_sha256": args.sha256,
-               "version_code": args.version_code}
+    receipt = {"state": "failed", "release_tag": args.tag,
+               "version_codes": {"firetv": args.version_code, "tablet": args.tablet_version_code,
+                                 "automotive": args.automotive_version_code},
+               "apk_sha256": {"firetv": args.sha256}}
     try:
         store = Appstore(os.environ.get("AMAZON_APPSTORE_APP_ID", ""),
                          os.environ.get("AMAZON_APPSTORE_CLIENT_ID", ""),
@@ -239,7 +363,20 @@ def main():
             receipt["state"] = "authenticated"
             receipt["open_edit"] = bool(active and active.get("id"))
         else:
-            receipt["state"] = submit(store, args.apk, args.version_code, args.tag, receipt)
+            packages = {
+                "firetv": {"apk": args.apk, "version_code": args.version_code},
+                "tablet": {"apk": args.tablet_apk, "version_code": args.tablet_version_code},
+                "automotive": {"apk": args.automotive_apk, "version_code": args.automotive_version_code},
+            }
+            for profile, package in packages.items():
+                if profile_for_version_code(package["version_code"]) != profile:
+                    raise ValueError(f"Amazon {profile} APK has a version code in another profile's range")
+                with package["apk"].open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                if profile == "firetv" and digest != args.sha256:
+                    raise ValueError("Amazon Fire TV APK digest does not match its verified release receipt")
+                receipt["apk_sha256"][profile] = digest
+            receipt["state"] = submit(store, packages, args.tag, receipt)
         print(f"Amazon delivery state: {receipt['state']}")
     except (RuntimeError, ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as error:
         receipt["error"] = str(error)

@@ -1084,7 +1084,7 @@ jobs:
       - name: Validate Android-only mode input
         if: ${{ steps.request.outputs.mode == 'android-validation' }}
         run: |
-          echo "Build the signed Fire TV APK only; no release or store submission."
+          echo "Build the signed Amazon Fire TV, tablet and Automotive APKs; no release or store submission."
 
       - name: Validate macOS-only mode input
         if: ${{ steps.request.outputs.mode == 'macos-validation' }}
@@ -1107,7 +1107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(needs.validate-trusted-ref.outputs.mode == 'android-validation' && '["firetv","automotive"]' || '["developer","play","firetv","automotive"]') }}
+        variant: ${{ fromJSON(needs.validate-trusted-ref.outputs.mode == 'android-validation' && '["firetv","tablet","automotive"]' || '["developer","play","firetv","tablet","automotive"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1320,6 +1320,23 @@ jobs:
           --require-compressed-jni
           --output pleazyng-amazon-firetv-provenance.json
 
+      - name: Build signed Amazon Fire Tablet APK
+        env:
+          REVIEW_ACCESS_PUBLIC_KEY: ${{ vars.REVIEW_ACCESS_PUBLIC_KEY }}
+        if: ${{ ((needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') && steps.android-signing.outputs.configured == 'true') && (matrix.variant == 'tablet') }}
+        run: |
+          AMAZON=1 ORG_GRADLE_PROJECT_openiapStore=amazon bash scripts/build_amazon_tablet.sh --release --target-platform android-arm,android-arm64 ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=AMAZON_STORE=true --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --dart-define=LIFETIME_UNLOCK_PRODUCT_ID=pleazyng_lifetime_unlock --obfuscate --split-debug-info=debug-info/android-amazon-tablet
+          cp build/app/outputs/flutter-apk/app-release.apk pleazyng-amazon-tablet.apk
+
+      - name: Verify signed Amazon Fire Tablet APK
+        if: matrix.variant == 'tablet'
+        run: >-
+          python3 scripts/verify_firetv_apk.py pleazyng-amazon-tablet.apk
+          --profile tablet
+          --build-tools "$ANDROID_HOME/build-tools/36.1.0"
+          --require-compressed-jni
+          --output pleazyng-amazon-tablet-provenance.json
+
       - name: Build and verify Fire TV emulator APK
         env:
           REVIEW_ACCESS_PUBLIC_KEY: ${{ vars.REVIEW_ACCESS_PUBLIC_KEY }}
@@ -1375,6 +1392,24 @@ jobs:
           "$tools/aapt" dump xmltree pleazyng-automotive-music.apk AndroidManifest.xml > "$RUNNER_TEMP/automotive-manifest"
           grep -Fq 'android.media.browse.MediaBrowserService' "$RUNNER_TEMP/automotive-manifest"
           if grep -Fq 'com.google.android.gms.car.application' "$RUNNER_TEMP/automotive-manifest"; then exit 1; fi
+
+      - name: Build signed Amazon Automotive APK
+        env:
+          ORG_GRADLE_PROJECT_pleazyngAutomotiveMedia: 'true'
+          REVIEW_ACCESS_PUBLIC_KEY: ${{ vars.REVIEW_ACCESS_PUBLIC_KEY }}
+        if: ${{ ((needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') && steps.android-signing.outputs.configured == 'true') && (matrix.variant == 'automotive') }}
+        run: |
+          AMAZON=1 ORG_GRADLE_PROJECT_openiapStore=amazon python3 scripts/run_android_build.py flutter --verbose build apk --release --target lib/main_automotive.dart --target-platform android-arm64 --dart-define=PLEAZYNG_AUTOMOTIVE_MEDIA=true ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=AMAZON_STORE=true --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --dart-define=LIFETIME_UNLOCK_PRODUCT_ID=pleazyng_lifetime_unlock --obfuscate --split-debug-info=debug-info/automotive-amazon
+          cp build/app/outputs/flutter-apk/app-release.apk pleazyng-amazon-automotive.apk
+
+      - name: Verify signed Amazon Automotive APK
+        if: matrix.variant == 'automotive'
+        run: >-
+          python3 scripts/verify_firetv_apk.py pleazyng-amazon-automotive.apk
+          --profile automotive
+          --build-tools "$ANDROID_HOME/build-tools/36.1.0"
+          --require-compressed-jni
+          --output pleazyng-amazon-automotive-provenance.json
 
       - name: Enforce Android package size and payload policy
         shell: bash
@@ -1453,6 +1488,18 @@ jobs:
           overwrite: true
           compression-level: 0
 
+      - name: Retain Amazon Tablet outputs
+        if: matrix.variant == 'tablet'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-variant-tablet
+          path: |
+            pleazyng-amazon-tablet.apk
+            pleazyng-amazon-tablet-provenance.json
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+
       - name: Retain Automotive validation APK
         if: matrix.variant == 'automotive' && needs.validate-trusted-ref.outputs.mode == 'android-validation'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1472,6 +1519,8 @@ jobs:
           path: |
             pleazyng-automotive-play.aab
             pleazyng-automotive-music.apk
+            pleazyng-amazon-automotive.apk
+            pleazyng-amazon-automotive-provenance.json
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -1543,8 +1592,12 @@ jobs:
           test -s pleazyng-amazon-firetv-provenance.json
           test -s pleazyng-amazon-firetv-emulator-x86_64.apk
           test -s pleazyng-amazon-firetv-emulator-provenance.json
+          test -s pleazyng-amazon-tablet.apk
+          test -s pleazyng-amazon-tablet-provenance.json
           test -s pleazyng-automotive-play.aab
           test -s pleazyng-automotive-music.apk
+          test -s pleazyng-amazon-automotive.apk
+          test -s pleazyng-amazon-automotive-provenance.json
 
       - name: Verify validation outputs
         if: needs.validate-trusted-ref.outputs.mode == 'android-validation'
@@ -1555,7 +1608,11 @@ jobs:
           test -s pleazyng-amazon-firetv-provenance.json
           test -s pleazyng-amazon-firetv-emulator-x86_64.apk
           test -s pleazyng-amazon-firetv-emulator-provenance.json
+          test -s pleazyng-amazon-tablet.apk
+          test -s pleazyng-amazon-tablet-provenance.json
           test -s pleazyng-automotive-music.apk
+          test -s pleazyng-amazon-automotive.apk
+          test -s pleazyng-amazon-automotive-provenance.json
 
       - name: Attest APKs
         if: ${{ needs.validate-trusted-ref.outputs.mode == 'release' }}
@@ -1579,7 +1636,8 @@ jobs:
             pleazyng-android-play.aab
             pleazyng-automotive-play.aab
 
-      - name: Attest signed Fire TV APK
+      - name: Attest signed Amazon APK profiles
+        if: ${{ needs.validate-trusted-ref.outputs.mode == 'release' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
@@ -1587,6 +1645,10 @@ jobs:
             pleazyng-amazon-firetv-provenance.json
             pleazyng-amazon-firetv-emulator-x86_64.apk
             pleazyng-amazon-firetv-emulator-provenance.json
+            pleazyng-amazon-tablet.apk
+            pleazyng-amazon-tablet-provenance.json
+            pleazyng-amazon-automotive.apk
+            pleazyng-amazon-automotive-provenance.json
 
       - name: Upload APKs
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation') }}
@@ -6038,6 +6100,10 @@ jobs:
             fi
             echo artifacts/android-apk/pleazyng-amazon-firetv.apk
             echo artifacts/android-apk/pleazyng-amazon-firetv-provenance.json
+            echo artifacts/android-apk/pleazyng-amazon-tablet.apk
+            echo artifacts/android-apk/pleazyng-amazon-tablet-provenance.json
+            echo artifacts/android-apk/pleazyng-amazon-automotive.apk
+            echo artifacts/android-apk/pleazyng-amazon-automotive-provenance.json
             if [[ -f artifacts/android-apk/pleazyng-amazon-firetv-emulator-x86_64.apk ]]; then
               echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-x86_64.apk
               echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-provenance.json

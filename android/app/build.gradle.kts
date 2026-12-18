@@ -98,6 +98,11 @@ val androidPackageAbis = providers.gradleProperty("target-platform").orNull
 if (androidPackageAbis.isEmpty()) throw GradleException("Android package needs at least one ABI")
 val automotiveMediaBuild = providers.gradleProperty("pleazyngAutomotiveMedia")
   .map { it.toBooleanStrict() }.getOrElse(false)
+val amazonTabletBuild = providers.gradleProperty("pleazyngAmazonTablet")
+  .map { it.toBooleanStrict() }.getOrElse(false)
+if (automotiveMediaBuild && amazonTabletBuild) {
+  throw GradleException("Amazon Tablet and Automotive package profiles cannot be combined")
+}
 val androidProfileFile = rootProject.file("automotive-package-profile.json")
 
 @Suppress("UNCHECKED_CAST")
@@ -1271,8 +1276,10 @@ android {
     }
     minSdk = if (automotiveMediaBuild) 28 else 25 // Fire OS 6.x (API 25); the mpv-android AAR shares the same floor
     targetSdk = flutter.targetSdkVersion
-    // The dedicated Automotive Play track shares the package name and needs its own version codes.
-    versionCode = if (automotiveMediaBuild) 1_000_000_000 + flutter.versionCode else flutter.versionCode
+    // Amazon distributes one APK per device. Keep version codes unique and
+    // increasing with minSdk: Fire TV (25), tablets (25), Automotive (28).
+    versionCode = flutter.versionCode
+    manifestPlaceholders["touchscreenRequired"] = amazonTabletBuild.toString()
     versionName = flutter.versionName
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -1304,7 +1311,11 @@ android {
     }
 
     if (System.getenv("AMAZON") != null && felAarFile == null) {
-      versionCode = (flutter.versionCode ?: 0) + 3000
+      versionCode = when {
+        automotiveMediaBuild -> 1_000_000_000 + (flutter.versionCode ?: 0)
+        amazonTabletBuild -> 500_000_000 + (flutter.versionCode ?: 0)
+        else -> (flutter.versionCode ?: 0) + 3000
+      }
       ndk {
         abiFilters.clear()
         abiFilters += androidPackageAbis

@@ -41,6 +41,8 @@ class AmazonStoreLaneTest(unittest.TestCase):
         self.assertLess(qualification, upload)
         self.assertIn('scripts/qa/test_firetv_emulator.py', amazon_job)
         self.assertIn('if: always()', amazon_job)
+        self.assertIn('--profile tablet --receipt pleazyng-amazon-tablet-provenance.json', amazon_job)
+        self.assertIn('--profile automotive --receipt pleazyng-amazon-automotive-provenance.json', amazon_job)
 
     def run_lane(self, app_id):
         environment = {
@@ -95,36 +97,85 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         self.assertIn("release_tag=v3.0.52", command.call_args_list[0].args[0])
         self.assertFalse(result["channel_failures"])
 
-    def test_large_apk_preserves_targeting_before_committing(self):
+    def packages(self):
+        return {
+            "firetv": {"apk": Mock(), "version_code": 3220},
+            "tablet": {"apk": Mock(), "version_code": 500000220},
+            "automotive": {"apk": Mock(), "version_code": 1000000220},
+        }
+
+    def amazon_targeting(self, selected_profile=None):
+        devices = []
+        groups = (("firetv", 102, "Fire TV Stick"), ("tablet", 40, "Fire HD 10"),
+                  ("automotive", 2, "BMW Series"))
+        for profile, count, label in groups:
+            for index in range(count):
+                devices.append({"id": f"{profile}-{index}", "name": f"{label} {index}",
+                                "status": "TARGETING" if profile == selected_profile else "NOT_TARGETING"})
+        devices[-1]["name"] = "Stellantis Jeep Wagoneer"
+        for index, name in enumerate(("Fire TV Stick 4K Select", "Fire TV Stick HD (2nd generation)",
+                                      "Fire TV Stick 4K")):
+            devices.append({"id": f"vega-{index}", "name": name, "status": "DISABLED"})
+        return {"amazonDevices": devices, "nonAmazonDevices": [], "otherAndroidDevices": "NOT_TARGETING"}
+
+    def test_three_device_profiles_are_added_in_one_edit(self):
         old = {"id": "previous", "versionCode": 3209}
-        new = {"id": "new", "versionCode": 3210}
-        targets = {"amazonDevices": [{"id": "device", "status": "SUPPORTED"}]}
+        firetv = {"id": "previous", "versionCode": 3220}
+        tablet = {"id": "tablet", "versionCode": 500000220}
+        automotive = {"id": "automotive", "versionCode": 1000000220}
+        initial = self.amazon_targeting()
+        firetv_targets = self.amazon_targeting("firetv")
+        tablet_targets = self.amazon_targeting("tablet")
+        auto_targets = self.amazon_targeting("automotive")
+        packages = self.packages()
+        for item in packages.values():
+            item["apk"].stat.return_value.st_size = 50_000
+        store = Mock()
+        store.call.side_effect = [
+            (None, None), ({"id": "edit"}, "created"), ([old], None),
+            (old, "old-etag"), (firetv, None), (initial, "tv-target"),
+            (None, None), (firetv_targets, None), (tablet, None), (initial, "tablet-target"),
+            (None, None), (tablet_targets, None), (automotive, None), (initial, "auto-target"),
+            (None, None), (auto_targets, None), ([firetv, tablet, automotive], None),
+            ({"listings": {}}, None), ({"id": "edit"}, "before-validation"),
+            ({"id": "edit"}, "validated"), ({"id": "edit"}, None),
+        ]
+        receipt = {}
+        self.assertEqual(delivery.submit(store, packages, "v3.0.61", receipt), "submitted_for_review")
+        calls = store.call.call_args_list
+        self.assertEqual(calls[8].args[1:], ("POST", "/edit/apks/upload"))
+        self.assertEqual(calls[12].args[1:], ("POST", "/edit/apks/upload"))
+        self.assertEqual(calls[-1].args[1:], ("POST", "/edit/commit"))
+        self.assertEqual(calls[-1].kwargs["etag"], "validated")
+        self.assertEqual(receipt["previous_version_codes"], {"firetv": 3209})
+        self.assertEqual(receipt["firetv_targeted_devices"], 102)
+        self.assertEqual(receipt["vega_catalog_devices"], 3)
+        self.assertEqual(receipt["tablet_targeted_devices"], 40)
+        self.assertEqual(receipt["automotive_targeted_devices"], 2)
+
+    def test_large_replacement_preserves_existing_firetv_targeting(self):
+        old = {"id": "previous", "versionCode": 3209}
+        new = {"id": "new", "versionCode": 3220}
+        targets = {"amazonDevices": [{"id": "tv-device", "status": "TARGETING"}]}
         apk = Mock()
         apk.stat.return_value.st_size = 910_794_926
         store = Mock()
         store.call.side_effect = [
-            (None, None), ({"id": "edit"}, "edit-created"), ([old], None),
             (targets, "old-target"), ({"fileId": "file"}, None), (new, None),
-            (old, "old-apk"), (None, None), ({}, "new-target"), (targets, None),
-            (targets, None), ([new], None), ({"listings": {}}, None), ({"id": "edit"}, "before-validation"),
-            ({"id": "edit"}, "validated"), ({"id": "edit"}, None),
+            (old, "old-apk"), (None, None), ({}, "new-target"), (None, None), (targets, None),
         ]
-        receipt = {}
-        self.assertEqual(delivery.submit(store, apk, 3210, "v3.0.51", receipt), "submitted_for_review")
+        delivery.replace_binary(store, "/edit", old, apk, 3220)
         calls = store.call.call_args_list
-        self.assertEqual(calls[4].args[1:], ("POST", "/edit/apks/large/upload"))
-        self.assertEqual(calls[5].kwargs["payload"], {"fileId": "file"})
-        self.assertEqual(calls[7].args[1:], ("DELETE", "/edit/apks/previous"))
-        self.assertEqual(calls[9].kwargs, {"payload": targets, "etag": "new-target"})
-        self.assertEqual(calls[-1].args[1:], ("POST", "/edit/commit"))
-        self.assertEqual(calls[-1].kwargs["etag"], "validated")
-        self.assertEqual(receipt["previous_version_code"], 3209)
+        self.assertEqual(calls[1].args[1:], ("POST", "/edit/apks/large/upload"))
+        self.assertEqual(calls[2].kwargs["payload"], {"fileId": "file"})
+        self.assertEqual(calls[4].args[1:], ("DELETE", "/edit/apks/previous"))
+        self.assertEqual(calls[6].kwargs, {"payload": targets, "etag": "new-target"})
 
     def test_open_operator_edit_is_never_modified(self):
         store = Mock()
         store.call.return_value = ({"id": "operator-edit"}, "operator")
         with self.assertRaisesRegex(RuntimeError, "has an open edit"):
-            delivery.submit(store, Mock(), 3210, "v3.0.51", {})
+            delivery.submit(store, self.packages(), "v3.0.61", {})
         store.call.assert_called_once_with("read open edit", "GET")
 
     def test_large_attach_waits_for_the_same_uploaded_file(self):
@@ -152,10 +203,12 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         store = Mock()
         store.call.side_effect = [
             (None, None), ({"id": "ours"}, "created"),
-            ([{"id": "live-apk", "versionCode": 3211}], None),
+            ([{"id": "live-firetv", "versionCode": 3221},
+              {"id": "live-tablet", "versionCode": 500000221},
+              {"id": "live-auto", "versionCode": 1000000221}], None),
             ({"id": "ours"}, "latest"), (None, None),
         ]
-        self.assertEqual(delivery.submit(store, Mock(), 3210, "v3.0.51", {}), "already_current_or_newer")
+        self.assertEqual(delivery.submit(store, self.packages(), "v3.0.61", {}), "already_current_or_newer")
         store.call.assert_called_with("remove task draft", "DELETE", "/ours", etag="latest")
 
     def test_only_missing_required_notes_are_filled(self):
@@ -168,25 +221,35 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         delivery.fill_required_release_notes(store, "/edit", "v3.0.51")
         store.call.assert_called_with(
             "set required release notes", "PUT", "/edit/listings/en_US", etag="listing",
-            payload={**target, "recentChanges": "Pleazyng 3.0.51 for Fire TV. "
+            payload={**target, "recentChanges": "Pleazyng 3.0.51 for Fire TV, Fire tablets, and Amazon Automotive. "
                      "Full release notes are available in the Pleazyng project on GitHub."},
         )
 
     def test_ambiguous_commit_preserves_the_edit_for_reconciliation(self):
-        apk = Mock()
-        apk.stat.return_value.st_size = 50_000
+        packages = self.packages()
+        for item in packages.values():
+            item["apk"].stat.return_value.st_size = 50_000
         old = {"id": "previous", "versionCode": 3209}
-        new = {"id": "previous", "versionCode": 3210}
+        firetv = {"id": "previous", "versionCode": 3220}
+        tablet = {"id": "tablet", "versionCode": 500000220}
+        automotive = {"id": "automotive", "versionCode": 1000000220}
+        initial = self.amazon_targeting()
+        firetv_targets = self.amazon_targeting("firetv")
+        tablet_targets = self.amazon_targeting("tablet")
+        auto_targets = self.amazon_targeting("automotive")
         store = Mock()
         store.call.side_effect = [
             (None, None), ({"id": "edit"}, "created"), ([old], None),
-            (old, "old-apk"), (new, None), ([new], None), ({"listings": {}}, None),
+            (old, "old-apk"), (firetv, None), (initial, "tv-target"), (None, None),
+            (firetv_targets, None), (tablet, None), (initial, "tablet-target"), (None, None),
+            (tablet_targets, None), (automotive, None), (initial, "auto-target"), (None, None),
+            (auto_targets, None), ([firetv, tablet, automotive], None), ({"listings": {}}, None),
             ({"id": "edit"}, "before-validation"), ({"id": "edit"}, "validated"),
             TimeoutError("commit response lost"),
         ]
         receipt = {}
         with self.assertRaises(TimeoutError):
-            delivery.submit(store, apk, 3210, "v3.0.51", receipt)
+            delivery.submit(store, packages, "v3.0.61", receipt)
         self.assertTrue(receipt["commit_attempted"])
         self.assertEqual(store.call.call_args.args[1:], ("POST", "/edit/commit"))
 

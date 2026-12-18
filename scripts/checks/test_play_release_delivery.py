@@ -21,6 +21,8 @@ class DeliveryTests(unittest.TestCase):
     def release(self):
         names = set('''pleazyng-android-arm64-v8a.tar.gz pleazyng-android-armeabi-v7a.tar.gz
             pleazyng-android-x86_64.tar.gz pleazyng-amazon-firetv.apk pleazyng-amazon-firetv-provenance.json
+            pleazyng-amazon-tablet.apk pleazyng-amazon-tablet-provenance.json
+            pleazyng-amazon-automotive.apk pleazyng-amazon-automotive-provenance.json
             pleazyng-linux-x64.tar.gz pleazyng-linux-arm64.tar.gz pleazyng-windows-x64-portable.7z
             pleazyng-windows-arm64-portable.zip pleazyng-macos.dmg pleazyng-ios-unsigned.ipa
             pleazyng-tvos-unsigned.ipa pleazyng-tizen-arm-tester-handoff.zip

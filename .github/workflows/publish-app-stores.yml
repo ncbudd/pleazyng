@@ -374,12 +374,19 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/store-assets"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern pleazyng-amazon-firetv.apk --pattern pleazyng-amazon-firetv-provenance.json --pattern SHA256SUMS.txt \
+            --pattern pleazyng-amazon-firetv.apk --pattern pleazyng-amazon-firetv-provenance.json \
+            --pattern pleazyng-amazon-tablet.apk --pattern pleazyng-amazon-tablet-provenance.json \
+            --pattern pleazyng-amazon-automotive.apk --pattern pleazyng-amazon-automotive-provenance.json \
+            --pattern SHA256SUMS.txt \
             --dir "$RUNNER_TEMP/store-assets"
           cd "$RUNNER_TEMP/store-assets"
           sha256sum --check --ignore-missing SHA256SUMS.txt
           python3 "$GITHUB_WORKSPACE/scripts/verify_firetv_apk.py" pleazyng-amazon-firetv.apk \
             --receipt pleazyng-amazon-firetv-provenance.json
+          python3 "$GITHUB_WORKSPACE/scripts/verify_firetv_apk.py" pleazyng-amazon-tablet.apk \
+            --profile tablet --receipt pleazyng-amazon-tablet-provenance.json
+          python3 "$GITHUB_WORKSPACE/scripts/verify_firetv_apk.py" pleazyng-amazon-automotive.apk \
+            --profile automotive --receipt pleazyng-amazon-automotive-provenance.json
           if jq -e '.schema_version == 2 and .profile == "device"' pleazyng-amazon-firetv-provenance.json >/dev/null; then
             gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --pattern pleazyng-amazon-firetv-emulator-x86_64.apk --pattern pleazyng-amazon-firetv-emulator-provenance.json \
@@ -395,12 +402,14 @@ jobs:
             echo "FIRETV_EMULATOR_APK=$RUNNER_TEMP/store-assets/pleazyng-amazon-firetv.apk" >> "$GITHUB_ENV"
           fi
           if [[ -n "$SOURCE_SHA" ]]; then
-            for asset in pleazyng-amazon-firetv.apk pleazyng-amazon-firetv-provenance.json pleazyng-amazon-firetv-emulator-x86_64.apk pleazyng-amazon-firetv-emulator-provenance.json; do
+            for asset in pleazyng-amazon-firetv.apk pleazyng-amazon-firetv-provenance.json pleazyng-amazon-tablet.apk pleazyng-amazon-tablet-provenance.json pleazyng-amazon-automotive.apk pleazyng-amazon-automotive-provenance.json pleazyng-amazon-firetv-emulator-x86_64.apk pleazyng-amazon-firetv-emulator-provenance.json; do
               if [[ ! -f "$asset" ]]; then continue; fi
               gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" \
                 --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml" --source-digest "$SOURCE_SHA"
             done
             jq -e --arg version "${RELEASE_TAG#v}" '.version == $version' pleazyng-amazon-firetv-provenance.json >/dev/null
+            jq -e --arg version "${RELEASE_TAG#v}" '.version == $version and .profile == "tablet"' pleazyng-amazon-tablet-provenance.json >/dev/null
+            jq -e --arg version "${RELEASE_TAG#v}" '.version == $version and .profile == "automotive"' pleazyng-amazon-automotive-provenance.json >/dev/null
           fi
 
       - name: Install Android TV emulator image
@@ -490,11 +499,20 @@ jobs:
         run: |
           set -euo pipefail
           apk="$RUNNER_TEMP/store-assets/pleazyng-amazon-firetv.apk"
+          tablet_apk="$RUNNER_TEMP/store-assets/pleazyng-amazon-tablet.apk"
+          automotive_apk="$RUNNER_TEMP/store-assets/pleazyng-amazon-automotive.apk"
           badging=$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk")
           version=$(sed -n "s/^package: .*versionCode='\([0-9]\+\)'.*/\1/p" <<< "$badging")
           test -n "$version"
           sha256=$(jq -er .sha256 "$RUNNER_TEMP/store-assets/pleazyng-amazon-firetv-provenance.json")
-          args=(--apk "$apk" --version-code "$version" --tag "$RELEASE_TAG" --sha256 "$sha256")
+          tablet_badging=$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$tablet_apk")
+          tablet_version=$(sed -n "s/^package: .*versionCode='\([0-9]\+\)'.*/\1/p" <<< "$tablet_badging")
+          automotive_badging=$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$automotive_apk")
+          automotive_version=$(sed -n "s/^package: .*versionCode='\([0-9]\+\)'.*/\1/p" <<< "$automotive_badging")
+          test -n "$tablet_version" && test -n "$automotive_version"
+          args=(--apk "$apk" --version-code "$version" --tag "$RELEASE_TAG" --sha256 "$sha256"
+                --tablet-apk "$tablet_apk" --tablet-version-code "$tablet_version"
+                --automotive-apk "$automotive_apk" --automotive-version-code "$automotive_version")
           if [[ "$AMAZON_MODE" == verify ]]; then
             args+=(--probe)
           fi

@@ -1438,8 +1438,14 @@ open class MpvPlayerPlugin(
                   val pack = checkNotNull(packs).getJSONObject(name)
                   val size = pack.getLong("bytes")
                   PackedMotionModel.extract(
-                    input, output, pack.getLong("packedBytes"), pack.getString("sha256"),
-                    size, 0L, size, expectedHash
+                    input,
+                    output,
+                    pack.getLong("packedBytes"),
+                    pack.getString("sha256"),
+                    size,
+                    0L,
+                    size,
+                    expectedHash
                   )
                 } else {
                   input.copyTo(output)

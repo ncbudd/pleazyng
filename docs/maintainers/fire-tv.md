@@ -1,10 +1,15 @@
-# Amazon Fire TV / Stick release
+# Amazon Appstore Android release
 
-The signed universal `pleazyng-amazon-firetv.apk` is required for every versioned
-release, alongside `pleazyng-amazon-firetv-provenance.json`. It includes ARMv7 and
-ARM64 for Fire TV hardware plus x86_64 so the exact signed APK can run in the
-Android TV form-factor emulator before an Amazon upload. This Android APK does not
-establish compatibility with Amazon devices running a different operating system.
+Every versioned release contains three signed Fire OS APKs and matching
+provenance receipts: `pleazyng-amazon-firetv.apk`,
+`pleazyng-amazon-tablet.apk`, and `pleazyng-amazon-automotive.apk`. Fire TV is
+ARMv7+ARM64; the TV emulator build is a separate x86_64 APK and is not uploaded.
+The tablet APK is ARMv7+ARM64 and requires a touchscreen. Automotive is ARM64,
+requires the Automotive hardware feature and has minSdk 28. The Fire TV and tablet
+profiles have minSdk 25. All three use the same package name and distinct,
+increasing version-code ranges (3xxx, 500-million, and 1-billion respectively).
+The separate Vega OS `.vpkg` is submitted through the Vega track and is not an
+Android device target.
 
 The release job uses the existing Android signing secrets and fails if they are
 missing or incomplete. It selects the Amazon OpenIAP dependency and compiles
@@ -13,11 +18,10 @@ missing or incomplete. It selects the Amazon OpenIAP dependency and compiles
 SKU has that identifier, updated name/description/artwork, and the retained USD
 $2.99 base price. Apple and Google store records must be reconciled separately.
 
-`verify_firetv_apk.py` verifies the APK signature, rejects Android debug signing,
-checks `org.snapetech.pleazyng`, the enabled/exported Leanback launcher activity or
-alias in the compiled manifest, optional touchscreen, ARMv7/ARM64/x86_64 runtimes,
-and the bundled Amazon authentication public key. Its receipt records the APK
-hash, size, signer fingerprint, version and static qualification.
+`verify_firetv_apk.py` verifies the signing certificate, package identity,
+launcher or Automotive manifest, required hardware features, SDK floor, exact
+ABI set, compressed JNI payload and Amazon authentication key. Its profile
+receipts bind the artifact hash, size, signer fingerprint and version.
 
 New Amazon builds compress the native libraries in the universal APK. Fire OS
 extracts the ABI it uses instead of keeping all three ABI payloads uncompressed
@@ -28,14 +32,24 @@ download size and the size after extracting one ABI separate when measuring
 this change. Confirm installation on the affected Fire OS devices before
 reporting restored store coverage.
 
-Every Amazon store-upload run installs the exact signed release APK into an
-Android TV API 36 x86_64 emulator. `scripts/qa/test_firetv_emulator.py` verifies
+Every Amazon store-upload run installs the exact signed Fire TV release APK into
+an Android TV API 36 x86_64 emulator. `scripts/qa/test_firetv_emulator.py` verifies
 the emulator ABI, installs the package, launches its Leanback entry point, checks
 that the app remains in the foreground after remote D-pad input, scans app logcat
 for fatal crashes, and retains a screenshot, log, and hash-bound JSON receipt.
-This gate runs before Fastlane can upload anything to Amazon; emulator or app
-failure stops the upload. The emulator is a repeatable TV-form-factor smoke test,
-not a substitute for Fire OS device, playback, billing or purchase qualification.
+This gate runs before App Submission API changes are committed; emulator or app
+failure stops the submission. Static tablet and Automotive APK checks run before
+the same edit is committed. The emulator is a TV-form-factor smoke test, not a
+substitute for Fire OS hardware, tablet touch, vehicle, playback, billing or
+purchase qualification.
+
+The current `mpv-android` AAR manifest declares `minSdkVersion=25`. The console
+reports Fire OS 5 devices at API 22 and says minSdk 22 or lower is required to
+target them. Those devices remain incompatible until the native playback AAR and
+application are rebuilt and qualified for API 22; do not describe the API 25
+Fire TV package as supporting them. The same minimum excludes Amazon tablet
+models below API 25. Amazon's supported-device counts after parsing the new APKs
+are the release evidence for actual catalog targeting.
 
 To produce only the signed Amazon APK from current main, without creating or changing
 a release or uploading to a store:
@@ -63,13 +77,15 @@ source attestation, checksums, and the Android TV emulator smoke test. It
 submits the draft for Amazon review and retains a version- and hash-bound
 receipt. Amazon controls review and availability.
 
-Amazon accepts one active edit per app. Automatic delivery waits when an
-operator draft is open or Amazon is reviewing an update. It never replaces a
-newer store binary with an older one. APKs above 300 MB use Amazon's large upload
-and attach API. Before committing, the workflow verifies the replacement and
-the existing device targeting. It fills missing required release notes and
-retains the existing listing assets and IAP configuration. If a commit response is lost or an edit remains
-open, check the receipt and the Amazon console for that edit before retrying.
+Amazon accepts one active edit per app and blocks updates while an app is in
+review. Automatic delivery waits when an operator draft is open or Amazon is
+reviewing an update. It replaces the Fire TV APK while preserving its targeting,
+adds the tablet and Automotive APKs, checks all three version codes and device
+targeting results, and validates one edit before committing it. APKs above 300 MB
+use Amazon's large upload and attach API. The workflow fills missing required
+release notes and retains listing assets and IAP configuration. If a commit
+response is lost or an edit remains open, inspect the receipt and console before
+retrying.
 For a fresh retry against an existing published release, run:
 
 ```sh
