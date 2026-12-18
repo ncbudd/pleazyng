@@ -151,7 +151,9 @@ class SigningOptionsTests(unittest.TestCase):
             "pleazyng-linux-arm64.rpm", "pleazyng-linux-arm64.pkg.tar.zst", "pleazyng-linux-arm64.flatpak",
             "pleazyng-linux-arm64.snap", "pleazyng-linux-x86_64.AppImage",
             "pleazyng-tizen-arm-tester-handoff.zip", "pleazyng-amazon-firetv.apk",
-            "pleazyng-amazon-firetv-provenance.json", "webos-SHA256SUMS.txt", "pleazyng-webos.ipk",
+            "pleazyng-amazon-firetv-provenance.json", "pleazyng-amazon-tablet.apk",
+            "pleazyng-amazon-tablet-provenance.json", "pleazyng-amazon-automotive.apk",
+            "pleazyng-amazon-automotive-provenance.json", "webos-SHA256SUMS.txt", "pleazyng-webos.ipk",
         }
         with patch.object(release, "release_metadata", return_value={"assets": [{"name": name} for name in core_assets]}), \
              patch.object(release, "configured_repo_names", return_value=set()), \
