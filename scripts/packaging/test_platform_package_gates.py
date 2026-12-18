@@ -179,7 +179,7 @@ if Path(sys.argv[0]).name == 'vega':
     project = Path(sys.argv[sys.argv.index('--outputDir') + 1])
     (project / 'src').mkdir(parents=True)
     (project / 'assets').mkdir()
-    (project / 'manifest.toml').write_text('title = "Fixture"\\nversion = "0.0.1"\\nbuild-number = 1\\n')
+    (project / 'manifest.toml').write_text('title = "Fixture"\\nversion = "0.0.1"\\nbuild-number = 1\\n[[components.interactive]]\\nid = "org.snapetech.fixture.main"\\ncategories = ["com.amazon.category.main"]\\n')
     (project / 'package.json').write_text(json.dumps({'dependencies': {}}))
     (project / 'babel.config.js').write_text('module.exports = {};\\n')
 elif sys.argv[1:] == ['ci']:
