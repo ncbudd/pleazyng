@@ -51,7 +51,7 @@ for service in services:
 manifest.write_text(text)
 package = project / 'package.json'
 config = json.loads(package.read_text())
-config['dependencies']['@amazon-devices/react-native-w3cmedia'] = '~2.1.80'
+config['dependencies']['@amazon-devices/react-native-w3cmedia'] = '2.3.5'
 config.setdefault('devDependencies', {})['@babel/plugin-transform-react-jsx'] = '^7.27.1'
 package.write_text(json.dumps(config, indent=2) + '\n')
 babel = project / 'babel.config.js'

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Use the current Amazon media module for Vega builds with the SDK 2 runtime.
 - Include the Amazon Vega OS playback preview packages in versioned GitHub releases.
 - Tighten hosted APT source matching, keep runner-selection receipts out of CI logs, and use wide sample counts for Moonlight audio and motion tests.
 - Find eBooks, Audiobooks and Comics under Libraries before connecting a source. Open a shelf to import files or connect a catalog. Games is visible by default on supported devices with setup for Steam Remote Play and Moonlight.
