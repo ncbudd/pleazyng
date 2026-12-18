@@ -18,6 +18,7 @@ import 'package:plezy/utils/platform_detector.dart';
 import 'package:plezy/widgets/catalog_source_logo.dart';
 import 'package:plezy/widgets/search_input_field.dart';
 import 'package:plezy/widgets/fitting_title_text.dart';
+import 'package:plezy/widgets/hub_section.dart';
 import 'package:plezy/widgets/optimized_media_image.dart' show ClearLogoImage;
 import 'package:plezy/widgets/tv_spotlight_background.dart';
 import 'package:provider/provider.dart';
@@ -274,7 +275,7 @@ void main() {
   }
 
   testWidgets('TV source switcher is reachable from the browse rail and changes source', (tester) async {
-    final sources = await _pumpExplore(tester);
+    final sources = await _pumpExplore(tester, tv: true);
     tester.state<ExploreScreenState>(find.byType(ExploreScreen)).focusActiveTabIfReady();
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'tv_browse_rail');
@@ -348,24 +349,30 @@ void main() {
   });
 
   testWidgets('a null-style Plex provider hub keeps the existing Explore shelf', (tester) async {
-    final sources = await _pumpExplore(tester);
+    final sources = await _pumpExplore(tester, tv: false);
 
     await sources.setActiveSource(CatalogSourceId.plex);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Trending on Plex'), findsOneWidget);
-    expect(find.text('Plex Recommendation'), findsAtLeast(1));
+    final plexHub = tester
+        .widgetList<HubSection>(find.byType(HubSection))
+        .singleWhere((section) => section.hub.title == 'Trending on Plex');
+    expect(plexHub.hub.items.map((item) => item.title), contains('Plex Recommendation'));
   });
 
   testWidgets('an explicit shelf-style Plex hub keeps the existing Explore shelf', (tester) async {
-    final sources = await _pumpExplore(tester, plexHubStyle: CatalogHubStyle.shelf);
+    final sources = await _pumpExplore(tester, tv: false, plexHubStyle: CatalogHubStyle.shelf);
 
     await sources.setActiveSource(CatalogSourceId.plex);
     await tester.pumpAndSettle();
 
     expect(find.text('Trending on Plex'), findsOneWidget);
-    expect(find.text('Plex Recommendation'), findsAtLeast(1));
+    final plexHub = tester
+        .widgetList<HubSection>(find.byType(HubSection))
+        .singleWhere((section) => section.hub.title == 'Trending on Plex');
+    expect(plexHub.hub.items.map((item) => item.title), contains('Plex Recommendation'));
   });
 
   testWidgets('an availability-platforms hub is not rendered as a title shelf', (tester) async {

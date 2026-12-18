@@ -30,6 +30,7 @@ final class _Harness {
   late final FakePlayStore play;
   late final SupporterService service;
   final _openerKey = GlobalKey();
+  bool _disposed = false;
 
   Future<void> pump(WidgetTester tester, {Widget? body}) async {
     await tester.pumpWidget(
@@ -65,8 +66,15 @@ final class _Harness {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     service.dispose();
     await platform.close();
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await dispose();
   }
 }
 
@@ -160,6 +168,7 @@ void main() {
 
     expect(find.text(t.appAccess.lifetimeTitle), findsOneWidget);
     expect(find.text(t.appAccess.pending), findsNothing);
+    await harness.finish(tester);
   });
 
   testWidgets('a failed purchase shows the error and Buy works again', (tester) async {
@@ -308,6 +317,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(find.byType(SupporterSheet), findsNothing);
+      await harness.finish(tester);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('on a short TV-like screen the intro stays in view whenever focus reaches the top button', (
@@ -388,6 +398,7 @@ void main() {
 
       expect(find.text(t.appAccess.lifetimeTitle), findsOneWidget);
       expect(find.text(t.appAccess.lifetimeBody), findsOneWidget);
+      await harness.finish(tester);
     });
   });
 }
