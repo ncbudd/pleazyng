@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Build the experimental direct-play client using the installed Vega 2 SDK.
+# Build the preview or Appstore test candidate using the installed Vega 2 SDK.
 set -euo pipefail
+profile=preview
+if [[ ${1:-} == --appstore-candidate ]]; then
+  profile=appstore
+  shift
+fi
 if [[ $# != 1 || -e $1 || -L $1 ]]; then
-  echo 'Usage: vega/build.sh NEW_OUTPUT_DIRECTORY' >&2
+  echo 'Usage: vega/build.sh [--appstore-candidate] NEW_OUTPUT_DIRECTORY' >&2
   exit 2
 fi
 output=$(realpath -m -- "$1")
@@ -13,13 +18,24 @@ mkdir "$work/web" "$work/packages"
 cp "$src"/{package.json,package-lock.json} "$work/web/"
 cp -r "$src/web" "$work/web/"
 (cd "$work/web" && npm ci && npm run bundle)
-vega project generate --template vegaWebview --name PleazyngMotion \
-  --packageId org.snapetech.pleazyng.motionpreview --outputDir "$work/project"
+project_name=PleazyngMotion
+package_id=org.snapetech.pleazyng.motionpreview
+package_prefix=pleazyng-motion
+store_support="$src/StoreSupport.tsx"
+if [[ $profile == appstore ]]; then
+  project_name=Pleazyng
+  package_id=org.snapetech.pleazyng
+  package_prefix=pleazyng-amazon-vega
+  store_support="$src/store/StoreSupport.tsx"
+fi
+vega project generate --template vegaWebview --name "$project_name" \
+  --packageId "$package_id" --outputDir "$work/project"
 cp "$src/"{App.tsx,NativeAudio.tsx,gameInvite.ts} "$work/project/src/"
+cp "$store_support" "$work/project/src/StoreSupport.tsx"
 cp "$work/web/web/"{index.html,bundle.js} "$work/project/assets/"
 cp "$work/web/node_modules/mediabunny/LICENSE" "$work/project/assets/Mediabunny-LICENSE.txt"
 cp "$src/third-party.html" "$work/project/assets/"
-python3 - "$src/../pubspec.yaml" "$work/project" <<'PY'
+python3 - "$src/../pubspec.yaml" "$work/project" "$profile" <<'PY'
 import json
 import re
 import sys
@@ -30,7 +46,11 @@ if not version:
 project = Path(sys.argv[2])
 manifest = project / 'manifest.toml'
 text = manifest.read_text()
-for key, replacement in [('title', '"Pleazyng Motion Preview"'), ('version', f'"{version[1]}"'), ('build-number', version[2])]:
+appstore = sys.argv[3] == 'appstore'
+title = 'Pleazyng' if appstore else 'Pleazyng Motion Preview'
+if 'com.amazon.category.main' not in text:
+    raise SystemExit('Vega launcher category missing from generated manifest')
+for key, replacement in [('title', json.dumps(title)), ('version', f'"{version[1]}"'), ('build-number', version[2])]:
     text, count = re.subn(rf'^{key} = [^\n]+$', f'{key} = {replacement}', text, flags=re.M)
     if count != 1:
         raise SystemExit(f"Unexpected Vega manifest field {key}")
@@ -52,6 +72,8 @@ manifest.write_text(text)
 package = project / 'package.json'
 config = json.loads(package.read_text())
 config['dependencies']['@amazon-devices/react-native-w3cmedia'] = '2.3.5'
+if appstore:
+    config['dependencies']['@amazon-devices/keplerscript-appstore-iap-lib'] = '2.13.0'
 config.setdefault('devDependencies', {})['@babel/plugin-transform-react-jsx'] = '^7.27.1'
 package.write_text(json.dumps(config, indent=2) + '\n')
 babel = project / 'babel.config.js'
@@ -79,7 +101,7 @@ PY
 for arch in aarch64 armv7 x86_64; do
   files=("$work/project/build/$arch-release/"*.vpkg)
   [[ ${#files[@]} == 1 && -s ${files[0]} ]]
-  cp -- "${files[0]}" "$work/packages/pleazyng-motion-$arch.vpkg"
+  cp -- "${files[0]}" "$work/packages/$package_prefix-$arch.vpkg"
 done
 # Measure the actual SDK packages before creating a distributable directory.
 # Some SDK versions use opaque VPKG containers; those retain an archive-byte

@@ -7,6 +7,7 @@ import {
 } from '@amazon-devices/react-native-kepler';
 import {allowGameNavigation, GameInvite, gameInvite} from './gameInvite';
 import {NativeAudio} from './NativeAudio';
+import {StoreSupport} from './StoreSupport';
 
 export function App() {
   usePreventHideSplashScreen();
@@ -41,6 +42,7 @@ export function App() {
           <Text accessibilityLiveRegion="polite" style={styles.text}>{error || invite?.title}</Text>
         </View>
       )}
+      {!invite && <StoreSupport />}
       {invite ? (
         <WebView
           key="game"

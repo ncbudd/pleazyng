@@ -37,9 +37,17 @@ Fire OS updates automatically submit through the Amazon App Submission API.
 That API documents Android APK uploads. Amazon documents VPKG submission through
 the Developer Console's separate Vega OS release track. To use the existing
 Pleazyng listing, Amazon requires the package name `org.snapetech.pleazyng`
-and integration with Vega's IAP libraries. The GitHub preview keeps its preview
-package ID and has no Vega billing integration, so it is unsuitable for
-submission on that track.
+and integration with Vega's IAP libraries. The GitHub preview uses its preview package ID.
+
+Dispatch **Build Amazon Vega OS packages** with **appstore_candidate** enabled,
+or run `vega/build.sh --appstore-candidate /path/to/new/output-directory`.
+This produces `pleazyng-amazon-vega-*.vpkg` with the production package ID and
+the Vega IAP library. The candidate lets a tester check whether the current
+Amazon account has a valid lifetime receipt. It does not initiate payments,
+grant app features, or link receipts to a Pleazyng account. Use the retail
+architecture for Live App Testing, including a purchase already owned on Fire
+OS and an account without the entitlement. The playback UI is still the
+direct-URL client.
 
 [Amazon App Submission API](https://developer.amazon.com/docs/app-submission-api/overview)
 and [Vega submission requirements](https://developer.amazon.com/docs/vega/2.0/app-submission).

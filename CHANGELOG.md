@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Add a Vega Live App Testing build with the Pleazyng package ID and an Amazon lifetime purchase check.
 - Use the current Amazon media module for Vega builds with the SDK 2 runtime.
 - Include the Amazon Vega OS playback preview packages in versioned GitHub releases.
 - Tighten hosted APT source matching, keep runner-selection receipts out of CI logs, and use wide sample counts for Moonlight audio and motion tests.

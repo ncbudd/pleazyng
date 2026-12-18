@@ -11,6 +11,11 @@ on:
       recovery_source:
         type: string
   workflow_dispatch:
+    inputs:
+      appstore_candidate:
+        description: Build the production-identity VPKG for Amazon Live App Testing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,11 +61,17 @@ jobs:
           source "$HOME/vega/env"
           vega sdk install "$VEGA_SDK_VERSION" --non-interactive
       - name: Build and verify all Vega packages
+        env:
+          APPSTORE_CANDIDATE: ${{ inputs.appstore_candidate }}
         if: steps.release-mode.outputs.append_only != 'true'
         run: |
           set -eo pipefail
           source "$HOME/vega/env"
-          vega/build.sh "$RUNNER_TEMP/pleazyng-vega"
+          profile=()
+          if [[ "$APPSTORE_CANDIDATE" == true ]]; then
+            profile+=(--appstore-candidate)
+          fi
+          vega/build.sh "${profile[@]}" "$RUNNER_TEMP/pleazyng-vega"
           cd "$RUNNER_TEMP/pleazyng-vega"
           sha256sum --check SHA256SUMS
           mv SHA256SUMS vega-SHA256SUMS.txt
@@ -72,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.release-mode.outputs.append_only != 'true'
         with:
-          name: amazon-vega
+          name: ${{ inputs.appstore_candidate && 'amazon-vega-appstore-candidate' || 'amazon-vega' }}
           path: ${{ runner.temp }}/pleazyng-vega/
           if-no-files-found: error
           overwrite: true
