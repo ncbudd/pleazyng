@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Include the Amazon Vega OS playback preview packages in versioned GitHub releases.
 - Tighten hosted APT source matching, keep runner-selection receipts out of CI logs, and use wide sample counts for Moonlight audio and motion tests.
 - Find eBooks, Audiobooks and Comics under Libraries before connecting a source. Open a shelf to import files or connect a catalog. Games is visible by default on supported devices with setup for Steam Remote Play and Moonlight.
 - Open show, movie, season and episode details from their labels. Back from Settings or the open navigation rail returns to Home with the rail collapsed, and Back from Home asks to exit.

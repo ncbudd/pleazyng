@@ -25,3 +25,21 @@ This is a regression guard, not a predicted package size. `package-size.json`
 records archive bytes and inspected payload bytes when the SDK container is
 readable as a ZIP; otherwise payload size remains unknown. The report stays
 beside the packages and `SHA256SUMS`, outside the installed application.
+
+## GitHub releases and Amazon submission
+
+The normal release build runs the Vega SDK on Ubuntu and publishes the three
+preview VPKGs with their SHA-256 checksums, size report, and build attestations.
+The **Build Amazon Vega OS packages** workflow can also build and test Vega on
+its own. The x86_64 package is for virtual-device testing.
+
+Fire OS updates automatically submit through the Amazon App Submission API.
+That API documents Android APK uploads. Amazon documents VPKG submission through
+the Developer Console's separate Vega OS release track. To use the existing
+Pleazyng listing, Amazon requires the package name `org.snapetech.pleazyng`
+and integration with Vega's IAP libraries. The GitHub preview keeps its preview
+package ID and has no Vega billing integration, so it is unsuitable for
+submission on that track.
+
+[Amazon App Submission API](https://developer.amazon.com/docs/app-submission-api/overview)
+and [Vega submission requirements](https://developer.amazon.com/docs/vega/2.0/app-submission).
