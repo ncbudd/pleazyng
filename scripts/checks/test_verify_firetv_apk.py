@@ -76,9 +76,9 @@ class FireTVAPKTest(unittest.TestCase):
                 f"versionCode='{version_code}'\nsdkVersion:'{min_sdk}'\n"
             )
             if profile == 'tablet':
-                badging += "uses-feature: name='android.hardware.touchscreen'\n"
+                badging += "  uses-feature: name='android.hardware.touchscreen'\n"
             elif profile == 'automotive':
-                badging += "uses-feature: name='android.hardware.type.automotive'\n"
+                badging += "  uses-feature: name='android.hardware.type.automotive'\n"
             manifest = MANIFEST if tv else ''
             if profile == 'tablet':
                 manifest = MANIFEST.replace('LEANBACK_LAUNCHER', 'LAUNCHER')

@@ -94,9 +94,9 @@ def inspect_apk(apk: Path, build_tools: Path, *, require_compressed_jni: bool = 
     leanback_launcher = has_launcher(manifest, 'android.intent.category.LEANBACK_LAUNCHER')
     phone_launcher = has_launcher(manifest, 'android.intent.category.LAUNCHER')
     touchscreen_required = bool(re.search(
-        r"^uses-feature: name='android.hardware.touchscreen'$", badging, re.MULTILINE))
+        r"^\s*uses-feature: name='android.hardware.touchscreen'$", badging, re.MULTILINE))
     automotive_required = bool(re.search(
-        r"^uses-feature: name='android.hardware.type.automotive'$", badging, re.MULTILINE))
+        r"^\s*uses-feature: name='android.hardware.type.automotive'$", badging, re.MULTILINE))
     if profile in {'device', 'emulator'}:
         if not leanback_launcher:
             raise ValueError('Fire TV APK has no enabled exported Leanback launcher entry')
