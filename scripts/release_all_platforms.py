@@ -2240,7 +2240,25 @@ def ensure_release(
             # workflow token may be unable to create a ref for that commit.
             # Assembly independently verifies the same proof and stable tag.
             create_stable_tag(github_token(), tag, commit_sha)
-            existing = matching_packaging_repair_run(run_title)
+            if retry_failed_run is not None:
+                prior = gh_json("api", f"repos/{PLEZY_REPO}/actions/runs/{retry_failed_run}")
+                retry_title = re.fullmatch(
+                    re.escape(run_title) + r"(?::retry-after:[1-9][0-9]*)?",
+                    prior.get("display_title", ""),
+                )
+                if (not retry_title or prior.get("event") != "workflow_dispatch"
+                        or prior.get("head_branch") != "main"
+                        or prior.get("path") != ".github/workflows/build.yml"):
+                    raise ReleaseError("The named run is not a prior attempt of this exact main release recovery.")
+                existing = {
+                    "databaseId": retry_failed_run,
+                    "status": prior.get("status"),
+                    "conclusion": prior.get("conclusion"),
+                    "displayTitle": prior.get("display_title"),
+                    "headSha": prior.get("head_sha"),
+                }
+            else:
+                existing = matching_packaging_repair_run(run_title)
         elif reuse_platform_run_id:
             # Validate the source artifacts before looking for or resuming a
             # retry run. An invalid recovery request must not query or reuse a
