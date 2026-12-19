@@ -301,15 +301,26 @@ desktop: purchase device `emulator-5586`
 (`PleazyngBillingKeyedPurchase_20261219`) and restore device `emulator-5588`
 (`PleazyngBillingKeyedRestore_20261219`). Both have `hw.keyboard=yes`, have the
 same sandbox debug APK (`org.snapetech.pleazyng`, version 3.0.61 / code 221),
-and have Pleazyng launched. Host keyboard input was verified by entering the
-publisher-account email in the purchase device's Google Play sign-in form.
-Google accepted the email and is waiting at the password field; use the saved
-credential in Proton Pass without recording or sharing the password.
+and have Pleazyng launched. Host keyboard input was verified on the visible
+purchase emulator.
 
-No license tester list, test group, track, or production billing setting was
-changed. No Play purchase, restore, or consumable tip transaction has
-completed. The trial remains unqualified until Play sign-in completes on both
-devices and the purchase, restore, and tip flows pass.
+### Google account verification blocker — 2026-12-19
+
+The owner-designated Google Play account was entered on `emulator-5586`, but
+Google stopped sign-in at its “Confirm you're not a robot” verification and
+then reported “Couldn't sign you in” because it could not verify account
+ownership. The page directs the account owner to try later or use
+`g.co/recover`. This is a Google identity-verification block, not a license
+tester or Play track configuration issue. Do not keep retrying the emulator
+sign-in or bypass Google's verification. Resume only after Google permits the
+sign-in through its normal account flow.
+
+No Google account was added to either emulator, and the saved password was not
+submitted. Both clipboard selections used during the secure copy attempt were
+cleared; the temporary `:11` X11 access grant was removed. No license tester
+list, test group, Play track, or production billing setting was changed. No
+Play purchase, restore, or consumable tip transaction has completed. The
+visible emulator purchase/restore/tips trial remains unqualified.
 
 The isolated sandbox API did pass the health, valid-pass capabilities,
 invalid-pass, unsupported-tip-SKU, and production-closed checks listed above.
@@ -318,12 +329,13 @@ lifetime purchase/restore, including restore across app accounts and revoke.
 These checks do not replace Google Play Billing's store-side purchase and
 consume qualification.
 
-After Play sign-in completes, create a sandbox lifetime-account identity on
-the purchase device, buy `pleazyng_lifetime_unlock` with Google's test payment
-method, verify it against the sandbox Worker, and confirm access. On the
-restore device, sign into the same Play publisher account and Pleazyng lifetime
-account, then restore and confirm access. Also exercise all three consumable
-tip products; each should verify and consume without granting lifetime access.
+After Google account verification permits Play sign-in, create a sandbox
+lifetime-account identity on the purchase device, buy
+`pleazyng_lifetime_unlock` with Google's test payment method, verify it against
+the sandbox Worker, and confirm access. On the restore device, sign into the
+same Play account and Pleazyng lifetime account, then restore and confirm
+access. Also exercise all three consumable tip products; each should verify
+and consume without granting lifetime access.
 Use local tests for gift delivery and failure cases that would send email;
 never send a real message as part of this emulator trial.
 
