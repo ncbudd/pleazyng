@@ -1927,6 +1927,7 @@ def ensure_release(
     runner_acquisition_retry_of: int | None = None,
     private_apple_signing_unavailable: bool = False,
     allow_private_apple_retry: bool = False,
+    retry_failed_run: int | None = None,
 ) -> dict:
     reuse_repaired_run_id = parse_repaired_run_reference(reuse_repaired_run_id)
     qualification_run = supplemental_qualification_run_id(reuse_repaired_run_id)
@@ -1972,8 +1973,8 @@ def ensure_release(
         raise ReleaseError("Android reuse requires a verified platform source run.")
     if rebuild_android and (not reuse_platform_run_id or not (qualification_run or repair) or reuse_android_run_id):
         raise ReleaseError("Android rebuild is limited to verified failed-capture or frozen packaging recovery.")
-    if args.retry_failed_run is not None and (
-            args.retry_failed_run < 1 or qualification_run is None or not rebuild_android
+    if retry_failed_run is not None and (
+            retry_failed_run < 1 or qualification_run is None or not rebuild_android
             or not reuse_platform_run_id):
         raise ReleaseError("A failed-run retry identity requires a supplemental Android recovery.")
     if not include_webos_release or (not include_webos_build and not reuse_webos_run_id):
@@ -2253,10 +2254,10 @@ def ensure_release(
             )
             if not start_only:
                 existing = resume_hosted_retry(existing)
-    if args.retry_failed_run is not None:
-        if existing is None or existing.get("databaseId") != args.retry_failed_run:
+    if retry_failed_run is not None:
+        if existing is None or existing.get("databaseId") != retry_failed_run:
             raise ReleaseError("The named failed recovery is not the current run for this exact release request.")
-        run_id = args.retry_failed_run
+        run_id = retry_failed_run
         run_details = gh_json("api", f"repos/{PLEZY_REPO}/actions/runs/{run_id}")
         job_pages = gh_json(
             "api", "--paginate", "--slurp",
@@ -2400,8 +2401,8 @@ def ensure_release(
         fields["reuse_webos_run_id"] = str(reuse_webos_run_id)
     if reuse_platform_run_id:
         fields["reuse_platform_run_id"] = str(reuse_platform_run_id)
-    if args.retry_failed_run is not None:
-        fields["macos_compilation_job_id"] = f"retry-after:{args.retry_failed_run}"
+    if retry_failed_run is not None:
+        fields["macos_compilation_job_id"] = f"retry-after:{retry_failed_run}"
     if reuse_android_run_id:
         fields["reuse_android_run_id"] = str(reuse_android_run_id)
     if reuse_macos_run_id:
@@ -4030,6 +4031,7 @@ def main() -> int:
             ios_runner_pool=ios_pool,
             private_apple_signing_unavailable=private_apple_signing_unavailable,
             allow_private_apple_retry=False,
+            retry_failed_run=args.retry_failed_run,
             **({"rebuild_linux": True} if args.rebuild_linux else {}),
             **({"rebuild_webos": True} if args.rebuild_webos else {}),
             **({"rebuild_android": True} if rebuild_failed_android else {}),
