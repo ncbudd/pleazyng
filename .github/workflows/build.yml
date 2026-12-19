@@ -1024,6 +1024,7 @@ jobs:
           if [[ "$REBUILD_TVOS" == true ]]; then options+=(--rebuild-tvos); fi
           if [[ "$REBUILD_TIZEN" == true ]]; then options+=(--rebuild-tizen); fi
           if [[ "$REBUILD_IOS" == true ]]; then options+=(--rebuild-ios); fi
+          if [[ -z "$ANDROID_RUN" && "$REPAIRED_RUN" =~ ^qualification: ]]; then options+=(--rebuild-android); fi
           if [[ "$REPAIRED_RUN" =~ ^qualification:([1-9][0-9]*):assembly:([1-9][0-9]*)$ ]]; then
             options+=(--qualification-run "${BASH_REMATCH[1]}" --qualification-assembly-run "${BASH_REMATCH[2]}")
           elif [[ "$REPAIRED_RUN" =~ ^qualification:([1-9][0-9]*)$ ]]; then
@@ -1111,7 +1112,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.recovery_source_sha || github.sha }}
+          ref: ${{ inputs.recovery_source_sha || needs.validate-trusted-ref.outputs.reuse_source_sha || github.sha }}
           persist-credentials: false
 
       - name: Setup Java
@@ -1565,7 +1566,7 @@ jobs:
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.recovery_source_sha || github.sha }}
+          ref: ${{ inputs.recovery_source_sha || needs.validate-trusted-ref.outputs.reuse_source_sha || github.sha }}
           persist-credentials: false
 
       - name: Download verified Android variants
@@ -5735,6 +5736,7 @@ jobs:
           if [[ "$REBUILD_TVOS" == true ]]; then options+=(--rebuild-tvos); fi
           if [[ "$REBUILD_TIZEN" == true ]]; then options+=(--rebuild-tizen); fi
           if [[ "$REBUILD_IOS" == true ]]; then options+=(--rebuild-ios); fi
+          if [[ -z "$ANDROID_RUN" && "$REPAIRED_RUN" =~ ^qualification: ]]; then options+=(--rebuild-android); fi
           if [[ "$REPAIRED_RUN" == tizen-rebuild ]]; then
             : # The typed sentinel selects same-version Tizen-only recovery.
           elif [[ "$REPAIRED_RUN" == windows-rebuild && "$REBUILD_WINDOWS" == true ]]; then

@@ -2330,6 +2330,8 @@ require(
     '--tvos-run "$REPAIRED_RUN"' in recovery_gate
     and '--tvos-run "$REPAIRED_RUN"' in recovery_download
     and '--ios-developer-run "${BASH_REMATCH[1]}"' in recovery_download
+    and '--rebuild-android' in recovery_download
+    and '[[ -z "$ANDROID_RUN" && "$REPAIRED_RUN" =~ ^qualification: ]]' in recovery_download
     and 'if [[ -n "$PACKAGING_SHA" ]]' in recovery_gate
     and '--repaired-run "$REPAIRED_RUN"' in recovery_gate,
     "artifact recovery must distinguish unsigned iOS reuse, signed TV reuse, and legacy Linux/Mac repair reuse",
@@ -2450,6 +2452,7 @@ require(
     and "pleazyng-amazon-firetv-emulator-x86_64.apk" in android_job
     and "--emulator-receipt pleazyng-amazon-firetv-emulator-provenance.json" in android_job
     and "--dart-define=LIFETIME_UNLOCK_PRODUCT_ID=pleazyng_lifetime_unlock" in android_job
+    and android_job.count("ref: ${{ inputs.recovery_source_sha || needs.validate-trusted-ref.outputs.reuse_source_sha || github.sha }}") == 2
     and "pleazyng-amazon-firetv-provenance.json" in android_job,
     "Android releases must build and verify a signed Amazon TV APK with the current lifetime SKU",
 )

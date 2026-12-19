@@ -164,8 +164,21 @@ python3 scripts/release_all_platforms.py --version MAJOR.MINOR.PATCH \
   --include-webos-release --publish
 ```
 
+If the original Android job passed but its aggregate `android-apk` artifact
+omitted a required signed package, use `--rebuild-android` with the original
+source run and supplemental qualification. This rebuilds the Android variants
+from the frozen source, verifies and attests the complete Android artifact,
+and reuses the other qualified platform packages.
+
+```sh
+python3 scripts/release_all_platforms.py --version MAJOR.MINOR.PATCH \
+  --source-commit PRODUCT_SHA --reuse-platform-run ORIGINAL_RUN_ID \
+  --reuse-repaired-run qualification:ORIGINAL_RUN_ID --rebuild-android \
+  --include-webos-release --publish
+```
+
 Once the original run finishes, the controller checks its non-Apple qualification and release jobs,
-verifies the supplemental Apple suite results, and preflights every original
+verifies the supplemental Apple suite results, and preflights every reused
 platform artifact. It creates the annotated stable tag using the release operator's
 authenticated `gh` session. Assembly independently verifies the same proof, tag,
 and downloaded artifact digests before drafting the release. Keep the original

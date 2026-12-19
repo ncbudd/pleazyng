@@ -2002,7 +2002,7 @@ def ensure_release(
                 or any((rebuild_ios, rebuild_macos, rebuild_linux, rebuild_tizen,
                         reuse_macos_run_id, reuse_tvos_run_id, reuse_ios_run_id,
                         reuse_ios_developer_run_id, private_apple_signing_unavailable))
-                or (qualification_assembly_run and (rebuild_tvos
+                or (qualification_assembly_run and (rebuild_tvos or rebuild_android
                     or qualification_assembly_run in {reuse_platform_run_id, qualification_run}))
                 or (rebuild_tvos and (not reuse_platform_run_id
                                       or rebuild_android or rebuild_webos
@@ -2164,6 +2164,10 @@ def ensure_release(
         options = {}
         if rebuild_linux:
             options["rebuild_linux"] = True
+        if rebuild_android:
+            if qualification_run is None or reuse_android_run_id is not None:
+                raise ReleaseError("Android artifact repair requires supplemental qualification and a fresh Android build.")
+            options["rebuild_android"] = True
         if rebuild_macos:
             options["rebuild_macos"] = True
         if rebuild_tvos:
@@ -2424,7 +2428,7 @@ def ensure_release(
 
 def verify_platform_recovery(run_id: int, commit_sha: str, version: str, *,
                              android_run=None, macos_run=None, webos_run=None, include_webos_build=True, wait_complete=False,
-                             rebuild_linux=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False, rebuild_tizen=False, repaired_run=None, require_homebrew_cask=False,
+                             rebuild_android=False, rebuild_linux=False, rebuild_macos=False, rebuild_tvos=False, rebuild_ios=False, rebuild_tizen=False, repaired_run=None, require_homebrew_cask=False,
                              packaging_source_sha=None, workflow_source_sha=None, include_apple_store_build=False, tvos_run=None, ios_run=None,
                              ios_developer_run=None, built_tvos_run=None, qualification_run=None,
                              qualification_assembly_run=None) -> dict:
@@ -2491,7 +2495,8 @@ def verify_platform_recovery(run_id: int, commit_sha: str, version: str, *,
         source = (verify_macos_packaging_recovery(run_id, macos_run, commit_sha, version) if macos_run else
                   wait_for_source_run(run_id, commit_sha, version, 10800, **options) if wait_complete else
                   verify_source_run(run_id, commit_sha, version, allow_pending=True, **options))
-        proof = compose_proof(source, android_run, include_webos_build, webos_run, ios_developer_run)
+        proof = compose_proof(source, android_run, include_webos_build, webos_run, ios_developer_run,
+                              rebuild_android=rebuild_android)
         if proof.get('platforms_complete') and not proof.get('pending_jobs'):
             from recover_release_platforms import preflight_platform_artifacts
             proof['artifact_preflight'] = preflight_platform_artifacts(proof)
@@ -3499,6 +3504,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--reuse-macos-run", type=int, help="Use a qualified signing-only Mac recovery with every original platform artifact.")
     parser.add_argument("--rebuild-linux", action="store_true", help="Rebuild Linux during verified platform recovery")
+    parser.add_argument("--rebuild-android", action="store_true",
+                        help="Rebuild Android from the frozen source when its signed release artifact is incomplete")
     parser.add_argument("--reuse-webos-run", type=int, help="Reuse a verified webOS package and wait locally for completed source outputs before assembly")
     parser.add_argument("--reuse-repaired-run", type=str,
                         help="Reuse repaired Linux/Mac outputs by ID, a signed tvOS package as assembly-tvos:<ID>, "
@@ -3606,13 +3613,14 @@ def main() -> int:
                         args.rebuild_macos, args.rebuild_linux, args.rebuild_tizen,
                         args.rebuild_webos, args.reuse_macos_run, args.reuse_tvos_run,
                         args.reuse_ios_run, args.reuse_ios_developer_run))
-                or (qualification_assembly_run and (args.rebuild_tvos
+                or (qualification_assembly_run and (args.rebuild_tvos or args.rebuild_android
                     or qualification_assembly_run in {args.reuse_platform_run, qualification_run}))):
             raise ReleaseError("Supplemental qualification requires the exact original run, source, and verified recovery route.")
         if (args.rebuild_tvos and (args.reuse_webos_run not in (None, args.reuse_platform_run)
                                    or args.reuse_android_run not in (None, args.reuse_platform_run))):
             raise ReleaseError("Supplemental tvOS recovery must reuse Android and WebOS from the original platform run.")
-        args.reuse_android_run = args.reuse_webos_run = args.reuse_platform_run
+        args.reuse_android_run = None if args.rebuild_android else args.reuse_platform_run
+        args.reuse_webos_run = args.reuse_platform_run
     packaging_repair = bool(args.reuse_platform_run and getattr(args, "source_commit", None)
                             and qualification_run is None)
     if args.packaging_source_commit:
@@ -3683,6 +3691,9 @@ def main() -> int:
         raise ReleaseError("Fresh Mac rebuilding requires ordinary verified platform recovery")
     if args.rebuild_linux and (not args.reuse_platform_run or args.reuse_macos_run):
         raise ReleaseError("Linux rebuilding requires ordinary verified platform recovery")
+    if args.rebuild_android and (not args.reuse_platform_run or qualification_run is None
+                                 or args.reuse_android_run is not None):
+        raise ReleaseError("Android artifact rebuilding requires a frozen supplemental qualification recovery")
     if args.reuse_macos_run:
         if args.reuse_macos_run < 1 or not args.reuse_platform_run:
             raise ReleaseError("Mac recovery requires its complete original platform source run.")
@@ -3815,6 +3826,7 @@ def main() -> int:
             proof = verify_platform_recovery(
                 args.reuse_platform_run, pin_sha, args.version,
                 android_run=args.reuse_android_run, include_webos_build=not args.skip_webos_build,
+                rebuild_android=args.rebuild_android,
                 **({"rebuild_linux": True} if args.rebuild_linux else {}),
                 **({"rebuild_macos": True} if args.rebuild_macos else {}),
                 **({"rebuild_tvos": True} if args.rebuild_tvos else {}),
