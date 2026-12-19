@@ -1972,6 +1972,10 @@ def ensure_release(
         raise ReleaseError("Android reuse requires a verified platform source run.")
     if rebuild_android and (not reuse_platform_run_id or not (qualification_run or repair) or reuse_android_run_id):
         raise ReleaseError("Android rebuild is limited to verified failed-capture or frozen packaging recovery.")
+    if args.retry_failed_run is not None and (
+            args.retry_failed_run < 1 or qualification_run is None or not rebuild_android
+            or not reuse_platform_run_id):
+        raise ReleaseError("A failed-run retry identity requires a supplemental Android recovery.")
     if not include_webos_release or (not include_webos_build and not reuse_webos_run_id):
         raise ReleaseError("Every versioned release requires its successful webOS build and public artifact.")
     if candidate_ref:
@@ -2249,6 +2253,32 @@ def ensure_release(
             )
             if not start_only:
                 existing = resume_hosted_retry(existing)
+    if args.retry_failed_run is not None:
+        if existing is None or existing.get("databaseId") != args.retry_failed_run:
+            raise ReleaseError("The named failed recovery is not the current run for this exact release request.")
+        run_id = args.retry_failed_run
+        run_details = gh_json("api", f"repos/{PLEZY_REPO}/actions/runs/{run_id}")
+        job_pages = gh_json(
+            "api", "--paginate", "--slurp",
+            f"repos/{PLEZY_REPO}/actions/runs/{run_id}/jobs?filter=all&per_page=100",
+        )
+        if (not isinstance(job_pages, list) or not job_pages
+                or any(not isinstance(page, dict) or not isinstance(page.get("jobs"), list)
+                       for page in job_pages)):
+            raise ReleaseError("Cannot prove the failed recovery job inventory is complete.")
+        prior_jobs = [job for page in job_pages for job in page["jobs"]]
+        release_assembly = [job for job in prior_jobs if job.get("name") == "create-release"]
+        if (any(page.get("total_count") != len(prior_jobs) for page in job_pages)
+                or run_details.get("status") != "completed"
+                or run_details.get("conclusion") != "failure"
+                or any(job.get("status") != "completed" for job in prior_jobs)
+                or len(release_assembly) != 1
+                or release_assembly[0].get("conclusion") != "skipped"):
+            raise ReleaseError(
+                "The named failed run is not fully stopped before release assembly; refusing a new dispatch."
+            )
+        run_title += f":retry-after:{run_id}"
+        existing = None
     if existing:
         if existing.get("status") == "completed" and existing.get("conclusion") != "success":
             raise ReleaseError(
@@ -2370,6 +2400,8 @@ def ensure_release(
         fields["reuse_webos_run_id"] = str(reuse_webos_run_id)
     if reuse_platform_run_id:
         fields["reuse_platform_run_id"] = str(reuse_platform_run_id)
+    if args.retry_failed_run is not None:
+        fields["macos_compilation_job_id"] = f"retry-after:{args.retry_failed_run}"
     if reuse_android_run_id:
         fields["reuse_android_run_id"] = str(reuse_android_run_id)
     if reuse_macos_run_id:
@@ -3506,6 +3538,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rebuild-linux", action="store_true", help="Rebuild Linux during verified platform recovery")
     parser.add_argument("--rebuild-android", action="store_true",
                         help="Rebuild Android from the frozen source when its signed release artifact is incomplete")
+    parser.add_argument("--retry-failed-run", type=int,
+                        help="Retry with a distinct identity only after verifying the failed run stopped before release assembly")
     parser.add_argument("--reuse-webos-run", type=int, help="Reuse a verified webOS package and wait locally for completed source outputs before assembly")
     parser.add_argument("--reuse-repaired-run", type=str,
                         help="Reuse repaired Linux/Mac outputs by ID, a signed tvOS package as assembly-tvos:<ID>, "

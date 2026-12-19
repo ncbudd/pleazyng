@@ -1982,6 +1982,8 @@ require(
     and "inputs.runner_pool == 'hybrid' && inputs.include_webos_build && inputs.reuse_platform_run_id != '' && format('action:release:pool:{0}:tag:v{1}'" in run_name_expression
     and "format('action:{0}:pool:{1}:tag:v{2}'" in run_name_expression
     and "inputs.reuse_repaired_run_id != '' && inputs.rebuild_tvos" in run_name_expression
+    and "startsWith(inputs.macos_compilation_job_id, 'retry-after:')" in run_name_expression
+    and "retry-after:<run ID>" in text
     and "inputs.reuse_platform_run_id != '' && inputs.rebuild_macos" in run_name_expression
     and "inputs.reuse_platform_run_id != '' && inputs.reuse_macos_package_run_id != '' && !inputs.rebuild_macos" in run_name_expression
     and "format('action:{0}:pool:{1}:tag:v{2}:assembly:source:{3}:macos:{4}'" in run_name_expression
