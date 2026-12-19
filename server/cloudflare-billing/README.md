@@ -95,6 +95,82 @@ claim links, duplicate claims, retry after mail failure, refunds and offline
 grant refresh separately. Only production transactions are accepted.
 Do not enable live LG payments on these routes.
 
+## Developer tip activation handoff
+
+Tip code is in the app and Worker. It is **not live** until the store products
+exist, the verifier credentials are confirmed, the Worker is deployed, each
+store's rollout map includes `"tips"`, and a new app build is released. This
+capability is separate from lifetime access, gifts, LG Paymentwall and user
+accounts.
+
+### 1. Create the products
+
+For the Pleazyng app `org.snapetech.pleazyng`, create three **consumable**
+products in App Store Connect and three matching **one-time consumable**
+products in Google Play Console:
+
+| Product ID | Suggested US base price |
+| --- | ---: |
+| `pleazyng_developer_tip_small` | $1.99 |
+| `pleazyng_developer_tip_medium` | $4.99 |
+| `pleazyng_developer_tip_large` | $9.99 |
+
+Set localized prices and localized product titles. The listing should say
+these are optional one-time tips and provide no feature or access benefit.
+Activate each product in its store before running sandbox purchases.
+
+### 2. Confirm provider credentials and deployment target
+
+The verifier bindings belong to `pleazyng-billing`: `PLEAZYNG_APPLE` needs
+App Store transaction verification access; `PLEAZYNG_PLAY` needs purchase
+lookup and consume access for the three tip products. Do not move or replace
+the Pipstead bindings, account signing seed, or existing Play/Apple keys.
+
+The native endpoint is
+`https://billing.pleazyng.app/account/v1/tip?store=apple` or
+`?store=play`. It accepts only the app's three tip SKUs and a store proof; it
+does not accept account authorization, store a receipt, or create an
+entitlement.
+
+### 3. Merge the rollout capability safely
+
+Record the existing `BILLING_ROLLOUT` map from the approved secret record before
+editing it. Cloudflare secret values cannot be read back. Preserve every
+existing store selection and add `"tips"` only for qualified stores. Examples:
+
+- Tip-only: `{"PLEAZYNG_APPLE":["tips"],"PLEAZYNG_PLAY":["tips"]}`
+- Keep lifetime purchases: `{"PLEAZYNG_APPLE":["purchases","tips"],"PLEAZYNG_PLAY":["purchases","tips"]}`
+- Keep qualified gifts too: include `"purchases","gifts","tips"` for that store.
+
+Legacy `"purchases"` and `"gifts"` string modes remain valid. Do not overwrite
+the secret with an example map that drops current purchases or gifts.
+
+Deploy the Worker using the established script in this directory:
+`python3 deploy.py --keep-secrets`. Do not use `--initial` or
+`--upgrade-v1` on the initialized production service. Keep previews and
+workers.dev disabled and preserve the existing route. Update only the
+`BILLING_ROLLOUT` secret through the approved Cloudflare secret workflow.
+
+### 4. Qualify and release
+
+In Apple and Google sandbox builds, confirm each localized product loads, a
+successful purchase is verified by the Worker, a Google Play token is consumed
+after verification, and retried transactions do not create access or account
+records. Check wrong-app products, unsupported SKUs, invalid proofs, and a
+store without the `tips` capability; each must fail closed. Do not log or
+capture proofs, tokens, account headers, or request bodies.
+
+The Settings tile opens the tip choices in IAP builds, including after lifetime
+unlock. It does not appear on external-store builds without Apple/Google IAP.
+Release the updated Pleazyng binaries only after sandbox qualification.
+
+### Rollback
+
+Remove `"tips"` from the affected store's rollout array and redeploy the
+Worker, preserving its other capabilities. This closes tip verification
+without changing lifetime access or gift processing. No tip entitlement or
+receipt data needs cleanup.
+
 ## Gift claim security
 
 Recipients sign in only inside the installed app. In the lifetime account
