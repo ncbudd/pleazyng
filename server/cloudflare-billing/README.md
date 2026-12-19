@@ -95,13 +95,46 @@ claim links, duplicate claims, retry after mail failure, refunds and offline
 grant refresh separately. Only production transactions are accepted.
 Do not enable live LG payments on these routes.
 
+Apple explicitly allows in-app purchase tips for developers. Google's policy
+does not require Play Billing for a direct creator tip only when 100% goes to
+the creator and the payment grants no digital goods or services; this handoff
+uses Play one-time products, so confirm the final payout structure and policy
+fit before publication. A Play purchase option in Draft is not returned by the
+Billing Library; activate it for sandbox testing only when the test build and
+licensed tester accounts are ready. See [Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/),
+[Google Play's payments policy](https://support.google.com/googleplay/android-developer/answer/10281818),
+and [Google's one-time product states](https://support.google.com/googleplay/android-developer/answer/16430488).
+
 ## Developer tip activation handoff
 
 Tip code is in the app and Worker. It is **not live** until the store products
-exist, the verifier credentials are confirmed, the Worker is deployed, each
-store's rollout map includes `"tips"`, and a new app build is released. This
-capability is separate from lifetime access, gifts, LG Paymentwall and user
-accounts.
+are active, the verifier credentials are confirmed, the Worker is deployed,
+each store's rollout map includes `"tips"`, and a new app build is released.
+This capability is separate from lifetime access, gifts, LG Paymentwall and
+user accounts.
+
+### Current provisioning status — 2026-12-18
+
+- App Store Connect has all three SKUs as Consumable drafts with the suggested
+  US prices and English (US) names/descriptions. They remain Prepare for
+  Submission; they have not been added for review. Apple requires the first
+  consumable to be submitted with a new app version containing the tip code.
+- Google Play Console has the matching three one-time products, each with a
+  draft `buy` purchase option and prices generated from the suggested US base
+  tier across 174 countries or regions. None of the options has been activated.
+- No Apple or Google sandbox transaction has been qualified, and the verifier
+  permissions have not been confirmed. No app release has been made for tips.
+- The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
+  capabilities and tip endpoints return 404, so it remains fail-closed. Recover
+  the exact current rollout map from the approved secret record before making
+  any change; secret values cannot be read back from Cloudflare.
+
+Keep the production Worker rollout closed for now. Once a build with the
+fail-closed capability gate and working sandbox accounts are ready, activate or
+submit the store products as each console requires for sandbox purchases.
+Keep live rollout disabled until both stores pass verification and the exact
+production rollout map has been confirmed. The first new app version submitted
+with Apple's consumables must include the tip code.
 
 ### 1. Create the products
 

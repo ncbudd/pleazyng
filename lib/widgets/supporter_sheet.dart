@@ -59,12 +59,14 @@ class _SupporterSheetState extends State<SupporterSheet> {
 
   late SupporterStoreState _state = widget.supporter.storeState.value;
   late bool _unlocked = widget.supporter.hasLifetimeUnlock;
+  late bool _tipsAvailable;
 
   SupporterService get _supporter => widget.supporter;
 
   @override
   void initState() {
     super.initState();
+    _tipsAvailable = _supporter.supportTipsAvailable;
     _supporter.addListener(_handleChange);
     _supporter.storeState.addListener(_handleChange);
     for (final node in _buttonFocusNodes) {
@@ -132,11 +134,14 @@ class _SupporterSheetState extends State<SupporterSheet> {
   void _handleChange() {
     final next = _supporter.storeState.value;
     final unlocked = _supporter.hasLifetimeUnlock;
+    final tipsAvailable = _supporter.supportTipsAvailable;
+    if (tipsAvailable && !_tipsAvailable) unawaited(_supporter.loadTipProducts());
     final priceArrived = _state.price == null && next.price != null;
     final becameUnlocked = unlocked && !_unlocked;
     setState(() {
       _state = next;
       _unlocked = unlocked;
+      _tipsAvailable = tipsAvailable;
     });
     _settleFocus(priceArrived: priceArrived, becameUnlocked: becameUnlocked);
   }
@@ -284,10 +289,7 @@ class _SupporterSheetState extends State<SupporterSheet> {
       'pleazyng_developer_tip_medium',
       'pleazyng_developer_tip_large',
     ];
-    final products = [
-      for (final id in productOrder)
-        if (_supporter.developerTipProducts[id] case final product?) product,
-    ];
+    final products = [for (final id in productOrder) ?_supporter.developerTipProducts[id]];
     final notice = _supporter.developerTipNotice;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,7 +298,7 @@ class _SupporterSheetState extends State<SupporterSheet> {
         Text(t.settings.supportDeveloper, style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Optional one-time tips support development. They do not unlock features or change app access.',
+          t.settings.supportDeveloperDescription,
           style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         if (products.isEmpty && notice != null) ...[
@@ -331,7 +333,7 @@ class _SupporterSheetState extends State<SupporterSheet> {
         if (_supporter.canRetryDeveloperTip)
           TextButton(
             onPressed: () => unawaited(_supporter.retryDeveloperTipVerification()),
-            child: const Text('Retry purchase confirmation'),
+            child: Text(t.common.retry),
           ),
       ],
     );
@@ -372,6 +374,8 @@ class _SupporterSheetState extends State<SupporterSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(t.appAccess.manageTitle, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
         Text(
           _supporter.isLGPaymentwallBuild
               ? (_supporter.hasStartedTrial

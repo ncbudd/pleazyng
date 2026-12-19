@@ -631,9 +631,10 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
 
   bool get isReady => _ready;
 
-  /// Tips are available only where this build has an Apple or Play verifier.
+  /// Tips require both an Apple/Play build and the matching Worker capability.
   bool get supportTipsAvailable =>
       availability == SupporterAvailability.purchasable &&
+      lifetimeAccount?.nativeTips == true &&
       !_isLGPaymentwallBuild &&
       !_amazonStoreBuild &&
       _createStore != null &&
@@ -652,10 +653,7 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
   bool get canRetryDeveloperTip => _pendingDeveloperTip != null;
 
   Future<void> loadTipProducts() async {
-    if (!supportTipsAvailable ||
-        developerTipProducts.isNotEmpty ||
-        _loadingDeveloperTips ||
-        isDisposed) {
+    if (!supportTipsAvailable || developerTipProducts.isNotEmpty || _loadingDeveloperTips || isDisposed) {
       return;
     }
     final store = _ensureStore();
@@ -697,8 +695,7 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
       return product is GooglePlayProductDetails;
     }
     if (store is AppStoreSupporterStore) {
-      return product is AppStoreProduct2Details &&
-          product.sk2Product.type == SK2ProductType.consumable;
+      return product is AppStoreProduct2Details && product.sk2Product.type == SK2ProductType.consumable;
     }
     return false;
   }
