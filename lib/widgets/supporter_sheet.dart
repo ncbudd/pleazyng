@@ -30,6 +30,7 @@ Future<void> showSupporterSheet(BuildContext context) async {
   if (supporter.availability != SupporterAvailability.purchasable) return;
   supporter.clearError();
   unawaited(supporter.loadProduct());
+  unawaited(supporter.loadTipProducts());
   await (UiHooks.tvScreens?.sideDrawer?.call<void>(context, (_) => SupporterSheet(supporter: supporter)) ??
       OverlaySheetController.showAdaptive<void>(
         context,
@@ -209,7 +210,7 @@ class _SupporterSheetState extends State<SupporterSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BottomSheetHeader(title: t.appAccess.manageTitle),
+        BottomSheetHeader(title: t.settings.supportDeveloper),
         LifetimeAccountButton(service: _supporter),
         StoreReviewAccessButton(service: _supporter),
         Flexible(
@@ -222,6 +223,7 @@ class _SupporterSheetState extends State<SupporterSheet> {
               children: [
                 _unlocked ? _buildThankYou(theme) : _buildOffer(theme),
                 if (_supporter.canBuyGift || _supporter.canRecoverGift) _buildGiftAction(),
+                if (_supporter.supportTipsAvailable) _buildDeveloperTips(theme),
               ],
             ),
           ),
@@ -271,6 +273,65 @@ class _SupporterSheetState extends State<SupporterSheet> {
               onPressed: () => unawaited(_supporter.recoverGiftPurchases()),
               child: Text(t.appAccess.giftRetry),
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDeveloperTips(ThemeData theme) {
+    const productOrder = [
+      'pleazyng_developer_tip_small',
+      'pleazyng_developer_tip_medium',
+      'pleazyng_developer_tip_large',
+    ];
+    final products = [
+      for (final id in productOrder)
+        if (_supporter.developerTipProducts[id] case final product?) product,
+    ];
+    final notice = _supporter.developerTipNotice;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        Text(t.settings.supportDeveloper, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          'Optional one-time tips support development. They do not unlock features or change app access.',
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        if (products.isEmpty && notice != null) ...[
+          const SizedBox(height: 8),
+          Text(notice, style: theme.textTheme.bodySmall),
+        ],
+        for (final product in products) ...[
+          const SizedBox(height: 8),
+          FocusableButton(
+            autoScroll: false,
+            onPressed: _supporter.developerTipBusy || _state.isBusy
+                ? null
+                : () => unawaited(_supporter.buyDeveloperTip(product.id)),
+            child: OutlinedButton(
+              onPressed: _supporter.developerTipBusy || _state.isBusy
+                  ? null
+                  : () => unawaited(_supporter.buyDeveloperTip(product.id)),
+              child: Row(
+                children: [
+                  Expanded(child: Text(product.title)),
+                  const SizedBox(width: 12),
+                  Text(product.price),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (notice != null && products.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(notice, style: theme.textTheme.bodySmall),
+        ],
+        if (_supporter.canRetryDeveloperTip)
+          TextButton(
+            onPressed: () => unawaited(_supporter.retryDeveloperTipVerification()),
+            child: const Text('Retry purchase confirmation'),
           ),
       ],
     );

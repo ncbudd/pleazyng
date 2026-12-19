@@ -66,23 +66,34 @@ Use distinct least-privilege keys, never release signing credentials.
 Keep the store credentials separate from the rollout. Only after purchase,
 refund, restore, deletion and account recovery checks, set the Worker secret
 BILLING_ROLLOUT to a JSON map keyed by the exact store binding names. For
-example, `{"PLEAZYNG_APPLE":"purchases"}` enables only that storefront.
-Use `"gifts"` instead of `"purchases"` there to also allow new gift orders
-after gift qualification. Gifts require RESEND_KEY (sending only, scoped to
-the sender domain) and GIFT_FROM (verified sender). Replacing the map replaces
-all selections. Omitted stores, invalid maps and unknown modes are disabled.
+example, `{"PLEAZYNG_APPLE":"purchases"}` enables lifetime purchases on that
+storefront. Legacy `"gifts"` mode still enables purchases and gifts after gift
+qualification. Capability arrays can keep features independent, such as
+`{"PLEAZYNG_APPLE":["tips"]}` or `{"PLEAZYNG_PLAY":["purchases","tips"]}`.
+The `tips` capability verifies one-time consumables and does not issue access
+grants. Gifts require RESEND_KEY (sending only, scoped to the sender domain) and
+GIFT_FROM (verified sender). Replacing the map replaces all selections. Omitted
+stores, malformed maps and unknown capabilities are disabled.
 Never re-download or replace signing keys to change this map. Legacy flags
 inside credential JSON do not enable sales. Rotate uploaded Google certificates
 before their expiration dates in IAM. Verify their OAuth access before switching.
 Turn gifts off before disabling a store so pending deliveries can finish.
 Check provider acceptance and bounces. Do not log email links or receipts.
 
-Pleazyng uses the store-localized price based on US$2.99 for each product.
-Use the app name followed by _lifetime_unlock (non-consumable) or
-_lifetime_gift (consumable). Verify the gift order ID in the store response
-before delivery. Test the claim link in a different account, duplicate claims,
-retry after mail failure, refund and offline grant refresh. Only production
-transactions are accepted. Do not enable live LG payments on these routes.
+Lifetime access uses the store-localized price based on US$2.99. Use the app
+name followed by _lifetime_unlock (non-consumable) or _lifetime_gift
+(consumable). Create `pleazyng_developer_tip_small`,
+`pleazyng_developer_tip_medium`, and `pleazyng_developer_tip_large` as
+one-time consumables in App Store Connect and Play Console, with localized
+titles and prices. Suggested US base tiers are $1.99, $4.99 and $9.99,
+respectively. The app surfaces them in Settings under **Support
+Pleazyng**, including for users who already have lifetime access. The sheet
+states that tips do not unlock features. Google purchase verification needs
+consume permission for tip SKUs as well as gifts. Test tips using the provider
+sandbox before adding `tips` to a production rollout. Verify gift order IDs,
+claim links, duplicate claims, retry after mail failure, refunds and offline
+grant refresh separately. Only production transactions are accepted.
+Do not enable live LG payments on these routes.
 
 ## Gift claim security
 

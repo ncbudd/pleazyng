@@ -380,6 +380,12 @@ class LifetimeAccountClient extends ChangeNotifier {
     _notify();
   }
 
+  /// Verifies a one-time developer tip without an account token or entitlement.
+  Future<bool> verifyTip(String productId, String proof) async {
+    final result = await _request('tip', body: {'productId': productId, 'proof': proof});
+    return result['verified'] == true;
+  }
+
   Future<Map<String, dynamic>> _request(
     String operation, {
     bool get = false,
