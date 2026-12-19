@@ -393,7 +393,7 @@ val androidLiteRtModelRoot = providers.environmentVariable("PLEZY_LITERT_MODEL_R
   ?.let { File(it) }
   ?: defaultAndroidLiteRtModelRoot
 val bundleAndroidLiteRtModels = providers.environmentVariable("PLEZY_LITERT_BUNDLE_MODELS").orNull != "0"
-val supportedAndroidLiteRtUnbundledModelGroups = setOf("google-tensor", "samsung")
+val supportedAndroidLiteRtUnbundledModelGroups = setOf("google-tensor", "npu", "samsung")
 val androidLiteRtUnbundledModelGroups =
   providers.environmentVariable("PLEZY_LITERT_UNBUNDLED_MODEL_GROUPS").orNull
     ?.split(',')

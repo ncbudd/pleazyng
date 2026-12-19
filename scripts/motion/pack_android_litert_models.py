@@ -25,7 +25,7 @@ MAX_PACK_BYTES = 128 * 1024 * 1024
 MAX_MODEL_BYTES = 64 * 1024 * 1024
 ARTIFACT_REVISION = "e80ebf0d8d3a0d98d2ab05319548f844d18e0655"
 BLOCK_BYTES = 64 * 1024
-OPTIONAL_BUNDLED_GROUPS = frozenset({"google-tensor", "samsung"})
+OPTIONAL_BUNDLED_GROUPS = frozenset({"google-tensor", "npu", "samsung"})
 
 
 def file_hash(path: Path) -> str:
@@ -71,7 +71,6 @@ def pack_models(
         raise ValueError("LiteRT model manifest has no models")
     groups: dict[str, dict[str, dict]] = {}
     records: dict[str, list[dict]] = {}
-    available_groups: set[str] = set()
     unbundled_groups: set[str] = set()
     for model in models.values():
         variants = model.get("variants")
@@ -85,7 +84,6 @@ def pack_models(
                 if group is None:
                     del providers[provider]
                     continue
-                available_groups.add(group)
                 filename = record.get("file", "")
                 size = record.get("bytes")
                 checksum = record.get("sha256", "")
