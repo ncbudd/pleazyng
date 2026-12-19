@@ -100,6 +100,11 @@ val automotiveMediaBuild = providers.gradleProperty("pleazyngAutomotiveMedia")
   .map { it.toBooleanStrict() }.getOrElse(false)
 val amazonTabletBuild = providers.gradleProperty("pleazyngAmazonTablet")
   .map { it.toBooleanStrict() }.getOrElse(false)
+val playAiPacksBuild = providers.gradleProperty("pleazyngPlayAiPacks")
+  .map { it.toBooleanStrict() }.getOrElse(false)
+if (playAiPacksBuild && (automotiveMediaBuild || amazonTabletBuild)) {
+  throw GradleException("Play AI model packs are supported only by the Google Play AAB profile")
+}
 if (automotiveMediaBuild && amazonTabletBuild) {
   throw GradleException("Amazon Tablet and Automotive package profiles cannot be combined")
 }
@@ -655,6 +660,7 @@ val openVinoAndroidRoot = "openvino_toolkit_android_$openVinoAndroidVersion.${op
 val androidLiteRtArtifactDir = layout.buildDirectory.dir("plezy-litert-downloads").get().asFile
 val androidLiteRtRuntimeDir = layout.buildDirectory.dir("plezy-litert-runtime").get().asFile
 val androidLiteRtModelAssetsDir = layout.buildDirectory.dir("plezy-litert-model-assets").get().asFile
+val androidLiteRtAiPackAssetsDir = layout.buildDirectory.dir("plezy-litert-ai-packs").get().asFile
 val androidLiteRtAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val androidLiteRtArtifacts = linkedMapOf(
   "litert_cc_sdk.zip" to Pair(
@@ -915,7 +921,9 @@ val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") 
   inputs.property("abis", androidPackageAbis.sorted())
   inputs.property("bundled", bundleAndroidLiteRtModels)
   inputs.property("unbundledGroups", androidLiteRtUnbundledModelGroups.sorted())
+  inputs.property("playAiPacks", playAiPacksBuild)
   outputs.dir(androidLiteRtModelAssetsDir)
+  if (playAiPacksBuild) outputs.dir(androidLiteRtAiPackAssetsDir)
   val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
   commandLine(
     buildList {
@@ -937,6 +945,14 @@ val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") 
         androidLiteRtUnbundledModelGroups.sorted().forEach { group ->
           addAll(listOf("--exclude-bundled-group", group))
         }
+      }
+      if (playAiPacksBuild) {
+        if (!bundleAndroidLiteRtModels ||
+          !androidLiteRtUnbundledModelGroups.containsAll(setOf("npu", "google-tensor"))
+        ) {
+          throw GradleException("Play AI packs require bundled base models with NPU and Tensor groups excluded")
+        }
+        addAll(listOf("--play-ai-pack-output", androidLiteRtAiPackAssetsDir.absolutePath))
       }
     }
   )
@@ -1264,6 +1280,16 @@ val downloadLibdovi = tasks.register("downloadLibdovi") {
 // phone/TV/video manifests and parked-only behavior remain the default.
 android {
   if (automotiveMediaBuild) sourceSets.getByName("main").manifest.srcFile("src/automotiveMedia/AndroidManifest.xml")
+  if (playAiPacksBuild) {
+    assetPacks += listOf(":ai_packs:motion_npu", ":ai_packs:motion_tensor")
+    bundle {
+      deviceTargetingConfig = file("device_targeting_config.xml")
+      deviceGroup {
+        enableSplit = true
+        defaultGroup = "other"
+      }
+    }
+  }
   namespace = "com.edde746.plezy"
   // permission_handler_android uses Android 17 API constants.
   compileSdk = 37
@@ -1288,6 +1314,7 @@ android {
   defaultConfig {
     applicationId = "org.snapetech.pleazyng"
     buildConfigField("boolean", "AUTOMOTIVE_MEDIA", automotiveMediaBuild.toString())
+    buildConfigField("boolean", "PLAY_AI_MODEL_PACKS", playAiPacksBuild.toString())
     if (felAarFile != null) {
       // Keep experimental native builds installable beside the signed app.
       // This avoids asking testers to uninstall their normal client and lose
@@ -1657,6 +1684,10 @@ dependencies {
   }
   // Match flutter_chrome_cast: update the acknowledged item without loading a new queue.
   implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+  // Compile the shared runtime against the Play API, but package its delivery
+  // client only in Google Play App Bundle builds.
+  compileOnly("com.google.android.play:ai-delivery:0.1.1-alpha01")
+  if (playAiPacksBuild) implementation("com.google.android.play:ai-delivery:0.1.1-alpha01")
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
   // mpv-build's mpv-android library: libmpv, FFmpeg and the JNI glue with
