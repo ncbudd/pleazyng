@@ -46,6 +46,21 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             step['env']['RELEASE_TAG'],
             'v${{ needs.validate-trusted-ref.outputs.version }}',
         )
+        self.assertEqual(
+            step['env']['APPLICATION_COMMIT'],
+            '${{ needs.validate-trusted-ref.outputs.android_source_sha || inputs.recovery_source_sha || github.sha }}',
+        )
+
+    def test_release_assembly_moonlight_source_uses_checked_out_product_commit(self):
+        workflow = yaml.safe_load(self._workflow())
+        step = next(
+            step for step in workflow['jobs']['create-release']['steps']
+            if step.get('name') == 'Ensure the Android Moonlight source archive is available'
+        )
+        self.assertEqual(
+            step['env']['APPLICATION_COMMIT'],
+            '${{ needs.validate-trusted-ref.outputs.android_source_sha || inputs.recovery_source_sha || github.sha }}',
+        )
 
     def test_macos_signing_handles_empty_optional_flag_arrays_under_nounset(self):
         workflow = yaml.safe_load(self._workflow())

@@ -1283,7 +1283,7 @@ jobs:
       - name: Package pinned Moonlight corresponding source
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release') && (matrix.variant == 'developer') }}
         env:
-          APPLICATION_COMMIT: ${{ inputs.recovery_source_sha || github.sha }}
+          APPLICATION_COMMIT: ${{ needs.validate-trusted-ref.outputs.android_source_sha || inputs.recovery_source_sha || github.sha }}
           RELEASE_TAG: v${{ needs.validate-trusted-ref.outputs.version }}
         run: >-
           python3 scripts/games/package_moonlight_sources.py
@@ -5781,7 +5781,7 @@ jobs:
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         id: moonlight-source
         env:
-          APPLICATION_COMMIT: ${{ inputs.recovery_source_sha || needs.validate-trusted-ref.outputs.android_source_sha || github.sha }}
+          APPLICATION_COMMIT: ${{ needs.validate-trusted-ref.outputs.android_source_sha || inputs.recovery_source_sha || github.sha }}
           RELEASE_TAG: ${{ needs.validate-trusted-ref.outputs.release_tag }}
         run: |
           set -euo pipefail
