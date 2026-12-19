@@ -2250,13 +2250,21 @@ def ensure_release(
                         or prior.get("head_branch") != "main"
                         or prior.get("path") != ".github/workflows/build.yml"):
                     raise ReleaseError("The named run is not a prior attempt of this exact main release recovery.")
-                existing = {
-                    "databaseId": retry_failed_run,
-                    "status": prior.get("status"),
-                    "conclusion": prior.get("conclusion"),
-                    "displayTitle": prior.get("display_title"),
-                    "headSha": prior.get("head_sha"),
-                }
+                retry_title = f"{run_title}:retry-after:{retry_failed_run}"
+                attempts = [run for run in workflow_runs(PLEZY_REPO, RELEASE_WORKFLOW, ref="main")
+                            if run.get("displayTitle") == retry_title
+                            and run.get("event") == "workflow_dispatch"]
+                if attempts:
+                    attempts.sort(key=lambda run: run.get("createdAt", ""), reverse=True)
+                    existing = attempts[0]
+                else:
+                    existing = {
+                        "databaseId": retry_failed_run,
+                        "status": prior.get("status"),
+                        "conclusion": prior.get("conclusion"),
+                        "displayTitle": prior.get("display_title"),
+                        "headSha": prior.get("head_sha"),
+                    }
             else:
                 existing = matching_packaging_repair_run(run_title)
         elif reuse_platform_run_id:
@@ -2273,13 +2281,21 @@ def ensure_release(
                         or prior.get("head_branch") != "main"
                         or prior.get("path") != ".github/workflows/build.yml"):
                     raise ReleaseError("The named run is not a prior attempt of this exact main release recovery.")
-                existing = {
-                    "databaseId": retry_failed_run,
-                    "status": prior.get("status"),
-                    "conclusion": prior.get("conclusion"),
-                    "displayTitle": prior.get("display_title"),
-                    "headSha": prior.get("head_sha"),
-                }
+                retry_title = f"{run_title}:retry-after:{retry_failed_run}"
+                attempts = [run for run in workflow_runs(PLEZY_REPO, RELEASE_WORKFLOW, ref="main")
+                            if run.get("displayTitle") == retry_title
+                            and run.get("event") == "workflow_dispatch"]
+                if attempts:
+                    attempts.sort(key=lambda run: run.get("createdAt", ""), reverse=True)
+                    existing = attempts[0]
+                else:
+                    existing = {
+                        "databaseId": retry_failed_run,
+                        "status": prior.get("status"),
+                        "conclusion": prior.get("conclusion"),
+                        "displayTitle": prior.get("display_title"),
+                        "headSha": prior.get("head_sha"),
+                    }
             else:
                 existing = matching_run(
                     PLEZY_REPO,
@@ -2290,9 +2306,7 @@ def ensure_release(
                 )
                 if not start_only:
                     existing = resume_hosted_retry(existing)
-    if retry_failed_run is not None:
-        if existing is None or existing.get("databaseId") != retry_failed_run:
-            raise ReleaseError("The named failed recovery is not the current run for this exact release request.")
+    if retry_failed_run is not None and existing is not None and existing.get("databaseId") == retry_failed_run:
         run_id = retry_failed_run
         run_details = gh_json("api", f"repos/{PLEZY_REPO}/actions/runs/{run_id}")
         job_pages = gh_json(
