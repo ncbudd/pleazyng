@@ -41,6 +41,18 @@ stale, advance the application version rather than moving the tag. A build
 already in flight retains its exact validated native pin; future builds check
 the live producer again. Published releases retain their original provenance.
 
+## Play billing sandbox build
+
+Use the `Pleazyng Release` workflow from canonical `main` with `action=build`,
+`mode=play-billing-sandbox`, and `runner_pool=hybrid` to build only the signed
+Google Play App Bundle for billing
+qualification. The workflow requires the existing Android upload-key secrets,
+builds the current `pubspec.yaml` version, attests the bundle and uploads the
+`pleazyng-play-billing-sandbox` artifact. This path creates no release and does
+not submit anything to Google Play. Install the bundle through a Play test
+track before exercising sandbox purchases; a locally sideloaded build does
+not qualify Play Billing.
+
 ## Release procedure
 
 Set a new version with `python3 scripts/set_release_version.py 3.0.31+190`.

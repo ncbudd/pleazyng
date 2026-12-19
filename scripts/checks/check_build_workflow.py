@@ -1066,9 +1066,20 @@ require(
     "manual workflow must expose required release and webOS validation modes",
 )
 require(
-    '"$MODE" != "release" && "$MODE" != "webos-validation" && "$MODE" != "macos-validation" && "$MODE" != "android-validation"'
+    '"$MODE" != "release" && "$MODE" != "webos-validation" && "$MODE" != "macos-validation" && "$MODE" != "android-validation" && "$MODE" != "play-billing-sandbox"'
     in named_step(job("validate-trusted-ref"), "Resolve release request"),
-    "Release request validation must accept all four supported build modes",
+    "Release request validation must accept all five supported build modes",
+)
+action_validation = named_step(job("validate-trusted-ref"), "Validate action and runner pool")
+require(
+    re.search(r"(?ms)^          - android-validation\n          - play-billing-sandbox\n", text)
+    is not None
+    and '"$MODE" == "play-billing-sandbox" && "$ACTION" != "build"' in named_step(job("validate-trusted-ref"), "Resolve release request")
+    and '"$MODE" != "android-validation" && "$MODE" != "play-billing-sandbox"' in action_validation
+    and '"$MODE" == "play-billing-sandbox" && "$ACTION" != "build"' in action_validation
+    and 'play_billing_sandbox: ${{ steps.request.outputs.play_billing_sandbox }}' in job("validate-trusted-ref")
+    and "play_billing_sandbox=$PLAY_BILLING_SANDBOX" in named_step(job("validate-trusted-ref"), "Resolve release request"),
+    "Play billing sandbox builds must be an explicit, fail-closed mode limited to build actions",
 )
 require(
     'INCLUDE_WEBOS_RELEASE=false' in named_step(job("validate-trusted-ref"), "Resolve release request")
@@ -2448,7 +2459,7 @@ for protected_job in (
 android_job = job("android-variant") + job("build-android")
 require(
     "android-validation" in android_job
-    and "Signed Fire TV release assets require all four Android signing secrets" in android_job
+    and "Signed Android release assets require all four Android signing secrets" in android_job
     and "scripts/verify_firetv_apk.py pleazyng-amazon-firetv.apk" in android_job
     and "--target-platform android-arm,android-arm64 " in android_job
     and "--target-platform android-x64 " in android_job
@@ -2459,6 +2470,20 @@ require(
     and android_job.count("ref: ${{ inputs.recovery_source_sha || needs.validate-trusted-ref.outputs.reuse_source_sha || github.sha }}") == 2
     and "pleazyng-amazon-firetv-provenance.json" in android_job,
     "Android releases must build and verify a signed Amazon TV APK with the current lifetime SKU",
+)
+play_bundle_step = named_step(job("android-variant"), "Build signed Android App Bundle")
+play_bundle_upload = named_step(job("build-android"), "Upload Play billing sandbox bundle")
+require(
+    "mode == 'play-billing-sandbox' && '[\"play\"]'" in android_job
+    and "steps.android-signing.outputs.configured == 'true'" in play_bundle_step
+    and "needs.validate-trusted-ref.outputs.play_billing_sandbox == 'true'" in play_bundle_step
+    and "Verify Play billing sandbox output" in job("build-android")
+    and "pleazyng-android-play.aab" in play_bundle_step
+    and "name: pleazyng-play-billing-sandbox" in play_bundle_upload
+    and "path: pleazyng-android-play.aab" in play_bundle_upload
+    and "inputs.action == 'release'" in job("create-release")
+    and "inputs.action == 'build'" in named_step(job("validate-trusted-ref"), "Require the main branch for builds"),
+    "Play billing sandbox mode must build and attest only the signed AAB without creating or publishing a release",
 )
 amazon_android_upload = named_step(job("build-android"), "Upload APKs")
 require(

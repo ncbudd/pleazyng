@@ -36,6 +36,28 @@ APPLE_NATIVE_ACTION = ROOT / ".github/actions/apple-native-reliability/action.ym
 
 
 class BuildWorkflowGuardTest(unittest.TestCase):
+    def test_play_billing_sandbox_build_is_signed_scoped_and_not_submitted(self):
+        workflow = yaml.safe_load(self._workflow())
+        dispatch = workflow.get(True, workflow.get('on', {}))['workflow_dispatch']['inputs']
+        self.assertIn('play-billing-sandbox', dispatch['mode']['options'])
+
+        android = workflow['jobs']['android-variant']
+        self.assertIn("needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox' && '[\"play\"]'",
+                      android['strategy']['matrix']['variant'])
+        steps = {step.get('name'): step for step in android['steps']}
+        self.assertIn("play_billing_sandbox == 'true'", steps['Build signed Android App Bundle']['if'])
+        self.assertIn("steps.android-signing.outputs.configured == 'true'",
+                      steps['Build signed Android App Bundle']['if'])
+
+        package = workflow['jobs']['build-android']
+        steps = {step.get('name'): step for step in package['steps']}
+        self.assertEqual(steps['Verify Play billing sandbox output']['run'], 'test -s pleazyng-android-play.aab')
+        self.assertEqual(steps['Attest Play billing sandbox bundle']['with']['subject-path'],
+                         'pleazyng-android-play.aab')
+        self.assertEqual(steps['Upload Play billing sandbox bundle']['with']['name'],
+                         'pleazyng-play-billing-sandbox')
+        self.assertIn("inputs.action == 'release'", workflow['jobs']['create-release']['if'])
+
     def test_android_moonlight_source_archive_uses_versioned_candidate_tag(self):
         workflow = yaml.safe_load(self._workflow())
         step = next(

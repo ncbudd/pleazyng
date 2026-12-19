@@ -241,6 +241,15 @@ workers.dev disabled and preserve the existing route. Update only the
 
 ### 4. Qualify and release
 
+Build the Play sandbox candidate from canonical `main` with the **Pleazyng
+Release** workflow using `action=build`, `mode=play-billing-sandbox`, and
+`runner_pool=hybrid`. This builds only the
+current signed Play App Bundle and retains it as
+`pleazyng-play-billing-sandbox`; it does not create a release or submit the
+bundle to Google Play. Follow [the focused build instructions](../../docs/maintainers/full-release-build.md#play-billing-sandbox-build).
+Upload it to a Play test track only after confirming its version code and the
+licensed tester list. A locally sideloaded bundle does not qualify Play Billing.
+
 In Apple and Google sandbox builds, confirm each localized product loads, a
 successful purchase is verified by the Worker, a Google Play token is consumed
 after verification, and retried transactions do not create access or account
