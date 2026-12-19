@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Stage lossless, offline LiteRT model packs for the requested Android ABIs.
+"""Stage ABI-aware LiteRT packs with pinned on-demand fallbacks.
 
 Each XZ stream concatenates related model files, allowing shared weights to be
-compressed once. The signed APK manifest describes each slice and both hashes.
-The Android reader streams the entire bounded pack but writes only the selected
-model. This is packaging only: original inference bytes never change.
+compressed once. Optional SoC-specific groups stay in the signed manifest and
+use the existing immutable, hash-verified runtime download path.
 """
 
 from __future__ import annotations
@@ -26,6 +25,7 @@ MAX_PACK_BYTES = 128 * 1024 * 1024
 MAX_MODEL_BYTES = 64 * 1024 * 1024
 ARTIFACT_REVISION = "e80ebf0d8d3a0d98d2ab05319548f844d18e0655"
 BLOCK_BYTES = 64 * 1024
+OPTIONAL_BUNDLED_GROUPS = frozenset({"google-tensor", "samsung"})
 
 
 def file_hash(path: Path) -> str:
@@ -46,7 +46,18 @@ def model_group(provider: str, record: dict, abis: set[str]) -> str | None:
     raise ValueError(f"No ABI/pack policy for model provider {provider!r}")
 
 
-def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = True) -> dict:
+def pack_models(
+    source: Path,
+    output: Path,
+    abis: set[str],
+    *,
+    bundle: bool = True,
+    exclude_bundled_groups: set[str] | None = None,
+) -> dict:
+    excluded_groups = set(exclude_bundled_groups or ())
+    unknown_groups = excluded_groups - OPTIONAL_BUNDLED_GROUPS
+    if unknown_groups:
+        raise ValueError(f"Unsupported optional model groups: {sorted(unknown_groups)}")
     if not abis or not abis <= ABIS:
         raise ValueError(f"ABIs must be a nonempty subset of {sorted(ABIS)}")
     source = source.resolve(strict=True)
@@ -60,6 +71,8 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
         raise ValueError("LiteRT model manifest has no models")
     groups: dict[str, dict[str, dict]] = {}
     records: dict[str, list[dict]] = {}
+    available_groups: set[str] = set()
+    unbundled_groups: set[str] = set()
     for model in models.values():
         variants = model.get("variants")
         if not isinstance(variants, dict) or not variants:
@@ -72,6 +85,7 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
                 if group is None:
                     del providers[provider]
                     continue
+                available_groups.add(group)
                 filename = record.get("file", "")
                 size = record.get("bytes")
                 checksum = record.get("sha256", "")
@@ -86,18 +100,20 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
                     raise ValueError(f"Missing or incorrectly sized model: {filename}")
                 if file_hash(path) != checksum.lower():
                     raise ValueError(f"Model SHA-256 mismatch: {filename}")
-                if not bundle:
+                record.pop("packed", None)
+                if not bundle or group in excluded_groups:
                     expected_url = (
                         "https://raw.githubusercontent.com/snapetech-org/pleazyng/"
                         f"{ARTIFACT_REVISION}/assets/motion_models/litert/{filename}"
                     )
                     if record.get("url") != expected_url:
                         raise ValueError(f"Unbundled model needs its immutable approved URL: {filename}")
+                    unbundled_groups.add(group)
+                    continue
                 previous = groups.setdefault(group, {}).setdefault(filename, record)
                 if (previous["bytes"], previous["sha256"]) != (size, checksum):
                     raise ValueError(f"Conflicting model metadata: {filename}")
                 records.setdefault(filename, []).append(record)
-                record.pop("packed", None)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{output.name}-", dir=output.parent) as temporary:
@@ -167,7 +183,9 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
             "format": 1,
             "abis": sorted(abis),
             "bundled": bundle,
-            "dictionary_bytes": DICTIONARY_BYTES if bundle else 0,
+            "bundled_groups": sorted(groups),
+            "unbundled_groups": sorted(unbundled_groups),
+            "dictionary_bytes": DICTIONARY_BYTES if groups else 0,
         }
         (staging / "manifest.json").write_text(json.dumps(staged, sort_keys=True, indent=2) + "\n")
         # Gradle owns this generated output. Replace it to remove stale packs
@@ -179,6 +197,7 @@ def pack_models(source: Path, output: Path, abis: set[str], *, bundle: bool = Tr
         "abis": sorted(abis), "bundled": bundle, "packs": packed_sizes,
         "raw_bytes": sum(item["unpacked_bytes"] for item in packed_sizes.values()),
         "packed_bytes": sum(item["bytes"] for item in packed_sizes.values()),
+        "unbundled_groups": sorted(unbundled_groups),
     }
 
 
@@ -188,8 +207,26 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--abis", required=True)
     parser.add_argument("--unbundled", action="store_true")
+    parser.add_argument(
+        "--exclude-bundled-group",
+        action="append",
+        choices=sorted(OPTIONAL_BUNDLED_GROUPS),
+        default=[],
+        help="Keep this SoC-specific group in the manifest for verified on-demand download",
+    )
     args = parser.parse_args()
-    print(json.dumps(pack_models(args.input, args.output, set(args.abis.split(",")), bundle=not args.unbundled), indent=2))
+    print(
+        json.dumps(
+            pack_models(
+                args.input,
+                args.output,
+                set(args.abis.split(",")),
+                bundle=not args.unbundled,
+                exclude_bundled_groups=set(args.exclude_bundled_group),
+            ),
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":
