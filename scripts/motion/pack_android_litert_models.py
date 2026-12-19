@@ -210,7 +210,7 @@ def main() -> None:
         action="append",
         choices=sorted(OPTIONAL_BUNDLED_GROUPS),
         default=[],
-        help="Keep this SoC-specific group in the manifest for verified on-demand download",
+        help="Keep this accelerator model group in the manifest for verified on-demand download",
     )
     args = parser.parse_args()
     print(
