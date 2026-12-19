@@ -2245,15 +2245,33 @@ def ensure_release(
             # Validate the source artifacts before looking for or resuming a
             # retry run. An invalid recovery request must not query or reuse a
             # workflow run as a side effect.
-            existing = matching_run(
-                PLEZY_REPO,
-                RELEASE_WORKFLOW,
-                commit_sha,
-                ref="main",
-                expected_title=(run_title, run_title.replace("pool:hybrid", "pool:private"), run_title.replace("pool:hybrid", "pool:public")),
-            )
-            if not start_only:
-                existing = resume_hosted_retry(existing)
+            if retry_failed_run is not None:
+                prior = gh_json("api", f"repos/{PLEZY_REPO}/actions/runs/{retry_failed_run}")
+                retry_title = re.fullmatch(
+                    re.escape(run_title) + r"(?::retry-after:[1-9][0-9]*)?",
+                    prior.get("display_title", ""),
+                )
+                if (not retry_title or prior.get("event") != "workflow_dispatch"
+                        or prior.get("head_branch") != "main"
+                        or prior.get("path") != ".github/workflows/build.yml"):
+                    raise ReleaseError("The named run is not a prior attempt of this exact main release recovery.")
+                existing = {
+                    "databaseId": retry_failed_run,
+                    "status": prior.get("status"),
+                    "conclusion": prior.get("conclusion"),
+                    "displayTitle": prior.get("display_title"),
+                    "headSha": prior.get("head_sha"),
+                }
+            else:
+                existing = matching_run(
+                    PLEZY_REPO,
+                    RELEASE_WORKFLOW,
+                    commit_sha,
+                    ref="main",
+                    expected_title=(run_title, run_title.replace("pool:hybrid", "pool:private"), run_title.replace("pool:hybrid", "pool:public")),
+                )
+                if not start_only:
+                    existing = resume_hosted_retry(existing)
     if retry_failed_run is not None:
         if existing is None or existing.get("databaseId") != retry_failed_run:
             raise ReleaseError("The named failed recovery is not the current run for this exact release request.")
