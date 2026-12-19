@@ -138,6 +138,31 @@ rollout disabled until both stores pass verification and the exact production
 rollout map has been confirmed. Apple's first consumable submission must
 include a new app version containing the tip code.
 
+### Existing isolated sandbox Worker
+
+Cloudflare already has a separate `pleazyng-billing-test` Worker at
+`pleazyng-billing-test.snape.tech`. It uses its own `SandboxAccounts` Durable
+Object, `ACCOUNT_LIMIT`, and test/verifier secret bindings. Its `sandbox.mjs`
+entry point rejects other hostnames, requires the test header for account APIs,
+uses Apple's Sandbox endpoint, and accepts Google test-purchase evidence. It
+does not share production account storage.
+
+Deploy sandbox changes only with `python3 deploy-sandbox.py`; first inspect
+`python3 deploy-sandbox.py --dry-run`. The script verifies the existing test
+hostname, Durable Object, rate limit and required secret binding names, keeps
+all `secret_text` bindings, and uploads `sandbox.mjs` plus its local modules to
+the fixed `pleazyng-billing-test` target. It does not call the production
+`deploy.py`, rewrite `BILLING_ROLLOUT`, alter production routes or enable
+workers.dev. Keep the current test Worker version ID for rollback in Cloudflare
+Workers → Deployments.
+
+At runtime, the sandbox entry point adds `tips` to configured purchase or gift
+capabilities without dropping them. A store omitted from the valid sandbox map
+gets a tips-only sandbox capability; an explicitly disabled store and a
+malformed map stay disabled. The normal production `worker.mjs` does not use
+this sandbox-only merge. This lets sandbox tip verification proceed without
+reading or replacing the encrypted rollout secret.
+
 ### 1. Create the products
 
 For the Pleazyng app `org.snapetech.pleazyng`, create three **consumable**

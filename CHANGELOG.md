@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 - Let Vega's remote Back key reach the native exit action from the home WebView.
-- Gate native developer tips on the matching Cloudflare store capability, load products when the rollout is enabled, and verify Play consumables without granting app access; document verifier permissions and current store provisioning in the billing handoff.
+- Gate native developer tips on the matching Cloudflare store capability, load products when rollout is enabled, and verify Play consumables without granting app access. Add an isolated sandbox rollout merge and guarded test Worker deploy that preserve purchases and gifts; document verifier permissions and qualification status.
 - Build distinct Amazon Fire TV, touchscreen tablet and Automotive APKs, retain all three packages and provenance in the release artifact, verify their manifest/device profiles, and rebuild an incomplete Android release artifact from its frozen source before delivering all profiles in one Appstore edit; include the rebuild proof in the tag-freeze gate.
 - Tie Android Moonlight source provenance to each job's checked out product commit, and give a new run identity to failed recoveries proven to have stopped before release assembly.
 - Add a Vega Live App Testing build with the Pleazyng package ID and an Amazon lifetime purchase check.
