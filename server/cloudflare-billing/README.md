@@ -289,22 +289,27 @@ release and `BILLING_ROLLOUT` closed.
 
 ### Emulator trial result — 2026-12-19
 
-The earlier headless emulator attempt is preliminary and does not count as the
-requested visible trial. The current trial uses two headed API 36 Google Play
-emulators on the `kspld0` desktop: purchase device `emulator-5582`
-(`PleazyngBillingPurchase_20261219`) and restore device `emulator-5584`
-(`PleazyngBillingRestore_20261219`). Both installed the same sandbox debug APK
-(`org.snapetech.pleazyng`, version 3.0.61 / code 221), and Pleazyng launched on
-each.
+The earlier headless attempt is preliminary and does not count as the
+requested visible trial. The first headed pair, `emulator-5582` and
+`emulator-5584`, was created with `hw.keyboard=no`, so host keyboard input was
+unavailable. The passkey QR shown on the purchase device requires a physical
+authenticator over Bluetooth/NFC; it cannot complete an emulator-to-emulator
+trial.
 
-On `emulator-5582`, the publisher account email step was accepted. Google is
-waiting at its cross-device passkey QR. The passkey is stored in Proton Pass on
-the separate Agent GUI VM; the current desktop connection does not share its
-clipboard or expose that browser extension to the local Android credential
-prompt. No license response or test group settings were changed. No Play
-purchase, restore, or consumable tip transaction has completed. The visible
-trial remains unqualified until Play sign-in completes on both devices and the
-purchase, restore, and tip flows pass.
+The active trial uses a fresh headed API 36 Google Play pair on the `kspld0`
+desktop: purchase device `emulator-5586`
+(`PleazyngBillingKeyedPurchase_20261219`) and restore device `emulator-5588`
+(`PleazyngBillingKeyedRestore_20261219`). Both have `hw.keyboard=yes`, have the
+same sandbox debug APK (`org.snapetech.pleazyng`, version 3.0.61 / code 221),
+and have Pleazyng launched. Host keyboard input was verified by entering the
+publisher-account email in the purchase device's Google Play sign-in form.
+Google accepted the email and is waiting at the password field; use the saved
+credential in Proton Pass without recording or sharing the password.
+
+No license tester list, test group, track, or production billing setting was
+changed. No Play purchase, restore, or consumable tip transaction has
+completed. The trial remains unqualified until Play sign-in completes on both
+devices and the purchase, restore, and tip flows pass.
 
 The isolated sandbox API did pass the health, valid-pass capabilities,
 invalid-pass, unsupported-tip-SKU, and production-closed checks listed above.
