@@ -120,8 +120,9 @@ user accounts.
   Submission; they have not been added for review. Apple requires the first
   consumable to be submitted with a new app version containing the tip code.
 - Google Play Console has the matching three one-time products, each with a
-  draft `buy` purchase option and prices generated from the suggested US base
-  tier across 174 countries or regions. None of the options has been activated.
+  `buy` purchase option active across 174 countries or regions, with prices
+  generated from the suggested US base tiers. The Worker rollout remains
+  disabled, so product activation alone does not expose a purchase flow.
 - No Apple or Google sandbox transaction has been qualified, and the verifier
   permissions have not been confirmed. No app release has been made for tips.
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
@@ -129,12 +130,13 @@ user accounts.
   the exact current rollout map from the approved secret record before making
   any change; secret values cannot be read back from Cloudflare.
 
-Keep the production Worker rollout closed for now. Once a build with the
-fail-closed capability gate and working sandbox accounts are ready, activate or
-submit the store products as each console requires for sandbox purchases.
-Keep live rollout disabled until both stores pass verification and the exact
-production rollout map has been confirmed. The first new app version submitted
-with Apple's consumables must include the tip code.
+Keep the production Worker rollout closed for now. Apple sandbox purchases can
+use configured products before App Review approval; use a Sandbox Apple Account
+with a development-signed build or a TestFlight build. Google's active `buy`
+options can be qualified with a licensed tester and a test build. Keep live
+rollout disabled until both stores pass verification and the exact production
+rollout map has been confirmed. Apple's first consumable submission must
+include a new app version containing the tip code.
 
 ### 1. Create the products
 
@@ -150,14 +152,34 @@ products in Google Play Console:
 
 Set localized prices and localized product titles. The listing should say
 these are optional one-time tips and provide no feature or access benefit.
-Activate each product in its store before running sandbox purchases.
+In Play Console, activate each `buy` purchase option before testing. In App
+Store Connect, complete the product metadata and use a Sandbox Apple Account;
+the products do not need App Review approval before sandbox testing.
 
 ### 2. Confirm provider credentials and deployment target
 
-The verifier bindings belong to `pleazyng-billing`: `PLEAZYNG_APPLE` needs
-App Store transaction verification access; `PLEAZYNG_PLAY` needs purchase
-lookup and consume access for the three tip products. Do not move or replace
-the Pipstead bindings, account signing seed, or existing Play/Apple keys.
+The verifier bindings belong to `pleazyng-billing`. For Apple, use the
+App Store Server API's **In-App Purchase key**, not an App Store Connect API
+management key. An Account Holder or Admin generates it under Users and Access
+→ Integrations → Keys → In-App Purchase. `PLEAZYNG_APPLE` needs its private key,
+key ID and issuer ID so the Worker can sign transaction-lookup requests for the
+Pleazyng bundle ID. See [Apple's In-App Purchase key instructions](https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-keys-for-in-app-purchases)
+and [App Store Server API key authorization](https://developer.apple.com/documentation/appstoreserverapi/creating-api-keys-to-authorize-api-requests).
+
+For Google Play, enable the Google Play Developer API and grant the verifier's
+service account the documented Play Console permissions **View financial data,
+orders, and cancellation survey responses** and **Manage orders and
+subscriptions**. The Worker requests the
+`https://www.googleapis.com/auth/androidpublisher` OAuth scope and calls
+`purchases.productsv2.getproductpurchasev2` to verify each purchase and
+`purchases.products.consume` to consume it. See [Google's service-account setup](https://developers.google.com/android-publisher/getting_started?hl=en),
+[purchase lookup requirements](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2/getproductpurchasev2),
+and [consume method requirements](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/consume).
+
+The required grants are documented here; the live grants and key validity still
+need confirmation against the actual verifier principals without exposing
+their credentials. Do not move or replace the Pipstead bindings, account
+signing seed, or existing Play/Apple keys.
 
 The native endpoint is
 `https://billing.pleazyng.app/account/v1/tip?store=apple` or
