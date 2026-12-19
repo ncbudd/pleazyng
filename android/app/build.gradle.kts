@@ -393,6 +393,20 @@ val androidLiteRtModelRoot = providers.environmentVariable("PLEZY_LITERT_MODEL_R
   ?.let { File(it) }
   ?: defaultAndroidLiteRtModelRoot
 val bundleAndroidLiteRtModels = providers.environmentVariable("PLEZY_LITERT_BUNDLE_MODELS").orNull != "0"
+val supportedAndroidLiteRtUnbundledModelGroups = setOf("google-tensor", "samsung")
+val androidLiteRtUnbundledModelGroups =
+  providers.environmentVariable("PLEZY_LITERT_UNBUNDLED_MODEL_GROUPS").orNull
+    ?.split(',')
+    ?.map(String::trim)
+    ?.filter(String::isNotEmpty)
+    ?.toSet()
+    ?: supportedAndroidLiteRtUnbundledModelGroups
+if (!supportedAndroidLiteRtUnbundledModelGroups.containsAll(androidLiteRtUnbundledModelGroups)) {
+  throw GradleException(
+    "PLEZY_LITERT_UNBUNDLED_MODEL_GROUPS accepts only: " +
+      supportedAndroidLiteRtUnbundledModelGroups.sorted().joinToString()
+  )
+}
 val androidLiteRtSamsungRuntimeOverride = providers.environmentVariable("PLEZY_LITERT_SAMSUNG_RUNTIME_ROOT").orNull
   ?.takeIf(String::isNotBlank)
 // JVM tests and lint do not package the app, so they do not need device runtimes.
@@ -900,6 +914,7 @@ val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") 
   inputs.dir(androidLiteRtModelRoot)
   inputs.property("abis", androidPackageAbis.sorted())
   inputs.property("bundled", bundleAndroidLiteRtModels)
+  inputs.property("unbundledGroups", androidLiteRtUnbundledModelGroups.sorted())
   outputs.dir(androidLiteRtModelAssetsDir)
   val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
   commandLine(
@@ -916,7 +931,13 @@ val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") 
           androidPackageAbis.sorted().joinToString(",")
         )
       )
-      if (!bundleAndroidLiteRtModels) add("--unbundled")
+      if (!bundleAndroidLiteRtModels) {
+        add("--unbundled")
+      } else {
+        androidLiteRtUnbundledModelGroups.sorted().forEach { group ->
+          addAll(listOf("--exclude-bundled-group", group))
+        }
+      }
     }
   )
 }
