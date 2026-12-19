@@ -147,6 +147,14 @@ entry point rejects other hostnames, requires the test header for account APIs,
 uses Apple's Sandbox endpoint, and accepts Google test-purchase evidence. It
 does not share production account storage.
 
+On 2026-12-19, the sandbox code was deployed as Worker version
+`c0aa37c0-51ea-45ad-9a14-7fe9c512286f`. The health endpoint returned 204;
+Cloudflare readback confirmed all seven existing secret binding names,
+`SandboxAccounts`, `ACCOUNT_LIMIT`, the test hostname, workers.dev disabled,
+and observability disabled. The production Worker remained on version
+`caf748bc-0e1a-4f3c-9e8a-2b3eb7f112c5` after this change. No sandbox store
+transaction has been completed yet.
+
 Deploy sandbox changes only with `python3 deploy-sandbox.py`; first inspect
 `python3 deploy-sandbox.py --dry-run`. The script verifies the existing test
 hostname, Durable Object, rate limit and required secret binding names, keeps
