@@ -1478,11 +1478,13 @@ require(
     and "github.ref == 'refs/heads/main'" in supplemental_freeze
     and "startsWith(inputs.reuse_repaired_run_id, 'qualification:')" in supplemental_freeze
     and "REBUILD_TVOS: ${{ inputs.rebuild_tvos }}" in supplemental_freeze
+    and 'else options+=(--rebuild-android); fi' in supplemental_freeze
     and 'if [[ "$REBUILD_TVOS" == true ]]; then options+=(--rebuild-tvos); fi' in supplemental_freeze
     and "--qualification-run" in supplemental_freeze
     and "--freeze-qualified-release" in supplemental_freeze
     and "contents: write" in supplemental_freeze
     and "inputs.rebuild_tvos && startsWith(inputs.reuse_repaired_run_id, 'qualification:') && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}:rebuild-tvos'" in text
+    and "':rebuild-android-bundle'" in text
     and "needs.freeze-requalified-source.outputs.source_sha" in trusted_gate
     and '"$release_commit" == "$REQUALIFIED_SOURCE"' in trusted_gate
     and "--qualification-run" in named_step(trusted_gate, "Verify reusable platform source")

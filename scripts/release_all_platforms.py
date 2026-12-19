@@ -2014,7 +2014,7 @@ def ensure_release(
             )
         run_title += f":assembly:source:{reuse_platform_run_id}:qualification:{qualification_run}"
         if failed_android_rebuild:
-            run_title += ":rebuild-android"
+            run_title += ":rebuild-android-bundle"
         if failed_webos_rebuild:
             run_title += ":rebuild-webos"
         if rebuild_tvos:

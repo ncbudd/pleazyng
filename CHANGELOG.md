@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-- Build distinct Amazon Fire TV, touchscreen tablet and Automotive APKs, retain all three packages and provenance in the release artifact, verify their manifest/device profiles, and rebuild an incomplete Android release artifact from its frozen source before delivering all profiles in one Appstore edit.
+- Build distinct Amazon Fire TV, touchscreen tablet and Automotive APKs, retain all three packages and provenance in the release artifact, verify their manifest/device profiles, and rebuild an incomplete Android release artifact from its frozen source before delivering all profiles in one Appstore edit; include the rebuild proof in the tag-freeze gate.
 - Add a Vega Live App Testing build with the Pleazyng package ID and an Amazon lifetime purchase check.
 - Use the current Amazon media module for Vega builds with the SDK 2 runtime.
 - Include the Amazon Vega OS playback preview packages in versioned GitHub releases.
