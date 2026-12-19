@@ -48,7 +48,7 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         )
         self.assertEqual(
             step['env']['APPLICATION_COMMIT'],
-            '${{ needs.validate-trusted-ref.outputs.android_source_sha || inputs.recovery_source_sha || github.sha }}',
+            '${{ inputs.recovery_source_sha || needs.validate-trusted-ref.outputs.reuse_source_sha || github.sha }}',
         )
 
     def test_release_assembly_moonlight_source_uses_checked_out_product_commit(self):
