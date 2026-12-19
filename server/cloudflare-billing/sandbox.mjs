@@ -5,11 +5,15 @@ import { digest } from './stores.mjs';
 
 const tipStores = ['PLEAZYNG_APPLE','PLEAZYNG_PLAY'];
 
-function addSandboxTips(mode) {
-  if (mode === 'purchases') return ['purchases','tips'];
+function addSandboxBilling(mode) {
+  if (mode === 'disabled' || mode === false || mode === null) return mode;
+  if (mode === 'purchases' || mode === 'tips') return ['purchases','tips'];
   if (mode === 'gifts') return ['purchases','gifts','tips'];
-  if (Array.isArray(mode)) return [...new Set([...mode,'tips'])];
-  if (mode && typeof mode === 'object') return {...mode,tips:true};
+  if (Array.isArray(mode)) return mode.length ? [...new Set([...mode,'purchases','tips'])] : mode;
+  if (mode && typeof mode === 'object') {
+    if (!Object.values(mode).some(enabled=>enabled===true)) return mode;
+    return {...mode,purchases:true,tips:true};
+  }
   return mode;
 }
 
@@ -24,8 +28,8 @@ export function sandboxSettings(env) {
     rollout = {...rollout};
     for (const store of tipStores) {
       rollout[store] = Object.hasOwn(rollout,store)
-        ? addSandboxTips(rollout[store])
-        : ['tips'];
+        ? addSandboxBilling(rollout[store])
+        : ['purchases','tips'];
     }
     env = {...env,BILLING_ROLLOUT:JSON.stringify(rollout)};
   }

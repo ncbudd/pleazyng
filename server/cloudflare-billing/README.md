@@ -51,7 +51,7 @@ Never start the old home connector for recovery.
 This Worker owns only Pleazyng /account/v1/. Pipstead has moved to
 snapetech-org/pipstead/server/cloudflare-billing. The cutover is complete. See that
 repository's HANDOFF.md for route checks. Never transfer or delete the shared class.
-Preserve `PIPSTEAD_APPLE`, `PIPSTEAD_PLAY`, `RESEND_KEY` and `GIFT_FROM` on
+Preserve `PLEAZYNG_APPLE`, `PLEAZYNG_PLAY`, `RESEND_KEY` and `GIFT_FROM` on
 `pleazyng-billing`. Do not remove, replace, move or copy these bindings.
 The dedicated Pipstead Worker receives independent credentials from the owner.
 Keep the encrypted deployment secrets and the database signing seed intact.
@@ -92,7 +92,8 @@ states that tips do not unlock features. Google purchase verification needs
 consume permission for tip SKUs as well as gifts. Test tips using the provider
 sandbox before adding `tips` to a production rollout. Verify gift order IDs,
 claim links, duplicate claims, retry after mail failure, refunds and offline
-grant refresh separately. Only production transactions are accepted.
+grant refresh separately. The production Worker accepts only production
+transactions; the isolated sandbox accepts provider test evidence.
 Do not enable live LG payments on these routes.
 
 Apple explicitly allows in-app purchase tips for developers. Google's policy
@@ -101,7 +102,9 @@ the creator and the payment grants no digital goods or services; this handoff
 uses Play one-time products, so confirm the final payout structure and policy
 fit before publication. A Play purchase option in Draft is not returned by the
 Billing Library; activate it for sandbox testing only when the test build and
-licensed tester accounts are ready. See [Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/),
+publishing account are ready. The publishing account is automatically a
+license tester, so no tester list or group is needed. See [Apple's review
+guidelines](https://developer.apple.com/app-store/review/guidelines/),
 [Google Play's payments policy](https://support.google.com/googleplay/android-developer/answer/10281818),
 and [Google's one-time product states](https://support.google.com/googleplay/android-developer/answer/16430488).
 
@@ -113,7 +116,7 @@ each store's rollout map includes `"tips"`, and a new app build is released.
 This capability is separate from lifetime access, gifts, LG Paymentwall and
 user accounts.
 
-### Current provisioning status — 2026-12-18
+### Current provisioning status — 2026-12-19
 
 - App Store Connect has all three SKUs as Consumable drafts with the suggested
   US prices and English (US) names/descriptions. They remain Prepare for
@@ -129,14 +132,22 @@ user accounts.
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
   any change; secret values cannot be read back from Cloudflare.
+- Play Console has active one-time products for lifetime unlock, lifetime gift,
+  and all three developer tips. Internal testing has draft release 3.0.61
+  (version code 221), but the track is inactive. The License testing page has
+  the existing `Snape Tech billing sandbox` email list selected; the Pleazyng
+  Alpha testers list and Google Groups option remain unselected. Do not change
+  these settings or create an alpha cohort for emulator qualification.
 
 Keep the production Worker rollout closed for now. Apple sandbox purchases can
 use configured products before App Review approval; use a Sandbox Apple Account
 with a development-signed build or a TestFlight build. Google's active `buy`
-options can be qualified with a licensed tester and a test build. Keep live
-rollout disabled until both stores pass verification and the exact production
-rollout map has been confirmed. Apple's first consumable submission must
-include a new app version containing the tip code.
+options can be qualified with the publishing account, which is automatically
+license eligible, and a debug build on a Google Play emulator. Do not add a
+tester list or group. Keep live rollout disabled until both stores pass
+verification and the exact production rollout map has been confirmed. Apple's
+first consumable submission must include a new app version containing the tip
+code.
 
 ### Existing isolated sandbox Worker
 
@@ -147,13 +158,17 @@ entry point rejects other hostnames, requires the test header for account APIs,
 uses Apple's Sandbox endpoint, and accepts Google test-purchase evidence. It
 does not share production account storage.
 
-On 2026-12-19, the sandbox code was deployed as Worker version
-`c0aa37c0-51ea-45ad-9a14-7fe9c512286f`. The health endpoint returned 204;
-Cloudflare readback confirmed all seven existing secret binding names,
-`SandboxAccounts`, `ACCOUNT_LIMIT`, the test hostname, workers.dev disabled,
-and observability disabled. The production Worker remained on version
-`caf748bc-0e1a-4f3c-9e8a-2b3eb7f112c5` after this change. No sandbox store
-transaction has been completed yet.
+On 2026-12-19, the active sandbox is Worker version
+`bdc61e8c-55b4-4f75-a2c1-b362b3250f02` (deployment
+`d9de9f7d-816a-4f8e-9d8b-52825d859646`). Cloudflare readback confirmed all
+seven existing secret binding names, `SandboxAccounts`, `ACCOUNT_LIMIT`, the
+test hostname, workers.dev disabled, and observability disabled. Live smoke
+checks returned 204 from `/health`, 200 with `available`, `nativePurchases`,
+`nativeTips`, and `nativeGift` enabled for a valid test pass, 404 for an invalid
+pass, and 422 for an unsupported tip SKU. Production capabilities still
+returned 404 and the production Worker remained on version
+`caf748bc-0e1a-4f3c-9e8a-2b3eb7f112c5`. The sandbox `TEST_HASH` was rotated
+before the emulator build; never record or print its pass value.
 
 Deploy sandbox changes only with `python3 deploy-sandbox.py`; first inspect
 `python3 deploy-sandbox.py --dry-run`. The script verifies the existing test
@@ -164,12 +179,13 @@ the fixed `pleazyng-billing-test` target. It does not call the production
 workers.dev. Keep the current test Worker version ID for rollback in Cloudflare
 Workers → Deployments.
 
-At runtime, the sandbox entry point adds `tips` to configured purchase or gift
-capabilities without dropping them. A store omitted from the valid sandbox map
-gets a tips-only sandbox capability; an explicitly disabled store and a
-malformed map stay disabled. The normal production `worker.mjs` does not use
-this sandbox-only merge. This lets sandbox tip verification proceed without
-reading or replacing the encrypted rollout secret.
+At runtime, the sandbox entry point enables `purchases` and `tips` for each
+store in a valid sandbox rollout map, while preserving configured `gifts` and
+other supported capabilities. An omitted store gets `purchases` plus `tips`;
+an explicitly disabled store and a malformed map stay disabled. The normal
+production `worker.mjs` does not use this sandbox-only merge. This lets the
+isolated Worker qualify lifetime purchases and consumable tips without reading
+or replacing the production rollout secret.
 
 ### 1. Create the products
 
@@ -211,7 +227,7 @@ and [consume method requirements](https://developers.google.com/android-publishe
 
 The required grants are documented here; the live grants and key validity still
 need confirmation against the actual verifier principals without exposing
-their credentials. Do not move or replace the Pipstead bindings, account
+their credentials. Do not move or replace the Pleazyng bindings, account
 signing seed, or existing Play/Apple keys.
 
 The native endpoint is
@@ -241,14 +257,64 @@ workers.dev disabled and preserve the existing route. Update only the
 
 ### 4. Qualify and release
 
-Build the Play sandbox candidate from canonical `main` with the **Pleazyng
-Release** workflow using `action=build`, `mode=play-billing-sandbox`, and
-`runner_pool=hybrid`. This builds only the
-current signed Play App Bundle and retains it as
-`pleazyng-play-billing-sandbox`; it does not create a release or submit the
-bundle to Google Play. Follow [the focused build instructions](../../docs/maintainers/full-release-build.md#play-billing-sandbox-build).
-Upload it to a Play test track only after confirming its version code and the
-licensed tester list. A locally sideloaded bundle does not qualify Play Billing.
+Use two task-owned Android API 36 Google Play emulators. The Google Play
+publishing account is automatically license eligible, so install the local
+debug APK by ADB and use Google's test payment method. Do not create an alpha
+cohort, select Google Groups, or enroll in a Play test track for this trial;
+leave the existing license-testing configuration unchanged. The app's package
+must remain `org.snapetech.pleazyng`, and its active Play products must be
+published. Confirm the Play account used by the emulator is the publishing
+account before testing.
+
+The workflow's `mode=play-billing-sandbox` currently produces a signed release
+AAB. Release builds intentionally ignore `BILLING_SANDBOX` and use the
+production host, so that artifact is not a sandbox purchase build. For local
+qualification, build a debug APK with `BILLING_SANDBOX=true` and a temporary
+64-character `BILLING_TEST_PASS` whose SHA-256 matches the isolated Worker's
+`TEST_HASH`. Supply the values with `--dart-define-from-file` from a mode-0600
+file under task scratch. Never upload that APK or defines file; remove both
+after the trial. The local command is:
+
+```bash
+python3 scripts/run_android_build.py flutter build apk --debug \
+  --target-platform android-x64 --dart-define=SUPPORTER_MODE=iap \
+  --dart-define=ENABLE_UPDATE_CHECK=false \
+  --dart-define-from-file="$BILLING_DART_DEFINES"
+```
+
+`BILLING_DART_DEFINES` is a mode-0600 JSON file in task scratch containing
+`{"BILLING_SANDBOX":true,"BILLING_TEST_PASS":"<temporary 64-hex pass>"}`.
+The Worker's `TEST_HASH` must be SHA-256 of that pass. Keep the production app
+release and `BILLING_ROLLOUT` closed.
+
+### Emulator trial result — 2026-12-19
+
+Two fresh API 36 Google Play emulators (C and D) booted and accepted the same
+local debug APK (`org.snapetech.pleazyng`, version 3.0.61 / code 221). The app
+opened on C and its Support sheet rendered, but Play reported that purchases
+and tips were unavailable because no store account was signed in. C and D each
+had zero Android accounts. The browser session's Play Console publisher
+identity matches the single email in the existing sandbox license list, but
+the emulator sign-in flow rejected that identity with “Couldn't find this
+account.” No Play purchase, restore, or consumable tip transaction completed.
+Do not claim emulator store qualification until the publisher identity can
+sign in without changing the no-alpha/no-groups setup.
+
+The isolated sandbox API did pass the health, valid-pass capabilities,
+invalid-pass, unsupported-tip-SKU, and production-closed checks listed above.
+Automated Node coverage passed for sandbox capability defaults and mocked Play
+lifetime purchase/restore, including restore across app accounts and revoke.
+These checks do not replace Google Play Billing's store-side purchase and
+consume qualification.
+
+After account access is corrected, on emulator C create a sandbox
+lifetime-account identity, buy `pleazyng_lifetime_unlock` with Google's test
+payment method, verify it against the sandbox Worker, and confirm access.
+Install the same APK on D, sign into the same Play publisher account and
+Pleazyng lifetime account, then restore and confirm access. Also exercise all
+three consumable tip products; each should verify and consume without granting
+lifetime access. Use local tests for gift delivery and failure cases that
+would send email; never send a real message as part of this emulator trial.
 
 In Apple and Google sandbox builds, confirm each localized product loads, a
 successful purchase is verified by the Worker, a Google Play token is consumed
@@ -259,7 +325,9 @@ capture proofs, tokens, account headers, or request bodies.
 
 The Settings tile opens the tip choices in IAP builds, including after lifetime
 unlock. It does not appear on external-store builds without Apple/Google IAP.
-Release the updated Pleazyng binaries only after sandbox qualification.
+Record each sandbox transaction, verifier result, Play consume result, and
+emulator-to-emulator restore separately. Release updated Pleazyng binaries only
+after the sandbox qualification passes.
 
 ### Rollback
 

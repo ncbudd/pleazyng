@@ -43,15 +43,19 @@ the live producer again. Published releases retain their original provenance.
 
 ## Play billing sandbox build
 
-Use the `Pleazyng Release` workflow from canonical `main` with `action=build`,
-`mode=play-billing-sandbox`, and `runner_pool=hybrid` to build only the signed
-Google Play App Bundle for billing
-qualification. The workflow requires the existing Android upload-key secrets,
-builds the current `pubspec.yaml` version, attests the bundle and uploads the
-`pleazyng-play-billing-sandbox` artifact. This path creates no release and does
-not submit anything to Google Play. Install the bundle through a Play test
-track before exercising sandbox purchases; a locally sideloaded build does
-not qualify Play Billing.
+The `Pleazyng Release` workflow's `mode=play-billing-sandbox` currently builds
+a signed release Google Play App Bundle. Release builds intentionally ignore
+`BILLING_SANDBOX` and route billing to production, so this artifact is not
+suitable for sandbox purchases. Use a local debug APK with
+`BILLING_SANDBOX=true` and a temporary test pass whose hash matches the
+isolated billing Worker's `TEST_HASH`. Keep the pass in a mode-0600 defines file
+under task scratch and never upload the APK or defines file.
+
+For Play Billing emulator qualification, use a Google Play system image and the
+publisher account, which Google treats as a license tester. A debug APK with
+the matching package ID can be sideloaded with ADB and use test payment methods
+without creating an alpha group or adding track testers. This qualifies the
+emulated purchase flow, not Play track delivery or physical-device behavior.
 
 ## Release procedure
 
