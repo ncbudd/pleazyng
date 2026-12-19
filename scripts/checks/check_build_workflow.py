@@ -2453,6 +2453,18 @@ require(
     and "pleazyng-amazon-firetv-provenance.json" in android_job,
     "Android releases must build and verify a signed Amazon TV APK with the current lifetime SKU",
 )
+amazon_android_upload = named_step(job("build-android"), "Upload APKs")
+require(
+    all(name in amazon_android_upload for name in (
+        "pleazyng-amazon-firetv.apk",
+        "pleazyng-amazon-firetv-provenance.json",
+        "pleazyng-amazon-tablet.apk",
+        "pleazyng-amazon-tablet-provenance.json",
+        "pleazyng-amazon-automotive.apk",
+        "pleazyng-amazon-automotive-provenance.json",
+    )),
+    "Android release artifact must retain all three signed Amazon device profiles and provenance",
+)
 android_memory_diagnostics = named_step(android_job, "Capture Android hosted runner memory diagnostics")
 android_ffmpeg_prepare = named_step(android_job, "Prepare verified Android FFmpeg source archive")
 android_gradle_properties = (ROOT / "android/gradle.properties").read_text(encoding="utf-8")

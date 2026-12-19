@@ -1670,6 +1670,10 @@ jobs:
             pleazyng-amazon-firetv-provenance.json
             pleazyng-amazon-firetv-emulator-x86_64.apk
             pleazyng-amazon-firetv-emulator-provenance.json
+            pleazyng-amazon-tablet.apk
+            pleazyng-amazon-tablet-provenance.json
+            pleazyng-amazon-automotive.apk
+            pleazyng-amazon-automotive-provenance.json
           if-no-files-found: error
           overwrite: true
 
