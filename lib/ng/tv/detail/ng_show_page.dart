@@ -45,6 +45,7 @@ abstract final class NgShowLayout {
   /// The rows under the strip sit 36 px (22 dp) under its text; an episode in focus first makes room for its title
   /// (two lines) and the two-line plot that open under the card.
   static const double belowStrip = 12;
+
   /// The gap between the Play row and the pills row under it.
   static const double rowGap = 6;
   static const double stripRest = 8 + 33 + 4 + 32;
@@ -99,6 +100,8 @@ class _NgShowPageState extends State<NgShowPage> {
   double _dy = 0;
   late final NgDetailScrimController _scrim = NgDetailScrimController(primary: () => _playNode);
   ScrollController? _episodes;
+  final _episodeEntry = FocusNode(debugLabel: 'ng-episode-entry');
+  FocusNode? _lastEpisodeFocus;
   final ScrollController _castScroll = ScrollController();
   String? _episodesFor;
 
@@ -140,6 +143,7 @@ class _NgShowPageState extends State<NgShowPage> {
     _c.removeListener(_changed);
     widget.extras?.removeListener(_changed);
     _playNode.dispose();
+    _episodeEntry.dispose();
     _seasonPillNode.dispose();
     _synopsisNode.dispose();
     _scrim.dispose();
@@ -164,6 +168,7 @@ class _NgShowPageState extends State<NgShowPage> {
     if (_episodesFor == key && _episodes != null) return _episodes!;
     _episodes?.dispose();
     _episodesFor = key;
+    _lastEpisodeFocus = null;
     final start = _startIndex(eps);
     _episodes = ScrollController(initialScrollOffset: start * NgEpisodeCard.pitch);
     return _episodes!;
@@ -300,7 +305,8 @@ class _NgShowPageState extends State<NgShowPage> {
     _ => _relatedTitleTop(size, tokens),
   };
 
-  double _rowShift(String row, Size size, NgTokens tokens) => math.max(0, _rowTitleTop(row, size, tokens) - restY(size));
+  double _rowShift(String row, Size size, NgTokens tokens) =>
+      math.max(0, _rowTitleTop(row, size, tokens) - restY(size));
 
   /// The most the page ever moves (the last row's): the room under the content so that row can rest in the middle.
   double _maxLowerShift(Size size, NgTokens tokens) => [
@@ -384,7 +390,22 @@ class _NgShowPageState extends State<NgShowPage> {
           right: 300,
           child: _scrim.markAction(
             'tabs',
-            _tabs(tokens, season == null || eps == null || eps.isEmpty ? null : _seasonFacts(eps)),
+            Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (node, event) {
+                if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.arrowDown) {
+                  return KeyEventResult.ignored;
+                }
+                // Near the end the scroll offset clamps, so the closest card can be several episodes early.
+                final previous = _lastEpisodeFocus;
+                final target = previous != null && previous.context?.mounted == true ? previous : _episodeEntry;
+                if (target.context?.mounted != true || !target.canRequestFocus) return KeyEventResult.ignored;
+                target.requestFocus();
+                return KeyEventResult.handled;
+              },
+              child: _tabs(tokens, season == null || eps == null || eps.isEmpty ? null : _seasonFacts(eps)),
+            ),
           ),
         ),
       if (season != null && eps != null && eps.isNotEmpty) ...[
@@ -418,13 +439,15 @@ class _NgShowPageState extends State<NgShowPage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('cast', f),
-            child: NgRowHold(child: NgCastRow(
-              people: _c.people,
-              serverId: _c.item.serverId,
-              controller: _castScroll,
-              canvasWidth: size.width,
-              onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
-            )),
+            child: NgRowHold(
+              child: NgCastRow(
+                people: _c.people,
+                serverId: _c.item.serverId,
+                controller: _castScroll,
+                canvasWidth: size.width,
+                onOpen: (p) => widget.actions.openPerson(context, _c.item, p),
+              ),
+            ),
           ),
         ),
       ],
@@ -449,25 +472,28 @@ class _NgShowPageState extends State<NgShowPage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('extras', f),
-            child: NgRowHold(clipLeft: NgMovieLayout.left - 3, child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
-              itemExtent: NgEpisodeCard.pitch,
-              itemCount: widget.extras!.previews.length,
-              itemBuilder: (context, i) {
-                final e = widget.extras!.previews[i];
-                return Align(
-                  alignment: Alignment.topLeft,
-                  child: NgEpisodeCard(
-                    key: ValueKey('ng-extra-${e.id}'),
-                    episode: e,
-                    peek: false,
-                    onPressed: () => widget.extras!.play(context, e),
-                  ),
-                );
-              },
-            )),
+            child: NgRowHold(
+              clipLeft: NgMovieLayout.left - 3,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+                itemExtent: NgEpisodeCard.pitch,
+                itemCount: widget.extras!.previews.length,
+                itemBuilder: (context, i) {
+                  final e = widget.extras!.previews[i];
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: NgEpisodeCard(
+                      key: ValueKey('ng-extra-${e.id}'),
+                      episode: e,
+                      peek: false,
+                      onPressed: () => widget.extras!.play(context, e),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ],
@@ -492,18 +518,21 @@ class _NgShowPageState extends State<NgShowPage> {
             skipTraversal: true,
             canRequestFocus: false,
             onFocusChange: (f) => _lowerFocus('related', f),
-            child: NgRowHold(clipLeft: NgMovieLayout.left - 3, child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
-              itemCount: _c.related.length,
-              separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
-              itemBuilder: (context, i) => NgRelatedPoster(
-                item: _c.related[i],
-                index: i,
-                onOpen: () => widget.actions.openItem(context, _c.related[i]),
+            child: NgRowHold(
+              clipLeft: NgMovieLayout.left - 3,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
+                itemCount: _c.related.length,
+                separatorBuilder: (_, _) => SizedBox(width: tokens.cardGap),
+                itemBuilder: (context, i) => NgRelatedPoster(
+                  item: _c.related[i],
+                  index: i,
+                  onOpen: () => widget.actions.openItem(context, _c.related[i]),
+                ),
               ),
-            )),
+            ),
           ),
         ),
       ],
@@ -687,68 +716,72 @@ class _NgShowPageState extends State<NgShowPage> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-    NgRowHold(child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        NgPlayTile(
-          title: title,
-          subtitle: subtitle,
-          width: width,
-          height: NgShowLayout.mainRow,
-          primary: true,
-          roomy: true,
-          resume: progress,
-          focusNode: _playNode,
-          autofocus: true,
-          underlay: ngDetailUnderlay,
-          onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
-        ),
-        if (next != null && (next.viewOffsetMs ?? 0) > 0 && !next.isWatched) ...[
-          const SizedBox(width: 12),
-          NgPill(
-            label: s.startOver,
-            icon: 'restart',
-            underlay: ngDetailUnderlay,
-            height: NgShowLayout.mainRow,
-            onPressed: () => widget.actions.playFromStart(context, next),
-          ),
-        ],
-      ],
-    )),
-    const SizedBox(height: NgShowLayout.rowGap),
-    NgRowHold(child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_c.trailer != null) ...[
-          NgPill(
-            label: s.trailer,
-            icon: 'trailer',
-            underlay: ngDetailUnderlay,
-            height: NgShowLayout.mainRow,
-            onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
-          ),
-          const SizedBox(width: ngDetailPillGap),
-        ],
-        if (next != null) ...[
-          NgAudioSubsPill(
-            item: next,
-            actions: widget.actions,
-            underlay: ngDetailUnderlay,
-            height: NgShowLayout.mainRow,
-          ),
-          const SizedBox(width: ngDetailPillGap),
-        ],
-        Builder(
-          builder: (pillContext) => NgPill(
-            label: s.more,
-            icon: 'more',
-            underlay: ngDetailUnderlay,
-            height: NgShowLayout.mainRow,
-            onPressed: () => widget.actions.showMenu(pillContext),
+        NgRowHold(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NgPlayTile(
+                title: title,
+                subtitle: subtitle,
+                width: width,
+                height: NgShowLayout.mainRow,
+                primary: true,
+                roomy: true,
+                resume: progress,
+                focusNode: _playNode,
+                autofocus: true,
+                underlay: ngDetailUnderlay,
+                onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
+              ),
+              if (next != null && (next.viewOffsetMs ?? 0) > 0 && !next.isWatched) ...[
+                const SizedBox(width: 12),
+                NgPill(
+                  label: s.startOver,
+                  icon: 'restart',
+                  underlay: ngDetailUnderlay,
+                  height: NgShowLayout.mainRow,
+                  onPressed: () => widget.actions.playFromStart(context, next),
+                ),
+              ],
+            ],
           ),
         ),
-      ],
-    )),
+        const SizedBox(height: NgShowLayout.rowGap),
+        NgRowHold(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_c.trailer != null) ...[
+                NgPill(
+                  label: s.trailer,
+                  icon: 'trailer',
+                  underlay: ngDetailUnderlay,
+                  height: NgShowLayout.mainRow,
+                  onPressed: () => widget.actions.playTrailer(context, _c.trailer!),
+                ),
+                const SizedBox(width: ngDetailPillGap),
+              ],
+              if (next != null) ...[
+                NgAudioSubsPill(
+                  item: next,
+                  actions: widget.actions,
+                  underlay: ngDetailUnderlay,
+                  height: NgShowLayout.mainRow,
+                ),
+                const SizedBox(width: ngDetailPillGap),
+              ],
+              Builder(
+                builder: (pillContext) => NgPill(
+                  label: s.more,
+                  icon: 'more',
+                  underlay: ngDetailUnderlay,
+                  height: NgShowLayout.mainRow,
+                  onPressed: () => widget.actions.showMenu(pillContext),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -756,27 +789,29 @@ class _NgShowPageState extends State<NgShowPage> {
   /// The season tabs (or the Season pill when there are many); the season facts follow them on the same line, over
   /// the flat part of the page.
   Widget _tabs(NgTokens tokens, String? facts) {
-    return NgRowHold(child: NgSeasonSwitcher(
-      seasons: _c.seasons,
-      selected: _c.seasonIndex,
-      labelIndex: _stripSeason,
-      tabNode: (season) => _tabNode(season.globalKey),
-      pillNode: _seasonPillNode,
-      onSelected: _c.selectSeason,
-      onOpen: () => unawaited(widget.actions.openSeason(context, _c)),
-      trailing: [
-        if (facts != null && facts.isNotEmpty) ...[
-          const SizedBox(width: 28),
-          Text(
-            facts,
-            key: const ValueKey('facts'),
-            maxLines: 1,
-            softWrap: false,
-            style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
-          ),
+    return NgRowHold(
+      child: NgSeasonSwitcher(
+        seasons: _c.seasons,
+        selected: _c.seasonIndex,
+        labelIndex: _stripSeason,
+        tabNode: (season) => _tabNode(season.globalKey),
+        pillNode: _seasonPillNode,
+        onSelected: _c.selectSeason,
+        onOpen: () => unawaited(widget.actions.openSeason(context, _c)),
+        trailing: [
+          if (facts != null && facts.isNotEmpty) ...[
+            const SizedBox(width: 28),
+            Text(
+              facts,
+              key: const ValueKey('facts'),
+              maxLines: 1,
+              softWrap: false,
+              style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
+            ),
+          ],
         ],
-      ],
-    ));
+      ),
+    );
   }
 
   /// What the strip lists: the chosen season's episodes, then (once they are in) a divider named for the next season
@@ -805,6 +840,7 @@ class _NgShowPageState extends State<NgShowPage> {
   Widget _episodeRow(BuildContext context, MediaItem season, List<MediaItem> eps, Size size) {
     final scroll = _episodeScroll(season, eps);
     final slots = _slots(season, eps);
+    final entry = _startIndex(eps);
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
@@ -842,8 +878,7 @@ class _NgShowPageState extends State<NgShowPage> {
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right, top: 12),
-              itemExtentBuilder: (i, _) =>
-                  slots[i].label == null ? NgEpisodeCard.pitch : NgShowLayout.dividerWidth,
+              itemExtentBuilder: (i, _) => slots[i].label == null ? NgEpisodeCard.pitch : NgShowLayout.dividerWidth,
               itemCount: slots.length,
               itemBuilder: (context, i) {
                 final slot = slots[i];
@@ -876,6 +911,8 @@ class _NgShowPageState extends State<NgShowPage> {
                           },
                           child: NgEpisodeCard(
                             key: ValueKey('ng-episode-${e.globalKey}'),
+                            focusNode: i == entry ? _episodeEntry : null,
+                            onFocused: () => _lastEpisodeFocus = FocusManager.instance.primaryFocus,
                             episode: e,
                             peek: x < NgMovieLayout.left - 1,
                             // OK plays it (resuming when it is partly watched); hold OK or MENU opens the menu,

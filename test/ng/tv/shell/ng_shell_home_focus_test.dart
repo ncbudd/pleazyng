@@ -5,6 +5,7 @@ import 'package:plezy/media/media_hub.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/navigation/navigation_tabs.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/core/home/home_cache.dart';
 import 'package:plezy/ng/core/home/home_feed.dart';
 import 'package:plezy/ng/core/home/home_row.dart';
@@ -233,6 +234,23 @@ Future<void> _back(WidgetTester tester) => pressKey(tester, LogicalKeyboardKey.e
 
 void main() {
   lateFocusTests();
+  testWidgets('explicit hero Details routes the episode to detail regardless of normal card actions', (tester) async {
+    final previous = UiHooks.detailRoute;
+    addTearDown(() => UiHooks.detailRoute = previous);
+    DetailRouteRequest? opened;
+    UiHooks.detailRoute = (request) {
+      opened = request;
+      return MaterialPageRoute<bool>(builder: (_) => const Text('Episode details'));
+    };
+    await tester.pumpWidget(const MaterialApp(home: SizedBox(key: ValueKey('origin'))));
+    const AppHomeActions().details(
+      tester.element(find.byKey(const ValueKey('origin'))),
+      testMediaItem(id: 'e9', kind: MediaKind.episode, grandparentId: 'series', serverId: 's1'),
+    );
+    await tester.pumpAndSettle();
+    expect(opened?.initialEpisodeId, 'e9');
+    expect(find.text('Episode details'), findsOneWidget);
+  });
   testWidgets('the rail gutter is opaque page colour above the page, so nothing shows beside the rail', (tester) async {
     final h = await _pump(tester);
     final gutter = find.byKey(const ValueKey('ng-rail-gutter'));
@@ -250,20 +268,19 @@ void main() {
     expect(gutterAt, greaterThan(at((w) => w is Positioned && w.child is FocusScope)), reason: 'above the page');
     expect(h.frameState.isRailOpen, isFalse);
   });
-  testWidgets(
-    'Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub',
-    (tester) async {
-      final h = await _pump(tester, toCards: false);
-      expect(h.rows.map((r) => r.kind).toList(), [
-        HomeRowKind.keepWatching,
-        HomeRowKind.justAddedMovies,
-        HomeRowKind.serverHub,
-      ]);
-      expect(h.feed.model.spotlight, hasLength(6));
-      expect(focusedNgKey(tester), h.card(0, 0));
-      expect(find.text('Keep watching'), findsOneWidget);
-    },
-  );
+  testWidgets('Home opens on the first Keep watching card; rows are Keep watching, Just added, the hub', (
+    tester,
+  ) async {
+    final h = await _pump(tester, toCards: false);
+    expect(h.rows.map((r) => r.kind).toList(), [
+      HomeRowKind.keepWatching,
+      HomeRowKind.justAddedMovies,
+      HomeRowKind.serverHub,
+    ]);
+    expect(h.feed.model.spotlight, hasLength(6));
+    expect(focusedNgKey(tester), h.card(0, 0));
+    expect(find.text('Keep watching'), findsOneWidget);
+  });
 
   testWidgets('Up and Down between rows come back to the card each row was left on', (tester) async {
     final h = await _pump(tester);

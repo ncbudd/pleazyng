@@ -2,6 +2,7 @@ import '../../../media/ids.dart';
 import '../../../media/library_filter_result.dart';
 import '../../../media/library_genre.dart';
 import '../../../media/library_query.dart';
+import '../../../media/media_filter.dart';
 import '../../../media/media_hub.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_library.dart';
@@ -41,6 +42,7 @@ abstract interface class NgLibraryData {
   Future<List<MediaSort>> sortOptions(MediaLibrary library);
 
   Future<LibraryFilterResult> filters(MediaLibrary library);
+  Future<List<MediaFilterValue>> filterValues(MediaLibrary library, MediaFilter filter);
 }
 
 /// The folders of a library as the server lays them out (his Group by > Folders). Implemented next to
@@ -117,6 +119,16 @@ class AppLibraryData implements NgLibraryData, NgFolderData {
 
   @override
   Future<List<MediaSort>> sortOptions(MediaLibrary library) => _client(library).fetchSortOptions(library.id);
+
+  @override
+  Future<List<MediaFilterValue>> filterValues(MediaLibrary library, MediaFilter filter) async {
+    // MediaBrowser supplies values with the definitions and has no separate lookup.
+    if (library.backend.usesMediaBrowserApi || filter.key.isEmpty) return const [];
+    final id = serverIdOrNull(library.serverId);
+    final client = id == null ? null : servers.serverManager.getPlexClient(id);
+    if (client == null) throw StateError('No Plex client for library ${library.globalKey}');
+    return client.getFilterValues(filter.key);
+  }
 
   @override
   Future<LibraryFilterResult> filters(MediaLibrary library) =>

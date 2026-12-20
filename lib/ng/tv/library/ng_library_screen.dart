@@ -161,6 +161,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// focus on the same film.
   int _gridIndex = 0;
   String? _gridTitleKey;
+  ({String letter, int index})? _pendingJump;
 
   // His library view choices (Group by, View mode, Card size), read from his stored settings.
   NgLibraryViewOptions? _view;
@@ -189,8 +190,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   bool _modelStarted = false;
 
   bool get _useTabCache => widget.data is AppLibraryData;
-  String get _subjectCacheKey =>
-      '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
+  String get _subjectCacheKey => '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
 
   void _hydrateFromCache() {
     if (!_useTabCache) return;
@@ -319,6 +319,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   void _resetForSubject() {
+    _pendingJump = null;
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _hubs = null;
@@ -375,6 +376,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   void _onModel() {
     if (!mounted) return;
+    if (_pendingJump != null) _scheduleLetterFocus();
     // A merged list that grew can move the focused film: follow it.
     final key = _gridTitleKey;
     if (key != null && _tab == LibraryTabType.browse && _focusIn(NgLibraryKeys.region(LibraryTabType.browse))) {
@@ -519,6 +521,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   void _focusCurrentTab() {
+    _pendingJump = null;
     _focus?.focus(NgLibraryKeys.tab(_tab));
   }
 
@@ -863,6 +866,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   void _onGridFocused(int index) {
+    _pendingJump = null;
     _gridIndex = index;
     _gridTitleKey = _model.titleAt(index)?.key;
     setState(() {});
@@ -879,6 +883,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   bool _onAlphaKey(int index, NgCardKey key) {
+    _pendingJump = null;
     final letters = _model.letters;
     switch (key) {
       case NgCardKey.up:
@@ -893,6 +898,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       case NgCardKey.right:
         return true;
       case NgCardKey.select:
+        // A tap can select a letter before the strip has keyboard focus.
+        _focus?.focus(NgLibraryKeys.letter(letters[index]));
         unawaited(_pickLetter(letters[index]));
         return true;
       case NgCardKey.play:
@@ -902,8 +909,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   Future<void> _pickLetter(String letter) async {
-    final target = await _model.pickLetter(letter);
-    if (!mounted) return;
+    final model = _model;
+    final target = await model.pickLetter(letter);
+    if (!mounted || model != _model || _tab != LibraryTabType.browse) return;
     if (target == null) {
       // Letter filter (Jellyfin, Emby): the grid reloaded from the top; focus stays on the strip.
       _gridIndex = 0;
@@ -911,9 +919,39 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       if (_grid.hasClients) _grid.jumpTo(0);
       return;
     }
-    _gridIndex = target;
+    if (target < 0 || target >= model.count) return;
     _gridTitleKey = null;
-    _focusCell(target, animate: false);
+    _pendingJump = (letter: letter, index: target);
+    _model.ensureRange(target - _cols, target + _cols * 2);
+    _scrollGridTo(target ~/ _cols, animate: false);
+    _scheduleLetterFocus();
+    setState(() {});
+  }
+
+  // A placeholder cannot receive focus. Retry when the model publishes the page, even on slow servers.
+  void _scheduleLetterFocus() {
+    final jump = _pendingJump;
+    if (jump == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingJump != jump) return;
+      if (_tab != LibraryTabType.browse ||
+          !_grid.hasClients ||
+          jump.index >= _model.count ||
+          _focus?.focusedKey != NgLibraryKeys.letter(jump.letter)) {
+        _pendingJump = null;
+        return;
+      }
+      // Recheck the extent after layout. The previous frame may still have had a shorter grid.
+      final before = _grid.offset;
+      _scrollGridTo(jump.index ~/ _cols, animate: false);
+      if (_grid.offset != before) {
+        _scheduleLetterFocus();
+        return;
+      }
+      if (_focus?.focus(NgLibraryKeys.cell(LibraryTabType.browse, jump.index)) ?? false) {
+        _pendingJump = null;
+      }
+    });
   }
 
   // ---- Recommended ----
@@ -940,7 +978,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         final picked = _enriched(items[item]).watchItem(shared: widget.shareWatched);
         widget.actions.open(
           context,
-          ngOpensShowForEpisode(picked, continueRow: _isContinueHubId(hubs[row].id)) ? ngShowOfEpisode(picked) : picked,
+          ngOpensShowForEpisode(picked, continueRow: _resumesIn(hubs[row].id, items[item]))
+              ? ngShowOfEpisode(picked)
+              : picked,
         );
         return true;
       case NgCardKey.play:
@@ -959,6 +999,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   bool _isContinueHubId(String id) {
     final hub = (_hubs ?? const <MediaHub>[]).where((h) => h.id == id).firstOrNull;
     return hub != null && _isContinue(hub);
+  }
+
+  /// True when [item] is a genuine Continue watching entry of hub [id], not a card the row borrowed to fill itself.
+  bool _resumesIn(String id, MediaItem item) {
+    final hub = (_hubs ?? const <MediaHub>[]).where((h) => h.id == id).firstOrNull;
+    return hub != null && _isContinue(hub) && !ngContinueFill(hub).contains(item.globalKey);
   }
 
   /// A Recommended card's title with every copy, when the merged index knows it.
@@ -1076,7 +1122,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             ? t.libraries.filters
             : t.libraries.filtersWithCount(count: _model.activeFilterCount),
         icon: Symbols.filter_alt_rounded,
-        onSelect: _openFiltersSheet,
+        onSelect: openFiltersSheet,
       ),
       NgMenuItem(id: 'view', label: t.ng.b11.library.view, icon: Symbols.grid_view_rounded, onSelect: _openViewSheet),
     ];
@@ -1153,7 +1199,11 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     });
   }
 
-  void _openFiltersSheet() {
+  @visibleForTesting
+  void openFiltersSheet() {
+    final model = _model;
+    final library = subject.primary;
+    final data = widget.data;
     SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
     final serverId = subject.primary.serverId;
     if (serverId == null) return;
@@ -1165,13 +1215,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       selected: _model.filters,
       serverId: serverId,
       libraryKey: subject.primary.globalKey,
-      loadFilterValues: (_) async => const [],
+      loadFilterValues: (filter) => data.filterValues(library, filter),
       cachedValues: defs.cachedValues.isEmpty ? null : defs.cachedValues,
       onFiltersChanged: (filters) => pending = filters,
     ).then((_) {
       if (!mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || listEquals<LibraryFilter>(pending, _model.filters)) return;
+        if (!mounted || !identical(model, _model) || listEquals<LibraryFilter>(pending, _model.filters)) return;
         unawaited(_model.applyFilters(pending));
         _resetGridPosition();
         _focus?.focus(NgLibraryKeys.sort);
@@ -1195,12 +1245,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       // Recommended shows the round "..." button beside the clock instead of the three pills (S4): its panel
       // leads with the two pills' actions, then everything More holds on the other tabs.
       if (_compactHeader) ...[
-        NgMenuItem(
-          id: 'search',
-          label: t.common.search,
-          icon: Symbols.search_rounded,
-          onSelect: _openSearch,
-        ),
+        NgMenuItem(id: 'search', label: t.common.search, icon: Symbols.search_rounded, onSelect: _openSearch),
         NgMenuItem(
           id: 'sort-filter',
           label: t.ng.sortAndFilter,
@@ -1347,11 +1392,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 : const Positioned(top: 0, left: 0, child: SizedBox.shrink()),
             Positioned(left: left - NgGlassTabBar.segmentPadding, top: 17, child: _tabBar(tokens)),
             // Always in the list (a conditional child would shift the tabs' element positions and lose their focus).
-            Positioned(
-              right: tokens.contentRightInset + _clockGap,
-              top: 14,
-              child: _pills(tokens),
-            ),
+            Positioned(right: tokens.contentRightInset + _clockGap, top: 14, child: _pills(tokens)),
             Positioned(top: 0, right: 0, child: recommended ? const NgClockTone() : const SizedBox.shrink()),
             Positioned(
               top: 22,
@@ -1435,9 +1476,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           if (shownCount > 0 || (_tab == LibraryTabType.browse && !_model.isLoading))
             // 12 dp between the title and the count (R3): two spaces plus letter spacing.
             TextSpan(
-              children: [
-                TextSpan(text: shownText),
-              ],
+              children: [TextSpan(text: shownText)],
               style: tokens.text(11, 18, const Color(0xFF7C8696), weight: FontWeight.w500),
             ),
           if (sort != null)
@@ -1554,7 +1593,6 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                 icon: icons[i],
                 growFrom: Alignment.centerRight,
                 solid: true,
-                
               ),
             ),
           ],
@@ -1585,7 +1623,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// An empty tab says so in the middle of the page (the tile tabs: Collections, Playlists, Genres).
   Widget _centeredState(double left, {required String icon, required String title, String? body}) => Padding(
     padding: EdgeInsets.only(left: left, bottom: 90),
-    child: Center(child: NgStateBlock(icon: icon, title: title, body: body)),
+    child: Center(
+      child: NgStateBlock(icon: icon, title: title, body: body),
+    ),
   );
 
   /// The NG empty state of the Browse grid; with filters on it carries a focused "Clear filters" action.
@@ -1726,7 +1766,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
               return widget.actions.decorate(
                 context,
                 item,
-                continueWatching: _isContinueHubId(row.id),
+                continueWatching: _resumesIn(row.id, row.items[i]),
                 onChanged: () => unawaited(_loadTab(LibraryTabType.recommended, force: true)),
                 NgHomeCard(
                   item: item,
@@ -1790,24 +1830,17 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     if (collections.isEmpty) {
       return _centeredState(left, icon: 'layers', title: t.hubDetail.noItemsFound);
     }
-    return _tileList(
-      tokens,
-      left,
-      LibraryTabType.collections,
-      collections.length,
-      (index, size) {
-        final item = collections[index].display;
-        return _ArtTileBody(
-          title: item.displayTitle,
-          subtitle: item.leafCount == null ? null : t.playlists.itemCount(count: item.leafCount!),
-          art: (item.artPath ?? '').isNotEmpty
-              ? _tileArt(item.artPath, item.serverId, size)
-              : _tileArt(item.thumbPath, item.serverId, size, type: ImageType.poster),
-          seed: item.globalKey,
-        );
-      },
-      (index) => widget.actions.open(context, collections[index].display),
-    );
+    return _tileList(tokens, left, LibraryTabType.collections, collections.length, (index, size) {
+      final item = collections[index].display;
+      return _ArtTileBody(
+        title: item.displayTitle,
+        subtitle: item.leafCount == null ? null : t.playlists.itemCount(count: item.leafCount!),
+        art: (item.artPath ?? '').isNotEmpty
+            ? _tileArt(item.artPath, item.serverId, size)
+            : _tileArt(item.thumbPath, item.serverId, size, type: ImageType.poster),
+        seed: item.globalKey,
+      );
+    }, (index) => widget.actions.open(context, collections[index].display));
   }
 
   /// The art of a tile on the server it came from; null with no path (the tile is then a tinted one).
@@ -1844,7 +1877,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       (index, size) => _ArtTileBody(
         title: playlists[index].title,
         subtitle: playlists[index].leafCount == null ? null : t.playlists.itemCount(count: playlists[index].leafCount!),
-        art: _tileArt(playlists[index].displayImagePath, playlists[index].serverId ?? subject.primary.serverId, size, type: ImageType.square),
+        art: _tileArt(
+          playlists[index].displayImagePath,
+          playlists[index].serverId ?? subject.primary.serverId,
+          size,
+          type: ImageType.square,
+        ),
         seed: playlists[index].title,
       ),
       (index) => widget.actions.open(context, playlists[index]),
@@ -2135,6 +2173,13 @@ MediaHub ngGroupHubByShow(MediaHub hub) {
   return items.length == hub.items.length ? hub : hub.copyWith(items: items);
 }
 
+/// The global keys of the cards a Continue watching hub borrowed to fill itself (see [ngPrepareHubs]). Those cards
+/// open and offer their menu like any other card: no resume, no "Remove from Continue Watching".
+final Expando<Set<String>> _ngContinueFill = Expando('ng-continue-fill');
+
+/// The cards [hub] borrowed to fill its Continue watching row; empty when it borrowed none.
+Set<String> ngContinueFill(MediaHub hub) => _ngContinueFill[hub] ?? const {};
+
 /// The Recommended rows (R8 L2, L3, L6): episode hubs one poster per show, the order of [ngOrderHubs], Continue
 /// watching topped up to [minRow] from the recently added rows (Home's Keep watching rule), repeats across rows
 /// dropped, and any other hub under [minRow] items hidden (a half-empty row reads as broken).
@@ -2142,6 +2187,7 @@ MediaHub ngGroupHubByShow(MediaHub hub) {
 List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {int minRow = 6}) {
   final ordered = ngOrderHubs([for (final hub in hubs) ngGroupHubByShow(hub)]);
   final continueAt = ordered.indexWhere(_isContinue);
+  final fill = <String>{};
   if (continueAt >= 0 && ordered[continueAt].items.length < minRow) {
     final hub = ordered[continueAt];
     final have = {for (final item in hub.items) item.seriesGlobalKey ?? item.globalKey};
@@ -2150,16 +2196,25 @@ List<MediaHub> ngPrepareHubs(List<MediaHub> hubs, {int minRow = 6}) {
       if (i == continueAt) continue;
       for (final item in ordered[i].items) {
         if (items.length >= minRow) break;
-        if (have.add(item.seriesGlobalKey ?? item.globalKey)) items.add(item);
+        if (have.add(item.seriesGlobalKey ?? item.globalKey)) {
+          items.add(item);
+          fill.add(item.globalKey);
+        }
       }
     }
     ordered[continueAt] = hub.copyWith(items: items);
   }
   final deduped = ngDedupeConsecutiveHubs(ordered);
-  return [
+  final result = [
     for (final hub in deduped)
       if (_isContinue(hub) || hub.items.length >= minRow) hub,
   ];
+  if (fill.isNotEmpty) {
+    for (final hub in result.where(_isContinue)) {
+      _ngContinueFill[hub] = fill;
+    }
+  }
+  return result;
 }
 
 /// How far the library hero's text drops so its two-line synopsis ends 16 dp above the first row's title: 62, or 42
@@ -2184,7 +2239,7 @@ class NgCachedLibraryTabs {
 abstract final class NgLibraryTabCache {
   static const int _maxEntries = 8;
   static const int _maxBrowseModels = 3;
-  static const int _diskVersion = 1;
+  static const int _diskVersion = 2; // Older snapshots promoted unrelated titles to Continue Watching.
   static const Duration _ttl = Duration(minutes: 3);
   static const Duration _staleAfter = Duration(seconds: 45);
   static const Duration _diskMaxAge = Duration(hours: 24);
@@ -2294,6 +2349,8 @@ abstract final class NgLibraryTabCache {
             serverName: rawHub['serverName'] as String?,
           ),
         );
+        final fill = rawHub['fill'];
+        if (fill is List && fill.isNotEmpty) _ngContinueFill[hubs.last] = {...fill.whereType<String>()};
       }
       return hubs.isEmpty ? null : hubs;
     } catch (_) {
@@ -2321,6 +2378,7 @@ abstract final class NgLibraryTabCache {
               if (h.libraryId != null) 'libraryId': h.libraryId,
               if (h.serverId != null) 'serverId': h.serverId,
               if (h.serverName != null) 'serverName': h.serverName,
+              if (ngContinueFill(h).isNotEmpty) 'fill': [...ngContinueFill(h)],
               'items': [for (final item in h.items) item.copyWith(raw: null).toJson()],
             },
         ],

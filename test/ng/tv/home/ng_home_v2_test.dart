@@ -234,6 +234,14 @@ void main() {
       expect(rows.first.kind, HomeRowKind.keepWatching);
       expect(rows.first.items, hasLength(HomeContext.keepWatchingMin));
       expect(rows.first.items.take(2).map((item) => item.id), ['kwm', 'e1']);
+      // Only the two genuine entries resume; the borrowed cards act like any other card.
+      expect(
+        [
+          for (final item in rows.first.items)
+            if (rows.first.resumes(item)) item.id,
+        ],
+        ['kwm', 'e1'],
+      );
     });
 
     test('the spotlight titles are not repeated in the rows below it', () {

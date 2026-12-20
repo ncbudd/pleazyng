@@ -496,7 +496,8 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
                                         avoided.remove(genre);
                                       }
                                     }),
-                                    autoScroll: false,
+                                    autofocus: PlatformDetector.isTV() && genre == shownGenres.first,
+                                    autoScroll: PlatformDetector.isTV(),
                                     child: FilterChip(
                                       label: Text(isolateDisplayText(genre)),
                                       selected: preferred.contains(genre),
@@ -528,7 +529,7 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
                                         preferred.remove(genre);
                                       }
                                     }),
-                                    autoScroll: false,
+                                    autoScroll: PlatformDetector.isTV(),
                                     child: FilterChip(
                                       label: Text(isolateDisplayText(genre)),
                                       selected: avoided.contains(genre),
@@ -706,6 +707,7 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
                   Text(t.discover.findNext.aiConsentBody, style: Theme.of(context).textTheme.bodySmall),
                   const SizedBox(height: 16),
                   FocusableTextField(
+                    autofocus: PlatformDetector.isTV(),
                     controller: endpoint,
                     keyboardType: TextInputType.url,
                     decoration: InputDecoration(labelText: t.discover.findNext.aiEndpoint),
@@ -1609,7 +1611,10 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
             id: 'mood',
             title: t.discover.findNext.mood,
             current: mood,
-            options: [(null, t.discover.findNext.filterAnything), for (final m in availableMoods) (m, isolateDisplayText(m))],
+            options: [
+              (null, t.discover.findNext.filterAnything),
+              for (final m in availableMoods) (m, isolateDisplayText(m)),
+            ],
           ),
           TvFilterSection(
             id: 'familiarity',
@@ -1632,13 +1637,19 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
             id: 'source',
             title: t.fileSources.source,
             current: sourceReason,
-            options: [(null, t.discover.findNext.filterAnything), for (final v in availableSources) (v, isolateDisplayText(v))],
+            options: [
+              (null, t.discover.findNext.filterAnything),
+              for (final v in availableSources) (v, isolateDisplayText(v)),
+            ],
           ),
           TvFilterSection(
             id: 'genre',
             title: t.libraries.filterCategories.genre,
             current: genre,
-            options: [(null, t.discover.findNext.filterAnything), for (final v in availableGenres) (v, isolateDisplayText(v))],
+            options: [
+              (null, t.discover.findNext.filterAnything),
+              for (final v in availableGenres) (v, isolateDisplayText(v)),
+            ],
           ),
           TvFilterSection(
             id: 'minutes',
@@ -1658,10 +1669,7 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
             ],
           ),
         ],
-        actions: [
-          ('taste', t.discover.findNext.tasteControls, 'gear'),
-          ('ai', t.discover.findNext.aiRanking, 'bolt'),
-        ],
+        actions: [('taste', t.discover.findNext.tasteControls, 'gear'), ('ai', t.discover.findNext.aiRanking, 'bolt')],
       ),
     );
     final tvPicked = tvFilters == null ? null : await tvFilters;
@@ -1686,315 +1694,303 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
                   openAi: tvPicked.action == 'ai',
                 ))
         : await OverlaySheetController.showAdaptive<
-          ({
-            _DiscoveryFamily family,
-            int? minutes,
-            String? genre,
-            String? sourceReason,
-            String? mood,
-            _FamiliarityFilter familiarity,
-            bool openTaste,
-            bool openAi,
-          })
-        >(
-          context,
-          showDragHandle: true,
-          builder: (sheetContext) => StatefulBuilder(
-            builder: (context, setSheetState) => Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.68),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t.discover.findNext.filters, style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final item in _DiscoveryFamily.values)
-                            FocusableButton(
-                              onPressed: () => setSheetState(() => family = item),
-                              autoScroll: false,
-                              child: ChoiceChip(
-                                label: Text(_familyLabel(item)),
-                                selected: item == family,
-                                onSelected: (_) => setSheetState(() => family = item),
+            ({
+              _DiscoveryFamily family,
+              int? minutes,
+              String? genre,
+              String? sourceReason,
+              String? mood,
+              _FamiliarityFilter familiarity,
+              bool openTaste,
+              bool openAi,
+            })
+          >(
+            context,
+            showDragHandle: true,
+            builder: (sheetContext) => StatefulBuilder(
+              builder: (context, setSheetState) => Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.68),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.discover.findNext.filters, style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final item in _DiscoveryFamily.values)
+                              FocusableButton(
+                                onPressed: () => setSheetState(() => family = item),
+                                autoScroll: false,
+                                child: ChoiceChip(
+                                  label: Text(_familyLabel(item)),
+                                  selected: item == family,
+                                  onSelected: (_) => setSheetState(() => family = item),
+                                ),
                               ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(t.discover.findNext.mood, style: Theme.of(context).textTheme.titleSmall),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(t.discover.findNext.mood, style: Theme.of(context).textTheme.titleSmall),
-                          ),
-                          if (availableMoods.length > shownMoods.length)
-                            TextButton(
-                              onPressed: () async {
-                                final selection = await _pickFilterValue(
-                                  title: t.discover.findNext.mood,
-                                  options: availableMoods,
-                                  selected: mood,
-                                );
-                                if (selection != null && selection.applied) {
-                                  final value = selection.value;
-                                  if (value != null &&
-                                      !shownMoods.any((item) => item.toLowerCase() == value.toLowerCase())) {
-                                    if (shownMoods.length == 48) {
-                                      shownMoods.removeLast();
+                            if (availableMoods.length > shownMoods.length)
+                              TextButton(
+                                onPressed: () async {
+                                  final selection = await _pickFilterValue(
+                                    title: t.discover.findNext.mood,
+                                    options: availableMoods,
+                                    selected: mood,
+                                  );
+                                  if (selection != null && selection.applied) {
+                                    final value = selection.value;
+                                    if (value != null &&
+                                        !shownMoods.any((item) => item.toLowerCase() == value.toLowerCase())) {
+                                      if (shownMoods.length == 48) {
+                                        shownMoods.removeLast();
+                                      }
+                                      shownMoods.insert(0, value);
                                     }
-                                    shownMoods.insert(0, value);
+                                    setSheetState(() => mood = value);
                                   }
-                                  setSheetState(() => mood = value);
-                                }
-                              },
-                              child: Text(t.common.viewAll),
+                                },
+                                child: Text(t.common.viewAll),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        if (shownMoods.isEmpty)
+                          Text(t.discover.findNext.moodMetadataHint, style: Theme.of(context).textTheme.bodySmall)
+                        else
+                          SizedBox(
+                            height: 48,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              children: [
+                                for (final item in <String?>[null, ...shownMoods])
+                                  FocusableButton(
+                                    onPressed: () => setSheetState(() => mood = item),
+                                    autoScroll: false,
+                                    child: ChoiceChip(
+                                      label: Text(
+                                        item == null ? t.discover.findNext.filterAnything : isolateDisplayText(item),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      selected: item == mood,
+                                      onSelected: (_) => setSheetState(() => mood = item),
+                                    ),
+                                  ),
+                              ],
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (shownMoods.isEmpty)
-                        Text(t.discover.findNext.moodMetadataHint, style: Theme.of(context).textTheme.bodySmall)
-                      else
+                          ),
+                        const SizedBox(height: 16),
+                        Text(t.discover.findNext.familiarity, style: Theme.of(context).textTheme.titleSmall),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final item in _FamiliarityFilter.values)
+                              FocusableButton(
+                                onPressed: () => setSheetState(() => familiarity = item),
+                                autoScroll: false,
+                                child: ChoiceChip(
+                                  label: Text(switch (item) {
+                                    _FamiliarityFilter.any => t.discover.findNext.familiarityAny,
+                                    _FamiliarityFilter.newToMe => t.discover.findNext.newToMe,
+                                    _FamiliarityFilter.inProgress => t.discover.findNext.inProgress,
+                                    _FamiliarityFilter.revisit => t.discover.findNext.revisit,
+                                  }),
+                                  selected: item == familiarity,
+                                  onSelected: (_) => setSheetState(() => familiarity = item),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(child: Text(t.fileSources.source, style: Theme.of(context).textTheme.titleSmall)),
+                            if (availableSources.length > shownSources.length)
+                              TextButton(
+                                onPressed: () async {
+                                  final selection = await _pickFilterValue(
+                                    title: t.fileSources.source,
+                                    options: availableSources,
+                                    selected: sourceReason,
+                                  );
+                                  if (selection != null && selection.applied) {
+                                    final value = selection.value;
+                                    if (value != null && !shownSources.contains(value)) {
+                                      if (shownSources.length == 48) {
+                                        shownSources.removeLast();
+                                      }
+                                      shownSources.insert(0, value);
+                                    }
+                                    setSheetState(() => sourceReason = value);
+                                  }
+                                },
+                                child: Text(t.common.viewAll),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         SizedBox(
                           height: 48,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             children: [
-                              for (final item in <String?>[null, ...shownMoods])
+                              for (final item in <String?>[null, ...shownSources])
                                 FocusableButton(
-                                  onPressed: () => setSheetState(() => mood = item),
+                                  onPressed: () => setSheetState(() => sourceReason = item),
                                   autoScroll: false,
                                   child: ChoiceChip(
-                                    label: Text(
-                                      item == null ? t.discover.findNext.filterAnything : isolateDisplayText(item),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                    label: ConstrainedBox(
+                                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
+                                      child: Text(
+                                        item == null ? t.discover.findNext.filterAnything : isolateDisplayText(item),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
-                                    selected: item == mood,
-                                    onSelected: (_) => setSheetState(() => mood = item),
+                                    selected: item == sourceReason,
+                                    onSelected: (_) => setSheetState(() => sourceReason = item),
                                   ),
                                 ),
                             ],
                           ),
                         ),
-                      const SizedBox(height: 16),
-                      Text(t.discover.findNext.familiarity, style: Theme.of(context).textTheme.titleSmall),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final item in _FamiliarityFilter.values)
-                            FocusableButton(
-                              onPressed: () => setSheetState(() => familiarity = item),
-                              autoScroll: false,
-                              child: ChoiceChip(
-                                label: Text(switch (item) {
-                                  _FamiliarityFilter.any => t.discover.findNext.familiarityAny,
-                                  _FamiliarityFilter.newToMe => t.discover.findNext.newToMe,
-                                  _FamiliarityFilter.inProgress => t.discover.findNext.inProgress,
-                                  _FamiliarityFilter.revisit => t.discover.findNext.revisit,
-                                }),
-                                selected: item == familiarity,
-                                onSelected: (_) => setSheetState(() => familiarity = item),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                t.libraries.filterCategories.genre,
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(child: Text(t.fileSources.source, style: Theme.of(context).textTheme.titleSmall)),
-                          if (availableSources.length > shownSources.length)
-                            TextButton(
-                              onPressed: () async {
-                                final selection = await _pickFilterValue(
-                                  title: t.fileSources.source,
-                                  options: availableSources,
-                                  selected: sourceReason,
-                                );
-                                if (selection != null && selection.applied) {
-                                  final value = selection.value;
-                                  if (value != null && !shownSources.contains(value)) {
-                                    if (shownSources.length == 48) {
-                                      shownSources.removeLast();
+                            if (availableGenres.length > shownGenres.length)
+                              TextButton(
+                                onPressed: () async {
+                                  final selection = await _pickFilterValue(
+                                    title: t.libraries.filterCategories.genre,
+                                    options: availableGenres,
+                                    selected: genre,
+                                  );
+                                  if (selection != null && selection.applied) {
+                                    final value = selection.value;
+                                    if (value != null &&
+                                        !shownGenres.any((item) => item.toLowerCase() == value.toLowerCase())) {
+                                      if (shownGenres.length == 48) {
+                                        shownGenres.removeLast();
+                                      }
+                                      shownGenres.insert(0, value);
                                     }
-                                    shownSources.insert(0, value);
+                                    setSheetState(() => genre = value);
                                   }
-                                  setSheetState(() => sourceReason = value);
-                                }
-                              },
-                              child: Text(t.common.viewAll),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 48,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
+                                },
+                                child: Text(t.common.viewAll),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 48,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              for (final item in <String?>[null, ...shownGenres])
+                                FocusableButton(
+                                  onPressed: () => setSheetState(() => genre = item),
+                                  autoScroll: false,
+                                  child: ChoiceChip(
+                                    label: ConstrainedBox(
+                                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
+                                      child: Text(
+                                        item == null ? t.discover.findNext.filterAnything : isolateDisplayText(item),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    selected: item == genre,
+                                    onSelected: (_) => setSheetState(() => genre = item),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(t.discover.findNext.timeAvailable, style: Theme.of(context).textTheme.titleSmall),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
                           children: [
-                            for (final item in <String?>[null, ...shownSources])
+                            for (final item in <int?>[null, 20, 45, 90])
                               FocusableButton(
-                                onPressed: () => setSheetState(() => sourceReason = item),
+                                onPressed: () => setSheetState(() => maxMinutes = item),
                                 autoScroll: false,
                                 child: ChoiceChip(
-                                  label: ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
-                                    child: Text(
-                                      item == null ? t.discover.findNext.filterAnything : isolateDisplayText(item),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                  label: Text(
+                                    localizeDecimalDigits(switch (item) {
+                                      null => t.discover.findNext.anyTime,
+                                      20 => t.discover.findNext.twentyMinutes,
+                                      45 => t.discover.findNext.fortyFiveMinutes,
+                                      _ => t.discover.findNext.ninetyMinutes,
+                                    }),
                                   ),
-                                  selected: item == sourceReason,
-                                  onSelected: (_) => setSheetState(() => sourceReason = item),
+                                  selected: item == maxMinutes,
+                                  onSelected: (_) => setSheetState(() => maxMinutes = item),
                                 ),
                               ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              t.libraries.filterCategories.genre,
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                          ),
-                          if (availableGenres.length > shownGenres.length)
-                            TextButton(
-                              onPressed: () async {
-                                final selection = await _pickFilterValue(
-                                  title: t.libraries.filterCategories.genre,
-                                  options: availableGenres,
-                                  selected: genre,
-                                );
-                                if (selection != null && selection.applied) {
-                                  final value = selection.value;
-                                  if (value != null &&
-                                      !shownGenres.any((item) => item.toLowerCase() == value.toLowerCase())) {
-                                    if (shownGenres.length == 48) {
-                                      shownGenres.removeLast();
-                                    }
-                                    shownGenres.insert(0, value);
-                                  }
-                                  setSheetState(() => genre = value);
-                                }
-                              },
-                              child: Text(t.common.viewAll),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 48,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            for (final item in <String?>[null, ...shownGenres])
-                              FocusableButton(
-                                onPressed: () => setSheetState(() => genre = item),
-                                autoScroll: false,
-                                child: ChoiceChip(
-                                  label: ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
-                                    child: Text(
-                                      item == null ? t.discover.findNext.filterAnything : isolateDisplayText(item),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  selected: item == genre,
-                                  onSelected: (_) => setSheetState(() => genre = item),
-                                ),
-                              ),
+                            OutlinedButton.icon(
+                              onPressed: () => Navigator.of(sheetContext).pop((
+                                family: family,
+                                minutes: maxMinutes,
+                                genre: genre,
+                                sourceReason: sourceReason,
+                                mood: mood,
+                                familiarity: familiarity,
+                                openTaste: true,
+                                openAi: false,
+                              )),
+                              icon: const AppIcon(Symbols.tune_rounded),
+                              label: Text(t.discover.findNext.tasteControls),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => Navigator.of(sheetContext).pop((
+                                family: family,
+                                minutes: maxMinutes,
+                                genre: genre,
+                                sourceReason: sourceReason,
+                                mood: mood,
+                                familiarity: familiarity,
+                                openTaste: false,
+                                openAi: true,
+                              )),
+                              icon: const AppIcon(Symbols.auto_awesome_rounded),
+                              label: Text(t.discover.findNext.aiRanking),
+                            ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(t.discover.findNext.timeAvailable, style: Theme.of(context).textTheme.titleSmall),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final item in <int?>[null, 20, 45, 90])
-                            FocusableButton(
-                              onPressed: () => setSheetState(() => maxMinutes = item),
-                              autoScroll: false,
-                              child: ChoiceChip(
-                                label: Text(
-                                  localizeDecimalDigits(switch (item) {
-                                    null => t.discover.findNext.anyTime,
-                                    20 => t.discover.findNext.twentyMinutes,
-                                    45 => t.discover.findNext.fortyFiveMinutes,
-                                    _ => t.discover.findNext.ninetyMinutes,
-                                  }),
-                                ),
-                                selected: item == maxMinutes,
-                                onSelected: (_) => setSheetState(() => maxMinutes = item),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => Navigator.of(sheetContext).pop((
-                              family: family,
-                              minutes: maxMinutes,
-                              genre: genre,
-                              sourceReason: sourceReason,
-                              mood: mood,
-                              familiarity: familiarity,
-                              openTaste: true,
-                              openAi: false,
-                            )),
-                            icon: const AppIcon(Symbols.tune_rounded),
-                            label: Text(t.discover.findNext.tasteControls),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => Navigator.of(sheetContext).pop((
-                              family: family,
-                              minutes: maxMinutes,
-                              genre: genre,
-                              sourceReason: sourceReason,
-                              mood: mood,
-                              familiarity: familiarity,
-                              openTaste: false,
-                              openAi: true,
-                            )),
-                            icon: const AppIcon(Symbols.auto_awesome_rounded),
-                            label: Text(t.discover.findNext.aiRanking),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: FocusableButton(
-                          onPressed: () => Navigator.of(sheetContext).pop((
-                            family: family,
-                            minutes: maxMinutes,
-                            genre: genre,
-                            sourceReason: sourceReason,
-                            mood: mood,
-                            familiarity: familiarity,
-                            openTaste: false,
-                            openAi: false,
-                          )),
-                          useBackgroundFocus: true,
-                          child: FilledButton(
+                        const SizedBox(height: 20),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FocusableButton(
                             onPressed: () => Navigator.of(sheetContext).pop((
                               family: family,
                               minutes: maxMinutes,
@@ -2005,17 +2001,29 @@ mixin FindNextLegacySessionMixin<T extends StatefulWidget> on State<T> {
                               openTaste: false,
                               openAi: false,
                             )),
-                            child: Text(t.discover.findNext.apply),
+                            useBackgroundFocus: true,
+                            child: FilledButton(
+                              onPressed: () => Navigator.of(sheetContext).pop((
+                                family: family,
+                                minutes: maxMinutes,
+                                genre: genre,
+                                sourceReason: sourceReason,
+                                mood: mood,
+                                familiarity: familiarity,
+                                openTaste: false,
+                                openAi: false,
+                              )),
+                              child: Text(t.discover.findNext.apply),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
+          );
     if (!mounted || result == null) return;
     if (result.openTaste) {
       await _showTasteControls();

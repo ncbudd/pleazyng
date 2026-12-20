@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/library/ng_library_prefs.dart';
 
 import '../../../media/ids.dart';
+import '../../../services/settings_service.dart';
 import 'ng_first_focus.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
@@ -89,7 +92,9 @@ PageRoute<bool> ngSeasonRouteFor(NgDetailController controller, NgDetailActions 
     item: controller.item,
     child: NgSurface(
       name: 'detail-season',
-      child: NgFirstFocus(child: NgSeasonPage(controller: controller, actions: actions)),
+      child: NgFirstFocus(
+        child: NgSeasonPage(controller: controller, actions: actions),
+      ),
     ),
   ),
 );
@@ -176,33 +181,33 @@ class _NgDetailPageState extends State<NgDetailPage> {
     return NgRefreshOnReturn(
       onReturn: () => unawaited(_controller.refreshProgress()),
       child: PopScope<bool>(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        Navigator.of(context).pop(_controller.watched != _watchedAtOpen);
-      },
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final c = _controller;
-          _startExtras(context);
-          if (c.isGone) return _gone(context, c.item);
-          if (c.isLoading) return _loading(c.item);
-          return NgThemeSong(
-            item: c.item,
-            child: c.isShow
-                ? NgSurface(
-                    name: 'detail-show',
-                    child: NgShowPage(controller: c, actions: widget.actions, extras: _extras),
-                  )
-                : NgSurface(
-                    name: 'detail-movie',
-                    child: NgMoviePage(controller: c, actions: widget.actions, extras: _extras),
-                  ),
-          );
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          Navigator.of(context).pop(_controller.watched != _watchedAtOpen);
         },
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            final c = _controller;
+            _startExtras(context);
+            if (c.isGone) return _gone(context, c.item);
+            if (c.isLoading) return _loading(c.item);
+            return NgThemeSong(
+              item: c.item,
+              child: c.isShow
+                  ? NgSurface(
+                      name: 'detail-show',
+                      child: NgShowPage(controller: c, actions: widget.actions, extras: _extras),
+                    )
+                  : NgSurface(
+                      name: 'detail-movie',
+                      child: NgMoviePage(controller: c, actions: widget.actions, extras: _extras),
+                    ),
+            );
+          },
+        ),
       ),
-    ),
     );
   }
 
@@ -315,27 +320,29 @@ class _NgEpisodeRoutePageState extends State<NgEpisodeRoutePage> {
     return NgRefreshOnReturn(
       onReturn: () => unawaited(_controller.refreshProgress()),
       child: PopScope<bool>(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        Navigator.of(context).pop(_controller.watched != _watchedAtOpen);
-      },
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final c = _controller;
-          if (c.isGone) return ngGoneSurface(context, c.item, widget.actions);
-          if (c.isLoading) return ngLoadingSurface(c.item);
-          return NgThemeSong(
-            item: c.item,
-            child: NgSurface(
-              name: 'detail-episode',
-              child: NgFirstFocus(child: NgEpisodePage(controller: c, actions: widget.actions)),
-            ),
-          );
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          Navigator.of(context).pop(_controller.watched != _watchedAtOpen);
         },
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            final c = _controller;
+            if (c.isGone) return ngGoneSurface(context, c.item, widget.actions);
+            if (c.isLoading) return ngLoadingSurface(c.item);
+            return NgThemeSong(
+              item: c.item,
+              child: NgSurface(
+                name: 'detail-episode',
+                child: NgFirstFocus(
+                  child: NgEpisodePage(controller: c, actions: widget.actions),
+                ),
+              ),
+            );
+          },
+        ),
       ),
-    ),
     );
   }
 }
@@ -395,7 +402,9 @@ class _NgSeasonRoutePageState extends State<NgSeasonRoutePage> {
       item: c.item,
       child: NgSurface(
         name: 'detail-season',
-        child: NgFirstFocus(child: NgSeasonPage(controller: c, actions: widget.actions)),
+        child: NgFirstFocus(
+          child: NgSeasonPage(controller: c, actions: widget.actions),
+        ),
       ),
     );
   }
@@ -418,6 +427,15 @@ class NgPersonRoutePage extends StatefulWidget {
 class _NgPersonRoutePageState extends State<NgPersonRoutePage> {
   late final NgPersonController _controller = NgPersonController(
     name: widget.request.name,
+    // A person route can be pushed above the shell's preferences provider.
+    mergeCopies:
+        context.read<NgLibraryPrefs?>()?.mergeCopies ??
+        SettingsService.instanceOrNull?.read(NgLibraryPrefs.mergePref) ??
+        true,
+    excludedLibraries:
+        context.read<NgLibraryPrefs?>()?.excluded ??
+        SettingsService.instanceOrNull?.read(NgLibraryPrefs.excludedPref).toSet() ??
+        const {},
     thumbPath: widget.request.thumbPath,
     role: widget.request.characterName,
     thumbServerId: widget.request.serverId,
@@ -445,6 +463,8 @@ class _NgPersonRoutePageState extends State<NgPersonRoutePage> {
   @override
   Widget build(BuildContext context) => NgSurface(
     name: 'detail-person',
-    child: NgFirstFocus(child: NgPersonPage(controller: _controller, actions: widget.actions)),
+    child: NgFirstFocus(
+      child: NgPersonPage(controller: _controller, actions: widget.actions),
+    ),
   );
 }

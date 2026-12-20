@@ -224,6 +224,34 @@ void main() {
 
       expect(model.rows.first.kind, HomeRowKind.keepWatching);
       expect(model.rows.first.items, hasLength(HomeContext.keepWatchingMin));
+      // Only the on-deck entries resume and offer "Remove from Continue Watching"; the borrowed cards act normally.
+      final row = model.rows.first;
+      expect(
+        [
+          for (final item in row.items)
+            if (row.resumes(item)) item.id,
+        ],
+        ['prog-1', 'next-up'],
+      );
+    });
+
+    test('Keep watching remembers its genuine entries through JSON (the Home snapshot)', () {
+      final row = HomeRow(
+        id: 'keep-watching',
+        kind: HomeRowKind.keepWatching,
+        title: 'Keep watching',
+        shape: HomeCardShape.landscape,
+        items: [
+          _episode('prog-1', grandparentId: 'w1'),
+          testMediaItem(id: 'other-1', kind: MediaKind.show, serverId: 's1'),
+        ],
+        resumeKeys: {_episode('prog-1', grandparentId: 'w1').globalKey},
+      );
+      final back = HomeRow.fromJson(row.toJson());
+      expect([for (final item in back.items) back.resumes(item)], [true, false]);
+      expect(back, row);
+      // A row from before the marking (no keys) keeps treating every card as genuine.
+      expect(row.copyWith().resumeKeys, row.resumeKeys);
     });
 
     test('picks at most 6 deterministic spotlight items excluded from non-keepWatching rows', () {

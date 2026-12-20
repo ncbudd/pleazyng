@@ -130,6 +130,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   bool _stepsRegistered = false;
 
   String _text = '';
+  NgFocusKey? _pendingExit;
 
   /// The chosen tab; null is "All".
   NgSearchKind? _tab;
@@ -186,7 +187,16 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       final tab = _tab;
       if (tab != null && _search.count(tab) == 0) _tab = null;
     });
-    if (_search.isSearching || !(inResults || inTabs)) return;
+    if (_search.isSearching) return;
+    final exit = _pendingExit;
+    if (exit != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _pendingExit != exit) return;
+        _pendingExit = null;
+        if (_hasFocus && _focus?.focusedKey == exit && !_search.isSearching) _focusResultsStart();
+      });
+    }
+    if (!(inResults || inTabs)) return;
     // New results arrived under the focus (typing on a hardware keyboard): the focused card may be gone.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -266,6 +276,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   // ---- Text ----
 
   void _setText(String value, {bool immediate = false}) {
+    _pendingExit = null;
     setState(() => _text = value);
     _search.setQuery(value, immediate: immediate);
     for (final controller in [_page, _grid, ..._rows.values]) {
@@ -343,6 +354,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   /// Typing on a hardware keyboard or a remote with letters.
   KeyEventResult _onRawKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.arrowRight) _pendingExit = null;
     if (event.logicalKey == LogicalKeyboardKey.backspace) {
       _delete();
       return KeyEventResult.handled;
@@ -797,7 +809,11 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 onClear: () => _setText(''),
                 onPickRecent: (query) => _setText(query, immediate: true),
                 onExitRight: () {
-                  _focusResultsStart();
+                  if (_search.isSearching) {
+                    _pendingExit = _focus?.focusedKey;
+                  } else {
+                    _focusResultsStart();
+                  }
                 },
                 // Left from the keyboard's left column reaches the rail, like Back from it.
                 onExitLeft: () {

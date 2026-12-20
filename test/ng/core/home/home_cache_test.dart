@@ -69,7 +69,7 @@ void main() {
       expect(HomeSnapshot.tryDecode('not valid json{{{'), isNull);
 
       final wrongVersion = jsonEncode({
-        'version': 2,
+        'version': 1,
         'savedAt': DateTime.utc(2026, 12, 10).toIso8601String(),
         'spotlight': const [],
         'rows': const [],

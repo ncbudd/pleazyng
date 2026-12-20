@@ -111,6 +111,7 @@ class KeepWatchingSource implements HomeRowSource {
         title: context.inputs.titles.keepWatching,
         shape: HomeCardShape.landscape,
         items: items,
+        resumeKeys: {for (final item in buildKeepWatching(context.inputs.onDeck)) item.globalKey},
       ),
     ];
   }

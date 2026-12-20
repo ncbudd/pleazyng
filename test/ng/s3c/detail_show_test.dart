@@ -36,8 +36,15 @@ Future<FakeDetailActions> _pumpShow(
   Size canvas = boardCanvas,
   bool golden = false,
   NgExtras? extras,
+  int? resumeNumber,
 }) async {
   final fixture = showBoard();
+  final source = fixture.source;
+  if (resumeNumber != null) {
+    final episodes = source.episodesBySeason['ted-s2']!;
+    final index = resumeNumber - 1;
+    episodes[index] = episodes[index].copyWith(viewOffsetMs: 60000);
+  }
   final actions = FakeDetailActions()..extrasHandle = extras;
   NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
   addTearDown(() => NgClock.debugNow = null);
@@ -52,7 +59,17 @@ Future<FakeDetailActions> _pumpShow(
   );
   await pumpCanvas(
     tester,
-    NgDetailPage(item: fixture.item, source: fixture.source, actions: actions),
+    NgDetailPage(
+      item: fixture.item,
+      source: resumeNumber == null
+          ? source
+          : FakeDetailSource(
+              seasonsList: source.seasonsList,
+              episodesBySeason: source.episodesBySeason,
+              onDeckItem: source.episodesBySeason['ted-s2']![resumeNumber - 1],
+            ),
+      actions: actions,
+    ),
     canvas: canvas,
     golden: golden,
   );
@@ -161,6 +178,23 @@ void main() {
       expect(find.textContaining('Next:'), findsNothing);
     });
 
+    testWidgets('Down from the season reaches Resume E9 even at the scroll limit, and Left reaches E8', (tester) async {
+      final actions = await _pumpShow(tester, canvas: tvCanvas, resumeNumber: 9);
+      // Play, the pills row, the season, then the episodes.
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(actions.calls.last, 'episode ted-s2e9');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(actions.calls.last, 'episode ted-s2e8');
+    });
+
     testWidgets('the route seam opens shows too, with the season it was asked for', (tester) async {
       final show = showBoard().item;
       expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, initialSeasonIndex: 1)), isNotNull);
@@ -176,7 +210,10 @@ void main() {
         isNotNull,
       );
       expect(buildNgDetailRoute(DetailRouteRequest(metadata: testMediaItem(kind: MediaKind.album))), isNull);
-      expect(buildNgDetailRoute(DetailRouteRequest(metadata: show, isOffline: true)), isNull);
+      expect(
+        buildNgDetailRoute(DetailRouteRequest(metadata: show, isOffline: true))?.settings.name,
+        'ng-offline-detail',
+      );
     });
 
     testWidgets('OK on a season tab opens the season page; OK on an episode card plays it', (tester) async {
@@ -192,7 +229,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(actions.calls.last, startsWith('episode '), reason: 'Nick 12-12: OK plays; the page is under hold OK / MENU');
+      expect(
+        actions.calls.last,
+        startsWith('episode '),
+        reason: 'Nick 12-12: OK plays; the page is under hold OK / MENU',
+      );
       expect(actions.calls.where((c) => c.startsWith('openEpisode')), isEmpty);
     });
   });

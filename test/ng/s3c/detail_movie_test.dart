@@ -203,9 +203,16 @@ void main() {
         expect(row, findsOneWidget, reason: value);
         final word = moreWords[value];
         expect(word, isNotNull, reason: 'no expected label for $value');
-        expect(find.descendant(of: row, matching: find.text(word!)), findsOneWidget, reason: value);
+        expect(
+          find.descendant(of: row, matching: find.text(word!)),
+          findsOneWidget,
+          reason: value,
+        );
         // Not named after audio or subtitles: those open from the page's own pill.
-        expect(find.descendant(of: row, matching: find.textContaining(RegExp('subtitle', caseSensitive: false))), findsNothing);
+        expect(
+          find.descendant(of: row, matching: find.textContaining(RegExp('subtitle', caseSensitive: false))),
+          findsNothing,
+        );
         await tester.tap(row);
         await tester.pumpAndSettle();
         expect(actions.calls.last, 'menu:$value');
@@ -484,7 +491,10 @@ void main() {
     testWidgets('the route seam opens the page for movies only', (tester) async {
       final movie = movieSingle().item;
       expect(buildNgDetailRoute(DetailRouteRequest(metadata: movie)), isNotNull);
-      expect(buildNgDetailRoute(DetailRouteRequest(metadata: movie, isOffline: true)), isNull);
+      expect(
+        buildNgDetailRoute(DetailRouteRequest(metadata: movie, isOffline: true))?.settings.name,
+        'ng-offline-detail',
+      );
     });
   });
 }

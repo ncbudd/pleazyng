@@ -71,6 +71,9 @@ void hubPrepareTests() {
     expect(out.map((x) => x.id), ['cont', 'add', 'rel', 'trend']);
     expect(out.first.items.map((i) => i.id), ['c1', 'c2', 'a', 'b', 'c', 'd']);
     expect(out[1].items.map((i) => i.id), ['e', 'f', 'g', 'h', 'i', 'j', 'k']);
+    // The borrowed cards are marked, so they open normally and offer no "Remove from Continue Watching".
+    expect(ngContinueFill(out.first), {for (final i in out.first.items.skip(2)) i.globalKey});
+    expect(ngContinueFill(out[1]), isEmpty);
   });
 
   test('an episode hub shows one poster per show', () {

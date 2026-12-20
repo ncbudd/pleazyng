@@ -47,7 +47,7 @@ class AppHomeActions implements NgHomeActions {
       unawaited(navigateToMediaItem(context, item, playDirectly: true, forcePlay: true));
 
   @override
-  void details(BuildContext context, MediaItem item) => unawaited(navigateToMediaItem(context, item));
+  void details(BuildContext context, MediaItem item) => unawaited(navigateToMediaItemDetails(context, item));
 
   @override
   void showMenu(BuildContext focusContext) =>

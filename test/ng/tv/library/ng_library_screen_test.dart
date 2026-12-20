@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/library_filter_result.dart';
+import 'package:plezy/media/media_filter.dart';
 import 'package:plezy/media/library_first_character.dart';
 import 'package:plezy/media/library_genre.dart';
 import 'package:plezy/media/library_query.dart';
@@ -112,10 +113,12 @@ class _FakeData implements NgLibraryData, NgFolderData {
   final Map<String, List<MediaItem>> items;
   final List<MediaHub> hubList;
   final List<LibraryQuery> queries = [];
+  Completer<void>? laterPages;
 
   @override
   Future<LibraryPage<MediaItem>> page(MediaLibrary library, LibraryQuery query) async {
     queries.add(query);
+    if (query.offset > 0 && laterPages != null) await laterPages!.future;
     var list = items[library.globalKey] ?? const <MediaItem>[];
     final search = query.search?.toLowerCase();
     if (search != null) {
@@ -171,7 +174,15 @@ class _FakeData implements NgLibraryData, NgFolderData {
   Future<List<MediaSort>> sortOptions(MediaLibrary library) async => const [];
 
   @override
-  Future<LibraryFilterResult> filters(MediaLibrary library) async => LibraryFilterResult.empty;
+  Future<LibraryFilterResult> filters(MediaLibrary library) async => definitions;
+  LibraryFilterResult definitions = LibraryFilterResult.empty;
+  final valueRequests = <String>[];
+
+  @override
+  Future<List<MediaFilterValue>> filterValues(MediaLibrary library, MediaFilter filter) async {
+    valueRequests.add('${library.globalKey}:${filter.key}');
+    return [MediaFilterValue(key: '42', title: 'Adventure')];
+  }
 
   /// Folder tree: roots by library, children by folder id.
   final Map<String, List<MediaItem>> folderTree = {};
@@ -426,6 +437,30 @@ void main() {
     expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.recommended));
   });
 
+  testWidgets('Browse requests uncached Plex values and applies the chosen ID', (tester) async {
+    const key = '/library/sections/1/genre';
+    final data = _FakeData({_movies.globalKey: _alphabet(_movies, 30)}, hubList: hubs)
+      ..definitions = LibraryFilterResult(
+        filters: [MediaFilter(filter: 'genre', filterType: 'string', key: key, title: 'Genre', type: 'filter')],
+        cachedValues: const {},
+      );
+    final rig = await _pump(tester, NgLibrarySubject.single(_movies), data);
+    await _chooseTab(tester, LibraryTabType.browse);
+    await tester.pumpAndSettle();
+    rig.state.openFiltersSheet();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Genre'));
+    await tester.pumpAndSettle();
+    expect(data.valueRequests, ['${_movies.globalKey}:$key']);
+    await tester.tap(find.text('Adventure'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+    expect(rig.state.model.filters.single.values, ['42']);
+  });
+
   testWidgets('header pills: hidden on Recommended, Search and Sort & filter (and More) on Browse', (tester) async {
     final rig = await _pump(
       tester,
@@ -460,10 +495,14 @@ void main() {
       return rig;
     }
 
-    testWidgets('Genres: four tiles to a row spanning the page, a tint with the name when there is no art', (tester) async {
+    testWidgets('Genres: four tiles to a row spanning the page, a tint with the name when there is no art', (
+      tester,
+    ) async {
       final data = _FakeData(
         {_movies.globalKey: <MediaItem>[]},
-        genreList: [for (final g in ['Action', 'Comedy', 'Drama', 'Horror', 'Sci-Fi']) LibraryGenre(title: g, filterValue: g)],
+        genreList: [
+          for (final g in ['Action', 'Comedy', 'Drama', 'Horror', 'Sci-Fi']) LibraryGenre(title: g, filterValue: g),
+        ],
       );
       await open(tester, LibraryTabType.genres, data);
       final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -472,7 +511,11 @@ void main() {
       final fifth = tester.getRect(find.byKey(const ValueKey('ng-art-tile-Sci-Fi')));
       expect(fourth.top, first.top, reason: 'four on a row');
       expect(fifth.top, greaterThan(first.top), reason: 'the fifth starts the next row');
-      expect(fourth.right, greaterThan(screen.width * .85), reason: 'the row reaches across the page, no empty right half');
+      expect(
+        fourth.right,
+        greaterThan(screen.width * .85),
+        reason: 'the row reaches across the page, no empty right half',
+      );
       expect((first.width * 9 / 16 - first.height).abs(), lessThan(2), reason: '16:9 tiles');
       expect(find.text('Action'), findsOneWidget);
       // Down from the first tile goes to the tile below it.
@@ -486,7 +529,13 @@ void main() {
       final some = _FakeData(
         {_movies.globalKey: <MediaItem>[]},
         playlistList: [
-          const MediaPlaylist(id: 'p1', backend: MediaBackend.plex, title: 'Friday night', playlistType: 'video', leafCount: 12),
+          const MediaPlaylist(
+            id: 'p1',
+            backend: MediaBackend.plex,
+            title: 'Friday night',
+            playlistType: 'video',
+            leafCount: 12,
+          ),
         ],
       );
       await open(tester, LibraryTabType.playlists, some);
@@ -506,7 +555,10 @@ void main() {
       final c1 = testMediaItem(id: 'c1', kind: MediaKind.collection, title: 'Trilogies', serverId: 's1');
       final data = _FakeData(
         {_movies.globalKey: <MediaItem>[]},
-        collectionList: [c1, testMediaItem(id: 'c2', kind: MediaKind.collection, title: 'Holiday', serverId: 's1')],
+        collectionList: [
+          c1,
+          testMediaItem(id: 'c2', kind: MediaKind.collection, title: 'Holiday', serverId: 's1'),
+        ],
       );
       await open(tester, LibraryTabType.collections, data);
       final a = tester.getRect(find.text('Trilogies'));
@@ -526,7 +578,11 @@ void main() {
     await _chooseTab(tester, LibraryTabType.browse);
     await tester.pumpAndSettle();
     final title = tester
-        .widget<Text>(find.descendant(of: find.byKey(const ValueKey('ng-card-title-line')).first, matching: find.byType(Text)).first)
+        .widget<Text>(
+          find
+              .descendant(of: find.byKey(const ValueKey('ng-card-title-line')).first, matching: find.byType(Text))
+              .first,
+        )
         .style!
         .fontSize!;
     expect(title, NgHomeCard.gridTitleSize);
@@ -630,7 +686,12 @@ void main() {
   group('his library view', () {
     testWidgets('card size scales the posters and the row pitch from his density', (tester) async {
       final films = _alphabet(_movies, 30);
-      await _pump(tester, NgLibrarySubject.single(_movies), _FakeData({_movies.globalKey: films}), view: _View(density: 5));
+      await _pump(
+        tester,
+        NgLibrarySubject.single(_movies),
+        _FakeData({_movies.globalKey: films}),
+        view: _View(density: 5),
+      );
       await _chooseTab(tester, LibraryTabType.browse);
       await tester.pumpAndSettle();
       final size = tester.getSize(find.byType(NgHomeCard).first);
@@ -671,12 +732,7 @@ void main() {
         testMediaItem(id: 'f1', kind: MediaKind.folder, title: 'Extras folder', serverId: 'tower'),
       ];
       data.folderTree['f1'] = [_film(_movies, 'in1', 'Inside film')];
-      final rig = await _pump(
-        tester,
-        NgLibrarySubject.single(_movies),
-        data,
-        view: _View(grouping: 'folders'),
-      );
+      final rig = await _pump(tester, NgLibrarySubject.single(_movies), data, view: _View(grouping: 'folders'));
       await _chooseTab(tester, LibraryTabType.browse);
       await tester.pumpAndSettle();
       expect(find.text('Extras folder'), findsOneWidget);
@@ -724,6 +780,8 @@ void main() {
     expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedNgKey(tester), NgLibraryKeys.letter('B'));
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedNgKey(tester), NgLibraryKeys.letter('C'));
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(focusedNgKey(tester), NgLibraryKeys.cell(LibraryTabType.browse, 7));
 
@@ -740,6 +798,32 @@ void main() {
     await tester.pump();
     expect(focusedNgKey(tester), NgLibraryKeys.tab(LibraryTabType.browse));
   });
+
+  for (final cancel in [false, true]) {
+    testWidgets('A-Z waits for a distant page and respects Back (cancel=$cancel)', (tester) async {
+      final films = _alphabet(_movies, 1500);
+      final data = _FakeData({_movies.globalKey: films})..laterPages = Completer<void>();
+      final rig = await _pump(tester, NgLibrarySubject.single(_movies), data);
+      await _chooseTab(tester, LibraryTabType.browse);
+      ngTvController.focus(NgLibraryKeys.letter('N'));
+      await tester.pump();
+      await pressKey(tester, LogicalKeyboardKey.select);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      if (cancel) {
+        rig.ladder.handleBack();
+        await tester.pump();
+      }
+      data.laterPages!.complete();
+      await tester.pumpAndSettle();
+      final target = films.indexWhere((film) => film.title!.startsWith('N'));
+      expect(
+        focusedNgKey(tester),
+        cancel ? NgLibraryKeys.tab(LibraryTabType.browse) : NgLibraryKeys.cell(LibraryTabType.browse, target),
+      );
+    });
+  }
 
   testWidgets('last-column badges and focus ring stay clear of the A-Z strip', (tester) async {
     final films = [
@@ -925,7 +1009,11 @@ void main() {
       // Grid order is title order: Alien, Avatar, Dune. Focus Avatar: one line, title and year.
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
-      expect(find.byKey(const ValueKey('ng-card-title-line')), findsWidgets, reason: 'S5: every poster carries its title and year');
+      expect(
+        find.byKey(const ValueKey('ng-card-title-line')),
+        findsWidgets,
+        reason: 'S5: every poster carries its title and year',
+      );
       expect(find.textContaining('Avatar', findRichText: true), findsOneWidget);
       expect(find.text('4K · 1080p'), findsNothing, reason: 'badge mode has no quality line');
 
@@ -945,7 +1033,11 @@ void main() {
       unawaited(rig.state.model.reload());
       await tester.pump(const Duration(milliseconds: 50));
       expect(rig.state.model.count, lessThan(3), reason: 'mid-load the model only holds part of the titles');
-      expect(find.textContaining('3 titles', findRichText: true), findsOneWidget, reason: 'the head line must not drop');
+      expect(
+        find.textContaining('3 titles', findRichText: true),
+        findsOneWidget,
+        reason: 'the head line must not drop',
+      );
       data.gate!.complete();
       data.gate = null;
       await tester.pumpAndSettle();

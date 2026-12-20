@@ -268,7 +268,9 @@ class NgHomeScreen extends StatefulWidget {
         if (seen.add(homeTitleKey(item))) items.add(item);
       }
     }
-    return [...base]..[index] = row.copyWith(items: items);
+    // Only the cards the row had before the top-up are genuine Keep watching entries.
+    final resumeKeys = row.resumeKeys ?? {for (final item in row.items) item.globalKey};
+    return [...base]..[index] = row.copyWith(items: items, resumeKeys: resumeKeys);
   }
 
   @override
@@ -904,7 +906,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
         }
         return true;
       case NgCardKey.select:
-        _actions.open(context, item, keepWatching: row.kind == HomeRowKind.keepWatching);
+        _actions.open(context, item, keepWatching: row.resumes(item));
         return true;
       case NgCardKey.play:
         _actions.play(context, item);
@@ -1021,7 +1023,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                           : null,
                       cardBuilder: (context, row, r, i, card) {
                         final item = row.items[i];
-                        final keepWatching = rows[r].kind == HomeRowKind.keepWatching;
+                        final keepWatching = rows[r].resumes(item);
                         return _actions.decorate(
                           context,
                           item,

@@ -38,6 +38,11 @@ class HomeRow {
   /// Replaces the default minimum (collections show from 3 tiles).
   final int? minItemsOverride;
 
+  /// Keep watching only: the global keys of the genuine on-deck entries. Cards the row borrowed to fill itself are
+  /// not in it, so they open and offer their menu like any other card (no resume, no "Remove from Continue
+  /// Watching"). Null means every card is genuine.
+  final Set<String>? resumeKeys;
+
   const HomeRow({
     required this.id,
     required this.kind,
@@ -45,13 +50,17 @@ class HomeRow {
     required this.shape,
     required this.items,
     this.minItemsOverride,
+    this.resumeKeys,
   });
+
+  /// True when [item] is a genuine Keep watching entry here, so OK resumes it and its menu can remove it.
+  bool resumes(MediaItem item) => kind == HomeRowKind.keepWatching && (resumeKeys?.contains(item.globalKey) ?? true);
 
   /// Minimum item count required for this row to remain visible after de-duplication.
   int get minItems => minItemsOverride ?? (kind == HomeRowKind.keepWatching ? 1 : 6);
 
   /// Returns a copy of this row with updated [items] and/or [title].
-  HomeRow copyWith({List<MediaItem>? items, String? title}) {
+  HomeRow copyWith({List<MediaItem>? items, String? title, Set<String>? resumeKeys}) {
     return HomeRow(
       id: id,
       kind: kind,
@@ -59,6 +68,7 @@ class HomeRow {
       shape: shape,
       items: items ?? this.items,
       minItemsOverride: minItemsOverride,
+      resumeKeys: resumeKeys ?? this.resumeKeys,
     );
   }
 
@@ -69,6 +79,7 @@ class HomeRow {
     'title': title,
     'shape': shape.name,
     if (minItemsOverride != null) 'minItems': minItemsOverride,
+    if (resumeKeys != null) 'resumeKeys': [...resumeKeys!],
     'items': [for (final item in items) item.copyWith(raw: null).toJson()],
   };
 
@@ -96,6 +107,7 @@ class HomeRow {
       shape: _parseEnum(HomeCardShape.values, json['shape'], 'shape'),
       items: items,
       minItemsOverride: json['minItems'] is int ? json['minItems'] as int : null,
+      resumeKeys: json['resumeKeys'] is List ? {...(json['resumeKeys'] as List).whereType<String>()} : null,
     );
   }
 
@@ -106,7 +118,7 @@ class HomeRow {
     if (id != other.id || kind != other.kind || title != other.title || shape != other.shape) {
       return false;
     }
-    if (items.length != other.items.length) return false;
+    if (items.length != other.items.length || !setEquals(resumeKeys, other.resumeKeys)) return false;
     for (var i = 0; i < items.length; i++) {
       if (items[i].globalKey != other.items[i].globalKey) return false;
     }
