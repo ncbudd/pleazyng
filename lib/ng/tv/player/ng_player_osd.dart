@@ -531,8 +531,19 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
         (!next.canStop && _stopNode.hasFocus)) {
       _playNode.requestFocus();
     }
+    if (_idle(prev) && _idle(next)) return;
     setState(() {});
   }
+
+  /// Nothing of the overlay is on screen: the film plays with the controls down. The position ticks four times a
+  /// second, and a rebuild for each drew a frame over the video that looked the same as the one before.
+  bool _idle(NgPlayerState s) =>
+      _mode == _Mode.hidden &&
+      _fade.isDismissed &&
+      s.playing &&
+      (s.notice ?? '').isEmpty &&
+      !_offerVisible(s) &&
+      widget.sheetLayer == null;
 
   /// Focuses the skip pill once it is built, if the overlay is still hidden.
   void _focusSkipSoon() {

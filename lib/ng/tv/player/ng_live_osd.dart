@@ -173,8 +173,13 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
     super.dispose();
   }
 
+  /// The notice last drawn.
+  String? _notice;
+
   void _onState() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // With the controls down only the notice shows: no frame over the video for each position tick.
+    if (_shown || _state.notice != _notice) setState(() {});
   }
 
   void _poke() {
@@ -325,6 +330,7 @@ class _NgLiveOsdState extends State<NgLiveOsd> {
     final tokens = NgTokens.of(context);
     final state = _state;
     final info = state.live;
+    _notice = state.notice;
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;

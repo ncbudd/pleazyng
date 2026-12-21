@@ -458,6 +458,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
   static const Duration _positionPublishInterval = Duration(milliseconds: 250);
 
   late final ValueNotifier<NgPlayerState> _state;
+
+  /// On its own, so the position ticks of [_state] do not rebuild the Up next card's slot.
+  final ValueNotifier<NgUpNext?> _upNext = ValueNotifier(null);
   late final _AdapterPlayerCommands _commands;
 
   StreamSubscription<Duration>? _positionSub;
@@ -565,6 +568,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
     _skipSettingsListenable?.removeListener(_onSettingsChanged);
     _playbackState?.removeListener(_onPlaybackStateChanged);
     _state.dispose();
+    _upNext.dispose();
     super.dispose();
   }
 
@@ -963,6 +967,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
   void _publishState() {
     if (!mounted) return;
     _state.value = _buildSnapshot();
+    _upNext.value = _state.value.upNext;
   }
 
   void _openTracks() {
@@ -1093,10 +1098,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
                 ),
               ),
             ),
-          ValueListenableBuilder<NgPlayerState>(
-            valueListenable: _state,
-            builder: (context, state, _) {
-              final upNext = state.upNext;
+          ValueListenableBuilder<NgUpNext?>(
+            valueListenable: _upNext,
+            builder: (context, upNext, _) {
               if (upNext == null) return const SizedBox.shrink();
               return NgUpNextCard.positioned(
                 context,
