@@ -101,6 +101,8 @@ class _NgShowPageState extends State<NgShowPage> {
   double _dy = 0;
   late final NgDetailScrimController _scrim = NgDetailScrimController(primary: () => _playNode);
   ScrollController? _episodes;
+  final _episodeEntry = FocusNode(debugLabel: 'ng-episode-entry');
+  FocusNode? _lastEpisodeFocus;
   final ScrollController _castScroll = ScrollController();
   String? _episodesFor;
 
@@ -142,6 +144,7 @@ class _NgShowPageState extends State<NgShowPage> {
     _c.removeListener(_changed);
     widget.extras?.removeListener(_changed);
     _playNode.dispose();
+    _episodeEntry.dispose();
     _seasonPillNode.dispose();
     _synopsisNode.dispose();
     _scrim.dispose();
@@ -166,6 +169,7 @@ class _NgShowPageState extends State<NgShowPage> {
     if (_episodesFor == key && _episodes != null) return _episodes!;
     _episodes?.dispose();
     _episodesFor = key;
+    _lastEpisodeFocus = null;
     final start = _startIndex(eps);
     _episodes = ScrollController(initialScrollOffset: start * NgEpisodeCard.pitch);
     return _episodes!;
@@ -388,7 +392,22 @@ class _NgShowPageState extends State<NgShowPage> {
           right: 300,
           child: _scrim.markAction(
             'tabs',
-            _tabs(tokens, season == null || eps == null || eps.isEmpty ? null : _seasonFacts(eps)),
+            Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (node, event) {
+                if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.arrowDown) {
+                  return KeyEventResult.ignored;
+                }
+                // Near the end the scroll offset clamps, so the closest card can be several episodes early.
+                final previous = _lastEpisodeFocus;
+                final target = previous != null && previous.context?.mounted == true ? previous : _episodeEntry;
+                if (target.context?.mounted != true || !target.canRequestFocus) return KeyEventResult.ignored;
+                target.requestFocus();
+                return KeyEventResult.handled;
+              },
+              child: _tabs(tokens, season == null || eps == null || eps.isEmpty ? null : _seasonFacts(eps)),
+            ),
           ),
         ),
       if (season != null && eps != null && eps.isNotEmpty) ...[
@@ -830,6 +849,7 @@ class _NgShowPageState extends State<NgShowPage> {
   Widget _episodeRow(BuildContext context, MediaItem season, List<MediaItem> eps, Size size) {
     final scroll = _episodeScroll(season, eps);
     final slots = _slots(season, eps);
+    final entry = _startIndex(eps);
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
@@ -900,6 +920,8 @@ class _NgShowPageState extends State<NgShowPage> {
                           },
                           child: NgEpisodeCard(
                             key: ValueKey('ng-episode-${e.globalKey}'),
+                            focusNode: i == entry ? _episodeEntry : null,
+                            onFocused: () => _lastEpisodeFocus = FocusManager.instance.primaryFocus,
                             episode: e,
                             peek: x < NgMovieLayout.left - 1,
                             // OK plays it (resuming when it is partly watched); hold OK or MENU opens the menu,

@@ -168,6 +168,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   /// focus on the same film.
   int _gridIndex = 0;
   String? _gridTitleKey;
+  ({String letter, int index})? _pendingJump;
 
   // His library view choices (Group by, View mode, Card size), read from his stored settings.
   NgLibraryViewOptions? _view;
@@ -217,8 +218,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   bool _modelStarted = false;
 
   bool get _useTabCache => widget.data is AppLibraryData;
-  String get _subjectCacheKey =>
-      '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
+  String get _subjectCacheKey => '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
 
   void _hydrateFromCache() {
     if (!_useTabCache) return;
@@ -371,6 +371,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _ambiguousTitles.clear();
     _collectionLabels.clear();
     _tabSettle.cancel();
+    _pendingJump = null;
     _tabs = visibleLibraryTabs(subject.primary);
     _tab = resolveLibraryEntryTab(entry: NgLibraryEntry.rail, visibleTabs: _tabs);
     _rawHubs = null;
@@ -467,6 +468,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   void _onModel() {
     if (!mounted) return;
+    if (_pendingJump != null) _scheduleLetterFocus();
     // A merged list that grew can move the focused film: follow it.
     final key = _gridTitleKey;
     if (key != null && _tab == LibraryTabType.browse && _focusIn(NgLibraryKeys.region(LibraryTabType.browse))) {
@@ -623,6 +625,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   void _focusCurrentTab() {
+    _pendingJump = null;
     _focus?.focus(NgLibraryKeys.tab(_tab));
   }
 
@@ -1050,6 +1053,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   void _onGridFocused(int index) {
+    _pendingJump = null;
     _gridIndex = index;
     _gridTitleKey = _model.titleAt(index)?.key;
     setState(() {});
@@ -1066,6 +1070,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   bool _onAlphaKey(int index, NgCardKey key) {
+    _pendingJump = null;
     final letters = _model.letters;
     switch (key) {
       case NgCardKey.up:
@@ -1080,6 +1085,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       case NgCardKey.right:
         return true;
       case NgCardKey.select:
+        // A tap can select a letter before the strip has keyboard focus.
+        _focus?.focus(NgLibraryKeys.letter(letters[index]));
         unawaited(_pickLetter(letters[index]));
         return true;
       case NgCardKey.play:
@@ -1089,8 +1096,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   Future<void> _pickLetter(String letter) async {
-    final target = await _model.pickLetter(letter);
-    if (!mounted) return;
+    final model = _model;
+    final target = await model.pickLetter(letter);
+    if (!mounted || model != _model || _tab != LibraryTabType.browse) return;
     if (target == null) {
       // Letter filter (Jellyfin, Emby): the grid reloaded from the top; focus stays on the strip.
       _gridIndex = 0;
@@ -1098,9 +1106,39 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       if (_grid.hasClients) _grid.jumpTo(0);
       return;
     }
-    _gridIndex = target;
+    if (target < 0 || target >= model.count) return;
     _gridTitleKey = null;
-    _focusCell(target, animate: false);
+    _pendingJump = (letter: letter, index: target);
+    _model.ensureRange(target - _cols, target + _cols * 2);
+    _scrollGridTo(target ~/ _cols, animate: false);
+    _scheduleLetterFocus();
+    setState(() {});
+  }
+
+  // A placeholder cannot receive focus. Retry when the model publishes the page, even on slow servers.
+  void _scheduleLetterFocus() {
+    final jump = _pendingJump;
+    if (jump == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingJump != jump) return;
+      if (_tab != LibraryTabType.browse ||
+          !_grid.hasClients ||
+          jump.index >= _model.count ||
+          _focus?.focusedKey != NgLibraryKeys.letter(jump.letter)) {
+        _pendingJump = null;
+        return;
+      }
+      // Recheck the extent after layout. The previous frame may still have had a shorter grid.
+      final before = _grid.offset;
+      _scrollGridTo(jump.index ~/ _cols, animate: false);
+      if (_grid.offset != before) {
+        _scheduleLetterFocus();
+        return;
+      }
+      if (_focus?.focus(NgLibraryKeys.cell(LibraryTabType.browse, jump.index)) ?? false) {
+        _pendingJump = null;
+      }
+    });
   }
 
   // ---- Recommended ----
@@ -1283,7 +1321,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
             ? t.libraries.filters
             : t.libraries.filtersWithCount(count: _model.activeFilterCount),
         icon: Symbols.filter_alt_rounded,
-        onSelect: _openFiltersSheet,
+        onSelect: openFiltersSheet,
       ),
       NgMenuItem(id: 'view', label: t.ng.b11.library.view, icon: Symbols.grid_view_rounded, onSelect: _openViewSheet),
     ];
@@ -1360,7 +1398,9 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     });
   }
 
-  void _openFiltersSheet() {
+  @visibleForTesting
+  void openFiltersSheet() {
+    final model = _model;
     SelectKeyUpSuppressor.suppressSelectUntilKeyUp();
     final serverId = subject.primary.serverId;
     if (serverId == null) return;
@@ -1382,7 +1422,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     ).then((_) {
       if (!mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || listEquals<LibraryFilter>(pending, _model.filters)) return;
+        if (!mounted || !identical(model, _model) || listEquals<LibraryFilter>(pending, _model.filters)) return;
         unawaited(_model.applyFilters(pending));
         _resetGridPosition();
         _focus?.focus(NgLibraryKeys.sort);
@@ -2478,7 +2518,7 @@ class NgCachedLibraryTabs {
 abstract final class NgLibraryTabCache {
   static const int _maxEntries = 8;
   static const int _maxBrowseModels = 3;
-  static const int _diskVersion = 1;
+  static const int _diskVersion = 2; // Version 2 stores the server's hubs; Recommended prepares them on read.
   static const Duration _ttl = Duration(minutes: 3);
   static const Duration _staleAfter = Duration(seconds: 45);
   static const Duration _diskMaxAge = Duration(hours: 24);

@@ -505,6 +505,25 @@ void main() {
     expect(requests, ['av', 'empty']);
   });
 
+  for (final cancel in [false, true]) {
+    testWidgets('Right during search waits for hits, cancelled by Left: $cancel', (tester) async {
+      final gate = Completer<List<MediaItem>>();
+      await _pump(tester, _FakeSearchSource((_) => gate.future));
+      await _typeAv(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 3; i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      }
+      if (cancel) await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+      gate.complete([_movie('av', 'Avatar')]);
+      await tester.pumpAndSettle();
+      expect(
+        focusedNgKey(tester),
+        cancel ? NgGlobalSearchKeys.keyboard.key(22) : NgGlobalSearchKeys.result(NgSearchKind.movies, 0),
+      );
+    });
+  }
+
   testWidgets('searchFor fills query and searches immediately, dropping stale answers', (tester) async {
     final slow = Completer<List<MediaItem>>();
     final fast = Completer<List<MediaItem>>();

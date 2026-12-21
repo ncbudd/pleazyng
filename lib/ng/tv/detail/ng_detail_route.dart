@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/library/ng_library_prefs.dart';
 
 import '../../../media/ids.dart';
+import '../../../services/settings_service.dart';
 import '../../../utils/platform_detector.dart';
 import '../theme/ng_canvas.dart';
 import 'ng_first_focus.dart';
@@ -433,6 +436,15 @@ class NgPersonRoutePage extends StatefulWidget {
 class _NgPersonRoutePageState extends State<NgPersonRoutePage> {
   late final NgPersonController _controller = NgPersonController(
     name: widget.request.name,
+    // A person route can be pushed above the shell's preferences provider.
+    mergeCopies:
+        context.read<NgLibraryPrefs?>()?.mergeCopies ??
+        SettingsService.instanceOrNull?.read(NgLibraryPrefs.mergePref) ??
+        true,
+    excludedLibraries:
+        context.read<NgLibraryPrefs?>()?.excluded ??
+        SettingsService.instanceOrNull?.read(NgLibraryPrefs.excludedPref).toSet() ??
+        const {},
     thumbPath: widget.request.thumbPath,
     role: widget.request.characterName,
     thumbServerId: widget.request.serverId,
