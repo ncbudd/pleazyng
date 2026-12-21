@@ -36,6 +36,25 @@ APPLE_NATIVE_ACTION = ROOT / ".github/actions/apple-native-reliability/action.ym
 
 
 class BuildWorkflowGuardTest(unittest.TestCase):
+    def test_apple_and_tv_builds_install_go_before_private_network_compilation(self):
+        jobs = yaml.safe_load(self._workflow())['jobs']
+        apple = '.github/actions/setup-flutter-apple'
+        for job in ('build-ios', 'build-tvos', 'build-macos'):
+            self.assertIn('./' + apple, [s.get('uses') for s in jobs[job]['steps']])
+        apple_steps = yaml.safe_load((ROOT / apple / 'action.yml').read_text())['runs']['steps']
+        tizen = yaml.safe_load((ROOT / '.github/workflows/tizen.yml').read_text())['jobs']['package']
+        for steps, consumer in (
+            (apple_steps, 'Add cached Flutter SDK to PATH'),
+            (jobs['build-webos']['steps'], 'Build and verify the WebOS ARM package'),
+            (tizen['steps'], 'Build and inspect signed TV package'),
+        ):
+            with self.subTest(consumer=consumer):
+                go = next(s for s in steps if s.get('uses', '').startswith('actions/setup-go@'))
+                self.assertRegex(go['uses'], r'^actions/setup-go@[a-f0-9]{40}$')
+                self.assertEqual(go['with']['go-version-file'], 'native/private_network/go.mod')
+                self.assertIs(go['with']['cache'], False)
+                self.assertLess(steps.index(go), [s.get('name') for s in steps].index(consumer))
+
     def test_windows_build_installs_private_network_go_before_flutter_assets(self):
         workflow = yaml.safe_load(self._workflow())
         steps = workflow['jobs']['build-windows']['steps']
