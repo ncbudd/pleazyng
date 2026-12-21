@@ -3,7 +3,7 @@
 ## [Unreleased]
 - Open TV libraries faster: keep recently used library tabs, prepare the top libraries after start and show saved rows on a cold start. Keep each profile's library rows and watched marks separate.
 - On TV, load and select downloaded subtitles in the player, add next episodes to Continue Watching, and keep the saved sort when a library opens grouped or on a genre.
-- On TV, stop redrawing hidden player controls, keep only used searches under Recent searches, count merged libraries once, line up person-page posters and show the year of a show's newest episode.
+- On TV, stop redrawing hidden player controls, keep only used searches under Recent searches, count merged libraries once, line up person-page posters, fit long cast names on their cards and show the year of a show's newest episode.
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
 - Run Intel Mac compatibility checks on the requested Apple runner pool and avoid private runner permissions for hosted Apple releases.
 - Build the private-network runtime with the pinned Go toolchain on Apple platforms, Tizen, webOS and both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.

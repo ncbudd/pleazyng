@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -60,24 +61,40 @@ void main() {
     expect((await _load(tester, newestAired: null)).lastAiredYear, 2024);
   });
 
-  testWidgets('a long cast name uses the width of its card', (tester) async {
-    await pumpNgTv(
-      tester,
-      const Material(
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: NgPersonTile(
-            person: NgPerson(id: '1', name: 'Dan Castellaneta', role: 'Homer Simpson / Krusty'),
-            serverId: null,
-            onPressed: null,
+  testWidgets('a long cast name is drawn smaller to fit, and only the longest are cut', (tester) async {
+    Future<({double size, bool cut, double height})> tile(String name) async {
+      await pumpNgTv(
+        tester,
+        Material(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: NgPersonTile(
+              person: NgPerson(id: '1', name: name, role: 'Homer Simpson / Krusty'),
+              serverId: null,
+              onPressed: null,
+            ),
           ),
         ),
-      ),
-    );
-    // The whole name is handed to the line, which cuts it where the room ends.
-    final name = tester.widget<Text>(find.text('Dan Castellaneta'));
-    expect(name.softWrap, isFalse);
-    expect(name.overflow, TextOverflow.ellipsis);
-    expect(find.text('Homer Simpson / Krusty'), findsOneWidget);
+      );
+      final line = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(name), matching: find.byType(RichText)),
+      );
+      return (
+        size: tester.widget<Text>(find.text(name)).style!.fontSize!,
+        cut: line.didExceedMaxLines || line.getMaxIntrinsicWidth(double.infinity) > line.size.width,
+        height: tester.getSize(find.byType(NgPersonTile)).height,
+      );
+    }
+
+    final short = await tile('Julie Kavner');
+    expect((short.size, short.cut), (NgPersonTile.nameSize, false));
+    for (final name in ['Dan Castellaneta', 'Sigourney Weaver', 'Leonardo DiCaprio']) {
+      final long = await tile(name);
+      expect(long.cut, isFalse, reason: name);
+      expect(long.size, inExclusiveRange(NgPersonTile.minNameSize, NgPersonTile.nameSize), reason: name);
+      expect(long.height, short.height, reason: 'every card in the row is as tall');
+    }
+    final longest = await tile('Mary Elizabeth Winstead');
+    expect((longest.size, longest.cut), (NgPersonTile.minNameSize, true));
   });
 }
