@@ -7,6 +7,7 @@
 - Keep karaoke analysis pins compatible with Python 3.11, 3.12 and 3.13, and align Android motion export with LiteRT Torch 0.11.1 and the Google Tensor SDK 2.5 nightly.
 - Update the server WebRTC transport and verified CI and test tooling pins.
 - Build the private-network runtime with the pinned Go toolchain on Apple platforms, Tizen, webOS and both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.
+- Refresh the Android Gradle plugin, Gradle, Media3 and XZ dependencies, add the JUnit Platform launcher, and keep Android model-pack tests within the decoder's memory budget.
 - Wait for replacement video to load before switching audio or subtitle sources again. Allow more startup time for slow HLS transcodes and keep the track selector steady while chapter data loads.
 - Clear an exact Settings page title after opening its search result, so the page shows all controls. Keep TV music drawers in the active profile and give two-line captions room to fit.
 - Keep each source shelf focused on its media type, handle inline OPDS covers, and clarify when S3 and Podcast Index credentials are needed.
