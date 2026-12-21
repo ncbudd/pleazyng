@@ -119,6 +119,10 @@ class RunnerPoolTests(unittest.TestCase):
                 self.assertIn('select-runners', dependencies, (workflow, jobid))
                 if 'select-runners' in str(job.get('runs-on', '')):
                     if jobid == 'candidate-intel':
+                        # A caller prefix also matches its reusable workflow in broker admission.
+                        for caller in jobs.values():
+                            if 'uses' in caller and 'name' in caller:
+                                self.assertFalse(job['name'].startswith(caller['name'] + ' / '))
                         self.assertIn("outputs.intel_rosetta == 'private'", job['runs-on'])
                         self.assertIn("|| 'macos-26'", job['runs-on'])
                         self.assertIn("github.actor == 'snapetech'", job['runs-on'])

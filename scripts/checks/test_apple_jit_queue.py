@@ -81,7 +81,7 @@ class AppleQueueTests(unittest.TestCase):
     def test_rosetta_requires_captured_trusted_release_and_scoped_job(self):
         run, job = private_release_ci()
         run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.60'
-        job['name'] = 'Candidate isolation / Intel macOS under Rosetta'
+        job['name'] = 'Intel macOS isolation under Rosetta'
         job['labels'][-1] = 'gha-42-intel-rosetta'
         self.assertTrue(queue.is_apple_job(job, '42', run))
         for key, value in [('event', 'pull_request'), ('actor', {'login': 'other'}),

@@ -872,7 +872,7 @@ def dispatch(repo: str, workflow: str, ref: str, fields: dict[str, str], purpose
                              or fields.get("macos_runner_pool") == "private"
                              or apple_route in {"private", "private-ios", "split"}
                              or (repo == PLEZY_REPO and captured_release_uses_private_ci(
-                                 fields.get("candidate_ref"),
+                                 fields.get("candidate_ref"), apple_route,
                                  signing_unavailable=fields.get("private_apple_signing_unavailable") == "true",
                              )))
             return wait_for_run(repo, run, purpose, private_apple=private_apple,
@@ -896,9 +896,11 @@ def select_apple_runner_pool(requested: str) -> str:
     return requested
 
 
-def captured_release_uses_private_ci(candidate_ref: str | None, *, signing_unavailable: bool) -> bool:
+def captured_release_uses_private_ci(
+    candidate_ref: str | None, apple_route: str | None, *, signing_unavailable: bool,
+) -> bool:
     """Watch captured main releases for the capacity-selected Rosetta job too."""
-    return bool(candidate_ref) and not signing_unavailable
+    return bool(candidate_ref) and apple_route != "hosted" and not signing_unavailable
 
 
 def private_apple_host_reachable() -> bool:
@@ -2345,6 +2347,7 @@ def ensure_release(
                                                    or ios_runner_pool == "private"
                                                    or captured_release_uses_private_ci(
                                                        candidate_ref,
+                                                       apple_workflow_route(tvos_runner_pool, macos_runner_pool, ios_runner_pool),
                                                        signing_unavailable=private_apple_signing_unavailable,
                                                    )),
                                     allow_failure=True)

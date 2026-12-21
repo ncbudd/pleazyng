@@ -181,17 +181,18 @@ class AppleRunnerRoutingTests(unittest.TestCase):
             "createdAt": dt.datetime.now(dt.timezone.utc).isoformat(),
         }
         workflow_runs.return_value = [run]
-        for pool, signing_unavailable, expected in (
-            ("", False, True),
-            ("private", False, True),
-            ("private", True, False),
+        for pool, route, signing_unavailable, expected in (
+            ("", "auto", False, True),
+            ("private", "auto", False, True),
+            ("private", "auto", True, False),
+            ("", "hosted", False, False),
         ):
-            with self.subTest(pool=pool, signing_unavailable=signing_unavailable):
+            with self.subTest(pool=pool, route=route, signing_unavailable=signing_unavailable):
                 variables.return_value = {"APPLE_NATIVE_CI_RUNNER_POOL": pool}
                 dispatch(
                     "snapetech-org/pleazyng", "build.yml", "main",
                     {"candidate_ref": "v3.0.51-candidate.fixture", "execution_profile": "hybrid",
-                     "tvos_runner_pool": "auto", "private_apple_signing_unavailable": str(signing_unavailable).lower()},
+                     "tvos_runner_pool": route, "private_apple_signing_unavailable": str(signing_unavailable).lower()},
                     "captured Apple route",
                 )
                 wait_for_run_mock.assert_called_with(
