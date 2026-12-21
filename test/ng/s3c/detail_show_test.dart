@@ -36,8 +36,15 @@ Future<FakeDetailActions> _pumpShow(
   Size canvas = boardCanvas,
   bool golden = false,
   NgExtras? extras,
+  int? resumeNumber,
 }) async {
   final fixture = showBoard();
+  final source = fixture.source;
+  if (resumeNumber != null) {
+    final episodes = source.episodesBySeason['ted-s2']!;
+    final index = resumeNumber - 1;
+    episodes[index] = episodes[index].copyWith(viewOffsetMs: 60000);
+  }
   final actions = FakeDetailActions()..extrasHandle = extras;
   NgClock.debugNow = () => DateTime(2026, 12, 10, 20, 55);
   addTearDown(() => NgClock.debugNow = null);
@@ -52,7 +59,17 @@ Future<FakeDetailActions> _pumpShow(
   );
   await pumpCanvas(
     tester,
-    NgDetailPage(item: fixture.item, source: fixture.source, actions: actions),
+    NgDetailPage(
+      item: fixture.item,
+      source: resumeNumber == null
+          ? source
+          : FakeDetailSource(
+              seasonsList: source.seasonsList,
+              episodesBySeason: source.episodesBySeason,
+              onDeckItem: source.episodesBySeason['ted-s2']![resumeNumber - 1],
+            ),
+      actions: actions,
+    ),
     canvas: canvas,
     golden: golden,
   );
@@ -159,6 +176,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('5 · Rainbow'), findsWidgets);
       expect(find.textContaining('Next:'), findsNothing);
+    });
+
+    testWidgets('Down from the season reaches Resume E9 even at the scroll limit, and Left reaches E8', (tester) async {
+      final actions = await _pumpShow(tester, canvas: tvCanvas, resumeNumber: 9);
+      // Play, the pills row, the season, then the episodes.
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(actions.calls.last, 'episode ted-s2e9');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(actions.calls.last, 'episode ted-s2e8');
     });
 
     testWidgets('the route seam opens shows too, with the season it was asked for', (tester) async {
