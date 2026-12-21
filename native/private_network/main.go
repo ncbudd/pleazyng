@@ -1,0 +1,245 @@
+package main
+
+/*
+#include <stdlib.h>
+*/
+import "C"
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"github.com/makiuchi-d/gozxing"
+	"github.com/makiuchi-d/gozxing/qrcode"
+	"tailscale.com/tsnet"
+	"tailscale.com/types/logger"
+)
+
+type session struct {
+	host, addr, token string
+	listener          net.Listener
+	dial              func(context.Context, string, string) (net.Conn, error)
+	stop              func()
+	store             vaultStore
+	ts                *tsnet.Server
+	ctx               context.Context
+	cancel            context.CancelFunc
+}
+
+var sessions sync.Map
+
+type request struct {
+	Op, Host, Port, Config, Token, State, Image, Dir, Address, Name, Control, Provider string
+	Width, Height                                                                      int
+}
+type result map[string]any
+
+func (s *session) close() {
+	s.cancel()
+	if s.listener != nil {
+		s.listener.Close()
+	}
+	if s.stop != nil {
+		s.stop()
+	}
+}
+func (s *session) serve() {
+	for {
+		c, e := s.listener.Accept()
+		if e != nil {
+			return
+		}
+		go s.forward(c)
+	}
+}
+
+// A listener can reach one fixed server only. Authenticate before dialing.
+func (s *session) forward(c net.Conn) {
+	defer c.Close()
+	done := context.AfterFunc(s.ctx, func() { c.Close() })
+	defer done()
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	b := make([]byte, len(s.token))
+	if _, e := io.ReadFull(c, b); e != nil || subtle.ConstantTimeCompare(b, []byte(s.token)) != 1 {
+		return
+	}
+	c.SetReadDeadline(time.Time{})
+	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+	defer cancel()
+	remote, e := s.dial(ctx, "tcp", s.addr)
+	if e != nil {
+		return
+	}
+	defer remote.Close()
+	go func() { io.Copy(remote, c); remote.Close() }()
+	io.Copy(c, remote)
+}
+func (s *session) tail(r request) error {
+	// Restrict tsnet to tailnet IPs and known peer names, never public fallback.
+	dir, e := os.MkdirTemp(r.Dir, "pleazyng-tail-")
+	if e != nil {
+		return errors.New("Private storage unavailable.")
+	}
+	s.ts = &tsnet.Server{ControlURL: r.Control, Dir: dir, Store: &s.store, Hostname: "pleazyng", Logf: logger.Discard, UserLogf: logger.Discard}
+	s.stop = func() { s.ts.Close(); os.RemoveAll(dir) }
+	if r.State != "" && s.store.LoadFromJSON([]byte(r.State)) != nil {
+		return errors.New("Sign in to Tailscale again.")
+	}
+	if s.ts.Start() != nil {
+		return errors.New("Could not start Tailscale.")
+	}
+	s.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		lc, err := s.ts.LocalClient()
+		if err != nil {
+			return nil, err
+		}
+		st, err := lc.Status(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range st.Peer {
+			for _, ip := range p.TailscaleIPs {
+				if s.host == ip.String() || strings.EqualFold(s.host, strings.TrimSuffix(p.DNSName, ".")) {
+					return s.ts.Dial(ctx, network, net.JoinHostPort(ip.String(), r.Port))
+				}
+			}
+		}
+		return nil, errors.New("Server not found in this tailnet.")
+	}
+	return nil
+}
+func decode(data string, width, height int) (result, error) {
+	bad := errors.New("Choose a clear PNG or JPEG of your WireGuard QR code.")
+	if len(data) > 16000000 {
+		return nil, bad
+	}
+	b, e := base64.StdEncoding.DecodeString(data)
+	if e != nil {
+		return nil, bad
+	}
+	if width != 0 || height != 0 {
+		if width < 1 || height < 1 || width > 4096 || height > 4096 || len(b) != width*height {
+			return nil, bad
+		}
+		return decodeImage(&image.Gray{Pix: b, Stride: width, Rect: image.Rect(0, 0, width, height)})
+	}
+	cfg, _, e := image.DecodeConfig(bytes.NewReader(b))
+	if e != nil || cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 16000000 {
+		return nil, bad
+	}
+	img, _, e := image.Decode(bytes.NewReader(b))
+	if e != nil {
+		return nil, bad
+	}
+	return decodeImage(img)
+}
+func decodeImage(img image.Image) (result, error) {
+	bad := errors.New("Could not read a QR code. Try a clearer image.")
+	bm, e := gozxing.NewBinaryBitmapFromImage(img)
+	if e != nil {
+		return nil, bad
+	}
+	qr, e := qrcode.NewQRCodeReader().Decode(bm, nil)
+	if e != nil {
+		return nil, bad
+	}
+	if strings.HasPrefix(qr.GetText(), pairPrefix) {
+		return result{"code": qr.GetText()}, nil
+	}
+	if _, e = parse(qr.GetText()); e != nil {
+		return nil, e
+	}
+	return result{"config": qr.GetText()}, nil
+}
+func run(r request) (result, error) {
+	switch r.Op {
+	case "receive", "send", "poll", "cancel":
+		return pair(r)
+	case "qr":
+		return decode(r.Image, r.Width, r.Height)
+	case "start":
+		if _, e := netip.ParseAddrPort(net.JoinHostPort("127.0.0.1", r.Port)); e != nil || r.Host == "" {
+			return nil, errors.New("Check the server address.")
+		}
+		s := &session{host: r.Host, addr: net.JoinHostPort(r.Host, r.Port), token: rand.Text()}
+		s.ctx, s.cancel = context.WithCancel(context.Background())
+		var e error
+		if r.Provider == "Tailcat" {
+			e = s.cat(r)
+		} else if r.Config == "" {
+			e = s.tail(r)
+		} else {
+			e = s.wire(r.Config)
+		}
+		if e != nil {
+			s.close()
+			return nil, e
+		}
+		s.listener, e = net.Listen("tcp4", "127.0.0.1:0")
+		if e != nil {
+			s.close()
+			return nil, errors.New("Local connection unavailable.")
+		}
+		sessions.Store(s.token, s)
+		go s.serve()
+		return result{"token": s.token, "port": s.listener.Addr().(*net.TCPAddr).Port}, nil
+	case "stop":
+		if v, ok := sessions.LoadAndDelete(r.Token); ok {
+			v.(*session).close()
+		}
+		return result{}, nil
+	case "status":
+		if v, ok := sessions.Load(r.Token); ok {
+			s := v.(*session)
+			if s.ts != nil {
+				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
+				defer cancel()
+				if lc, e := s.ts.LocalClient(); e == nil {
+					if st, e := lc.Status(ctx); e == nil {
+						snap := s.store.snapshot()
+						snap["url"] = st.AuthURL
+						snap["ready"] = st.BackendState == "Running"
+						return snap, nil
+					}
+				}
+			}
+		}
+	}
+	return nil, errors.New("Connection unavailable.")
+}
+
+//export PleazyngNetwork
+func PleazyngNetwork(in *C.char) (out *C.char) {
+	defer func() {
+		if recover() != nil {
+			out = C.CString(`{"error":"Private connection failed."}`)
+		}
+	}()
+	var r request
+	json.Unmarshal([]byte(C.GoString(in)), &r)
+	res, e := run(r)
+	if e != nil {
+		res = result{"error": e.Error()}
+	}
+	b, _ := json.Marshal(res)
+	return C.CString(string(b))
+}
+
+//export PleazyngFree
+func PleazyngFree(p *C.char) { C.free(unsafe.Pointer(p)) }
+func main()                  {}

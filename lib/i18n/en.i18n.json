@@ -4063,7 +4063,7 @@
     "localNetworkPermission": "Pleazyng connects to your media servers and playback devices on your local network.",
     "locationPermission": "Pleazyng uses location access when iOS requires it to detect your local network and connect to your media servers.",
     "photoLibraryPermission": "Choose images from your photo library to use as media artwork.",
-    "cameraPermission": "Scan QR codes to pair a Companion Remote."
+    "cameraPermission": "Scan QR codes for private connections or to pair a Companion Remote."
   },
   "universalMedia": {
     "title": "Open media",

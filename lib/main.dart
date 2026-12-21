@@ -1,3 +1,4 @@
+import 'private_network/network.dart';
 import 'utils/automotive_media_profile.dart';
 import 'services/music/music_background_frames.dart';
 import 'services/music/music_endpoint_mode.dart';
@@ -429,6 +430,7 @@ Future<void> _startNativeTvDiagnostics() async {
 
 Future<_StartupDependencies> _initializeApplication({File? legacyDesktopDatabaseSource}) async {
   final settings = await _gatePhase(StartupPhase.preferences, SettingsService.getInstance);
+  await PrivateNetworks.restore();
   setLoggerLevel(settings.read(SettingsService.enableDebugLogging));
   if (PlatformDetector.usesNativeTvMedia()) unawaited(_startNativeTvDiagnostics());
 

@@ -3961,7 +3961,7 @@
     "localNetworkPermission": "Pleazyng به سرورهای رسانه ای و دستگاه های پخش در شبکه محلی شما متصل می شود.",
     "locationPermission": "Pleazyng از دسترسی مکان استفاده می کند زمانی که iOS آن را برای شناسایی شبکه محلی شما و اتصال به سرورهای رسانه ای شما نیاز دارد.",
     "photoLibraryPermission": "تصاویر را از کتابخانه عکس خود انتخاب کنید تا به عنوان آثار هنری رسانه ای مورد استفاده قرار گیرد.",
-    "cameraPermission": "اسکن کدهای QR برای جفت کردن یک Companion Remote."
+    "cameraPermission": "برای راه‌اندازی اتصال خصوصی یا جفت کردن Companion Remote کد QR را اسکن کنید."
   },
   "universalMedia": {
     "title": "رسانه های باز",
