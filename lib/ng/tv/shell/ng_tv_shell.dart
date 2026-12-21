@@ -278,6 +278,8 @@ class NgTvShellState extends State<NgTvShell>
     });
 
     if (!_isOffline) setupWatchTogetherCallback();
+    // Before the first page builds: it paints from this profile's rows on disk.
+    NgLibraryTabCache.useProfile(context.read<ActiveProfileProvider?>()?.activeId);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -444,9 +446,11 @@ class NgTvShellState extends State<NgTvShell>
     if (id != _lastSeenProfileId || invalidate) {
       _selectionRevision++;
       AppDetailActions.forgetPickedTracks();
+      _copyWatchSync.reset();
     }
     _lastSeenProfileId = id;
     _wasBindingPrev = isBindingNow;
+    NgLibraryTabCache.useProfile(id);
 
     if (id != _explorePinApprovedProfileId) {
       _explorePinApprovedProfileId = null;

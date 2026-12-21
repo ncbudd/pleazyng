@@ -218,7 +218,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   bool _modelStarted = false;
 
   bool get _useTabCache => widget.data is AppLibraryData;
-  String get _subjectCacheKey => '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
+  String get _subjectCacheKey => NgLibraryTabCache.keyOf(subject);
 
   void _hydrateFromCache() {
     if (!_useTabCache) return;
@@ -237,8 +237,15 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   Future<void> _hydrateDiskHubs(String cacheKey) async {
+    final session = NgLibraryTabCache.session;
     final diskHubs = await NgLibraryTabCache.readDiskHubs(cacheKey);
-    if (!mounted || cacheKey != _subjectCacheKey || _hubs != null || diskHubs == null) return;
+    if (!mounted ||
+        session != NgLibraryTabCache.session ||
+        cacheKey != _subjectCacheKey ||
+        _hubs != null ||
+        diskHubs == null) {
+      return;
+    }
     setState(() {
       _rawHubs = diskHubs;
       _hubs = ngPrepareHubs(diskHubs, libraryKey: subject.primary.globalKey);
@@ -258,10 +265,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     unawaited(_model.start());
   }
 
+  int _modelSession = 0;
+
   void _releaseModel(String oldKey) {
     _model.removeListener(_onModel);
     if (_useTabCache && _modelStarted) {
-      NgLibraryTabCache.putBrowseModel(oldKey, _model);
+      NgLibraryTabCache.putBrowseModel(oldKey, _model, session: _modelSession);
     } else {
       _model.dispose();
     }
@@ -326,6 +335,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   }
 
   NgBrowseModel _newModel() {
+    _modelSession = NgLibraryTabCache.session;
     if (_useTabCache) {
       final cached = NgLibraryTabCache.takeBrowseModel(_subjectCacheKey);
       if (cached != null) {
@@ -349,9 +359,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
   void didUpdateWidget(NgLibraryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.subject != widget.subject) {
-      final oldKey =
-          '${oldWidget.subject.primary.globalKey}|${oldWidget.subject.members.map((m) => m.globalKey).join(',')}';
-      _releaseModel(oldKey);
+      _releaseModel(NgLibraryTabCache.keyOf(oldWidget.subject));
       _resetForSubject();
       _model = _newModel();
       _hydrateFromCache();
@@ -690,6 +698,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
       _failed.remove(tab);
     });
     final cacheKey = _subjectCacheKey;
+    final session = NgLibraryTabCache.session;
     try {
       switch (tab) {
         case LibraryTabType.recommended:
@@ -698,7 +707,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           _rawHubs = hubs;
           _hubs = ngPrepareHubs(hubs, libraryKey: subject.primary.globalKey);
           // The cache keeps the server's hubs: Recommended re-prepares them when the layout settings change.
-          if (_useTabCache) NgLibraryTabCache.putHubs(cacheKey, hubs);
+          if (_useTabCache) NgLibraryTabCache.putHubs(cacheKey, hubs, session: session);
         case LibraryTabType.collections:
           final missing = <String>{};
           final members = subject.members;
@@ -748,13 +757,13 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
           final playlists = await widget.data.playlists(subject.primary);
           if (current()) {
             _playlists = playlists;
-            if (_useTabCache) NgLibraryTabCache.putPlaylists(cacheKey, playlists);
+            if (_useTabCache) NgLibraryTabCache.putPlaylists(cacheKey, playlists, session: session);
           }
         case LibraryTabType.genres:
           final genres = await widget.data.genres(subject.primary);
           if (current()) {
             _genres = genres;
-            if (_useTabCache) NgLibraryTabCache.putGenres(cacheKey, genres);
+            if (_useTabCache) NgLibraryTabCache.putGenres(cacheKey, genres, session: session);
           }
         case LibraryTabType.browse:
           break;
@@ -781,11 +790,12 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
 
   Future<void> _refreshTabSilently(LibraryTabType tab) async {
     final cacheKey = _subjectCacheKey;
+    final session = NgLibraryTabCache.session;
     try {
       if (tab == LibraryTabType.recommended) {
         final raw = await widget.data.hubs(subject.primary);
-        NgLibraryTabCache.putHubs(cacheKey, raw);
-        if (mounted && _subjectCacheKey == cacheKey) {
+        NgLibraryTabCache.putHubs(cacheKey, raw, session: session);
+        if (mounted && session == NgLibraryTabCache.session && _subjectCacheKey == cacheKey) {
           setState(() {
             _rawHubs = raw;
             _hubs = ngPrepareHubs(raw, libraryKey: subject.primary.globalKey);
@@ -1533,6 +1543,8 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
     _missingCollections.clear();
     final started = _modelStarted;
     if (_tab == LibraryTabType.browse) _ensureModelStarted();
+    // Everything on the page is fetched again, so what the model holds from here on is this session's.
+    _modelSession = NgLibraryTabCache.session;
     await Future.wait([if (started) _model.reload(), if (_tab != LibraryTabType.browse) _loadTab(_tab, force: true)]);
   }
 
@@ -2505,6 +2517,9 @@ class NgCachedLibraryTabs {
   NgCachedLibraryTabs({required this.updatedAt});
 
   DateTime updatedAt;
+
+  /// When the server last sent [hubs]; null for rows read back from disk.
+  DateTime? hubsAt;
   List<MediaHub>? hubs;
   List<TitleGroup>? collections;
   List<MediaPlaylist>? playlists;
@@ -2526,26 +2541,47 @@ abstract final class NgLibraryTabCache {
   static int _tempCounter = 0;
 
   static final Map<String, NgCachedLibraryTabs> _entries = {};
-  static final Map<String, NgBrowseModel> _browseModels = {};
+  static final Map<String, ({NgBrowseModel model, DateTime parkedAt})> _browseModels = {};
+
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
+  /// The profile the cache belongs to. Library keys are the same for every profile of a server, and what a profile
+  /// may see is not, so memory is dropped on a switch and each profile has its own folder on disk.
+  static String _profile = '';
+
+  /// Moves on with every switch or [clear]. A fetch that started in an earlier session must not store its answer.
+  static int _session = 0;
+  static int get session => _session;
+
+  static void useProfile(String? profileId) {
+    final next = profileId ?? '';
+    if (next == _profile) return;
+    _profile = next;
+    clear();
+  }
+
+  static String keyOf(NgLibrarySubject subject) =>
+      '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
 
   static NgCachedLibraryTabs? get(String key) {
     final e = _entries.remove(key);
     if (e == null) return null;
-    if (DateTime.now().difference(e.updatedAt) > _ttl) return null;
+    if (now().difference(e.updatedAt) > _ttl) return null;
     _entries[key] = e;
     return e;
   }
 
   static bool isStale(String key) {
-    final e = _entries[key];
-    if (e == null) return true;
-    return DateTime.now().difference(e.updatedAt) > _staleAfter;
+    // Only the hubs' own age counts: loading Genres or Playlists does not make old rows fresh.
+    final at = _entries[key]?.hubsAt;
+    return at == null || now().difference(at) > _staleAfter;
   }
 
   static NgCachedLibraryTabs _touch(String key) {
     final existing = _entries.remove(key);
-    final entry = existing ?? NgCachedLibraryTabs(updatedAt: DateTime.now());
-    entry.updatedAt = DateTime.now();
+    final entry = existing ?? NgCachedLibraryTabs(updatedAt: now());
+    entry.updatedAt = now();
     _entries[key] = entry;
     while (_entries.length > _maxEntries) {
       _entries.remove(_entries.keys.first);
@@ -2553,46 +2589,74 @@ abstract final class NgLibraryTabCache {
     return entry;
   }
 
-  static void putHubs(String key, List<MediaHub> hubs) {
-    _touch(key).hubs = hubs;
+  static void putHubs(String key, List<MediaHub> hubs, {required int session}) {
+    if (session != _session) return;
+    _touch(key)
+      ..hubs = hubs
+      ..hubsAt = now();
     unawaited(_writeDiskHubs(key, hubs));
   }
 
   static void putCollections(String key, List<TitleGroup> collections) => _touch(key).collections = collections;
-  static void putPlaylists(String key, List<MediaPlaylist> playlists) => _touch(key).playlists = playlists;
-  static void putGenres(String key, List<LibraryGenre> genres) => _touch(key).genres = genres;
+  static void putPlaylists(String key, List<MediaPlaylist> playlists, {required int session}) {
+    if (session == _session) _touch(key).playlists = playlists;
+  }
 
-  static NgBrowseModel? takeBrowseModel(String key) => _browseModels.remove(key);
+  static void putGenres(String key, List<LibraryGenre> genres, {required int session}) {
+    if (session == _session) _touch(key).genres = genres;
+  }
 
-  static void putBrowseModel(String key, NgBrowseModel model) {
+  /// The model parked for [key], unless it has been away longer than [_ttl]: nothing refreshes a parked model, so an
+  /// old one would hide titles added since.
+  static NgBrowseModel? takeBrowseModel(String key) {
+    final parked = _browseModels.remove(key);
+    if (parked == null) return null;
+    if (now().difference(parked.parkedAt) <= _ttl) return parked.model;
+    parked.model.dispose();
+    return null;
+  }
+
+  static void putBrowseModel(String key, NgBrowseModel model, {required int session}) {
+    if (session != _session) {
+      model.dispose();
+      return;
+    }
     final previous = _browseModels.remove(key);
-    if (previous != null && !identical(previous, model)) previous.dispose();
-    _browseModels[key] = model;
+    if (previous != null && !identical(previous.model, model)) previous.model.dispose();
+    _browseModels[key] = (model: model, parkedAt: now());
     while (_browseModels.length > _maxBrowseModels) {
       final oldestKey = _browseModels.keys.first;
-      _browseModels.remove(oldestKey)?.dispose();
+      _browseModels.remove(oldestKey)?.model.dispose();
     }
   }
 
   static void invalidate(String key) {
     _entries.remove(key);
-    _browseModels.remove(key)?.dispose();
+    _browseModels.remove(key)?.model.dispose();
     unawaited(_deleteDiskHubs(key));
   }
 
+  /// Drops what is in memory. The profile's rows on disk stay: they are what a cold start shows until the server
+  /// answers, and the re-bind every launch ends with calls this.
   static void clear() {
+    _session++;
     _entries.clear();
-    for (final model in _browseModels.values) {
-      model.dispose();
+    for (final parked in _browseModels.values) {
+      parked.model.dispose();
     }
     _browseModels.clear();
-    unawaited(_clearDiskDir());
   }
 
   static Future<File> _diskFile(String key) async {
+    // Read before the first await: the file belongs to the profile that asked, whoever is active when it lands.
+    final folder = _safe(_profile);
     final root = await getApplicationSupportDirectory();
-    final safe = key.replaceAll(_unsafeKeyChars, '_');
-    return File(p.join(root.path, 'ng_library', '${safe.isEmpty ? '_' : safe}.json'));
+    return File(p.join(root.path, 'ng_library', folder, '${_safe(key)}.json'));
+  }
+
+  static String _safe(String value) {
+    final safe = value.replaceAll(_unsafeKeyChars, '_');
+    return safe.isEmpty ? '_' : safe;
   }
 
   static Future<List<MediaHub>?> readDiskHubs(String key) async {
@@ -2602,7 +2666,7 @@ abstract final class NgLibraryTabCache {
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map || decoded['version'] != _diskVersion) return null;
       final savedAt = DateTime.tryParse(decoded['savedAt'] as String? ?? '');
-      if (savedAt == null || DateTime.now().difference(savedAt) > _diskMaxAge) return null;
+      if (savedAt == null || now().difference(savedAt) > _diskMaxAge) return null;
       final rawHubs = decoded['hubs'];
       if (rawHubs is! List) return null;
       final hubs = <MediaHub>[];
@@ -2642,7 +2706,7 @@ abstract final class NgLibraryTabCache {
       await target.parent.create(recursive: true);
       final payload = jsonEncode({
         'version': _diskVersion,
-        'savedAt': DateTime.now().toIso8601String(),
+        'savedAt': now().toIso8601String(),
         'hubs': [
           for (final h in hubs)
             {
@@ -2676,14 +2740,6 @@ abstract final class NgLibraryTabCache {
     } catch (_) {}
   }
 
-  static Future<void> _clearDiskDir() async {
-    try {
-      final root = await getApplicationSupportDirectory();
-      final dir = Directory(p.join(root.path, 'ng_library'));
-      if (await dir.exists()) await dir.delete(recursive: true);
-    } catch (_) {}
-  }
-
   /// Quietly pre-warms Recommended hubs for the top visible video libraries
   /// (e.g. Movies & TV Shows) after Home finishes initial paint so the first
   /// switch to a library opens immediately.
@@ -2691,27 +2747,29 @@ abstract final class NgLibraryTabCache {
   /// fetched and cached under the key the page itself uses (Home reads the TV libraries' Continue watching here).
   static Future<List<MediaHub>> hubsForLibrary(AppLibraryData data, MediaLibrary library, {bool force = false}) async {
     final subject = NgLibrarySubject.single(library);
-    final key = '${subject.primary.globalKey}|${subject.members.map((m) => m.globalKey).join(',')}';
+    final key = keyOf(subject);
     final cached = force ? null : get(key)?.hubs;
-    if (cached != null) return cached;
-    final hubs = ngPrepareHubs(await data.hubs(library));
-    putHubs(key, hubs);
-    return hubs;
+    if (cached != null) return ngPrepareHubs(cached);
+    final session = _session;
+    final hubs = await data.hubs(library);
+    // The server's hubs go in, never the filtered rows: the library page prepares them with its own settings.
+    putHubs(key, hubs, session: session);
+    return ngPrepareHubs(hubs);
   }
 
   static Future<void> prewarmSubjects(AppLibraryData data, List<NgLibrarySubject> subjects) async {
+    final session = _session;
     for (final s in subjects.take(2)) {
-      final key = '${s.primary.globalKey}|${s.members.map((m) => m.globalKey).join(',')}';
+      if (session != _session) return;
+      final key = keyOf(s);
       if (get(key)?.hubs != null) continue;
       // Hydrate memory from disk first so an immediate switch gets instant paint while network refreshes.
       final diskHubs = await readDiskHubs(key);
-      if (diskHubs != null && get(key)?.hubs == null) {
-        _touch(key)
-          ..hubs = diskHubs
-          ..updatedAt = DateTime.now().subtract(_staleAfter + const Duration(seconds: 1));
-      }
+      if (session != _session) return;
+      // No hubsAt: rows from disk are stale from the start, so a page that shows them refreshes them.
+      if (diskHubs != null && get(key)?.hubs == null) _touch(key).hubs = diskHubs;
       try {
-        putHubs(key, await data.hubs(s.primary));
+        putHubs(key, await data.hubs(s.primary), session: session);
       } catch (_) {
         // Best-effort background warmup.
       }
