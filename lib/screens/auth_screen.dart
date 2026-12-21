@@ -416,10 +416,26 @@ class _AuthScreenState extends State<AuthScreen> {
                         Expanded(
                           child: Center(
                             child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [_buildAuthBody(qrMaxSize: wideQrMaxSize)],
+                              child: Card(
+                                key: const ValueKey('auth_choices_surface'),
+                                margin: EdgeInsets.zero,
+                                color: Theme.of(context).colorScheme.surfaceContainer,
+                                surfaceTintColor: Colors.transparent,
+                                elevation: 2,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(24 * scale),
+                                  side: BorderSide(
+                                    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.65),
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.all(24 * scale),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [_buildAuthBody(qrMaxSize: wideQrMaxSize)],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
