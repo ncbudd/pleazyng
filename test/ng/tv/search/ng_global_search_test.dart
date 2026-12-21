@@ -310,6 +310,18 @@ void main() {
     await _pump(tester, _FakeSearchSource((_) async => []));
     expect(find.text('first profile query'), findsNothing);
   });
+  testWidgets('half-typed searches are not kept as recent, the one used is', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => [_movie('m', 'The Simpsons Movie')]));
+    rig.state.searchFor('s');
+    await tester.pumpAndSettle();
+    rig.state.searchFor('simps');
+    await tester.pumpAndSettle();
+    expect(rig.state.recentQueries, isEmpty);
+    ngTvController.focus(NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(rig.state.recentQueries, ['simps']);
+  });
   test('Seerr survives a server failure', () async {
     final fake = _FailingMedia();
     final model = NgGlobalSearch(source: fake);

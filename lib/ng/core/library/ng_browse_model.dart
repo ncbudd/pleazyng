@@ -184,6 +184,9 @@ class NgBrowseModel extends ChangeNotifier {
 
   bool get _merged => subject.isMerged && _typeParam == null;
 
+  /// Whether the titles shown are a merged group's, with the copies of one film counted once.
+  bool get isMerged => _merged;
+
   /// The Plex metadata type a typed grouping browses (Seasons, Episodes, Albums, Tracks), or null for the library's
   /// own titles.
   String? get typeParam => _typeParam;
@@ -300,32 +303,29 @@ class NgBrowseModel extends ChangeNotifier {
     );
   }
 
-  /// How many titles the library holds with no filter or letter (null until known; loaded once a filter is on).
+  /// How many titles the library holds with no filter or letter (null until known, and for a merged group; loaded once
+  /// a filter is on).
   int? get unfilteredCount => _unfilteredCount;
   int? _unfilteredCount;
   bool _unfilteredLoading = false;
 
   Future<void> _loadUnfilteredCount() async {
-    if (_unfilteredCount != null || _unfilteredLoading) return;
+    if (_merged || _unfilteredCount != null || _unfilteredLoading) return;
     _unfilteredLoading = true;
     try {
-      var total = 0;
-      final members = _merged ? subject.members : [subject.primary];
-      for (final library in members) {
-        final base = libraryQueryFromSelection(
-          clauses: const [],
-          libraryKind: library.kind,
-          sortParam: null,
-          alphaPrefix: null,
-          offset: 0,
-          limit: 1,
-        );
-        final query = base.kind == null && library.defaultBrowseKinds.isNotEmpty
-            ? base.copyWith(includeKinds: library.defaultBrowseKinds)
-            : base;
-        total += (await data.page(library, query)).totalCount;
-      }
-      _unfilteredCount = total;
+      final library = subject.primary;
+      final base = libraryQueryFromSelection(
+        clauses: const [],
+        libraryKind: library.kind,
+        sortParam: null,
+        alphaPrefix: null,
+        offset: 0,
+        limit: 1,
+      );
+      final query = base.kind == null && library.defaultBrowseKinds.isNotEmpty
+          ? base.copyWith(includeKinds: library.defaultBrowseKinds)
+          : base;
+      _unfilteredCount = (await data.page(library, query)).totalCount;
       _notify();
     } catch (error) {
       appLogger.w('NG library: unfiltered count failed', error: error);

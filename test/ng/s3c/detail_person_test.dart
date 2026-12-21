@@ -153,6 +153,15 @@ void main() {
       expect(name.left - portrait.right, greaterThanOrEqualTo(40));
     });
 
+    testWidgets('the posters line up with the filter chips above them', (tester) async {
+      final c = await _pumpPerson(tester);
+      final first = c.shown.first.item.globalKey;
+      final poster = tester.getRect(find.byKey(ValueKey('ng-person-title-$first')));
+      final chips = tester.getRect(find.byKey(const ValueKey('chips')));
+      // 6 dp in, so the grown card's ring lands on the line (the page is drawn at 2x).
+      expect(poster.left - chips.left, closeTo(12, 2));
+    });
+
     testWidgets('focus starts on the first poster; Right moves along the row', (tester) async {
       await _pumpPerson(tester);
       final first = FocusManager.instance.primaryFocus;

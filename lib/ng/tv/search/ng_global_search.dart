@@ -216,7 +216,6 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       final tab = _tab;
       if (tab != null && _search.count(tab) == 0) _tab = null;
     });
-    if (!_search.isSearching && _search.hasQuery && !_search.failed) _remember();
     // Right pressed while the first results were still on their way: take it once they land.
     final exit = _pendingExit;
     if (exit != null && _search.total > 0) {

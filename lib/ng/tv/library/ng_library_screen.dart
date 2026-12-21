@@ -1676,9 +1676,10 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
         ? _fullCount!
         : _model.count;
     final libraryTotal = subject.members.fold<int>(0, (sum, library) => sum + (library.itemCount ?? 0));
-    // The title count remembered with no filter first (merged copies count once); the libraries' raw item totals
-    // (2,021 for 1,681 titles) only when it was never seen.
-    final full = _fullCount ?? _model.unfilteredCount ?? (libraryTotal > 0 ? libraryTotal : null);
+    // The title count remembered with no filter first (merged copies count once). A merged group whose unfiltered
+    // count was never seen names no total: its libraries' item totals count a film once per copy (2,044 for 1,697).
+    final full =
+        _fullCount ?? (_model.isMerged ? null : _model.unfilteredCount ?? (libraryTotal > 0 ? libraryTotal : null));
     // S2 board: "1,678 titles"; with a filter on, "673 of 1,705" (12-10).
     final number = NumberFormat.decimalPattern(Localizations.maybeLocaleOf(context)?.toLanguageTag());
     final countText = filtered && full != null && full != count

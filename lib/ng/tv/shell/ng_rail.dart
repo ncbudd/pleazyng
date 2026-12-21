@@ -11,6 +11,7 @@ import '../../../focus/dpad_navigator.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
+import '../kit/ng_capsule.dart';
 import '../onboarding/ng_onb_page.dart' show ngAppName;
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_perf.dart';
@@ -359,7 +360,12 @@ class _NgRailItemState extends State<_NgRailItem> {
                       ? // Whole or not at all: a cut "Switch profil" reads as a bug (R3).
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final style = tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500);
+                            final style = tokens.text(
+                              12,
+                              16,
+                              _focused ? NgCapsule.ink.withValues(alpha: .7) : tokens.textTertiary,
+                              weight: FontWeight.w500,
+                            );
                             final painter = TextPainter(
                               text: TextSpan(text: t.ng.switchProfile, style: style),
                               textDirection: TextDirection.ltr,

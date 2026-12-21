@@ -391,6 +391,20 @@ void main() {
     expect(model.unavailable, isEmpty);
     model.dispose();
   });
+  testWidgets('a merged library opened with a filter on names no total that counts copies twice', (tester) async {
+    await _pump(
+      tester,
+      NgLibrarySubject.merged(buildLibraryGroups([_movies, _movies4k]).single),
+      _Grouped(),
+      filters: const [
+        LibraryFilter(field: 'genre', values: ['SF']),
+      ],
+    );
+    await _chooseTab(tester, LibraryTabType.browse);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(t.ng.titlesCount(count: '2')), findsOneWidget);
+    expect(find.textContaining('6,001'), findsNothing);
+  });
   testWidgets('collections failed', (tester) async {
     await _pump(tester, NgLibrarySubject.single(_movies), _Broken());
     await _chooseTab(tester, LibraryTabType.collections);
