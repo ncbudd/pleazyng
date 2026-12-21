@@ -296,13 +296,14 @@ unavailable. The passkey QR shown on the purchase device requires a physical
 authenticator over Bluetooth/NFC; it cannot complete an emulator-to-emulator
 trial.
 
-The active trial uses a fresh headed API 36 Google Play pair on the `kspld0`
-desktop: purchase device `emulator-5586`
+The most recent visible trial used a headed API 36 Google Play pair on the
+`kspld0` desktop: purchase device `emulator-5586`
 (`PleazyngBillingKeyedPurchase_20261219`) and restore device `emulator-5588`
 (`PleazyngBillingKeyedRestore_20261219`). Both have `hw.keyboard=yes`, have the
 same sandbox debug APK (`org.snapetech.pleazyng`, version 3.0.61 / code 221),
-and have Pleazyng launched. Host keyboard input was verified on the visible
-purchase emulator.
+and had Pleazyng launched. Host keyboard input was verified on the visible
+purchase emulator. These devices are no longer attached; see the current retry
+status below.
 
 ### Google account verification blocker — 2026-12-19
 
@@ -329,7 +330,30 @@ lifetime purchase/restore, including restore across app accounts and revoke.
 These checks do not replace Google Play Billing's store-side purchase and
 consume qualification.
 
-After Google account verification permits Play sign-in, create a sandbox
+### Retry status — 2026-12-21
+
+`adb devices -l` reported no attached devices on `kspld0`, and neither
+`PleazyngBillingKeyedPurchase_20261219` nor
+`PleazyngBillingKeyedRestore_20261219` appears in the available AVD list. The
+pre-existing `SnapeBillingPlay36` AVD was left untouched.
+
+The saved Agent VM Remmina connection was opened and xrdp created the intended
+visible Xorg session on display `:11`; its status and screenshot were verified.
+The browser-session tool opened on `:10` instead of `:11` and was closed without
+sign-in. Chrome was then launched from the visible `:11` desktop. The normal
+Google flow showed the `keithsnapetech@gmail.com` Proton Pass passkey and
+advanced to Google's optional recovery-contact screen. After skipping that
+optional step, Play Console returned to its account chooser; a direct Console
+URL returned to the same chooser. No authenticated Play Console session was
+established, and no product, license-testing, test-track, group, or rollout
+settings were inspected or changed. No password was entered in this retry.
+
+The sandbox `/health` check returned HTTP 204 on 2026-12-21. No Worker deploy
+or secret mutation was made. The visible store-side purchase, restore, and tip
+qualification is still outstanding.
+
+After Google Play Console retains an authenticated session through Google's
+normal account flow, create a sandbox
 lifetime-account identity on the purchase device, buy
 `pleazyng_lifetime_unlock` with Google's test payment method, verify it against
 the sandbox Worker, and confirm access. On the restore device, sign into the
