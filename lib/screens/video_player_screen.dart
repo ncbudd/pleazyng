@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../services/desktop_screenshot_directory.dart';
+import '../services/mpv_network_stream_policy.dart';
 import '../services/parental_controls_service.dart';
 import '../services/playback_launch_observer.dart';
 import '../services/playback_presentation.dart';
@@ -115,6 +116,7 @@ import '../services/playback_session.dart';
 import '../services/playback_subtitle_resolver.dart';
 import '../services/mpv_sidecar_open_guard.dart';
 import '../services/playback_open_outcome.dart';
+import '../services/playback_source_change_boundary.dart';
 import '../services/playback_progress_tracker.dart';
 import '../services/playback_source_resolver.dart';
 import '../services/multi_server_manager.dart';

@@ -27,6 +27,8 @@ import '../../../utils/track_label_builder.dart';
 import '../video_control_button.dart';
 import '../../../utils/snackbar_helper.dart';
 
+const double _reservedPlayerControlButtonExtent = 48;
+
 /// Row of track and chapter control buttons for the video player
 class TrackChapterControls extends StatelessWidget {
   static final Expando<bool> _motionToggleInFlight = Expando<bool>('motion-clarity-toggle');
@@ -434,6 +436,15 @@ class TrackChapterControls extends StatelessWidget {
               ),
             );
             buttonIndex++;
+          } else if (!hideChaptersAndQueue &&
+              (!chaptersLoaded || (!seekable && (player.playerType == 'mpv' || hasBookmarks)))) {
+            // Playback metadata and seekability can resolve after the first frame.
+            // Reserve the chapter button slot so inserting it cannot move the
+            // neighboring track selector underneath a touch or accessibility tap.
+            buttons.add(
+              const SizedBox(width: _reservedPlayerControlButtonExtent, height: _reservedPlayerControlButtonExtent),
+            );
+            buttonIndex++;
           }
 
           if (state.showQueueButton && state.onQueueItemSelected != null && !hideChaptersAndQueue) {
@@ -466,6 +477,14 @@ class TrackChapterControls extends StatelessWidget {
                 buttons: buttons,
                 onPressed: state.onPlayOn,
               ),
+            );
+            buttonIndex++;
+          } else if (state.reservePlayOnButtonSpace) {
+            // The cast action becomes available after the first rendered
+            // frame. Keep its slot stable so that adding it cannot shift the
+            // neighboring track button while touch automation is tapping.
+            buttons.add(
+              const SizedBox(width: _reservedPlayerControlButtonExtent, height: _reservedPlayerControlButtonExtent),
             );
             buttonIndex++;
           }
@@ -596,19 +615,41 @@ class TrackChapterControls extends StatelessWidget {
 
   String? _selectionSemanticValue(Tracks? tracks, TrackSelection selection) {
     final values = <String>[];
-    final audio = selection.audio;
-    if (audio != null && audio.id != AudioTrack.off.id) {
-      final index = tracks?.audio.indexWhere((track) => track.id == audio.id) ?? -1;
-      final visibleIndex = index < 0 ? 0 : index;
-      final label = TrackLabelBuilder.audioLabel(
-        title: audio.title,
-        language: audio.language,
-        codec: audio.codec,
-        codecProfile: audio.codecProfile,
-        channels: audio.channelsCount,
-        index: visibleIndex,
+    final state = trackControlsState;
+    final sourceTracks = state.sourceAudioTracks;
+    final sourceAudio = state.isTranscoding
+        ? sourceTracks.where((track) => track.id == state.selectedAudioStreamId).firstOrNull ??
+              sourceTracks.where((track) => track.selected).firstOrNull
+        : null;
+    if (sourceAudio != null) {
+      final index = sourceTracks.indexOf(sourceAudio);
+      values.add(
+        TrackLabelBuilder.audioLabel(
+          title: sourceAudio.title,
+          language: sourceAudio.language,
+          languageCode: sourceAudio.languageCode,
+          codec: sourceAudio.codec,
+          codecProfile: sourceAudio.codecProfile,
+          channels: sourceAudio.channels,
+          displayTitle: sourceAudio.displayTitle,
+          index: index,
+        ).joined,
       );
-      values.add(label.joined);
+    } else {
+      final audio = selection.audio;
+      if (audio != null && audio.id != AudioTrack.off.id) {
+        final index = tracks?.audio.indexWhere((track) => track.id == audio.id) ?? -1;
+        final visibleIndex = index < 0 ? 0 : index;
+        final label = TrackLabelBuilder.audioLabel(
+          title: audio.title,
+          language: audio.language,
+          codec: audio.codec,
+          codecProfile: audio.codecProfile,
+          channels: audio.channelsCount,
+          index: visibleIndex,
+        );
+        values.add(label.joined);
+      }
     }
 
     final subtitle = selection.subtitle;
