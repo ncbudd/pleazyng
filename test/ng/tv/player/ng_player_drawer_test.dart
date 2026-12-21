@@ -19,7 +19,10 @@ void main() {
       ),
     );
     unawaited(
-      showNgPlayerDrawer(ctx, builder: (_) => const ListTile(key: ValueKey('tile'), title: Text('Row'))),
+      showNgPlayerDrawer(
+        ctx,
+        builder: (_) => const ListTile(key: ValueKey('tile'), title: Text('Row')),
+      ),
     );
     await tester.pumpAndSettle();
 

@@ -317,6 +317,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     }
     return result;
   }
+
   final NgHeroFollow _follow = NgHeroFollow();
 
   Future<MediaItem?> _resolveLogo(MediaItem item) {
