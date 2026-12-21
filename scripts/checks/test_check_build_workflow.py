@@ -36,6 +36,22 @@ APPLE_NATIVE_ACTION = ROOT / ".github/actions/apple-native-reliability/action.ym
 
 
 class BuildWorkflowGuardTest(unittest.TestCase):
+    def test_windows_build_installs_private_network_go_before_flutter_assets(self):
+        workflow = yaml.safe_load(self._workflow())
+        steps = workflow['jobs']['build-windows']['steps']
+        go = next(step for step in steps if step.get('name') == 'Set up private-network Go toolchain')
+        self.assertEqual(go['with']['go-version-file'], 'native/private_network/go.mod')
+        self.assertFalse(go['with']['cache'])
+        self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if 'flutter pub get' in step.get('run', '')))
+
+    def test_windows_ci_installs_private_network_go_before_flutter_assets(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
+        steps = workflow['jobs']['windows-native-test']['steps']
+        go = next(step for step in steps if step.get('name') == 'Set up private-network Go toolchain')
+        self.assertEqual(go['with']['go-version-file'], 'native/private_network/go.mod')
+        self.assertFalse(go['with']['cache'])
+        self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if step.get('name') == 'Run the vendored Windows preference store tests'))
+
     def test_play_billing_sandbox_build_is_signed_scoped_and_not_submitted(self):
         workflow = yaml.safe_load(self._workflow())
         dispatch = workflow.get(True, workflow.get('on', {}))['workflow_dispatch']['inputs']
