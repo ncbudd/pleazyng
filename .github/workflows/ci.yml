@@ -1143,11 +1143,25 @@ jobs:
           cache: false
 
       - name: Set up Windows ARM64 C compiler
+        id: arm64_msys
         if: matrix.arch == 'arm64'
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: CLANGARM64
           install: mingw-w64-clang-aarch64-clang
+
+      - name: Expose ARM64 MinGW Clang to the Go asset hook
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.arm64_msys.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS_ROOT 'clangarm64\bin'
+          $target = & (Join-Path $bin 'clang.exe') -dumpmachine
+          if ($LASTEXITCODE -ne 0 -or $target -notmatch '^aarch64-.*(mingw|windows-gnu)') {
+            throw "Expected ARM64 MinGW Clang, got $target"
+          }
+          $bin >> $env:GITHUB_PATH
 
       - name: Provision and verify pinned Windows build tools
         shell: pwsh
@@ -1192,15 +1206,7 @@ jobs:
         run: |
           'CMAKE_GENERATOR=Visual Studio 18 2026' >> $env:GITHUB_ENV
 
-      - name: Install locked Dart dependencies (Windows ARM64)
-        if: matrix.arch == 'arm64'
-        env:
-          CC: clang
-        shell: pwsh
-        run: flutter pub get --enforce-lockfile --no-example
-
       - name: Install locked Dart dependencies
-        if: matrix.arch != 'arm64'
         shell: pwsh
         run: flutter pub get --enforce-lockfile --no-example
 

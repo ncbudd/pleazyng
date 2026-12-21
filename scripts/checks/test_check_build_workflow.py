@@ -48,12 +48,15 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
         self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
         self.assertLess(steps.index(go), steps.index(compiler))
-        arm64_dependencies = next(
-            step for step in steps if step.get('name') == 'Install dependencies (Windows ARM64)'
-        )
-        self.assertEqual(arm64_dependencies['if'], "matrix.arch == 'arm64'")
-        self.assertEqual(arm64_dependencies['env']['CC'], 'clang')
-        self.assertLess(steps.index(compiler), steps.index(arm64_dependencies))
+        expose = next(step for step in steps if step.get('name') == 'Expose ARM64 MinGW Clang to the Go asset hook')
+        self.assertEqual(expose['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(expose['shell'], 'pwsh')
+        self.assertIn(f"steps.{compiler['id']}.outputs.msys2-location", expose['env']['MSYS_ROOT'])
+        self.assertIn(r"clangarm64\bin", expose['run'])
+        self.assertIn('$bin >> $env:GITHUB_PATH', expose['run'])
+        self.assertNotIn('GITHUB_ENV', expose['run'])
+        self.assertLess(steps.index(compiler), steps.index(expose))
+        self.assertLess(steps.index(expose), next(i for i, step in enumerate(steps) if step.get('name') == 'Install dependencies'))
         self.assertFalse(any(step.get('name') == 'Use ARM64 Clang for private-network Go assets' for step in steps))
 
     def test_windows_ci_installs_private_network_go_before_flutter_assets(self):
@@ -68,12 +71,15 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
         self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
         self.assertLess(steps.index(go), steps.index(compiler))
-        arm64_dependencies = next(
-            step for step in steps if step.get('name') == 'Install locked Dart dependencies (Windows ARM64)'
-        )
-        self.assertEqual(arm64_dependencies['if'], "matrix.arch == 'arm64'")
-        self.assertEqual(arm64_dependencies['env']['CC'], 'clang')
-        self.assertLess(steps.index(compiler), steps.index(arm64_dependencies))
+        expose = next(step for step in steps if step.get('name') == 'Expose ARM64 MinGW Clang to the Go asset hook')
+        self.assertEqual(expose['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(expose['shell'], 'pwsh')
+        self.assertIn(f"steps.{compiler['id']}.outputs.msys2-location", expose['env']['MSYS_ROOT'])
+        self.assertIn(r"clangarm64\bin", expose['run'])
+        self.assertIn('$bin >> $env:GITHUB_PATH', expose['run'])
+        self.assertNotIn('GITHUB_ENV', expose['run'])
+        self.assertLess(steps.index(compiler), steps.index(expose))
+        self.assertLess(steps.index(expose), next(i for i, step in enumerate(steps) if step.get('name') == 'Install locked Dart dependencies'))
         self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if step.get('name') == 'Run the vendored Windows preference store tests'))
 
     def test_play_billing_sandbox_build_is_signed_scoped_and_not_submitted(self):

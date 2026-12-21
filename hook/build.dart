@@ -46,8 +46,21 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     final flags = '-arch ${goArch == "amd64" ? "x86_64" : "arm64"} -isysroot "${path.stdout.toString().trim()}" $min';
     env.addAll({'CC': 'clang', 'CGO_CFLAGS': flags, 'CGO_LDFLAGS': flags});
   } else if (os == OS.windows) {
+    // Flutter runs the hook again after pub get. Select MinGW only for cgo,
+    // keeping the default MSVC compiler for CMake and Flutter plugins.
+    final armClang = goArch == 'arm64'
+        ? (Platform.environment['PATH'] ?? '')
+              .split(';')
+              .where((dir) => dir.replaceAll('\\', '/').toLowerCase().endsWith('/clangarm64/bin'))
+              .firstOrNull
+        : null;
     env['CC'] =
-        Platform.environment['CC'] ?? (goArch == 'arm64' ? 'aarch64-w64-mingw32-gcc' : 'x86_64-w64-mingw32-gcc');
+        Platform.environment['CC'] ??
+        (armClang != null
+            ? '"${armClang.replaceAll('\\', '/')}/clang.exe"'
+            : goArch == 'arm64'
+            ? 'aarch64-w64-mingw32-gcc'
+            : 'x86_64-w64-mingw32-gcc');
   } else if (code.cCompiler != null) {
     env['CC'] = code.cCompiler!.compiler.toFilePath();
   }

@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-- Build the private-network native runtime with its pinned Go toolchain and ARM64 C compiler on Windows x64 and ARM64, scoped so Flutter plugins keep the default MSVC toolset.
+- Build the private-network runtime with the pinned Go toolchain on both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.
 - Set up a private server before sign-in with WireGuard, Tailscale, Headscale or Tailcat. Save connections on this device, scan a QR code or send a WireGuard setup to a TV. See the [setup guide](docs/plezyng/private-connections.md) for platform availability.
 - Make desktop search use a native text field, add sidebar and profile-panel close controls, and show clear back buttons on detail and Find your next screens. Keep Music inside the expandable Libraries group and improve desktop sign-in readability.
 - Show Jellyfin and Emby separately alongside Plex on TV, Roku and HarmonyOS. Vega now supports server sign-in, the public Jellyfin demo and direct video playback from a library.
