@@ -42,6 +42,15 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         go = next(step for step in steps if step.get('name') == 'Set up private-network Go toolchain')
         self.assertEqual(go['with']['go-version-file'], 'native/private_network/go.mod')
         self.assertFalse(go['with']['cache'])
+        compiler = next(step for step in steps if step.get('name') == 'Set up Windows ARM64 C compiler')
+        self.assertEqual(compiler['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(compiler['with']['msystem'], 'CLANGARM64')
+        self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
+        self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
+        cc = next(step for step in steps if step.get('name') == 'Use ARM64 Clang for private-network Go assets')
+        self.assertEqual(cc['run'], '"CC=clang" >> $env:GITHUB_ENV')
+        self.assertLess(steps.index(go), steps.index(compiler))
+        self.assertLess(steps.index(compiler), steps.index(cc))
         self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if 'flutter pub get' in step.get('run', '')))
 
     def test_windows_ci_installs_private_network_go_before_flutter_assets(self):
@@ -50,6 +59,15 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         go = next(step for step in steps if step.get('name') == 'Set up private-network Go toolchain')
         self.assertEqual(go['with']['go-version-file'], 'native/private_network/go.mod')
         self.assertFalse(go['with']['cache'])
+        compiler = next(step for step in steps if step.get('name') == 'Set up Windows ARM64 C compiler')
+        self.assertEqual(compiler['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(compiler['with']['msystem'], 'CLANGARM64')
+        self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
+        self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
+        cc = next(step for step in steps if step.get('name') == 'Use ARM64 Clang for private-network Go assets')
+        self.assertEqual(cc['run'], '"CC=clang" >> $env:GITHUB_ENV')
+        self.assertLess(steps.index(go), steps.index(compiler))
+        self.assertLess(steps.index(compiler), steps.index(cc))
         self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if step.get('name') == 'Run the vendored Windows preference store tests'))
 
     def test_play_billing_sandbox_build_is_signed_scoped_and_not_submitted(self):
