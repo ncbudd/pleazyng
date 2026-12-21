@@ -604,11 +604,11 @@ class _NgShowPageState extends State<NgShowPage> {
     ];
   }
 
-  /// "2020 to 2023" when the last episode aired in another year, else the first year.
+  /// "2020 to 2023" when the newest episode aired in another year, else the first year.
   String? _yearRange(MediaItem show) {
     final from = show.year;
     if (from == null) return null;
-    final last = _c.seasons.map((s) => s.year).whereType<int>().fold<int>(from, math.max);
+    final last = math.max(from, _c.lastAiredYear ?? from);
     return last > from ? t.ng.s3c.detail.yearRange(from: '$from', to: '$last') : '$from';
   }
 

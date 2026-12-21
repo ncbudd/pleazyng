@@ -24,7 +24,6 @@ import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_kit_theme.dart';
 import '../parts/ng_art.dart';
-import '../parts/ng_fit_lines.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 
@@ -172,6 +171,9 @@ class NgPersonTile extends StatefulWidget {
 class _NgPersonTileState extends State<NgPersonTile> {
   bool _focused = false;
 
+  static Widget _line(String text, TextStyle style) =>
+      Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style);
+
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
@@ -219,9 +221,10 @@ class _NgPersonTileState extends State<NgPersonTile> {
               photo,
               if (!widget.peek) ...[
                 const SizedBox(height: 5),
-                // Name and role are one line each (ellipsis), so every card in the row is the same height.
-                NgFitLines(p.name, maxLines: 1, style: textStyle),
-                if (role != null && role.isNotEmpty) NgFitLines(role, maxLines: 1, style: roleStyle),
+                // Name and role are one line each, so every card in the row is the same height. They are cut inside a
+                // word where the line ends: at the word before, "Dan Castellaneta" was only "Dan…".
+                _line(p.name, textStyle),
+                if (role != null && role.isNotEmpty) _line(role, roleStyle),
               ],
             ],
           ),
