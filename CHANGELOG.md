@@ -4,6 +4,8 @@
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
 - Run Intel Mac compatibility checks on the requested Apple runner pool and avoid private runner permissions for hosted Apple releases.
 - Keep Nix package metadata current when a release reuses Android packages from a verified build or assembly retry.
+- Keep karaoke analysis pins compatible with Python 3.11, 3.12 and 3.13, and align Android motion export with LiteRT Torch 0.11.1 and the Google Tensor SDK 2.5 nightly.
+- Update the server WebRTC transport and verified CI and test tooling pins.
 - Build the private-network runtime with the pinned Go toolchain on Apple platforms, Tizen, webOS and both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.
 - Wait for replacement video to load before switching audio or subtitle sources again. Allow more startup time for slow HLS transcodes and keep the track selector steady while chapter data loads.
 - Clear an exact Settings page title after opening its search result, so the page shows all controls. Keep TV music drawers in the active profile and give two-line captions room to fit.
