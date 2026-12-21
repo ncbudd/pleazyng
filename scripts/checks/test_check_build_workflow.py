@@ -47,11 +47,14 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(compiler['with']['msystem'], 'CLANGARM64')
         self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
         self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
-        cc = next(step for step in steps if step.get('name') == 'Use ARM64 Clang for private-network Go assets')
-        self.assertEqual(cc['run'], '"CC=clang" >> $env:GITHUB_ENV')
         self.assertLess(steps.index(go), steps.index(compiler))
-        self.assertLess(steps.index(compiler), steps.index(cc))
-        self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if 'flutter pub get' in step.get('run', '')))
+        arm64_dependencies = next(
+            step for step in steps if step.get('name') == 'Install dependencies (Windows ARM64)'
+        )
+        self.assertEqual(arm64_dependencies['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(arm64_dependencies['env']['CC'], 'clang')
+        self.assertLess(steps.index(compiler), steps.index(arm64_dependencies))
+        self.assertFalse(any(step.get('name') == 'Use ARM64 Clang for private-network Go assets' for step in steps))
 
     def test_windows_ci_installs_private_network_go_before_flutter_assets(self):
         workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
@@ -64,10 +67,13 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(compiler['with']['msystem'], 'CLANGARM64')
         self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
         self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
-        cc = next(step for step in steps if step.get('name') == 'Use ARM64 Clang for private-network Go assets')
-        self.assertEqual(cc['run'], '"CC=clang" >> $env:GITHUB_ENV')
         self.assertLess(steps.index(go), steps.index(compiler))
-        self.assertLess(steps.index(compiler), steps.index(cc))
+        arm64_dependencies = next(
+            step for step in steps if step.get('name') == 'Install locked Dart dependencies (Windows ARM64)'
+        )
+        self.assertEqual(arm64_dependencies['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(arm64_dependencies['env']['CC'], 'clang')
+        self.assertLess(steps.index(compiler), steps.index(arm64_dependencies))
         self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if step.get('name') == 'Run the vendored Windows preference store tests'))
 
     def test_play_billing_sandbox_build_is_signed_scoped_and_not_submitted(self):

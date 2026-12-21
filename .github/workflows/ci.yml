@@ -1149,11 +1149,6 @@ jobs:
           msystem: CLANGARM64
           install: mingw-w64-clang-aarch64-clang
 
-      - name: Use ARM64 Clang for private-network Go assets
-        if: matrix.arch == 'arm64'
-        shell: pwsh
-        run: '"CC=clang" >> $env:GITHUB_ENV'
-
       - name: Provision and verify pinned Windows build tools
         shell: pwsh
         run: |
@@ -1197,7 +1192,15 @@ jobs:
         run: |
           'CMAKE_GENERATOR=Visual Studio 18 2026' >> $env:GITHUB_ENV
 
+      - name: Install locked Dart dependencies (Windows ARM64)
+        if: matrix.arch == 'arm64'
+        env:
+          CC: clang
+        shell: pwsh
+        run: flutter pub get --enforce-lockfile --no-example
+
       - name: Install locked Dart dependencies
+        if: matrix.arch != 'arm64'
         shell: pwsh
         run: flutter pub get --enforce-lockfile --no-example
 

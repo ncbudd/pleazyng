@@ -4205,11 +4205,6 @@ jobs:
           msystem: CLANGARM64
           install: mingw-w64-clang-aarch64-clang
 
-      - name: Use ARM64 Clang for private-network Go assets
-        if: matrix.arch == 'arm64'
-        shell: pwsh
-        run: '"CC=clang" >> $env:GITHUB_ENV'
-
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -4311,7 +4306,15 @@ jobs:
             ~\AppData\Local\Pub\Cache
           key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('pubspec.yaml', 'pubspec.lock') }}
 
+      - name: Install dependencies (Windows ARM64)
+        if: matrix.arch == 'arm64'
+        env:
+          CC: clang
+        shell: pwsh
+        run: flutter pub get --enforce-lockfile --no-example
+
       - name: Install dependencies
+        if: matrix.arch != 'arm64'
         shell: pwsh
         run: flutter pub get --enforce-lockfile --no-example
 
