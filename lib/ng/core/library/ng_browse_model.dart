@@ -203,6 +203,8 @@ class NgBrowseModel extends ChangeNotifier {
     if (next == _typeParam) return;
     _typeParam = next;
     _prefix = null;
+    // [start] loads the titles itself, with this grouping, once it has the saved sort.
+    if (_restoring != null) return;
     await _reload();
   }
 
@@ -230,9 +232,14 @@ class NgBrowseModel extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// While [start] reads the saved sort and filters. A reload in the meantime would cancel it, and the page would keep
+  /// neither the saved sort nor the list of sorts to choose from.
+  Completer<void>? _restoring;
+
   /// Restores the saved sort and filters and loads the first titles.
   Future<void> start() async {
     final epoch = ++_epoch;
+    final restoring = _restoring = Completer<void>();
     try {
       final saved = await store.read(subject.primary.globalKey);
       if (epoch != _epoch) return;
@@ -252,6 +259,9 @@ class NgBrowseModel extends ChangeNotifier {
       unawaited(_loadFilterDefinitions());
     } catch (error) {
       appLogger.w('NG library: restoring sort and filters failed', error: error);
+    } finally {
+      if (identical(_restoring, restoring)) _restoring = null;
+      restoring.complete();
     }
     if (epoch != _epoch) return;
     await _reload();
@@ -581,6 +591,8 @@ class NgBrowseModel extends ChangeNotifier {
   // ---- Sort & filter ----
 
   Future<void> applySort(MediaSort? sort, {required bool descending}) async {
+    if (_restoring != null) await _restoring!.future;
+    if (_disposed) return;
     if (sort?.key == _sort?.key && descending == _descending) return;
     _sort = sort;
     _descending = sort == null ? false : descending;
@@ -595,6 +607,8 @@ class NgBrowseModel extends ChangeNotifier {
   }
 
   Future<void> applyFilters(List<LibraryFilter> filters) async {
+    if (_restoring != null) await _restoring!.future;
+    if (_disposed) return;
     if (listEquals(filters, _filters)) return;
     _filters = List.unmodifiable(filters);
     unawaited(store.saveFilters(subject.primary.globalKey, _filters));
@@ -612,7 +626,9 @@ class NgBrowseModel extends ChangeNotifier {
   int get activeFilterCount => _filters.map((clause) => clause.field).toSet().length;
 
   /// Loads everything again (refresh, after marking watched).
-  Future<void> reload() => _reload();
+  Future<void> reload() async {
+    if (_restoring == null) await _reload();
+  }
 }
 
 /// The A-Z letter a title files under: the first letter of its sort title, without a leading article; '#' for
