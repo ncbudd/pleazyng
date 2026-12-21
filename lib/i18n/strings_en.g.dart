@@ -1,4 +1,4 @@
-// Packed translations v3; inputs-sha256: c8b4f0e8afdc35fbbfffec5134df82dbc44b48c95e5ed76439aa006537f3868d
+// Packed translations v3; inputs-sha256: a291963149ceb330f745ab27a9a664c2926a16dce9d36dc86dc4c9c995e5f78a
 ///
 /// Generated file. Do not edit.
 ///
@@ -10102,8 +10102,8 @@ class Translations$platform$en {
 	/// en: 'Choose images from your photo library to use as media artwork.'
 	String get photoLibraryPermission => _root.$packedText(2663, 'Choose images from your photo library to use as media artwork.');
 
-	/// en: 'Scan QR codes to pair a Companion Remote.'
-	String get cameraPermission => _root.$packedText(2664, 'Scan QR codes to pair a Companion Remote.');
+	/// en: 'Scan QR codes for private connections or to pair a Companion Remote.'
+	String get cameraPermission => _root.$packedText(2664, 'Scan QR codes for private connections or to pair a Companion Remote.');
 }
 
 // Path: universalMedia

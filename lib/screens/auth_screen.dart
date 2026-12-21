@@ -1,3 +1,7 @@
+import '../private_network/labels.dart';
+import 'package:plezy/widgets/app_icon.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import '../private_network/screen.dart';
 import '../utils/automotive_media_profile.dart';
 
 import 'package:plezy/widgets/app_brand.dart';
@@ -302,12 +306,31 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _connectToMediaBrowser(MediaBrowserDialect dialect) async {
+  Future<void> _privateSignIn() async {
+    final choice = await Navigator.push<(String, String)>(
+      context,
+      MaterialPageRoute(builder: (_) => const PrivateConnections(signIn: true)),
+    );
+    if (!mounted || choice == null) return;
+    final (backend, url) = choice;
+    if (backend == 'Plex') {
+      await _connectToDirectPlex(privateUrl: url);
+    } else {
+      await _connectToMediaBrowser(
+        backend == 'Emby' ? MediaBrowserDialect.emby : MediaBrowserDialect.jellyfin,
+        privateUrl: url,
+      );
+    }
+  }
+
+  Future<void> _connectToMediaBrowser(MediaBrowserDialect dialect, {String? privateUrl}) async {
     if (!await _prepareDatabaseRecoveryForSignIn()) return;
     if (!mounted) return;
     final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => AddJellyfinScreen(dialect: dialect)),
+      MaterialPageRoute(
+        builder: (_) => AddJellyfinScreen(dialect: dialect, privateUrl: privateUrl),
+      ),
     );
     if (!mounted || added != true) return;
     // The connection persisted and the manager registered the client; move
@@ -327,10 +350,13 @@ class _AuthScreenState extends State<AuthScreen> {
     unawaited(Navigator.pushReplacement(context, fadeRoute(const ProfileSessionScreen())));
   }
 
-  Future<void> _connectToDirectPlex() async {
+  Future<void> _connectToDirectPlex({String? privateUrl}) async {
     if (!await _prepareDatabaseRecoveryForSignIn()) return;
     if (!mounted) return;
-    final added = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddDirectPlexScreen()));
+    final added = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => AddDirectPlexScreen(privateUrl: privateUrl)),
+    );
     if (!mounted || added != true) return;
     unawaited(Navigator.pushReplacement(context, fadeRoute(const ProfileSessionScreen())));
   }
@@ -643,6 +669,16 @@ class _AuthScreenState extends State<AuthScreen> {
             label: Text(t.auth.connectToDirectPlex),
           ),
         ),
+        SizedBox(height: gap),
+        FocusableButton(
+          onPressed: _privateSignIn,
+          child: OutlinedButton.icon(
+            style: actionStyle,
+            icon: const AppIcon(Symbols.lock_rounded),
+            label: Text(privateLabel(context, PrivateLabel.title)),
+            onPressed: _privateSignIn,
+          ),
+        ),
         for (final choice in _sourceChoices()) ...[
           SizedBox(height: gap),
           FocusableButton(
@@ -761,6 +797,7 @@ extension on _AuthScreenState {
         onPressed: () => unawaited(_connectToDirectPlex()),
       ),
       ..._sourceChoices(),
+      TvAuthChoice(label: privateLabel(context, PrivateLabel.title), onPressed: _privateSignIn),
       TvAuthChoice(
         destination: TvAuthDestination.capabilities,
         label: t.productCapabilities.title,

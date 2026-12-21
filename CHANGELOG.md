@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Set up a private server before sign-in with WireGuard, Tailscale, Headscale or Tailcat. Save connections on this device, scan a QR code or send a WireGuard setup to a TV. See the [setup guide](docs/plezyng/private-connections.md) for platform availability.
 - Show Jellyfin and Emby separately alongside Plex on TV, Roku and HarmonyOS. Vega now supports server sign-in, the public Jellyfin demo and direct video playback from a library.
 - Let Vega's remote Back key reach the native exit action from the home WebView.
 - Gate native developer tips on the matching Cloudflare store capability, load products when enabled, and verify and consume Play tips without granting lifetime access. Enable lifetime purchases and tips in the isolated billing sandbox while preserving explicit disables and the closed production rollout; cover lifetime restore across separate account sessions.

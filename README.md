@@ -312,6 +312,10 @@ Pleazyng's Google Play closed test is being prepared for `org.snapetech.pleazyng
 
 This list covers the current Pleazyng codebase, including additions since the fork. Server APIs, build options and native runtimes determine availability. Experimental and gated features are identified below; implementation does not by itself establish a published package or device qualification.
 
+### Private connections
+
+Set up a private media server before sign-in with WireGuard, Tailscale, Headscale or Tailcat. The [setup guide](docs/plezyng/private-connections.md) covers QR codes, device pairing, automatic connections and troubleshooting. See [platform coverage and verification](docs/maintainers/private-connections.md) for current limits.
+
 ### <img src="assets/readme_icons/browse.svg" height="20" alt="" align="center" /> Browse & Discover
 
 - Libraries, collections, and playlists — video and audio
@@ -715,6 +719,7 @@ On iOS, use the Open URLs action in Shortcuts.
 ## Building from Source
 
 ### Prerequisites
+- Go 1.27.5 and a target C compiler for [Private Connections](docs/maintainers/private-connections.md)
 - Flutter SDK 3.47.8 (tvOS builds use the separately pinned custom 3.47.1 engine)
 - A Plex account, or a Jellyfin or Emby server with user credentials
 

@@ -3961,7 +3961,7 @@
     "localNetworkPermission": "Pleazyng yerel ağınızda medya sunucularınıza ve oynatma cihazlarına bağlanır.",
     "locationPermission": "Pleazyng, iOS yerel ağınızı algılamak ve medya sunucularınıza bağlanmak için gerektirdiğinde konum erişimini kullanır.",
     "photoLibraryPermission": "Medya kapakları ve görselleri olarak kullanmak için fotoğraf arşivinizden resimler seçin.",
-    "cameraPermission": "QR kodları bir Companion Remote ile eşleştirmek için tarama."
+    "cameraPermission": "Özel bağlantı kurmak veya Companion Remote ile eşleştirmek için QR kodunu tarayın."
   },
   "universalMedia": {
     "title": "Açık Medya",
