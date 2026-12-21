@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Make desktop search use a native text field, add sidebar and profile-panel close controls, and show clear back buttons on detail and Find your next screens. Keep Music inside the expandable Libraries group and improve desktop sign-in readability.
 - Show Jellyfin and Emby separately alongside Plex on TV, Roku and HarmonyOS. Vega now supports server sign-in, the public Jellyfin demo and direct video playback from a library.
 - Let Vega's remote Back key reach the native exit action from the home WebView.
 - Gate native developer tips on the matching Cloudflare store capability, load products when enabled, and verify and consume Play tips without granting lifetime access. Enable lifetime purchases and tips in the isolated billing sandbox while preserving explicit disables and the closed production rollout; cover lifetime restore across separate account sessions.

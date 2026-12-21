@@ -1,6 +1,7 @@
 import '../../../utils/platform_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/navigation_tabs.dart';
@@ -38,6 +39,7 @@ class NgRail extends StatelessWidget {
     required this.onChoose,
     required this.onClose,
     this.profileLeading,
+    this.onTogglePinned,
     this.onMenu,
   });
 
@@ -51,6 +53,7 @@ class NgRail extends StatelessWidget {
 
   /// Replaces the profile entry's icon (the avatar).
   final Widget? profileLeading;
+  final VoidCallback? onTogglePinned;
 
   /// The context-menu button on an entry (a library's choices).
   final ValueChanged<NgRailEntry>? onMenu;
@@ -162,14 +165,32 @@ class NgRail extends StatelessWidget {
                         padding: EdgeInsets.only(left: open ? 16 : 52),
                         child: Row(
                           children: [
-                            Image.asset(
-                              'assets/pleazyng.webp',
-                              width: open ? 22 : tokens.railMarkSize,
-                              height: open ? 22 : tokens.railMarkSize,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.medium,
-                              excludeFromSemantics: true,
-                            ),
+                            if (onTogglePinned != null)
+                              Material(
+                                color: Colors.transparent,
+                                child: SizedBox.square(
+                                  dimension: open ? 22 : tokens.railMarkSize,
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    iconSize: 20,
+                                    color: tokens.textPrimary,
+                                    tooltip: open
+                                        ? MaterialLocalizations.of(context).closeButtonTooltip
+                                        : MaterialLocalizations.of(context).openAppDrawerTooltip,
+                                    onPressed: onTogglePinned,
+                                    icon: Icon(open ? Symbols.menu_open_rounded : Symbols.menu_rounded),
+                                  ),
+                                ),
+                              )
+                            else
+                              Image.asset(
+                                'assets/pleazyng.webp',
+                                width: open ? 22 : tokens.railMarkSize,
+                                height: open ? 22 : tokens.railMarkSize,
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.medium,
+                                excludeFromSemantics: true,
+                              ),
                             const SizedBox(width: 9),
                             // Flexible: at rest the mark sits 52 in, so the hidden word would run past the 208 box.
                             Flexible(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../utils/platform_detector.dart';
 import 'package:provider/provider.dart';
 
 import '../../../discovery/discovery_choice.dart';
@@ -568,6 +569,16 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
         clipBehavior: Clip.hardEdge,
         children: [
           if (current != null) NgDetailBackdrop(item: _backdropItem(current), size: size),
+          if (PlatformDetector.isDesktopOS() && Navigator.canPop(context))
+            const Positioned(
+              left: 4,
+              top: 12,
+              child: Material(
+                color: Colors.black54,
+                shape: CircleBorder(),
+                child: SizedBox.square(dimension: 40, child: BackButton(color: Colors.white)),
+              ),
+            ),
           Positioned(
             key: const ValueKey('find-next-label'),
             left: NgMovieLayout.hubLeft,

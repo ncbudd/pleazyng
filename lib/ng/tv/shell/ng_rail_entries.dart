@@ -212,7 +212,8 @@ List<NgRailEntry> buildNgRailEntries({
   }
   final online = !isOffline;
   entries.addAll([
-    if (online) NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
+    if (online && (expanded || librariesLabel == null || !visible.contains(NavigationTabId.libraries)))
+      NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
     if (visible.contains(NavigationTabId.liveTv)) tab(NavigationTabId.liveTv),
     if (visible.contains(NavigationTabId.explore)) tab(NavigationTabId.explore),
     if (online && visible.contains(NavigationTabId.discover))

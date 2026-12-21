@@ -164,6 +164,22 @@ void main() {
       expect(entries.any((e) => e.id == 'music'), isTrue);
     });
 
+    test('Music stays inside the Libraries group when collapsed', () {
+      final visibleTabs = NavigationTab.getVisibleTabs(isOffline: false);
+      List<NgRailEntry> entries(bool expanded) => buildNgRailEntries(
+        visibleTabs: visibleTabs,
+        libraries: [_library(id: 'm1', title: 'Movies', kind: MediaKind.movie)],
+        groupByServer: false,
+        isOffline: false,
+        hasNowPlaying: false,
+        words: _testVocabulary(),
+        expanded: expanded,
+        librariesLabel: 'Libraries',
+      );
+      expect(entries(true).map((e) => e.id), contains('music'));
+      expect(entries(false).map((e) => e.id), isNot(contains('music')));
+    });
+
     for (final offline in [false, true]) {
       test('Files and shelves without a server, offline=$offline', () {
         List<NgRailEntry> entries(bool expanded) => buildNgRailEntries(

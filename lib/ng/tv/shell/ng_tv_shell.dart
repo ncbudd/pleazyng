@@ -1427,6 +1427,13 @@ class NgTvShellState extends State<NgTvShell>
                         memory: _focusMemory,
                         child: NgShellFrame(
                           key: _frame,
+                          onTogglePinned: PlatformDetector.isDesktopOS()
+                              ? () {
+                                  final settings = SettingsService.instance;
+                                  const pref = SettingsService.alwaysKeepSidebarOpen;
+                                  unawaited(settings.write(pref, !settings.read(pref)));
+                                }
+                              : null,
                           pinned: SettingsService.instanceOrNull?.read(SettingsService.alwaysKeepSidebarOpen) ?? false,
                           entries: entries,
                           currentEntryId: _musicShown

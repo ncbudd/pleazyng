@@ -889,6 +889,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 text: _text,
                 recents: recentQueries,
                 onType: _type,
+                onEdit: _setText,
                 onDelete: _delete,
                 onClear: () => _setText(''),
                 onManageHistory: () => unawaited(manageSearchHistory((q) => _setText(q, immediate: true))),

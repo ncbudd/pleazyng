@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../utils/platform_detector.dart';
 
 import '../../../navigation/main_screen_scope.dart';
 import '../../../utils/desktop_window_padding.dart';
@@ -33,6 +34,7 @@ class NgShellFrame extends StatefulWidget {
     required this.onBackAtHome,
     required this.onContentNeedsFocus,
     this.profileMenu,
+    this.onTogglePinned,
     this.profileMenuTitle,
     this.profileLeading,
     this.onRailOpenChanged,
@@ -55,6 +57,7 @@ class NgShellFrame extends StatefulWidget {
   /// The page area (an IndexedStack of the pages).
   final Widget content;
   final bool pinned;
+  final VoidCallback? onTogglePinned;
 
   /// Runs a rail entry (select the page, push a screen, reconnect). The frame then closes the rail as fits.
   final ValueChanged<NgRailEntry> onChoose;
@@ -480,6 +483,13 @@ class NgShellFrameState extends State<NgShellFrame> {
                           currentId: widget.currentEntryId,
                           open: _railOpen || widget.pinned,
                           onChoose: _choose,
+                          onTogglePinned: widget.onTogglePinned == null
+                              ? null
+                              : () {
+                                  final toggle = widget.pinned || !_railOpen;
+                                  if (_railOpen) closeRail();
+                                  if (toggle) widget.onTogglePinned!();
+                                },
                           onClose: () => closeRail(),
                           onMenu: widget.libraryMenu == null ? null : _onRailMenu,
                           profileLeading: widget.profileLeading,
@@ -487,6 +497,10 @@ class NgShellFrameState extends State<NgShellFrame> {
                       ),
                     ),
                   ),
+                  if (panelItems != null && _panelTitle != null && PlatformDetector.isDesktopOS())
+                    Positioned.fill(
+                      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: closePanel),
+                    ),
                   if (panelItems != null && _panelTitle != null)
                     // The side panel places itself on the screen (the kit sheet frame: 36 from the right, 14 from top and bottom).
                     Positioned.fill(

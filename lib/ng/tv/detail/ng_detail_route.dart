@@ -37,7 +37,26 @@ bool ngDetailHandles(MediaItem item) => switch (item.kind) {
 PageRoute<T> _fade<T>(String name, Widget page) => PageRouteBuilder<T>(
   opaque: true,
   settings: RouteSettings(name: name),
-  pageBuilder: (_, _, _) => PlatformDetector.isDesktopOS() ? NgCanvasScale(desktop: true, child: page) : page,
+  pageBuilder: (_, _, _) => PlatformDetector.isDesktopOS()
+      ? NgCanvasScale(
+          desktop: true,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              page,
+              const Positioned(
+                left: 4,
+                top: 12,
+                child: Material(
+                  color: Colors.black54,
+                  shape: CircleBorder(),
+                  child: SizedBox.square(dimension: 40, child: BackButton(color: Colors.white)),
+                ),
+              ),
+            ],
+          ),
+        )
+      : page,
   transitionsBuilder: (_, animation, _, child) => FadeTransition(
     opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
     child: child,
