@@ -13,7 +13,7 @@
     "gated": "The capability intentionally stays disabled or experimental until its stated external or platform evidence exists."
   },
   "release": {
-    "version": "3.0.60",
+    "version": "3.0.61",
     "publicationStatus": "published",
     "publicLatestAvailable": true,
     "releasesPage": "https://github.com/snapetech-org/pleazyng/releases",
@@ -60,10 +60,10 @@
         "Server checks"
       ]
     },
-    "tag": "v3.0.60",
-    "publishedAt": "2026-12-17T19:23:22Z",
-    "sourceCommit": "a9efd080755b67f7eb0b8a451f0c18c4d0b60db0",
-    "evidence": "docs/maintainers/releases/v3.0.60.json",
+    "tag": "v3.0.61",
+    "publishedAt": "2026-12-19T04:29:56Z",
+    "sourceCommit": "0c8dbb685fafe6cb6af65e152f853143391c1ec7",
+    "evidence": "docs/maintainers/releases/v3.0.61.json",
     "requiredPlatforms": [
       "android",
       "linux-x64",
@@ -193,7 +193,7 @@
         "shared/cpp/plezy_motion_engine/providers.linux.auto.tsv",
         "shared/cpp/plezy_motion_engine/providers.windows.tsv"
       ],
-      "open": "The persisted Playback → Motion smoothing preference defaults to Off; Neural is opt-in. Source and package configuration include Android LiteRT model packs by default and pinned Performance/Balanced/Quality ONNX graphs plus native PME/runtime packaging hooks for Windows and Linux. At runtime, the service resolves provider availability against the active stream and renderer, reports provider/model/power/thermal state, and falls back to MPV smoothing where supported or Off. NPU availability still depends on matching hardware, drivers/providers and optional vendor SDK or compiled-context inputs; bundled model files and provider adapters do not prove accelerator access. Recorded evidence covers model/runtime packaging, Android APK model checks, and local Linux GPU inference with null video/audio output. Apple package builds, exact current-release package qualification, provider execution across device/OS combinations, visible frame quality, presentation pacing and A/V sync remain open. Proprietary SDK access and compatible hardware remain external prerequisites."
+      "open": "The persisted Playback \u2192 Motion smoothing preference defaults to Off; Neural is opt-in. Source and package configuration include Android LiteRT model packs by default and pinned Performance/Balanced/Quality ONNX graphs plus native PME/runtime packaging hooks for Windows and Linux. At runtime, the service resolves provider availability against the active stream and renderer, reports provider/model/power/thermal state, and falls back to MPV smoothing where supported or Off. NPU availability still depends on matching hardware, drivers/providers and optional vendor SDK or compiled-context inputs; bundled model files and provider adapters do not prove accelerator access. Recorded evidence covers model/runtime packaging, Android APK model checks, and local Linux GPU inference with null video/audio output. Apple package builds, exact current-release package qualification, provider execution across device/OS combinations, visible frame quality, presentation pacing and A/V sync remain open. Proprietary SDK access and compatible hardware remain external prerequisites."
     },
     {
       "area": "Dolby Vision and FEL",
@@ -227,7 +227,7 @@
         "lib/profiles/active_profile_provider.dart",
         "test/sources/source_controller_startup_test.dart"
       ],
-      "qualification": "Profile data is staged and published as one owner-scoped snapshot; stale loads and adapter callbacks are generation-guarded. The delayed A→B→A completion-order regression passes. Credential-refresh acceptance remains unqualified."
+      "qualification": "Profile data is staged and published as one owner-scoped snapshot; stale loads and adapter callbacks are generation-guarded. The delayed A\u2192B\u2192A completion-order regression passes. Credential-refresh acceptance remains unqualified."
     },
     {
       "id": "F02",

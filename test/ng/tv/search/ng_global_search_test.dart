@@ -14,6 +14,7 @@ import 'package:plezy/ng/tv/focus/ng_back_ladder.dart';
 import 'package:plezy/ng/tv/library/ng_library_actions.dart';
 import 'package:plezy/ng/tv/search/ng_global_search.dart';
 import 'package:plezy/ng/tv/theme/ng_tokens.dart';
+import 'package:plezy/utils/platform_detector.dart';
 
 import '../../../test_helpers/media_items.dart';
 import '../../../test_helpers/prefs.dart';
@@ -207,6 +208,18 @@ void main() {
     for (final k in kk)
       testMediaItem(id: k.name, kind: k, title: 'Signal ${k.name}', serverId: 'one', libraryId: 'abc'),
   ];
+  testWidgets('desktop search edits directly in its native text field', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => const []));
+    PlatformDetector.debugSetIsDesktopOSOverride(true);
+    rig.state.searchFor('');
+    await tester.pump();
+    final field = find.byKey(const ValueKey('ng-search-field'));
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'signal');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(rig.source.queries, ['signal']);
+  });
+
   testWidgets('new query immediately invalidates an old result', (tester) async {
     final later = Completer<List<MediaItem>>();
     final rig = await _pump(
