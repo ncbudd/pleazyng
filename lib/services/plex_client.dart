@@ -2000,7 +2000,9 @@ class PlexClient
     // The provider's dedicated Continue Watching hub lists in-progress items only; the next episode of a show whose
     // last episode was finished lives in On Deck. Fetch that hub alongside it (best-effort) so next episodes stay in
     // Continue Watching, as they did with the legacy home.continue,home.ondeck query.
-    final onDeckFuture = continueWatchingHubKey == null ? null : _getOnDeckHubs(count: count, requireComplete: requireComplete);
+    final onDeckFuture = continueWatchingHubKey == null
+        ? null
+        : _getOnDeckHubs(count: count, requireComplete: requireComplete);
     final response = await retryTransientMediaServerCall(
       operation: 'Plex continue watching hubs',
       deadline: MediaServerTimeouts.homeHubDeadline,

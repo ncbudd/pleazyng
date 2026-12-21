@@ -116,7 +116,13 @@ void main() {
       ),
     );
     final log = <String>[];
-    Navigator.of(root).push<void>(MaterialPageRoute(builder: (_) => NgDiscoveryList(request: _list(log, rows: const [], emptyText: 'Nothing saved yet.'))));
+    Navigator.of(root).push<void>(
+      MaterialPageRoute(
+        builder: (_) => NgDiscoveryList(
+          request: _list(log, rows: const [], emptyText: 'Nothing saved yet.'),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(NgDiscoveryList), findsOneWidget);
 

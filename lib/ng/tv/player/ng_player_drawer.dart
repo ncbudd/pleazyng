@@ -45,10 +45,7 @@ Future<void> showNgPlayerDrawer(BuildContext hostContext, {required WidgetBuilde
                   // page's, under the panel colour, so no row in his sheets ever showed focus (12-17).
                   child: Material(
                     type: MaterialType.transparency,
-                    child: SafeArea(
-                      left: false,
-                      child: Builder(builder: builder),
-                    ),
+                    child: SafeArea(left: false, child: Builder(builder: builder)),
                   ),
                 ),
               ),

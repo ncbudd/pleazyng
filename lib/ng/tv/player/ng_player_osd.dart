@@ -320,6 +320,7 @@ class _NgPlayerOsdState extends State<NgPlayerOsd> with SingleTickerProviderStat
 
   /// The time stamp of the key-down that started the current hold.
   Duration? _holdStamp;
+
   /// A Back press with the controls hidden: the player leaves when that press is released (see the KeyUp branch).
   bool _exitArmed = false;
 

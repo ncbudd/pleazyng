@@ -279,7 +279,9 @@ void main() {
       final httpClient = _PathClient({
         '/media/providers': (_) async => _jsonResponse(_mediaProvidersPayload()),
         '/hubs/continueWatching': (_) async => _jsonResponse(_continueWatchingPayload()),
-        '/hubs': (_) async => _jsonResponse({'MediaContainer': {'Hub': <Object>[]}}),
+        '/hubs': (_) async => _jsonResponse({
+          'MediaContainer': {'Hub': <Object>[]},
+        }),
       });
       final client = await PlexClient.create(
         testPlexConfig(baseUrl: 'http://server:32400'),
