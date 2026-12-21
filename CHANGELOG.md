@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
 - Run Intel Mac compatibility checks on the requested Apple runner pool and avoid private runner permissions for hosted Apple releases.
 - Build the private-network runtime with the pinned Go toolchain on both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.
 - Wait for replacement video to load before switching audio or subtitle sources again. Allow more startup time for slow HLS transcodes and keep the track selector steady while chapter data loads.

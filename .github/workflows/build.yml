@@ -1327,6 +1327,7 @@ jobs:
         run: |
           python3 scripts/run_android_build.py flutter --verbose build appbundle --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --obfuscate --split-debug-info=debug-info/android-play
           cp build/app/outputs/bundle/release/app-release.aab pleazyng-android-play.aab
+          python3 scripts/motion/verify_play_ai_packs.py pleazyng-android-play.aab
 
       - name: Analyze final Play DEX optimization
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.play_billing_sandbox == 'true') && matrix.variant == 'play' && steps.android-signing.outputs.configured == 'true' }}

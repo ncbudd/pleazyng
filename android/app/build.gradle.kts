@@ -957,6 +957,12 @@ val stageAndroidLiteRtModels = tasks.register<Exec>("stageAndroidLiteRtModels") 
     }
   )
 }
+// AGP consumes AI pack directories directly, without a mergeAssets task in the pack modules.
+if (playAiPacksBuild) {
+  tasks.matching { it.name.startsWith("assetPack") && it.name.endsWith("PreBundleTask") }.configureEach {
+    dependsOn(":ai_packs:motion_npu:stagePleazyngAiPackModels", ":ai_packs:motion_tensor:stagePleazyngAiPackModels")
+  }
+}
 val mpvFfmpegJniDir = File(mpvNativeDir, "ffmpeg/jni")
 val mpvLibcxxJniDir = File(mpvNativeDir, "libcxx/jni")
 val extractMpvNatives = tasks.register<Sync>("extractMpvNatives") {
