@@ -270,7 +270,53 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   PublicationSort get _defaultSort =>
       widget.shelf == PublicationShelf.magazines ? PublicationSort.issueDate : PublicationSort.title;
+  List<PublicationSort> get _sortOptions => switch (widget.shelf) {
+    PublicationShelf.ebooks || PublicationShelf.comics => const [
+      PublicationSort.title,
+      PublicationSort.author,
+      PublicationSort.series,
+      PublicationSort.recent,
+    ],
+    PublicationShelf.audiobooks => const [
+      PublicationSort.title,
+      PublicationSort.author,
+      PublicationSort.narrator,
+      PublicationSort.series,
+      PublicationSort.recent,
+    ],
+    PublicationShelf.music => const [
+      PublicationSort.title,
+      PublicationSort.author,
+      PublicationSort.series,
+      PublicationSort.recent,
+    ],
+    PublicationShelf.magazines => const [PublicationSort.title, PublicationSort.issueDate, PublicationSort.recent],
+    PublicationShelf.videos => const [PublicationSort.title, PublicationSort.recent],
+    null => PublicationSort.values,
+  };
+  String _sortLabel(PublicationSort value) => switch ((widget.shelf, value)) {
+    (PublicationShelf.music, PublicationSort.author) => t.common.mediaKind.artist,
+    (PublicationShelf.music, PublicationSort.series) => t.common.mediaKind.album,
+    (PublicationShelf.music, PublicationSort.recent) => t.musicTools.recent,
+    (_, PublicationSort.title) => t.audiobook.sortTitle,
+    (_, PublicationSort.author) => t.audiobook.sortAuthor,
+    (_, PublicationSort.narrator) => t.audiobook.sortNarrator,
+    (_, PublicationSort.series) => t.audiobook.sortSeries,
+    (_, PublicationSort.recent) => t.audiobook.sortRecent,
+    (_, PublicationSort.issueDate) => t.fileSources.issueDate,
+  };
   bool get _globalShelfOrder => widget.shelf != null && widget.source == null && !_mergedVideos;
+  Map<SourceItemKind?, String> get _kindFilters => widget.shelf != null
+      ? const {}
+      : {
+          null: t.fileSources.all,
+          if (!automotiveMediaOnly) SourceItemKind.ebook: t.fileSources.ebooks,
+          SourceItemKind.audiobook: t.fileSources.audiobooks,
+          SourceItemKind.music: t.fileSources.audio,
+          if (!automotiveMediaOnly) SourceItemKind.video: t.fileSources.video,
+        };
+  bool get _usesBookSortLabel => widget.shelf == PublicationShelf.ebooks || widget.shelf == PublicationShelf.audiobooks;
+  String get _sortMenuHeader => _usesBookSortLabel ? t.audiobook.librarySort : t.libraries.sort;
   PublicationMode? get _shelfMode => switch (widget.shelf) {
     PublicationShelf.audiobooks || PublicationShelf.music => PublicationMode.listening,
     PublicationShelf.videos => PublicationMode.watching,
@@ -349,7 +395,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
         _magazinePublications = const [];
         final prefs = await controller.repository.preference(profile, _browsePreference);
         controller.requireSession(epoch);
-        _sort = PublicationSort.values.where((v) => v.name == prefs['sort']).firstOrNull ?? _defaultSort;
+        final savedSort = PublicationSort.values.where((v) => v.name == prefs['sort']).firstOrNull;
+        _sort = savedSort != null && _sortOptions.contains(savedSort) ? savedSort : _defaultSort;
         _status = PublicationStatus.values.where((v) => v.name == prefs['status']).firstOrNull ?? PublicationStatus.all;
         _preferenceProfile = profile;
       }
@@ -1148,30 +1195,19 @@ class _SourcesScreenState extends State<SourcesScreen> {
     void run(String action) => unawaited(_optionsAction(action, sources));
     final menu = <TvSourcesMenuGroup>[
       TvSourcesMenuGroup(
-        header: t.audiobook.librarySort,
+        header: _sortMenuHeader,
         items: [
-          for (final value in PublicationSort.values)
-            item(
-              switch (value) {
-                PublicationSort.title => t.audiobook.sortTitle,
-                PublicationSort.author => t.audiobook.sortAuthor,
-                PublicationSort.narrator => t.audiobook.sortNarrator,
-                PublicationSort.series => t.audiobook.sortSeries,
-                PublicationSort.recent => t.audiobook.sortRecent,
-                PublicationSort.issueDate => t.fileSources.issueDate,
-              },
-              () => run('sort:${value.name}'),
-              selected: _sort == value,
-            ),
+          for (final value in _sortOptions)
+            item(_sortLabel(value), () => run('sort:${value.name}'), selected: _sort == value),
         ],
       ),
       TvSourcesMenuGroup(
-        header: t.audiobook.statusFilter,
+        header: t.libraries.filters,
         items: [
           for (final value in PublicationStatus.values)
             item(
               switch (value) {
-                PublicationStatus.all => t.audiobook.statusAll,
+                PublicationStatus.all => t.libraries.all,
                 PublicationStatus.unstarted => t.audiobook.statusNew,
                 PublicationStatus.inProgress => t.audiobook.statusProgress,
                 PublicationStatus.finished => t.audiobook.statusFinished,
@@ -1255,13 +1291,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         ),
     ];
 
-    final kinds = <SourceItemKind?, String>{
-      null: t.fileSources.all,
-      if (!automotiveMediaOnly) SourceItemKind.ebook: t.fileSources.ebooks,
-      SourceItemKind.audiobook: t.fileSources.audiobooks,
-      SourceItemKind.music: t.fileSources.audio,
-      if (!automotiveMediaOnly) SourceItemKind.video: t.fileSources.video,
-    };
+    final kinds = _kindFilters;
     return TvSources(
       title: widget.offlineOnly
           ? t.fileSources.downloads
@@ -1443,27 +1473,16 @@ class _SourcesScreenState extends State<SourcesScreen> {
           icon: const AppIcon(Symbols.more_vert_rounded),
           adaptiveSheet: true,
           entriesBuilder: (_) => [
-            AppMenuHeader(label: t.audiobook.librarySort),
-            for (final value in PublicationSort.values)
-              AppMenuItem(
-                value: 'sort:${value.name}',
-                selected: _sort == value,
-                label: switch (value) {
-                  PublicationSort.title => t.audiobook.sortTitle,
-                  PublicationSort.author => t.audiobook.sortAuthor,
-                  PublicationSort.narrator => t.audiobook.sortNarrator,
-                  PublicationSort.series => t.audiobook.sortSeries,
-                  PublicationSort.recent => t.audiobook.sortRecent,
-                  PublicationSort.issueDate => t.fileSources.issueDate,
-                },
-              ),
-            AppMenuHeader(label: t.audiobook.statusFilter),
+            AppMenuHeader(label: _sortMenuHeader),
+            for (final value in _sortOptions)
+              AppMenuItem(value: 'sort:${value.name}', selected: _sort == value, label: _sortLabel(value)),
+            AppMenuHeader(label: t.libraries.filters),
             for (final value in PublicationStatus.values)
               AppMenuItem(
                 value: 'status:${value.name}',
                 selected: _status == value,
                 label: switch (value) {
-                  PublicationStatus.all => t.audiobook.statusAll,
+                  PublicationStatus.all => t.libraries.all,
                   PublicationStatus.unstarted => t.audiobook.statusNew,
                   PublicationStatus.inProgress => t.audiobook.statusProgress,
                   PublicationStatus.finished => t.audiobook.statusFinished,
@@ -1706,13 +1725,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final pair in <SourceItemKind?, String>{
-                      null: t.fileSources.all,
-                      if (!automotiveMediaOnly) SourceItemKind.ebook: t.fileSources.ebooks,
-                      SourceItemKind.audiobook: t.fileSources.audiobooks,
-                      SourceItemKind.music: t.fileSources.audio,
-                      if (!automotiveMediaOnly) SourceItemKind.video: t.fileSources.video,
-                    }.entries)
+                    for (final pair in _kindFilters.entries)
                       FilterChip(
                         label: Text(pair.value),
                         selected: _filter == pair.key,
