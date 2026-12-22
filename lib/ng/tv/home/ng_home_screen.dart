@@ -703,13 +703,17 @@ class NgHomeScreenState extends State<NgHomeScreen>
     var r = rows.indexWhere((row) => row.id == card.row && row.items.any((item) => item.globalKey == card.item));
     if (r >= 0) {
       if (!_returnLost) return false;
-      _returnLost = false;
+      // Back while the player is still open: the ring is put on it when Home shows again.
+      if (_tabVisible) _returnLost = false;
     } else {
       _returnLost = true;
       r = rows.indexWhere((row) => row.items.any((item) => item.globalKey == card.item));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_tabVisible || _returnCard != card) return;
+      final primary = FocusManager.instance.primaryFocus;
+      final inHome = primary?.context?.findAncestorStateOfType<NgHomeScreenState>() == this;
+      if (primary != null && primary is! FocusScopeNode && !inHome) return;
       final controller = NgFocusScope.maybeOf(context);
       if (controller == null) return;
       _follow.markNavigated();

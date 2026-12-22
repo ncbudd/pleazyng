@@ -755,8 +755,10 @@ void lateFocusTests() {
     expect(focusedNgKey(tester), NgHomeKeys.item(row, row.items.first));
   });
 
-  for (final dropped in ['before', 'after']) {
-    testWidgets('a row that drops out $dropped the player closes never leaves the ring off the screen', (tester) async {
+  for (final dropped in ['before', 'after', 'during']) {
+    testWidgets('a row that drops out ($dropped the player closing) never leaves the ring off the screen', (
+      tester,
+    ) async {
       MediaHub hub(String id) => MediaHub(
         id: id,
         identifier: 'movie.$id',
@@ -800,10 +802,20 @@ void lateFocusTests() {
         ),
       );
       await tester.pumpAndSettle();
-      if (dropped == 'before') drop();
+      if (dropped != 'after') drop();
+      if (dropped == 'during') {
+        await tester.pumpAndSettle();
+        source.hubs = [next, ...others];
+        source.land(source.onDeck);
+        await tester.pumpAndSettle();
+      }
       navigator.pop();
       home.currentState!.onTabShown();
       await tester.pumpAndSettle();
+      if (dropped == 'during') {
+        expect(focusedNgKey(tester), card, reason: 'dropped out and came back behind the player');
+        return;
+      }
       if (dropped == 'after') drop();
       await tester.pumpAndSettle();
 
