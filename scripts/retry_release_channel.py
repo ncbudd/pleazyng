@@ -24,8 +24,12 @@ def lane_fields(title: str, tag: str) -> dict[str, str]:
         raise ReleaseError("Run title contains ambiguous duplicate lane fields.")
     if fields.get("tag") != tag or not fields.get("action") or not fields.get("pool"):
         raise ReleaseError("Previous run does not identify this exact release tag and publication lane.")
-    return {"action": fields["action"], "runner_pool": fields["pool"], "release_tag": tag,
-            **{key: value for key, value in fields.items() if key not in {"action", "pool", "tag"}}}
+    lane = {key: value for key, value in fields.items() if key not in {"action", "pool", "tag"}}
+    # The display title retains the short historical suffix, while the
+    # dispatcher accepts the current workflow input name.
+    if lane.get("channel") == "amazon-appstore" and "mode" in lane:
+        lane["amazon_mode"] = lane.pop("mode")
+    return {"action": fields["action"], "runner_pool": fields["pool"], "release_tag": tag, **lane}
 
 
 def workflow_file(path: str) -> str:
