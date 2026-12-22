@@ -226,6 +226,83 @@ def replace_binary(store, edit, old, apk, code):
     return updated
 
 
+def remove_binary_from_draft(store, edit, apk):
+    binary = edit + "/apks" + resource_path(apk)
+    _, etag = store.call("read superseded APK", "GET", binary)
+    store.call("remove superseded APK from draft", "DELETE", binary, etag=require_etag(etag))
+
+
+def existing_profile_targeting(store, edit, apk, profile):
+    path = edit + "/apks" + resource_path(apk) + "/targeting"
+    targeting, _ = store.call("read existing targeting", "GET", path)
+    if not isinstance(targeting, dict) or not isinstance(targeting.get("amazonDevices"), list):
+        raise ValueError(f"Amazon returned invalid targeting for an existing {profile} APK")
+
+    counts = {key: 0 for key in EXPECTED_AMAZON_MODEL_COUNTS}
+    catalog = {}
+    targeted = set()
+    for device in targeting["amazonDevices"]:
+        if not isinstance(device, dict) or not isinstance(device.get("id"), str) \
+                or not isinstance(device.get("name"), str) \
+                or device.get("status") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
+            raise ValueError(f"Amazon returned invalid device targeting for an existing {profile} APK")
+        device_id = device["id"]
+        if device_id in catalog:
+            raise ValueError("Amazon returned a duplicate device ID in APK targeting")
+        category = device_profile(device["name"])
+        catalog[device_id] = (category, device["status"] == "DISABLED")
+        if category in counts:
+            counts[category] += 1
+        if device["status"] == "TARGETING":
+            if category != profile:
+                raise RuntimeError(
+                    f"Amazon's existing {profile} APK targets a {category or 'unclassified'} device; "
+                    "refusing to change overlapping profile coverage"
+                )
+            targeted.add(device_id)
+
+    for category, expected in EXPECTED_AMAZON_MODEL_COUNTS.items():
+        if counts[category] != expected:
+            raise ValueError(
+                f"Amazon's current {category} model catalog changed: expected {expected}, "
+                f"found {counts[category]}; review device names before changing targeting"
+            )
+    for device in targeting.get("nonAmazonDevices", []):
+        if not isinstance(device, dict) or device.get("status") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
+            raise ValueError(f"Amazon returned invalid non-Amazon targeting for the existing {profile} APK")
+        if device["status"] == "TARGETING":
+            raise RuntimeError(f"Amazon's existing {profile} APK targets a non-Amazon device")
+    if targeting.get("otherAndroidDevices") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
+        raise ValueError(f"Amazon returned invalid other-device targeting for the existing {profile} APK")
+    if targeting["otherAndroidDevices"] == "TARGETING":
+        raise RuntimeError(f"Amazon's existing {profile} APK targets other Android devices")
+    return catalog, targeted
+
+
+def validate_profile_variants(store, edit, variants, profile):
+    catalogs = []
+    covered = set()
+    for apk in variants:
+        catalog, targeted = existing_profile_targeting(store, edit, apk, profile)
+        if covered.intersection(targeted):
+            raise RuntimeError(
+                f"Amazon's existing {profile} APKs overlap device targeting; refusing ambiguous consolidation"
+            )
+        covered.update(targeted)
+        catalogs.append(catalog)
+    if any(catalog != catalogs[0] for catalog in catalogs[1:]):
+        raise RuntimeError(f"Amazon returned inconsistent device catalogs across existing {profile} APKs")
+    expected = {
+        device_id for device_id, (category, disabled) in catalogs[0].items()
+        if category == profile and not disabled
+    }
+    if covered != expected:
+        raise RuntimeError(
+            f"Amazon's existing {profile} APKs do not form a complete, non-overlapping device cover; "
+            "refusing to remove any APK"
+        )
+
+
 def upload_binary(store, edit, apk, code, profile, receipt):
     if apk.stat().st_size <= LARGE_APK_BYTES:
         uploaded, _ = store.call("upload new APK", "POST", edit + "/apks/upload", apk=apk)
@@ -281,12 +358,16 @@ def submit(store, packages, tag, receipt):
         existing, _ = store.call("list copied APKs", "GET", edit + "/apks")
         if not isinstance(existing, list) or not existing:
             raise RuntimeError("Amazon returned no existing APKs for the application")
-        old_by_profile = {}
+        variants_by_profile = {}
         for old in existing:
             profile = profile_for_version_code(old.get("versionCode"))
-            if profile in old_by_profile:
-                raise RuntimeError(f"Amazon has multiple existing {profile} APKs; refusing ambiguous targeting")
-            old_by_profile[profile] = old
+            variants_by_profile.setdefault(profile, []).append(old)
+        old_by_profile = {}
+        for profile, variants in variants_by_profile.items():
+            codes = [item.get("versionCode") for item in variants]
+            if len(set(codes)) != len(codes):
+                raise RuntimeError(f"Amazon has duplicate version codes among existing {profile} APKs")
+            old_by_profile[profile] = max(variants, key=lambda item: item["versionCode"])
         receipt["previous_version_codes"] = {
             profile: item["versionCode"] for profile, item in old_by_profile.items()
         }
@@ -302,7 +383,16 @@ def submit(store, packages, tag, receipt):
                 current_code = old["versionCode"]
                 if current_code >= item["version_code"]:
                     raise RuntimeError(f"Amazon {profile} APK is already at or ahead of the requested version")
+                variants = variants_by_profile[profile]
+                if len(variants) > 1:
+                    validate_profile_variants(store, edit, variants, profile)
+                    receipt.setdefault("superseded_version_codes", {})[profile] = sorted(
+                        apk["versionCode"] for apk in variants if apk["id"] != old["id"]
+                    )
                 updated_apk = replace_binary(store, edit, old, item["apk"], item["version_code"])
+                for superseded in variants_by_profile[profile]:
+                    if superseded["id"] != old["id"]:
+                        remove_binary_from_draft(store, edit, superseded)
                 target_binary(store, edit, updated_apk, profile, receipt)
             else:
                 upload_binary(store, edit, item["apk"], item["version_code"], profile, receipt)
