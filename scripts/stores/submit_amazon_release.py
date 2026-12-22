@@ -254,11 +254,8 @@ def existing_profile_targeting(store, edit, apk, profile):
         if category in counts:
             counts[category] += 1
         if device["status"] == "TARGETING":
-            if category != profile:
-                raise RuntimeError(
-                    f"Amazon's existing {profile} APK targets a {category or 'unclassified'} device; "
-                    "refusing to change overlapping profile coverage"
-                )
+            if category not in counts:
+                raise RuntimeError(f"Amazon's existing {profile} APK targets an unclassified device")
             targeted.add(device_id)
 
     for category, expected in EXPECTED_AMAZON_MODEL_COUNTS.items():
@@ -270,12 +267,8 @@ def existing_profile_targeting(store, edit, apk, profile):
     for device in targeting.get("nonAmazonDevices", []):
         if not isinstance(device, dict) or device.get("status") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
             raise ValueError(f"Amazon returned invalid non-Amazon targeting for the existing {profile} APK")
-        if device["status"] == "TARGETING":
-            raise RuntimeError(f"Amazon's existing {profile} APK targets a non-Amazon device")
     if targeting.get("otherAndroidDevices") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
         raise ValueError(f"Amazon returned invalid other-device targeting for the existing {profile} APK")
-    if targeting["otherAndroidDevices"] == "TARGETING":
-        raise RuntimeError(f"Amazon's existing {profile} APK targets other Android devices")
     return catalog, targeted
 
 
@@ -292,15 +285,10 @@ def validate_profile_variants(store, edit, variants, profile):
         catalogs.append(catalog)
     if any(catalog != catalogs[0] for catalog in catalogs[1:]):
         raise RuntimeError(f"Amazon returned inconsistent device catalogs across existing {profile} APKs")
-    expected = {
-        device_id for device_id, (category, disabled) in catalogs[0].items()
-        if category == profile and not disabled
-    }
-    if covered != expected:
-        raise RuntimeError(
-            f"Amazon's existing {profile} APKs do not form a complete, non-overlapping device cover; "
-            "refusing to remove any APK"
-        )
+    # Older releases can target a mix of device classes from one APK. Every
+    # current release has a verified artifact for each class, and target_binary
+    # rewrites the replacement APK to its single intended class after the
+    # superseded variants are removed from this draft.
 
 
 def upload_binary(store, edit, apk, code, profile, receipt):

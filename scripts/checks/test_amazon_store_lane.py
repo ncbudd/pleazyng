@@ -130,11 +130,14 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
             devices.append({"id": f"vega-{index}", "name": name, "status": "DISABLED"})
         return {"amazonDevices": devices, "nonAmazonDevices": [], "otherAndroidDevices": "NOT_TARGETING"}
 
-    def amazon_targeting_subset(self, selected_profile, selected_ids):
+    def amazon_targeting_subset(self, selected_profile, selected_ids, extra_ids=()):
         targeting = self.amazon_targeting(selected_profile)
         for device in targeting["amazonDevices"]:
-            if delivery.device_profile(device["name"]) == selected_profile:
-                device["status"] = "TARGETING" if device["id"] in selected_ids else "NOT_TARGETING"
+            if delivery.device_profile(device["name"]) == selected_profile or device["id"] in extra_ids:
+                device["status"] = (
+                    "TARGETING" if device["id"] in selected_ids or device["id"] in extra_ids
+                    else "NOT_TARGETING"
+                )
         return targeting
 
     def test_disjoint_existing_profile_apks_are_consolidated_in_the_draft(self):
@@ -143,7 +146,9 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         tablet = {"id": "tablet", "versionCode": 500000215}
         automotive = {"id": "automotive", "versionCode": 1000000215}
         tv_ids = {f"firetv-{index}" for index in range(102)}
-        older_targets = self.amazon_targeting_subset("firetv", {f"firetv-{index}" for index in range(51)})
+        older_targets = self.amazon_targeting_subset(
+            "firetv", {f"firetv-{index}" for index in range(51)}, extra_ids={"tablet-0"}
+        )
         newest_targets = self.amazon_targeting_subset("firetv", tv_ids - {f"firetv-{index}" for index in range(51)})
         packages = self.packages()
         for item in packages.values():
