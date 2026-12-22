@@ -7,6 +7,7 @@ import '../../media/canonical_library.dart';
 import '../../media/ids.dart';
 import '../../media/library_query.dart';
 import '../../media/media_kind.dart';
+import '../../media/media_backend.dart';
 import '../../providers/libraries_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../widgets/media_card.dart';
@@ -30,6 +31,9 @@ import '../../sources/offline_readiness.dart';
 import '../../sources/publication_library.dart';
 import '../../services/remote_streams/remote_stream_models.dart';
 import '../../services/remote_streams/remote_streaming_provider.dart';
+import '../../services/jellyfin_client.dart';
+import '../../sources/adapters/jellyfin_publication_source.dart';
+import '../../sources/source_transport.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/apple_store_profile.dart';
 import '../../utils/formatters.dart';
@@ -114,6 +118,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
   bool _canonicalIndexing = false;
   String? _canonicalIndexedProfile;
   DateTime? _canonicalIndexedAt;
+  String? _jellyfinLibrarySignature;
+  String? _jellyfinIndexedProfile;
+  final Set<String> _indexedJellyfinSources = {};
   bool get _mergedVideos => widget.shelf == PublicationShelf.videos && widget.source == null && !widget.offlineOnly;
 
   Future<void> _indexCanonicalServers(SourceController sources) async {
@@ -343,6 +350,132 @@ class _SourcesScreenState extends State<SourcesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final libraries = context.watch<LibrariesProvider>().libraries;
+    final profile = context.watch<SourceController>().profileId ?? '';
+    final signatureItems =
+        libraries
+            .where(
+              (library) =>
+                  library.backend == MediaBackend.jellyfin &&
+                  const {'books', 'music'}.contains(library.collectionType?.trim().toLowerCase()) &&
+                  library.serverId != null,
+            )
+            .map((library) => '${library.globalKey}:${library.collectionType}:${library.title}')
+            .toList()
+          ..sort();
+    final signature = '$profile|${signatureItems.join('|')}';
+    if (_jellyfinLibrarySignature != null && signature != _jellyfinLibrarySignature) {
+      _jellyfinLibrarySignature = signature;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_load(refresh: true));
+      });
+    } else {
+      _jellyfinLibrarySignature = signature;
+    }
+  }
+
+  Future<void> _syncJellyfinPublicationSources(
+    SourceController controller,
+    MultiServerProvider servers,
+    String profile,
+    int epoch, {
+    required bool refresh,
+  }) async {
+    final libraries = context.read<LibrariesProvider>().libraries.where(
+      (library) =>
+          library.backend == MediaBackend.jellyfin &&
+          const {'books', 'music'}.contains(library.collectionType?.trim().toLowerCase()) &&
+          library.serverId != null,
+    );
+    final virtualSources = <FileSource>[];
+    for (final library in libraries) {
+      final serverId = ServerId(library.serverId!);
+      final client = servers.getClientForServer(serverId);
+      if (client != null && (client is! JellyfinClient || client.backend != MediaBackend.jellyfin)) continue;
+      final id = 'jellyfin-publication-${sourceDigest(library.globalKey)}';
+      final collectionType = library.collectionType!.trim().toLowerCase();
+      virtualSources.add(
+        FileSource(
+          id: id,
+          profileId: profile,
+          kind: FileSourceKind.local,
+          name: '${library.serverName ?? 'Jellyfin'} · ${library.title}',
+          endpoint: client is JellyfinClient ? client.connection.baseUrl : '',
+          root: library.id,
+          options: {
+            'serverId': library.serverId!,
+            'collectionType': collectionType,
+            'shelves': collectionType == 'books' ? 'ebooks,audiobooks,comics' : 'audiobooks',
+          },
+        ),
+      );
+    }
+    await controller.replaceVirtualSources(
+      virtualSources,
+      createAdapter: (source) {
+        final rawServerId = source.options['serverId'];
+        if (rawServerId == null || rawServerId.isEmpty) throw const SourceException(SourceFailure.invalidData);
+        final id = ServerId(rawServerId);
+        JellyfinClient? currentClient() {
+          final candidate = servers.getClientForServer(id);
+          return candidate is JellyfinClient && candidate.backend == MediaBackend.jellyfin ? candidate : null;
+        }
+
+        final collectionType = source.options['collectionType'] ?? '';
+        return JellyfinPublicationSourceAdapter(
+          source,
+          SourceTransport(allowHttp: true),
+          collectionType: collectionType,
+          fetchPage: (libraryId, query) {
+            final client = currentClient();
+            if (client == null) throw const SourceException(SourceFailure.unavailable);
+            return client.fetchPublicationLibraryPage(libraryId, query: query);
+          },
+          fetchItem: (itemId) {
+            final client = currentClient();
+            if (client == null) throw const SourceException(SourceFailure.unavailable);
+            return client.fetchItem(itemId);
+          },
+          bookUri: (itemId) {
+            final client = currentClient();
+            if (client == null) throw const SourceException(SourceFailure.unavailable);
+            return Uri.parse(client.buildItemDownloadUrl(itemId));
+          },
+          audioUri: (itemId) {
+            final client = currentClient();
+            if (client == null) throw const SourceException(SourceFailure.unavailable);
+            return Uri.parse(client.buildAudioDirectStreamUrl(itemId, containerExtension: true));
+          },
+          coverUri: (itemId) {
+            final client = currentClient();
+            if (client == null) throw const SourceException(SourceFailure.unavailable);
+            return Uri.parse(client.buildItemPrimaryImageUrl(itemId));
+          },
+        );
+      },
+    );
+    controller.requireSession(epoch);
+    if (_jellyfinIndexedProfile != profile) {
+      _indexedJellyfinSources.clear();
+      _jellyfinIndexedProfile = profile;
+    }
+    if (refresh) _indexedJellyfinSources.clear();
+    for (final source in virtualSources) {
+      if (_indexedJellyfinSources.contains(source.id)) continue;
+      try {
+        await controller.scan(source.id);
+        controller.requireSession(epoch);
+        if (!controller.scanning.containsKey(source.id)) _indexedJellyfinSources.add(source.id);
+      } catch (error) {
+        _error ??= error;
+      }
+      if (!mounted || !controller.current(epoch)) return;
+    }
+  }
+
   Future<void> _chooseMagazine(SourceController sources) async {
     final list = _magazinePublications, epoch = sources.generation;
     final choice = await showScopedDialog<int>(
@@ -400,6 +533,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
         _status = PublicationStatus.values.where((v) => v.name == prefs['status']).firstOrNull ?? PublicationStatus.all;
         _preferenceProfile = profile;
       }
+      await _syncJellyfinPublicationSources(controller, servers, profile, epoch, refresh: refresh);
+      if (!mounted || !controller.current(epoch) || request != _request) return;
       if (widget.shelf == PublicationShelf.magazines && !more) {
         final list = await controller.repository.magazinePublications(profile);
         controller.requireSession(epoch);
