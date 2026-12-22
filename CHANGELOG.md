@@ -4,7 +4,7 @@
 - Recover failed tvOS and Tizen release packages from the captured source run, preserve successful platform artifacts, and tie temporary size thresholds to measured packages.
 - Lock the iOS camera plugin Pod so deployment-mode installs include the committed plugin set.
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
-- Run Intel Mac compatibility checks on the requested Apple runner pool and let the shared broker handle automatic Rosetta checks without requiring local runner administration permissions.
+- Apply release CI eligibility checks to Intel Mac compatibility tests on the requested Apple runner pool and let the shared broker handle automatic Rosetta checks without requiring local runner administration permissions.
 - Keep Nix package metadata current when a release reuses Android packages from a verified build or assembly retry.
 - Keep karaoke analysis pins compatible with Python 3.11, 3.12 and 3.13, and align Android motion export with LiteRT Torch 0.11.1 and the Google Tensor SDK 2.6 nightly.
 - Update the server WebRTC transport and verified CI and test tooling pins.

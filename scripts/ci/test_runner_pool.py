@@ -119,6 +119,10 @@ class RunnerPoolTests(unittest.TestCase):
                 self.assertIn('select-runners', dependencies, (workflow, jobid))
                 if 'select-runners' in str(job.get('runs-on', '')):
                     if jobid == 'candidate-intel':
+                        # The shared broker checks literal action and pool gates on the job itself.
+                        self.assertEqual(job['if'], jobs['release-ci']['if'])
+                        self.assertIn("inputs.action == 'release'", job['if'])
+                        self.assertIn("inputs.runner_pool == 'hybrid'", job['if'])
                         # A caller prefix also matches its reusable workflow in broker admission.
                         for caller in jobs.values():
                             if 'uses' in caller and 'name' in caller:
