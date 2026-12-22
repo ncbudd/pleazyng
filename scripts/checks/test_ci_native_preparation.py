@@ -284,6 +284,12 @@ class NativePreparationOrderTests(unittest.TestCase):
         ):
             self.assertTrue(step(unit, name))
 
+    def test_reader_installs_chromium_system_libraries(self):
+        reader = job(WORKFLOW.read_text(), 'reader-browser')
+        install = step(reader, 'Install reader browser dependencies')
+        self.assertIn('playwright install --with-deps chromium', install)
+        self.assertIn('configure_hosted_apt.py', install)
+
     def test_required_runtime_receipts_are_not_bypassed(self):
         workflow = WORKFLOW.read_text()
         for name in ('linux-native-test', 'linux-packages', 'windows-native-test'):

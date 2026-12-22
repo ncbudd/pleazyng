@@ -451,7 +451,8 @@ jobs:
         working-directory: tools/reader-tests
         run: |
           npm ci --ignore-scripts
-          npm exec -- playwright install chromium
+          sudo python3 ../../scripts/configure_hosted_apt.py '${{ runner.environment }}'
+          npm exec -- playwright install --with-deps chromium
 
       - name: Run real reader browser checks
         working-directory: tools/reader-tests

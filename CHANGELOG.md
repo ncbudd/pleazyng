@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep Flutter inside each Apple job’s verified APFS workspace and install Chromium’s required libraries for reader tests.
 - Document the current Google Play billing sandbox qualification state.
 - Fix Android test builds on private runners by using their network proxy for FFmpeg and Android SDK downloads.
 - Allow the MacBook Air to run all three Apple test suites and build unsigned release packages with the matching Xcode SDKs.
