@@ -193,6 +193,18 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
             delivery.validate_profile_variants(store, "/edit", [first, second], "firetv")
         self.assertEqual(store.call.call_count, 2)
 
+    def test_unclassified_legacy_target_error_names_the_device(self):
+        targets = self.amazon_targeting("firetv")
+        targets["amazonDevices"].append({"id": "unknown", "name": "Echo Show 21", "status": "TARGETING"})
+        store = Mock()
+        store.call.return_value = (targets, None)
+
+        with self.assertRaisesRegex(RuntimeError, "unclassified device\\(s\\): 'Echo Show 21'"):
+            delivery.existing_profile_targeting(
+                store, "/edit", {"id": "tv-current", "versionCode": 3219}, "firetv"
+            )
+        self.assertEqual(store.call.call_count, 1)
+
     def test_three_device_profiles_are_added_in_one_edit(self):
         old = {"id": "previous", "versionCode": 3209}
         firetv = {"id": "previous", "versionCode": 3220}

@@ -241,6 +241,7 @@ def existing_profile_targeting(store, edit, apk, profile):
     counts = {key: 0 for key in EXPECTED_AMAZON_MODEL_COUNTS}
     catalog = {}
     targeted = set()
+    unclassified_targeted = []
     for device in targeting["amazonDevices"]:
         if not isinstance(device, dict) or not isinstance(device.get("id"), str) \
                 or not isinstance(device.get("name"), str) \
@@ -255,8 +256,17 @@ def existing_profile_targeting(store, edit, apk, profile):
             counts[category] += 1
         if device["status"] == "TARGETING":
             if category not in counts:
-                raise RuntimeError(f"Amazon's existing {profile} APK targets an unclassified device")
-            targeted.add(device_id)
+                unclassified_targeted.append(device["name"])
+            else:
+                targeted.add(device_id)
+
+    if unclassified_targeted:
+        names = ", ".join(repr(name[:120]) for name in unclassified_targeted[:5])
+        extra = f" and {len(unclassified_targeted) - 5} more" if len(unclassified_targeted) > 5 else ""
+        raise RuntimeError(
+            f"Amazon's existing {profile} APK targets {len(unclassified_targeted)} unclassified device(s): "
+            f"{names}{extra}"
+        )
 
     for category, expected in EXPECTED_AMAZON_MODEL_COUNTS.items():
         if counts[category] != expected:
