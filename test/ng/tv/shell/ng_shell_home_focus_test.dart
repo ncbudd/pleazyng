@@ -191,7 +191,7 @@ class _Harness {
         },
         onBackAtHome: () => exitBacks++,
         onContentNeedsFocus: () => home.currentState?.focusActiveTabIfReady(),
-        profileMenuTitle: 'Andrew',
+        profileMenuTitle: 'Sample',
         profileMenu: () => [
           NgMenuItem(
             id: 'switch',
@@ -573,7 +573,7 @@ void main() {
     near(panel.right, w, 'panel right');
     near(panel.top, 0, 'panel top');
     near(panel.bottom, hgt, 'panel bottom');
-    final title = tester.getTopLeft(find.text('Andrew'));
+    final title = tester.getTopLeft(find.text('Sample'));
     near(title.dx, w - 328, 'title x');
     near(title.dy, 24, 'title y');
     final first = tester.getRect(

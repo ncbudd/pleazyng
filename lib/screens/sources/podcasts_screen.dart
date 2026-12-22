@@ -297,7 +297,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
   }
 
   String _statusLabel(PublicationStatus status) => switch (status) {
-    PublicationStatus.all => t.audiobook.statusAll,
+    PublicationStatus.all => t.fileSources.all,
     PublicationStatus.unstarted => t.audiobook.statusNew,
     PublicationStatus.inProgress => t.audiobook.statusProgress,
     PublicationStatus.finished => t.audiobook.statusFinished,
