@@ -890,6 +890,9 @@ SHA, uses the upstream installer to populate the runner's normal tool cache,
 and checks its version and completion marker. Complete matching caches are
 reused; partial or mismatched caches are retained and rejected, never replaced.
 The later setup-python action remains and verifies/discovers the same version.
+The LG NDK can repeat `--dyld-prefix=/usr` in inherited `LDFLAGS`. The Go ARM
+shared-library build removes every exact occurrence because GCC rejects that
+executable-only option, while preserving all other linker arguments.
 
 For a webOS-only infrastructure failure, preserve successful platform outputs.
 Stop only the local failed-run monitor (never its remote jobs) before starting

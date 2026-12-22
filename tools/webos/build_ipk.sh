@@ -199,10 +199,11 @@ mkdir -p "$ROOT/build/private-network/webos"
 (
   cd "$ROOT/native/private_network"
   # LG appends a loader prefix for executables. GCC rejects it and a Go
-  # shared library has no interpreter. Preserve all other SDK linker flags.
-  network_ldflags="${LDFLAGS:-}"
+  # shared library has no interpreter. Remove every exact occurrence while
+  # preserving the other SDK linker arguments.
+  network_ldflags="$(python3 -c 'import shlex, sys; print(shlex.join(flag for flag in shlex.split(sys.argv[1]) if flag != "--dyld-prefix=/usr"))' "${LDFLAGS:-}")"
   CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=7 CC="${CC:?Missing LG compiler}" \
-    CGO_CFLAGS="${CFLAGS:-}" CGO_LDFLAGS="${network_ldflags% --dyld-prefix=/usr}" \
+    CGO_CFLAGS="${CFLAGS:-}" CGO_LDFLAGS="$network_ldflags" \
     go build -mod=readonly -tags=ts_omit_logtail -trimpath -buildmode=c-shared -ldflags="-s -w" \
     -o "$ROOT/build/private-network/webos/libpleazyng_network.so" .
 )
