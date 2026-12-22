@@ -167,7 +167,11 @@ class NgRowView extends StatelessWidget {
     final body = Row(
       children: [
         if (leading != null) ...[
-          _RowEndScope(hot: hot, disabled: s.disabled, onWhite: white, child: leading!),
+          // An icon without a colour of its own turns dark on the white focused row.
+          IconTheme.merge(
+            data: IconThemeData(color: white ? NgCapsule.ink : IconTheme.of(context).color),
+            child: _RowEndScope(hot: hot, disabled: s.disabled, onWhite: white, child: leading!),
+          ),
           const SizedBox(width: 10),
         ] else if (icon != null) ...[
           NgGlyph(icon!, size: 16, color: iconColor),

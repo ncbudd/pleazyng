@@ -216,7 +216,7 @@ class _SourceRow extends StatelessWidget {
         label: r.title,
         caption: r.subtitle == null || r.subtitle!.isEmpty ? null : r.subtitle,
         icon: _glyph(r.glyph),
-        leading: r.marker == null ? null : SizedBox(width: 22, height: 22, child: r.marker),
+        leading: r.marker == null ? null : SizedBox(width: 22, height: 22, child: FittedBox(child: r.marker)),
         enabled: r.onTap != null,
         end: percent != null ? NgRowEnd.value(percent, chevron: false) : (r.chevron ? NgRowEnd.chevron() : null),
         onPressed: r.onTap,

@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-- On TV, keep the highlighted Home card on screen after playback, open the menu with Left from Games and book pages, show the last menu entry in full and keep the Games buttons clear of the clock.
+- On TV, keep the highlighted Home card on screen after playback, open the menu with Left from Games and book pages, show the last menu entry in full, keep the Games buttons clear of the clock and keep source icons visible on the highlighted row.
 - Skip the launch-screen theme when Android starts the app only for its background music service, instead of logging an error.
 - Open TV libraries faster: keep recently used library tabs, prepare the top libraries after start and show saved rows on a cold start. Keep each profile's library rows and watched marks separate.
 - On TV, load and select downloaded subtitles in the player, add next episodes to Continue Watching, and keep the saved sort when a library opens grouped or on a genre.
