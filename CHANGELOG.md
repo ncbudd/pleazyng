@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Recover failed tvOS and Tizen release packages from the captured source run, preserve successful platform artifacts, and tie temporary size thresholds to measured packages.
+- Lock the iOS camera plugin Pod so deployment-mode installs include the committed plugin set.
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
 - Run Intel Mac compatibility checks on the requested Apple runner pool and avoid private runner permissions for hosted Apple releases.
 - Keep Nix package metadata current when a release reuses Android packages from a verified build or assembly retry.

@@ -132,6 +132,7 @@ RELEASE_TAG_REUSE_ALLOWLIST = frozenset({
     "docs/maintainers/dv-platform-buildout.md",
     "docs/maintainers/full-release-build.md",
     "docs/maintainers/release-channels.md",
+    "docs/maintainers/package-size-reduction.md",
     "docs/maintainers/tizen-tv.md",
     "docs/maintainers/store-listing-copy.md",
     "docs/plezyng/subtitles/PLAN.md",
@@ -154,6 +155,7 @@ RELEASE_TAG_REUSE_ALLOWLIST = frozenset({
     "scripts/checks/check_build_workflow.py",
     "scripts/checks/test_recover_release_platforms.py",
     "scripts/checks/test_release_ci_gate.py",
+    "scripts/packaging/release_size_policy.json", "scripts/packaging/test_release_sizes.py",
     "scripts/checks/test_apple_jit_process_tree.py",
     "scripts/checks/test_apple_packaging_repair_controller.py",
     "scripts/copy_apple_jit_sources.py",
@@ -297,6 +299,44 @@ def matching_run(
     return matches[0] if matches else None
 
 
+def matching_candidate_build(
+    repo: str,
+    workflow: str,
+    sha: str,
+    *,
+    ref: str | None = None,
+    expected_title: str | tuple[str, ...] | None = None,
+) -> dict | None:
+    """Find the newest real candidate run, skipping validation-only rejects.
+
+    A malformed workflow dispatch can share the normal candidate title while
+    failing before any build job starts. It must not hide an older active
+    candidate or cause the controller to dispatch a duplicate build.
+    """
+    runs = workflow_runs(repo, workflow, ref=ref)
+    if isinstance(expected_title, tuple):
+        titles = set(expected_title)
+    else:
+        titles = {expected_title} if expected_title is not None else None
+    matches = [
+        run for run in runs
+        if run.get("headSha") == sha
+        and run.get("event") == "workflow_dispatch"
+        and (titles is None or run.get("displayTitle") in titles)
+    ]
+    matches.sort(key=lambda run: run.get("createdAt", ""), reverse=True)
+    for run in matches:
+        if failed_release_preflight_without_build(run):
+            print(
+                f"Ignoring candidate run {run['databaseId']}: release-request validation failed "
+                "and every build job was skipped; no platform outputs were produced.",
+                flush=True,
+            )
+            continue
+        return run
+    return None
+
+
 def packaging_repair_was_validation_only(run: dict) -> bool:
     """Prove a completed repair never reached build or publication execution."""
     if run.get("status") != "completed" or run.get("conclusion") != "success":
@@ -398,11 +438,11 @@ def parse_repaired_run_reference(value):
     match = re.fullmatch(r"assembly-tvos:([1-9][0-9]*)", value)
     if match:
         return f"assembly-tvos:{int(match.group(1))}"
-    if re.fullmatch(r"ios-developer:[1-9][0-9]*|qualification:[1-9][0-9]*(?::assembly:[1-9][0-9]*)?", value):
+    if re.fullmatch(r"ios-developer:[1-9][0-9]*|qualification:[1-9][0-9]*(?::tizen-rebuild|:assembly:[1-9][0-9]*)?", value):
         return value
     raise ReleaseError(
         "Use a positive run ID, assembly-tvos:<ID>, ios-developer:<ID>, "
-        "qualification:<ID>, or qualification:<ID>:assembly:<ID>."
+        "qualification:<ID>, qualification:<ID>:tizen-rebuild, or qualification:<ID>:assembly:<ID>."
     )
 
 
@@ -1593,7 +1633,7 @@ def ensure_candidate_build(
             fields["rebuild_tvos"] = "true"
         return fields
 
-    source = matching_run(
+    source = matching_candidate_build(
         PLEZY_REPO, RELEASE_WORKFLOW, commit_sha, ref="main",
         expected_title=(
             candidate_build_title(
@@ -2006,20 +2046,21 @@ def ensure_release(
         if (not reuse_platform_run_id or reuse_android_run_id != expected_android_run
                 or reuse_webos_run_id != expected_webos_run or repair or candidate_ref
                 or not include_webos_build or include_apple_store_build or prepare_homebrew_cask
-                or any((rebuild_ios, rebuild_macos, rebuild_linux, rebuild_tizen,
+                or any((rebuild_ios, rebuild_macos, rebuild_linux,
                         reuse_macos_run_id, reuse_tvos_run_id, reuse_ios_run_id,
                         reuse_ios_developer_run_id, private_apple_signing_unavailable))
                 or (qualification_assembly_run and (rebuild_tvos or rebuild_android
                     or qualification_assembly_run in {reuse_platform_run_id, qualification_run}))
                 or (rebuild_tvos and (not reuse_platform_run_id
-                                      or rebuild_android or rebuild_webos
-                                      or reuse_android_run_id != reuse_platform_run_id
-                                      or reuse_webos_run_id != reuse_platform_run_id))):
+                                      or (not rebuild_android and reuse_android_run_id != reuse_platform_run_id)
+                                      or (not rebuild_webos and reuse_webos_run_id != reuse_platform_run_id)))):
             raise ReleaseError(
                 "Supplemental qualification requires original outputs and only permits a verified "
                 "tvOS acquisition rebuild or explicitly proven failed Android/webOS rebuilds."
             )
         run_title += f":assembly:source:{reuse_platform_run_id}:qualification:{qualification_run}"
+        if rebuild_tizen:
+            run_title += ":tizen-rebuild"
         if failed_android_rebuild:
             run_title += ":rebuild-android-bundle"
         if failed_webos_rebuild:
@@ -2041,7 +2082,7 @@ def ensure_release(
         run_title += f":assembly:source:{reuse_platform_run_id}:macos:{reuse_macos_run_id}"
     elif not qualification_run and not repair and reuse_platform_run_id and rebuild_tvos:
         run_title += f":recovery:source:{reuse_platform_run_id}:tvos"
-    elif not repair and reuse_platform_run_id and rebuild_tizen:
+    elif not qualification_run and not repair and reuse_platform_run_id and rebuild_tizen:
         run_title += f":recovery:source:{reuse_platform_run_id}:tizen"
     if reuse_tvos_run_id and (not repair or rebuild_tvos or reuse_repaired_run_id):
         raise ReleaseError('Signed TV reuse requires approved Apple packaging recovery without another repair source.')
@@ -2437,14 +2478,17 @@ def ensure_release(
         fields["rebuild_macos"] = "true"
     if rebuild_tvos:
         fields["rebuild_tvos"] = "true"
-    if rebuild_tizen:
-        # Preserve GitHub's 25-input ceiling by using the existing typed
-        # recovery slot for this mutually exclusive Tizen-only mode.
-        fields["reuse_repaired_run_id"] = "tizen-rebuild"
     if rebuild_ios:
         fields["rebuild_ios"] = "true"
     if reuse_repaired_run_id is not None:
-        fields["reuse_repaired_run_id"] = str(reuse_repaired_run_id)
+        fields["reuse_repaired_run_id"] = (
+            f"qualification:{qualification_run}:tizen-rebuild"
+            if rebuild_tizen and qualification_run is not None else str(reuse_repaired_run_id)
+        )
+    elif rebuild_tizen:
+        # Preserve GitHub's 25-input ceiling by using the existing typed
+        # recovery slot for this mutually exclusive Tizen-only mode.
+        fields["reuse_repaired_run_id"] = "tizen-rebuild"
     if reuse_tvos_run_id:
         # The existing dispatch slot carries the two independently verified
         # signed Apple siblings without exceeding GitHub's 25-input limit.
@@ -2526,9 +2570,9 @@ def verify_platform_recovery(run_id: int, commit_sha: str, version: str, *,
         packaging_source_sha and workflow_source_sha and include_apple_store_build
     )
     if rebuild_tizen and (rebuild_linux or (not apple_packaging_repair and
-                          (rebuild_macos or rebuild_tvos or rebuild_ios
+                          (rebuild_macos or rebuild_ios
                            or packaging_source_sha or workflow_source_sha))):
-        raise ReleaseError("Tizen recovery may accompany only a verified Apple Store packaging repair")
+        raise ReleaseError("Tizen recovery requires ordinary platform recovery or approved Apple Store packaging repair")
     if built_tvos_run is not None:
         if (not packaging_source_sha or not workflow_source_sha or not include_apple_store_build
                 or rebuild_tvos or rebuild_ios or rebuild_linux or rebuild_macos
@@ -3698,7 +3742,7 @@ def main() -> int:
                 or args.reuse_android_run not in (None, args.reuse_platform_run)
                 or args.reuse_webos_run not in (None, args.reuse_platform_run)
                 or any((args.include_apple_store_build, args.prepare_homebrew_cask, args.rebuild_ios,
-                        args.rebuild_macos, args.rebuild_linux, args.rebuild_tizen,
+                        args.rebuild_macos, args.rebuild_linux,
                         args.rebuild_webos, args.reuse_macos_run, args.reuse_tvos_run,
                         args.reuse_ios_run, args.reuse_ios_developer_run))
                 or (qualification_assembly_run and (args.rebuild_tvos or args.rebuild_android
@@ -3771,7 +3815,7 @@ def main() -> int:
     if args.rebuild_tizen and (not args.reuse_platform_run or args.reuse_macos_run or args.reuse_repaired_run
                                or (packaging_repair and not args.include_apple_store_build)
                                or args.rebuild_linux
-                               or ((args.rebuild_macos or args.rebuild_tvos or args.rebuild_ios or args.rebuild_webos)
+                               or ((args.rebuild_macos or args.rebuild_ios)
                                    and not (packaging_repair and args.include_apple_store_build))
                                or args.reuse_tvos_run or args.reuse_ios_run or args.reuse_ios_developer_run):
         raise ReleaseError("Tizen rebuilding requires verified recovery, and frozen packaging requires signed Apple Store builds")
