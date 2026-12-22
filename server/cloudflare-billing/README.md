@@ -116,7 +116,7 @@ each store's rollout map includes `"tips"`, and a new app build is released.
 This capability is separate from lifetime access, gifts, LG Paymentwall and
 user accounts.
 
-### Current provisioning status — 2026-12-19
+### Current provisioning status — 2026-12-22
 
 - App Store Connect has all three SKUs as Consumable drafts with the suggested
   US prices and English (US) names/descriptions. They remain Prepare for
@@ -134,10 +134,11 @@ user accounts.
   any change; secret values cannot be read back from Cloudflare.
 - Play Console has active one-time products for lifetime unlock, lifetime gift,
   and all three developer tips. Internal testing has draft release 3.0.61
-  (version code 221), but the track is inactive. The License testing page has
-  the existing `Snape Tech billing sandbox` email list selected; the Pleazyng
-  Alpha testers list and Google Groups option remain unselected. Do not change
-  these settings or create an alpha cohort for emulator qualification.
+  (version code 221), but the track is inactive. The License testing page was
+  read on 2026-12-22 and still has the existing `Snape Tech billing sandbox`
+  email list selected; the Pleazyng Alpha testers list and Google Groups option
+  remain unselected. Do not change these settings or create an alpha cohort for
+  emulator qualification.
 
 Keep the production Worker rollout closed for now. Apple sandbox purchases can
 use configured products before App Review approval; use a Sandbox Apple Account
@@ -351,6 +352,26 @@ settings were inspected or changed. No password was entered in this retry.
 The sandbox `/health` check returned HTTP 204 on 2026-12-21. No Worker deploy
 or secret mutation was made. The visible store-side purchase, restore, and tip
 qualification is still outstanding.
+
+### Visible emulator smoke — 2026-12-22
+
+Two fresh API 36 Google Play AVDs were created on the visible `kspld0` desktop:
+purchase device `emulator-5570`
+(`PleazyngBillingPurchase_20261222`) and restore device `emulator-5572`
+(`PleazyngBillingRestore_20261222`). Both have `hw.keyboard=yes`, reached the
+Android home screen, and launched `org.snapetech.pleazyng` to its startup screen.
+The installed debug APK is the retained v3.0.61 / version-code 221 artifact
+built from commit `0abff0c1076615b7015a33f7f08acd64b9c0bff9` on 2026-12-19.
+It predates later Android and app changes on `main`; this is a visible startup
+smoke only and does not qualify the current `main` build or any store purchase.
+
+No Google account was added to either new emulator, and no sign-in was
+attempted in this pass. No Play product purchase, restore, or consume was
+attempted, and no transaction result was captured. Do not retry the
+owner-account emulator sign-in until Google permits it through the normal flow
+described above. No license tester,
+group, track, product, Worker, or production rollout setting was changed. The
+store-side purchase, restore, and tip qualification remains outstanding.
 
 After Google Play Console retains an authenticated session through Google's
 normal account flow, create a sandbox
