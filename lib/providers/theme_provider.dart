@@ -266,7 +266,18 @@ class ThemeProvider extends ChangeNotifier with DisposableChangeNotifierMixin, W
     if (!Platform.isAndroid) {
       return;
     }
-    _themeChannel.invokeMethod('setSplashTheme', {'mode': nativeSplashMode(palette)});
+    unawaited(pushSplashMode(nativeSplashMode(palette)));
+  }
+
+  /// Hands the launch-screen [mode] to the Android activity. The music browser service can start the app with no
+  /// activity, so nothing answers the channel then; the mode saved by the last launch stays.
+  @visibleForTesting
+  static Future<void> pushSplashMode(String mode) async {
+    try {
+      await _themeChannel.invokeMethod<void>('setSplashTheme', {'mode': mode});
+    } on MissingPluginException {
+      // No activity yet.
+    }
   }
 
   /// Launch-screen mode the Android side understands for [palette]. It only
