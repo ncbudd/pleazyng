@@ -1,5 +1,6 @@
 import '../../../utils/platform_detector.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../../../media/ids.dart';
 import '../../../utils/provider_extensions.dart';
@@ -347,6 +348,12 @@ class NgHomeScreenState extends State<NgHomeScreen>
   /// (the one just played having moved to slot 1, off the left of a row scrolled to its 4th card). Each feed pass
   /// until a key is pressed puts the ring back on this title, wherever the row now has it.
   String? _returnTitle;
+
+  /// The card the ring is on in any row, noted on leaving Home and on each feed pass, until a key is pressed. A row
+  /// can drop out for a moment while Home refreshes after playback (Next Up does); Flutter then hands the ring to
+  /// the card focused before, which may be scrolled off the screen. [_returnLost] says that has happened.
+  ({String row, int rowIndex, String item})? _returnCard;
+  bool _returnLost = false;
   Timer? _rotation;
 
   /// The active profile's binding state, for the feed's one retry after a re-bind settles.
@@ -571,6 +578,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
       if (_tabVisible) {
         _keepWatchingFirstBefore = null;
         _returnTitle = null;
+        _returnCard = null;
+        _returnLost = false;
       }
     }
     return false;
@@ -604,6 +613,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     if (!mounted) return;
     final focused = FocusManager.instance.primaryFocus?.context;
     final hadFocus = focused != null && focused.findAncestorStateOfType<NgHomeScreenState>() == this;
+    if (hadFocus && _tabVisible) _returnCard ??= _focusedCard();
     setState(() {
       final picks = _spotlight.length;
       if (_heroIndex >= picks) _heroIndex = 0;
@@ -636,6 +646,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
       });
       return;
     }
+    if (_settleReturnCard()) return;
     if (hadFocus && !_wantsFirstFocus) {
       // The focused card may be gone (removed from Keep watching): focus must land on a neighbour, never get lost.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -669,6 +680,49 @@ class NgHomeScreenState extends State<NgHomeScreen>
     } else if (!controller.focus(target)) {
       focusActiveTabIfReady();
     }
+  }
+
+  ({String row, int rowIndex, String item})? _focusedCard() {
+    final focused = NgFocusScope.maybeOf(context)?.focusedKey;
+    if (focused == null) return null;
+    for (final (r, row) in _rows.indexed) {
+      if (!focused.isWithin(NgHomeKeys.row(row))) continue;
+      for (final item in row.items) {
+        if (focused == NgHomeKeys.item(row, item)) return (row: row.id, rowIndex: r, item: item.globalKey);
+      }
+    }
+    return null;
+  }
+
+  /// Once [_returnCard] has dropped out of the rows, the ring goes to the same title in another row, else to the row
+  /// now in its place, and back to the card when it returns. True when it took care of the ring.
+  bool _settleReturnCard() {
+    final card = _returnCard;
+    final rows = _rows;
+    if (card == null || _wantsFirstFocus || rows.isEmpty) return false;
+    var r = rows.indexWhere((row) => row.id == card.row && row.items.any((item) => item.globalKey == card.item));
+    if (r >= 0) {
+      if (!_returnLost) return false;
+      _returnLost = false;
+    } else {
+      _returnLost = true;
+      r = rows.indexWhere((row) => row.items.any((item) => item.globalKey == card.item));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_tabVisible || _returnCard != card) return;
+      final controller = NgFocusScope.maybeOf(context);
+      if (controller == null) return;
+      _follow.markNavigated();
+      final band = _band.currentState;
+      if (r < 0) {
+        band?.focusRow(math.min(card.rowIndex, rows.length - 1));
+        return;
+      }
+      final item = rows[r].items.firstWhere((item) => item.globalKey == card.item);
+      band?.scrollToRow(r);
+      if (!controller.focus(NgHomeKeys.item(rows[r], item))) band?.focusRow(r);
+    });
+    return true;
   }
 
   // ---- Shell capabilities ----
@@ -736,6 +790,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
   @override
   void onTabShown() {
     _tabVisible = true;
+    if (_returnLost) _settleReturnCard();
     _discover?.refreshIfStale();
   }
 
@@ -743,6 +798,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
   void onTabHidden() {
     // Leaving Home (the player or a page opens over it): note the card the ring is on, before focus goes.
     _rememberKeepWatchingFocus();
+    _returnCard = _focusedCard();
+    _returnLost = false;
     _tabVisible = false;
   }
 
@@ -750,6 +807,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
   /// Play), else the hero's Play while no row has loaded.
   @override
   void focusActiveTabIfReady() {
+    _returnCard = null;
+    _returnLost = false;
     _follow.release();
     final controller = NgFocusScope.maybeOf(context);
     if (controller == null) return;

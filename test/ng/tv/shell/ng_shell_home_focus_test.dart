@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -751,5 +753,159 @@ void lateFocusTests() {
     await tester.pumpAndSettle();
     final row = feed.model.rows.first;
     expect(focusedNgKey(tester), NgHomeKeys.item(row, row.items.first));
+  });
+
+  for (final dropped in ['before', 'after']) {
+    testWidgets('a row that drops out $dropped the player closes never leaves the ring off the screen', (tester) async {
+      MediaHub hub(String id) => MediaHub(
+        id: id,
+        identifier: 'movie.$id',
+        title: 'Row $id',
+        type: 'movie',
+        serverId: 's1',
+        items: [for (var i = 1; i <= 8; i++) _movie('$id$i')],
+      );
+      final next = hub('next');
+      final others = [hub('top'), hub('more')];
+      final source = _LateSource()..hubs = [next, ...others];
+      final feed = HomeFeed(
+        source: source,
+        cache: MemoryHomeCacheStore(),
+        profileKey: 'return-$dropped',
+        titles: _titles,
+        clock: () => DateTime(2026, 12, 10, 20),
+      );
+      final home = GlobalKey<NgHomeScreenState>();
+      await pumpNgTv(tester, NgHomeScreen(key: home, feed: feed, actions: _Actions(), showClock: false));
+      source.land([_episode('kw1', 'a', offset: 300), _episode('kw2', 'b', offset: 200)]);
+      await tester.pumpAndSettle();
+      home.currentState!.focusActiveTabIfReady();
+      await tester.pumpAndSettle();
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      final row = feed.model.rows[1];
+      final card = NgHomeKeys.item(row, row.items.first);
+      expect(row.title, 'Row next');
+      expect(focusedNgKey(tester), card);
+
+      void drop() {
+        source.hubs = others;
+        source.land(source.onDeck);
+      }
+
+      home.currentState!.onTabHidden();
+      final navigator = Navigator.of(home.currentContext!);
+      unawaited(
+        navigator.push<void>(
+          PageRouteBuilder(pageBuilder: (_, _, _) => const Focus(autofocus: true, child: SizedBox.expand())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (dropped == 'before') drop();
+      navigator.pop();
+      home.currentState!.onTabShown();
+      await tester.pumpAndSettle();
+      if (dropped == 'after') drop();
+      await tester.pumpAndSettle();
+
+      final ring = tester.getRect(find.byWidget(FocusManager.instance.primaryFocus!.context!.widget));
+      expect(focusedNgKey(tester), isNot(card));
+      expect(ring.top, greaterThan(0), reason: 'on the screen');
+      expect(
+        focusedNgKey(tester)!.isWithin(NgHomeKeys.row(feed.model.rows[1])),
+        isTrue,
+        reason: 'the row in its place',
+      );
+
+      source.hubs = [next, ...others];
+      source.land(source.onDeck);
+      await tester.pumpAndSettle();
+      expect(focusedNgKey(tester), card, reason: 'back with its row');
+    });
+  }
+
+  Widget frame(GlobalKey<NgShellFrameState> key, List<NgRailEntry> entries, String current, Widget content) =>
+      NgShellFrame(
+        key: key,
+        entries: entries,
+        currentEntryId: current,
+        homeEntryId: _home.id,
+        content: content,
+        onChoose: (_) {},
+        onGoHome: () {},
+        onBackAtHome: () {},
+        onContentNeedsFocus: () {},
+        profileMenuTitle: 'Profile',
+        profileMenu: () => const [],
+      );
+
+  testWidgets('Left at the edge of a page that does not handle it opens the rail', (tester) async {
+    final key = GlobalKey<NgShellFrameState>();
+    final first = FocusNode();
+    final second = FocusNode();
+    final field = FocusNode();
+    final text = TextEditingController(text: 'ab');
+    addTearDown(() {
+      first.dispose();
+      second.dispose();
+      field.dispose();
+      text.dispose();
+    });
+    await pumpNgTv(
+      tester,
+      frame(
+        key,
+        const [_search, _home, _settings],
+        _home.id,
+        Material(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  TextButton(focusNode: first, onPressed: () {}, child: const Text('One')),
+                  TextButton(focusNode: second, onPressed: () {}, child: const Text('Two')),
+                ],
+              ),
+              TextField(focusNode: field, controller: text),
+            ],
+          ),
+        ),
+      ),
+    );
+    second.requestFocus();
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(first.hasPrimaryFocus, isTrue);
+    expect(key.currentState!.isRailOpen, isFalse);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(key.currentState!.isRailOpen, isTrue);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(key.currentState!.isRailOpen, isFalse);
+    expect(first.hasPrimaryFocus, isTrue, reason: 'back where it was');
+
+    field.requestFocus();
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(key.currentState!.isRailOpen, isFalse, reason: 'Left moves the caret in a text field');
+  });
+
+  testWidgets('the last entry of a long rail is whole, at rest and in the open sheet', (tester) async {
+    final key = GlobalKey<NgShellFrameState>();
+    final entries = [
+      _profile,
+      _home,
+      for (var i = 1; i <= 17; i++) NgRailEntry(id: 'lib$i', action: NgRailAction.library, label: 'Library $i'),
+      _settings,
+    ];
+    await pumpNgTv(tester, frame(key, entries, 'lib17', const SizedBox.expand()));
+    await tester.pumpAndSettle();
+    Rect entry() =>
+        tester.getRect(find.byWidgetPredicate((w) => w is NgFocusTarget && w.focusKey == NgRailKeys.entry('lib17')));
+    Rect room() =>
+        tester.getRect(find.descendant(of: find.byType(NgRail), matching: find.byType(SingleChildScrollView)));
+    expect(entry().bottom, lessThanOrEqualTo(room().bottom + .5), reason: 'at rest');
+    key.currentState!.openRail();
+    await tester.pumpAndSettle();
+    expect(focusedNgKey(tester), NgRailKeys.entry('lib17'));
+    expect(entry().bottom, lessThanOrEqualTo(room().bottom + .5), reason: 'open');
   });
 }

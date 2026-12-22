@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../utils/platform_detector.dart';
 
 import '../../../navigation/main_screen_scope.dart';
@@ -229,6 +230,23 @@ class NgShellFrameState extends State<NgShellFrame> {
     });
   }
 
+  /// Left with nothing to its left opens the rail, on the pages that do not do it themselves (the sources and book
+  /// shelves, Games). Pages that handle Left never get here.
+  KeyEventResult _onContentKey(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.arrowLeft || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (_railOpen || isPanelOpen) return KeyEventResult.ignored;
+    final focused = FocusManager.instance.primaryFocus;
+    final at = focused?.context;
+    // Left moves the caret in a text field.
+    if (focused == null || at == null || at.findAncestorStateOfType<EditableTextState>() != null) {
+      return KeyEventResult.ignored;
+    }
+    if (focused is! FocusScopeNode && focused.focusInDirection(TraversalDirection.left)) return KeyEventResult.handled;
+    // A held Left stops at the edge.
+    if (event is KeyDownEvent) openRail();
+    return KeyEventResult.handled;
+  }
+
   /// Return Home and put focus back in the content.
   void _goHome() {
     if (widget.homeEntryId != null) widget.onGoHome();
@@ -413,6 +431,7 @@ class NgShellFrameState extends State<NgShellFrame> {
                     right: 0,
                     child: FocusScope(
                       node: _contentScope,
+                      onKeyEvent: _onContentKey,
                       child: FittedBox(
                         fit: BoxFit.fill,
                         child: SizedBox(
