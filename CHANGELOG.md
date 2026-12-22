@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Run browser checks on hosted Ubuntu where Chromium can install its required system libraries.
 - Install Ruby and the archive tools needed to check Apple plugin selection and package contents on Linux runners.
 - Install the Go version required by Private Connections before Linux and Android builds and TV acceptance tests.
 - Keep Flutter inside each Apple job’s verified APFS workspace and install Chromium’s required libraries for reader tests.

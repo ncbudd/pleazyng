@@ -114,6 +114,21 @@ class RunnerPoolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan(apple_pool='unknown')
 
+    def test_browser_requires_hosted_capacity_without_relaxing_private_policy(self):
+        ci = '.github/workflows/ci.yml'
+        value = json.loads(receipt())
+        del value['hosted']
+        result = self.plan(raw=json.dumps(value), workflow=ci)
+        self.assertEqual(result['routes']['linux_x64'], 'private')
+        self.assertEqual(result['routes']['reader_browser'], 'public')
+        self.assertEqual(self.plan('private', workflow=ci)['routes']['reader_browser'], 'unavailable')
+        exhausted = receipt(hosted={'free_available': False, 'paid_available': False})
+        self.assertEqual(self.plan(raw=exhausted, workflow=ci)['routes']['reader_browser'], 'unavailable')
+        root = Path(__file__).resolve().parents[2]
+        reader = yaml.safe_load((root / ci).read_text())['jobs']['reader-browser']
+        self.assertEqual(reader['runs-on'], 'ubuntu-24.04')
+        self.assertIn("outputs.reader_browser != 'public'", reader['steps'][0]['if'])
+
     def test_windows_keeps_its_native_hosted_route(self):
         result = self.plan()
         self.assertEqual(result['routes']['windows_x64'], 'public')

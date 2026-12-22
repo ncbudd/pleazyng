@@ -119,6 +119,15 @@ def plan(pool, raw, *, repository=REPOSITORY, event='workflow_dispatch', ref='re
             routes[platform], reasons[platform] = 'public', 'compatible_hosted_fallback'
         else:
             routes[platform], reasons[platform] = 'unavailable', 'no_compatible_capacity_within_budget'
+    if workflow == '.github/workflows/ci.yml':
+        # The reader JIT identity has no sudo and its image lacks Chromium's
+        # shared libraries. Do not borrow another job's privileged route.
+        if not trusted or (pool != 'private' and hosted_available):
+            routes['reader_browser'] = 'public'
+            reasons['reader_browser'] = 'hosted_chromium_system_dependencies'
+        else:
+            routes['reader_browser'] = 'unavailable'
+            reasons['reader_browser'] = 'no_compatible_browser_capacity'
     webos = receipt['platforms'].get('linux_x64', {}) if admitted else {}
     if (trusted and webos.get('ready') is True and webos.get('slots', 0) > 0
             and webos.get('free_disk_gib', 0) >= 60):
