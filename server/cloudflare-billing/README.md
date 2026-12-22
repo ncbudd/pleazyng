@@ -400,6 +400,42 @@ Record each sandbox transaction, verifier result, Play consume result, and
 emulator-to-emulator restore separately. Release updated Pleazyng binaries only
 after the sandbox qualification passes.
 
+### Current visible emulator retry — 2026-12-22
+
+The current task-owned API 36 Google Play pair is visible on the Agent GUI VM
+display `:11` with working host keyboard input:
+
+- Purchase: `emulator-5554` / `PleazyngBillingPurchase_20261222`.
+- Restore: `emulator-5556` / `PleazyngBillingRestore_20261222`.
+- Both have `org.snapetech.pleazyng` version 3.0.62 (version code 223), from
+  source commit `fa05536aaec869bf3c65cb435c09897394c901f9`.
+
+The authenticated Play Console was inspected using the designated publishing
+account. All five one-time products (`pleazyng_developer_tip_small`,
+`pleazyng_developer_tip_medium`, `pleazyng_developer_tip_large`,
+`pleazyng_lifetime_gift`, and `pleazyng_lifetime_unlock`) have one active
+`buy` purchase option. The three Canadian tip prices shown were CAD 2.89,
+CAD 6.99, and CAD 13.99. The existing `Snape Tech billing sandbox`
+license-testing list is selected with one user; the Pleazyng Alpha testers list
+and Google Groups remain unselected. No Play Console setting was changed.
+
+On the purchase emulator, the normal Google sign-in accepted the account
+password and then required 2-step approval on the account's Pixel 8. The
+offered alternate methods did not complete sign-in. Do not bypass the
+challenge. Resume the normal sign-in flow when the owner is ready to approve
+the Pixel 8 prompt or use an offered backup method. The emulator is not signed
+into Google Play. Pleazyng therefore reports purchases unavailable and tips
+unavailable. The restore emulator has the app installed but no Play account.
+Tapping `Restore lifetime purchase` on the purchase emulator produced no
+visible state change while Play Billing was unavailable. No lifetime purchase,
+restore, tip purchase, or consume completed. The two emulator windows and AVDs
+remain running and visible for the owner to continue the trial after the 2-step
+gate is cleared.
+
+The production Worker rollout and secrets were not changed. Cloudflare's
+authenticated API-token list was inspected; it contains no active token named
+`Pleazyng billing sandbox deploy temporary`.
+
 ### Rollback
 
 Remove `"tips"` from the affected store's rollout array and redeploy the
