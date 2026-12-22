@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Read Jellyfin books and audiobooks directly from read-only book libraries, and surface explicitly tagged spoken-word audio from music libraries in the existing publication shelves.
 - Recover failed tvOS and Tizen release packages from the captured source run, preserve successful platform artifacts, and tie temporary size thresholds to measured packages.
 - Lock the iOS camera plugin Pod so deployment-mode installs include the committed plugin set.
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
