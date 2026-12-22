@@ -167,7 +167,8 @@ void main() {
   test('expired snapshots are pruned even when their libraries are not visited', () async {
     addTearDown(() => NgLibraryTabCache.now = DateTime.now);
     NgLibraryTabCache.useProfile('prune');
-    NgLibraryTabCache.now = () => DateTime(2026, 12, 21, 12);
+    final created = DateTime.now();
+    NgLibraryTabCache.now = () => created;
     final data = _Data();
     final home = NgLibraryTabCache.hubsForLibrary(data, _shows);
     data.calls.single.complete(_hubs('Old snapshot'));
@@ -178,7 +179,7 @@ void main() {
     final cacheFolder = Directory('${root.path}/ng_library');
     expect(await cacheFolder.list(recursive: true).where((entry) => entry.path.endsWith('.json')).length, 1);
 
-    NgLibraryTabCache.now = () => DateTime(2026, 12, 23, 12);
+    NgLibraryTabCache.now = () => created.add(const Duration(days: 2));
     await NgLibraryTabCache.prewarmSubjects(_Data(), const []);
     expect(await cacheFolder.list(recursive: true).where((entry) => entry.path.endsWith('.json')).length, 0);
   });
