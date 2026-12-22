@@ -1662,8 +1662,8 @@ def ensure_candidate_build(
         if not allow_private_apple_retry:
             raise ReleaseError(
                 f"Candidate run {source['databaseId']} concluded {source.get('conclusion')}; "
-                "hosted failures never reroute to private JIT automatically. Repair the failed lane "
-                "explicitly before dispatching a separate recovery."
+                "the failed run cannot change runner selection. Refresh capacity and dispatch a "
+                "separate recovery from the selected runner class."
             )
         else:
             try:
@@ -1706,8 +1706,8 @@ def ensure_candidate_build(
             if not allow_private_apple_retry:
                 raise ReleaseError(
                     f"Release-mode candidate run {existing['databaseId']} concluded "
-                    f"{existing.get('conclusion')}; hosted failures never reroute to private JIT "
-                    "automatically. Repair the failed lane explicitly before dispatching a separate recovery."
+                    f"{existing.get('conclusion')}; the failed run cannot change runner selection. "
+                    "Refresh capacity and dispatch a separate recovery from the selected runner class."
                 )
             if retry_of is not None or source is None or existing.get("databaseId") != source.get("databaseId"):
                 raise ReleaseError(
@@ -1778,8 +1778,8 @@ def ensure_candidate_build(
     if not allow_private_apple_retry:
         raise ReleaseError(
             f"Release-mode candidate run {result.get('databaseId')} concluded "
-            f"{result.get('conclusion')}; hosted failures never reroute to private JIT automatically. "
-            "Repair the failed lane explicitly before dispatching a separate recovery."
+            f"{result.get('conclusion')}; the failed run cannot change runner selection. "
+            "Refresh capacity and dispatch a separate recovery from the selected runner class."
         )
     try:
         verify_unacquired_hosted_tvos_run(
@@ -2035,9 +2035,9 @@ def ensure_release(
     run_title = f"action:release:pool:hybrid:tag:{tag}"
     if private_apple_signing_unavailable:
         run_title = f"apple-signing-unavailable:{run_title}"
-    # Use private capacity only when this dispatch actually builds webOS or an
-    # explicitly selected private Apple lane. Artifact reuse and hosted-only
-    # Apple recovery stay on the public runner identity.
+    # A release that builds webOS or selects Apple capacity needs the admitted
+    # hybrid route. The workflow selector chooses private Apple/Linux capacity
+    # only from a fresh receipt and keeps compatible hosted fallback.
     requires_private_capacity = bool(
         rebuild_webos
         or (include_webos_build and not reuse_webos_run_id)
@@ -2158,9 +2158,9 @@ def ensure_release(
         failure = failed_run_summary(failed_run)
         if not allow_private_apple_retry:
             raise ReleaseError(
-                f"{failure}. Private Apple recovery is disabled by policy; "
-                "hosted failures never reroute to private JIT automatically. "
-                "repair the failed lane explicitly before dispatching a separate signed recovery."
+                f"{failure}. The failed run cannot change runner selection. "
+                "Refresh capacity and dispatch a separate recovery from the selected runner class, "
+                "reusing verified outputs."
             )
         source_run_id = failed_run.get("databaseId")
         try:
@@ -3625,15 +3625,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--apple-arm-runner-pool", "--macos-runner-pool", dest="macos_runner_pool",
         choices=("auto", "hosted", "private"), default="auto",
-        help="Select available macOS capacity or require a specific compatible signing environment.",
+        help="Select compatible macOS capacity from a fresh receipt, or require hosted/private.",
     )
     parser.add_argument(
         "--tvos-runner-pool", choices=("auto", "hosted", "private"), default="auto",
-        help="Select the iOS/tvOS package route; auto uses hosted Macs unless signing was requested.",
+        help="Select iOS/tvOS capacity from a fresh receipt, with compatible hosted fallback.",
     )
     parser.add_argument(
         "--ios-runner-pool", choices=("auto", "hosted", "private"), default="auto",
-        help="Select available iOS build capacity or require a specific compatible signing environment.",
+        help="Select compatible iOS capacity from a fresh receipt, or require hosted/private.",
     )
     parser.add_argument(
         "--reuse-platform-run", type=int,
@@ -3669,7 +3669,7 @@ def parse_args() -> argparse.Namespace:
         "--execution-profile",
         choices=("hybrid",),
         default=None,
-        help="Use public GitHub-hosted runners for compatible jobs; the verified webOS storage lane remains private.",
+        help="Select compatible hosted/JIT capacity; the verified webOS storage lane remains private.",
     )
     parser.add_argument(
         "--include-apple-store-build", action="store_true",
@@ -4029,8 +4029,8 @@ def main() -> int:
         ios_pool = getattr(args, "ios_runner_pool", "auto")
         signing_requested = args.include_apple_store_build or args.prepare_homebrew_cask
         if signing_requested:
-            # Auto selects private JIT only for the requested signed lane. A
-            # caller may explicitly choose hosted signing if that route fits.
+            # Signed lanes prefer the approved private Apple route. Unsigned
+            # work independently follows the fresh capacity selector.
             if args.include_apple_store_build:
                 if tvos_pool == "auto":
                     tvos_pool = "private"
@@ -4057,7 +4057,10 @@ def main() -> int:
             args.include_apple_store_build = False
             args.prepare_homebrew_cask = False
         elif not signing_requested:
-            print("Apple builds are unsigned; all Apple jobs use public GitHub-hosted Macs.", flush=True)
+            print(
+                "Apple builds are unsigned; the runner selector uses fresh compatible capacity "
+                "and does not require the signing service.", flush=True
+            )
         progress["private_apple_signing_unavailable"] = private_apple_signing_unavailable
         progress["apple_signing_status"] = (
             "unavailable_private_jit" if private_apple_signing_unavailable else "available_or_hosted"
@@ -4067,8 +4070,8 @@ def main() -> int:
         save_progress()
         if frozen:
             # One main workflow captures the source for reusable CI and every
-            # platform. Compatible jobs use public hosted runners; only the
-            # requested Apple signing lane and webOS capacity overflow use JIT.
+            # platform. Compatible hosted and admitted JIT routes are selected
+            # from fresh capacity; the webOS storage lane remains private.
             captured = ensure_release(tag, pin_sha, include_webos_release=args.include_webos_release,
                 execution_profile=args.execution_profile, include_apple_store_build=args.include_apple_store_build,
                 apple_store_version=args.apple_store_version, apple_store_build_number=args.apple_store_build_number,

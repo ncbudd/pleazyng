@@ -23,10 +23,32 @@ class RunnerPoolTests(unittest.TestCase):
     def plan(self, pool='hybrid', raw=None, **context):
         return plan(pool, receipt() if raw is None else raw, now=NOW, **context)
 
-    def test_default_uses_public_runners_and_only_webos_uses_approved_overflow(self):
+    def test_hybrid_uses_known_hosted_allowance_and_webos_overflow(self):
         result = self.plan()
         self.assertTrue(all(result['routes'][key] == 'public' for key in PLATFORMS))
         self.assertEqual(result['routes']['webos'], 'private')
+
+    def test_hybrid_uses_fresh_compatible_jit_when_hosted_allowance_is_unknown(self):
+        value = json.loads(receipt())
+        value.pop('hosted')
+        result = self.plan(raw=json.dumps(value))
+        self.assertFalse(result['hosted_budget_known'])
+        self.assertEqual(result['routes']['linux_x64'], 'private')
+        self.assertEqual(result['routes']['macos_arm64'], 'private')
+        self.assertEqual(result['routes']['linux_arm64'], 'public')
+        self.assertEqual(result['routes']['windows_x64'], 'public')
+        self.assertEqual(result['routes']['windows_arm64'], 'public')
+
+    def test_hybrid_uses_fresh_compatible_jit_when_hosted_allowance_is_exhausted(self):
+        raw = receipt(hosted={
+            'free_available': False, 'paid_available': False, 'remaining_budget_usd': 0,
+        })
+        result = self.plan(raw=raw)
+        self.assertEqual(result['routes']['linux_x64'], 'private')
+        self.assertEqual(result['routes']['macos_arm64'], 'private')
+        self.assertEqual(result['routes']['linux_arm64'], 'unavailable')
+        self.assertEqual(result['routes']['windows_x64'], 'unavailable')
+        self.assertEqual(result['routes']['windows_arm64'], 'unavailable')
 
     def test_missing_and_stale_capacity_fall_back_without_assuming_jit(self):
         for raw in ('', '{}', receipt(observed_at=(NOW - timedelta(minutes=4)).isoformat()),
@@ -38,9 +60,7 @@ class RunnerPoolTests(unittest.TestCase):
 
     def test_jit_choice_does_not_queue_an_unverified_host(self):
         result = self.plan('private', '')
-        self.assertEqual(result['routes']['linux_x64'], 'public')
-        self.assertEqual(result['routes']['windows_x64'], 'public')
-        self.assertEqual(result['routes']['windows_arm64'], 'public')
+        self.assertTrue(all(result['routes'][key] == 'unavailable' for key in PLATFORMS))
 
     def test_each_platform_is_independent(self):
         platforms = json.loads(receipt())['platforms']
@@ -94,11 +114,14 @@ class RunnerPoolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan(apple_pool='unknown')
 
-    def test_windows_always_uses_public_hosted_capacity(self):
-        result = self.plan('private')
+    def test_windows_keeps_its_native_hosted_route(self):
+        result = self.plan()
         self.assertEqual(result['routes']['windows_x64'], 'public')
         self.assertEqual(result['routes']['windows_arm64'], 'public')
-        blocked = self.plan('private', raw=receipt(hosted={
+        private = self.plan('private')
+        self.assertEqual(private['routes']['windows_x64'], 'unavailable')
+        self.assertEqual(private['routes']['windows_arm64'], 'unavailable')
+        blocked = self.plan(raw=receipt(hosted={
             'free_available': False, 'paid_available': False, 'remaining_budget_usd': 0,
         }))
         self.assertEqual(blocked['routes']['windows_x64'], 'unavailable')

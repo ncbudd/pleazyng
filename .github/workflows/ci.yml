@@ -101,8 +101,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Hosted runners are the default; only explicitly selected Apple native CI
-  # can use the approved private Apple JIT route.
+  # Trusted main runs select compatible hosted or admitted JIT capacity from
+  # the fresh receipt; untrusted pull-request code remains on hosted runners.
   analyze:
     needs: select-runners
     name: Code Analysis

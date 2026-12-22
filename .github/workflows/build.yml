@@ -48,7 +48,7 @@ on:
         required: false
         type: string
       tvos_runner_pool:
-        description: "Select available Apple capacity automatically, or require hosted/private for a signing environment"
+        description: "Select available Apple capacity automatically, or require a compatible hosted/private route"
         required: false
         type: choice
         options: [auto, hosted, private]
@@ -842,10 +842,10 @@ jobs:
           EXECUTION_PROFILE: ${{ steps.request.outputs.execution_profile }}
           APPLE_RUNNER_ROUTE: ${{ steps.request.outputs.tvos_runner_pool }}
         run: |
-          echo "Execution profile: **$EXECUTION_PROFILE** (public GitHub-hosted runners by default)." >> "$GITHUB_STEP_SUMMARY"
-          echo "Apple package route: **$APPLE_RUNNER_ROUTE** (private Apple JIT is reserved for explicitly requested signing work)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Execution profile: **$EXECUTION_PROFILE** (compatible hosted/JIT capacity selected from a fresh receipt)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Apple package route: **$APPLE_RUNNER_ROUTE** (private capacity requires a fresh compatible slot; hosted fallback is retained)." >> "$GITHUB_STEP_SUMMARY"
           if [[ "$EXECUTION_PROFILE" == "hybrid" ]]; then
-            echo "Compatible Linux, Android, Tizen, Windows, and unsigned Apple jobs use public GitHub-hosted runners; webOS uses private JIT because its verified build requires more storage than a standard hosted runner provides." >> "$GITHUB_STEP_SUMMARY"
+            echo "Linux x64 and Apple jobs use fresh admitted JIT capacity when hosted allowance is unknown or exhausted; compatible hosted runners remain the fallback. Windows and Linux ARM64 retain their native hosted routes. webOS uses its verified 60 GiB private storage lane." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Require the main branch for builds
