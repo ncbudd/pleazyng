@@ -68,7 +68,7 @@ The table records development checks on December 21, 2026. None of the entries c
 | iOS | Go c-archive linked with the selected iPhone SDK by `apple.py` | Requires Apple build, plugin resolution, Keychain, camera and playback validation. |
 | tvOS | `tvos/scripts/stage_native_assets.py` rebuilds the Apple archive against the TV SDK | The staging test suite passed. Actual Go runtime support, tvOS SDK compilation, symbols, signing and pairing remain unverified. An iOS binary cannot substitute. |
 | Samsung Tizen | CMake uses the Samsung toolchain. The staged hook consumes the hashed library. | ARM library built against local Tizen 10 headers. The pinned release rootstrap, emulator, signed TPK and device remain unverified. |
-| LG webOS | `tools/webos/build_ipk.sh` builds the ARM library with the LG NDK before the Flutter hook | Script syntax checked. Requires the pinned SDK, IPK inspection and TV validation. |
+| LG webOS | `tools/webos/build_ipk.sh` builds the ARM library with the LG NDK before the Flutter hook | Cross-linked with the pinned LG 11.2.0 NDK. Cortex-A9 QEMU decoded pairing and WireGuard QR images and rejected malformed input. IPK verification requires the ARM library. Physical TV validation remains open. |
 | HarmonyOS NEXT, Roku and Vega OS | Separate ArkTS, BrightScript and Vega clients | No integration in these independent clients. The Flutter native hook cannot install a route into their network or media stacks. Native feasibility and packaging still need assessment. |
 
 ## Before declaring a platform ready
