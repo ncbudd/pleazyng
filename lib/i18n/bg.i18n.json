@@ -4422,7 +4422,6 @@
     "sortSeries": "Серия на поръчката",
     "sortRecent": "Неотдавна отворен",
     "statusFilter": "Статус на четене",
-    "statusAll": "Всички книги",
     "statusNew": "Не започна",
     "statusProgress": "В напредъка",
     "statusFinished": "Завършен",
@@ -6458,6 +6457,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {

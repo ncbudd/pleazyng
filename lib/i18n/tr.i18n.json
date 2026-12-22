@@ -4422,7 +4422,6 @@
     "sortSeries": "Serisi Siparişi",
     "sortRecent": "Son zamanlarda açıldı",
     "statusFilter": "Okuma Durumu",
-    "statusAll": "Tüm kitaplar",
     "statusNew": "Başlamadı",
     "statusProgress": "Gelişmiş",
     "statusFinished": "bitmiş",
@@ -6458,6 +6457,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {

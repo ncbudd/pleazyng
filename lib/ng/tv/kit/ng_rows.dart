@@ -343,6 +343,9 @@ abstract final class NgRowEnd {
   /// A 20 spinner (a busy row).
   static Widget spinner() => const NgSpinnerMark(size: 18);
 
+  /// A quiet text, after a short bar when [fraction] is given (an episode that was started).
+  static Widget progress(double? fraction, String text) => _ProgressEnd(fraction: fraction, text: text);
+
   /// Any widget, dimmed with the row when disabled.
   static Widget custom(Widget child) => _Dimmed(child: child);
 }
@@ -456,6 +459,48 @@ class _ValueEnd extends StatelessWidget {
           if (chevron) NgGlyph('chev', size: 14, color: glyphColor),
         ],
       ),
+    );
+  }
+}
+
+class _ProgressEnd extends StatelessWidget {
+  const _ProgressEnd({required this.fraction, required this.text});
+
+  final double? fraction;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final onWhite = context.dependOnInheritedWidgetOfExactType<_RowEndScope>()?.onWhite ?? false;
+    final tokens = NgTokens.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (fraction != null) ...[
+          SizedBox(
+            width: 120,
+            height: 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: onWhite ? const Color(0x3307080B) : const Color(0x33FFFFFF),
+                borderRadius: BorderRadius.circular(2),
+              ),
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: fraction!.clamp(0, 1),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: onWhite ? NgCapsule.ink : tokens.accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 18),
+        ],
+        _ValueEnd(text: text, chevron: false),
+      ],
     );
   }
 }

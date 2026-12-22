@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Give the Podcasts page the TV design: covers for what you are listening to, new episodes and your subscriptions, with filters and full episode lists.
+- Add a source on TV in two steps: choose where your files are, then fill in a short form with the rarely used settings folded away. The SMB domain is now saved.
 - Label the Podcasts filter "All" instead of "All books", and keep the startup diagnostics when Android starts the app only for its background music service.
 - On TV, keep the highlighted Home card on screen after playback, open the menu with Left from Games and book pages, show the last menu entry in full, keep the Games buttons clear of the clock and keep source icons visible on the highlighted row.
 - Skip the launch-screen theme when Android starts the app only for its background music service, instead of logging an error.

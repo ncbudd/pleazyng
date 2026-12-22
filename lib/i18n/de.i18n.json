@@ -4424,7 +4424,6 @@
     "sortSeries": "Serie Ordnung",
     "sortRecent": "kürzlich geöffnet",
     "statusFilter": "Status des Lesens",
-    "statusAll": "Alle Bücher",
     "statusNew": "nicht begonnen",
     "statusProgress": "Im Fortschritt",
     "statusFinished": "abgeschlossen",
@@ -6491,6 +6490,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {

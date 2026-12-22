@@ -4422,7 +4422,6 @@
     "sortSeries": "سری سفارش",
     "sortRecent": "اخیرا باز شد",
     "statusFilter": "وضعیت خواندن",
-    "statusAll": "همه کتاب ها",
     "statusNew": "شروع نمی شود",
     "statusProgress": "در پیشرفت",
     "statusFinished": "به پایان رسید",
@@ -6458,6 +6457,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {

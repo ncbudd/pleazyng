@@ -4468,7 +4468,6 @@
     "sortSeries": "Серія замовлення",
     "sortRecent": "Нещодавно відкрито",
     "statusFilter": "Статус читання",
-    "statusAll": "Всі книги",
     "statusNew": "Не розпочато",
     "statusProgress": "в прогресі",
     "statusFinished": "Завершено",
@@ -6539,6 +6538,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {
