@@ -876,14 +876,14 @@ jobs:
     concurrency:
       group: xcode-qualification-${{ github.run_id }}-${{ inputs.action == 'release' && needs.select-runners.outputs.macos_arm64 != 'private' && 'hosted' || matrix.slug }}
       queue: max
-    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-{1}"]}}', github.run_id, matrix.slug)) || 'xcode-27' }}
+    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(matrix.slug == 'macos' && format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-macos"]}}', github.run_id) || format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-tvos"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       contents: read
     env:
       LANG: en_US.UTF-8
     steps: &apple-native-steps
       - name: Require available runner capacity
-        if: ${{ matrix.slug != 'ios' && needs.select-runners.outputs.macos_arm64 == 'unavailable' }}
+        if: ${{ inputs.action != 'ios-motion' && needs.select-runners.outputs.macos_arm64 == 'unavailable' }}
         shell: bash
         run: |
           echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2
@@ -950,11 +950,11 @@ jobs:
         include:
           - platform: iOS
             slug: ios
-    # The signing Mac has the 27.0 simulator. Run the full newer SDK suite on hosted Xcode.
+    # Private iOS jobs select Xcode 27.1 and verify the matching simulator.
     concurrency:
-      group: xcode-qualification-${{ github.run_id }}-${{ inputs.action == 'release' && 'hosted' || matrix.slug }}
+      group: xcode-qualification-${{ github.run_id }}-${{ inputs.action == 'release' && needs.select-runners.outputs.macos_arm64 != 'private' && 'hosted' || matrix.slug }}
       queue: max
-    runs-on: xcode-27
+    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-ios"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       contents: read
     env:

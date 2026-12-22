@@ -169,6 +169,20 @@ class AppleRunnerRoutingTests(unittest.TestCase):
             allow_failure=False,
         )
 
+    @patch("release_all_platforms.wait_for_run")
+    @patch("release_all_platforms.workflow_runs")
+    @patch("release_all_platforms.command")
+    def test_unsigned_private_release_uses_shared_broker(self, _command, runs, wait):
+        run = {"databaseId": 21, "event": "workflow_dispatch",
+               "createdAt": dt.datetime.now(dt.timezone.utc).isoformat()}
+        runs.return_value = [run]
+        for signing in ("false", "true"):
+            dispatch("snapetech-org/pleazyng", "build.yml", "main", {
+                "action": "release", "execution_profile": "hybrid", "tvos_runner_pool": "private",
+                "include_apple_store_build": signing, "prepare_homebrew_cask": "false",
+            }, "private release")
+            self.assertEqual(wait.call_args.kwargs["private_apple"], signing == "true")
+
     @patch("release_all_platforms.configured_repo_variables")
     @patch("release_all_platforms.wait_for_run")
     @patch("release_all_platforms.workflow_runs")

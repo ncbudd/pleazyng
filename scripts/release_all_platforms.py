@@ -915,6 +915,13 @@ def dispatch(repo: str, workflow: str, ref: str, fields: dict[str, str], purpose
                                  fields.get("candidate_ref"), apple_route,
                                  signing_unavailable=fields.get("private_apple_signing_unavailable") == "true",
                              )))
+            # The shared broker owns all unsigned release jobs, even with an
+            # explicit Mac selection. A second launcher races the same labels.
+            if (repo == PLEZY_REPO and workflow == RELEASE_WORKFLOW
+                    and fields.get("action") == "release" and fields.get("execution_profile") == "hybrid"
+                    and fields.get("include_apple_store_build") == "false"
+                    and fields.get("prepare_homebrew_cask") == "false"):
+                private_apple = False
             return wait_for_run(repo, run, purpose, private_apple=private_apple,
                                 allow_failure=allow_failure)
         time.sleep(5)
@@ -2390,7 +2397,8 @@ def ensure_release(
             if start_only:
                 return existing
             existing = wait_for_run(PLEZY_REPO, existing, f"Pleazyng {tag} all-platform release build",
-                                    private_apple=(tvos_runner_pool == "private"
+                                    private_apple=(include_apple_store_build or prepare_homebrew_cask)
+                                                  and (tvos_runner_pool == "private"
                                                    or macos_runner_pool == "private"
                                                    or ios_runner_pool == "private"
                                                    or captured_release_uses_private_ci(

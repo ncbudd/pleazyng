@@ -146,7 +146,9 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertEqual(gate['steps'][0]['env']['IOS_SUITE_RESULT'], '${{ needs.apple-native-ios-suite.result }}')
         self.assertIn('test "$IOS_COMPATIBILITY_RESULT" = success', gate['steps'][0]['run'])
         self.assertIn('test "$IOS_COMPATIBILITY_RESULT" = skipped', gate['steps'][0]['run'])
-        self.assertIn('gha-{0}-apple-native-test-{1}', apple['runs-on'])
+        for slug in ('macos', 'tvos', 'ios'):
+            suite = ios if slug == 'ios' else apple
+            self.assertIn('gha-{0}-apple-native-test-' + slug, suite['runs-on'])
 
     def test_motion_dispatch_uses_only_the_hosted_iphone_suite(self):
         jobs = yaml.safe_load(WORKFLOW.read_text())['jobs']
@@ -186,7 +188,8 @@ class NativePreparationOrderTests(unittest.TestCase):
             xcrun() { [[ "$*" == "--sdk $EXPECTED_SDK --show-sdk-version" ]] && echo "$SDK_VERSION"; }
             bash() { [[ "$1" == scripts/prepare_apple_jit_scratch.sh ]]; }
         """
-        for platform, sdk, slug in [('macOS', 'macosx', 'macos'),
+        for platform, sdk, slug in [('iOS', 'iphonesimulator', 'ios'),
+                                    ('macOS', 'macosx', 'macos'),
                                     ('tvOS', 'appletvsimulator', 'tvos')]:
             for runner, xcode, actual_sdk, ok in [
                 ('self-hosted', '27.0', '27.0', platform != 'iOS'),

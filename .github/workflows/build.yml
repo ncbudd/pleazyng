@@ -337,8 +337,7 @@ jobs:
       runner_pool: ${{ inputs.runner_pool }}
       execution_profile: hybrid
       build_linux_packages: false
-      # Signed App Store releases explicitly reserve the Apple Silicon JIT for
-      # exact-source native qualification; unsigned and ordinary CI stay hosted.
+      # Use the selected Apple capacity independently of store signing.
       apple_runner_pool: ${{ inputs.private_apple_signing_unavailable && 'hosted' || vars.APPLE_NATIVE_CI_RUNNER_POOL == 'private' && 'private' || inputs.tvos_runner_pool }}
       # Reuse this run's validated Apple selection after source validation.
       release_apple_route: ${{ needs.select-runners.outputs.macos_arm64 }}
@@ -763,8 +762,6 @@ jobs:
             echo "::warning::Private Apple JIT is unavailable; store signatures and Homebrew notarization are omitted while unsigned Apple artifacts continue on hosted Macs."
             INCLUDE_APPLE_STORE_BUILD=false
             PREPARE_HOMEBREW_CASK=false
-          fi
-          if [[ "$PRIVATE_APPLE_SIGNING_UNAVAILABLE" == "true" || ( "$INCLUDE_APPLE_STORE_BUILD" != "true" && "$PREPARE_HOMEBREW_CASK" != "true" ) ]]; then
             TVOS_RUNNER_POOL_INPUT=hosted
           fi
           if [[ "$MODE" != "release" && "$MODE" != "ios-store" && "$MODE" != "tvos-store" && "$INCLUDE_APPLE_STORE_BUILD" == "true" ]]; then
@@ -2114,9 +2111,9 @@ jobs:
     outputs:
       ios_store_package_available: ${{ steps.ios-store-package.outcome == 'success' }}
     concurrency:
-      group: xcode-package-${{ github.run_id }}-${{ inputs.action == 'release' && needs.validate-trusted-ref.outputs.tvos_runner_pool != 'private' && 'hosted' || 'build-ios' }}
+      group: xcode-package-${{ github.run_id }}-${{ inputs.action == 'release' && needs.select-runners.outputs.macos_arm64 != 'private' && 'hosted' || 'build-ios' }}
       queue: max
-    runs-on: ${{ needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-ios"]}}', github.run_id)) || 'xcode-27' }}
+    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-ios"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       id-token: write
       attestations: write
@@ -2131,7 +2128,7 @@ jobs:
         --dart-define-from-file=.dart_tool/provider-release.json
     steps:
       - name: Require available runner capacity
-        if: ${{ needs.select-runners.outputs.macos_arm64 == 'unavailable' && needs.validate-trusted-ref.outputs.tvos_runner_pool != 'private' }}
+        if: ${{ needs.select-runners.outputs.macos_arm64 == 'unavailable' }}
         shell: bash
         run: |
           echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2

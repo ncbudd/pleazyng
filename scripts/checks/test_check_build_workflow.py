@@ -190,8 +190,8 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         ios = jobs['build-ios']
         self.assertIn('preflight-ios-store-signing', ios['needs'])
         self.assertNotIn("needs.preflight-ios-store-signing.result == 'success'", ios['if'])
-        self.assertIn("needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private'", ios['runs-on'])
-        self.assertIn("needs.validate-trusted-ref.outputs.tvos_runner_pool != 'private'", next(
+        self.assertIn("needs.select-runners.outputs.macos_arm64 == 'private'", ios['runs-on'])
+        self.assertIn("needs.select-runners.outputs.macos_arm64 == 'unavailable'", next(
             step['if'] for step in ios['steps'] if step.get('name') == 'Require available runner capacity'))
         self.assertIn('select-runners', ios['needs'])
         steps = {step.get('name'): step for step in ios['steps']}
@@ -611,7 +611,7 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
             ("|| 'xcode-27'", "|| 'macos-15'"),
             ("needs.select-runners.outputs.macos_arm64 == 'private' && ", ""),
             ('"ng-main-run-{0}",', ''),
-            ('"gha-{0}-apple-native-test-{1}"', '"gha-apple-native-test-{1}"'),
+            ('"gha-{0}-apple-native-test-macos"', '"gha-apple-native-test-macos"'),
             ("hosted-xcode-version: '27.x'", "hosted-xcode-version: '26.3'"),
             ('test "$(uname -m)" = arm64', 'true'),
         ]

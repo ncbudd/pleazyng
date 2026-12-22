@@ -1386,23 +1386,27 @@ for lane, jobs in (
             and "      queue: max\n" in apple_job,
             f"Hosted Apple {lane} jobs must queue per release without cancelling pending platforms",
         )
-apple_runner = re.search(
-    r"(?m)^    runs-on: \$\{\{ (.+) && fromJSON\(format\('([^']+)', github\.run_id, matrix\.slug\)\) \|\| 'xcode-27' \}\}$",
-    apple_native,
-)
-private_apple_conditions = {"needs.select-runners.outputs.macos_arm64 == 'private'"}
-private_apple_target = (
-    '{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple",'
-    '"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-{1}"]}}'
-)
+
+
+def native_apple_target(slug):
+    labels = (
+        '{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple",'
+        '"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-' + slug + '"]}}'
+    )
+    return f"format('{labels}', github.run_id)"
+
+
+for suite, target in (
+    (apple_native, "matrix.slug == 'macos' && " + native_apple_target("macos") + " || " + native_apple_target("tvos")),
+    (apple_native_ios, native_apple_target("ios")),
+):
+    require(
+        "    runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON("
+        + target + ") || 'xcode-27' }}" in suite.splitlines(),
+        "Apple native qualification must use literal platform labels on scoped JIT runners and hosted ARM fallback",
+    )
 require(
-    apple_runner is not None and set(apple_runner[1].split(" && ")) == private_apple_conditions
-    and apple_runner[2] == private_apple_target,
-    "Apple native qualification must select compatible ARM64 capacity and scope JIT to its exact trusted run",
-)
-require(
-    "    runs-on: xcode-27\n" in apple_native_ios
-    and "fail-fast: false" in apple_native and "matrix:" in apple_native
+    "fail-fast: false" in apple_native and "matrix:" in apple_native
     and all(f"platform: {platform}" in apple_native for platform in ("macOS", "tvOS"))
     and "platform: iOS" in apple_native_ios
     and "steps: *apple-native-steps" in apple_native_ios
@@ -2368,7 +2372,7 @@ require(
 ios_worker_stage = named_step(job("build-ios"), "Configure locked iOS worker pods") + named_step(job("build-ios"), "Stage locked iOS worker frameworks for Release")
 require(
     "(inputs.reuse_platform_run_id == '' || inputs.rebuild_ios)" in job("build-ios")
-    and "needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private' && fromJSON(format(" in job("build-ios")
+    and "needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format(" in job("build-ios")
     and "--rebuild-ios" in recovery_gate and "--rebuild-ios" in recovery_download
     and "inputs.rebuild_ios && needs.build-ios.result == 'success'" in release_condition
     and "!inputs.rebuild_ios && needs.build-ios.result == 'skipped'" in release_condition

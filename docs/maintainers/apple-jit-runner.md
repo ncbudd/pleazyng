@@ -38,6 +38,22 @@ Silicon with Rosetta. The job has read-only access and no signing inputs.
 Hosted Apple compilation selects the newest installed stable Xcode 27.x
 starting at 27.1. Private iOS tests require Xcode and simulator SDK 27.1 or newer.
 
+## Unsigned release on the MacBook Air
+
+For a trusted hybrid release with confirmed Mac capacity, pass
+`--tvos-runner-pool private` to `scripts/release_all_platforms.py`. This
+selects the Mac for iOS, tvOS, macOS, native qualification and Rosetta.
+It does not enable signing. The shared broker assigns one job at a time
+with a literal platform suffix and the current run ID. Leave the local
+signing launcher off for unsigned releases.
+
+Keep Xcode 27.0 as the default for macOS and tvOS. Install Xcode 27.1
+alongside it at `/Applications/Xcode_27.1.app` and complete first launch.
+Only iOS jobs select that developer directory. Verify the 27.1 device
+and simulator SDKs, the matching simulator runtime and an iOS 26 runtime
+for the compatibility launch. Private iOS tests launch the same tested
+app locally. Hosted tests use the separate checkpoint job.
+
 ## Pinned tvOS host tools on Apple silicon
 
 The current tvOS engine bundle (`v3.47.1`) contains an Intel-only Dart 3.13.1
