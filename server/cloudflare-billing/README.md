@@ -349,9 +349,12 @@ URL returned to the same chooser. No authenticated Play Console session was
 established, and no product, license-testing, test-track, group, or rollout
 settings were inspected or changed. No password was entered in this retry.
 
-The sandbox `/health` check returned HTTP 204 on 2026-12-21. No Worker deploy
-or secret mutation was made. The visible store-side purchase, restore, and tip
-qualification is still outstanding.
+On 2026-12-22, `node --test *.test.mjs` passed all 23 Worker tests, including
+mocked Play lifetime restore and tip verify/consume behavior. The live sandbox
+`/health` route returned HTTP 204, and production Play capabilities returned
+HTTP 404. No Worker deploy or secret mutation was made. These checks do not
+replace the visible store-side purchase, restore, and tip qualification, which
+is still outstanding.
 
 ### Visible emulator smoke — 2026-12-22
 
