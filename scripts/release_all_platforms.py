@@ -3257,12 +3257,17 @@ def microsoft_store_status(settings: dict[str, str], assets: set[str | None]) ->
 
 
 def play_publication_settings(settings: dict[str, str]) -> tuple[str, str]:
-    track = settings.get("GOOGLE_PLAY_TRACK", "internal")
-    status = settings.get("GOOGLE_PLAY_RELEASE_STATUS", "draft")
+    automatic = settings.get("GOOGLE_PLAY_AUTOMATIC_RELEASES") == "true"
+    if automatic:
+        track = settings.get("GOOGLE_PLAY_AUTO_TRACK", "production")
+        if track != "production":
+            raise ReleaseError("Automatic Google Play updates must target Production.")
+        return track, "completed"
+
+    track = settings.get("GOOGLE_PLAY_TRACK", "production")
+    status = settings.get("GOOGLE_PLAY_RELEASE_STATUS", "completed" if track == "production" else "draft")
     if track not in {"internal", "alpha", "beta", "production"}:
         raise ReleaseError("Google Play publication requires a recognized track.")
-    if track == "production" and settings.get("GOOGLE_PLAY_AUTOMATIC_RELEASES") != "false":
-        raise ReleaseError("Production delivery requires the scheduled testing controller to be disabled.")
     if status not in {"draft", "completed"}:
         raise ReleaseError("Google Play status must be draft or completed.")
     return track, status
@@ -3348,11 +3353,15 @@ def publish_configured_channels(
     except ReleaseError as error:
         play_error = str(error)
         play_track, play_status = "internal", "draft"
+    play_readiness_flag = (
+        "GOOGLE_PLAY_PRODUCTION_READY" if play_track == "production"
+        else "GOOGLE_PLAY_BOOTSTRAP_COMPLETE"
+    )
 
     specs = [
         {
             "name": f"Google Play {play_track} {play_status}",
-            "readiness_flag": "GOOGLE_PLAY_BOOTSTRAP_COMPLETE",
+            "readiness_flag": play_readiness_flag,
             "workflow": "publish-app-stores.yml",
             "title": f"action:publish-app-stores:pool:public:tag:{tag}:channel:google-play:track:{play_track}:status:{play_status}",
             "fields": {"action": "publish-app-stores", "runner_pool": "public", "release_tag": tag,
@@ -3506,7 +3515,7 @@ def publish_configured_channels(
     eligible = []
     for spec in specs:
         if spec["fields"].get("channel") == "google-play" and publication_settings.get("GOOGLE_PLAY_AUTOMATIC_RELEASES") == "true":
-            skipped.append({"channel": spec["name"], "reason": "Handled by the automatic Google Play release controller and its configured test track."})
+            skipped.append({"channel": spec["name"], "reason": "Handled by the automatic Google Play Production release controller."})
             continue
         candidate_asset = spec.get("optional_candidate_asset")
         if candidate_asset and candidate_asset not in assets:

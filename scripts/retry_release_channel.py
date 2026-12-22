@@ -72,8 +72,8 @@ def retry(tag: str, run_id: int, inputs: list[str], *, retry_failed: bool, wait:
     if fields.get("channel") == "google-play":
         if not {"play_track", "play_release_status"}.issubset(fields):
             raise ReleaseError("Specify --input play_track=... and play_release_status=... for Google Play.")
-        if fields["play_track"] not in {"internal", "alpha", "beta"} or fields["play_release_status"] not in {"draft", "completed"}:
-            raise ReleaseError("Automatic Play retries support internal/closed testing and draft/completed only.")
+        if fields["play_track"] not in {"internal", "alpha", "beta", "production"} or fields["play_release_status"] not in {"draft", "completed"}:
+            raise ReleaseError("Play retries support production/testing tracks and draft/completed releases only.")
     # Reuse newer successful/in-flight attempts of this exact lane across
     # publisher revisions. A repaired main must not force an application rebuild.
     candidates = [run for run in workflow_runs(PLEZY_REPO, workflow, ref="main")

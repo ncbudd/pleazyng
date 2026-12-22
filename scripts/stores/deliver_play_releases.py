@@ -179,11 +179,11 @@ def prior_run_review_state(runs, tag, code, digest, track, now):
 
 
 def settings(environment):
-    track = environment.get("GOOGLE_PLAY_AUTO_TRACK", "internal")
-    if track not in {"internal", "alpha", "beta"}:
-        raise ValueError("Automatic Play delivery requires an internal or closed testing track")
-    if track != "internal" and environment.get("GOOGLE_PLAY_BOOTSTRAP_COMPLETE") != "true":
-        raise ValueError("Closed-track delivery requires completed native/store bootstrap qualification")
+    track = environment.get("GOOGLE_PLAY_AUTO_TRACK", "production")
+    if track != "production":
+        raise ValueError("Automatic Play delivery is restricted to the Production track")
+    if environment.get("GOOGLE_PLAY_PRODUCTION_READY") != "true":
+        raise ValueError("Production delivery requires a verified active Play Production release")
     minimum = int(environment.get("GOOGLE_PLAY_MIN_VERSION_CODE", "189"))
     if minimum < 188:
         raise ValueError("Automatic delivery must not backfill the superseded v3.0.7 bootstrap")

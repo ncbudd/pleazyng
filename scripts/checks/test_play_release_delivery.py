@@ -64,14 +64,14 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(delivery.delivery_state([{**run, 'head_branch': 'untrusted'}], 'v3.0.29', now), 'dispatch')
 
     def test_track_and_bootstrap_settings(self):
-        self.assertEqual(delivery.settings({}), ('internal', 189))
-        self.assertEqual(delivery.settings({'GOOGLE_PLAY_MIN_VERSION_CODE': '188'}), ('internal', 189))
+        self.assertEqual(delivery.settings({'GOOGLE_PLAY_PRODUCTION_READY': 'true'}), ('production', 189))
         for environment in ({'GOOGLE_PLAY_AUTO_TRACK': 'production'},
+                            {'GOOGLE_PLAY_AUTO_TRACK': 'internal', 'GOOGLE_PLAY_PRODUCTION_READY': 'true'},
                             {'GOOGLE_PLAY_AUTO_TRACK': 'alpha'},
-                            {'GOOGLE_PLAY_MIN_VERSION_CODE': '167'}):
+                            {'GOOGLE_PLAY_MIN_VERSION_CODE': '167', 'GOOGLE_PLAY_PRODUCTION_READY': 'true'}):
             with self.assertRaises(ValueError):
                 delivery.settings(environment)
-        self.assertEqual(delivery.settings({'GOOGLE_PLAY_AUTO_TRACK': 'alpha', 'GOOGLE_PLAY_BOOTSTRAP_COMPLETE': 'true'}), ('alpha', 189))
+        self.assertEqual(delivery.settings({'GOOGLE_PLAY_AUTO_TRACK': 'production', 'GOOGLE_PLAY_PRODUCTION_READY': 'true'}), ('production', 189))
 
     def test_incomplete_release_does_not_block_a_later_complete_release(self):
         incomplete = self.release()

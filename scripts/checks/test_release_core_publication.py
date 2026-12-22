@@ -325,8 +325,8 @@ class CorePublicationTests(unittest.TestCase):
                 self.assertEqual(progress["plezyng_commit"], "a" * 40)
                 self.assertEqual(progress["delivery_tooling_commit"], "b" * 40)
 
-    def test_bad_play_configuration_does_not_stop_another_channel(self):
-        settings = {"GOOGLE_PLAY_TRACK": "production", "GOOGLE_PLAY_BOOTSTRAP_COMPLETE": "true",
+    def test_unready_play_production_does_not_stop_another_channel(self):
+        settings = {"GOOGLE_PLAY_TRACK": "production", "GOOGLE_PLAY_PRODUCTION_READY": "false",
                     "AUR_PACKAGE_NAME": "example"}
         secrets = {"GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "AUR_SSH_KEY"}
         assets = {"pleazyng-android-play.aab", "pleazyng-linux-x64.tar.gz",
@@ -337,7 +337,7 @@ class CorePublicationTests(unittest.TestCase):
              patch.object(release, "ensure_channel_run", return_value={"databaseId": 42}) as dispatch:
             completed, _, failures = release.publish_configured_channels("v3.0.1", "3.0.1", release_sha="a" * 40,
                                                                          include_webos_release=True)
-            self.assertTrue(any("Google Play configuration" in error for error in failures))
+            self.assertFalse(failures)
             self.assertTrue(any(item["channel"] == "AUR" for item in completed))
             self.assertTrue(all(call.args[2].get("channel") != "google-play" for call in dispatch.call_args_list))
 
