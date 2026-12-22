@@ -85,7 +85,7 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / 'delivery.json'
             with patch.object(sys, 'argv', ['delivery', '--dispatch', '--receipt', str(receipt)]), \
-                 patch.dict(os.environ, {'GITHUB_REPOSITORY': delivery.REPOSITORY, 'GOOGLE_PLAY_AUTOMATIC_RELEASES': 'true', 'GOOGLE_PLAY_AUTO_TRACK': 'internal'}), \
+                 patch.dict(os.environ, {'GITHUB_REPOSITORY': delivery.REPOSITORY, 'GOOGLE_PLAY_AUTOMATIC_RELEASES': 'true', 'GOOGLE_PLAY_AUTO_TRACK': 'production', 'GOOGLE_PLAY_PRODUCTION_READY': 'true'}), \
                  patch.object(delivery, 'pages', side_effect=lambda path, key=None: [] if key else [incomplete, complete]), \
                  patch.object(delivery, 'api', side_effect=api), patch.object(delivery, 'gh', return_value='') as dispatch:
                 with self.assertRaisesRegex(ValueError, 'other complete releases'):

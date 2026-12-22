@@ -2553,6 +2553,18 @@ require(
     and "PLEZYNG_FFMPEG_SOURCE_ARCHIVE" in android_ffmpeg_gradle,
     "Android release builds must prefetch, verify, and cache pinned FFmpeg headers before Gradle",
 )
+for android_lane, prepare in ((android_ci, android_ci_ffmpeg_prepare), (android_job, android_ffmpeg_prepare)):
+    require(
+        "RUNNER_KIND: ${{ runner.environment }}" in prepare
+        and '"$RUNNER_KIND" == "github-hosted"' in prepare
+        and "runner.environment == 'github-hosted'" in named_step(
+            android_lane, "Install pinned Android module toolchains with direct egress"
+        )
+        and "runner.environment == 'self-hosted'" in named_step(
+            android_lane, "Install all pinned Android module toolchains"
+        ),
+        "Use the actual Android runner environment for FFmpeg and SDK proxy selection",
+    )
 require(
     "proxy_parts(dict(os.environ))" in android_ffmpeg_helper
     and "ProxyHandler({})" in android_ffmpeg_helper

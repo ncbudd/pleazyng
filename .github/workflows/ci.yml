@@ -498,7 +498,7 @@ jobs:
           java-version: "21"
 
       - name: Verify public runner access to Maven Central mirror
-        if: ${{ inputs.execution_profile == 'hybrid' }}
+        if: ${{ runner.environment == 'github-hosted' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -515,9 +515,9 @@ jobs:
       - name: Prepare verified Android FFmpeg source archive
         shell: bash
         env:
-          PLEZY_EXECUTION_PROFILE: ${{ inputs.execution_profile }}
+          RUNNER_KIND: ${{ runner.environment }}
         run: |
-          if [[ "$PLEZY_EXECUTION_PROFILE" == "hybrid" ]]; then
+          if [[ "$RUNNER_KIND" == "github-hosted" ]]; then
             python3 scripts/prepare_android_ffmpeg_source.py --direct-egress "$RUNNER_TEMP/pleazyng-ffmpeg-source/ffmpeg-9.0.2.tar.xz"
           else
             python3 scripts/prepare_android_ffmpeg_source.py "$RUNNER_TEMP/pleazyng-ffmpeg-source/ffmpeg-9.0.2.tar.xz"
@@ -537,11 +537,11 @@ jobs:
           log-accepted-android-sdk-licenses: false
 
       - name: Install all pinned Android module toolchains
-        if: ${{ inputs.execution_profile != 'hybrid' }}
+        if: ${{ runner.environment == 'self-hosted' }}
         run: python3 scripts/prepare_android_sdk.py install
 
       - name: Install pinned Android module toolchains with direct egress
-        if: ${{ inputs.execution_profile == 'hybrid' }}
+        if: ${{ runner.environment == 'github-hosted' }}
         run: python3 scripts/prepare_android_sdk.py install --direct-egress
 
       - name: Load pinned Flutter SDK
