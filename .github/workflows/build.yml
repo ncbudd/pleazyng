@@ -2113,6 +2113,9 @@ jobs:
     timeout-minutes: 240
     outputs:
       ios_store_package_available: ${{ steps.ios-store-package.outcome == 'success' }}
+    concurrency:
+      group: xcode-package-${{ github.run_id }}-${{ inputs.action == 'release' && needs.validate-trusted-ref.outputs.tvos_runner_pool != 'private' && 'hosted' || 'build-ios' }}
+      queue: max
     runs-on: ${{ needs.validate-trusted-ref.outputs.tvos_runner_pool == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-ios"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       id-token: write
@@ -2784,6 +2787,9 @@ jobs:
       tvos_store_package_available: ${{ steps.tvos-store-package.outcome == 'success' }}
     timeout-minutes: ${{ needs.validate-trusted-ref.outputs.include_apple_store_build == 'true' && 300 || 180 }}
     name: Build tvOS developer package (arm64)
+    concurrency:
+      group: xcode-package-${{ github.run_id }}-${{ inputs.action == 'release' && needs.select-runners.outputs.macos_arm64 != 'private' && 'hosted' || 'build-tvos' }}
+      queue: max
     runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-tvos"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       id-token: write
@@ -3246,6 +3252,9 @@ jobs:
     if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (inputs.reuse_platform_run_id == '' || inputs.rebuild_macos) && inputs.runner_pool != '' && (inputs.action == 'build' || inputs.action == 'release') && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') && (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'macos-validation') }}
     needs: [validate-trusted-ref, select-runners]
     timeout-minutes: 240
+    concurrency:
+      group: xcode-package-${{ github.run_id }}-${{ inputs.action == 'release' && needs.select-runners.outputs.macos_arm64 != 'private' && 'hosted' || 'build-macos' }}
+      queue: max
     runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-build-macos"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
       actions: read

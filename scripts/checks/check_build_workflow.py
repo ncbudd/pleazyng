@@ -1374,6 +1374,18 @@ require(
 
 apple_native = job_block(ci_text, "apple-native-suite")
 apple_native_ios = job_block(ci_text, "apple-native-ios-suite")
+# Keep each release's hosted Xcode requests bounded without replacing pending jobs.
+for lane, jobs in (
+    ("qualification", (apple_native, apple_native_ios)),
+    ("package", tuple(job_block(text, f"build-{platform}") for platform in ("ios", "tvos", "macos"))),
+):
+    for apple_job in jobs:
+        require(
+            "    concurrency:\n      group: xcode-" + lane + "-${{ github.run_id }}-${{ inputs.action == 'release'" in apple_job
+            and " && 'hosted' || " in apple_job
+            and "      queue: max\n" in apple_job,
+            f"Hosted Apple {lane} jobs must queue per release without cancelling pending platforms",
+        )
 apple_runner = re.search(
     r"(?m)^    runs-on: \$\{\{ (.+) && fromJSON\(format\('([^']+)', github\.run_id, matrix\.slug\)\) \|\| 'xcode-27' \}\}$",
     apple_native,

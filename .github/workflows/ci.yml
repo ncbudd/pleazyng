@@ -873,6 +873,9 @@ jobs:
           - platform: tvOS
             slug: tvos
     # Native tests and their simulator dependencies build arm64 on every platform.
+    concurrency:
+      group: xcode-qualification-${{ github.run_id }}-${{ inputs.action == 'release' && needs.select-runners.outputs.macos_arm64 != 'private' && 'hosted' || matrix.slug }}
+      queue: max
     runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-{1}"]}}', github.run_id, matrix.slug)) || 'xcode-27' }}
     permissions:
       contents: read
@@ -948,6 +951,9 @@ jobs:
           - platform: iOS
             slug: ios
     # The signing Mac has the 27.0 simulator. Run the full newer SDK suite on hosted Xcode.
+    concurrency:
+      group: xcode-qualification-${{ github.run_id }}-${{ inputs.action == 'release' && 'hosted' || matrix.slug }}
+      queue: max
     runs-on: xcode-27
     permissions:
       contents: read
