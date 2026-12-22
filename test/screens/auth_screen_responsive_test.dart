@@ -68,6 +68,20 @@ void main() {
       final plexButton = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, t.auth.signInWithPlex));
       final minimumHeight = plexButton.style!.minimumSize!.resolve({})!.height;
       expect(minimumHeight, closeTo(viewport.expectedButtonHeight, 1));
+
+      if (viewport.name == 'desktop') {
+        final choicesSurface = tester.widget<Card>(find.byKey(const ValueKey('auth_choices_surface')));
+        expect(choicesSurface.color, Theme.of(tester.element(find.byType(AuthScreen))).colorScheme.surfaceContainer);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('auth_choices_surface')),
+            matching: find.text(t.auth.showQRCode),
+          ),
+          findsOneWidget,
+        );
+      } else {
+        expect(find.byKey(const ValueKey('auth_choices_surface')), findsNothing);
+      }
     });
   }
 }

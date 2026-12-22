@@ -9,9 +9,15 @@
 - Open TV libraries faster: keep recently used library tabs, prepare the top libraries after start and show saved rows on a cold start. Keep each profile's library rows and watched marks separate.
 - On TV, load and select downloaded subtitles in the player, add next episodes to Continue Watching, and keep the saved sort when a library opens grouped or on a genre.
 - On TV, stop redrawing hidden player controls, keep only used searches under Recent searches, count merged libraries once, line up person-page posters, fit long cast names on their cards and show the year of a show's newest episode.
+- Recover failed tvOS and Tizen release packages from the captured source run, preserve successful platform artifacts, and tie temporary size thresholds to measured packages.
+- Lock the iOS camera plugin Pod so deployment-mode installs include the committed plugin set.
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
 - Run Intel Mac compatibility checks on the requested Apple runner pool and avoid private runner permissions for hosted Apple releases.
+- Keep Nix package metadata current when a release reuses Android packages from a verified build or assembly retry.
+- Keep karaoke analysis pins compatible with Python 3.11, 3.12 and 3.13, and align Android motion export with LiteRT Torch 0.11.1 and the Google Tensor SDK 2.6 nightly.
+- Update the server WebRTC transport and verified CI and test tooling pins.
 - Build the private-network runtime with the pinned Go toolchain on Apple platforms, Tizen, webOS and both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.
+- Refresh the Android Gradle plugin, Gradle, Media3 and XZ dependencies, add the JUnit Platform launcher, and keep Android model-pack tests within the decoder's memory budget.
 - Wait for replacement video to load before switching audio or subtitle sources again. Allow more startup time for slow HLS transcodes and keep the track selector steady while chapter data loads.
 - Clear an exact Settings page title after opening its search result, so the page shows all controls. Keep TV music drawers in the active profile and give two-line captions room to fit.
 - Keep each source shelf focused on its media type, handle inline OPDS covers, and clarify when S3 and Podcast Index credentials are needed.
@@ -19,6 +25,7 @@
 - Fix Moonlight and Steam compilation on older Tizen toolchains and select the correct Android visualizer toolchain on macOS.
 - Set up a private server before sign-in with WireGuard, Tailscale, Headscale or Tailcat. Save connections on this device, scan a QR code or send a WireGuard setup to a TV. See the [setup guide](docs/plezyng/private-connections.md) for platform availability.
 - Make desktop search use a native text field, add sidebar and profile-panel close controls, and show clear back buttons on detail and Find your next screens. Keep Music inside the expandable Libraries group and improve desktop sign-in readability.
+- Put desktop sign-in choices on a solid surface so their labels stay readable over the welcome artwork.
 - Show Jellyfin and Emby separately alongside Plex on TV, Roku and HarmonyOS. Vega now supports server sign-in, the public Jellyfin demo and direct video playback from a library.
 - Let Vega's remote Back key reach the native exit action from the home WebView.
 - Gate native developer tips on the matching Cloudflare store capability, load products when enabled, and verify and consume Play tips without granting lifetime access. Enable lifetime purchases and tips in the isolated billing sandbox while preserving explicit disables and the closed production rollout; cover lifetime restore across separate account sessions.

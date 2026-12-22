@@ -1215,7 +1215,7 @@ require(
     "versioned builds must call the ARM Tizen tester workflow without store handoff",
 )
 require(
-    "inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'tizen-rebuild'" in tizen_job,
+    "inputs.reuse_platform_run_id == '' || contains(inputs.reuse_repaired_run_id, 'tizen-rebuild')" in tizen_job,
     "Tizen-only recovery must rebuild the package while reusing other platform outputs",
 )
 tizen_workflow = (
@@ -1489,8 +1489,10 @@ require(
     and "github.ref == 'refs/heads/main'" in supplemental_freeze
     and "startsWith(inputs.reuse_repaired_run_id, 'qualification:')" in supplemental_freeze
     and "REBUILD_TVOS: ${{ inputs.rebuild_tvos }}" in supplemental_freeze
+    and "REBUILD_TIZEN: ${{ contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') }}" in supplemental_freeze
     and 'else options+=(--rebuild-android); fi' in supplemental_freeze
     and 'if [[ "$REBUILD_TVOS" == true ]]; then options+=(--rebuild-tvos); fi' in supplemental_freeze
+    and 'if [[ "$REBUILD_TIZEN" == true ]]; then options+=(--rebuild-tizen); fi' in supplemental_freeze
     and "--qualification-run" in supplemental_freeze
     and "--freeze-qualified-release" in supplemental_freeze
     and "contents: write" in supplemental_freeze
@@ -2231,7 +2233,7 @@ require(
     and "needs.build-webos.result == 'skipped'" in release_condition
     and "needs.build-tizen.result == 'success'" in release_condition
     and "needs.build-tizen.result == 'skipped'" in release_condition
-    and "inputs.reuse_repaired_run_id == 'tizen-rebuild'" in release_condition
+    and "contains(inputs.reuse_repaired_run_id, 'tizen-rebuild')" in release_condition
     and "needs.validate-trusted-ref.outputs.repackage_windows == 'true'" in release_condition
     and "inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success'" in release_condition
     and "inputs.reuse_repaired_run_id != 'windows-rebuild' && needs.build-windows.result == 'skipped'" in release_condition
