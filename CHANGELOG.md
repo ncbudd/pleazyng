@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Queue hosted Apple release tests and packages separately to reduce simultaneous requests for Xcode runners.
 - Give the Podcasts page the TV design: covers for what you are listening to, new episodes and your subscriptions, with filters and full episode lists.
 - Add a source on TV in two steps: choose where your files are, then fill in a short form with the rarely used settings folded away. The SMB domain is now saved.
 - Label the Podcasts filter "All" instead of "All books", and keep the startup diagnostics when Android starts the app only for its background music service.
