@@ -280,12 +280,14 @@ still requires diagnosis before retrying.
 Apple native reliability runs iOS, macOS, and tvOS as separate matrix jobs with
 `fail-fast` disabled. Each suite can be rerun independently; the required
 `Apple native reliability` aggregate passes only when all three platform jobs
-pass. Native qualification and unsigned tvOS packaging default to hosted ARM64
-`xcode-27` with Xcode 27.1, matching supplemental qualification and tvOS
-recovery. The iOS 26.5 compatibility launch uses `macos-26` for its preinstalled
-simulator runtime. A selected trusted release dispatch may use `APPLE_NATIVE_CI_RUNNER_POOL=private` to route all three suites to the private Apple runner group,
-where the single Mac slot will serialize allocation but retain selective reruns.
-Unsigned Apple packages continue on the compatible public runner for each build.
+pass. Trusted hybrid runs select compatible hosted/private capacity from the
+fresh runner receipt and reported hosted allowance. When a private Apple slot
+is ready and hosted allowance is unknown or exhausted, native qualification,
+unsigned Apple packaging, and the Intel Rosetta check can use the private Apple
+runner group. Hosted Xcode 27 runners remain the fallback when private capacity
+is absent or stale. The private Mac currently serializes Apple work while
+retaining selective reruns. The iOS 26.5 compatibility launch uses the runner
+that provides its required preinstalled simulator runtime.
 
 The tvOS unsigned developer IPA is uploaded as a 30-day digest-attested
 checkpoint immediately after its runtime validation, before signed Store
@@ -311,23 +313,22 @@ release controller can make the same request if the recovery workflow itself
 is queued. Both paths preserve successful jobs and stop after eight attempts.
 Execution failures remain visible for diagnosis.
 
-Private Apple JIT is reserved for requested Store signing or notarization.
-When such a lane is requested, `release_all_platforms.py` probes
-`APPLE_JIT_SSH_TARGET` over Tailnet SSH before dispatch. If the Mac is offline,
+Private Apple JIT can run native tests and unsigned packages when a fresh
+receipt reports an admitted Apple slot. Signing and notarization are separate:
+when a signed lane is requested, `release_all_platforms.py` probes
+`APPLE_JIT_SSH_TARGET` over Tailnet SSH. If that signing service is offline,
 the driver sets `private_apple_signing_unavailable=true`, skips signed Store
-IPAs and notarized Homebrew output, and continues the complete unsigned Apple
-build and the rest of the release on hosted runners. The run name and receipt
+IPAs and notarized Homebrew output, and continues unsigned Apple builds and
+ordinary tests on the compatible selected route. The run name and receipt
 record the unavailable signing lane. Store uploads remain independently gated.
-Use `--tvos-runner-pool private` or `--ios-runner-pool private` only for signed
-App Store outputs; use `--apple-arm-runner-pool private` only for the signed
-Homebrew output. CI is always unsigned and hosted.
+`--tvos-runner-pool hosted|private`, `--ios-runner-pool hosted|private`, and
+`--apple-arm-runner-pool hosted|private` are explicit overrides; `auto` follows
+the fresh selector and retains compatible hosted fallback.
 
 For requested signing work, the private queue controller waits for an Apple
-slot and the Mac's APFS capacity gate, then launches that signing job. Use
-`--apple-arm-runner-pool hosted|private` to select the macOS package route;
-private is valid only when Homebrew signing is requested. Run releases through
-`scripts/release_all_platforms.py` so it can observe failure evidence and
-start the private JIT controller only for signed work. Every Apple
+slot and the Mac's APFS capacity gate, then launches that signing job. Run
+releases through `scripts/release_all_platforms.py` so it can observe failure
+evidence and start the private JIT controller for selected Apple work. Every Apple
 build checks ARM64, Xcode, simulator runtimes, and free APFS/NFS space; native
 tests retain their full coverage. Apple native tests stop after 75 minutes, the
 job stops after 120 minutes, and the iOS simulator's first VideoToolbox callback
@@ -399,11 +400,13 @@ queued package build cannot hold a release behind its runner wait. Old runs keep
 the group assigned by the workflow revision that started them. The steps inside
 each job still run in order.
 
-Capacity determines which eligible jobs start. Linux, Android, Tizen, and
-Windows jobs use public hosted runners concurrently. Apple CI and unsigned
-packages default to hosted macOS. Selecting `tvos_runner_pool=private` on a
-trusted main release routes the single unsigned Apple native CI job and its
-iOS/tvOS packaging jobs to private Apple JIT. Standalone CI stays hosted.
+Capacity determines which eligible jobs start. Trusted hybrid jobs use fresh
+admitted Linux x64 or Apple JIT slots when hosted allowance is unknown or
+exhausted; compatible hosted runners remain the fallback. Linux ARM64 and
+Windows retain their native hosted routes. Apple CI and unsigned packages can
+use private Apple JIT when the fresh receipt selects it. A trusted main release
+may still explicitly select `tvos_runner_pool=private` to require the private
+Apple route. Pull-request code stays hosted.
 WebOS uses its one Linux x64 overflow route because its
 source build requires 60 GiB free and the standard public Ubuntu runner has a
 14 GB SSD. It can remain queued until that compatible capacity is available;
@@ -771,11 +774,12 @@ identities, profiles, and credentials. These store channels do not gate the
 complete GitHub release.
 
 The orchestrator uses the current machine's GitHub CLI authentication only for
-workflow dispatch, repository commits, and the version tag. Its default hybrid
-profile sends compatible jobs to public GitHub-hosted runners. Private JIT is
-limited to requested Apple signing and the verified 60 GiB webOS capacity
-overflow. Confirmed hosted allocation failures retry on hosted runners. The script does not
-accept custom runner labels or store or print credentials.
+workflow dispatch, repository commits, and the version tag. Its hybrid profile
+selects compatible hosted or private capacity from a fresh broker receipt and
+the reported hosted allowance. Missing or stale private capacity keeps the
+compatible hosted fallback; the webOS source build requires the verified 60
+GiB private storage lane. Signing and notarization remain separate capabilities.
+The script does not accept custom runner labels or store or print credentials.
 It stops on a failed native group, FFmpeg signature, CI run,
 tag conflict, or release build. Re-running it reuses successful native,
 CI and release runs and never moves an existing tag.
@@ -1046,9 +1050,10 @@ pins in an explicitly approved frozen repair.
 For the historical `v3.0.33` Apple recovery, validate the RommWorker App Store profile
 against every checked-in Enhanced Security entitlement before archiving. A
 stale active profile is not sufficient merely because its bundle, team and
-certificate match. That recovery predates the hosted-default policy. New
-releases do not automatically retry hosted tvOS on private Apple JIT. Preserve
-successful artifacts during explicit recovery.
+certificate match. That recovery predates the current capacity-selection policy.
+New releases use fresh admitted capacity; preserve successful artifacts when
+recovering a hosted queue failure and select a private route only when its
+current receipt confirms the required Apple runner is ready.
 
 The assembly publishes a schema-2 `platform-reuse-provenance.json` bound by the
 attested SHA256SUMS manifest. It identifies product, packaging and workflow SHAs,
@@ -1110,8 +1115,11 @@ receipt; it is not uploadable to App Store Connect until Mac App Store app and
 installer signing plus sandbox, JIT, and StoreKit qualification are available.
 
 The same slot historically carried a numeric failed-run ID for a private retry
-after hosted tvOS was canceled before runner assignment. Automatic retries are
-now disabled; use explicit recovery only for requested signed Apple work.
+after hosted tvOS was canceled before runner assignment. For a runner-acquisition
+failure, preserve the complete job and artifact inventory, refresh the capacity
+receipt, and use the runner class it confirms. Do not reuse the old workflow
+revision to test a selector change; qualify changed routing from a new source
+revision and preserve all verified artifacts.
 After both signed Apple siblings are complete, an approved assembly-only repair
 can use `--reuse-tvos-run` and `--reuse-ios-run` together. The existing workflow
 slot then carries `tvos:RUN,ios:RUN`. Verify each sibling's signed build,

@@ -2827,7 +2827,7 @@ class ControllerTests(unittest.TestCase):
             None,
         ]
 
-        with self.assertRaisesRegex(controller.ReleaseError, "never reroute to private JIT automatically"):
+        with self.assertRaisesRegex(controller.ReleaseError, "The failed run cannot change runner selection"):
             controller.ensure_release("v3.0.0", "b" * 40, include_webos_release=True)
 
         ensure_main.assert_not_called()

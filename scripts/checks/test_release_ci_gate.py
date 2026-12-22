@@ -239,7 +239,7 @@ class AppleRunnerRoutingTests(unittest.TestCase):
     })
     @patch("release_all_platforms.active_run", return_value=None)
     @patch("release_all_platforms.matching_candidate_build", return_value=None)
-    def test_private_apple_route_is_only_selected_for_requested_signing(
+    def test_explicit_private_apple_route_is_honored_for_signing(
         self, _matching_candidate_build, _active_run, dispatch_mock, _ensure_main, _signed_steps,
     ) -> None:
         ensure_candidate_build(
@@ -764,10 +764,10 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
 
     @patch("release_all_platforms.verify_unacquired_hosted_tvos_run")
     @patch("release_all_platforms.matching_candidate_build")
-    def test_failed_candidate_does_not_attempt_a_private_retry(self, matching_candidate, verify) -> None:
+    def test_failed_candidate_requires_a_fresh_capacity_selection(self, matching_candidate, verify) -> None:
         matching_candidate.return_value = {"databaseId": 124, "status": "completed", "conclusion": "failure"}
 
-        with self.assertRaisesRegex(ReleaseError, "hosted failures never reroute to private JIT automatically"):
+        with self.assertRaisesRegex(ReleaseError, "the failed run cannot change runner selection"):
             ensure_candidate_build("3.0.0", "b" * 40)
         verify.assert_not_called()
 
@@ -776,10 +776,10 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
     @patch("release_all_platforms.matching_candidate_build", return_value={
         "databaseId": 124, "status": "completed", "conclusion": "failure",
     })
-    def test_failed_hosted_candidate_does_not_retry_privately(
+    def test_failed_hosted_candidate_requires_a_fresh_capacity_selection(
         self, _matching_candidate_build, dispatch, verify
     ) -> None:
-        with self.assertRaisesRegex(ReleaseError, "hosted failures never reroute to private JIT automatically"):
+        with self.assertRaisesRegex(ReleaseError, "the failed run cannot change runner selection"):
             ensure_candidate_build("3.0.0", "b" * 40)
 
         dispatch.assert_not_called()
@@ -793,14 +793,14 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
     @patch("release_all_platforms.wait_for_run", return_value={
         "databaseId": 124, "status": "completed", "conclusion": "failure",
     })
-    def test_active_failed_candidate_does_not_retry_privately(
+    def test_active_failed_candidate_requires_a_fresh_capacity_selection(
         self, wait, _ensure_main, _active, matching_candidate, dispatch, verify,
     ) -> None:
         matching_candidate.return_value = {
             "databaseId": 124, "status": "in_progress", "conclusion": None,
         }
 
-        with self.assertRaisesRegex(ReleaseError, "hosted failures never reroute to private JIT automatically"):
+        with self.assertRaisesRegex(ReleaseError, "the failed run cannot change runner selection"):
             ensure_candidate_build("3.0.0", "b" * 40)
 
         wait.assert_called_once_with(

@@ -114,8 +114,9 @@ require(
 require(
     "allow_private_apple_retry: bool = False" in release_driver_text
     and release_driver_text.count("allow_private_apple_retry=False") >= 2
-    and "hosted failures never reroute to private JIT automatically" in release_driver_text,
-    "hosted Apple build failures must not trigger private runner retries",
+    and "the failed run cannot change runner selection" in release_driver_text
+    and "Refresh capacity and dispatch a separate recovery" in release_driver_text,
+    "failed Apple runs must use a fresh capacity selection for recovery",
 )
 ci_apple_pools = re.findall(r"(?m)^      apple_runner_pool:\n((?:        [^\n]+\n)+)", ci_text)
 require(
@@ -176,7 +177,7 @@ require(
     and "def select_apple_runner_pool(requested: str) -> str:" in release_driver_text
     and "--ios-runner-pool" in release_driver_text
     and "private Apple JIT route" in release_driver_text,
-    "release driver must default Apple builds to hosted and reserve private Apple for signing",
+    "release driver must select Apple capacity automatically and preserve explicit pool overrides",
 )
 
 
