@@ -284,6 +284,13 @@ class NativePreparationOrderTests(unittest.TestCase):
         ):
             self.assertTrue(step(unit, name))
 
+    def test_analysis_provisions_script_guard_dependencies(self):
+        analysis = job(WORKFLOW.read_text(), 'analyze')
+        install = step(analysis, 'Install dependencies')
+        for package in ('ruby', 'jq', 'patchelf', 'pkg-config', 'zstd', 'openssl'):
+            self.assertIn(package, install.split())
+        self.assertLess(analysis.index(install), analysis.index('Verify workflow and script guards'))
+
     def test_reader_installs_chromium_system_libraries(self):
         reader = job(WORKFLOW.read_text(), 'reader-browser')
         install = step(reader, 'Install reader browser dependencies')

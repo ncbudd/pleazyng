@@ -190,7 +190,8 @@ jobs:
         run: |
           sudo python3 scripts/configure_hosted_apt.py '${{ runner.environment }}'
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang build-essential cmake python3-pil
+          sudo apt-get install -y --no-install-recommends clang build-essential cmake python3-pil \
+            ruby jq patchelf pkg-config zstd openssl
           flutter pub get --enforce-lockfile
 
       - name: Prefetch checksum-pinned host native libraries
