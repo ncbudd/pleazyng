@@ -82,5 +82,11 @@ class NgCopyWatchSync {
     }
   }
 
+  /// Another profile: what the one before had watched, and the films it was shown, say nothing about this one.
+  void reset() {
+    _known.clear();
+    _registry.clear();
+  }
+
   void dispose() => unawaited(_subscription.cancel());
 }

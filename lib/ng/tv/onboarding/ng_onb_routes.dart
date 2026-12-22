@@ -41,6 +41,8 @@ import '../player/ng_subtitle_search.dart';
 import '../player/ng_track_dialogs.dart';
 import '../extras/ng_extras_pages.dart';
 import '../kit/ng_transient.dart';
+import '../library/ng_add_source_page.dart';
+import '../library/ng_podcasts_page.dart';
 import '../library/ng_sources_page.dart';
 import '../settings/pages/ng_checklist_sheet.dart';
 import '../settings/pages/ng_set_library_filter.dart';
@@ -113,6 +115,9 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   seerrConnect: ngSeerrConnect,
   sourcesPage: ngSourcesPage,
   sourcePoster: ngSourcePoster,
+  podcasts: ngPodcastsPage,
+  addSource: ngAddSourcePage,
+  sourceForm: ngSourceForm,
   checklist: ngChecklist,
   manageLibraries: ngManageLibraries,
   catalogDetail: ngCatalogDetail,

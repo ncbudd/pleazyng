@@ -67,4 +67,39 @@ void main() {
     await pumpEventQueue();
     expect(marked, isEmpty);
   });
+
+  test('after a profile switch the watched marks of the profile before do not count', () async {
+    final hd = _copy('hd', '1');
+    final uhd = _copy('uhd', '2');
+    final registry = NgCopyRegistry.instance..clear();
+    addTearDown(registry.clear);
+    final titles = [
+      TitleGroup([TitleCopy(item: hd, role: NgLibraryRole.standard), TitleCopy(item: uhd, role: NgLibraryRole.uhd)]),
+    ];
+    registry.addAll(titles);
+    final events = StreamController<WatchStateEvent>.broadcast(sync: true);
+    addTearDown(events.close);
+    final marked = <String>[];
+    final sync = NgCopyWatchSync(
+      enabled: () => true,
+      events: events.stream,
+      mark: (item, watched) async => marked.add('${item.id}:$watched'),
+    );
+    addTearDown(sync.dispose);
+    final notifier = WatchStateNotifier().stream.listen(events.add);
+    addTearDown(notifier.cancel);
+
+    WatchStateNotifier().notifyWatched(item: hd, isNowWatched: true);
+    await pumpEventQueue();
+    expect(marked, ['uhd:true']);
+
+    // Another profile, for whom neither copy is watched, finishes the same film.
+    marked.clear();
+    sync.reset();
+    expect(registry.siblingsOf(hd.globalKey), isEmpty);
+    registry.addAll(titles);
+    WatchStateNotifier().notifyWatched(item: hd, isNowWatched: true);
+    await pumpEventQueue();
+    expect(marked, ['uhd:true']);
+  });
 }

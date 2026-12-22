@@ -4424,7 +4424,6 @@
     "sortSeries": "Serie bevel",
     "sortRecent": "Onlangs geopend",
     "statusFilter": "Status lezen",
-    "statusAll": "Alle boeken",
     "statusNew": "Niet begonnen",
     "statusProgress": "In vooruitgang",
     "statusFinished": "Afgerond",
@@ -6491,6 +6490,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {

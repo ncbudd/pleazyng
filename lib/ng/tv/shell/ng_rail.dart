@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import '../../../utils/platform_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import '../../../focus/dpad_navigator.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_scope.dart';
 import '../focus/ng_focus_target.dart';
+import '../kit/ng_capsule.dart';
 import '../onboarding/ng_onb_page.dart' show ngAppName;
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_perf.dart';
@@ -211,20 +214,22 @@ class NgRail extends StatelessWidget {
                       ),
                       SizedBox(height: open ? 12 : 9.5),
                       Expanded(
-                        child: SingleChildScrollView(
-                          physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
-                          clipBehavior: Clip.hardEdge,
-                          child: Column(
-                            children: [
-                              for (var i = 0; i < top.length; i++) ...[
-                                // The open sheet groups its rows (12-10 review): 8 more after Home, and after the library
-                                // block, as on S2 rail-open.
-                                if (open && i > 0 && top[i - 1].action == NgRailAction.profile)
-                                  const SizedBox(height: 6),
-                                if (open && i > 0 && _groupBreak(top[i - 1], top[i])) const SizedBox(height: 8),
-                                _entry(context, top[i], tokens),
+                        child: _RailRoom(
+                          child: SingleChildScrollView(
+                            physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
+                            clipBehavior: Clip.hardEdge,
+                            child: Column(
+                              children: [
+                                for (var i = 0; i < top.length; i++) ...[
+                                  // The open sheet groups its rows (12-10 review): 8 more after Home, and after the library
+                                  // block, as on S2 rail-open.
+                                  if (open && i > 0 && top[i - 1].action == NgRailAction.profile)
+                                    const SizedBox(height: 6),
+                                  if (open && i > 0 && _groupBreak(top[i - 1], top[i])) const SizedBox(height: 8),
+                                  _entry(context, top[i], tokens),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -307,8 +312,55 @@ class _NgRailItem extends StatefulWidget {
   State<_NgRailItem> createState() => _NgRailItemState();
 }
 
+/// Hands the entries the rail's scroll room. It changes while the sheet's padding animates (the rail opening or
+/// closing), after an entry has already scrolled into view for the old room.
+class _RailRoom extends StatefulWidget {
+  const _RailRoom({required this.child});
+
+  final Widget child;
+
+  static void dependOn(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_RailRoomScope>();
+
+  @override
+  State<_RailRoom> createState() => _RailRoomState();
+}
+
+class _RailRoomState extends State<_RailRoom> {
+  final ValueNotifier<double> _room = ValueNotifier(0);
+
+  @override
+  void dispose() {
+    _room.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (n) {
+      _room.value = n.metrics.maxScrollExtent;
+      return false;
+    },
+    child: _RailRoomScope(notifier: _room, child: widget.child),
+  );
+}
+
+class _RailRoomScope extends InheritedNotifier<ValueNotifier<double>> {
+  const _RailRoomScope({required super.notifier, required super.child});
+}
+
 class _NgRailItemState extends State<_NgRailItem> {
   bool _focused = false;
+
+  /// The room changed: the focused entry (at rest, the current page's) is scrolled clear of the edge again.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _RailRoom.dependOn(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(widget.open ? _focused : widget.current)) return;
+      unawaited(Scrollable.ensureVisible(context, alignment: 0.5));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -359,7 +411,12 @@ class _NgRailItemState extends State<_NgRailItem> {
                       ? // Whole or not at all: a cut "Switch profil" reads as a bug (R3).
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final style = tokens.text(12, 16, tokens.textTertiary, weight: FontWeight.w500);
+                            final style = tokens.text(
+                              12,
+                              16,
+                              _focused ? NgCapsule.ink.withValues(alpha: .7) : tokens.textTertiary,
+                              weight: FontWeight.w500,
+                            );
                             final painter = TextPainter(
                               text: TextSpan(text: t.ng.switchProfile, style: style),
                               textDirection: TextDirection.ltr,

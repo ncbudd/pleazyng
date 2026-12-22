@@ -4422,7 +4422,6 @@
     "sortSeries": "Serien ordre",
     "sortRecent": "Nylig åpnet",
     "statusFilter": "Lesing status",
-    "statusAll": "Alle bøker",
     "statusNew": "Ikke startet",
     "statusProgress": "I fremskritt",
     "statusFinished": "Avslutter",
@@ -6458,6 +6457,28 @@
         "videos": "",
         "okJumps": "",
         "backReturns": ""
+      },
+      "sources": {
+        "choose": "",
+        "groupBooks": "",
+        "groupCloud": "",
+        "groupNetwork": "",
+        "opdsName": "",
+        "podcastName": "",
+        "audiobookshelf": "",
+        "bookorbit": "",
+        "opds": "",
+        "podcast": "",
+        "signInWith": "",
+        "webdav": "",
+        "s3": "",
+        "smb": "",
+        "nfs": "",
+        "dlna": "",
+        "sftp": "",
+        "openSubsonic": "",
+        "showIn": "",
+        "newEpisodes": ""
       }
     },
     "b7": {

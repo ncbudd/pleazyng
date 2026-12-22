@@ -458,6 +458,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
   static const Duration _positionPublishInterval = Duration(milliseconds: 250);
 
   late final ValueNotifier<NgPlayerState> _state;
+
+  /// On its own, so the position ticks of [_state] do not rebuild the Up next card's slot.
+  final ValueNotifier<NgUpNext?> _upNext = ValueNotifier(null);
   late final _AdapterPlayerCommands _commands;
 
   StreamSubscription<Duration>? _positionSub;
@@ -565,6 +568,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
     _skipSettingsListenable?.removeListener(_onSettingsChanged);
     _playbackState?.removeListener(_onPlaybackStateChanged);
     _state.dispose();
+    _upNext.dispose();
     super.dispose();
   }
 
@@ -963,6 +967,7 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
   void _publishState() {
     if (!mounted) return;
     _state.value = _buildSnapshot();
+    _upNext.value = _state.value.upNext;
   }
 
   void _openTracks() {
@@ -1093,10 +1098,9 @@ class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
                 ),
               ),
             ),
-          ValueListenableBuilder<NgPlayerState>(
-            valueListenable: _state,
-            builder: (context, state, _) {
-              final upNext = state.upNext;
+          ValueListenableBuilder<NgUpNext?>(
+            valueListenable: _upNext,
+            builder: (context, upNext, _) {
               if (upNext == null) return const SizedBox.shrink();
               return NgUpNextCard.positioned(
                 context,
@@ -1437,6 +1441,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           : null,
       ratingKey: _controls.metadata.id,
       mediaTitle: _controls.metadata.title,
+      onSubtitleDownloaded: _onSubtitleDownloaded,
       subtitleSearchSupported: _supportsSubtitleSearch(context),
       autoSubtitleFetch: _controls.autoSubtitleFetch,
     );
@@ -1657,12 +1662,26 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
     // Close the NG Audio & subtitles overlay first so two Audio & Subtitles sheets are never stacked.
     final hostContext = _host.context;
     final trackControlsState = _buildTrackControlsState(hostContext);
-    Navigator.of(context).maybePop();
+    // The Audio & subtitles panel is part of the player screen, not a route: popping here closed the PLAYER and
+    // dropped the viewer back on Home. Close the panel itself; pop only an NG sheet opened above the player.
+    // The panel hands focus back to the OSD a frame after it closes; that would pull focus out from under the drawer
+    // (rows dead to the remote), so the hand-back waits until the drawer itself closes.
+    FocusNode? returnFocus;
+    if (_host._panel == _NgPlayerPanel.tracks) {
+      returnFocus = _host._tracksReturnFocus;
+      _host._tracksReturnFocus = null;
+      _host._closePanel();
+    } else if (ModalRoute.of(context) != ModalRoute.of(hostContext)) {
+      Navigator.of(context).maybePop();
+    }
     unawaited(
       showNgPlayerDrawer(
         hostContext,
         builder: (_) => TrackSheet(player: _controls.player, trackControlsState: trackControlsState),
-      ),
+      ).whenComplete(() {
+        final node = returnFocus;
+        if (_host.mounted && node != null && node.context != null && node.canRequestFocus) node.requestFocus();
+      }),
     );
   }
 
@@ -1725,11 +1744,27 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
             serverId: serverId,
             mediaIndex: _controls.selectedMediaIndex,
             mediaTitle: _controls.metadata.title,
+            onSubtitleDownloaded: _onSubtitleDownloaded,
           ),
         ),
       ),
     );
   }
+
+  /// A finished download is loaded into the playing source and selected, exactly as in his controls (without
+  /// this the sheet downloaded the file but the player never reloaded, so the new track could not be picked).
+  Future<SubtitleDownloadApplyOutcome> _onSubtitleDownloaded({
+    required String serverId,
+    required String ratingKey,
+    String? preferredLanguageCode,
+  }) => applyDownloadedSubtitle(
+    _host.context,
+    controls: () => _host.widget.controls,
+    isMounted: () => _host.mounted,
+    serverId: serverId,
+    ratingKey: ratingKey,
+    preferredLanguageCode: preferredLanguageCode,
+  ).whenComplete(_host._publishState);
 
   @override
   ImageProvider? thumbnailAt(Duration at) {

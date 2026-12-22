@@ -310,6 +310,18 @@ void main() {
     await _pump(tester, _FakeSearchSource((_) async => []));
     expect(find.text('first profile query'), findsNothing);
   });
+  testWidgets('half-typed searches are not kept as recent, the one used is', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => [_movie('m', 'The Simpsons Movie')]));
+    rig.state.searchFor('s');
+    await tester.pumpAndSettle();
+    rig.state.searchFor('simps');
+    await tester.pumpAndSettle();
+    expect(rig.state.recentQueries, isEmpty);
+    ngTvController.focus(NgGlobalSearchKeys.result(NgSearchKind.movies, 0));
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.select);
+    expect(rig.state.recentQueries, ['simps']);
+  });
   test('Seerr survives a server failure', () async {
     final fake = _FailingMedia();
     final model = NgGlobalSearch(source: fake);
@@ -517,6 +529,25 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.select);
     expect(requests, ['av', 'empty']);
   });
+
+  for (final cancel in [false, true]) {
+    testWidgets('Right during search waits for hits, cancelled by Left: $cancel', (tester) async {
+      final gate = Completer<List<MediaItem>>();
+      await _pump(tester, _FakeSearchSource((_) => gate.future));
+      await _typeAv(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 3; i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      }
+      if (cancel) await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+      gate.complete([_movie('av', 'Avatar')]);
+      await tester.pumpAndSettle();
+      expect(
+        focusedNgKey(tester),
+        cancel ? NgGlobalSearchKeys.keyboard.key(22) : NgGlobalSearchKeys.result(NgSearchKind.movies, 0),
+      );
+    });
+  }
 
   testWidgets('searchFor fills query and searches immediately, dropping stale answers', (tester) async {
     final slow = Completer<List<MediaItem>>();

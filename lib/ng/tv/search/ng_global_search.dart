@@ -9,6 +9,7 @@ import 'ng_search_history.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../../widgets/app_icon.dart';
 
@@ -133,6 +134,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   bool _stepsRegistered = false;
 
   String _text = '';
+  NgFocusKey? _pendingExit;
 
   /// The chosen tab; null is "All".
   NgSearchKind? _tab;
@@ -214,7 +216,15 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       final tab = _tab;
       if (tab != null && _search.count(tab) == 0) _tab = null;
     });
-    if (!_search.isSearching && _search.hasQuery && !_search.failed) _remember();
+    // Right pressed while the first results were still on their way: take it once they land.
+    final exit = _pendingExit;
+    if (exit != null && _search.total > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _pendingExit != exit) return;
+        _pendingExit = null;
+        if (_hasFocus && _focus?.focusedKey == exit && _search.total > 0) _focusResultsStart();
+      });
+    }
     if (!(inResults || inTabs)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || revision != _revision) return;
@@ -336,6 +346,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   // ---- Text ----
 
   void _setText(String value, {bool immediate = false}) {
+    _pendingExit = null;
     searchTextChanged(value);
     setState(() => _text = value);
     _search.setQuery(value, immediate: immediate);
@@ -421,7 +432,13 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     if (catalog != null) unawaited(showCatalogItemMenu(context, catalog));
   }
 
-  KeyEventResult _onRawKey(FocusNode node, KeyEvent event) => ngSearchInput(event, onType: _type, onDelete: _delete);
+  KeyEventResult _onRawKey(FocusNode node, KeyEvent event) {
+    // Any other key (Left, typing) cancels a Right that is waiting for results.
+    if ((event is KeyDownEvent || event is KeyRepeatEvent) && event.logicalKey != LogicalKeyboardKey.arrowRight) {
+      _pendingExit = null;
+    }
+    return ngSearchInput(event, onType: _type, onDelete: _delete);
+  }
 
   // ---- What is shown ----
 
@@ -895,7 +912,8 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                 onManageHistory: () => unawaited(manageSearchHistory((q) => _setText(q, immediate: true))),
                 onPickRecent: (query) => _setText(query, immediate: true),
                 onExitRight: () {
-                  _focusResultsStart();
+                  // Nothing to land on yet while the search runs: keep the Right and take it when results arrive.
+                  if (!_focusResultsStart() && _search.isSearching) _pendingExit = _focus?.focusedKey;
                 },
                 // Left from the keyboard's left column reaches the rail, like Back from it.
                 onExitLeft: () {

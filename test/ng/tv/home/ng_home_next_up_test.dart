@@ -1,0 +1,56 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/media_hub.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/ng/tv/home/ng_home_screen.dart';
+
+import '../../../test_helpers/media_items.dart';
+
+/// 12-17: Keep watching on Home also lists the next episode of shows the viewer is part way through, from the show
+/// libraries' own Continue Watching hubs (what the TV Shows page shows), not only paused episodes.
+void main() {
+  MediaItem episode(String id, String show, {int? offset}) => testMediaItem(
+    id: id,
+    kind: MediaKind.episode,
+    title: 'Episode $id',
+    grandparentId: show,
+    grandparentTitle: 'Show $show',
+    serverId: 's1',
+    durationMs: 1000,
+    viewOffsetMs: offset,
+  );
+  MediaItem movie(String id) => testMediaItem(id: id, kind: MediaKind.movie, title: 'Movie $id', serverId: 's1');
+
+  test('takes the unwatched episodes of the Continue Watching hub, one per show', () {
+    final hubs = [
+      MediaHub(
+        id: '/hubs/sections/2/inprogress',
+        identifier: 'tv.inprogress.2',
+        title: 'Continue Watching',
+        type: 'episode',
+        serverId: 's1',
+        items: [episode('a2', 'a'), episode('b5', 'b', offset: 300), episode('a3', 'a'), episode('c1', 'c')],
+      ),
+      MediaHub(
+        id: '/hubs/sections/2/recent',
+        identifier: 'tv.recentlyadded.2',
+        title: 'Recently Added',
+        type: 'episode',
+        serverId: 's1',
+        items: [episode('d1', 'd')],
+      ),
+    ];
+    expect(ngLibraryNextUpEpisodes(hubs).map((item) => item.id), ['a2', 'c1']);
+  });
+
+  test('appends only shows Continue Watching does not already hold, keeping the list when nothing is new', () {
+    final onDeck = [episode('a1', 'a', offset: 200), movie('m1')];
+    expect(ngMergeKeepWatching(onDeck, [episode('a2', 'a'), episode('c1', 'c')]).map((item) => item.id), [
+      'a1',
+      'm1',
+      'c1',
+    ]);
+    expect(identical(ngMergeKeepWatching(onDeck, [episode('a2', 'a')]), onDeck), isTrue);
+    expect(identical(ngMergeKeepWatching(onDeck, const []), onDeck), isTrue);
+  });
+}
