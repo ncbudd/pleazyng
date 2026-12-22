@@ -164,8 +164,10 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
             (newest_tv, "tv-apk"), ({"id": "tv-current", "versionCode": 3220}, None),
             (older_tv, "old-tv-apk"), (None, None),
             (self.amazon_targeting(), "new-tv-targeting"), (None, None), (firetv_targets, None),
+            (tablet_targets, "existing-tablet-targeting"),
             (tablet, "tablet-apk"), ({"id": "tablet", "versionCode": 500000220}, None),
             (self.amazon_targeting(), "new-tablet-targeting"), (None, None), (tablet_targets, None),
+            (automotive_targets, "existing-automotive-targeting"),
             (automotive, "automotive-apk"), ({"id": "automotive", "versionCode": 1000000220}, None),
             (self.amazon_targeting(), "new-automotive-targeting"), (None, None), (automotive_targets, None),
             ([{"id": "tv-current", "versionCode": 3220},
@@ -193,16 +195,64 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
             delivery.validate_profile_variants(store, "/edit", [first, second], "firetv")
         self.assertEqual(store.call.call_count, 2)
 
-    def test_unclassified_legacy_target_error_names_the_device(self):
-        targets = self.amazon_targeting("firetv")
-        targets["amazonDevices"].append({"id": "unknown", "name": "Echo Show 21", "status": "TARGETING"})
+    def test_unclassified_legacy_targets_are_preserved_by_device_id(self):
+        older = {"id": "tv-old", "versionCode": 3210}
+        newer = {"id": "tv-current", "versionCode": 3215}
+        first = self.amazon_targeting_subset("firetv", {"firetv-0"})
+        second = self.amazon_targeting_subset("firetv", {"firetv-1"})
+        legacy_catalog = [
+            {"id": "legacy-hisense", "name": "Hisense A4NF", "status": "NOT_TARGETING"},
+            {"id": "legacy-echo", "name": "Echo Show 15 (Gen 2)", "status": "NOT_TARGETING"},
+            {"id": "legacy-tcl", "name": "TCL QM64L Premium QD-Mini LED TV", "status": "NOT_TARGETING"},
+        ]
+        first["amazonDevices"].extend(
+            [dict(legacy_catalog[0], status="TARGETING"), *legacy_catalog[1:]]
+        )
+        second["amazonDevices"].extend(
+            [legacy_catalog[0], dict(legacy_catalog[1], status="TARGETING"), legacy_catalog[2]]
+        )
         store = Mock()
-        store.call.return_value = (targets, None)
+        store.call.side_effect = [(first, None), (second, None)]
 
-        with self.assertRaisesRegex(RuntimeError, "unclassified device\\(s\\): 'Echo Show 21'"):
-            delivery.existing_profile_targeting(
-                store, "/edit", {"id": "tv-current", "versionCode": 3219}, "firetv"
+        retained = delivery.validate_profile_variants(
+            store, "/edit", [older, newer], "firetv"
+        )
+
+        self.assertEqual(retained, {"legacy-hisense", "legacy-echo"})
+        self.assertEqual(store.call.call_count, 2)
+
+        replacement = self.amazon_targeting("firetv")
+        replacement["amazonDevices"].extend(legacy_catalog)
+        expected = json.loads(json.dumps(replacement))
+        expected["amazonDevices"][-3]["status"] = "TARGETING"
+        expected["amazonDevices"][-2]["status"] = "TARGETING"
+        store.call.side_effect = [(replacement, "read-targets"), (None, None), (expected, None)]
+        store.reset_mock()
+        receipt = {}
+
+        delivery.target_binary(
+            store, "/edit", {"id": "tv-next"}, "firetv", receipt,
+            retained_legacy_device_ids=retained,
+        )
+
+        targeted = {
+            device["id"] for device in store.call.call_args_list[1].kwargs["payload"]["amazonDevices"]
+            if device["status"] == "TARGETING"
+        }
+        self.assertEqual(receipt["firetv_targeted_devices"], 104)
+        self.assertTrue({"legacy-hisense", "legacy-echo"}.issubset(targeted))
+        self.assertNotIn("legacy-tcl", targeted)
+
+    def test_missing_legacy_target_blocks_replacement(self):
+        store = Mock()
+        store.call.return_value = (self.amazon_targeting("firetv"), "read-targets")
+
+        with self.assertRaisesRegex(RuntimeError, "refusing to drop compatibility"):
+            delivery.target_binary(
+                store, "/edit", {"id": "tv-next"}, "firetv", {},
+                retained_legacy_device_ids={"missing-legacy-device"},
             )
+
         self.assertEqual(store.call.call_count, 1)
 
     def test_three_device_profiles_are_added_in_one_edit(self):
@@ -220,7 +270,7 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         store = Mock()
         store.call.side_effect = [
             (None, None), ({"id": "edit"}, "created"), ([old], None),
-            (old, "old-etag"), (firetv, None), (initial, "tv-target"),
+            (initial, "existing-tv-target"), (old, "old-etag"), (firetv, None), (initial, "tv-target"),
             (None, None), (firetv_targets, None), (tablet, None), (initial, "tablet-target"),
             (None, None), (tablet_targets, None), (automotive, None), (initial, "auto-target"),
             (None, None), (auto_targets, None), ([firetv, tablet, automotive], None),
@@ -230,8 +280,8 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         receipt = {}
         self.assertEqual(delivery.submit(store, packages, "v3.0.61", receipt), "submitted_for_review")
         calls = store.call.call_args_list
-        self.assertEqual(calls[8].args[1:], ("POST", "/edit/apks/upload"))
-        self.assertEqual(calls[12].args[1:], ("POST", "/edit/apks/upload"))
+        uploads = [call for call in calls if call.args[1:] == ("POST", "/edit/apks/upload")]
+        self.assertEqual(len(uploads), 2)
         self.assertEqual(calls[-1].args[1:], ("POST", "/edit/commit"))
         self.assertEqual(calls[-1].kwargs["etag"], "validated")
         self.assertEqual(receipt["previous_version_codes"], {"firetv": 3209})
@@ -327,7 +377,7 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         store = Mock()
         store.call.side_effect = [
             (None, None), ({"id": "edit"}, "created"), ([old], None),
-            (old, "old-apk"), (firetv, None), (initial, "tv-target"), (None, None),
+            (initial, "existing-tv-target"), (old, "old-apk"), (firetv, None), (initial, "tv-target"), (None, None),
             (firetv_targets, None), (tablet, None), (initial, "tablet-target"), (None, None),
             (tablet_targets, None), (automotive, None), (initial, "auto-target"), (None, None),
             (auto_targets, None), ([firetv, tablet, automotive], None), ({"listings": {}}, None),
