@@ -132,6 +132,57 @@ void main() {
     expect(await NgLibraryTabCache.readDiskHubs(key), isNull);
   });
 
+  test('profile identifiers that sanitize to the same text keep separate disk caches', () async {
+    NgLibraryTabCache.useProfile('ann/profile');
+    final data = _Data();
+    final home = NgLibraryTabCache.hubsForLibrary(data, _shows);
+    data.calls.single.complete(_hubs('Ann'));
+    await home;
+    for (var i = 0; i < 1000 && await NgLibraryTabCache.readDiskHubs(key) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+
+    NgLibraryTabCache.useProfile('ann_profile');
+    expect(await NgLibraryTabCache.readDiskHubs(key), isNull);
+  });
+
+  test('library identifiers that sanitize to the same text keep separate disk caches', () async {
+    NgLibraryTabCache.useProfile('library-keys');
+    final firstKey = 'server:a|library:1';
+    final secondKey = 'server?a|library?1';
+    final session = NgLibraryTabCache.session;
+    NgLibraryTabCache.putHubs(firstKey, _hubs('First library'), session: session);
+    for (var i = 0; i < 1000 && await NgLibraryTabCache.readDiskHubs(firstKey) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    NgLibraryTabCache.putHubs(secondKey, _hubs('Second library'), session: session);
+    for (var i = 0; i < 1000 && await NgLibraryTabCache.readDiskHubs(secondKey) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+
+    expect((await NgLibraryTabCache.readDiskHubs(firstKey))?.single.items.first.title, 'First library');
+    expect((await NgLibraryTabCache.readDiskHubs(secondKey))?.single.items.first.title, 'Second library');
+  });
+
+  test('expired snapshots are pruned even when their libraries are not visited', () async {
+    addTearDown(() => NgLibraryTabCache.now = DateTime.now);
+    NgLibraryTabCache.useProfile('prune');
+    NgLibraryTabCache.now = () => DateTime(2026, 12, 21, 12);
+    final data = _Data();
+    final home = NgLibraryTabCache.hubsForLibrary(data, _shows);
+    data.calls.single.complete(_hubs('Old snapshot'));
+    await home;
+    for (var i = 0; i < 1000 && await NgLibraryTabCache.readDiskHubs(key) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final cacheFolder = Directory('${root.path}/ng_library');
+    expect(await cacheFolder.list(recursive: true).where((entry) => entry.path.endsWith('.json')).length, 1);
+
+    NgLibraryTabCache.now = () => DateTime(2026, 12, 23, 12);
+    await NgLibraryTabCache.prewarmSubjects(_Data(), const []);
+    expect(await cacheFolder.list(recursive: true).where((entry) => entry.path.endsWith('.json')).length, 0);
+  });
+
   test('loading Genres does not make old rows count as fresh', () async {
     NgLibraryTabCache.putGenres(key, const [], session: NgLibraryTabCache.session);
     expect(NgLibraryTabCache.isStale(key), isTrue);

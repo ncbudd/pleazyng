@@ -3,10 +3,12 @@ import '../../../utils/home_section_builder.dart';
 import '../home/ng_home_view_all.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../detail/ng_more_panel.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
@@ -2534,11 +2536,12 @@ class NgCachedLibraryTabs {
 abstract final class NgLibraryTabCache {
   static const int _maxEntries = 8;
   static const int _maxBrowseModels = 3;
+  static const int _maxDiskEntries = 64;
   static const int _diskVersion = 2; // Version 2 stores the server's hubs; Recommended prepares them on read.
   static const Duration _ttl = Duration(minutes: 3);
   static const Duration _staleAfter = Duration(seconds: 45);
   static const Duration _diskMaxAge = Duration(hours: 24);
-  static final RegExp _unsafeKeyChars = RegExp(r'[^a-zA-Z0-9_-]');
+  static const Duration _temporaryFileMaxAge = Duration(hours: 1);
   static int _tempCounter = 0;
 
   static final Map<String, NgCachedLibraryTabs> _entries = {};
@@ -2560,6 +2563,7 @@ abstract final class NgLibraryTabCache {
     if (next == _profile) return;
     _profile = next;
     clear();
+    unawaited(_pruneDiskCache());
   }
 
   static String keyOf(NgLibrarySubject subject) =>
@@ -2656,8 +2660,7 @@ abstract final class NgLibraryTabCache {
   }
 
   static String _safe(String value) {
-    final safe = value.replaceAll(_unsafeKeyChars, '_');
-    return safe.isEmpty ? '_' : safe;
+    return sha256.convert(utf8.encode(value)).toString();
   }
 
   static Future<List<MediaHub>?> readDiskHubs(String key) async {
@@ -2665,9 +2668,15 @@ abstract final class NgLibraryTabCache {
       final file = await _diskFile(key);
       if (!await file.exists()) return null;
       final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map || decoded['version'] != _diskVersion) return null;
+      if (decoded is! Map || decoded['version'] != _diskVersion) {
+        unawaited(_deleteDiskHubs(key));
+        return null;
+      }
       final savedAt = DateTime.tryParse(decoded['savedAt'] as String? ?? '');
-      if (savedAt == null || now().difference(savedAt) > _diskMaxAge) return null;
+      if (savedAt == null || now().difference(savedAt) > _diskMaxAge) {
+        unawaited(_deleteDiskHubs(key));
+        return null;
+      }
       final rawHubs = decoded['hubs'];
       if (rawHubs is! List) return null;
       final hubs = <MediaHub>[];
@@ -2727,6 +2736,7 @@ abstract final class NgLibraryTabCache {
       temp = File('${target.path}.${_tempCounter++}.tmp');
       await temp.writeAsString(payload, flush: true);
       await temp.rename(target.path);
+      await _pruneDiskCache();
     } catch (_) {
       try {
         if (temp != null && await temp.exists()) await temp.delete();
@@ -2739,6 +2749,46 @@ abstract final class NgLibraryTabCache {
       final file = await _diskFile(key);
       if (await file.exists()) await file.delete();
     } catch (_) {}
+  }
+
+  /// Removes expired snapshots and keeps the active profile's disk cache
+  /// bounded. These files are app-owned snapshots, never server library data.
+  static Future<void> _pruneDiskCache() async {
+    try {
+      final folder = _safe(_profile);
+      final root = await getApplicationSupportDirectory();
+      final directory = Directory(p.join(root.path, 'ng_library', folder));
+      if (!await directory.exists()) return;
+      final current = now();
+      final snapshots = <({File file, DateTime modified})>[];
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = p.basename(entity.path);
+        final temporary = name.endsWith('.tmp');
+        if (!temporary && !name.endsWith('.json')) continue;
+        try {
+          final modified = (await entity.stat()).modified;
+          final age = current.difference(modified);
+          if ((temporary && age > _temporaryFileMaxAge) || (!temporary && age > _diskMaxAge)) {
+            await entity.delete();
+          } else if (!temporary) {
+            snapshots.add((file: entity, modified: modified));
+          }
+        } on FileSystemException {
+          // Another cache operation may have removed this stale entry already.
+        }
+      }
+      snapshots.sort((a, b) => b.modified.compareTo(a.modified));
+      for (final snapshot in snapshots.skip(_maxDiskEntries)) {
+        try {
+          await snapshot.file.delete();
+        } on FileSystemException {
+          // Concurrent invalidation is harmless.
+        }
+      }
+    } catch (_) {
+      // A cache cleanup failure must not prevent library browsing.
+    }
   }
 
   /// Quietly pre-warms Recommended hubs for the top visible video libraries
@@ -2759,6 +2809,7 @@ abstract final class NgLibraryTabCache {
   }
 
   static Future<void> prewarmSubjects(AppLibraryData data, List<NgLibrarySubject> subjects) async {
+    await _pruneDiskCache();
     final session = _session;
     for (final s in subjects.take(2)) {
       if (session != _session) return;

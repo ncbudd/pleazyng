@@ -6,7 +6,7 @@
 - Label the Podcasts filter "All" instead of "All books", and keep the startup diagnostics when Android starts the app only for its background music service.
 - On TV, keep the highlighted Home card on screen after playback, open the menu with Left from Games and book pages, show the last menu entry in full, keep the Games buttons clear of the clock and keep source icons visible on the highlighted row.
 - Skip the launch-screen theme when Android starts the app only for its background music service, instead of logging an error.
-- Open TV libraries faster: keep recently used library tabs, prepare the top libraries after start and show saved rows on a cold start. Keep each profile's library rows and watched marks separate.
+- Open TV libraries faster: keep recently used library tabs, prepare the top libraries after start and show saved rows on a cold start. Keep each profile's library rows and watched marks separate, and expire old snapshots from the bounded cache.
 - On TV, load and select downloaded subtitles in the player, add next episodes to Continue Watching, and keep the saved sort when a library opens grouped or on a genre.
 - On TV, stop redrawing hidden player controls, keep only used searches under Recent searches, count merged libraries once, line up person-page posters, fit long cast names on their cards and show the year of a show's newest episode.
 - Recover failed tvOS and Tizen release packages from the captured source run, preserve successful platform artifacts, and tie temporary size thresholds to measured packages.
