@@ -4,7 +4,7 @@
 - Stage both on-demand motion model packs before Google Play packaging and verify the NPU and Tensor models in the finished bundle.
 - Run Intel Mac compatibility checks on the requested Apple runner pool and avoid private runner permissions for hosted Apple releases.
 - Keep Nix package metadata current when a release reuses Android packages from a verified build or assembly retry.
-- Keep karaoke analysis pins compatible with Python 3.11, 3.12 and 3.13, and align Android motion export with LiteRT Torch 0.11.1 and the Google Tensor SDK 2.5 nightly.
+- Keep karaoke analysis pins compatible with Python 3.11, 3.12 and 3.13, and align Android motion export with LiteRT Torch 0.11.1 and the Google Tensor SDK 2.6 nightly.
 - Update the server WebRTC transport and verified CI and test tooling pins.
 - Build the private-network runtime with the pinned Go toolchain on Apple platforms, Tizen, webOS and both Windows architectures. On ARM64, select MinGW Clang for Go during tests and packaging while Flutter plugins keep MSVC.
 - Refresh the Android Gradle plugin, Gradle, Media3 and XZ dependencies, add the JUnit Platform launcher, and keep Android model-pack tests within the decoder's memory budget.
