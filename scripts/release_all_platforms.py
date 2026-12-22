@@ -939,8 +939,15 @@ def select_apple_runner_pool(requested: str) -> str:
 def captured_release_uses_private_ci(
     candidate_ref: str | None, apple_route: str | None, *, signing_unavailable: bool,
 ) -> bool:
-    """Watch captured main releases for the capacity-selected Rosetta job too."""
-    return bool(candidate_ref) and apple_route != "hosted" and not signing_unavailable
+    """Only explicitly private Apple CI needs the local JIT launcher.
+
+    The shared broker owns automatic Rosetta jobs. Starting a second launcher
+    races its scoped assignment and requires unnecessary org runner access.
+    """
+    if not candidate_ref or signing_unavailable or apple_route == "hosted":
+        return False
+    return (apple_route != "auto"
+            or configured_repo_variables().get("APPLE_NATIVE_CI_RUNNER_POOL") == "private")
 
 
 def private_apple_host_reachable() -> bool:

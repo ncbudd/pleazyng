@@ -61,8 +61,14 @@ provisioning, and reassess it when the pinned engine's host tools change.
 
 ## Automatic queue handling
 
-The release orchestrator starts `scripts/launch_queued_apple_jit_jobs.py` when a
-PlezyNG run contains queued or active Apple JIT jobs. The controller watches
+The shared runner broker owns automatic Rosetta jobs on captured releases.
+The orchestrator watches their GitHub status without launching a second runner
+or querying the organization runner group. The workflow still requires a fresh
+capacity receipt, trusted main source and a run-scoped label. Use the local
+controller only for explicitly private Apple lanes.
+
+The release orchestrator starts `scripts/launch_queued_apple_jit_jobs.py` for
+explicitly private Apple jobs. The controller watches
 the run, launches one job at a time on the single Mac slot, waits for each job
 to finish, archives its runner diagnostics, and removes only that completed
 run/job/attempt directory before starting the next Apple job. The GitHub run is

@@ -173,7 +173,7 @@ class AppleRunnerRoutingTests(unittest.TestCase):
     @patch("release_all_platforms.wait_for_run")
     @patch("release_all_platforms.workflow_runs")
     @patch("release_all_platforms.command")
-    def test_captured_dispatch_watches_for_rosetta_unless_mac_unavailable(
+    def test_captured_dispatch_leaves_automatic_rosetta_to_shared_broker(
         self, _command, workflow_runs, wait_for_run_mock, variables,
     ) -> None:
         run = {
@@ -183,7 +183,8 @@ class AppleRunnerRoutingTests(unittest.TestCase):
         }
         workflow_runs.return_value = [run]
         for pool, route, signing_unavailable, expected in (
-            ("", "auto", False, True),
+            ("", "auto", False, False),
+            ("", "private", False, True),
             ("private", "auto", False, True),
             ("private", "auto", True, False),
             ("", "hosted", False, False),
