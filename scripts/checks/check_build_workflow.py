@@ -1937,12 +1937,12 @@ require(
     "tvOS dependency receipt must be covered by the unsigned package attestation",
 )
 
-unit_tests = job_block(ci_text, "test-extras")
+unit_tests = job_block(ci_text, "reader-browser")
 chrome_setup = named_step(unit_tests, "Configure Flutter Chrome executable")
 chrome_test = named_step(unit_tests, "Run wakelock_plus Chrome tests")
 require(
-    "command -v google-chrome" in chrome_setup
-    and "command -v chromium" in chrome_setup
+    "require('playwright').chromium.executablePath()" in chrome_setup
+    and 'test -x "$browser_path"' in chrome_setup
     and "CHROME_EXECUTABLE=%s" in chrome_setup
     and "flutter test --platform chrome --timeout 60s" in chrome_test
     and "timeout-minutes: 10" in chrome_test,

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Install the Go version required by Private Connections before Linux and Android builds and TV acceptance tests.
 - Keep Flutter inside each Apple job’s verified APFS workspace and install Chromium’s required libraries for reader tests.
 - Document the current Google Play billing sandbox qualification state.
 - Fix Android test builds on private runners by using their network proxy for FFmpeg and Android SDK downloads.

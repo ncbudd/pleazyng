@@ -1193,6 +1193,12 @@ jobs:
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation' || needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox') && runner.environment == 'github-hosted' }}
         run: python3 scripts/prepare_android_sdk.py install --direct-egress
 
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
       - name: Load pinned Flutter SDK
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation' || needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox') }}
         shell: bash
@@ -4998,6 +5004,12 @@ jobs:
         with:
           ref: ${{ inputs.recovery_source_sha || github.sha }}
           persist-credentials: false
+
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
 
       - name: Load pinned Flutter SDK
         shell: bash

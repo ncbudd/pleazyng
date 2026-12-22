@@ -161,6 +161,12 @@ jobs:
           fi
           python3 scripts/changelog.py validate --mode range --base "$CHANGELOG_BASE" --head "$CHANGELOG_HEAD"
 
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
       - name: Load pinned Flutter SDK
         shell: bash
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
@@ -267,6 +273,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
       - name: Load pinned Flutter SDK
         shell: bash
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
@@ -325,6 +337,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
       - name: Load pinned Flutter SDK
         shell: bash
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
@@ -373,25 +391,6 @@ jobs:
             test/services/webos_plex_playback_test.dart \
             test/services/webos_jellyfin_playback_test.dart \
             test/games/game_catalog_screen_test.dart
-
-      - name: Install wakelock_plus test dependencies
-        working-directory: packages/wakelock_plus
-        run: flutter pub get --enforce-lockfile
-
-      - name: Run wakelock_plus VM tests
-        working-directory: packages/wakelock_plus
-        run: flutter test test/wakelock_plus_linux_plugin_test.dart
-
-      - name: Configure Flutter Chrome executable
-        run: |
-          browser_path="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          test -x "$browser_path"
-          printf 'CHROME_EXECUTABLE=%s\n' "$browser_path" >> "$GITHUB_ENV"
-
-      - name: Run wakelock_plus Chrome tests
-        working-directory: packages/wakelock_plus
-        timeout-minutes: 10
-        run: flutter test --platform chrome --timeout 60s --dart-define=WEB_PLUGIN_TESTS=true test/wakelock_plus_web_plugin_test.dart
 
       # The vendored atomic-write patch has to keep the upstream contract, not
       # just the new behaviour. Upstream's own suites are the check for that.
@@ -457,6 +456,26 @@ jobs:
       - name: Run real reader browser checks
         working-directory: tools/reader-tests
         run: npm test
+
+      - name: Install wakelock_plus test dependencies
+        working-directory: packages/wakelock_plus
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run wakelock_plus VM tests
+        working-directory: packages/wakelock_plus
+        run: flutter test test/wakelock_plus_linux_plugin_test.dart
+
+      - name: Configure Flutter Chrome executable
+        working-directory: tools/reader-tests
+        run: |
+          browser_path="$(node -p "require('playwright').chromium.executablePath()")"
+          test -x "$browser_path"
+          printf 'CHROME_EXECUTABLE=%s\n' "$browser_path" >> "$GITHUB_ENV"
+
+      - name: Run wakelock_plus Chrome tests
+        working-directory: packages/wakelock_plus
+        timeout-minutes: 10
+        run: flutter test --platform chrome --timeout 60s --dart-define=WEB_PLUGIN_TESTS=true test/wakelock_plus_web_plugin_test.dart
 
   test:
     name: Unit Tests
@@ -738,6 +757,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
 
       - name: Load pinned Flutter SDK
         shell: bash
@@ -1420,6 +1445,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
 
       - name: Load pinned Flutter SDK
         shell: bash

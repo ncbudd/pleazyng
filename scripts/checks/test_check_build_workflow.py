@@ -55,6 +55,23 @@ class BuildWorkflowGuardTest(unittest.TestCase):
                 self.assertIs(go['with']['cache'], False)
                 self.assertLess(steps.index(go), [s.get('name') for s in steps].index(consumer))
 
+    def test_linux_flutter_jobs_install_go_before_native_hooks(self):
+        for workflow, consumers in {
+            'ci': ('analyze', 'test-shards', 'test-extras', 'linux-native-test', 'linux-packages'),
+            'build': ('linux-bundle', 'linux-bundle-arm64', 'android-variant'),
+            'tizen': ('validate',),
+        }.items():
+            jobs = yaml.safe_load((ROOT / '.github/workflows' / f'{workflow}.yml').read_text())['jobs']
+            for job in consumers:
+                with self.subTest(workflow=workflow, job=job):
+                    steps = jobs[job]['steps']
+                    go = next(s for s in steps if s.get('uses', '').startswith('actions/setup-go@'))
+                    self.assertRegex(go['uses'], r'^actions/setup-go@[a-f0-9]{40}$')
+                    self.assertEqual(go['with']['go-version-file'], 'native/private_network/go.mod')
+                    self.assertIs(go['with']['cache'], False)
+                    flutter = next(s for s in steps if s.get('uses', '').startswith('subosito/flutter-action@'))
+                    self.assertLess(steps.index(go), steps.index(flutter))
+
     def test_windows_build_installs_private_network_go_before_flutter_assets(self):
         workflow = yaml.safe_load(self._workflow())
         steps = workflow['jobs']['build-windows']['steps']
