@@ -1,6 +1,9 @@
 {
   "anvil": {
-    "packed_sha256": "b40c63aae4507e5a81145dbacb99c5c2f6dcd02ad1b2cdd880f7333a19f36d09"
+    "packed_sha256": {
+      "s": "5a2495a63a5bcfc35c95032f531156da888a32f048950ded68375845b0b2f534",
+      "m": "6ffd632cb75b75bd866d93a1768ba1f994e08cbb5a6e1a62b3c2f5c66ffe9b0b"
+    }
   },
   "pdf": {
     "engine": "https://github.com/wasm3/wasm3.git",

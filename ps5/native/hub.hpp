@@ -108,7 +108,7 @@ struct Hub {
         add("Profile 7 frames this session",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer","Experimental",[]{
         });
-        add("Motion smoothing","Neural in player settings   /   "+std::to_string(pleazyng_anvil_count())+" ANVIL-S frames",
+        add("Motion smoothing","Neural in player settings   /   "+std::to_string(pleazyng_anvil_count())+" ANVIL frames",
             std::to_string(pleazyng_neural_count())+" generated",[]{
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });

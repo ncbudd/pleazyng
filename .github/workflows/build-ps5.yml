@@ -19,7 +19,7 @@ on:
     branches: [main]
     paths:
       - 'ps5/**'
-      - 'assets/motion_models/anvil-s-540p.onnx'
+      - 'assets/motion_models/desktop/*.onnx'
       - 'assets/motion_models/manifest.json'
       - 'assets/licenses/ANVIL_MIT_LICENSE.txt'
       - 'lib/navigation/navigation_tabs.dart'

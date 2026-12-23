@@ -35,7 +35,7 @@ int main(int argc,char **argv){
     AVFrame *a=picture(4),*b=picture(0),*cut=picture(-1);
     plz_motion m={0};
     assert(!plz_interpolate(&m,a,0) && !m.previous);
-    m.enabled=1;
+    m.enabled=1;m.quality=1;
     assert(!plz_interpolate(&m,a,0));
     assert(plz_interpolate(&m,b,41666));
     assert(m.middle->pts==20833);

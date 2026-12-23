@@ -29,7 +29,7 @@ REQUIRED = {
     "sce_sys/pic0.png", "sce_sys/pic1.png", "assets/certs/cacert.pem",
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
     "assets/web/log.html",
-    "assets/pleazyng/anvil-s.bin", "assets/licenses/pleazyng/ANVIL_MIT_LICENSE.txt",
+    "assets/pleazyng/anvil-s.bin", "assets/pleazyng/anvil-m.bin", "assets/licenses/pleazyng/ANVIL_MIT_LICENSE.txt",
     "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",
     "assets/licenses/pleazyng/libarchive.txt", "assets/licenses/pleazyng/libwebp.txt",
     "assets/licenses/pleazyng/EVO-NOTICE", "assets/licenses/pleazyng/components.json",
@@ -62,7 +62,7 @@ def source_bundle(tree, target):
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         files.add("scripts/pleazyng-direct/" + file)
     files.add("scripts/pleazyng-unarr.sh")
-    files.add("projects/evoplayer/assets/pleazyng/anvil-s.bin")
+    files.update(f"projects/evoplayer/assets/pleazyng/anvil-{key}.bin" for key in ("s", "m"))
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
     for path in (tree / "projects/evoplayer/include/pleazyng").glob("*.hpp"):
         files.add(path.relative_to(tree).as_posix())
@@ -77,15 +77,18 @@ def source_bundle(tree, target):
         for pattern in ("*.cpp", "*.inc", "*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
-        for file in ("assets/motion_models/anvil-s-540p.onnx", "assets/motion_models/manifest.json",
+        for file in ("assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
+                     "assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx", "assets/motion_models/manifest.json",
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
 
 
 def verify_source(path, version):
-    required = {"pleazyng/ps5/anvil.py", "pleazyng/assets/motion_models/anvil-s-540p.onnx",
+    required = {"pleazyng/ps5/anvil.py", "pleazyng/assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
+                "pleazyng/assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx",
                 "pleazyng/assets/motion_models/manifest.json", "pleazyng/assets/licenses/ANVIL_MIT_LICENSE.txt",
                 "player/projects/evoplayer/assets/pleazyng/anvil-s.bin",
+                "player/projects/evoplayer/assets/pleazyng/anvil-m.bin",
                 "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
                 "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
                 "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "pleazyng/lib/ng/tv/shell/ng_rail_entries.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
@@ -164,8 +167,9 @@ def verify_folder(path, version):
         require(hashlib.sha256(read("assets/pleazyng/pdfium.wasm")).hexdigest() == LOCK["pdf"]["sha256"],
                 "Incorrect PDFium module")
         require(len(read("assets/licenses/pleazyng/pdfium-THIRD_PARTY_NOTICES.md")) > 10000, "Missing PDFium notices")
-        require(hashlib.sha256(read("assets/pleazyng/anvil-s.bin")).hexdigest() == LOCK["anvil"]["packed_sha256"],
-                "Incorrect ANVIL-S weights")
+        for name in ("s", "m"):
+            require(hashlib.sha256(read(f"assets/pleazyng/anvil-{name}.bin")).hexdigest()
+                    == LOCK["anvil"]["packed_sha256"][name], f"Incorrect ANVIL-{name.upper()} weights")
         require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")
         require(b"BEGIN CERTIFICATE" in read("assets/certs/cacert.pem"), "Missing HTTPS trust roots")
         require(len(read("assets/licenses/pleazyng/unarr-COPYING")) > 1000, "Missing comic decoder license")

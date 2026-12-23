@@ -43,10 +43,10 @@ ffmpeg -nostdin -v error -f lavfi -i "color=gray:s=64x64:r=24" -frames:v 1 -c:v 
 gcc -O2 -std=c11 -I"$player/pp/include" ps5/tests/fel.c "${media[@]}" -lm -o "$tmp/fel"
 "$tmp/fel" "$tmp/el.hevc"
 gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/anvil.c "${media[@]}" -lm -o "$tmp/anvil"
-"$tmp/anvil" "$player/assets/pleazyng/anvil-s.bin"
-gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/motion.c "${media[@]}" -o "$tmp/motion"
+"$tmp/anvil" "$player/assets/pleazyng/anvil-s.bin" "$player/assets/pleazyng/anvil-m.bin"
+gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/motion.c "${media[@]}" -lm -o "$tmp/motion"
 "$tmp/motion" "$player/assets/pleazyng/anvil-s.bin"
-gcc -O2 -std=c11 -I"$player/include/pleazyng" -I"$player/pp/include" -I"$player/media/include" ps5/tests/postprocess.c "${media[@]}" -o "$tmp/postprocess"
+gcc -O2 -std=c11 -I"$player/include/pleazyng" -I"$player/pp/include" -I"$player/media/include" ps5/tests/postprocess.c "${media[@]}" -lm -o "$tmp/postprocess"
 "$tmp/postprocess" "$player/assets/pleazyng/anvil-s.bin"
 # Fake RPU payload for transport only. The FEL tests exercise reconstruction.
 cp "$tmp/el.hevc" "$tmp/layer.hevc"

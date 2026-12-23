@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Packed ANVIL-S inference. Only the qualified graph is compiled into the app.
+// Packed desktop ANVIL inference at source resolution.
 // Model data is read once per decoder. All feature buffers have zero halos.
 #pragma once
 #include <libavutil/cpu.h>
@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef struct AVSliceThread AVSliceThread;
 extern int avpriv_slicethread_create(AVSliceThread **,void *,void (*)(void *,int,int,int,int),void (*)(void *),int);
@@ -16,12 +17,20 @@ extern void avpriv_slicethread_free(AVSliceThread **);
 extern void avpriv_slicethread_execute(AVSliceThread *,int,int);
 
 typedef struct {int src,skip,dst,relu,w,h,ic,oc,k,stride,weights;} plz_layer;
+typedef struct {
+    const plz_layer *layers;
+    const int (*slots)[2];
+    int count,nslots,floats,halo;
+} plz_spec;
 #include "anvil_graph.hpp"
 typedef struct {
     float *model,*arena;
     const plz_layer *layer;
     AVSliceThread *pool;
-    int initialized,cooldown;
+    const plz_spec *spec;
+    plz_layer bound[48];
+    int w,h,output;
+    unsigned capacity;
 } plz_anvil;
 static void plz_anvil_free(plz_anvil *a){
     if(a->pool)avpriv_slicethread_free(&a->pool);
@@ -95,26 +104,68 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
         }
     }
 }
-static int plz_anvil_open(plz_anvil *a,const char *path){
-    if(a->initialized)return a->arena!=NULL;
-    a->initialized=1;
+static int plz_anvil_open(plz_anvil *a,const plz_spec *spec,const char *path){
+    if(a->spec==spec)return a->model!=NULL;
+    plz_anvil_free(a);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     if((av_get_cpu_flags()&required)!=required)return 0;
     FILE *f=fopen(path,"rb");
     if(!f)return 0;
-    float *model=av_malloc(ANVIL_FLOATS*sizeof(float));
-    int ok=model && fread(model,sizeof(float),ANVIL_FLOATS,f)==ANVIL_FLOATS && fgetc(f)==EOF && !ferror(f);
+    size_t size=spec->floats*sizeof(float);
+    float *model=av_malloc(size);
+    int ok=model && fread(model,1,size,f)==size && fgetc(f)==EOF && !ferror(f);
     fclose(f);
     if(!ok){av_free(model);return 0;}
-    if(!(a->arena=av_mallocz(ANVIL_ARENA*sizeof(float)))){av_free(model);return 0;}
-    a->model=model;
-    avpriv_slicethread_create(&a->pool,a,plz_anvil_rows,NULL,4);
+    a->model=model;a->spec=spec;
+    avpriv_slicethread_create(&a->pool,a,plz_anvil_rows,NULL,8);
     return 1;
 }
+
+// Resolve the graph's buffer slots once per tile shape. Each activation
+// has a zero border, even after resolution changes and buffer reuse.
+static int plz_anvil_size(plz_anvil *a,int w,int h){
+    const plz_spec *s=a->spec;
+    int offsets[24];
+    if(!s || w<16 || h<16 || w>1920 || h>1088 || ((w|h)&15) ||
+       s->nslots>24 || s->count>48)return 0;
+    if(a->w==w && a->h==h)return 1;
+    size_t total=0;
+    for(int i=0;i<s->nslots;i++){
+        int scale=s->slots[i][0];
+        offsets[i]=(int)total;
+        total+=(size_t)(w/scale+2)*(h/scale+2)*s->slots[i][1];
+    }
+    a->w=a->h=0;
+    av_fast_malloc(&a->arena,&a->capacity,total*sizeof(float));
+    if(!a->arena)return 0;
+    memset(a->arena,0,total*sizeof(float));
+    for(int i=0;i<s->count;i++){
+        plz_layer *l=&a->bound[i];
+        *l=s->layers[i];
+        l->src=offsets[l->src];
+        if(l->skip>=0)l->skip=offsets[l->skip];
+        l->dst=offsets[l->dst];
+        l->w=w/l->w;l->h=h/l->h;
+    }
+    a->w=w;a->h=h;a->output=a->bound[s->count-1].dst;
+    return 1;
+}
+
 static void plz_anvil_run(plz_anvil *a){
-    for(unsigned i=0;i<sizeof(plz_graph)/sizeof(*plz_graph);i++){
-        a->layer=&plz_graph[i];
-        if(a->pool && a->layer->h>=8)avpriv_slicethread_execute(a->pool,4,0);
+    for(int i=0;i<a->spec->count;i++){
+        a->layer=&a->bound[i];
+        if(a->pool && a->layer->h>=8)avpriv_slicethread_execute(a->pool,8,0);
         else plz_anvil_rows(a,0,0,1,1);
     }
 }
+
+// Traverse the padded image with phase-aligned overlapping windows.
+// Each output pixel is written once. Interior edges discard the complete
+// receptive field. Reflect only at the original image's right/bottom.
+typedef struct { int origin,first,end; } plz_window;
+static plz_window plz_tile(int start,int tile,int extent,int halo){
+    int x=start?start-halo:0;
+    if(x+tile>=extent)return (plz_window){extent-tile,start,extent};
+    return (plz_window){x,start,x+tile-halo};
+}
+static int plz_reflect(int x,int n){return x<n?x:2*n-2-x;}

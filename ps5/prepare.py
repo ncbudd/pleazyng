@@ -100,7 +100,7 @@ def adapt(tree, version):
     else:
         from anvil import compile_model
     if compile_model(app) != LOCK["anvil"]["packed_sha256"]:
-        raise ValueError("Unexpected packed ANVIL-S model")
+        raise ValueError("Unexpected packed ANVIL weights")
     param.write_text(json.dumps(params, indent=2) + "\n")
     (app / "VERSION").write_text(version + "\n")
     adapt_report(app / "assets/web/log.html")

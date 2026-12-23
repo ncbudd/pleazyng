@@ -312,22 +312,22 @@ def motion(app, decoder):
     service = app / 'core/src/services/SettingsService.cpp'
     settings = app / 'core/src/screens/SettingsScreen.cpp'
     replace(app / "core/include/evo/Common.hpp", "High = 2    // quarter-pel search, full-strength warp",
-            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3")
+            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3, AnvilS = 4, AnvilM = 5")
     replace(service, 'case MotionSmoothing::High: return "HIGH";',
-            'case MotionSmoothing::High: return "HIGH";\n        case MotionSmoothing::Neural: return "NEURAL";')
-    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 3')
+            'case MotionSmoothing::High: return "HIGH";\n        case MotionSmoothing::Neural: return "NEURAL";\n        case MotionSmoothing::AnvilS: return "ANVIL-S";\n        case MotionSmoothing::AnvilM: return "ANVIL-M";')
+    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 5')
     replace(service, '#include "evo_vdec.h"', '#include "evo_vdec.h"\nextern "C" void pleazyng_neural_set(int);')
     replace(service, 'bool SettingsService::saveSettings() {', '''bool SettingsService::saveSettings() {
-    pleazyng_neural_set(m_motionSmoothing==MotionSmoothing::Neural);''')
-    replace(service, '    if (schema < kSettingsSchema) saveSettings();', '''    pleazyng_neural_set(m_motionSmoothing==MotionSmoothing::Neural);
+    pleazyng_neural_set(int(m_motionSmoothing)>=3 ? int(m_motionSmoothing)-2 : 0);''')
+    replace(service, '    if (schema < kSettingsSchema) saveSettings();', '''    pleazyng_neural_set(int(m_motionSmoothing)>=3 ? int(m_motionSmoothing)-2 : 0);
     if (schema < kSettingsSchema) saveSettings();''')
     replace(settings, '24 -> 60 FPS ON THE GPU - SOFT EDGES AND HALOES AROUND FAST MOTION',
-            'LOW / HIGH ON GPU. NEURAL ON CPU FOR 20-30 FPS SDR AND HDR.')
+            'NEURAL 20-30 FPS. ANVIL-S / M FULL SIZE SDR, SLOW CPU. HDR USES NEURAL.')
     replace(settings, '''"../icons/icon_wind.png", 3, static_cast<int>(settings->getMotionSmoothing()));
-        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 4, static_cast<int>(settings->getMotionSmoothing()));
-        for (int i = 0; i < 4; ++i)''')
+        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 6, static_cast<int>(settings->getMotionSmoothing()));
+        for (int i = 0; i < 6; ++i)''')
     replace(app / 'core/src/Application.cpp', 'evo_agc_motion_smoothing_set_mode(static_cast<int>(m_settingsService->getMotionSmoothing()));',
-            '''evo_agc_motion_smoothing_set_mode(m_settingsService->getMotionSmoothing()==MotionSmoothing::Neural
+            '''evo_agc_motion_smoothing_set_mode(m_settingsService->getMotionSmoothing()>=MotionSmoothing::Neural
                     ? 0 : static_cast<int>(m_settingsService->getMotionSmoothing()));''')
     replace(decoder, 'static atomic_int plz_fel_auto=1;', '''#include "pleazyng/postprocess.hpp"
 static atomic_int plz_neural;
@@ -340,13 +340,16 @@ static atomic_int plz_fel_auto=1;''')
     replace(decoder, '    int r = vdec_receive_inner(v, out);', '''    int r=plz_post_pending(&v->post,out);
     if(!r){
         r=vdec_receive_inner(v,out);
-        if(r==1 && atomic_load(&plz_neural)){
+        int mode=atomic_load(&plz_neural);
+        if(r==1 && mode){
+            if(v->post.motion.quality!=mode-1)plz_post_reset(&v->post);
+            v->post.motion.quality=mode-1;
             const AVFrame *sw=v->backend==EVO_VDEC_BACKEND_NATIVE?NULL:v->frames[v->frame_idx];
             if(plz_post_frame(&v->post,out,sw)){
                 atomic_fetch_add(&plz_generated,1);
                 if(v->post.motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
             }
-        }else if((r || !atomic_load(&plz_neural)) && v->post.motion.enabled)
+        }else if((r || !mode) && v->post.motion.enabled)
             plz_post_reset(&v->post);
     }''')
     for action in ('flush','close'):

@@ -16,7 +16,7 @@ static void test_surface(int width,int height,int trc,int dovi){
         .planes={(uint8_t*)y,(uint8_t*)uv},.dovi=dovi?&rpu:NULL,.dovi_size=dovi?sizeof(rpu):0};
     for(int i=0;i<pitch*height/2;i+=2){uv[i]=517;uv[i+1]=507;}
     for(int i=0;i<pitch*height;i++)y[i]=513;
-    plz_post p={0};
+    plz_post p={0};p.motion.quality=1;
     assert(!plz_post_frame(&p,&src,NULL));
     for(int i=0;i<pitch*height;i++)y[i]=517;
     src.pts_us=41666;
@@ -51,7 +51,7 @@ int main(int argc,char **argv){
     assert(argc==2);model_path=argv[1];
     test_surface(102,94,AVCOL_TRC_ARIB_STD_B67,0);
     test_surface(3840,2160,AVCOL_TRC_SMPTE2084,1);
-    plz_post p={0};
+    plz_post p={0};p.motion.quality=1;
     AVFrame *f=av_frame_alloc();
     f->width=102;f->height=94;f->format=AV_PIX_FMT_YUV420P10LE;
     f->color_trc=AVCOL_TRC_BT709;
@@ -66,13 +66,16 @@ int main(int argc,char **argv){
     assert(plz_post_frame(&p,&frame,f));
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     assert(p.motion.anvil_used==((av_get_cpu_flags()&required)==required));
+    int fine=0;
     for(int y=0;y<f->height;y++){
         const uint16_t *line=(const uint16_t*)(frame.planes[0]+y*frame.strides[0]);
         for(int x=0;x<f->width;x++){
             int z=(x*37+y*53)%899+65;
-            assert(line[x]<=1023 && abs(line[x]-z)<=64 && (line[x]&3)==(z&3));
+            assert(line[x]<=1023 && abs(line[x]-z)<=64);
+            fine+=(line[x]&3)!=(z&3);
         }
     }
+    assert(!p.motion.anvil_used || fine>0);
     plz_post_reset(&p);
     assert(!plz_post_pending(&p,&frame));
     av_frame_free(&f);

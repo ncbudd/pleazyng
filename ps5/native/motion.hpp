@@ -1,136 +1,116 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CPU midpoint interpolation with prealigned ANVIL-S residuals.
+// CPU midpoint interpolation with optional source-resolution ANVIL residuals.
 #pragma once
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
 #include <stdlib.h>
 #include "motion_weights.hpp"
 #include "anvil.hpp"
-#include <libswscale/swscale.h>
 
 #ifndef PLZ_ANVIL_PATH
 #define PLZ_ANVIL_PATH "/app0/assets/pleazyng/anvil-s.bin"
 #endif
+#ifndef PLZ_ANVIL_M_PATH
+#define PLZ_ANVIL_M_PATH "/app0/assets/pleazyng/anvil-m.bin"
+#endif
 
-// D-nomv is a residual model. Use the same motion field for the midpoint
-// and the two prealigned inputs. Area sample 4x4 subcells per model pixel,
-// including the fractional blend with the stationary hypothesis.
 typedef struct { int8_t dx,dy; uint16_t confidence; } plz_flow;
 typedef struct {
     plz_anvil net;
     plz_flow field[256*135];
-    uint8_t correction[3][ANVIL_H*ANVIL_W+64];
-    struct SwsContext *up[2];
-    uint8_t *plane;
+    int16_t *delta;
     unsigned capacity;
-    int64_t elapsed;
-    unsigned samples;
 } plz_refinement;
 
 static float plz_unit(float x){return x<0?0:x>1?1:x;}
 
+// D-nomv takes six channels from the two prealigned source images.
+// Sample the same displacement and confidence as the base midpoint.
 static void plz_align(const plz_refinement *r,const AVFrame *f,int side,float kr,float kb,
-                      float yscale,float cscale,float black,float *input){
+                      float yscale,float cscale,float black,int left,int top,float *input){
     int pitch=(f->width+15)/16,ten=f->format==AV_PIX_FMT_YUV420P10LE;
-    float divisor=ten?16384.f:4096.f;
-    for(int row=0;row<ANVIL_H;row++)for(int col=0;col<ANVIL_W;col++){
-        int value[3]={0};
-        for(int i=0;i<4;i++){
-            int y=((row*8+i*2+1)*f->height)/(8*ANVIL_H);
-            for(int j=0;j<4;j++){
-                int x=((col*8+j*2+1)*f->width)/(8*ANVIL_W);
-                plz_flow v=r->field[(y/16)*pitch+x/16];
-                for(int c=0;c<3;c++){
-                    int sub=!!c, step=f->linesize[c];
-                    int dx=side*(v.dx/(1<<sub)),dy=side*(v.dy/(1<<sub));
-                    const uint8_t *row=f->data[c]+(y>>sub)*step;
-                    if(ten){
-                        const uint16_t *p=(const uint16_t*)row+(x>>sub);
-                        value[c]+=p[0]*256+v.confidence*(p[dy*(step/2)+dx]-p[0]);
-                    }else{
-                        const uint8_t *p=row+(x>>sub);
-                        value[c]+=p[0]*256+v.confidence*(p[dy*step+dx]-p[0]);
-                    }
-                }
+    float divisor=ten?1024.f:256.f;
+    for(int row=0;row<r->net.h;row++)for(int col=0;col<r->net.w;col++){
+        int x=plz_reflect(left+col,f->width),y=plz_reflect(top+row,f->height);
+        plz_flow v=r->field[(y/16)*pitch+x/16];
+        int value[3];
+        for(int c=0;c<3;c++){
+            int sub=!!c,step=f->linesize[c];
+            int dx=side*(v.dx/(1<<sub)),dy=side*(v.dy/(1<<sub));
+            const uint8_t *line=f->data[c]+(y>>sub)*step;
+            if(ten){
+                const uint16_t *p=(const uint16_t*)line+(x>>sub);
+                value[c]=p[0]*256+v.confidence*(p[dy*(step/2)+dx]-p[0]);
+            }else{
+                const uint8_t *p=line+(x>>sub);
+                value[c]=p[0]*256+v.confidence*(p[dy*step+dx]-p[0]);
             }
         }
-        float y=(value[0]/divisor-black)/yscale;
-        float u=(value[1]/divisor-128)/cscale,v=(value[2]/divisor-128)/cscale;
-        float red=y+2*(1-kr)*v,blue=y+2*(1-kb)*u;
-        float *pixel=input+((row+1)*(ANVIL_W+2)+col+1)*6;
+        float l=(value[0]/divisor-black)/yscale;
+        float u=(value[1]/divisor-128)/cscale,cr=(value[2]/divisor-128)/cscale;
+        float red=l+2*(1-kr)*cr,blue=l+2*(1-kb)*u;
+        float *pixel=input+((row+1)*(r->net.w+2)+col+1)*6;
         pixel[0]=plz_unit(red);
-        pixel[1]=plz_unit((y-kr*red-kb*blue)/(1-kr-kb));
+        pixel[1]=plz_unit((l-kr*red-kb*blue)/(1-kr-kb));
         pixel[2]=plz_unit(blue);
     }
 }
 
-// Expand signed, bounded residuals independently on each plane. Keep the
-// original full-resolution high frequencies and never modify either source.
+static int16_t plz_delta(float x,int scale){
+    return (int16_t)lrintf((x>16?16:x< -16?-16:x)*scale);
+}
+
 static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m){
-    const int w=m->width,h=m->height,pitch=(w+31)&~31;
-    av_fast_malloc(&r->plane,&r->capacity,pitch*h+64);
-    if(!r->plane)return 0;
-    for(int s=0;s<=1;s++){
-        r->up[s]=sws_getCachedContext(r->up[s],ANVIL_W,ANVIL_H,AV_PIX_FMT_GRAY8,
-            w>>s,h>>s,AV_PIX_FMT_GRAY8,SWS_BILINEAR,NULL,NULL,NULL);
-        if(!r->up[s])return 0;
-    }
-    int full=b->color_range==AVCOL_RANGE_JPEG;
+    const int w=m->width,h=m->height,pw=(w+15)&~15,ph=(h+15)&~15;
+    const int tw=pw>1920?1920:pw,th=ph>1088?1088:ph,halo=r->net.spec->halo;
+    if(!plz_anvil_size(&r->net,tw,th))return 0;
+    av_fast_malloc(&r->delta,&r->capacity,(size_t)w*h*3/2*sizeof(*r->delta));
+    if(!r->delta)return 0;
+    int full=b->color_range==AVCOL_RANGE_JPEG,scale=b->format==AV_PIX_FMT_YUV420P10LE?4:1;
     int hd=b->colorspace==AVCOL_SPC_BT709 || (b->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720);
     float kr=hd?.2126f:.299f,kb=hd?.0722f:.114f,yscale=full?255:219,cscale=full?255:224;
-    plz_align(r,a,-1,kr,kb,yscale,cscale,full?0:16,r->net.arena);
-    plz_align(r,b, 1,kr,kb,yscale,cscale,full?0:16,r->net.arena+3);
-    plz_anvil_run(&r->net);
-    for(int y=0;y<ANVIL_H;y++)for(int x=0;x<ANVIL_W;x++){
-        const float *raw=r->net.arena+ANVIL_OUTPUT+((y+1)*(ANVIL_W+2)+x+1)*3;
-        float l=kr*raw[0]+(1-kr-kb)*raw[1]+kb*raw[2];
-        float delta[]={l*yscale,(raw[2]-l)*cscale/(2*(1-kb)),(raw[0]-l)*cscale/(2*(1-kr))};
-        for(int c=0;c<3;c++){
-            float v=delta[c];
-            if(!isfinite(v))return 0;
-            r->correction[c][y*ANVIL_W+x]=(uint8_t)(128.5f+(v>16?16:v< -16?-16:v));
+    for(int top=0;top<ph;){
+        plz_window rows=plz_tile(top,th,ph,halo);
+        for(int left=0;left<pw;){
+            plz_window cols=plz_tile(left,tw,pw,halo);
+            plz_align(r,a,-1,kr,kb,yscale,cscale,full?0:16,cols.origin,rows.origin,r->net.arena);
+            plz_align(r,b, 1,kr,kb,yscale,cscale,full?0:16,cols.origin,rows.origin,r->net.arena+3);
+            plz_anvil_run(&r->net);
+            for(int y=rows.first;y<h && y<rows.end;y+=2)for(int x=cols.first;x<w && x<cols.end;x+=2){
+                float u=0,v=0;
+                for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+                    int offset=((y+j-rows.origin+1)*(tw+2)+x+i-cols.origin+1)*3;
+                    const float *raw=r->net.arena+r->net.output+offset;
+                    float l=kr*raw[0]+(1-kr-kb)*raw[1]+kb*raw[2];
+                    if(!isfinite(l))return 0;
+                    r->delta[(y+j)*w+x+i]=plz_delta(l*yscale,scale);
+                    u+=raw[2]-l;v+=raw[0]-l;
+                }
+                if(!isfinite(u)||!isfinite(v))return 0;
+                int uv=w*h+(y/2)*(w/2)+x/2;
+                r->delta[uv]=plz_delta(u*cscale/(8*(1-kb)),scale);
+                r->delta[uv+w*h/4]=plz_delta(v*cscale/(8*(1-kr)),scale);
+            }
+            left=cols.end;
         }
+        top=rows.end;
     }
-    const __m128i zero=_mm_set1_epi8(-128);
-    for(int c=0;c<3;c++){
-        int s=!!c;
-        const uint8_t *src[]={r->correction[c],NULL,NULL,NULL};
-        uint8_t *dest[]={r->plane,NULL,NULL,NULL};
-        int lines[]={ANVIL_W,0,0,0},strides[]={pitch,0,0,0};
-        if(sws_scale(r->up[s],src,lines,0,ANVIL_H,dest,strides)!=(h>>s))return 0;
-        for(int y=0;y<(h>>s);y++){
-            uint8_t *p=m->data[c]+y*m->linesize[c],*q=r->plane+y*pitch;
-            int i=0;
-            if(m->format==AV_PIX_FMT_YUV420P10LE){
-                uint16_t *row=(uint16_t*)p;
-                for(;i+8<=(w>>s);i+=8){
-                    __m128i diff=_mm_unpacklo_epi8(_mm_loadl_epi64((const __m128i*)(q+i)),_mm_setzero_si128());
-                    diff=_mm_slli_epi16(_mm_sub_epi16(diff,_mm_set1_epi16(128)),2);
-                    __m128i z=_mm_add_epi16(_mm_loadu_si128((const __m128i*)(row+i)),diff);
-                    z=_mm_min_epi16(_mm_max_epi16(z,_mm_setzero_si128()),_mm_set1_epi16(1023));
-                    _mm_storeu_si128((__m128i*)(row+i),z);
-                }
-                for(;i<(w>>s);i++){
-                    int z=row[i]+4*(q[i]-128);
-                    row[i]=z<0?0:z>1023?1023:z;
-                }
-                continue;
-            }
-            for(;i+16<=(w>>s);i+=16){
-                __m128i value=_mm_loadu_si128((const __m128i*)(p+i));
-                __m128i d=_mm_loadu_si128((const __m128i*)(q+i));
-                value=_mm_adds_epu8(value,_mm_subs_epu8(d,zero));
-                _mm_storeu_si128((__m128i*)(p+i),_mm_subs_epu8(value,_mm_subs_epu8(zero,d)));
-            }
-            for(;i<(w>>s);i++){
-                int z=p[i]+q[i]-128;
-                p[i]=z<0?0:z>255?255:z;
+    // Commit only a complete frame. Keep 10-bit corrections in 10-bit units.
+    const int16_t *d=r->delta;
+    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+        uint8_t *p=m->data[c]+y*m->linesize[c];
+        for(int x=0;x<(w>>!!c);x++,d++){
+            if(scale==4){
+                int z=((uint16_t*)p)[x]+*d;
+                ((uint16_t*)p)[x]=z<0?0:z>1023?1023:z;
+            }else{
+                int z=p[x]+*d;
+                p[x]=z<0?0:z>255?255:z;
             }
         }
     }
     return 1;
 }
-
 
 typedef struct {
     const AVFrame *a,*b;
@@ -141,7 +121,7 @@ typedef struct {
 
 typedef struct {
     plz_flow_job work;
-    int enabled, queued, anvil_used;
+    int enabled, queued, anvil_used, quality;
     AVSliceThread *workers;
     plz_refinement *refine;
     AVFrame *previous,*middle;
@@ -153,8 +133,7 @@ static void plz_motion_reset(plz_motion *s){
     av_frame_free(&s->previous);av_frame_free(&s->middle);
     if(s->refine){
         plz_anvil_free(&s->refine->net);
-        for(int i=0;i<2;i++)sws_freeContext(s->refine->up[i]);
-        av_free(s->refine->plane);
+        av_free(s->refine->delta);
         av_freep(&s->refine);
     }
     s->queued=s->anvil_used=0;
@@ -306,12 +285,10 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts){
     }
     m->colorspace=b->colorspace;m->color_range=b->color_range;
     m->color_trc=b->color_trc;m->pts=prev+(pts-prev)/2;
-    if(!s->refine)s->refine=av_mallocz(sizeof(*s->refine));
-    plz_refinement *r=s->refine;
-    int64_t begin=av_gettime_relative();
-    if(r && r->net.cooldown){--r->net.cooldown;r=NULL;}
-    // ANVIL-S was trained for SDR. Keep PQ, HLG and Dolby frames in
-    // their native domain, using the motion confidence network alone.
+    if(s->quality && !s->refine)s->refine=av_mallocz(sizeof(*s->refine));
+    plz_refinement *r=s->quality?s->refine:NULL;
+    // Both ANVIL models target SDR. Preserve HDR transfer and gamut
+    // through the full-resolution motion confidence path.
     if(b->color_trc==AVCOL_TRC_SMPTE2084 || b->color_trc==AVCOL_TRC_ARIB_STD_B67 ||
        b->colorspace==AVCOL_SPC_BT2020_NCL || b->colorspace==AVCOL_SPC_BT2020_CL)r=NULL;
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=r};
@@ -322,18 +299,10 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts){
     for(int i=0;i<8;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.
     ok=tiles && poor*3<tiles;
-    if(ok && r && plz_anvil_open(&r->net,PLZ_ANVIL_PATH)){
-        s->anvil_used=plz_refine(r,a,b,m);
-        // Measure the complete interpolation path. Amortize worker startup
-        // over eight frames. Leave a quarter interval for decode and display.
-        r->elapsed+=av_gettime_relative()-begin;
-        ++r->samples;
-        if(!s->anvil_used || r->samples==8 || r->elapsed>8*(pts-prev)){
-            if(!s->anvil_used || r->elapsed*4>3*r->samples*(pts-prev)){
-                r->net.cooldown=1000000/(pts-prev);
-            }
-            r->elapsed=0;r->samples=0;
-        }
+    if(ok && r){
+        int medium=s->quality==2;
+        if(plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
+            s->anvil_used=plz_refine(r,a,b,m);
     }
 done:
     av_frame_free(&a);return ok;
