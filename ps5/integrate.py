@@ -314,46 +314,36 @@ def motion(app, decoder):
     replace(service, '    if (schema < kSettingsSchema) saveSettings();', '''    pleazyng_neural_set(m_motionSmoothing==MotionSmoothing::Neural);
     if (schema < kSettingsSchema) saveSettings();''')
     replace(settings, '24 -> 60 FPS ON THE GPU - SOFT EDGES AND HALOES AROUND FAST MOTION',
-            'LOW / HIGH ON GPU. NEURAL ON CPU FOR 20-30 FPS SDR UP TO 1080P. REOPEN VIDEO.')
+            'LOW / HIGH ON GPU. NEURAL ON CPU FOR 20-30 FPS SDR AND HDR.')
     replace(settings, '''"../icons/icon_wind.png", 3, static_cast<int>(settings->getMotionSmoothing()));
         for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 4, static_cast<int>(settings->getMotionSmoothing()));
         for (int i = 0; i < 4; ++i)''')
     replace(app / 'core/src/Application.cpp', 'evo_agc_motion_smoothing_set_mode(static_cast<int>(m_settingsService->getMotionSmoothing()));',
             '''evo_agc_motion_smoothing_set_mode(m_settingsService->getMotionSmoothing()==MotionSmoothing::Neural
                     ? 0 : static_cast<int>(m_settingsService->getMotionSmoothing()));''')
-    replace(decoder, 'static atomic_int plz_fel_auto=1;', '''#include "pleazyng/motion.hpp"
+    replace(decoder, 'static atomic_int plz_fel_auto=1;', '''#include "pleazyng/postprocess.hpp"
 static atomic_int plz_neural;
 static atomic_uint plz_generated,plz_anvil_frames;
 unsigned pleazyng_anvil_count(void){return atomic_load(&plz_anvil_frames);}
 void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
 unsigned pleazyng_neural_count(void){return atomic_load(&plz_generated);}
 static atomic_int plz_fel_auto=1;''')
-    replace(decoder, '    plz_fel fel;', '    plz_fel fel;\n    plz_motion motion;')
-    replace(decoder, '    if (p->backend', '''    const int neural=atomic_load(&plz_neural) && pc && p->width>0 && p->width<=1920 &&
-        p->height>0 && p->height<=1088 && pc->format==AV_PIX_FMT_YUV420P &&
-        pc->color_trc!=AVCOL_TRC_SMPTE2084 && pc->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
-        !evo_dovi_stream_profile(pc);
-    if (!neural && p->backend''')
-    replace(decoder, '    v->fel.enabled=try_fel;', '    v->motion.enabled=neural;\n    v->fel.enabled=try_fel;')
-    replace(decoder, '    int next_idx = (v->frame_idx + 1)', '''    if(v->motion.queued){
-        v->motion.queued=0;
-        AVFrame *pending=v->frames[v->frame_idx];
-        return pp_map_avframe(pending,out,v->motion.last)==0?1:2;
-    }
-    int next_idx = (v->frame_idx + 1)''')
-    replace(decoder, '    int composed=0;', '''    if(plz_interpolate(&v->motion,frame,pts_us)){
-        AVFrame *middle=v->motion.middle;
-        if(pp_map_avframe(middle,out,middle->pts)==0){
-            v->motion.queued=1;
-            atomic_fetch_add(&plz_generated,1);
-            if(v->motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
-            return 1;
-        }
-    }
-    int composed=0;''')
-    for closing in (0,1):
-        call=f'    plz_fel_reset(&v->fel,{closing});'
-        replace(decoder, call, '    plz_motion_reset(&v->motion);\n'+call)
+    replace(decoder, '    plz_fel fel;', '    plz_fel fel;\n    plz_post post;')
+    replace(decoder, '    int r = vdec_receive_inner(v, out);', '''    int r=plz_post_pending(&v->post,out);
+    if(!r){
+        r=vdec_receive_inner(v,out);
+        if(r==1 && atomic_load(&plz_neural)){
+            const AVFrame *sw=v->backend==EVO_VDEC_BACKEND_NATIVE?NULL:v->frames[v->frame_idx];
+            if(plz_post_frame(&v->post,out,sw)){
+                atomic_fetch_add(&plz_generated,1);
+                if(v->post.motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
+            }
+        }else if((r || !atomic_load(&plz_neural)) && v->post.motion.enabled)
+            plz_post_reset(&v->post);
+    }''')
+    for action in ('flush','close'):
+        start=f'void evo_vdec_{action}(evo_vdec *v)\n{{\n    if (!v)\n        return;'
+        replace(decoder,start,start+'\n    plz_post_reset(&v->post);')
 
 
 def navigation(app):
