@@ -23,7 +23,7 @@ g++ -std=c++17 -pthread ps5/tests/multiview.cpp "${media[@]}" -o "$tmp/multiview
 "$tmp/multiview" "$tmp/red.mp4" "$tmp/blue.mp4"
 ffmpeg -nostdin -v error -f lavfi -i "color=gray:s=64x64:r=24" -frames:v 1 -c:v libx265 \
   -x265-params 'pools=1:frame-threads=1:log-level=error' -f hevc "$tmp/el.hevc"
-gcc -O2 -std=c11 ps5/tests/fel.c "${media[@]}" -lm -o "$tmp/fel"
+gcc -O2 -std=c11 -I"$player/pp/include" ps5/tests/fel.c "${media[@]}" -lm -o "$tmp/fel"
 "$tmp/fel" "$tmp/el.hevc"
 gcc -O2 -std=c11 ps5/tests/motion.c "${media[@]}" -o "$tmp/motion"
 "$tmp/motion"

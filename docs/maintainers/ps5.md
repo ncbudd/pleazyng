@@ -60,7 +60,7 @@ The Pleazyng session and Seerr key are held in memory. A game client switch drop
 
 The native interface and decoder use the console renderer and EVO engine. The Linux edition runs the Flutter interface, libmpv and desktop media tools. Test the two editions separately.
 
-The embedded Profile 7 path takes single-track HEVC packets with type 63 enhancement NAL units. It pairs decoded frames by timestamp, maps the base layer using polynomial or MMR metadata, applies the linear dead-zone residual and passes 10-bit PQ data to the player. Missing, corrupt or incompatible frames use the base layer. Separate enhancement tracks, real-time throughput and Dolby Vision HDMI signalling remain unqualified.
+The native Main10 and FFmpeg software paths both accept single-track HEVC packets with type 63 enhancement NAL units. Each pairs decoded frames by timestamp, maps the base layer using polynomial or MMR metadata, applies the linear dead-zone residual and passes 10-bit PQ data to the player. Missing, corrupt or incompatible frames use the base layer. Separate enhancement tracks, real-time throughput and Dolby Vision HDMI signalling remain unqualified.
 
 Choose **Motion smoothing → Neural** in player settings and reopen a video. This CPU experiment uses a small trained network to combine bidirectional motion compensation with stationary prediction for 8-bit planar SDR video at roughly 20–30 fps up to 1080p. It defaults to Off and skips scene cuts, discontinuities and unsupported formats. The desktop ANVIL models and NPU provider are separate. Regenerate the weights with `python3 ps5/train_motion.py` using NumPy and scikit-learn on the development host.
 

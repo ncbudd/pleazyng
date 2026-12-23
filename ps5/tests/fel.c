@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../native/fel.hpp"
+#include "../native/native_video.hpp"
 #include <assert.h>
 #include <stdio.h>
 
@@ -65,5 +65,31 @@ int main(int argc,char **argv){
     m->curves[2].mmr_order[0]=1;m->curves[2].mmr_coef[0][0][2]=1<<20;
     assert(plz_compose(&f,b,e,md));
     assert(plz_row(b,0,0)[0]==515 && plz_row(b,1,0)[0]==509 && plz_row(b,2,0)[0]==512);
+    // Synthetic native decoder slot with row padding and interleaved chroma.
+    static uint16_t y[128][136],uv[64][136];
+    for(int i=0;i<128;i++)for(int x=0;x<128;x++){
+        y[i][x]=512;
+        if(i<64)uv[i][x]=(x&1)?514:513;
+    }
+    pp_frame src={.format=PP_FRAME_NV12_10,.width=128,.height=128,
+        .planes={(uint8_t*)y,(uint8_t*)uv},.strides={272,272}};
+    assert(plz_copy_main10(&b,&src));
+    assert(plz_row(b,1,62)[63]==513 && plz_row(b,2,62)[63]==514);
+    m->curves[1].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
+    m->curves[1].mmr_order[0]=1;m->curves[1].mmr_coef[0][0][1]=1<<20;
+    assert(plz_compose(&f,b,e,md));
+    assert(plz_row(b,0,7)[1]==515 && plz_row(b,1,0)[1]==510 && plz_row(b,2,0)[1]==514);
+    assert(y[7][1]==512 && uv[0][2]==513);
+    // Compare the SIMD MMR and scalar paths at the right-edge tail.
+    src.width=126;assert(plz_copy_main10(&b,&src));
+    av_frame_free(&e);e=picture(128,514);e->width=126;
+    m->curves[1].mmr_order[0]=3;
+    m->curves[1].mmr_coef[0][1][3]=2048;m->curves[1].mmr_coef[0][2][4]=-1024;
+    assert(plz_compose(&f,b,e,md));
+    assert(plz_row(b,1,0)[62]==plz_row(b,1,0)[0]);
+    av_frame_free(&e);av_frame_free(&b);
+    b=picture(960,512);e=picture(480,514);
+    assert(plz_compose(&f,b,e,md));
+    assert(plz_row(b,0,959)[959]==515 && plz_row(b,2,479)[479]==512);
     av_frame_free(&b);av_frame_free(&e);av_free(md);plz_fel_reset(&f,1);
 }

@@ -170,8 +170,6 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     const int try_fel=atomic_load(&plz_fel_auto) && pc && p->codec_id==AV_CODEC_ID_HEVC &&
                       evo_dovi_stream_profile(pc)==7;
     int wanted_native =""")
-    replace(decoder, "    if (p->backend == EVO_VDEC_BACKEND_NATIVE) {",
-            "    if (!try_fel && p->backend == EVO_VDEC_BACKEND_NATIVE) {")
     replace(decoder, "    ffmpeg_apply_tuning(v->ctx, p);", """    v->fel.enabled=try_fel;
     if(try_fel && pc->extradata && pc->extradata_size>=23 && pc->extradata[0]==1)
         v->fel.length_bytes=(pc->extradata[21]&3)+1;
@@ -214,6 +212,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     if (v->ctx)
         avcodec_free_context""")
     motion(app, decoder)
+    main10(app,decoder)
 
 
 def motion(app, decoder):
@@ -244,11 +243,11 @@ void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
 unsigned pleazyng_neural_count(void){return atomic_load(&plz_generated);}
 static atomic_int plz_fel_auto=1;''')
     replace(decoder, '    plz_fel fel;', '    plz_fel fel;\n    plz_motion motion;')
-    replace(decoder, '    if (!try_fel && p->backend', '''    const int neural=atomic_load(&plz_neural) && pc && p->width>0 && p->width<=1920 &&
+    replace(decoder, '    if (p->backend', '''    const int neural=atomic_load(&plz_neural) && pc && p->width>0 && p->width<=1920 &&
         p->height>0 && p->height<=1088 && pc->format==AV_PIX_FMT_YUV420P &&
         pc->color_trc!=AVCOL_TRC_SMPTE2084 && pc->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
         !evo_dovi_stream_profile(pc);
-    if (!try_fel && !neural && p->backend''')
+    if (!neural && p->backend''')
     replace(decoder, '    v->fel.enabled=try_fel;', '    v->motion.enabled=neural;\n    v->fel.enabled=try_fel;')
     replace(decoder, '    int next_idx = (v->frame_idx + 1)', '''    if(v->motion.queued){
         v->motion.queued=0;
@@ -350,3 +349,80 @@ extern "C" bool pleazyng_game_input(uint32_t,int,int,int,int,int,int);''')
                 body_len+=8;body[body_len]=0;
             }
 ''' + marker)
+
+
+def main10(app, decoder):
+    source=app / 'media/src/evo_vdec_native.c'
+    parser=app / 'media/src/evo_dovi.c'
+    replace(decoder,'static atomic_uint plz_composed, plz_compat;','''static atomic_uint plz_composed, plz_compat;
+int pleazyng_fel_enabled(void){return atomic_load(&plz_fel_auto);}
+void pleazyng_fel_note(int active){
+    if(active)atomic_fetch_add(&plz_composed,1);
+    else atomic_fetch_add(&plz_compat,1);
+}''')
+    # Keep a separate per-frame metadata object only for the Profile 7 path.
+    replace(parser,'int evo_dovi_parse_annexb(evo_dovi_parser *p, const uint8_t *au, int size,\n                          evo_dovi_params *out)',
+            '''int pleazyng_parse_metadata(evo_dovi_parser *p,const uint8_t *au,int size,
+                            evo_dovi_params *out,AVDOVIMetadata **metadata)''')
+    replace(parser,'            av_free(md);','''            if(metadata && !rc)*metadata=md;
+            else av_free(md);''')
+    with parser.open('a') as out:
+        out.write("""
+int evo_dovi_parse_annexb(evo_dovi_parser *p,const uint8_t *au,int size,evo_dovi_params *out){
+    return pleazyng_parse_metadata(p,au,size,out,NULL);
+}
+""")
+    replace(source,'#include "evo_dovi.h"','''#include "evo_dovi.h"
+#include "pleazyng/native_video.hpp"
+extern int pleazyng_fel_enabled(void);
+extern void pleazyng_fel_note(int);
+extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dovi_params *,AVDOVIMetadata **);''')
+    replace(source,'struct dovi_entry {','''struct dovi_entry {
+    AVDOVIMetadata *metadata;''')
+    replace(source,'struct evo_vdec_native {','''struct evo_vdec_native {
+    plz_fel fel;
+    AVFrame *display;
+    evo_dovi_params reconstructed;''')
+    replace(source,'    int rc = evo_dovi_parse_annexb(n->dovi, au, size, &e->p);','''    av_freep(&e->metadata);
+    if(n->fel.enabled){
+        AVPacket input={.data=(uint8_t*)au,.size=size,.pts=pts,.dts=AV_NOPTS_VALUE};
+        plz_fel_feed(&n->fel,&input);
+    }
+    int rc=pleazyng_parse_metadata(n->dovi,au,size,&e->p,n->fel.enabled?&e->metadata:NULL);''')
+    replace(source,'            evo_dovi_parser_set_map_only(n->dovi, 1);','''            n->fel.enabled=pleazyng_fel_enabled() && evo_dovi_stream_profile(par)==7;
+            evo_dovi_parser_set_map_only(n->dovi, 1);''')
+    replace(source,'        drain_decoder(v);\n        v->flushing = 1;','''        plz_fel_feed(&v->fel,NULL);
+        drain_decoder(v);
+        v->flushing = 1;''')
+    replace(source,'    best->used = 0;', '''    if(v->fel.enabled){
+        AVFrame *el=plz_fel_take(&v->fel,best->pts);
+        int used=0;
+        for(unsigned k=1;el && k<=DOVI_RING;k++){
+            struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
+            if(!e->valid || e->pts!=best->pts || !e->metadata)continue;
+            evo_dovi_params *p=&v->reconstructed;
+            if(evo_dovi_params_from_av(e->metadata,p)==0 &&
+               plz_copy_main10(&v->display,out) && plz_compose(&v->fel,v->display,el,e->metadata)){
+                for(int i=0;i<3;i++){
+                    p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
+                    out->planes[i]=v->display->data[i];
+                    out->strides[i]=v->display->linesize[i];
+                }
+                out->format=PP_FRAME_YUV420P10;out->coded_height=0;
+                out->dovi=p;out->dovi_size=sizeof(*p);out->color_trc=AVCOL_TRC_SMPTE2084;
+                used=1;
+            }
+            av_freep(&e->metadata);
+            break;
+        }
+        av_frame_free(&el);
+        pleazyng_fel_note(used);
+    }
+    best->used = 0;''')
+    replace(source,'        evo_dovi_parser_flush(v->dovi);','''        plz_fel_reset(&v->fel,0);
+        for(int i=0;i<DOVI_RING;i++)av_freep(&v->dovi_ring[i].metadata);
+        evo_dovi_parser_flush(v->dovi);''')
+    replace(source,'    free(v->dovi_ring);','''    plz_fel_reset(&v->fel,1);
+    av_frame_free(&v->display);
+    if(v->dovi_ring)for(int i=0;i<DOVI_RING;i++)av_freep(&v->dovi_ring[i].metadata);
+    free(v->dovi_ring);''')
