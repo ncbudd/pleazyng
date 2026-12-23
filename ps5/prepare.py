@@ -10,6 +10,41 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOCK = json.loads((HERE / "lock.json").read_text())
 TITLE = LOCK["title"]
+PROJECT = "github.com/snapetech-org/pleazyng"
+REPORT_URL = r"""function reportURL() {
+  const q = new URLSearchParams();
+  q.set("title", REPORT_KIND === "play" ? "[PS5] Playback" : "[PS5] App");
+  const version = String(INFO.version || "").replace(/^v/, "");
+  const text = $("sh-text").value.trim().slice(0, 1200);
+  const build = /^\d{1,2}\.\d{1,3}\.\d{1,3}$/.test(version) ? "Pleazyng " + version : "";
+  q.set("body", [build, text].filter(Boolean).join("\n\n"));
+  return ISSUES + "?" + q.toString();
+}
+"""
+
+
+def adapt_report(path):
+    # Keep the log parser and local summaries intact. Only explicitly entered
+    # text, the category and the app version may leave the local page.
+    page = path.read_text()
+    intro = page.index("// GitHub's issue forms")
+    video = page.index("function reportVideo()", intro)
+    facts = page.index("function reportFacts()", video)
+    sheet = page.index("function openSheet()", facts)
+    page = (page[:intro] + f'const ISSUES = "https://{PROJECT}/issues/new";\nlet REPORT_KIND = "play";\n'
+            + page[video:facts] + REPORT_URL + page[sheet:])
+    page = page.replace("<b>EVO</b> Player", "<b>Pleazyng</b>").replace("EVO Player", "Pleazyng")
+    page = re.sub(r"\bEVO\b(?! boot:| vdec native:)", "Pleazyng", page)
+    page = page.replace('id="sh-text"', 'id="sh-text" maxlength="1200"')
+    page = page.replace('rel="noopener"', 'rel="noopener noreferrer"')
+    page = page.replace("Download the report.</b> It holds what Pleazyng logged, with passwords and keys masked.",
+                        "Optional local report.</b> Review and remove private details before sharing any file.")
+    page = re.sub(r"<li><b>Open GitHub</b>.*?</li>",
+                  "<li>GitHub receives the category, app version and text above when you open it. "
+                  "Issues are public. Review the draft before submitting.</li>", page)
+    page = page.replace('  $("sh-go").href = reportURL();', '  $("sh-go").href = ISSUES;')
+    page = page.replace('$("sh-text").oninput = () => { $("sh-go").href = reportURL(); };', '')
+    path.write_text(page)
 
 
 def content_version(version):
@@ -57,6 +92,7 @@ def adapt(tree, version):
     shutil.copyfile(HERE / "home.hpp", app / "include/pleazyng_home.hpp")
     param.write_text(json.dumps(params, indent=2) + "\n")
     (app / "VERSION").write_text(version + "\n")
+    adapt_report(app / "assets/web/log.html")
     # Preserve the embedded provider URI scheme, C ABI and all upstream credits.
     renames = {
         "/data/evoplayer": "/data/pleazyng", "/download0/evoplayer": "/download0/pleazyng",
@@ -65,6 +101,13 @@ def adapt(tree, version):
         "EVOPlayer-PS5": "Pleazyng-PS5", "evo-ps5": "plz-ps5",
         "EVO CLOSED UNEXPECTEDLY": "PLEAZYNG CLOSED UNEXPECTEDLY",
         "EVO crashed?": "Pleazyng closed?", "and EVO plays": "and Pleazyng plays",
+        "EVO %s is available": "Pleazyng %s is available",
+        "EVO PRO DECODER": "MEDIA ENGINE",
+        "Start the jailbreak payload (Lapy JB or etaHEN), ": "Check homebrew services, ",
+        "then relaunch EVO": "then relaunch Pleazyng",
+        "Report it on GitHub, filled in for you": "Review a GitHub issue draft",
+        "Attach the file to your report on GitHub or Discord, and say what you did just before the problem.":
+            "Remove any private details before sharing. Attaching the log is optional.",
         "v0.11.0</": f"v{version}</",
     }
     for path in app.rglob("*"):
@@ -76,6 +119,15 @@ def adapt(tree, version):
         updated = raw
         for old, new in renames.items():
             updated = updated.replace(old.encode(), new.encode())
+        if path.name == "evo_hui_misc.cpp":
+            updated = updated.replace(b"github.com/sainsaji/EVO-PLAYER-PS5", PROJECT.encode())
+        if path.suffix == ".rml" or path.name == "SettingsScreen.cpp":
+            updated = re.sub(rb"\bEVO\b", b"Pleazyng", updated)
+            for label in (b"QUIT", b"CLOSE", b"OPEN"):
+                updated = updated.replace(label + b" Pleazyng", label + b" PLEAZYNG")
+            updated = updated.replace(b"Pleazyng UPDATED", b"PLEAZYNG UPDATED")
+        if path.name == "evo_log_server.c":
+            updated = updated.replace(b"EVO's log", b"Pleazyng's log").replace(b"if EVO crashed", b"if Pleazyng crashed")
         updated = updated.replace(b"Based on Pleazyng by sainsaji", b"Based on EVO Player by sainsaji")
         if path.suffix == ".rcss":
             updated = updated.replace(b"#06090e", b"#071527").replace(b"#ffcd00", b"#56d6ce")

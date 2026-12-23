@@ -19,6 +19,8 @@ Install **one** of the two formats. The game-category tile is called Pleazyng. F
 
 Settings and server sessions live under `/data/pleazyng` when persistent storage is available. They are separate from EVO Player. Protect this directory as account data. Sign out before sharing the console. A temporary storage fallback can lose settings after exit.
 
+The phone diagnostics page keeps playback details local. Opening a GitHub draft includes the selected category, app version and the text you entered. Issues are public. Review downloaded reports for server addresses, file names and other private information before attaching them.
+
 ### First play
 
 1. Select Plex, Jellyfin or Emby from Home. Complete the service's pairing or sign-in flow. The **Live TV** and **Xtream** tiles open their own setup screens.
@@ -42,7 +44,7 @@ Extract `pleazyng-linux-x64.tar.gz` from a release containing the console launch
 
 ## Building and verification
 
-Use Linux x86-64 with Docker, Git, Python 3.11 or newer, g++, curl and ImageMagick. Use a clean checkout. Run from the repository root.
+Use Linux x86-64 with Docker, Git, Python 3.11 or newer, Node.js 20 or newer, g++, curl and ImageMagick. Use a clean checkout. Run from the repository root.
 
 ```sh
 bash ps5/test.sh

@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 import zipfile
 
-from prepare import HERE, ROOT, LOCK, TITLE, content_version
+from prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version
 
 IMAGE = f"pleazyng-ps5-{TITLE}.ffpfsc"
 FOLDER = f"pleazyng-ps5-{TITLE}.zip"
@@ -21,6 +21,7 @@ REQUIRED = {
     "eboot.bin", "sce_module/libc.prx", "sce_sys/param.json", "sce_sys/icon0.png",
     "sce_sys/pic0.png", "sce_sys/pic1.png", "assets/certs/cacert.pem",
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
+    "assets/web/log.html",
     "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",
     "assets/licenses/pleazyng/EVO-NOTICE", "assets/licenses/pleazyng/components.json",
 }
@@ -58,6 +59,7 @@ def source_bundle(tree, target):
 
 def verify_source(path, version):
     required = {"player/" + FFMPEG, "player/projects/evoplayer/include/pleazyng_home.hpp",
+                "player/projects/evoplayer/VERSION", "player/projects/evoplayer/assets/web/log.html",
                 "player/projects/evoplayer/core/src/screens/LaunchScreen.cpp",
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
@@ -113,12 +115,18 @@ def verify_folder(path, version):
         require(json.loads(read("assets/licenses/pleazyng/components.json")) == LOCK, "Unexpected player revision")
         require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")
         require(b"BEGIN CERTIFICATE" in read("assets/certs/cacert.pem"), "Missing HTTPS trust roots")
+        report = read("assets/web/log.html")
+        endpoint = f"https://{PROJECT}/issues/new".encode()
+        require(REPORT_URL.encode() in report and endpoint in report and b"reportFacts(" not in report
+                and b"noopener noreferrer" in report, "Unexpected report content")
         binary = read("eboot.bin")
         require(len(binary) > 1_000_000 and binary[:4] == bytes.fromhex("4f153d1d"), "Invalid PS5 executable")
-        for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest",
+        for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
                        b"X-Plex-Product: Pleazyng", b"ALL SOURCES"):
             require(marker in binary, f"Missing native integration {marker!r}")
-        require(b"sainsaji/EVO-PLAYER-PS5/releases/latest" not in binary, "Upstream updater still active")
+        for marker in (b"sainsaji/EVO-PLAYER-PS5/releases/latest", b"sainsaji/EVO-PLAYER-PS5/issues/new",
+                       b"PPSA99039", b"/data/evoplayer", b"/download0/evoplayer"):
+            require(marker not in binary, f"Upstream integration still active {marker!r}")
 
 
 def verify(directory, version, commit):

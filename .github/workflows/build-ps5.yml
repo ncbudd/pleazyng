@@ -72,7 +72,10 @@ jobs:
         run: bash ps5/build.sh "$VERSION" "$RUNNER_TEMP/pleazyng-ps5"
       - name: Verify staged release
         if: steps.mode.outputs.append_only != 'true'
-        run: python3 ps5/release.py verify "$RUNNER_TEMP/pleazyng-ps5" "$VERSION" "$PRODUCT_SHA"
+        run: |
+          set -euo pipefail
+          python3 ps5/release.py verify "$RUNNER_TEMP/pleazyng-ps5" "$VERSION" "$PRODUCT_SHA"
+          python3 scripts/packaging/release_sizes.py "$RUNNER_TEMP"/pleazyng-ps5/* --enforce --output "$RUNNER_TEMP/ps5-size.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.mode.outputs.append_only != 'true'
         with:

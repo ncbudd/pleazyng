@@ -1,6 +1,7 @@
 from pathlib import Path
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,25 @@ import release
 
 
 class Package(unittest.TestCase):
+    def test_report_privacy(self):
+        script = r"""
+const assert = require("node:assert/strict");
+const ISSUES = "https://github.com/snapetech-org/pleazyng/issues/new";
+const INFO = { version: "v3.0.62", model: "private", build: "secret" };
+const $ = id => ({ value: "  Audio & video\nout of sync  " });
+let REPORT_KIND = "play";
+""" + prepare.REPORT_URL + r"""
+const url = new URL(reportURL());
+assert.equal(url.origin + url.pathname, ISSUES);
+assert.deepEqual([...url.searchParams], [["title", "[PS5] Playback"],
+    ["body", "Pleazyng 3.0.62\n\nAudio & video\nout of sync"]]);
+INFO.version = "3.0.62?token=secret";
+REPORT_KIND = "bug";
+assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"],
+    ["body", "Audio & video\nout of sync"]]);
+"""
+        subprocess.run(["node", "-e", script], check=True)
+
     def test_version(self):
         self.assertEqual(prepare.content_version("3.0.62"), "03.000.062")
         self.assertLess(prepare.content_version("3.0.99"), prepare.content_version("3.0.100"))
