@@ -20,6 +20,17 @@ static AVFrame *picture(int offset){
 }
 int main(int argc,char **argv){
     assert(argc==2);
+    // Every confidence value, including exact endpoints and half-way
+    // rounding, must match the unvectorized 10-bit formula.
+    for(unsigned w=0;w<=256;w++)for(unsigned base=0;base<2047;base+=8){
+        uint16_t a[8],b[8],out[8];
+        for(unsigned i=0;i<8;i++){
+            a[i]=(base+i)%2047;b[i]=(2046-((base+i)*317)%2047);
+        }
+        __m128i mixed=plz_blend8(_mm_loadu_si128((const __m128i*)a),_mm_loadu_si128((const __m128i*)b),w);
+        _mm_storeu_si128((__m128i*)out,mixed);
+        for(unsigned i=0;i<8;i++)assert(out[i]==(a[i]*(256-w)+b[i]*w+256)/512);
+    }
     model_path=argv[1];
     AVFrame *a=picture(4),*b=picture(0),*cut=picture(-1);
     plz_motion m={0};

@@ -189,6 +189,17 @@ static inline int plz_sad(const AVFrame *a,const AVFrame *b,int x,int y,int dx,i
     return sad;
 }
 
+// Pair the two predictions for each pixel and accumulate in 32 bits.
+// One final rounding step gives the same result as the scalar path.
+static inline __m128i plz_blend8(__m128i still,__m128i warp,unsigned weight){
+    __m128i factors=_mm_set1_epi32((weight<<16)|(256-weight));
+    __m128i lo=_mm_madd_epi16(_mm_unpacklo_epi16(still,warp),factors);
+    __m128i hi=_mm_madd_epi16(_mm_unpackhi_epi16(still,warp),factors);
+    __m128i round=_mm_set1_epi32(256);
+    return _mm_packs_epi32(_mm_srli_epi32(_mm_add_epi32(lo,round),9),
+                           _mm_srli_epi32(_mm_add_epi32(hi,round),9));
+}
+
 static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
     (void)thread;(void)threads;
     plz_flow_job *ctx=arg;
@@ -228,13 +239,40 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
                     const uint16_t *aa=(const uint16_t*)p,*bb=(const uint16_t*)q;
                     const uint16_t *al=(const uint16_t*)l,*br=(const uint16_t*)r;
                     uint16_t *dst=(uint16_t*)out;
-                    for(int i=ox;i<end;i++){
+                    int i=ox;
+                    for(;i+8<=end;i+=8){
+                        __m128i A=_mm_loadu_si128((const __m128i*)(aa+i));
+                        __m128i B=_mm_loadu_si128((const __m128i*)(bb+i));
+                        __m128i v=_mm_avg_epu16(A,B);
+                        if(w && (sx || sy)){
+                            __m128i L=_mm_loadu_si128((const __m128i*)(al+i-sx));
+                            __m128i R=_mm_loadu_si128((const __m128i*)(br+i+sx));
+                            v=plz_blend8(_mm_add_epi16(A,B),_mm_add_epi16(L,R),w);
+                        }
+                        _mm_storeu_si128((__m128i*)(dst+i),v);
+                    }
+                    for(;i<end;i++){
                         unsigned still=aa[i]+bb[i],warp=al[i-sx]+br[i+sx];
                         dst[i]=(still*(256-w)+warp*w+256)>>9;
                     }
                     continue;
                 }
-                for(int i=ox;i<end;i++){
+                int i=ox;
+                for(;i+8<=end;i+=8){
+                    __m128i A=_mm_loadl_epi64((const __m128i*)(p+i));
+                    __m128i B=_mm_loadl_epi64((const __m128i*)(q+i));
+                    __m128i v=_mm_avg_epu8(A,B);
+                    if(w && (sx || sy)){
+                        __m128i L=_mm_loadl_epi64((const __m128i*)(l+i-sx));
+                        __m128i R=_mm_loadl_epi64((const __m128i*)(r+i+sx));
+                        __m128i zero=_mm_setzero_si128();
+                        __m128i still=_mm_add_epi16(_mm_unpacklo_epi8(A,zero),_mm_unpacklo_epi8(B,zero));
+                        __m128i warp=_mm_add_epi16(_mm_unpacklo_epi8(L,zero),_mm_unpacklo_epi8(R,zero));
+                        v=_mm_packus_epi16(plz_blend8(still,warp,w),zero);
+                    }
+                    _mm_storel_epi64((__m128i*)(out+i),v);
+                }
+                for(;i<end;i++){
                     unsigned still=p[i]+q[i],warp=l[i-sx]+r[i+sx];
                     out[i]=(uint8_t)((still*(256-w)+warp*w+256)>>9);
                 }
