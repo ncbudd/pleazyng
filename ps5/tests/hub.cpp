@@ -200,7 +200,9 @@ int main(int argc,char** argv){
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
     h.start();h.update();assert(!h.visible);
-    h.home();h.input(PadButtons::Up);assert(h.page.pos==0);
+    h.home();assert(h.page.rows[h.page.pos].label=="Home");
+    h.input(PadButtons::Up);assert(h.page.rows[h.page.pos].label=="Search");
+    h.input(PadButtons::Up);assert(h.page.pos==0 && h.page.rows[0].label=="Pleazyng account");
     click("Libraries");h.input(PadButtons::Down);
     auto at=h.page.pos;
     h.input(PadButtons::Square);assert(h.overlay);
@@ -213,6 +215,17 @@ int main(int argc,char** argv){
     assert(boot.visible && boot.page.title=="Libraries");
     click("Startup section");click("Home");
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
+    assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
+    click("Find your next");click("Saved picks");assert(h.picks.empty());h.back();h.back();
+    auto candidate=std::make_shared<plz::TitleItem>();
+    candidate->title="Remember me";candidate->id="video:0:512";candidate->provider="plex";candidate->name="Plex";
+    candidate->art="https://library.example.org/poster?key=neverPersist";
+    h.titleScreen(candidate);reply("bad image");click("Save for later");
+    assert(h.picks.size()==1 && !h.validPick("evo://plex/video:0:512?key=private","Title"));
+    assert(plz::readSmall("pleazyng-library.json",512*1024).find("neverPersist")==std::string::npos);
+    {plz::Hub again;again.home();assert(again.picked("evo://plex/video:0:512"));}
+    h.back();click("Saved picks");click("Remember me");click("Remove from picks");
+    assert(h.picks.empty() && h.page.title=="Saved picks");h.back();
     click("Search");enter("series");assert(h.busy && !h.rail());
     evo_provider_item_t item={};std::strcpy(item.id,"v:42");std::strcpy(item.title,"An episode");
     std::strcpy(item.facts,"2026");std::strcpy(item.cert,"PG");std::strcpy(item.overview,"One episode");

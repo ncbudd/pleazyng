@@ -6,7 +6,7 @@
     string startup="discover";
     int tabIndex(const string& id)const{
         for(size_t i=0;i<std::size(pleazyng_tv_tabs);i++)
-            if(pleazyng_tv_tabs[i]==id)return id=="settings"?int(destinations.rows.size())-1:int(i);
+            if(pleazyng_tv_tabs[i]==id)return int(i);
         return 0;
     }
     void startupMenu(){
@@ -46,12 +46,12 @@
         int& pos=overlay?railCursor:page.pos;
         if(keys&(Circle|Right|Square)){
             if(overlay)overlay=false;
-            else {section=0;back();}
+            else {section=tabIndex("discover");back();}
             return true;
         }
         if(keys&Triangle){if(overlay)overlay=false;search();return true;}
         int end=int(destinations.rows.size())-1;
-        if(keys&L1)pos=0;
+        if(keys&L1)pos=tabIndex("discover");
         if(keys&R1)pos=end;
         if(keys&Up)pos=std::max(0,pos-1);
         if(keys&Down)pos=std::min(end,pos+1);

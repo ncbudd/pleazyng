@@ -118,6 +118,7 @@
                 else page.hint="Already selected or all four panes are in use.";
             });
         }
+        pickAction(item);
         if(src && src->item_action && !item->live){
             for(bool watched:{false,true})
                 add(flagTitle(*item,watched),"Update on "+item->name,"",[this,item,watched]{toggleTitle(item,watched);});
