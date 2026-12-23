@@ -32,7 +32,8 @@ const evo_provider_t *evo_provider_find(const char*){return &server;}
 static evo_provider_resolve_cb resolved;
 static void* pending;
 int evo_provider_resolve_chain(const char* provider,const char* item,evo_provider_resolve_cb cb,void* arg){
-    assert(std::string(provider)=="plex" && std::string(item)=="v:42");
+    assert(std::string(provider)=="plex" || std::string(provider)=="jellyfin");
+    assert(std::string(item).find("v:")==0);
     resolved=cb;pending=arg;return 0;
 }
 RecentFileEntry recent_files[MAX_RECENT_FILES];
@@ -67,7 +68,51 @@ extern "C" unsigned pleazyng_neural_count(){return 0;}
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}
-int main(){
+// Resolve four independent provider references, including a server fallback.
+// Each fixture has its own pixel color, frequency and required User-Agent.
+static void networkGrid(const std::string& base){
+    plz::Hub h;h.home();h.paneMenu();
+    for(int i=0;i<4;i++){
+        std::string ref=i%2?"evo://jellyfin/":"evo://plex/";
+        assert(h.pin(ref+"v:"+std::to_string(i),"Stream"));
+    }
+    h.watch();
+    for(int i=0;i<4;i++){
+        assert(h.busy && resolved);
+        evo_stream_choice_t choices[3]{};
+        std::strcpy(choices[0].url,"https://invalid.invalid/secret");
+        std::strcpy(choices[0].headers,"Authorization: Bearer private");
+        std::strcpy(choices[1].url,"https://invalid.invalid/4k");
+        choices[1].width=3840;choices[1].height=2160;
+        auto& pick=choices[2];
+        pick.width=1920;pick.height=1080;pick.fallback=i%2;
+        std::snprintf(pick.url,sizeof pick.url,"%s/%d.mp4",base.c_str(),i);
+        std::snprintf(pick.headers,sizeof pick.headers,"User-Agent: pane-%d",i);
+        auto fn=resolved;resolved=nullptr;fn(1,choices,3,pending);
+    }
+    auto& grid=h.mosaic;
+    assert(grid.active && !h.busy);
+    const unsigned rgb[]={0x0000ff,0xff0000,0x00ffff,0x00ff00};
+    for(int i=0;i<4;i++){
+        int16_t samples[9600]{};
+        bool received=false;
+        for(int retry=0;retry<300 && !received;retry++){
+            received=grid.ready(i) && plz::previewAudio.take(samples,9600);
+            if(!received)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        assert(received && grid.focus==i);
+        int crossings=0;
+        for(int k=2;k<9600;k+=2)if(samples[k-2]<=0 && samples[k]>0)crossings++;
+        assert(std::abs(crossings-33*(i+1))<6);
+        unsigned pixel=grid.draw()[(i/2*270+135)*960+i%2*480+240];
+        for(int k=0;k<3;k++)assert(std::abs(int((pixel>>(8*k))&255)-int((rgb[i]>>(8*k))&255))<10);
+        h.input(evo::PadButtons::Right);
+        assert(!plz::previewAudio.token(i));
+    }
+    h.back();assert(!grid.active);
+}
+int main(int argc,char** argv){
+    if(argc==2){networkGrid(argv[1]);return 0;}
     using namespace evo;
     plz::Hub h;
     auto click=[&](std::string name){
@@ -99,6 +144,36 @@ int main(){
     assert(header=="Authorization: Bearer "+token && url.find("/state?store=play")!=std::string::npos);
     reply("{\"owned\":true}");
     assert(h.page.hint.find("Lifetime")!=std::string::npos);
+    click("Pair a gift");assert(url.find("/gift-pair?store=play")!=std::string::npos);
+    reply(R"({"pair":"play.1234567890abcdef1234567890abcdef"})");
+    assert(h.sensitive);click("Done");assert(!h.sensitive);
+    click("Change password");assert(secret);
+    enter("sample-password-for-test");assert(secret);enter("new-sample-password");assert(secret);
+    enter("different-password");assert(!callback);
+    click("Change password");enter("sample-password-for-test");enter("new-sample-password");enter("new-sample-password");
+    assert(url.find("/password?store=play")!=std::string::npos && header=="Authorization: Bearer "+token);
+    assert(post.find("currentPassword")!=std::string::npos);
+    std::string newToken(64,'c');
+    auto msg="{\"handle\":\"tester\",\"token\":\""+newToken+"\",\"recoveryCode\":\"plr1-"+token+"\"}";
+    reply(msg);assert(h.sensitive && h.session==newToken);click("Done");
+    click("Replace recovery code");click("Confirm");enter("new-sample-password");
+    assert(header=="Authorization: Bearer "+newToken);
+    reply("{\"recoveryCode\":\"plr1-"+newToken+"\"}");assert(h.sensitive);click("Done");
+    click("Sign out other devices");click("Confirm");enter("new-sample-password");
+    assert(post.find("\"all\":false")!=std::string::npos);reply("{}");assert(h.session==newToken);
+    click("Sign out everywhere");click("Confirm");enter("new-sample-password");
+    assert(post.find("\"all\":true")!=std::string::npos);reply("{}");assert(h.session.empty());
+    click("Recover account");click("Google Play");enter("tester");enter("wrong");assert(!callback);
+    click("Recover account");click("Google Play");enter("tester");enter(("plr1-"+newToken).c_str());enter("last-sample-password");enter("last-sample-password");
+    assert(url.find("/recover?store=play")!=std::string::npos && header.empty());
+    reply(msg);click("Done");
+    click("Delete account");click("Confirm");enter("somebody-else");assert(!callback);
+    click("Delete account");click("Confirm");enter("tester");
+    assert(url.find("/delete?store=play")!=std::string::npos);
+    reply("{}");assert(h.session.empty() && h.login.empty());
+    h.back();
+    click("Pleazyng account");click("Google Play");enter("tester");enter("sample-password-for-test");
+    reply("{\"handle\":\"tester\",\"token\":\""+token+"\"}");reply("{}");
     click("Sign out");assert(h.session.empty());reply("{}");h.back();
     click("Pleazyng account");click("Create account");click("Apple App Store");
     enter("reader");enter("test-new-password");enter("test-new-password");

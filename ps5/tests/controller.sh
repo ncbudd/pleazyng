@@ -14,6 +14,7 @@ gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"
 (cd "$tmp" && ./controller)
+python3 ps5/tests/grid.py "$tmp/controller"
 for color in red blue; do
   hz=440
   if [[ $color == blue ]]; then hz=880; fi

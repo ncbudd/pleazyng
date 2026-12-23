@@ -42,6 +42,7 @@ jobs:
             ps5
             assets/branding
             lib/navigation
+            server/cmd/steam-player
             scripts
       - name: Check for append-only recovery
         id: mode
@@ -60,18 +61,30 @@ jobs:
             echo "VERSION=${version%%+*}" >> "$GITHUB_ENV"
           fi
           if ! pkg-config --exists libxml-2.0 zlib libavformat libavcodec libswscale libswresample libavutil || ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update -o Acquire::Retries=3
-            sudo apt-get install -y --no-install-recommends libxml2-dev zlib1g-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends libxml2-dev zlib1g-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
           fi
           bash ps5/test.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: steps.mode.outputs.append_only != 'true'
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Verify Steam and Moonlight video, audio and controller support
+        if: steps.mode.outputs.append_only != 'true'
+        working-directory: server
+        run: |
+          set -euo pipefail
+          ffmpeg -version
+          go test -v -count=1 -run '^Test(Roku|ConsoleAnalogPad)' ./cmd/steam-player
       - name: Prepare the hosted toolchain
         if: steps.mode.outputs.append_only != 'true'
         run: |
           set -euo pipefail
           docker info > /dev/null
           if ! command -v convert >/dev/null; then
-            sudo apt-get update -o Acquire::Retries=3
-            sudo apt-get install -y --no-install-recommends imagemagick
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends imagemagick
           fi
       - name: Build native PS5 and PS5 Pro app, image and corresponding source
         if: steps.mode.outputs.append_only != 'true'
