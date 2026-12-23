@@ -2,6 +2,7 @@
 #include "../native/native_video.hpp"
 #include <assert.h>
 #include <stdio.h>
+#include <libswscale/swscale.h>
 
 static AVFrame *picture(int width,int level){
     AVFrame *a=av_frame_alloc();
@@ -13,6 +14,20 @@ static AVFrame *picture(int width,int level){
     return a;
 }
 int main(int argc,char **argv){
+    // Odd SIMD tails, both chroma planes and edge replication. Check against
+    // the old full-frame scaler on a non-uniform 10-bit enhancement layer.
+    AVFrame *small=picture(118,0),*large=picture(236,0);
+    for(int c=0;c<3;c++)for(int y=0;y<(118>>!!c);y++)for(int x=0;x<(118>>!!c);x++)
+        plz_row(small,c,y)[x]=(x*7+y*197+x*y*9+13*c)&1023;
+    struct SwsContext *ref=sws_getContext(118,118,small->format,236,236,large->format,SWS_BILINEAR,NULL,NULL,NULL);
+    assert(ref && sws_scale(ref,(const uint8_t*const*)small->data,small->linesize,
+        0,118,large->data,large->linesize)==236);
+    for(int c=0;c<3;c++)for(int y=0;y<(236>>!!c);y++){
+        uint16_t line[236];
+        plz_expand(line,small,c,y);
+        assert(!memcmp(line,plz_row(large,c,y),sizeof(uint16_t)*(236>>!!c)));
+    }
+    sws_freeContext(ref);av_frame_free(&small);av_frame_free(&large);
     assert(argc==2);
     FILE *file=fopen(argv[1],"rb");assert(file);
     uint8_t data[65536],wrapped[131072];
@@ -80,6 +95,17 @@ int main(int argc,char **argv){
     assert(plz_compose(&f,b,e,md));
     assert(plz_row(b,0,7)[1]==515 && plz_row(b,1,0)[1]==510 && plz_row(b,2,0)[1]==514);
     assert(y[7][1]==512 && uv[0][2]==513);
+    // Strong luma corrections must saturate in both directions.
+    plz_curve lut={0};
+    uint16_t pixels[]={0,1,2,3,4,5,6,7},corrections[]={0,1,2,3,4,5,6,7};
+    for(int k=0;k<8;k++){
+        lut.mapped[k]=k/7.f;lut.residual[k]=(k-4)*.0625f;
+    }
+    plz_luma(&lut,pixels,corrections);
+    for(int k=0;k<8;k++){
+        float val=lut.mapped[k]+lut.residual[k];
+        assert(pixels[k]==(val<0?0:val>1?1023:(int)(val*1023+.5f)));
+    }
     // Compare the SIMD MMR and scalar paths at the right-edge tail.
     src.width=126;assert(plz_copy_main10(&b,&src));
     av_frame_free(&e);e=picture(128,514);e->width=126;

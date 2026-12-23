@@ -65,10 +65,13 @@ def integrate(app):
                 return EVO_NET_ERR_REDIRECTS;
             }
             size_t loc_len = 0;""")
-    # Live frames change ~12 times a second. Release their stale textures promptly.
+    # The image viewer passes its pixel pointer as a tag. Expire its stale
+    # frames promptly at any resolution, leaving the cover cache alone.
     cache = app / "ui_kit/src/evo_hui_screens.cpp"
+    replace(cache, '"px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)',
+            'tag == reinterpret_cast<std::uint64_t>(data) ? "px:view:%p:%dx%d:%llx:%llx" : "px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)')
     replace(cache, "++it->second.idle_frames > 120", '''++it->second.idle_frames >
-            (it->first.find(":960x540:") != std::string::npos ? 4 : 120)''')
+            (it->first.compare(0, 8, "px:view:") == 0 ? 4 : 120)''')
     package = app.parent.parent / "scripts/package-app.sh"
     copy = '    cp -a "$'+'{EVO}/assets" "$'+'{APPDIR}/assets"'
     replace(package, copy, copy + '''

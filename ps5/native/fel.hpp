@@ -4,7 +4,6 @@
 #pragma once
 #include <libavcodec/avcodec.h>
 #include <libavutil/dovi_meta.h>
-#include <libswscale/swscale.h>
 #include <math.h>
 #include <string.h>
 #include <emmintrin.h>
@@ -25,8 +24,6 @@ typedef struct {
     int enabled, length_bytes, count;
     AVCodecContext *ctx;
     AVFrame *queue[16];
-    struct SwsContext *scale;
-    AVFrame *scaled;
     AVSliceThread *workers;
     plz_job job;
 } plz_fel;
@@ -35,9 +32,7 @@ static void plz_fel_reset(plz_fel *f,int close){
     while(f->count)av_frame_free(&f->queue[--f->count]);
     if(close){
         avcodec_free_context(&f->ctx);
-        sws_freeContext(f->scale);
         if(f->workers)avpriv_slicethread_free(&f->workers);
-        av_frame_free(&f->scaled);
         memset(f,0,sizeof(*f));
     }else if(f->ctx)avcodec_flush_buffers(f->ctx);
 }
@@ -212,10 +207,46 @@ static inline __m128 plz_normal(const uint16_t *row){
     return _mm_cvtepi32_ps(samples)*_mm_set1_ps(1.f/1023);
 }
 
-static inline uint16_t plz_luma(const plz_curve *t,unsigned base,unsigned el){
-    float x=t->mapped[base&1023];
-    x=(x<0?0:x>1?1:x)+t->residual[el&1023];
-    return x<0?0:x>1?1023:(uint16_t)(x*1023+.5f);
+// Four 10-bit luma samples. Clamp the polynomial once when preparing the table.
+static inline __m128 plz_four(const float *lut,const uint16_t *p){
+    return _mm_set_ps(lut[p[3]&1023],lut[p[2]&1023],lut[p[1]&1023],lut[p[0]&1023]);
+}
+static inline __m128i plz_four_luma(const plz_curve *t,const uint16_t *a,const uint16_t *e){
+    __m128 x=plz_four(t->mapped,a)+plz_four(t->residual,e);
+    return _mm_cvttps_epi32(x*_mm_set1_ps(1023)+_mm_set1_ps(.5f));
+}
+static inline void plz_luma(const plz_curve *t,uint16_t *a,const uint16_t *e){
+    __m128i v=_mm_packs_epi32(plz_four_luma(t,a,e),plz_four_luma(t,a+4,e+4));
+    _mm_storeu_si128((__m128i*)a,_mm_min_epi16(_mm_set1_epi16(1023),_mm_max_epi16(_mm_setzero_si128(),v)));
+}
+
+// Bilinear 2x with edge extension. For each output pair the horizontal
+// weights are (1,3) then (3,1). Round once after both axes.
+static inline __m128i plz_vertical(const uint16_t *p,const uint16_t *q){
+    __m128i v=_mm_loadu_si128((const __m128i*)p);
+    return _mm_add_epi16(_mm_add_epi16(v,_mm_slli_epi16(v,1)),_mm_loadu_si128((const __m128i*)q));
+}
+static inline void plz_expand(uint16_t *dst,AVFrame *e,int plane,int y){
+    int w=e->width>>!!plane,h=e->height>>!!plane;
+    int n=y/2,other=n+((y&1)?1:-1);
+    uint16_t *p=plz_row(e,plane,n),*q=plz_row(e,plane,other<0||other>=h?n:other);
+    int i=0;
+    for(;i<w;i++){
+        if(i && i+8<w){
+            __m128i a=plz_vertical(p+i,q+i);
+            __m128i center=_mm_add_epi16(_mm_add_epi16(a,_mm_slli_epi16(a,1)),_mm_set1_epi16(8));
+            __m128i left=_mm_srli_epi16(_mm_add_epi16(center,plz_vertical(p+i-1,q+i-1)),4);
+            __m128i right=_mm_srli_epi16(_mm_add_epi16(center,plz_vertical(p+i+1,q+i+1)),4);
+            _mm_storeu_si128((__m128i*)(dst+2*i),_mm_unpacklo_epi16(left,right));
+            _mm_storeu_si128((__m128i*)(dst+2*i+8),_mm_unpackhi_epi16(left,right));
+            i+=7;
+        }else{
+            int l=i?i-1:i,r=i+1<w?i+1:i;
+            int center=3*(3*p[i]+q[i])+8;
+            dst[2*i]=(center+3*p[l]+q[l])>>4;
+            dst[2*i+1]=(center+3*p[r]+q[r])>>4;
+        }
+    }
 }
 
 static inline void plz_chroma(const plz_curve *t,uint16_t *out,const uint16_t *el,const __m128 *basis){
@@ -236,11 +267,19 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     plz_job *j=opaque;
     AVFrame *b=j->b,*e=j->e;
     plz_curve *t=j->tables;
+    uint16_t temp[3*4096];
     for(int y=(b->height/2*job/jobs)*2;y<(b->height/2*(job+1)/jobs)*2;y+=2){
         uint16_t *u=plz_row(b,1,y/2),*v=plz_row(b,2,y/2);
         uint16_t *a=plz_row(b,0,y),*d=plz_row(b,0,y+1);
-        uint16_t *eu=plz_row(e,1,y/2),*ev=plz_row(e,2,y/2);
-        uint16_t *ea=plz_row(e,0,y),*ed=plz_row(e,0,y+1);
+        uint16_t *ea,*ed,*eu,*ev;
+        if(e->width!=b->width){
+            ea=temp;ed=ea+b->width;eu=ed+b->width;ev=eu+b->width/2;
+            plz_expand(ea,e,0,y);plz_expand(ed,e,0,y+1);
+            plz_expand(eu,e,1,y/2);plz_expand(ev,e,2,y/2);
+        }else{
+            eu=plz_row(e,1,y/2);ev=plz_row(e,2,y/2);
+            ea=plz_row(e,0,y);ed=plz_row(e,0,y+1);
+        }
         int x=0;
         if(j->fast)for(;x+8<=b->width;x+=8){
             const int i=x/2;
@@ -251,10 +290,8 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             __m128 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
             plz_chroma(t+1,u+i,eu+i,basis);
             plz_chroma(t+2,v+i,ev+i,basis);
-            for(int k=x;k<x+8;k++){
-                a[k]=plz_luma(t,a[k],ea[k]);
-                d[k]=plz_luma(t,d[k],ed[k]);
-            }
+            plz_luma(t,a+x,ea+x);
+            plz_luma(t,d+x,ed+x);
         }
         for(;x<b->width;x+=2){
             int i=x/2,p=u[i],q=v[i],l=(a[x]+a[x+1]+d[x]+d[x+1]+2)/4;
@@ -269,7 +306,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
 }
 
 static int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md){
-    if(!e || b->format!=AV_PIX_FMT_YUV420P10LE || e->format!=b->format ||
+    if(!e || b->width<=0 || b->height<=0 || b->format!=AV_PIX_FMT_YUV420P10LE || e->format!=b->format ||
        (b->width|b->height)&1 || b->width>4096 || b->height>2160 ||
        b->decode_error_flags || (b->flags&AV_FRAME_FLAG_CORRUPT))return 0;
     plz_curve *t=av_malloc(sizeof(*t)*3);
@@ -277,18 +314,7 @@ static int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md
     int ok=0;
     if(b->width!=e->width || b->height!=e->height){
         if(b->width!=e->width*2 || b->height!=e->height*2)goto done;
-        f->scale=sws_getCachedContext(f->scale,e->width,e->height,e->format,
-            b->width,b->height,b->format,SWS_BILINEAR,NULL,NULL,NULL);
-        if(!f->scale)goto done;
-        AVFrame *s=f->scaled;
-        if(!s || b->width!=s->width || b->height!=s->height){
-            av_frame_free(&f->scaled);
-            if(!(s=f->scaled=av_frame_alloc()))goto done;
-            s->width=b->width;s->height=b->height;s->format=b->format;
-            if(av_frame_get_buffer(s,32)<0){av_frame_free(&f->scaled);goto done;}
-        }
-        if(sws_scale(f->scale,(const uint8_t*const*)e->data,e->linesize,0,e->height,s->data,s->linesize)!=b->height)goto done;
-        e=s;
+        if((e->width|e->height)&1)goto done;
     }
     if(av_frame_make_writable(b)<0)goto done;
     int fast=t[0].plain && !t[1].plain && !t[2].plain;
@@ -296,6 +322,7 @@ static int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md
         const AVDOVIReshapingCurve *cv=t[c].curve;
         if(cv->pivots[0] || cv->pivots[cv->num_pivots-1]!=1023 || (c && cv->num_pivots!=2))fast=0;
     }
+    if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1.f,fmaxf(0.f,t->mapped[k]));
     if(!f->workers && b->width>=960)
         avpriv_slicethread_create(&f->workers,&f->job,plz_rows,NULL,4);
     f->job=(plz_job){b,e,t,fast};

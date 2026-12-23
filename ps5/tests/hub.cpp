@@ -190,7 +190,7 @@ int main(){
     h.home();click("Games");click("Play Moonlight here");enter("https://games.example.net");
     assert(secret);std::string gateway(64,'b');enter(gateway.c_str());
     assert(url=="https://games.example.net/roku/start" && header=="Authorization: Bearer "+gateway);
-    assert(post==R"({"audio":true,"mode":"moonlight"})");
+    assert(post==R"({"audio":true,"mode":"moonlight"})" && range=="X-Pleazyng-Video: 720p");
     auto auth=std::string(64,'c');
     reply(R"({"session":")"+auth+R"(","gamepad":true,"audio":true})");
     assert(h.game.live() && h.game.analog && h.game.stereo);

@@ -44,6 +44,7 @@ type rokuSession struct {
 	controls  chan request
 	worker    func(context.Context) *exec.Cmd
 	moonlight bool
+	hd        bool
 	mu        sync.Mutex
 	last      time.Time
 	seq       uint64
@@ -111,7 +112,7 @@ func (p *player) serveRoku(w http.ResponseWriter, r *http.Request) {
 		if audio {
 			worker = pcm
 		}
-		p.startRoku(w, worker, audio, body.Mode == "moonlight")
+		p.startRoku(w, worker, audio, body.Mode == "moonlight", r.Header.Get("X-Pleazyng-Video") == "720p")
 	case "/roku/frame", "/roku/input", "/roku/audio", "/roku/end":
 		p.roku.mu.Lock()
 		s := p.roku.current
@@ -136,7 +137,7 @@ func (p *player) serveRoku(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (p *player) startRoku(w http.ResponseWriter, worker func(context.Context) *exec.Cmd, audio, moonlight bool) {
+func (p *player) startRoku(w http.ResponseWriter, worker func(context.Context) *exec.Cmd, audio, moonlight, hd bool) {
 	select {
 	case p.active <- struct{}{}:
 	default:
@@ -145,7 +146,7 @@ func (p *player) startRoku(w http.ResponseWriter, worker func(context.Context) *
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &rokuSession{ctx: ctx, cancel: cancel, controls: make(chan request, 24),
-		last: time.Now(), wake: make(chan struct{}), worker: worker, moonlight: moonlight}
+		last: time.Now(), wake: make(chan struct{}), worker: worker, moonlight: moonlight, hd: hd}
 	if audio {
 		s.audio = &rokuAudio{wake: make(chan struct{})}
 	}
@@ -362,10 +363,16 @@ func (s *rokuSession) frame(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *player) runRoku(s *rokuSession) error {
+	// Only clients that explicitly advertise HD can opt into larger frames.
+	// Keep Roku deployments and older gateways on the existing 360p stream.
+	scale := "scale=640:360:force_original_aspect_ratio=decrease"
+	if s.hd {
+		scale = "scale=1280:720:force_original_aspect_ratio=decrease"
+	}
 	command := exec.CommandContext(s.ctx, p.roku.ffmpeg, "-nostdin", "-loglevel", "error", "-xerror",
 		"-threads", "1", "-f", "h264", "-probesize", "32", "-analyzeduration", "0",
 		"-err_detect", "explode", "-flags", "low_delay",
-		"-i", "pipe:0", "-vf", "scale=640:360:force_original_aspect_ratio=decrease", "-fps_mode", "passthrough", "-an",
+		"-i", "pipe:0", "-vf", scale, "-fps_mode", "passthrough", "-an",
 		"-c:v", "mjpeg", "-threads", "1", "-q:v", "6", "-flush_packets", "1",
 		"-f", "mpjpeg", "-boundary_tag", "pleazyng", "pipe:1")
 	command.Env = []string{}

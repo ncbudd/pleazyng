@@ -141,7 +141,7 @@
                         page.hint="Touchpad + Options closes the game";
                         if(alongside){++generation;abandonResolution();busy=true;resolvePane(0);}
                         else previewAudio.select(0);
-                    },true,4096);
+                    },true,4096,"X-Pleazyng-Video: 720p");
             },true);
         });
     }

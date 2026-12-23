@@ -66,7 +66,7 @@ Choose **Motion smoothing → Neural** in player settings and reopen a video. Th
 
 ### Embedded game sessions
 
-Use the paired Pleazyng `server/cmd/steam-player` gateway with a trusted HTTPS origin, `STEAM_PLAYER_ROKU_FFMPEG` and the worker for the chosen protocol. Enter the server origin and 64-character gateway key on the console. The client exchanges the key for a temporary session, reads sequenced JPEG video and optional 48 kHz stereo clips and forwards controller input. The gateway update adds analog sticks and triggers. Older gateways receive digital buttons only. The streaming credentials stay in memory. No live gateway was deployed as part of this build.
+Use the paired Pleazyng `server/cmd/steam-player` gateway with a trusted HTTPS origin, `STEAM_PLAYER_ROKU_FFMPEG` and the worker for the chosen protocol. Enter the server origin and 64-character gateway key on the console. The client exchanges the key for a temporary session, reads sequenced JPEG video and optional 48 kHz stereo clips and forwards controller input. The gateway update adds analog sticks and triggers and lets the console request up to 1280 × 720. Older gateways keep 640 × 360 and digital buttons. Roku retains its existing resolution. The streaming credentials stay in memory. No live gateway was deployed as part of this build.
 
 Press Touchpad and Options together to end the game. In game multiview, hold Touchpad and press Triangle to switch between fullscreen and the grid. Hold Touchpad and press L1 or R1 to change the audible pane. The game keeps the controller. Test input latency, audio timing, session cleanup and reconnection with a paired host. The gateway route adds network and encoding latency. The bundled direct clients remain available without a gateway.
 

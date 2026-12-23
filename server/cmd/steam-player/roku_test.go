@@ -23,11 +23,12 @@ import (
 
 func TestRokuGameRoundTrip(t *testing.T) {
 	for _, source := range []string{"steam", "moonlight"} {
-		t.Run(source, func(t *testing.T) { rokuGameRoundTrip(t, source) })
+		t.Run(source, func(t *testing.T) { rokuGameRoundTrip(t, source, 360) })
+		t.Run(source+"-ps5", func(t *testing.T) { rokuGameRoundTrip(t, source, 720) })
 	}
 }
 
-func rokuGameRoundTrip(t *testing.T, source string) {
+func rokuGameRoundTrip(t *testing.T, source string, size int) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("FFmpeg is required for the Roku codec fixture")
@@ -45,6 +46,9 @@ func rokuGameRoundTrip(t *testing.T, source string) {
 		req := httptest.NewRequest(http.MethodPost, p.origin+path, strings.NewReader(json))
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Origin", origin)
+		if size == 720 {
+			req.Header.Set("X-Pleazyng-Video", "720p")
+		}
 		res := httptest.NewRecorder()
 		p.ServeHTTP(res, req)
 		return res
@@ -88,7 +92,7 @@ func rokuGameRoundTrip(t *testing.T, source string) {
 	}
 	check(frame, http.StatusOK)
 	picture, err := jpeg.Decode(bytes.NewReader(frame.Body.Bytes()))
-	if err != nil || picture.Bounds().Dx() != 360 || picture.Bounds().Dy() != 360 {
+	if err != nil || picture.Bounds().Dx() != size || picture.Bounds().Dy() != size {
 		t.Fatalf("invalid FFmpeg JPEG: %v", err)
 	}
 	sequence, err := strconv.ParseUint(frame.Header().Get("X-Frame-Sequence"), 10, 64)

@@ -189,12 +189,12 @@ struct Hub {
     }
     using Result=std::function<void(const string&)>;
     struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit; };
-    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string range=""){
+    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader=""){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
-        const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str(),range.c_str()};
+        const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str(),extraHeader.c_str()};
         int count=privateCall?(credential.empty()?1:2):0;
-        if(!range.empty())headers[count++]=range.c_str();
+        if(!extraHeader.empty())headers[count++]=extraHeader.c_str();
         auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit};
         busy=true;
         int status=evo_net_request_async(body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
