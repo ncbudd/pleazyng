@@ -53,3 +53,11 @@ def integrate(app):
     cache = app / "ui_kit/src/evo_hui_screens.cpp"
     replace(cache, "++it->second.idle_frames > 120", '''++it->second.idle_frames >
             (it->first.find(":960x540:") != std::string::npos ? 4 : 120)''')
+    package = app.parent.parent / "scripts/package-app.sh"
+    copy = '    cp -a "$'+'{EVO}/assets" "$'+'{APPDIR}/assets"'
+    replace(package, copy, copy + '''
+    cp -an "$REPO_ROOT/streaming/." "$APPDIR/"
+    for client in moonlight steam; do
+        cmp "$REPO_ROOT/streaming/$client.bin" "$APPDIR/$client.bin"
+        "$TOOL" self --inspect --file "$APPDIR/$client.bin" | grep "integrity: valid"
+    done''')

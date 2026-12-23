@@ -9,3 +9,10 @@ setup, source labelling, account and storage isolation, release update feed,
 application identity and packaging. See the versioned source and build scripts
 beside the binary at https://github.com/snapetech-org/pleazyng/releases.
 No affiliation with Sony or endorsement by the upstream authors.
+
+The two game streaming clients launch as separate processes from this app.
+ProsperoLight 1.000.380 by BlackBearReloaded and contributors and Steam Link
+PS5 v1.2.0 by jmelovich and contributors are GPL-3.0-or-later. See each
+client's license and third-party notices in this folder. Both clients use
+the packaged player runtime. Their separate sources are in streaming/ in
+the source archive. Component revisions and digests are in components.json.

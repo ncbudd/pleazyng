@@ -418,6 +418,21 @@ struct Hub {
         if(panes.size()<4)panes.push_back(s);
         paneMenu(false);
     }
+    void streaming(){
+        show("Game streaming","Choose a client. Starting it closes this playback session.");
+        add("Moonlight","Pair with a Sunshine host","ProsperoLight",[this]{startClient("/app0/moonlight.bin");});
+        add("Steam Remote Play","Pair with Steam on your PC","Steam Link",[this]{startClient("/app0/steam.bin");});
+    }
+    void startClient(const char* path){
+        show("Switch to game streaming","Reopen Pleazyng to return to your media.");
+        add("Cancel","Keep browsing","",[this]{back();});
+        add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
+            session.clear();apiKey.clear();login.clear();panes.clear();
+            int code=sceSystemServiceLoadExec(path,nullptr);
+            home();
+            page.hint="Console returned from the streaming client ("+std::to_string(code)+")";
+        });
+    }
     void home(){
         load();visible=true;history.clear();
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
@@ -425,6 +440,7 @@ struct Hub {
         add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
         add("Live TV","Browse M3U channels","IPTV",[this]{openSource("iptv");});
         add("Multiview","Watch up to four videos","",[this]{paneMenu();});
+        add("Game streaming","Moonlight and Steam Remote Play","",[this]{streaming();});
         add("Seerr","Discover movies, search and send requests","",[this]{seerr();});
         add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
         add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});

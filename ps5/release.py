@@ -17,7 +17,12 @@ FOLDER = f"pleazyng-ps5-{TITLE}.zip"
 SOURCE = "pleazyng-ps5-source.tar.gz"
 PROVENANCE = "pleazyng-ps5-provenance.json"
 FFMPEG = f"third_party/ffmpeg/ffmpeg-{LOCK['ffmpeg']}.tar.xz"
+MOON_SOURCE = LOCK["streaming"]["moonlight"]["source"]
 REQUIRED = {
+    "steam.bin", "moonlight.bin", "assets/fonts/inter-regular.huifont",
+    "assets/licenses/pleazyng/moonlight/LICENSE", "assets/licenses/pleazyng/steam/LICENSE",
+    "assets/licenses/pleazyng/moonlight/THIRD_PARTY_NOTICES.md",
+    "assets/licenses/pleazyng/steam/THIRD_PARTY_NOTICES.md",
     "eboot.bin", "sce_module/libc.prx", "sce_sys/param.json", "sce_sys/icon0.png",
     "sce_sys/pic0.png", "sce_sys/pic1.png", "assets/certs/cacert.pem",
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
@@ -49,6 +54,8 @@ def source_bundle(tree, target):
     for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
         files.add(path.relative_to(tree).as_posix())
     with tarfile.open(target, "w:gz", compresslevel=5) as tar:
+        for file in ("steam-source.tar.gz", MOON_SOURCE["name"]):
+            tar.add(tree / "streaming-source" / file, "streaming/" + file, recursive=False)
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
@@ -60,7 +67,8 @@ def source_bundle(tree, target):
 
 
 def verify_source(path, version):
-    required = {"player/" + FFMPEG, "player/projects/evoplayer/include/pleazyng_home.hpp",
+    required = {"streaming/steam-source.tar.gz", "streaming/" + MOON_SOURCE["name"],
+                "pleazyng/ps5/streaming.py", "player/" + FFMPEG, "player/projects/evoplayer/include/pleazyng_home.hpp",
                 "player/projects/evoplayer/VERSION", "player/projects/evoplayer/assets/web/log.html",
                 "player/projects/evoplayer/core/src/screens/LaunchScreen.cpp",
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
@@ -78,6 +86,10 @@ def verify_source(path, version):
                 continue
             if item.name.startswith("player/third_party/ps5-homebrew-ui/"):
                 ui = True
+            if item.name == "streaming/" + MOON_SOURCE["name"]:
+                with tar.extractfile(item) as stream:
+                    require(hashlib.file_digest(stream, "sha256").hexdigest() == MOON_SOURCE["sha256"],
+                            "Wrong Moonlight source")
             if item.name == "player/" + FFMPEG:
                 with tar.extractfile(item) as stream:
                     require(hashlib.file_digest(stream, "sha256").hexdigest() == LOCK["ffmpeg_sha256"], "Wrong FFmpeg")
@@ -109,6 +121,9 @@ def verify_folder(path, version):
         def read(name):
             return archive.read(TITLE + "/" + name)
 
+        for name in ("steam.bin", "moonlight.bin"):
+            client = read(name)
+            require(client.startswith(bytes.fromhex("4f153d1d")) and len(client) > 100000, f"Invalid {name}")
         params = json.loads(read("sce_sys/param.json"))
         require(params["titleId"] == TITLE and params["conceptId"] == TITLE[4:] and
                 params["contentId"] == f"UP9000-{TITLE}_00-PLEAZYNG00000000" and
@@ -127,6 +142,7 @@ def verify_folder(path, version):
         require(len(binary) > 1_000_000 and binary[:4] == bytes.fromhex("4f153d1d"), "Invalid PS5 executable")
         for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
                        b"X-Plex-Product: Pleazyng", b"ALL SOURCES", b"Multiview", b"Pleazyng account",
+                       b"/app0/moonlight.bin", b"/app0/steam.bin",
                        b"/api/v1/auth/me", b"pleazyng-library.json", b"META-INF/container.xml"):
             require(marker in binary, f"Missing native integration {marker!r}")
         for marker in (b"sainsaji/EVO-PLAYER-PS5/releases/latest", b"sainsaji/EVO-PLAYER-PS5/issues/new",
