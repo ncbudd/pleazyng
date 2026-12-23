@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add more sources or import files from populated reading shelves. Scan new connections and refresh compatible sources across the shelf while keeping cached publications available.
+
 - Open Podcasts from the sidebar before setup. Add individual feeds, import subscriptions in bulk, and combine episodes from RSS and multiple Audiobookshelf servers in one library.
 
 - Show source setup choices at the top of empty reading shelves and preselect the shelf in the connection form.

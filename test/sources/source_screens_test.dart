@@ -36,10 +36,25 @@ import 'package:plezy/services/multi_server_manager.dart';
 import '../test_helpers/multi_server_fixtures.dart';
 import 'package:plezy/providers/hidden_libraries_provider.dart';
 
+class _ShelfSources extends MemorySources {
+  _ShelfSources(super.repository, super.directory);
+
+  final scans = <String>[];
+  final scanResults = <String, List<SourceEntry>>{};
+
+  @override
+  Future<void> scan(String sourceId, {bool podcastsOnly = false}) async {
+    scans.add(sourceId);
+    final entries = scanResults[sourceId];
+    if (entries == null) throw const SourceException(SourceFailure.unavailable);
+    await repository.cacheEntries(profileId!, entries);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SourceDatabase db;
-  late MemorySources sources;
+  late _ShelfSources sources;
   late Directory directory;
   late MultiServerManager multiServerManager;
   late MultiServerProvider multiServerProvider;
@@ -47,7 +62,7 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('plezy-source-ui-');
     db = SourceDatabase(NativeDatabase.memory());
-    sources = MemorySources(SourceRepository(db), directory);
+    sources = _ShelfSources(SourceRepository(db), directory);
     multiServerManager = MultiServerManager();
     multiServerProvider = testMultiServerProvider(multiServerManager);
     librariesProvider = LibrariesProvider();
@@ -461,6 +476,55 @@ void main() {
       Navigator.of(tester.element(find.byType(AddSourceScreen))).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('populated shelves can add another source and refresh across connectors', (tester) async {
+    const first = FileSource(id: 'opds-a', profileId: 'alice', kind: FileSourceKind.opds, name: 'First OPDS');
+    const second = FileSource(id: 'bookorbit-b', profileId: 'alice', kind: FileSourceKind.bookorbit, name: 'BookOrbit');
+    const third = FileSource(id: 'opds-c', profileId: 'alice', kind: FileSourceKind.opds, name: 'Second OPDS');
+
+    SourceEntry book(FileSource source, String title) => SourceEntry(
+      sourceId: source.id,
+      id: 'book',
+      title: title,
+      kind: SourceItemKind.ebook,
+      files: const [PublicationFile(id: 'epub', name: 'book.epub', mimeType: 'application/epub+zip')],
+    );
+
+    sources.sources = [first, second];
+    await tester.runAsync(() => sources.repository.cacheEntries('alice', [book(first, 'Cached first book')]));
+    sources.scanResults[second.id] = [book(second, 'Second connector book')];
+    sources.scanResults[third.id] = [book(third, 'New source book')];
+    await pump(tester, const SourcesScreen(shelf: PublicationShelf.ebooks), MonoPalette.dark, const Size(820, 860));
+
+    Future<void> waitForText(String title) async {
+      final result = find.text(isolateDisplayText(title));
+      for (var attempt = 0; attempt < 60 && result.evaluate().isEmpty; attempt++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+      expect(result, findsOneWidget);
+    }
+
+    await waitForText('Cached first book');
+    await tester.tap(find.byTooltip(t.fileSources.refresh));
+    await waitForText('Second connector book');
+    expect(find.text(isolateDisplayText('Cached first book')), findsOneWidget);
+    expect(sources.scans, [first.id, second.id]);
+
+    await tester.tap(find.byTooltip(t.fileSources.add));
+    await tester.pumpAndSettle();
+    final form = find.byType(AddSourceScreen);
+    expect(tester.widget<AddSourceScreen>(form).initialShelf, PublicationShelf.ebooks);
+    final kind = tester.widget<DropdownButtonFormField<FileSourceKind>>(
+      find.byType(DropdownButtonFormField<FileSourceKind>),
+    );
+    expect(kind.initialValue, FileSourceKind.opds);
+    sources.sources = [first, second, third];
+    Navigator.of(tester.element(form)).pop(true);
+    await tester.pumpAndSettle();
+    await waitForText('New source book');
+    expect(sources.scans, [first.id, second.id, third.id]);
   });
 
   testWidgets('cloud setup exposes missing registration and uses Microsoft sign-in artwork', (tester) async {

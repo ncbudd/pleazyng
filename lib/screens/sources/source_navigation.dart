@@ -49,7 +49,7 @@ Set<PublicationShelf> visiblePublicationShelves(SourceController? sources) {
 }
 
 List<FileSourceKind> suggestedPublicationSources(PublicationShelf? shelf) => switch (shelf) {
-  PublicationShelf.ebooks => [FileSourceKind.opds, FileSourceKind.bookorbit],
+  PublicationShelf.ebooks => [FileSourceKind.opds, FileSourceKind.bookorbit, FileSourceKind.audiobookshelf],
   PublicationShelf.audiobooks => [FileSourceKind.audiobookshelf, FileSourceKind.bookorbit],
   PublicationShelf.comics => [FileSourceKind.komga, FileSourceKind.opds],
   PublicationShelf.magazines => [FileSourceKind.opds],

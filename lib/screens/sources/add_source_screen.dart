@@ -32,6 +32,7 @@ import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/provider_mark.dart';
 import '../settings/trakt_settings_screen.dart';
 import 'source_widgets.dart';
+import 'source_navigation.dart';
 import '../../utils/snackbar_helper.dart';
 
 /// Puts the line breaks back into a PEM key or certificate that went through a one-line text field. Text that still
@@ -89,10 +90,11 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
     return null;
   }
 
-  static List<FileSourceKind> get _kinds => [
+  List<FileSourceKind> get _kinds => {
+    ...suggestedPublicationSources(widget.initialShelf),
     for (final kind in FileSourceKind.values)
       if (kind != FileSourceKind.remoteCloud && (kind != FileSourceKind.local || PlatformDetector.isDesktopOS())) kind,
-  ];
+  }.toList();
 
   void _chooseKind(FileSourceKind kind) {
     _kind = kind;
@@ -212,8 +214,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   void initState() {
     super.initState();
     final old = widget.existing;
-    if (old == null && widget.initialKind != null) {
-      _chooseKind(widget.initialKind!);
+    if (old == null && (widget.initialKind != null || widget.initialShelf != null)) {
+      _chooseKind(widget.initialKind ?? _kinds.first);
       field('endpoint').text = widget.initialEndpoint ?? '';
     }
     if (old != null) {
@@ -1036,7 +1038,9 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   Future<void> _pickKind(FileSourceKind kind) async {
     final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => AddSourceScreen(initialKind: kind)),
+      MaterialPageRoute(
+        builder: (_) => AddSourceScreen(initialKind: kind, initialShelf: widget.initialShelf),
+      ),
     );
     if (added == true && mounted) Navigator.pop(context, true);
   }

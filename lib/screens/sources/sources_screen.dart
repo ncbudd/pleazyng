@@ -506,7 +506,12 @@ class _SourcesScreenState extends State<SourcesScreen> {
     await _load();
   }
 
-  Future<void> _load({bool more = false, bool reindex = true, bool refresh = false}) async {
+  Future<void> _load({
+    bool more = false,
+    bool reindex = true,
+    bool refresh = false,
+    Set<String> addedSources = const {},
+  }) async {
     if (refresh) _canonicalIndexedAt = null;
     if (!mounted) return;
     final controller = context.read<SourceController>(), request = ++_request;
@@ -535,6 +540,29 @@ class _SourcesScreenState extends State<SourcesScreen> {
       }
       await _syncJellyfinPublicationSources(controller, servers, profile, epoch, refresh: refresh);
       if (!mounted || !controller.current(epoch) || request != _request) return;
+      if (_isReadingShelf && (refresh || addedSources.isNotEmpty)) {
+        final candidates = controller.sources.where((source) {
+          if (refresh) return _canScanPublicationSource(source);
+          return addedSources.contains(source.id) && _canScanPublicationSource(source);
+        }).toList();
+        Object? scanError;
+        for (final source in candidates) {
+          controller.requireSession(epoch);
+          try {
+            await controller.scan(source.id);
+          } on SourceException catch (error) {
+            if (error.reason != SourceFailure.cancelled) scanError ??= error;
+          } catch (error) {
+            scanError ??= error;
+          }
+          if (!mounted || !controller.current(epoch)) return;
+        }
+        if (request != _request) {
+          if (candidates.isNotEmpty) unawaited(_load());
+          return;
+        }
+        _error ??= scanError;
+      }
       if (widget.shelf == PublicationShelf.magazines && !more) {
         final list = await controller.repository.magazinePublications(profile);
         controller.requireSession(epoch);
@@ -1117,15 +1145,27 @@ class _SourcesScreenState extends State<SourcesScreen> {
     );
   }
 
+  bool get _isReadingShelf =>
+      widget.source == null &&
+      widget.folder == null &&
+      !widget.offlineOnly &&
+      readingPublicationShelves.contains(widget.shelf);
+
+  bool _canScanPublicationSource(FileSource source) {
+    if (source.options['imported'] == 'true' ||
+        source.id.startsWith('jellyfin-publication-') ||
+        source.kind == FileSourceKind.podcastRss ||
+        source.kind == FileSourceKind.remoteCloud) {
+      return false;
+    }
+    final configured = source.options['shelves'];
+    return (configured?.split(',').contains(widget.shelf!.name) ??
+            defaultPublicationShelves(source.kind).contains(widget.shelf)) ||
+        suggestedPublicationSources(widget.shelf).contains(source.kind);
+  }
+
   List<FileSourceKind> _publicationSetupOptions(SourceController sources) {
-    if (widget.offlineOnly ||
-        widget.source != null ||
-        widget.folder != null ||
-        sources.blocked ||
-        _loading ||
-        _error != null ||
-        _entries.isNotEmpty ||
-        _query.isNotEmpty) {
+    if (!_isReadingShelf || sources.blocked || _loading || _entries.isNotEmpty || _query.isNotEmpty) {
       return const [];
     }
     return suggestedPublicationSources(widget.shelf);
@@ -1140,8 +1180,19 @@ class _SourcesScreenState extends State<SourcesScreen> {
     _ => '',
   };
 
-  void _addPublicationSource(FileSourceKind kind) =>
-      unawaited(_pushThenLoad(AddSourceScreen(initialKind: kind, initialShelf: widget.shelf)));
+  Future<void> _addPublicationSource([FileSourceKind? kind]) async {
+    final controller = context.read<SourceController>();
+    final epoch = controller.generation;
+    final existing = controller.sources.map((source) => source.id).toSet();
+    final added = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddSourceScreen(initialKind: kind, initialShelf: widget.shelf),
+      ),
+    );
+    if (!mounted || !controller.current(epoch) || added != true) return;
+    await _load(addedSources: controller.sources.map((source) => source.id).toSet().difference(existing));
+  }
 
   /// The data of the TV front end's page: the same rows, filters, options and actions as the Material build.
   TvSources _tvData({
@@ -1170,7 +1221,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 glyph: TvSourcesGlyph.source,
                 marker: FileSourceMark(kind),
                 chevron: true,
-                onTap: () => _addPublicationSource(kind),
+                onTap: () => unawaited(_addPublicationSource(kind)),
               ),
             TvSourcesRow(
               title: t.fileSources.importFiles,
@@ -1362,6 +1413,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
             item(t.fileSources.offlineQuota, () => run('offline-quota')),
           ],
         ),
+      if (_isReadingShelf && !sources.blocked)
+        TvSourcesMenuGroup(items: [item(t.fileSources.title, () => run('manage-publication-sources'))]),
       if (widget.source?.kind == FileSourceKind.remoteCloud)
         TvSourcesMenuGroup(items: [item(t.streaming.manageConnections, () => run('manage-streaming-connections'))]),
       if (root)
@@ -1395,7 +1448,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
             Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ComicReadingListsScreen())),
           ),
         ),
-      if (root)
+      if (root || _isReadingShelf && !sources.blocked && publicationSetup.isEmpty)
         TvSourcesAction(
           label: t.fileSources.importFiles,
           glyph: 'file',
@@ -1407,6 +1460,15 @@ class _SourcesScreenState extends State<SourcesScreen> {
           label: t.fileSources.add,
           glyph: 'plus',
           onTap: () => unawaited(_pushThenLoad(const AddSourceScreen())),
+        ),
+      if (_isReadingShelf && !sources.blocked && publicationSetup.isEmpty)
+        TvSourcesAction(label: t.fileSources.add, glyph: 'plus', onTap: () => unawaited(_addPublicationSource())),
+      if (_isReadingShelf)
+        TvSourcesAction(
+          label: t.fileSources.refresh,
+          glyph: 'refresh',
+          enabled: !_loading,
+          onTap: () => run('refresh'),
         ),
       if (widget.folder != null && _entries.any((entry) => entry.isFolder || entry.audio.isNotEmpty))
         TvSourcesAction(
@@ -1487,6 +1549,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
       if (mounted) await _load();
     } else if (action == 'offline-quota') {
       await _editOfflineQuota(sources);
+    } else if (action == 'manage-publication-sources') {
+      await _pushThenLoad(const SourcesScreen());
     } else if (action == 'manage-streaming-connections') {
       await _manageRemoteStreaming();
     } else if (action == 'podcasts') {
@@ -1635,6 +1699,12 @@ class _SourcesScreenState extends State<SourcesScreen> {
               ),
               AppMenuItem(value: 'offline-quota', label: t.fileSources.offlineQuota, icon: Symbols.storage_rounded),
             ],
+            if (_isReadingShelf && !sources.blocked)
+              AppMenuItem(
+                value: 'manage-publication-sources',
+                label: t.fileSources.title,
+                icon: Symbols.folder_open_rounded,
+              ),
             if (widget.source?.kind == FileSourceKind.remoteCloud) ...[
               const AppMenuDivider(),
               AppMenuItem(
@@ -1664,7 +1734,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
           ],
           onSelected: (action) => _optionsAction(action, sources),
         ),
-        if (root)
+        if (root || _isReadingShelf && !sources.blocked && publicationSetup.isEmpty)
           IconButton(
             tooltip: t.fileSources.importFiles,
             onPressed: _loading ? null : () => sourceAction(context, _import),
@@ -1678,6 +1748,18 @@ class _SourcesScreenState extends State<SourcesScreen> {
               if (mounted) await _load();
             },
             icon: const AppIcon(Symbols.add_rounded),
+          ),
+        if (_isReadingShelf && !sources.blocked && publicationSetup.isEmpty)
+          IconButton(
+            tooltip: t.fileSources.add,
+            onPressed: () => unawaited(_addPublicationSource()),
+            icon: const AppIcon(Symbols.add_rounded),
+          ),
+        if (_isReadingShelf)
+          IconButton(
+            tooltip: t.fileSources.refresh,
+            onPressed: _loading ? null : () => _load(refresh: true),
+            icon: const AppIcon(Symbols.refresh_rounded),
           ),
         if (widget.folder != null && _entries.any((entry) => entry.isFolder || entry.audio.isNotEmpty))
           IconButton(
@@ -1853,7 +1935,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       title: sourceKindName(kind),
                       subtitle: _publicationSetupHelp(kind),
                       leading: FileSourceMark(kind),
-                      onTap: () => _addPublicationSource(kind),
+                      onTap: () => unawaited(_addPublicationSource(kind)),
                     ),
                   SourceTile(
                     title: t.fileSources.importFiles,
