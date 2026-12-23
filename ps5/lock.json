@@ -10,6 +10,8 @@
   "ffmpeg": "7.1.1",
   "ffmpeg_sha256": "733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1",
   "mkpfs": "6cb8313dfe0c988ac52617794553f343243d3a56",
+  "unarr": "https://github.com/selmf/unarr.git",
+  "unarr_revision": "67000a1666c79dfae28e7e24141f29f283d975a6",
   "streaming": {
     "moonlight": {
       "repository": "BlackBearRevived/ProsperoLight",

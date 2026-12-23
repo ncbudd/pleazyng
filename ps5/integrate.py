@@ -150,6 +150,9 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
     video(app)
     navigation(app)
     gaming(app)
+    replace(package, '    WANT="${TFLAGS[*]} ${APP_DEFS}"', '''    CC="$TCC" AR="$AR" bash "$REPO_ROOT/scripts/pleazyng-unarr.sh" "$REPO_ROOT/third_party/unarr" "$BUILD/unarr"
+    ARCHIVE_GROUP+=("$BUILD/unarr/libunarr.a")
+    WANT="${TFLAGS[*]} ${APP_DEFS} -I$BUILD/unarr"''')
 
 
 def video(app):

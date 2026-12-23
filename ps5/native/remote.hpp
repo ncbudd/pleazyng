@@ -66,7 +66,7 @@
             else play(file->path,file->title);
         },true,partial?block:64u<<20,range);
     }
-    static bool readable(const string& ext){return oneOf(ext,"|epub|cbz|txt|");}
+    static bool readable(const string& ext){return oneOf(ext,"|epub|cbz|cb7|cbr|txt|");}
     static bool audible(const string& ext){return oneOf(ext,"|m4b|m4a|mp3|flac|aac|opus|ogg|wav|mka|oga|");}
     void acquire(const string& url,const string& name,const string& ext,size_t size=0){
         if(origin(url).empty() || origin(url)!=origin(remoteBase) || (!audible(ext) && !readable(ext)) ||
@@ -134,6 +134,8 @@
                     auto ext=extension(href.substr(0,href.find('?')));
                     if(mime=="application/epub+zip")ext="epub";
                     if(mime=="application/vnd.comicbook+zip" || mime=="application/x-cbz")ext="cbz";
+                    if(mime=="application/vnd.comicbook-rar" || mime=="application/x-cbr")ext="cbr";
+                    if(mime=="application/x-cb7")ext="cb7";
                     if(mime=="text/plain")ext="txt";
                     if(!readable(ext) && !audible(ext))continue;
                     auto size=std::strtoull(attr(node,"length").c_str(),nullptr,10);

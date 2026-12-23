@@ -368,7 +368,7 @@ struct Hub {
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
-        show(path.substr(path.rfind('/')+1),mixed?"Saved for offline playback":audio?"Music, audiobooks and local episodes":"EPUB, CBZ and plain text");
+        show(path.substr(path.rfind('/')+1),mixed?"Saved for offline playback":audio?"Music, audiobooks and local episodes":"EPUB, comics and plain text");
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,mixed]{folder(path+"/"+name,audio,mixed);});
         for(auto& name:files){
             string full=path+"/"+name;
@@ -380,7 +380,7 @@ struct Hub {
         }
     }
     void readBook(const string& path,const string& title){
-        book={};parts.clear();comic=extension(path)=="cbz";
+        book={};parts.clear();comic=oneOf(extension(path),"|cbz|cb7|cbr|");
         if(extension(path)=="txt"){book.path=path;parts={path};}
         else if(book.open(path))parts=comic?book.comic():book.spine();
         if(parts.empty()){book={};page.hint="No readable pages in this book";return;}
@@ -496,8 +496,8 @@ struct Hub {
             string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
         });
         add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
-        add("Comics","Read image archives","CBZ",[this]{shelf("Comics",false);});
-        add("Magazines","Read issues in CBZ and EPUB","",[this]{shelf("Magazines",false);});
+        add("Comics","Read image archives","CBZ, CB7, CBR",[this]{shelf("Comics",false);});
+        add("Magazines","Read comics and EPUB issues","",[this]{shelf("Magazines",false);});
         add("Pleazyng account","Sign in and check lifetime access","",[this]{account();});
         add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
         add("Settings","Upscaling, smoothing, audio and subtitles","",[]{

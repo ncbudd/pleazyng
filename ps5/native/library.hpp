@@ -10,6 +10,9 @@
 #include <vector>
 #include <map>
 #include <zlib.h>
+#if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
+#include <unarr.h>
+#endif
 #include <libxml/parser.h>
 #include <libxml/HTMLparser.h>
 
@@ -116,12 +119,48 @@ struct Archive {
         return !s.empty() && s.front()!='/' && s.find('\0')==string::npos && s.find('\\')==string::npos &&
                ("/"+s+"/").find("/../")==string::npos;
     }
+#if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
+    struct Compressed {
+        std::unique_ptr<ar_stream,decltype(&ar_close)> file;
+        std::unique_ptr<ar_archive,decltype(&ar_close_archive)> archive;
+        explicit Compressed(const string& path):
+            file(ar_open_file(path.c_str()),ar_close),
+            archive(!file?nullptr:extension(path)=="cb7"?ar_open_7z_archive(file.get()):
+                    ar_open_rar_archive(file.get()),ar_close_archive){}
+    };
+    bool indexComic(){
+        Compressed data(path);
+        auto *a=data.archive.get();
+        if(!a)return false;
+        for(int n=0;n<8192 && ar_parse_entry(a);++n){
+            size_t bytes=ar_entry_get_size(a);
+            auto off=ar_entry_get_offset(a);
+            const char* name=ar_entry_get_name(a);
+            if(!name || std::strlen(name)>1024 || off<0 || off>2147483647 ||
+               !bytes || bytes>(16u<<20) || !safe(name))continue;
+            entries[name]={uint32_t(off),0,uint32_t(bytes),0,99};
+        }
+        return !entries.empty();
+    }
+    string extractComic(const string& name,const Entry& e)const{
+        Compressed data(path);
+        auto *a=data.archive.get();
+        if(!a || !ar_parse_entry_at(a,e.offset) || ar_entry_get_size(a)!=e.size)return {};
+        const char *actual=ar_entry_get_name(a);
+        if(!actual || actual!=name)return {};
+        string result(e.size,'\0');
+        return ar_entry_uncompress(a,result.data(),e.size)?result:string{};
+    }
+#endif
     bool open(const string& file) {
         entries.clear();path=file;
         File f(std::fopen(file.c_str(),"rb"),std::fclose);
         if(!f || std::fseek(f.get(),0,SEEK_END)) return false;
         long len=std::ftell(f.get());
         if(len<22 || len>2147483647L) return false;
+#if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
+        if(oneOf(extension(file),"|cb7|cbr|"))return indexComic();
+#endif
         string tail(std::min(len,65557L),'\0');
         if(std::fseek(f.get(),len-(long)tail.size(),SEEK_SET) ||
            std::fread(tail.data(),1,tail.size(),f.get())!=tail.size()) return false;
@@ -147,7 +186,11 @@ struct Archive {
         auto it=entries.find(name);
         if(it==entries.end())return {};
         const Entry& e=it->second;
-        if(!e.size || e.size>cap || e.packed>cap || !e.packed) return {};
+        if(!e.size || e.size>cap)return {};
+#if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
+        if(e.method==99)return extractComic(name,e);
+#endif
+        if(e.packed>cap || !e.packed) return {};
         File f(std::fopen(path.c_str(),"rb"),std::fclose);
         char h[30];
         if(!f || std::fseek(f.get(),e.offset,SEEK_SET) || std::fread(h,1,30,f.get())!=30 ||

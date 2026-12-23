@@ -22,6 +22,22 @@ git -C "$tree" checkout -q --detach FETCH_HEAD
 [[ $(git -C "$tree" config -f .gitmodules --get submodule.third_party/ps5-homebrew-ui.url) == "$(field ui)" ]]
 git -C "$tree" submodule update --init --depth=1 -- third_party/ps5-homebrew-ui
 python3 ps5/prepare.py "$tree" "$version"
+# Pin both the host fixture decoder and the console decoder to the same tree.
+git init -q "$scratch/unarr"
+git -C "$scratch/unarr" fetch --depth=1 --no-tags "$(field unarr)" "$(field unarr_revision)"
+[[ $(git -C "$scratch/unarr" rev-parse FETCH_HEAD) == "$(field unarr_revision)" ]]
+mkdir -p "$tree/third_party/unarr"
+git -C "$scratch/unarr" archive FETCH_HEAD -- _7z common rar lzmasdk unarr.h.in AUTHORS COPYING README.md |
+  tar -x -C "$tree/third_party/unarr"
+# 7z may need an entire solid folder even for a single page. Bound each SDK
+# allocation before unpacking. The source bundle includes this modification.
+decoder="$tree/third_party/unarr/_7z/_7z.c"
+grep -Fq '(void)self; return malloc(size);' "$decoder"
+sed -i 's/(void)self; return malloc(size);/(void)self; return size > (128u << 20) ? NULL : malloc(size);/' "$decoder"
+cp ps5/unarr.sh "$tree/scripts/pleazyng-unarr.sh"
+for notice in COPYING AUTHORS; do
+  cp "$tree/third_party/unarr/$notice" "$tree/projects/evoplayer/assets/licenses/pleazyng/unarr-$notice"
+done
 bash ps5/tests/controller.sh "$tree/projects/evoplayer"
 grep -Fxq "ARG PS5_SDK_VERSION=$(field sdk)" "$tree/Dockerfile"
 grep -Fxq "ARG PACBREW_VERSION=$(field pacbrew)" "$tree/Dockerfile"

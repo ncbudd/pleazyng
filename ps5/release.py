@@ -48,6 +48,11 @@ def source_bundle(tree, target):
     require(digest(tree / FFMPEG) == LOCK["ffmpeg_sha256"], "FFmpeg source mismatch")
     tracked = subprocess.check_output(["git", "-C", tree, "ls-files", "--recurse-submodules", "-z"])
     files = set(tracked.decode().strip("\0").split("\0"))
+    for path in (tree / "third_party/unarr").rglob("*"):
+        require(not path.is_symlink(), "Unexpected comic library symlink")
+        if path.is_file():
+            files.add(path.relative_to(tree).as_posix())
+    files.add("scripts/pleazyng-unarr.sh")
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
     for path in (tree / "projects/evoplayer/include/pleazyng").glob("*.hpp"):
         files.add(path.relative_to(tree).as_posix())
@@ -67,7 +72,9 @@ def source_bundle(tree, target):
 
 
 def verify_source(path, version):
-    required = {"streaming/steam-source.tar.gz", "streaming/" + MOON_SOURCE["name"],
+    required = {"player/third_party/unarr/rar/rar.c", "player/third_party/unarr/_7z/_7z.c",
+                "player/third_party/unarr/COPYING", "player/scripts/pleazyng-unarr.sh",
+                "streaming/steam-source.tar.gz", "streaming/" + MOON_SOURCE["name"],
                 "pleazyng/ps5/streaming.py", "player/" + FFMPEG, "player/projects/evoplayer/include/pleazyng_home.hpp",
                 "player/projects/evoplayer/VERSION", "player/projects/evoplayer/assets/web/log.html",
                 "player/projects/evoplayer/core/src/screens/LaunchScreen.cpp",
@@ -134,6 +141,7 @@ def verify_folder(path, version):
         require(json.loads(read("assets/licenses/pleazyng/components.json")) == LOCK, "Unexpected player revision")
         require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")
         require(b"BEGIN CERTIFICATE" in read("assets/certs/cacert.pem"), "Missing HTTPS trust roots")
+        require(len(read("assets/licenses/pleazyng/unarr-COPYING")) > 1000, "Missing comic decoder license")
         report = read("assets/web/log.html")
         endpoint = f"https://{PROJECT}/issues/new".encode()
         require(REPORT_URL.encode() in report and endpoint in report and b"reportFacts(" not in report
@@ -143,7 +151,7 @@ def verify_folder(path, version):
         for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
                        b"X-Plex-Product: Pleazyng", b"ALL SOURCES", b"Multiview", b"Pleazyng account",
                        b"/app0/moonlight.bin", b"/app0/steam.bin", b"/roku/start", b"X-Pleazyng-Sequence: frame",
-                       b"Profile 7 frames this session", b"NEURAL", b"Remote libraries", b"Add to Multiview",
+                       b"Profile 7 frames this session", b"NEURAL", b"Remote libraries", b"Add to Multiview", b"CBZ, CB7, CBR",
                        b"/api/v1/auth/me", b"pleazyng-library.json", b"META-INF/container.xml"):
             require(marker in binary, f"Missing native integration {marker!r}")
         for marker in (b"sainsaji/EVO-PLAYER-PS5/releases/latest", b"sainsaji/EVO-PLAYER-PS5/issues/new",
