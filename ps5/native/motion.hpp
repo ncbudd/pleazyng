@@ -26,33 +26,36 @@ static float plz_unit(float x){return x<0?0:x>1?1:x;}
 
 // D-nomv takes six channels from the two prealigned source images.
 // Sample the same displacement and confidence as the base midpoint.
-static void plz_align(const plz_refinement *r,const AVFrame *f,int side,float kr,float kb,
-                      float yscale,float cscale,float black,int left,int top,float *input){
+static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float kb,
+                      float yscale,float cscale,float black,int top,int end){
     int pitch=(f->width+15)/16,ten=f->format==AV_PIX_FMT_YUV420P10LE;
     float divisor=ten?1024.f:256.f;
-    for(int row=0;row<r->net.h;row++)for(int col=0;col<r->net.w;col++){
-        int x=plz_reflect(left+col,f->width),y=plz_reflect(top+row,f->height);
-        plz_flow v=r->field[(y/16)*pitch+x/16];
-        int value[3];
-        for(int c=0;c<3;c++){
-            int sub=!!c,step=f->linesize[c];
-            int dx=side*(v.dx/(1<<sub)),dy=side*(v.dy/(1<<sub));
-            const uint8_t *line=f->data[c]+(y>>sub)*step;
-            if(ten){
-                const uint16_t *p=(const uint16_t*)line+(x>>sub);
-                value[c]=p[0]*256+v.confidence*(p[dy*(step/2)+dx]-p[0]);
-            }else{
-                const uint8_t *p=line+(x>>sub);
-                value[c]=p[0]*256+v.confidence*(p[dy*step+dx]-p[0]);
+    for(int row=top;row<end;row++){
+        float *input=plz_row(&r->net,0,row)+(side<0?0:3);
+        for(int col=0;col<r->net.w;col++){
+            int x=plz_reflect(col,f->width),y=plz_reflect(row,f->height);
+            plz_flow v=r->field[(y/16)*pitch+x/16];
+            int value[3];
+            for(int c=0;c<3;c++){
+                int sub=!!c,step=f->linesize[c];
+                int dx=side*(v.dx/(1<<sub)),dy=side*(v.dy/(1<<sub));
+                const uint8_t *line=f->data[c]+(y>>sub)*step;
+                if(ten){
+                    const uint16_t *p=(const uint16_t*)line+(x>>sub);
+                    value[c]=p[0]*256+v.confidence*(p[dy*(step/2)+dx]-p[0]);
+                }else{
+                    const uint8_t *p=line+(x>>sub);
+                    value[c]=p[0]*256+v.confidence*(p[dy*step+dx]-p[0]);
+                }
             }
+            float l=(value[0]/divisor-black)/yscale;
+            float u=(value[1]/divisor-128)/cscale,cr=(value[2]/divisor-128)/cscale;
+            float red=l+2*(1-kr)*cr,blue=l+2*(1-kb)*u;
+            float *pixel=input+(col+1)*6;
+            pixel[0]=plz_unit(red);
+            pixel[1]=plz_unit((l-kr*red-kb*blue)/(1-kr-kb));
+            pixel[2]=plz_unit(blue);
         }
-        float l=(value[0]/divisor-black)/yscale;
-        float u=(value[1]/divisor-128)/cscale,cr=(value[2]/divisor-128)/cscale;
-        float red=l+2*(1-kr)*cr,blue=l+2*(1-kb)*u;
-        float *pixel=input+((row+1)*(r->net.w+2)+col+1)*6;
-        pixel[0]=plz_unit(red);
-        pixel[1]=plz_unit((l-kr*red-kb*blue)/(1-kr-kb));
-        pixel[2]=plz_unit(blue);
     }
 }
 
@@ -62,25 +65,24 @@ static int16_t plz_delta(float x,int scale){
 
 static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m){
     const int w=m->width,h=m->height,pw=(w+15)&~15,ph=(h+15)&~15;
-    const int tw=pw>1920?1920:pw,th=ph>1088?1088:ph,halo=r->net.spec->halo;
-    if(!plz_anvil_size(&r->net,tw,th))return 0;
+    if(!plz_anvil_size(&r->net,pw,ph))return 0;
     av_fast_malloc(&r->delta,&r->capacity,(size_t)w*h*3/2*sizeof(*r->delta));
     if(!r->delta)return 0;
     int full=b->color_range==AVCOL_RANGE_JPEG,scale=b->format==AV_PIX_FMT_YUV420P10LE?4:1;
     int hd=b->colorspace==AVCOL_SPC_BT709 || (b->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720);
     float kr=hd?.2126f:.299f,kb=hd?.0722f:.114f,yscale=full?255:219,cscale=full?255:224;
-    for(int top=0;top<ph;){
-        plz_window rows=plz_tile(top,th,ph,halo);
-        for(int left=0;left<pw;){
-            plz_window cols=plz_tile(left,tw,pw,halo);
-            plz_align(r,a,-1,kr,kb,yscale,cscale,full?0:16,cols.origin,rows.origin,r->net.arena);
-            plz_align(r,b, 1,kr,kb,yscale,cscale,full?0:16,cols.origin,rows.origin,r->net.arena+3);
-            plz_anvil_run(&r->net);
-            for(int y=rows.first;y<h && y<rows.end;y+=2)for(int x=cols.first;x<w && x<cols.end;x+=2){
+    for(int step=1;step<=r->net.steps;step++){
+        const int *begin=r->net.stop[step-1],*end=r->net.stop[step];
+        plz_align(r,a,-1,kr,kb,yscale,cscale,full?0:16,begin[0],end[0]);
+        plz_align(r,b, 1,kr,kb,yscale,cscale,full?0:16,begin[0],end[0]);
+        plz_anvil_run(&r->net,step);
+        int last=r->net.output;
+        for(int y=begin[last];y<h && y<end[last];y+=2){
+            const float *lines[]={plz_row(&r->net,last,y),plz_row(&r->net,last,y+1)};
+            for(int x=0;x<w;x+=2){
                 float u=0,v=0;
                 for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-                    int offset=((y+j-rows.origin+1)*(tw+2)+x+i-cols.origin+1)*3;
-                    const float *raw=r->net.arena+r->net.output+offset;
+                    const float *raw=lines[j]+(x+i+1)*3;
                     float l=kr*raw[0]+(1-kr-kb)*raw[1]+kb*raw[2];
                     if(!isfinite(l))return 0;
                     r->delta[(y+j)*w+x+i]=plz_delta(l*yscale,scale);
@@ -91,9 +93,7 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
                 r->delta[uv]=plz_delta(u*cscale/(8*(1-kb)),scale);
                 r->delta[uv+w*h/4]=plz_delta(v*cscale/(8*(1-kr)),scale);
             }
-            left=cols.end;
         }
-        top=rows.end;
     }
     // Commit only a complete frame. Keep 10-bit corrections in 10-bit units.
     const int16_t *d=r->delta;

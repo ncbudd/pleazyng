@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Evaluate each ANVIL layer once per row on PS5. Preserve full-width 4K corrections while reducing repeated computation and memory use for both desktop models.
+
 - Add Find Your Next, pick history, filters, comparisons and private group voting to native PS5. Bind new Plex picks and Multiview panes to the original server across discovery order changes.
 
 - Bring connected Home shelves, spotlight rotation, library shortcuts and configurable row order to native PS5. Search across Plex servers, open related titles, update watch status and choose among direct-play editions. Request source artwork for Jellyfin and Emby.

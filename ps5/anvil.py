@@ -103,56 +103,21 @@ def compile_graph(app, which, table):
             raise ValueError(op)
         names[n[2][0]] = len(layers)
     assert len(layers) == {"s": 36, "m": 46}[which] and sizes[-1] == (WIDTH, HEIGHT, 3)
-    # Buffers have a one-pixel zero border. Reuse only identical dimensions.
-    offsets, last = [], [0]*len(sizes)
-    for step, row in enumerate(layers, 1):
-        for index in row[:2]:
-            if index >= 0:
-                last[index] = step
-    slots = {}
-    for i, shape in enumerate(sizes):
-        for offset, (old, end) in slots.items():
-            if old == shape and end < i:
-                break
-        else:
-            offset = len(slots)
-        slots[offset] = (shape, last[i])
-        offsets.append(offset)
     data = weights.tobytes()
     folder = app / "assets/pleazyng"
     folder.mkdir(exist_ok=True, parents=True)
     (folder / f"anvil-{which}.bin").write_bytes(data)
-    # Exact input interval influencing a 16-pixel output block. All branches
-    # including residuals must be included to make tiles seam-free.
-    intervals = {len(layers): (0, 15)}
-    for i in range(len(layers), 0, -1):
-        src, skip, _, _, _, _, _, k, stride, _ = layers[i-1]
-        lo, hi = intervals[i]
-        for idx in (skip, src):
-            if idx < 0:
-                continue
-            if idx == src:
-                if k == 2:
-                    lo, hi = lo//2, hi//2
-                else:
-                    lo, hi = lo*stride-k//2, hi*stride+k//2
-            a, b = intervals.get(idx, (lo, hi))
-            intervals[idx] = min(a, lo), max(b, hi)
-    left, right = intervals[0]
-    halo = (max(-left, right-15)+15)//16*16
-    table.append(f"static const int plz_slots_{which}[][2]={{")
-    for (w, h, ch), _ in slots.values():
-        assert w == h and WIDTH % w == 0
-        table.append(f"    {{{WIDTH//w},{ch}}},")
-    table.extend(["};", f"static const plz_layer plz_graph_{which}[]={{"])
+    # Keep graph edges explicit. The console plans row lifetimes for the
+    # actual frame size, including each residual and long skip connection.
+    table.append(f"static const plz_layer plz_graph_{which}[]={{")
     for i, row in enumerate(layers, 1):
         src, skip, relu, w, h, *params = row
-        values = [offsets[src], offsets[skip] if skip >= 0 else -1, offsets[i],
-                  relu, WIDTH//w, HEIGHT//h, *params]
+        if not (0 <= src < i and -1 <= skip < i and w == h and WIDTH % w == 0):
+            raise ValueError("Invalid ANVIL dependency or scale")
+        values = [src, skip, i, relu, WIDTH//w, HEIGHT//h, *params]
         table.append("    {" + ",".join(map(str, values)) + "},")
     table.append("};")
-    table.append(f"static const plz_spec plz_{which}={{plz_graph_{which},plz_slots_{which},"
-                 f"{len(layers)},{len(slots)},{len(weights)},{halo}}};")
+    table.append(f"static const plz_spec plz_{which}={{plz_graph_{which},{len(layers)},{len(weights)}}};")
     return hashlib.sha256(data).hexdigest()
 
 

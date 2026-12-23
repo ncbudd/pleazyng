@@ -19,19 +19,32 @@ extern void avpriv_slicethread_execute(AVSliceThread *,int,int);
 typedef struct {int src,skip,dst,relu,w,h,ic,oc,k,stride,weights;} plz_layer;
 typedef struct {
     const plz_layer *layers;
-    const int (*slots)[2];
-    int count,nslots,floats,halo;
+    int count,floats;
 } plz_spec;
 #include "anvil_graph.hpp"
+// Drive the graph with complete rows at the original width. Each producer
+// runs once per output row. Keep its rows until the last direct consumer
+// (including residual and U-Net skip edges) has used them.
+enum {PLZ_STRIP=64,PLZ_STEPS=64};
+typedef struct {int offset,pitch,height,lines;} plz_lines;
+
 typedef struct {
     float *model,*arena;
     const plz_layer *layer;
     AVSliceThread *pool;
     const plz_spec *spec;
     plz_layer bound[48];
-    int w,h,output;
+    int w,h,output,step,steps;
+    plz_lines lines[49];
+    int stop[PLZ_STEPS+1][49];
     unsigned capacity;
 } plz_anvil;
+static inline float *plz_row(plz_anvil *a,int id,int y){
+    const plz_lines *b=&a->lines[id];
+    int row=(unsigned)y<(unsigned)b->height?1+y%b->lines:0;
+    return a->arena+b->offset+row*b->pitch;
+}
+
 static void plz_anvil_free(plz_anvil *a){
     if(a->pool)avpriv_slicethread_free(&a->pool);
     av_free(a->arena);av_free(a->model);*a=(plz_anvil){0};
@@ -46,15 +59,13 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
     plz_anvil *a=arg;
     const plz_layer *l=a->layer;
     int w=l->w,ic=l->ic,oc=l->oc,up=l->k==2;
-    int inPitch=((up?w/2:w*l->stride)+2)*ic;
-    int outPitch=(w+2)*oc;
+    int start=a->stop[a->step-1][l->dst],nrows=a->stop[a->step][l->dst]-start;
     const float *bias=a->model+l->weights,*filter=bias+oc;
-    const float *src=a->arena+l->src;
-    for(int y=l->h*job/jobs;y<l->h*(job+1)/jobs;y++){
-        int out=(y+1)*outPitch+oc;
-        float *dst=a->arena+l->dst+out;
+    for(int y=start+nrows*job/jobs;y<start+nrows*(job+1)/jobs;y++){
+        float *dst=plz_row(a,l->dst,y)+oc;
+        const float *skip=l->skip<0?NULL:plz_row(a,l->skip,y)+oc;
         if(l->k==1){
-            const float *in=src+(y+1)*inPitch+ic;
+            const float *in=plz_row(a,l->src,y)+ic;
             for(int x=0;x<w;x++,in+=ic){
                 for(int c=0;c<3;c++){
                     float v=bias[c];
@@ -65,9 +76,11 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
             continue;
         }
         const int pitch=up?ic:ic*l->stride,cols=up?w/2:w;
+        const float *rows[3];
+        if(up)rows[0]=plz_row(a,l->src,y/2)+ic;
+        else for(int j=0;j<3;j++)rows[j]=plz_row(a,l->src,y*l->stride-1+j);
         for(int parity=0;parity<=up;parity++){
             const int lane=up?((y&1)*2+parity):0;
-            const float *in=src+(up?(y/2+1)*inPitch+ic:y*l->stride*inPitch);
             for(int c=0;c<oc;c+=16){
                 const float *base=filter+(c*l->k*l->k+lane*16)*ic;
                 for(int x=0;x<cols;x+=4){
@@ -76,7 +89,7 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
                     __m256 lo1=lo0,hi1=hi0,lo2=lo0,hi2=hi0,lo3=lo0,hi3=hi0;
                     const float *k=base;
                     for(int j=0;j<(up?1:3);j++){
-                        const float *p0=in+j*inPitch+x*pitch;
+                        const float *p0=rows[j]+x*pitch;
                         const float *p1=n>1?p0+pitch:p0,*p2=n>2?p1+pitch:p0,*p3=n>3?p2+pitch:p0;
                         for(int i=0;i<(up?ic:ic*3);i++,k+=16){
                             __m256 f=_mm256_loadu_ps(k),g=_mm256_loadu_ps(k+8);
@@ -94,7 +107,7 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
                         for(int half=0;half<2;half++){
                             __m256 v=values[at*2+half];
                             int d=off+half*8;
-                            if(l->skip>=0)v=_mm256_add_ps(v,_mm256_loadu_ps(a->arena+l->skip+out+d));
+                            if(skip)v=_mm256_add_ps(v,_mm256_loadu_ps(skip+d));
                             if(l->relu)v=_mm256_max_ps(v,_mm256_setzero_ps());
                             _mm256_storeu_ps(dst+d,v);
                         }
@@ -121,51 +134,84 @@ static int plz_anvil_open(plz_anvil *a,const plz_spec *spec,const char *path){
     return 1;
 }
 
-// Resolve the graph's buffer slots once per tile shape. Each activation
-// has a zero border, even after resolution changes and buffer reuse.
+// For a stride-s 3x3 convolution output y reads through input s*y+1.
+// A 2x2 stride-two transpose convolution consumes exactly one input row
+// per pair of outputs. Advance a virtual frontier beyond the bottom edge
+// to drain padding through the network without a last, oversized batch.
+static int plz_anvil_plan(plz_anvil *a,int w,int h){
+    const plz_spec *s=a->spec;
+    a->lines[0]=(plz_lines){0,(w+2)*6,h,0};
+    for(int i=0;i<s->count;i++){
+        plz_layer l=s->layers[i];
+        if(l.src<0 || l.src>i || l.skip>i || l.dst!=i+1 || l.stride<1 || l.w<1 || l.h<1)return 0;
+        l.w=w/l.w;l.h=h/l.h;
+        a->lines[i+1]=(plz_lines){0,(l.w+2)*l.oc,l.h,0};
+        a->bound[i]=l;
+    }
+    memset(a->stop[0],0,sizeof a->stop[0]);
+    for(int step=1;step<=PLZ_STEPS;step++){
+        int frontier[49]={step*PLZ_STRIP},first[49];
+        const int *prev=a->stop[step-1];
+        int *end=a->stop[step];
+        memcpy(first,prev,sizeof first);
+        end[0]=frontier[0]<h?frontier[0]:h;
+        for(int j=1;j<=s->count;j++){
+            const plz_layer *l=&a->bound[j-1];
+            int src=frontier[l->src],k=l->k,d=l->stride;
+            int ready=k==2?src*2:(src+d-1-k/2)/d;
+            if(l->skip>=0 && ready>frontier[l->skip])ready=frontier[l->skip];
+            frontier[j]=ready>0?ready:0;
+            end[j]=frontier[j]<l->h?frontier[j]:l->h;
+            if(prev[j]==end[j])continue;
+            int start=k==2?prev[j]/2:prev[j]*d-k/2;
+            if(start<0)start=0;
+            if(start<first[l->src])first[l->src]=start;
+            if(l->skip>=0 && prev[j]<first[l->skip])first[l->skip]=prev[j];
+        }
+        // In one batch each ring must fit the new rows and the oldest row
+        // still needed by any consumer, with no writes into the zero border.
+        for(int i=0;i<=s->count;i++){
+            int span=end[i]-first[i];
+            if(span>a->lines[i].lines)a->lines[i].lines=span;
+        }
+        // The final YUV correction reduces each 2x2 set of RGB residuals
+        // to one chroma sample. Never split that set between batches.
+        if(end[s->count]&1)return 0;
+        if(end[s->count]==h){a->steps=step;return 1;}
+    }
+    return 0;
+}
+
 static int plz_anvil_size(plz_anvil *a,int w,int h){
     const plz_spec *s=a->spec;
-    int offsets[24];
-    if(!s || w<16 || h<16 || w>1920 || h>1088 || ((w|h)&15) ||
-       s->nslots>24 || s->count>48)return 0;
+    if(!s || w<16 || h<16 || w>4096 || h>2160 || ((w|h)&15) ||
+       s->count<=0 || s->count>48)return 0;
     if(a->w==w && a->h==h)return 1;
-    size_t total=0;
-    for(int i=0;i<s->nslots;i++){
-        int scale=s->slots[i][0];
-        offsets[i]=(int)total;
-        total+=(size_t)(w/scale+2)*(h/scale+2)*s->slots[i][1];
-    }
     a->w=a->h=0;
+    if(!plz_anvil_plan(a,w,h))return 0;
+    size_t total=0;
+    for(int i=0;i<=s->count;i++){
+        plz_lines *lines=&a->lines[i];
+        if(lines->lines<1)return 0;
+        lines->offset=(int)total;
+        total+=(size_t)(lines->lines+1)*lines->pitch;
+    }
+    if(total>(512u<<20)/sizeof(float))return 0;
     av_fast_malloc(&a->arena,&a->capacity,total*sizeof(float));
     if(!a->arena)return 0;
     memset(a->arena,0,total*sizeof(float));
-    for(int i=0;i<s->count;i++){
-        plz_layer *l=&a->bound[i];
-        *l=s->layers[i];
-        l->src=offsets[l->src];
-        if(l->skip>=0)l->skip=offsets[l->skip];
-        l->dst=offsets[l->dst];
-        l->w=w/l->w;l->h=h/l->h;
-    }
-    a->w=w;a->h=h;a->output=a->bound[s->count-1].dst;
+    a->w=w;a->h=h;a->output=s->count;
     return 1;
 }
 
-static void plz_anvil_run(plz_anvil *a){
+static void plz_anvil_run(plz_anvil *a,int step){
+    a->step=step;
     for(int i=0;i<a->spec->count;i++){
+        int n=a->stop[step][i+1]-a->stop[step-1][i+1];
+        if(!n)continue;
         a->layer=&a->bound[i];
-        if(a->pool && a->layer->h>=8)avpriv_slicethread_execute(a->pool,8,0);
+        if(a->pool && n>=4)avpriv_slicethread_execute(a->pool,n>=8?8:n,0);
         else plz_anvil_rows(a,0,0,1,1);
     }
-}
-
-// Traverse the padded image with phase-aligned overlapping windows.
-// Each output pixel is written once. Interior edges discard the complete
-// receptive field. Reflect only at the original image's right/bottom.
-typedef struct { int origin,first,end; } plz_window;
-static plz_window plz_tile(int start,int tile,int extent,int halo){
-    int x=start?start-halo:0;
-    if(x+tile>=extent)return (plz_window){extent-tile,start,extent};
-    return (plz_window){x,start,x+tile-halo};
 }
 static int plz_reflect(int x,int n){return x<n?x:2*n-2-x;}
