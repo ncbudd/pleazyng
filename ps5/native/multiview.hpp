@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "audio.hpp"
+#include "rgba10.hpp"
 #include "private_part.hpp"
 #include <atomic>
 #include <array>
@@ -38,7 +39,7 @@ class Mosaic {
         std::atomic<unsigned> decoded{0},nativeFrames{0};
         std::atomic<bool> recovered{false};
         int priming=0;
-        long long lastVisit=0;
+        long long lastVisit=0,lastUpload=0,longestGap=0,firstUpload=0;
         double resume=0;
         std::atomic<int64_t> positionMs{-1};
         // Seek in stream time, publish in elapsed media time. A negative
@@ -202,7 +203,7 @@ class Mosaic {
                 auto stream=fmt->streams[index];
                 codec=avcodec_alloc_context3(decoder);
                 if(!codec || avcodec_parameters_to_context(codec,stream->codecpar)<0)return;
-                // Pipeline adjacent UHD pictures on two frame workers per
+                // Pipeline UHD pictures on three HEVC or two AVC workers per
                 // software pane. Leave audio, small feeds and nonseekable
                 // live streams at their original latency.
                 codec->max_pixels=4096*2304;
@@ -211,7 +212,7 @@ class Mosaic {
                 Timeline time(fmt,index,resume);
                 if(time.duration && codec->width>=3000 && codec->height>=1600 &&
                    (decoder->capabilities&AV_CODEC_CAP_FRAME_THREADS)){
-                    codec->thread_count=2;
+                    codec->thread_count=codec->codec_id==AV_CODEC_ID_HEVC ? 3 : 2;
                     codec->thread_type=FF_THREAD_FRAME;
                 }else codec->thread_count=1;
                 // Only seekable files can recover at the preceding keyframe
@@ -305,7 +306,9 @@ class Mosaic {
                             frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
                             frame->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720?SWS_CS_ITU709:SWS_CS_DEFAULT;
                         int range=frame->color_range==AVCOL_RANGE_JPEG;
-                        if(w!=lastWidth || h!=lastHeight || lastFormat!=frame->format || matrix!=lastMatrix || range!=lastRange){
+                        buf.resize(size_t(w)*h+16);
+                        bool converted=rgba10::render(*frame,buf.data(),matrix,range);
+                        if(!converted && (w!=lastWidth || h!=lastHeight || lastFormat!=frame->format || matrix!=lastMatrix || range!=lastRange)){
                             scaler=sws_getCachedContext(scaler,w,h,(AVPixelFormat)frame->format,
                                     w,h,AV_PIX_FMT_RGBA,SWS_BICUBIC,nullptr,nullptr,nullptr);
                             if(!scaler)return;
@@ -313,10 +316,9 @@ class Mosaic {
                             sws_setColorspaceDetails(scaler,coeff,range,coeff,1,0,1<<16,1<<16);
                             lastMatrix=matrix;lastRange=range;lastWidth=w;lastHeight=h;lastFormat=frame->format;
                         }
-                        buf.resize(size_t(w)*h+16);
                         uint8_t* dest[]={reinterpret_cast<uint8_t*>(buf.data()),nullptr,nullptr,nullptr};
                         int pitch[]={w*4,0,0,0};
-                        if(sws_scale(scaler,frame->data,frame->linesize,0,h,dest,pitch)==h){
+                        if(converted || sws_scale(scaler,frame->data,frame->linesize,0,h,dest,pitch)==h){
                             // Convert the next picture while the previous one is visible.
                             // Stagger independent uploads over one source interval.
                             const auto offset=time.duration?slot*std::min<int64_t>(10,interval/4):0;
@@ -454,7 +456,7 @@ public:
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         for(auto& f:feeds){
-            f.viewed=f.version.load();f.lastVisit=0;f.priming=0;
+            f.viewed=f.version.load();f.lastVisit=0;f.priming=0;f.lastUpload=f.longestGap=f.firstUpload=0;
             f.submitted=0;f.decoded=0;f.nativeFrames=0;f.recovered=false;f.pixelWidth=f.pixelHeight=0;
         }
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
@@ -487,11 +489,12 @@ public:
         }
         reading=editing=active=false;std::vector<uint32_t>().swap(composite);
     }
-    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;};
+    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span;};
     Stats stats(int i){
         if(i<0 || i>=count)return {};
         auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
-        return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted,f.nativeFrames.load(),f.recovered.load()};
+        return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted,f.nativeFrames.load(),f.recovered.load(),
+                f.longestGap,f.lastUpload-f.firstUpload};
     }
     void move(int delta){
         if(!active || !count)return;
@@ -557,6 +560,12 @@ public:
             f.lastVisit=Feed::now();
             if(f.priming && !--f.priming)f.visited.notify_one();
             if(uploaded && f.viewed!=f.version){
+                // Exclude initial texture allocation. Timing starts at picture 2.
+                if(f.submitted==1)f.firstUpload=f.lastUpload=f.lastVisit;
+                if(f.submitted>1){
+                    f.longestGap=std::max(f.longestGap,f.lastVisit-f.lastUpload);
+                    f.lastUpload=f.lastVisit;
+                }
                 ++f.submitted;
                 f.viewed=f.version.load();
                 f.visited.notify_one();

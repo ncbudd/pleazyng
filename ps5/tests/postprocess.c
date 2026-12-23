@@ -51,6 +51,14 @@ static void test_surface(int width,int height,int trc,int dovi){
 }
 int main(int argc,char **argv){
     assert(argc==2);model_path=argv[1];
+    plz_post timed={.motion={.quality=1},.midpoint_us=40000,.interval_us=41667};
+    plz_measure(&timed,3840,2160);
+    timed.midpoint_us=50000;plz_measure(&timed,3840,2160);
+    assert(timed.metrics.frames==2 && timed.metrics.late==1 && timed.metrics.maximum==50000);
+    assert(timed.metrics.total==90000 && timed.metrics.budget==83334);
+    timed.motion.quality=2;plz_measure(&timed,3840,2160);assert(timed.metrics.frames==1);
+    plz_measure(&timed,1920,1080);assert(timed.metrics.frames==1 && timed.metrics.width==1920);
+    plz_post_reset(&timed);assert(!timed.metrics.frames);
     test_surface(102,94,AVCOL_TRC_ARIB_STD_B67,0);
     test_surface(3840,2160,AVCOL_TRC_SMPTE2084,1);
     plz_post p={0};p.motion.quality=1;

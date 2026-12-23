@@ -63,6 +63,70 @@ static int16_t plz_delta(float x,int scale){
     return (int16_t)lrintf((x>16?16:x< -16?-16:x)*scale);
 }
 
+typedef struct {
+    plz_refinement *r;
+    const AVFrame *a,*b;
+    AVFrame *m;
+    float kr,kb,yscale,cscale,black;
+    int scale,first,count,invalid[8];
+} plz_refine_job;
+
+static void plz_prepare_pair(void *arg,int job,int jobs){
+    plz_refine_job *p=arg;
+    int first=p->first+p->count*job/jobs,end=p->first+p->count*(job+1)/jobs;
+    plz_align(p->r,p->a,-1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end);
+    plz_align(p->r,p->b, 1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end);
+}
+
+// A job owns whole pairs of rows, including the shared chroma samples.
+// Record invalid output separately so that no partial correction is visible.
+static void plz_residual(void *arg,int job,int jobs){
+    plz_refine_job *p=arg;
+    plz_refinement *r=p->r;
+    int w=p->m->width,h=p->m->height,last=r->net.output,scale=p->scale;
+    float kr=p->kr,kb=p->kb,yscale=p->yscale,cscale=p->cscale;
+    int first=p->first+2*(p->count*job/jobs),end=p->first+2*(p->count*(job+1)/jobs);
+    for(int y=first;y<end;y+=2){
+        const float *lines[]={plz_anvil_row(&r->net,last,y),plz_anvil_row(&r->net,last,y+1)};
+        for(int x=0;x<w;x+=2){
+            float u=0,v=0;
+            for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+                const float *raw=lines[j]+(x+i+1)*3;
+                float l=kr*raw[0]+(1-kr-kb)*raw[1]+kb*raw[2];
+                if(!isfinite(l)){p->invalid[job]=1;return;}
+                r->delta[(y+j)*w+x+i]=plz_delta(l*yscale,scale);
+                u+=raw[2]-l;v+=raw[0]-l;
+            }
+            if(!isfinite(u)||!isfinite(v)){p->invalid[job]=1;return;}
+            int uv=w*h+(y/2)*(w/2)+x/2;
+            r->delta[uv]=plz_delta(u*cscale/(8*(1-kb)),scale);
+            r->delta[uv+w*h/4]=plz_delta(v*cscale/(8*(1-kr)),scale);
+        }
+    }
+}
+
+static void plz_commit_pair(void *arg,int job,int jobs){
+    plz_refine_job *ctx=arg;
+    AVFrame *m=ctx->m;
+    int w=m->width,h=m->height,scale=ctx->scale;
+    for(int c=0;c<3;c++){
+        int rows=h>>!!c,top=rows*job/jobs,limit=rows*(job+1)/jobs;
+        const int16_t *d=ctx->r->delta+(c?w*h+(c-1)*w*h/4:0)+top*(w>>!!c);
+        for(int y=top;y<limit;y++){
+            uint8_t *p=m->data[c]+y*m->linesize[c];
+            for(int x=0;x<(w>>!!c);x++,d++){
+                if(scale==4){
+                    int z=((uint16_t*)p)[x]+*d;
+                    ((uint16_t*)p)[x]=z<0?0:z>1023?1023:z;
+                }else{
+                    int z=p[x]+*d;
+                    p[x]=z<0?0:z>255?255:z;
+                }
+            }
+        }
+    }
+}
+
 static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m){
     const int w=m->width,h=m->height,pw=(w+15)&~15,ph=(h+15)&~15;
     if(!plz_anvil_size(&r->net,pw,ph))return 0;
@@ -71,44 +135,20 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     int full=b->color_range==AVCOL_RANGE_JPEG,scale=b->format==AV_PIX_FMT_YUV420P10LE?4:1;
     int hd=b->colorspace==AVCOL_SPC_BT709 || (b->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720);
     float kr=hd?.2126f:.299f,kb=hd?.0722f:.114f,yscale=full?255:219,cscale=full?255:224;
+    plz_refine_job job={.r=r,.a=a,.b=b,.m=m,.kr=kr,.kb=kb,.yscale=yscale,.cscale=cscale,
+                        .black=full?0:16,.scale=scale};
     for(int step=1;step<=r->net.steps;step++){
         const int *begin=r->net.stop[step-1],*end=r->net.stop[step];
-        plz_align(r,a,-1,kr,kb,yscale,cscale,full?0:16,begin[0],end[0]);
-        plz_align(r,b, 1,kr,kb,yscale,cscale,full?0:16,begin[0],end[0]);
+        job.first=begin[0];job.count=end[0]-job.first;
+        plz_anvil_phase(&r->net,plz_prepare_pair,&job,job.count);
         plz_anvil_run(&r->net,step);
         int last=r->net.output;
-        for(int y=begin[last];y<h && y<end[last];y+=2){
-            const float *lines[]={plz_anvil_row(&r->net,last,y),plz_anvil_row(&r->net,last,y+1)};
-            for(int x=0;x<w;x+=2){
-                float u=0,v=0;
-                for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-                    const float *raw=lines[j]+(x+i+1)*3;
-                    float l=kr*raw[0]+(1-kr-kb)*raw[1]+kb*raw[2];
-                    if(!isfinite(l))return 0;
-                    r->delta[(y+j)*w+x+i]=plz_delta(l*yscale,scale);
-                    u+=raw[2]-l;v+=raw[0]-l;
-                }
-                if(!isfinite(u)||!isfinite(v))return 0;
-                int uv=w*h+(y/2)*(w/2)+x/2;
-                r->delta[uv]=plz_delta(u*cscale/(8*(1-kb)),scale);
-                r->delta[uv+w*h/4]=plz_delta(v*cscale/(8*(1-kr)),scale);
-            }
-        }
+        job.first=begin[last];
+        job.count=((end[last]<h?end[last]:h)-job.first)/2;
+        plz_anvil_phase(&r->net,plz_residual,&job,job.count);
+        for(int i=0;i<8;i++)if(job.invalid[i])return 0;
     }
-    // Commit only a complete frame. Keep 10-bit corrections in 10-bit units.
-    const int16_t *d=r->delta;
-    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
-        uint8_t *p=m->data[c]+y*m->linesize[c];
-        for(int x=0;x<(w>>!!c);x++,d++){
-            if(scale==4){
-                int z=((uint16_t*)p)[x]+*d;
-                ((uint16_t*)p)[x]=z<0?0:z>1023?1023:z;
-            }else{
-                int z=p[x]+*d;
-                p[x]=z<0?0:z>255?255:z;
-            }
-        }
-    }
+    plz_anvil_phase(&r->net,plz_commit_pair,&job,h/2);
     return 1;
 }
 

@@ -56,7 +56,7 @@ struct Display : evo::hui_agc::AgcBatch {
         return update_texture(handle,0,0,w,h,src,4*w);
     }
 };
-// Four independent AVC/AAC decoders and actual RGBA uploads. This counts
+// Four independent video/AAC decoders and actual RGBA uploads. This counts
 // unique pictures sent to the renderer, not HDMI flips or physical scanout.
 static void simultaneous(char** files){
     using namespace std::chrono;
@@ -68,6 +68,8 @@ static void simultaneous(char** files){
     unsigned last[4]={},submitted[4]={};
     auto start=steady_clock::now();
     auto first=start;
+    steady_clock::time_point begin[4]={},end[4]={};
+    long long gap[4]={};
     for(;;){
         assert(steady_clock::now()-start<seconds(60));
         int done=0;
@@ -82,6 +84,11 @@ static void simultaneous(char** files){
             if(first==start)first=steady_clock::now();
             if(last[i]!=version){
                 assert(version>last[i]);
+                auto now=steady_clock::now();
+                // Exclude initial allocation and the shared pre-roll barrier.
+                if(submitted[i]==1)begin[i]=now;
+                if(submitted[i]>1)gap[i]=std::max<long long>(gap[i],duration_cast<microseconds>(now-end[i]).count());
+                end[i]=now;
                 ++submitted[i];last[i]=version;
             }
             return true;
@@ -100,6 +107,9 @@ static void simultaneous(char** files){
         assert(s.submitted==submitted[i] && s.submitted>1 && s.submitted<=s.decoded);
         std::printf("Multiview UHD pane %d: %u / %u unique pictures submitted, %u missed\n",
                     i+1,s.submitted,s.decoded,s.decoded-s.submitted);
+        std::printf("Pane %d: second to final picture %.1f ms, longest gap %.1f ms\n",i+1,
+                    duration<double,std::milli>(end[i]-begin[i]).count(),gap[i]/1000.);
+        if(s.submitted>2)assert(s.span>0 && s.longestGap>0 && s.span>=s.longestGap);
         complete&=s.submitted==s.decoded;
     }
     assert(dedicated.size()==16);

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../native/rgba10.hpp"
+#include <cassert>
+#include <vector>
+#include <cstdio>
+
+int main(){
+    if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return 0;
+    AVFrame f{};
+    constexpr int w=96,h=18;
+    f.width=w;f.height=h;f.format=AV_PIX_FMT_YUV420P10LE;
+    std::vector<uint16_t> plane[3];
+    for(int c=0;c<3;c++){
+        int pitch=(w>>!!c)+5;
+        plane[c].resize(pitch*(h>>!!c));
+        for(size_t n=0;n<plane[c].size();++n)plane[c][n]=uint16_t((n*719+c*53+n*n*17)%1024);
+        f.data[c]=reinterpret_cast<uint8_t*>(plane[c].data());
+        f.linesize[c]=pitch*2;
+    }
+    std::vector<uint32_t> out(w*h+2);
+    for(int space:{SWS_CS_ITU709,SWS_CS_ITU601,SWS_CS_BT2020})for(bool full:{false,true}){
+        assert(plz::rgba10::render(f,out.data()+1,space,full));
+        assert(!out.front() && !out.back());
+        const auto *m=sws_getCoefficients(space);
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+            auto chroma=[&](int c){
+                auto p=[&](int d){
+                    int row=std::clamp(y/2+d*((y&1)?1:-1),0,h/2-1);
+                    return double(plane[c][row*(w/2+5)+x/2])-512;
+                };
+                return (-.084375*p(-1)+.871875*p(0)+.240625*p(1)-.028125*p(2))*
+                       (full?896./1023.:1.)/(4*65536);
+            };
+            double l=(plane[0][y*(w+5)+x]-(full?0.:64.))*255/(full?1023:876);
+            double u=chroma(1),v=chroma(2);
+            double rgb[]={l+m[0]*v,l-m[2]*u-m[3]*v,l+m[1]*u};
+            uint32_t actual=out[1+y*w+x];
+            assert((actual>>24)==255);
+            for(int k=0;k<3;k++){
+                auto target=std::clamp(std::lround(rgb[k]),0L,255L);
+                assert(std::abs(int((actual>>(8*k))&255)-target)<=1);
+            }
+        }
+    }
+    f.width=94;
+    assert(!plz::rgba10::render(f,out.data(),SWS_CS_ITU709,false));
+    f.width=w;f.linesize[2]=1;
+    assert(!plz::rgba10::render(f,out.data(),SWS_CS_ITU709,false));
+    puts("Main10 RGBA conversion matches scalar reference within one code value");
+}

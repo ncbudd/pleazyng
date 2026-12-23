@@ -5,6 +5,8 @@ player=$(realpath "$1")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
+g++ -std=c++17 -O2 ps5/tests/rgba10.cpp "${media[@]}" -o "$tmp/rgba10"
+"$tmp/rgba10"
 gcc -std=c11 -O2 -pthread -I"$player/media/include" -I"$player/pp/include" -I"$player/include" \
     -c ps5/tests/pane_decoder.c "${media[@]}" -o "$tmp/pane.o"
 g++ -std=c++20 -O2 -pthread -DPLZ_NATIVE_PANE -ffunction-sections -fdata-sections -Wl,--gc-sections \

@@ -131,6 +131,9 @@
         }
         if(keys&Triangle){if(overlay)overlay=false;search();return true;}
         int end=drawerCount()-1;
+        if((keys&Options) && pos==drawerPosition(tabIndex("search"))){
+            overlay=false;historyMenu();return true;
+        }
         if(keys&L1)pos=drawerPosition(tabIndex("discover"));
         if(keys&R1)pos=end;
         if(keys&Up)pos=std::max(0,pos-1);

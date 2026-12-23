@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "library.hpp"
+#include "playback_stats.h"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "tv.hpp"
@@ -41,7 +42,7 @@ extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
 extern "C" unsigned pleazyng_neural_count(void);
 extern "C" unsigned pleazyng_anvil_count(void);
-extern "C" int pleazyng_anvil_sample(int64_t*);
+extern "C" int pleazyng_anvil_sample(plz_anvil_stats*);
 extern "C" int pleazyng_last_display(int*,int*,int*);
 extern "C" void pleazyng_fel_set(int);
 extern "C" unsigned pleazyng_fel_count(int);
@@ -79,8 +80,19 @@ struct Row {
     string label,detail,badge;Action choose;
     string cover{};
     TitlePtr item=nullptr;
+    string kind{};
+    int index=-1;
 };
-struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;};
+struct Browse {
+    vector<Row> original;
+    string kind,source,state,term,query,notice,summary;
+    int sort=0;
+    bool errors=false;
+};
+struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
+    bool queryHistory=false;
+    std::shared_ptr<Browse> browse=nullptr;
+};
 struct Hub {
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
@@ -123,12 +135,14 @@ struct Hub {
         add("Display status",screen,"VideoOut",refresh);
         add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer. Native Dolby HDMI output is unavailable.","FEL",refresh);
-        int64_t sample[5]={};
-        if(pleazyng_anvil_sample(sample)){
+        plz_anvil_stats sample{};
+        if(pleazyng_anvil_sample(&sample)){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
-            add(string(sample[2]==2?"ANVIL-M  ":"ANVIL-S  ")+std::to_string(sample[0])+" x "+std::to_string(sample[1]),
-                ms(sample[3])+" per midpoint  /  "+ms(sample[4])+" source interval",
-                sample[3]>sample[4]?"Late":"In budget",refresh);
+            add(string(sample.quality==2?"ANVIL-M  ":"ANVIL-S  ")+std::to_string(sample.width)+" x "+std::to_string(sample.height),
+                ms(sample.latest)+" per midpoint  /  "+ms(sample.interval)+" source interval",
+                sample.latest>sample.interval?"Late":"In budget",refresh);
+            add("ANVIL timing",ms(sample.total/sample.frames)+" average  /  "+ms(sample.maximum)+" slowest",
+                std::to_string(sample.late)+" late of "+std::to_string(sample.frames),refresh);
         }else add("ANVIL","No full model midpoint measured this session","",refresh);
         bool found=false;
         for(int i=0;i<4;i++){
@@ -138,8 +152,52 @@ struct Hub {
             string decoder=s.recovered?"Reverted to FFmpeg":s.nativeFrames?"PS5 decoder":"FFmpeg";
             add("Multiview pane "+std::to_string(i+1),decoder+"  ·  "+std::to_string(s.submitted)+" submitted  /  "+
                 std::to_string(s.decoded)+" decoded",std::to_string(s.width)+" x "+std::to_string(s.height),refresh);
+            if(s.submitted>2)add("Pane "+std::to_string(i+1)+" timing",std::to_string(s.span)+
+                " ms from second to last picture",std::to_string(s.longestGap)+" ms max gap",refresh);
         }
         if(!found)add("Multiview","No video panes measured this session","",refresh);
+        add("Save measurements","Write local playback counters without account details, URLs or titles","JSON",
+            [this]{exportPlayback();});
+    }
+    void exportPlayback(){
+        Json root(cJSON_CreateObject(),cJSON_Delete);
+        auto* panes=cJSON_CreateArray();
+        if(!root || !panes){cJSON_Delete(panes);page.hint="Unable to prepare measurements";return;}
+        cJSON_AddItemToObject(root.get(),"panes",panes);
+        auto number=[](cJSON *obj,const char *key,double value){cJSON_AddNumberToObject(obj,key,value);};
+        int range=0,w=0,h=0;
+        int display=pleazyng_last_display(&range,&w,&h);
+        number(root.get(),"schema",1);
+        number(root.get(),"playerMode",display);number(root.get(),"videoOutRange",range);
+        number(root.get(),"displayWidth",w);number(root.get(),"displayHeight",h);
+        number(root.get(),"felReconstructed",pleazyng_fel_count(1));number(root.get(),"felBase",pleazyng_fel_count(0));
+        plz_anvil_stats a{};
+        if(pleazyng_anvil_sample(&a)){
+            auto *o=cJSON_CreateObject();
+            if(!o){page.hint="Unable to prepare measurements";return;}
+            cJSON_AddItemToObject(root.get(),"anvil",o);
+            number(o,"quality",a.quality);number(o,"width",a.width);number(o,"height",a.height);
+            number(o,"frames",a.frames);number(o,"late",a.late);number(o,"slowestUs",a.maximum);
+            number(o,"totalUs",a.total);number(o,"budgetUs",a.budget);
+        }
+        for(int i=0;i<4;i++){
+            auto s=mosaic.stats(i);
+            if(!s.decoded)continue;
+            auto *o=cJSON_CreateObject();
+            if(!o){page.hint="Unable to prepare measurements";return;}
+            cJSON_AddItemToArray(panes,o);
+            number(o,"pane",i+1);number(o,"width",s.width);number(o,"height",s.height);
+            number(o,"decoded",s.decoded);number(o,"submitted",s.submitted);number(o,"native",s.nativeFrames);
+            number(o,"recovered",s.recovered);number(o,"longestGapMs",s.longestGap);number(o,"spanMs",s.span);
+        }
+        string path=evo_data_path("pleazyng-playback.json"),tmp=path+".tmp",data=asJson(root.get());
+        auto *out=data.empty()?nullptr:std::fopen(tmp.c_str(),"wb");
+        bool ok=out && std::fwrite(data.data(),1,data.size(),out)==data.size();
+        if(out)ok=std::fclose(out)==0 && ok;
+        if(!ok || std::rename(tmp.c_str(),path.c_str())){
+            std::remove(tmp.c_str());page.hint="Could not write playback measurements";return;
+        }
+        page.hint="Saved "+path;
     }
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
@@ -221,11 +279,11 @@ struct Hub {
     }
     void show(string title,string hint,bool remember=true){
         if(page.homeFeed && dashboard)dropHomeArt();
-        if(remember && !page.rows.empty() && history.size()<40)history.push_back(std::move(page));
+        if(remember && (!page.rows.empty() || page.browse) && history.size()<40)history.push_back(std::move(page));
         page={title,hint,{},0};++generation;busy=false;
     }
-    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr) {
-        if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item)});
+    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={}) {
+        if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind)});
     }
     void back(){
         cancelPairing();
@@ -246,6 +304,7 @@ struct Hub {
         }
         if(history.empty()){dashboard.reset();visible=false;page={};return;}
         page=std::move(history.back());history.pop_back();
+        if(page.browse && !page.browse->state.empty())applyBrowse();
         if(inDeck()){deckDirty=true;updateDeck();}
         if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
     }
@@ -335,6 +394,7 @@ struct Hub {
 #include "catalogs.hpp"
 #include "detail.hpp"
 #include "discovery.hpp"
+#include "browse.hpp"
 #include "gallery.hpp"
 #include "game.hpp"
 #include "direct_menu.hpp"
@@ -633,7 +693,7 @@ struct Hub {
             if(id=="requests")add("Requests","Discover titles and send requests to Seerr","icon_list_video",[this]{seerr();});
             if(id=="liveTv")add("Live TV","Channels and playlists","icon_tv",[this]{openSource("iptv");});
             if(id=="explore")add("Explore","Browse libraries and discover new titles","icon_globe",[this]{explore();});
-            if(id=="search")add("Search","Find media across connected servers","icon_keyboard",[this]{search();});
+            if(id=="search")add("Search","All libraries and local files. Options opens recent searches.","icon_keyboard",[this]{search();});
             if(id=="downloads")add("Downloads","Books and audio saved on this console","icon_download",[this]{
                 string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
             });
@@ -677,6 +737,10 @@ struct Hub {
         }
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
+        if(page.queryHistory && (keys&PadButtons::Options) && page.pos<int(recentQueries.size())){
+            recentQueries.erase(recentQueries.begin()+page.pos);
+            historyMenu(false);return true;
+        }
         if(homeInput(keys) || galleryInput(keys))return true;
         if(mosaic.active && !reading){
             if(keys&PadButtons::Triangle)mosaic.cycle();
@@ -775,8 +839,11 @@ struct Hub {
                 p.hint_count=3;p.hints[2]={"../icons/btn_square.png","Use password"};
             }
         }
+        if(page.browse && !busy){
+            p.hint_count=3;p.hints[2]={"../icons/btn_options.png","Sort and filter"};
+        }
         if(page.gallery && catalogList && !busy){
-            p.hint_count=3;p.hints[2]={"../icons/btn_triangle.png","Poster view"};
+            p.hints[p.hint_count++]={"../icons/btn_triangle.png","Poster view"};
         }
         if(page.details && !page.rows.empty()){
             auto &view=*page.details;

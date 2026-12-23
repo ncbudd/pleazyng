@@ -110,9 +110,9 @@ extern "C" int pleazyng_last_display(int* range,int* w,int* h){
     if(displayMode){*range=2;*w=3840;*h=2160;}
     return displayMode;
 }
-extern "C" int pleazyng_anvil_sample(int64_t* v){
+extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
     if(!displayMode)return 0;
-    v[0]=3840;v[1]=2160;v[2]=2;v[3]=5000000;v[4]=41666;return 1;
+    *v={3840,2160,2,5000000,41666,3,1,5000000,5080000,124998};return 1;
 }
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
@@ -379,7 +379,15 @@ int main(int argc,char** argv){
         displayMode=1;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[0].detail=="HDR10" && view.page.rows[3].badge=="Late");
         assert(view.page.rows[3].label=="ANVIL-M  3840 x 2160");
-        displayMode=2;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[4].badge=="1 late of 3");
+        view.session="SECRET_TOKEN";view.server="https://private/";
+        view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
+        auto raw=plz::readSmall("pleazyng-playback.json",4096);
+        assert(raw.find("SECRET_TOKEN")==std::string::npos && raw.find("private")==std::string::npos);
+        plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
+        assert(plz::prop(plz::prop(saved.get(),"anvil"),"late")->valueint==1);
+        assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
+        view.page.pos=0;displayMode=2;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[0].detail=="SDR  /  HDR10 unavailable");
         assert(view.page.rows[1].detail=="HDR  /  3840 x 2160"); // SDR scanout, system HDR
         view.back();assert(view.page.title=="Playback");displayMode=0;
@@ -514,6 +522,45 @@ int main(int argc,char** argv){
     h.input(PadButtons::Cross);reply("bad image");h.input(PadButtons::Circle);assert(h.page.pos==17);
     h.input(PadButtons::L1);assert(h.page.pos==1);h.input(PadButtons::R1);assert(h.page.pos==17);
     h.input(PadButtons::Right);h.input(PadButtons::Right);assert(h.page.pos==18);
+    // Local books and provider results share one page. Keep the same
+    // title selected across sorts, even if names collide across sources.
+    h.home();h.runSearch("  series ");assert(h.busy);
+    evo_provider_item_t catalog[4]{};
+    for(int i=0;i<4;i++){
+        std::snprintf(catalog[i].id,sizeof catalog[i].id,"video:0:%d",100+i);
+        catalog[i].duration_sec=300+10*i;
+    }
+    std::strcpy(catalog[0].title,"A series");catalog[0].played=1;
+    std::strcpy(catalog[1].title,"Series 10");catalog[1].favorite=1;catalog[1].kind=EVO_MEDIA_AUDIO;
+    std::strcpy(catalog[2].title,"Series");catalog[2].detail=2;catalog[2].is_folder=1;
+    std::strcpy(catalog[3].title,"Series 2");catalog[3].detail=1;catalog[3].resume_pos_sec=5;
+    searchDone(1,catalog,4,0,searchArg);
+    assert(h.page.rows.size()==4 && h.page.rows[0].label=="Series" && h.recentQueries.size()==1);
+    h.input(PadButtons::Options);click("Title A–Z");
+    assert(h.page.pos==1 && h.page.rows[2].label=="Series 2" && h.page.rows[3].label=="Series 10");
+    h.input(PadButtons::Options);click("In progress");
+    assert(h.page.rows.size()==1 && h.page.rows[0].label=="Series 2");
+    h.input(PadButtons::Options);click("Audio");
+    assert(h.page.rows.empty());h.input(PadButtons::Options);click("Reset filters");
+    assert(h.page.rows.size()==4 && h.hasGallery());
+    h.input(PadButtons::R2);assert(h.page.rows.size()==1 && h.page.rows[0].label=="A series");
+    h.syncGallery();assert(h.gallery.kinds.size()==5 && h.gallery.currentKind=="Videos");
+    h.input(PadButtons::L2);assert(h.page.rows.size()==4);
+    h.input(PadButtons::Options);click("Favorites");click("Series 10");h.back();
+    assert(h.page.rows.size()==1 && h.page.rows[0].item->favorite);
+    h.input(PadButtons::Options);click("Reset filters");
+    h.input(PadButtons::Options);click("Find in results");enter("10");
+    assert(h.page.rows.size()==1 && h.page.rows[0].label=="Series 10");
+    h.input(PadButtons::Options);click("Recent searches");h.input(PadButtons::Options);
+    assert(h.recentQueries.empty());h.back();
+    server.caps=0;
+    mkdir("Books",0700);
+    std::ofstream("Books/Offline Tale.txt")<<"Chapter one";
+    h.input(PadButtons::TouchPad);enter("Offline Tale");
+    assert(h.page.rows.size()==1 && h.page.rows.front().kind=="Reading");
+    click("Offline Tale.txt");assert(h.reading);h.back();
+    h.save();assert(plz::readSmall("pleazyng-library.json",512*1024).find("recentQueries")==std::string::npos);
+    server.caps=EVO_PROVIDER_CAP_SEARCH;
     h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
     h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(secret);
     enter("sample-password-for-test");

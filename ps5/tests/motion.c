@@ -48,6 +48,19 @@ int main(int argc,char **argv){
         still+=abs((pattern(x+4,y)+pattern(x,y))/2-truth);
     }
     assert(warp*2<still);
+    if(m.anvil_used){
+        // Compare every output sample across threaded and serial row phases,
+        // including padding, a partial strip and subsampled planes.
+        AVFrame *reference=av_frame_clone(m.middle);assert(reference);
+        if(m.refine->net.pool)avpriv_slicethread_free(&m.refine->net.pool);
+        av_frame_free(&m.previous);av_frame_free(&m.middle);
+        assert(!plz_interpolate(&m,a,0));
+        assert(plz_interpolate(&m,b,41666) && m.anvil_used);
+        for(int c=0;c<3;c++)for(int y=0;y<(b->height>>!!c);y++)
+            assert(!memcmp(m.middle->data[c]+y*m.middle->linesize[c],
+                           reference->data[c]+y*reference->linesize[c],b->width>>!!c));
+        av_frame_free(&reference);
+    }
     assert(!plz_interpolate(&m,cut,83332));
     assert(!plz_interpolate(&m,b,100000));
     assert(!plz_interpolate(&m,b,3000000));

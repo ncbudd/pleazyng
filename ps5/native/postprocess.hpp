@@ -2,6 +2,7 @@
 // Both decoders pass through this stage after processing the EL and RPU.
 #pragma once
 #include "motion.hpp"
+#include "playback_stats.h"
 #include "pp_frame.h"
 #include "evo_dovi.h"
 #include <string.h>
@@ -13,8 +14,20 @@ typedef struct {
     int64_t last_input,elapsed,budget;
     int samples;
     int64_t midpoint_us,interval_us;
+    plz_anvil_stats metrics;
     evo_dovi_params metadata;
 } plz_post;
+
+static void plz_measure(plz_post *s,int w,int h){
+    plz_anvil_stats *m=&s->metrics;
+    if(m->quality!=s->motion.quality || m->width!=w || m->height!=h)
+        *m=(plz_anvil_stats){.width=w,.height=h,.quality=s->motion.quality};
+    m->latest=s->midpoint_us;m->interval=s->interval_us;
+    ++m->frames;
+    if(m->latest>m->interval)++m->late;
+    if(m->latest>m->maximum)m->maximum=m->latest;
+    m->total+=m->latest;m->budget+=m->interval;
+}
 
 static void plz_post_reset(plz_post *s){
     plz_motion_reset(&s->motion);
@@ -108,7 +121,8 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
     s->interval_us=(int64_t)gap;
     // A single late worker wakeup is common during a seek or decoder
     // startup. Back off only for sustained overruns of the lighter path.
-    if(!m->anvil_used){
+    if(m->anvil_used)plz_measure(s,b->width,b->height);
+    else{
         s->budget+=(int64_t)gap;
         s->elapsed+=s->midpoint_us;
         if(++s->samples==8){

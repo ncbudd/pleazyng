@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include "rgba10.hpp"
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
@@ -81,15 +82,18 @@ public:
     bool convert(const AVFrame* frame,std::vector<uint32_t>& pixels,int& w,int& h){
         w=frame->width;h=frame->height;
         if(w<1 || w>4096 || h<1 || h>2160)return false;
-        scale=sws_getCachedContext(scale,w,h,AVPixelFormat(frame->format),w,h,AV_PIX_FMT_RGBA,
-                                   SWS_BICUBIC,nullptr,nullptr,nullptr);
-        if(!scale)return false;
         int matrix=frame->colorspace==AVCOL_SPC_BT709?SWS_CS_ITU709:
                    frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
                    frame->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720?SWS_CS_ITU709:SWS_CS_DEFAULT;
+        pixels.resize(size_t(w)*h+16);
+        if(rgba10::render(*frame,pixels.data(),matrix,frame->color_range==AVCOL_RANGE_JPEG)){
+            pixels.resize(size_t(w)*h);return true;
+        }
+        scale=sws_getCachedContext(scale,w,h,AVPixelFormat(frame->format),w,h,AV_PIX_FMT_RGBA,
+                                   SWS_BICUBIC,nullptr,nullptr,nullptr);
+        if(!scale)return false;
         const int *coeff=sws_getCoefficients(matrix);
         sws_setColorspaceDetails(scale,coeff,frame->color_range==AVCOL_RANGE_JPEG,coeff,1,0,1<<16,1<<16);
-        pixels.resize(size_t(w)*h+16);
         uint8_t *planes[]={reinterpret_cast<uint8_t*>(pixels.data()),nullptr,nullptr,nullptr};
         int strides[]={w*4,0,0,0};
         if(sws_scale(scale,frame->data,frame->linesize,0,h,planes,strides)!=h)return false;

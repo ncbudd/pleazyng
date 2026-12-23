@@ -238,10 +238,20 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
         float y=181.f+gridRowPitch*(i/Gallery::columns);
         pleazyngCard(list,ctx,card,x,y,width,height,focused,accent);
     }
-    const char *help="Cross   Open        Triangle   List view        L1 / R1   Page        Square   Menu        Circle   Back";
+    float left=contentLeft;
+    if(g->kinds.size()>2)for(const auto &kind:g->kinds){
+        std::string label=kind.empty()?"All types":kind;
+        float w=f.semibold.font->measure(label,20)+32;
+        if(left+w>right)break;
+        bool selected=g->currentKind==kind;
+        list.rounded_rect({left,904, w,44},22,selected?kWhite:p.surface_sel);
+        ui::text(list,f.semibold,label,left+16,933,20,selected?p.bg_top:p.text_muted);
+        left+=w+12;
+    }
+    const char *help="Cross  Open     Options  Filter & sort     L2 / R2  Type     L1 / R1  Page     Triangle  List     Touchpad  Search     Square  Menu";
     ui::text(list,f.regular,help,contentLeft,1010,21,p.text_faint);
     if(g->hint.find("unavailable")!=std::string::npos)
-        ui::text(list,f.semibold,fit(f.semibold,g->hint,20,660),right,1010,20,p.text_muted,Align::right);
+        ui::text(list,f.semibold,fit(f.semibold,g->hint,20,660),right,976,20,p.text_muted,Align::right);
     pleazyngRail(list,ctx);
     return true;
 }

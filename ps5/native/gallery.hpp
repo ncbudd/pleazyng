@@ -17,6 +17,11 @@
         if(galleryGeneration!=generation || gallery.first!=start || gallery.total!=n){
             gallery={};galleryGeneration=generation;
             gallery.total=n;gallery.first=start;gallery.title=page.title;
+            if(page.browse){
+                if(!page.browse->summary.empty())gallery.title+="   ·   "+page.browse->summary;
+                gallery.kinds=browseKinds(*page.browse);
+                gallery.currentKind=page.browse->kind;
+            }
             for(int i=start;i<std::min(start+G::window,n);i++){
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
@@ -49,7 +54,13 @@
     bool galleryInput(uint32_t keys){
         using namespace PadButtons;
         using G=plztv::Gallery;
-        if(!page.gallery || page.rows.empty() || reading || mosaic.active)return false;
+        if(!page.gallery || reading || mosaic.active)return false;
+        if(page.browse){
+            if(keys&Options){browseMenu();return true;}
+            if(keys&TouchPad){search();return true;}
+            if(keys&(L2|R2)){cycleKind(keys&L2?-1:1);return true;}
+        }
+        if(page.rows.empty())return false;
         if(keys&Triangle){catalogList=!catalogList;save();return true;}
         if(!hasGallery())return false;
         int &pos=page.pos,last=int(page.rows.size())-1;

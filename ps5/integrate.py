@@ -479,12 +479,12 @@ static atomic_uint plz_generated,plz_anvil_frames;
 // The settings view can read the previous sample while a decoder publishes.
 // Skip a concurrent sample instead of delaying playback or tearing a record.
 static atomic_flag plz_sampling=ATOMIC_FLAG_INIT;
-static int64_t plz_anvil_measurement[5];
-int pleazyng_anvil_sample(int64_t *out){
+static plz_anvil_stats plz_anvil_measurement;
+int pleazyng_anvil_sample(plz_anvil_stats *out){
     if(atomic_flag_test_and_set(&plz_sampling))return 0;
-    memcpy(out,plz_anvil_measurement,sizeof plz_anvil_measurement);
+    *out=plz_anvil_measurement;
     atomic_flag_clear(&plz_sampling);
-    return out[0]>0;
+    return out->frames>0;
 }
 unsigned pleazyng_anvil_count(void){return atomic_load(&plz_anvil_frames);}
 void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
@@ -504,9 +504,7 @@ static atomic_int plz_fel_auto=1;''')
                 if(v->post.motion.anvil_used){
                     atomic_fetch_add(&plz_anvil_frames,1);
                     if(!atomic_flag_test_and_set(&plz_sampling)){
-                        plz_anvil_measurement[0]=out->width;plz_anvil_measurement[1]=out->height;
-                        plz_anvil_measurement[2]=v->post.motion.quality;
-                        plz_anvil_measurement[3]=v->post.midpoint_us;plz_anvil_measurement[4]=v->post.interval_us;
+                        plz_anvil_measurement=v->post.metrics;
                         atomic_flag_clear(&plz_sampling);
                     }
                 }

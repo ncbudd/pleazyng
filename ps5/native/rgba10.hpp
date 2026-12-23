@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <immintrin.h>
+#include <cmath>
+#include <algorithm>
+#include <cstdint>
+extern "C" {
+#include <libavutil/cpu.h>
+#include <libavutil/frame.h>
+#include <libswscale/swscale.h>
+}
+
+namespace plz {
+// Source-size Main10 -> RGBA8 for the existing UI texture format. Keep all
+// ten input bits, five fractional bits through the matrix and the 4:2:0
+// horizontal sample pairs used by swscale. No intermediate 8-bit YUV plane.
+namespace rgba10 {
+struct Matrix {
+    int black,y,rv,gu,gv,bu;
+    Matrix(int space,bool full){
+        const int *c=sws_getCoefficients(space);
+        black=full?0:64;
+        y=int(std::lround(32768.*255/(full?1023:876)));
+        auto gain=[&](int v){return int(std::lround(v*(full?896./1023:1.)/8));};
+        rv=gain(c[0]);bu=gain(c[1]);gu=gain(-c[2]);gv=gain(-c[3]);
+    }
+};
+#define PLZ_AVX2 __attribute__((target("avx2")))
+PLZ_AVX2 inline __m256i mul(__m256i value,int gain){
+    return _mm256_mulhrs_epi16(value,_mm256_set1_epi16(short(gain)));
+}
+PLZ_AVX2 inline __m256i load(const uint8_t *p,int black){
+    return _mm256_slli_epi16(_mm256_sub_epi16(_mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(p)),_mm256_set1_epi16(short(black))),5);
+}
+// Bicubic reconstruction at the two quarter-sample phases (B=0,C=0.6).
+// Clamping row indices replicates the edges, including a two-line frame.
+PLZ_AVX2 inline __m256i chroma(const AVFrame& f,int plane,int x,int y){
+    int row=y/2,d=(y&1)?1:-1;
+    const uint8_t *p=f.data[plane]+x;
+    int stride=f.linesize[plane],last=f.height/2-1;
+    __m256i a=load(p+std::clamp(row-d,0,last)*stride,512);
+    __m256i b=load(p+row*stride,512);
+    __m256i c=load(p+std::clamp(row+d,0,last)*stride,512);
+    __m256i e=load(p+std::clamp(row+2*d,0,last)*stride,512);
+    return _mm256_add_epi16(_mm256_add_epi16(mul(a,-2765),mul(b,28570)),
+                            _mm256_add_epi16(mul(c,7885),mul(e,-922)));
+}
+PLZ_AVX2 inline __m256i channel(__m256i left,__m256i right,__m256i color){
+    // Arrange pairs 0..3,8..11 in left, 4..7,12..15 in right.
+    __m256i a=_mm256_add_epi16(left,_mm256_unpacklo_epi16(color,color));
+    __m256i b=_mm256_add_epi16(right,_mm256_unpackhi_epi16(color,color));
+    return _mm256_packus_epi16(_mm256_srai_epi16(a,5),_mm256_srai_epi16(b,5));
+}
+PLZ_AVX2 inline void convert(const AVFrame& f,uint32_t *out,const Matrix& m){
+    for(int y=0;y<f.height;y++){
+        auto *line=f.data[0]+y*f.linesize[0];
+        for(int x=0;x<f.width;x+=32){
+            const auto u=chroma(f,1,x,y),v=chroma(f,2,x,y);
+            const auto l=_mm256_add_epi16(mul(load(line+x*2,m.black),m.y),_mm256_set1_epi16(16));
+            const auto r=_mm256_add_epi16(mul(load(line+x*2+32,m.black),m.y),_mm256_set1_epi16(16));
+            auto a=_mm256_permute2x128_si256(l,r,0x20),b=_mm256_permute2x128_si256(l,r,0x31);
+            auto red=channel(a,b,mul(v,m.rv));
+            auto green=channel(a,b,_mm256_add_epi16(mul(u,m.gu),mul(v,m.gv)));
+            auto blue=channel(a,b,mul(u,m.bu)),alpha=_mm256_set1_epi8(-1);
+            auto rg0=_mm256_unpacklo_epi8(red,green),rg1=_mm256_unpackhi_epi8(red,green);
+            auto ba0=_mm256_unpacklo_epi8(blue,alpha),ba1=_mm256_unpackhi_epi8(blue,alpha);
+            auto p0=_mm256_unpacklo_epi16(rg0,ba0),p1=_mm256_unpackhi_epi16(rg0,ba0);
+            auto p2=_mm256_unpacklo_epi16(rg1,ba1),p3=_mm256_unpackhi_epi16(rg1,ba1);
+            auto *dst=reinterpret_cast<__m256i*>(out+y*f.width+x);
+            _mm256_storeu_si256(dst+0,_mm256_permute2x128_si256(p0,p1,0x20));
+            _mm256_storeu_si256(dst+1,_mm256_permute2x128_si256(p2,p3,0x20));
+            _mm256_storeu_si256(dst+2,_mm256_permute2x128_si256(p0,p1,0x31));
+            _mm256_storeu_si256(dst+3,_mm256_permute2x128_si256(p2,p3,0x31));
+        }
+    }
+}
+#undef PLZ_AVX2
+inline bool render(const AVFrame& f,uint32_t *out,int space,bool full){
+    if(f.format!=AV_PIX_FMT_YUV420P10LE || !out || f.width<32 || f.width>4096 || (f.width%32) ||
+       f.height<2 || f.height>2160 || (f.height&1) || !(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return false;
+    for(int i=0;i<3;i++)if(!f.data[i] || f.linesize[i]<f.width*(i?1:2) || f.linesize[i]>1<<20)return false;
+    convert(f,out,Matrix(space,full));return true;
+}
+}
+}
