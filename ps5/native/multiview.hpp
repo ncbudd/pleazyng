@@ -26,6 +26,33 @@ class Mosaic {
         std::atomic<bool> stop{false}, done{false}, present{false};
         std::atomic<long long> expiry{0};
         std::atomic<unsigned> version{0};
+        double resume=0;
+        std::atomic<int64_t> positionMs{-1};
+        // Seek in stream time, publish in elapsed media time. A negative
+        // offset identifies an explicitly live selection, even on a DVR.
+        struct Timeline {
+            int64_t origin=0,duration=0,skipUntil=AV_NOPTS_VALUE;
+            Timeline(AVFormatContext* fmt,int index,double seconds){
+                if(seconds<0 || !fmt->pb || !(fmt->pb->seekable&AVIO_SEEKABLE_NORMAL) ||
+                   fmt->duration<=0)return;
+                auto stream=fmt->streams[index];
+                constexpr AVRational ms={1,1000};
+                if(fmt->start_time!=AV_NOPTS_VALUE)origin=fmt->start_time/1000;
+                else if(stream->start_time!=AV_NOPTS_VALUE)origin=av_rescale_q(stream->start_time,stream->time_base,ms);
+                if(origin< -864000000000LL || origin>864000000000LL)return;
+                duration=fmt->duration/1000;
+                if(!(seconds>0 && seconds<(duration-1)/1000.0))return;
+                auto at=origin+int64_t(seconds*1000);
+                if(av_seek_frame(fmt,index,av_rescale_q(at,ms,stream->time_base),AVSEEK_FLAG_BACKWARD)>=0)
+                    skipUntil=at;
+            }
+            bool preroll(int64_t ms) const {
+                return skipUntil!=AV_NOPTS_VALUE && ms!=AV_NOPTS_VALUE && ms<skipUntil;
+            }
+            int64_t elapsed(int64_t ms) const {
+                return duration && ms>=origin && ms<=origin+duration?ms-origin:-1;
+            }
+        };
         int pixelWidth=0,pixelHeight=0;
         std::mutex lock;
         std::vector<uint32_t> pixels;
@@ -125,6 +152,7 @@ class Mosaic {
                     const int track=music.open(fmt,-1);
                     if(track<0)return;
                     AVStream *s=fmt->streams[track];
+                    Timeline time(fmt,track,resume);
                     long long start=0,last=-1000;
                     int64_t fallback=0;
                     constexpr int W=960,H=540; // synthetic audio waveform only
@@ -136,10 +164,12 @@ class Mosaic {
                             auto pts=packet->pts==AV_NOPTS_VALUE?fallback:packet->pts;
                             auto ms=av_rescale_q(pts,s->time_base,AVRational{1,1000});
                             fallback=pts+std::max<int64_t>(1,packet->duration);
+                            if(time.preroll(ms) && packet->pts!=AV_NOPTS_VALUE){av_packet_unref(packet);continue;}
+                            time.skipUntil=AV_NOPTS_VALUE;
                             if(!start || start+ms-now()>1200 || now()-start-ms>1500)start=now()-ms;
                             while(!stop.load() && now()<start+ms)std::this_thread::sleep_for(std::chrono::milliseconds(4));
                             if(stop.load())break;
-                            music.push(packet,slot);
+                            music.push(packet,slot);positionMs=time.elapsed(ms);
                             if(now()-last>=75){
                                 for(int y=0;y<H;y++){
                                     auto row=cover.data()+y*W;
@@ -164,56 +194,78 @@ class Mosaic {
                 if(avcodec_open2(codec,decoder,nullptr)<0)return;
                 Sound sound;
                 const int audio=sound.open(fmt,index);
+                Timeline time(fmt,index,resume);
                 long long clockStart=0;
                 auto rate=av_guess_frame_rate(fmt,stream,nullptr);
                 AVRational cadence=rate.num>0 && rate.den>0?av_inv_q(rate):AVRational{1,30};
                 int64_t fallback=0;
+                int lastMatrix=-1,lastRange=-1,lastFormat=-1,lastWidth=0,lastHeight=0;
                 std::vector<uint32_t> buf;
                 while(!stop.load()){
                     expiry=now()+8000;
-                    if(av_read_frame(fmt,packet)<0)break;
-                    if(packet->stream_index==audio)sound.push(packet,slot);
-                    int ret=packet->stream_index==index ? avcodec_send_packet(codec,packet) : -1;
+                    int status=av_read_frame(fmt,packet);
+                    // Drain reordered frames at clean EOF. Stopping or losing
+                    // a live connection must still interrupt immediately.
+                    bool drain=status==AVERROR_EOF;
+                    if(status<0 && !drain)break;
+                    if(!drain && packet->stream_index==audio){
+                        auto stamp=packet->pts==AV_NOPTS_VALUE?packet->dts:packet->pts;
+                        if(stamp==AV_NOPTS_VALUE || !time.preroll(av_rescale_q(stamp,fmt->streams[audio]->time_base,AVRational{1,1000})))
+                            sound.push(packet,slot);
+                    }
+                    int ret=drain?avcodec_send_packet(codec,nullptr):
+                        packet->stream_index==index?avcodec_send_packet(codec,packet):-1;
                     av_packet_unref(packet);
-                    if(ret<0)continue;
+                    if(ret<0){if(drain)break;continue;}
                     while(!stop.load() && avcodec_receive_frame(codec,frame)==0){
                         if(frame->width<1 || frame->height<1 || frame->width>4096 || frame->height>2160)return;
                         auto stamp=frame->best_effort_timestamp;
                         int64_t ms=stamp==AV_NOPTS_VALUE?fallback:av_rescale_q(stamp,stream->time_base,AVRational{1,1000});
                         if(ms< -864000000000LL || ms>864000000000LL)ms=fallback;
-                        fallback=ms+std::clamp<int64_t>(av_rescale_q(1,cadence,AVRational{1,1000}),8,1000);
-                        if(!clockStart || clockStart+ms-now()>1200 || now()-clockStart-ms>1500)clockStart=now()-ms;
-                        while(!stop.load() && now()<clockStart+ms)std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                        // Follow the source cadence. Drop stale pictures while catching
-                        // up instead of throttling every feed to a fixed preview rate.
-                        if(stop.load() || now()-clockStart-ms>90){av_frame_unref(frame);continue;}
+                        auto interval=std::clamp<int64_t>(av_rescale_q(1,cadence,AVRational{1,1000}),8,1000);
+                        fallback=ms+interval;
+                        // Decode keyframe dependencies, but never display preroll.
+                        if(stamp!=AV_NOPTS_VALUE && time.preroll(ms+interval-1)){av_frame_unref(frame);continue;}
+                        time.skipUntil=AV_NOPTS_VALUE;
+                        auto delta=clockStart+ms-now();
+                        bool discontinuity=!clockStart || delta>1200 || delta< -1500;
+                        if(stop.load() || (!discontinuity && delta< -90)){av_frame_unref(frame);continue;}
                         // Convert pixel format only. The renderer maps this texture
                         // straight to its final rectangle, including floating panes.
                         int w=frame->width,h=frame->height;
-                        scaler=sws_getCachedContext(scaler,w,h,(AVPixelFormat)frame->format,
-                                w,h,AV_PIX_FMT_RGBA,SWS_BICUBIC,nullptr,nullptr,nullptr);
-                        if(!scaler)return;
                         int matrix=frame->colorspace==AVCOL_SPC_BT709?SWS_CS_ITU709:
                             frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
                             frame->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720?SWS_CS_ITU709:SWS_CS_DEFAULT;
-                        const int *coeff=sws_getCoefficients(matrix);
-                        sws_setColorspaceDetails(scaler,coeff,frame->color_range==AVCOL_RANGE_JPEG,
-                                                 coeff,1,0,1<<16,1<<16);
+                        int range=frame->color_range==AVCOL_RANGE_JPEG;
+                        if(w!=lastWidth || h!=lastHeight || lastFormat!=frame->format || matrix!=lastMatrix || range!=lastRange){
+                            scaler=sws_getCachedContext(scaler,w,h,(AVPixelFormat)frame->format,
+                                    w,h,AV_PIX_FMT_RGBA,SWS_BICUBIC,nullptr,nullptr,nullptr);
+                            if(!scaler)return;
+                            const int *coeff=sws_getCoefficients(matrix);
+                            sws_setColorspaceDetails(scaler,coeff,range,coeff,1,0,1<<16,1<<16);
+                            lastMatrix=matrix;lastRange=range;lastWidth=w;lastHeight=h;lastFormat=frame->format;
+                        }
                         buf.resize(size_t(w)*h+16);
                         uint8_t* dest[]={reinterpret_cast<uint8_t*>(buf.data()),nullptr,nullptr,nullptr};
                         int pitch[]={w*4,0,0,0};
                         if(sws_scale(scaler,frame->data,frame->linesize,0,h,dest,pitch)==h){
+                            // Convert the next picture while the previous one is visible.
+                            if(discontinuity)clockStart=now()-ms;
+                            const long long due=clockStart+ms;
+                            while(!stop.load() && now()<due)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                            if(stop.load())break;
                             std::lock_guard<std::mutex> guard(lock);
-                            pixels.swap(buf);pixelWidth=w;pixelHeight=h;present=true;++version;
+                            pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;
                         }
                         av_frame_unref(frame);
                     }
+                    if(drain)break;
                 }
             };
             run();
             av_dict_free(&options);av_frame_free(&frame);av_packet_free(&packet);
             sws_freeContext(scaler);avcodec_free_context(&codec);avformat_close_input(&fmt);
-            url.clear();agent.clear();access={};++version;done=true;
+            url.clear();agent.clear();access={};done=true;
         }
         ~Feed(){stop=true;if(worker.joinable())worker.join();}
     };
@@ -287,7 +339,8 @@ public:
     bool active=false;
     ~Mosaic(){close();}
     bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={},bool game=false,
-              const std::vector<PartAccess>& access={},bool book=false) {
+              const std::vector<PartAccess>& access={},bool book=false,const std::vector<double>& starts={}) {
+        if(!starts.empty() && sources.size()!=starts.size())return false;
         if(!access.empty() && sources.size()!=access.size())return false;
         if(!agents.empty() && sources.size()!=agents.size())return false;
         if(active || (book && game) || sources.empty() ||
@@ -297,10 +350,11 @@ public:
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
         gain.fill(100);order={0,1,2,3};mixed=-1;
         fullscreen=locked=muted=false;sound();
-        if(game){feeds[count-1].pixels.clear();feeds[count-1].present=false;}
+        if(game){feeds[count-1].positionMs=-1;feeds[count-1].pixels.clear();feeds[count-1].present=false;}
         for(int i=0;i<(int)sources.size();++i){
             auto& f=feeds[i];
             f.access=access.empty()?PartAccess{}:access[i];
+            f.resume=starts.empty()?0:starts[i];f.positionMs=-1;
             f.pixels.clear();f.url=sources[i];f.agent=agents.empty()?"":agents[i];f.slot=i;f.stop=false;f.present=false;f.done=false;
             f.worker=std::thread(&Feed::decode,&f);
         }
@@ -320,6 +374,10 @@ public:
         const int pos=int(std::find(order.begin(),order.begin()+count,focus)-order.begin());
         focus=order[((pos+delta)%count+count)%count];
         if(!locked)sound();
+    }
+    double position(int i)const{
+        int64_t ms=active && ready(i)?feeds[i].positionMs.load():-1;
+        return ms<0?-1:ms/1000.0;
     }
     bool ready(int i)const{return i>=0 && i<count && feeds[i].present.load();}
     // The alternate UI has a single image widget. If the AGC kit is

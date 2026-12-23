@@ -16,7 +16,11 @@ struct Application {
     std::string played;
     bool startPlaybackAsync(const std::string& path,double,const std::string&){played=path;return true;}
 };
-struct ProviderHostScreen {static bool launchRecent(const char*,const char*,double){return true;}static void setPendingProvider(const std::string&){}};
+struct ProviderHostScreen {
+    static inline std::string promoted;
+    static inline double at=-1;
+    static bool launchRecent(const char* ref,const char*,double start){promoted=ref;at=start;return true;}
+    static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
 int pleazyng_jellyfin_books(char* base,size_t,char* auth,size_t,char* user,size_t){
@@ -100,7 +104,9 @@ static void networkGrid(const std::string& base){
     plz::Hub h;h.home();h.paneMenu();
     for(int i=0;i<4;i++){
         std::string ref=i%2?"evo://jellyfin/":"evo://plex/";
-        assert(h.pin(ref+"v:"+std::to_string(i),"Stream"));
+        auto item=std::make_shared<plz::TitleItem>();
+        item->resume=i==0?1:0;
+        assert(h.pin(ref+"v:"+std::to_string(i),"Stream",item));
     }
     h.watch();
     for(int i=0;i<4;i++){
@@ -174,7 +180,11 @@ static void networkGrid(const std::string& base){
     auto box=grid.stack();
     assert(box.x>=0 && box.y>=0 && box.x+box.w<=1920 && box.y+3*box.h+24<=1080);
     assert(grid.visit([](auto...){ }));h.input(Cross);assert(!grid.editing && grid.active);
-    h.back();assert(!grid.active);
+    double position=grid.position(0);
+    assert(position>=1);
+    h.input(Cross);
+    assert(!grid.active && evo::ProviderHostScreen::promoted=="evo://plex/v:0");
+    assert(evo::ProviderHostScreen::at>=position && evo::ProviderHostScreen::at<6);
 
     plz::Hub reader;reader.home();
     std::ofstream("read.txt")<<"A short chapter.";

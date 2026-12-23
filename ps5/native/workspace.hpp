@@ -120,7 +120,7 @@
         }
         if(!savedGrid.items.empty()){
             add("Restore layout","Replace the current selection. Choose Watch together to reconnect.","",[this]{
-                panes=savedGrid.items;paneTitles.clear();restorePending=true;
+                panes=savedGrid.items;paneTitles.clear();paneStarts.clear();restorePending=true;
                 mosaic.floating=savedGrid.floating;mosaic.corner=savedGrid.corner;mosaic.placement=savedGrid.placement;
                 paneMenu(false);
             });

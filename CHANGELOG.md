@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Resume seekable titles in PS5 Multiview and carry the selected position into the regular player. Prepare frames ahead of presentation, use contiguous full-width texture uploads and drain delayed pictures at the end of a video.
+
 - Evaluate each ANVIL layer once per row on PS5. Preserve full-width 4K corrections while reducing repeated computation and memory use for both desktop models.
 
 - Add Find Your Next, pick history, filters, comparisons and private group voting to native PS5. Bind new Plex picks and Multiview panes to the original server across discovery order changes.

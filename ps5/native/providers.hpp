@@ -2,6 +2,12 @@
 // A saved pane is an opaque stable provider ID. Resolve just before use and
 // promote through the provider host so history and progress stay attached.
     std::map<string,string> paneTitles;
+    std::map<string,double> paneStarts;
+    double paneStart(const string& source)const{
+        auto entry=paneStarts.find(source);
+        if(entry!=paneStarts.end())return entry->second;
+        return std::max(0.,double(recent_lookup(source.c_str())));
+    }
     vector<string> resolved,agents;
     vector<PartAccess> partKeys;
     struct PendingPane { Hub* owner; unsigned version; size_t index; };
@@ -14,10 +20,12 @@
                id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")==string::npos &&
                item.find_first_of("\r\n")==string::npos;
     }
-    bool pin(const string& source,const string& title){
+    bool pin(const string& source,const string& title,const TitlePtr& media={}){
         string id,item;
         if(!splitSource(source,id,item) || panes.size()>=4 ||
            std::find(panes.begin(),panes.end(),source)!=panes.end())return false;
+        paneStarts.erase(source);
+        if(media && (media->live || media->resume>0))paneStarts[source]=media->live?-1:media->resume;
         paneTitles[source]=title.empty()?pleazyng::origin(source.c_str()):title;
         restorePending=false;panes.push_back(source);return true;
     }
@@ -32,7 +40,9 @@
     void resolvePane(size_t index){
         if(index==panes.size()){
             const bool book=reading && toolsOpen;
-            if(!mosaic.open(resolved,agents,game.live() && game.alongside,partKeys,book))page.hint="Closing previous streams. Try again shortly.";
+            vector<double> starts;
+            for(const auto& ref:panes)starts.push_back(paneStart(ref));
+            if(!mosaic.open(resolved,agents,game.live() && game.alongside,partKeys,book,starts))page.hint="Closing previous streams. Try again shortly.";
             else if(book)closeTools();
             else if(!game.live() && restorePending && savedGrid.items==panes){
                 mosaic.restore(savedGrid.focus,savedGrid.audio,savedGrid.pinned,savedGrid.muted,
@@ -93,10 +103,14 @@
         ++generation;abandonResolution();busy=true;resolvePane(0);
     }
     void promote(int index){
+        if(index<0 || index>=int(panes.size()))return;
         auto ref=panes[index],title=paneTitle(ref);
+        double start=mosaic.position(index);
+        if(start<0)start=mosaic.ready(index)?0:std::max(0.,paneStart(ref));
+        if(paneStart(ref)>=0)paneStarts.erase(ref);
         mosaic.close();
         if(!ref.compare(0,6,"evo://")){
-            if(!ProviderHostScreen::launchRecent(ref.c_str(),title.c_str(),recent_lookup(ref.c_str())))
+            if(!ProviderHostScreen::launchRecent(ref.c_str(),title.c_str(),start))
                 page.hint="This provider is unavailable.";
-        }else play(ref,"Multiview "+std::to_string(index+1));
+        }else play(ref,"Multiview "+std::to_string(index+1),start);
     }

@@ -121,7 +121,7 @@
             if(item->resume>0)add("Resume","Continue watching","",[launch,item]{launch(item->resume);});
             add("Play",item->live?"Tune in live":"Start at the beginning","",[launch]{launch(0);});
             add("Add to Multiview","Watch alongside another source","",[this,ref,item]{
-                if(pin(ref,item->title))paneMenu();
+                if(pin(ref,item->title,item))paneMenu();
                 else page.hint="Already selected or all four panes are in use.";
             });
         }

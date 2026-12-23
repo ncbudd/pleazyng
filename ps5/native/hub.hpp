@@ -250,9 +250,9 @@ struct Hub {
         auto value=std::exchange(submitted,string{});
         if(!value.empty())fn(std::move(value));
     }
-    void play(const string& url,const string& name){
+    void play(const string& url,const string& name,double start=-1){
         if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
-        Application::getInstance().startPlaybackAsync(url.c_str(),recent_lookup(url.c_str()),name.c_str());
+        Application::getInstance().startPlaybackAsync(url.c_str(),start>=0?start:recent_lookup(url.c_str()),name.c_str());
     }
     void openSource(const char* id) {
         if(auto sm=Application::getInstance().getScreenManager()){
@@ -547,7 +547,7 @@ struct Hub {
             });
         }
         for(size_t i=0;i<panes.size();++i)add("Pane "+std::to_string(i+1),paneTitle(panes[i]),"Remove",[this,i]{
-            restorePending=false;paneTitles.erase(panes[i]);panes.erase(panes.begin()+i);paneMenu(false);
+            restorePending=false;paneTitles.erase(panes[i]);paneStarts.erase(panes[i]);panes.erase(panes.begin()+i);paneMenu(false);
         });
     }
     void addPane(const string& s){
@@ -569,7 +569,7 @@ struct Hub {
         show("Switch to game streaming","Reopen Pleazyng to return to your media.");
         add("Cancel","Keep browsing","",[this]{back();});
         add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
-            session.clear();apiKey.clear();login.clear();panes.clear();
+            session.clear();apiKey.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
             int code=sceSystemServiceLoadExec(path,nullptr);
             home();
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";

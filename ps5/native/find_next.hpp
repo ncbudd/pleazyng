@@ -244,7 +244,7 @@
         }
         if((keys&L3) && !choices.empty()){
             auto c=choices[deckPos];
-            if(c.media && !c.media->folder && pin(c.ref,c.title))paneMenu();
+            if(c.media && !c.media->folder && pin(c.ref,c.title,c.media))paneMenu();
             else page.hint="Select an available stream with room in Multiview.";
             return true;
         }

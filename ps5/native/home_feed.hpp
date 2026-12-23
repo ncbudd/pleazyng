@@ -373,7 +373,7 @@
                     }
                 }
             }
-            if(!playable || !pin(c.key,c.row.label))d.view.notice=d.message="Select a playable title with room in Multiview.";
+            if(!playable || !pin(c.key,c.row.label,c.row.item))d.view.notice=d.message="Select a playable title with room in Multiview.";
             else paneMenu();
             return true;
         }

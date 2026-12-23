@@ -113,5 +113,30 @@ int main(int argc, char** argv){
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     assert(changes>=18); // a 24 Hz picture should advance faster than the old 12 Hz cap
+    // The final, red picture is reordered by the decoder. It must arrive
+    // before the feed signals EOF, even without a following packet.
+    bool ended=false;
+    for(int i=0;i<300 && !ended;i++){
+        reader.visit([&](int,const uint32_t *data,int w,int h,int,int,int,int,bool,bool,unsigned,bool done){
+            if(!done)return;
+            assert(data && w==160 && h==90);
+            auto pixel=data[w*(h/2)+w/2];
+            assert((pixel&255)>220 && ((pixel>>16)&255)<32);
+            ended=true;
+        });
+        if(!ended)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    assert(ended && reader.position(0)>1.9 && reader.position(0)<2);
     reader.close();
+    assert(reader.position(0)<0);
+    plz::Mosaic resumed;
+    assert(!resumed.open({argv[4]}, {}, false, {}, true,{.9,1}));
+    assert(resumed.open({argv[4],argv[3],argv[1],argv[2]}, {}, false, {}, false,{.9,1.25,-1,9999}));
+    for(int i=0;i<200 && (!resumed.ready(0) || !resumed.ready(1) || !resumed.ready(2) || !resumed.ready(3));i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(resumed.position(0)>=.85 && resumed.position(0)<1.75);
+    assert(resumed.position(1)>=1.24 && resumed.position(1)<2.1);
+    assert(resumed.ready(2) && resumed.position(2)<0);
+    assert(resumed.position(3)>=0 && resumed.position(3)<.9);
+    resumed.close();
 }
