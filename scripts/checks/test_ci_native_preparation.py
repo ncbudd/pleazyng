@@ -165,18 +165,29 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertCountEqual([row['platform'] for row in apple['strategy']['matrix']['include']],
                               ['macOS', 'tvOS'])
         self.assertEqual(apple['name'], 'Apple native reliability (${{ matrix.platform }})')
+        hosted_apple_group = (
+            "xcode-qualification-${{ github.run_id }}-"
+            "${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}"
+        )
+        self.assertEqual(apple['concurrency']['group'], hosted_apple_group)
+        self.assertEqual(apple['concurrency']['queue'], 'max')
         suite = next(s for s in apple['steps'] if s.get('uses') == './.github/actions/apple-native-reliability')
         self.assertEqual(suite['with']['platform'], '${{ matrix.platform }}')
         self.assertEqual(suite['timeout-minutes'], 110)
         ios = jobs['apple-native-ios-suite']
         self.assertCountEqual([row['platform'] for row in ios['strategy']['matrix']['include']], ['iOS'])
         self.assertEqual(ios['name'], 'Apple native reliability (${{ matrix.platform }})')
+        self.assertEqual(ios['concurrency']['group'], hosted_apple_group)
+        self.assertEqual(ios['concurrency']['queue'], 'max')
         ios_suite = next(s for s in ios['steps'] if s.get('uses') == './.github/actions/apple-native-reliability')
         self.assertEqual(ios_suite['with']['platform'], '${{ matrix.platform }}')
         self.assertIn("runner.environment == 'github-hosted'", ios_suite['with']['defer-older-iphone-smoke'])
         self.assertIn('compatibility-artifact-id', ios['outputs']['ios-compatibility-artifact-id'])
         compatibility = jobs['apple-native-ios-compatibility']
         self.assertEqual(compatibility['needs'], 'apple-native-ios-suite')
+        self.assertEqual(compatibility['concurrency']['group'],
+                         'xcode-qualification-${{ github.run_id }}-hosted')
+        self.assertEqual(compatibility['concurrency']['queue'], 'max')
         self.assertEqual(compatibility['runs-on'], 'macos-26')
         self.assertIn('needs.apple-native-ios-suite.outputs.ios-compatibility-artifact-id', compatibility['if'])
         gate = jobs['apple-native-test']

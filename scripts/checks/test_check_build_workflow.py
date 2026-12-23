@@ -653,8 +653,16 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
         original = Path.read_text
         ci = original(ci_path, encoding='utf-8')
         changes = [
-            ('    needs: apple-native-ios-suite\n    runs-on: macos-26',
-             '    needs: apple-native-suite\n    runs-on: macos-26'),
+            ('    needs: apple-native-ios-suite\n'
+             '    concurrency:\n'
+             '      group: xcode-qualification-${{ github.run_id }}-hosted\n'
+             '      queue: max\n'
+             '    runs-on: macos-26',
+             '    needs: apple-native-suite\n'
+             '    concurrency:\n'
+             '      group: xcode-qualification-${{ github.run_id }}-hosted\n'
+             '      queue: max\n'
+             '    runs-on: macos-26'),
             ('--workflow-sha "$PRODUCT_SOURCE_SHA"', '--workflow-sha "$GITHUB_SHA"'),
             ('--require-installed-runtime', ''),
             ('test "$IOS_COMPATIBILITY_RESULT" = success', 'test "$IOS_COMPATIBILITY_RESULT" = skipped'),
