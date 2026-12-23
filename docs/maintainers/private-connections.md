@@ -69,8 +69,29 @@ The table records development checks through December 23, 2026. None of the entr
 | tvOS | `tvos/scripts/stage_native_assets.py` rebuilds the Apple archive against the TV SDK | The staging test suite passed. Actual Go runtime support, tvOS SDK compilation, symbols, signing and pairing remain unverified. An iOS binary cannot substitute. |
 | Samsung Tizen | CMake uses the Samsung toolchain. The staged hook consumes the hashed library. | ARM and x86-64 native libraries built with local Tizen 10 compiler/rootstrap installations. The pinned release rootstrap, Flutter TPK contents, signed package and device remain unverified. |
 | LG webOS | `tools/webos/build_ipk.sh` builds the ARM library with the LG NDK before the Flutter hook | Cross-linked with the pinned LG 11.2.0 NDK. Cortex-A9 QEMU decoded pairing and WireGuard QR images and rejected malformed input. IPK verification requires the ARM library. Physical TV validation remains open. |
-| PlayStation 5 | Separate native C++ client | No integration with the Private Connections registry or transport. The Flutter native hook cannot route this client; feasibility and packaging have not been assessed. |
-| HarmonyOS NEXT, Roku and Vega OS | Separate ArkTS, BrightScript and Vega clients | No integration in these independent clients. The Flutter native hook cannot install a route into their network or media stacks. Native feasibility and packaging still need assessment. |
+| PlayStation 5 | Separate native C++ client using the platform `evo_net_request_async` request API | Not integrated. The request API is an available interception point, but this repository has no documented custom transport/proxy parameter or platform socket extension contract. Do not claim support until the SDK owner confirms a supported per-request transport, and WireGuard/Tailscale/Tailcat plus streaming behavior are implemented and tested. |
+| Vega OS | Separate React Native and WebView client | Not integrated. The WebView messaging bridge and native TurboModules are documented extension points, so a native route adapter is technically plausible. It still needs a Vega-native module, native Go/WireGuard/tsnet integration, WebView fetch and HTML-media routing, SDK build/package verification, and device/network testing. Existing Vega package success does not qualify this feature. |
+| Roku | Separate BrightScript SceneGraph client using `roUrlTransfer` | Not integrated. The current app uses `roUrlTransfer` directly; Roku's documented request API does not establish a custom socket or per-request proxy hook. A custom intrinsic/native component and supported request interception would need to be demonstrated before this can meet the app-scoped design. |
+| HarmonyOS NEXT | Separate ArkTS client | Not integrated. Huawei's VPN Extension creates a virtual NIC and configures routes, requires first-use system authorization, and displays the system VPN indicator. That is a device VPN and conflicts with this feature's app-scoped/no-slot-conflict contract. Reconsider only if Huawei documents a supported per-application request tunnel that avoids the VPN Extension. |
+
+The four separate clients above are tracked as explicit product gaps, not hidden under the Flutter platform list. The Flutter app's integrated targets remain covered by the table above. There is no shared configuration database between the separate clients, so importing a file in one client never implies that another client can use it.
+
+### Native-client integration contract
+
+Any independent client integration must preserve these behaviors before it can be called complete:
+
+1. Import a standard client WireGuard file or QR, or enroll Tailscale/Headscale or a Tailcat listener; reject unsupported directives and keep secrets out of logs and exports.
+2. Keep setup available before media sign-in, persist it in protected app-owned storage, restore it before server discovery/authentication, and provide clear test, pause, resume, replace and forget actions.
+3. Bind each allowed media host and port to the configured private transport. Never fall through to direct networking when a saved route is paused or fails. Do not install a system-wide/default route or consume another app's VPN slot.
+4. Cover every media request path used by that client, including API/auth, images, WebSockets where used, HLS/DASH manifests and segments, subtitles, ranges, and native HTML/video playback. Enforce TLS identity and same-origin rules.
+5. Qualify the actual SDK artifact with a two-peer isolated network fixture where possible, then block direct endpoint access and verify the client cannot escape the tunnel. Emulator/build success alone is not network-path proof.
+
+Current documented platform extension evidence (reviewed December 23, 2026):
+
+- Amazon Vega documents a WebView messaging bridge and native C++ TurboModules. These are extension points, not an existing network interceptor. See [Vega WebView overview](https://www.developer.amazon.com/docs/vega/2.0/overview-of-webview) and [Turbo Modules](https://developer.amazon.com/docs/vega/2.0/create-turbo-module).
+- Huawei describes the HarmonyOS VPN Extension as creating a virtual NIC and configuring VPN routing. It prompts for system trust and displays a VPN status icon after connection. See [Huawei VPN Extension](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/net-vpnextension/).
+- Roku documents `roUrlTransfer` as its URL-based remote request object. The current client uses that API; the cited API does not document custom socket injection. See [Roku roUrlTransfer](https://developer.roku.com/dev/docs/rourltransfer).
+- The PS5 client's `evo_net_request_async` is visible in `ps5/native/hub.hpp`, but the SDK request contract available in this repository does not demonstrate an injectable per-request route. This remains an SDK capability question, not a verified impossibility.
 
 ## Before declaring a platform ready
 
