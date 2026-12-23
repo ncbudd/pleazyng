@@ -161,20 +161,29 @@ public:
     int focus=0;
     bool active=false;
     ~Mosaic(){close();}
-    bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={}) {
+    bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={},bool game=false) {
         if(!agents.empty() && sources.size()!=agents.size())return false;
-        if(active || sources.size()<2 || sources.size()>4)return false;
+        if(active || sources.size()+game<2 || sources.size()+game>4)return false;
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
-        count=(int)sources.size();focus=0;active=true;next=0;
-        previewAudio.select(0);
+        count=(int)sources.size()+game;focus=game?count-1:0;active=true;next=0;
+        previewAudio.select(focus);
         buffer.assign(width*height,0xff181410u);
-        for(int i=0;i<count;++i){
+        if(game){feeds[count-1].pixels.clear();feeds[count-1].present=false;}
+        for(int i=0;i<(int)sources.size();++i){
             auto& f=feeds[i];
             f.pixels.clear();f.url=sources[i];f.agent=agents.empty()?"":agents[i];f.slot=i;f.stop=false;f.present=false;f.done=false;
             f.worker=std::thread(&Feed::decode,&f);
         }
         return true;
+    }
+    void gameFrame(const uint32_t* src,int w,int h){
+        if(!active || !src || w<=0 || h<=0)return;
+        auto& f=feeds[count-1];
+        std::lock_guard<std::mutex> guard(f.lock);
+        f.pixels.resize(W*H);
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)f.pixels[y*W+x]=src[(y*h/H)*w+x*w/W];
+        f.present=true;next=0;
     }
     void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;active=false;buffer.clear();}
     void move(int delta){focus=(focus+count+delta)%count;previewAudio.select(focus);next=0;}

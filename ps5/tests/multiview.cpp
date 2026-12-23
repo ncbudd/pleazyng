@@ -39,4 +39,11 @@ int main(int argc, char** argv){
     grid.close();
     assert(!grid.active && !grid.draw());
     assert(!plz::previewAudio.take(stale,512));
+    plz::Mosaic hybrid;
+    assert(hybrid.open({argv[1]}, {}, true));
+    uint32_t tile[]={0xff005522,0xff335577,0xff557711,0xff882211};
+    hybrid.gameFrame(tile,2,2);
+    assert(hybrid.focus==1 && hybrid.ready(1) && hybrid.draw()[40*960+520]==tile[0]);
+    hybrid.move(-1);assert(hybrid.focus==0);tone(44);
+    hybrid.close();
 }

@@ -29,7 +29,7 @@
     }
     void resolvePane(size_t index){
         if(index==panes.size()){
-            if(!mosaic.open(resolved,agents))page.hint="Closing previous streams. Try again shortly.";
+            if(!mosaic.open(resolved,agents,game.live() && game.alongside))page.hint="Closing previous streams. Try again shortly.";
             abandonResolution();return;
         }
         auto ref=panes[index];

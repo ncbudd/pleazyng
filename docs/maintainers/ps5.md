@@ -37,24 +37,38 @@ The native client uses the EVO media engine, its FFmpeg fallback and native cont
 
 | Menu item | How to use it |
 | --- | --- |
-| Multiview | Choose two to four direct video URLs or recent direct streams and files. Select **Watch together**. Left and Right switch the highlighted pane and its sound. Cross opens that source through the main player. Circle closes the grid. |
-| Game streaming | Select Moonlight or Steam Remote Play, confirm the switch, then pair with your host in the client. Relaunch Pleazyng to return. |
+| Home | Right or Circle closes the sidebar to show the hero, recent titles and sources. Left from the first tile or Square reopens it. L1 jumps to Home and R1 to Settings in the sidebar. |
+| Search and Explore | Triangle in the sidebar searches recent titles and configured providers that support search. Select a result to play, resume, browse a folder or add a pane. Explore opens catalog roots or Seerr. |
+| Remote libraries | Enter an HTTPS address and the server key for Komga or Audiobookshelf, or open an OPDS catalog with an optional bearer token. Read Komga pages on demand. Compatible audio and book downloads appear in Downloads. |
+| Multiview | Press L3 on a provider video or channel to pin it. Choose two to four provider items, direct video URLs, recent streams or local files. Select **Watch together**. Left and Right switch the highlighted pane and its sound. Cross opens that source through the main player. Circle closes the grid. |
+| Game streaming | Choose **Play Moonlight here** or **Play Steam here** for an embedded session through the Pleazyng gateway. With one to three saved panes, choose the corresponding **with Multiview** row. The direct clients use a separate process and handle pairing themselves. |
 | Seerr | Enter the HTTPS base address, including any subpath, and your server API key. Use Trending or Search. Select a title, then confirm the movie or all seasons. Requests lists recent status changes. |
 | Podcasts | Subscribe to a public HTTPS RSS or Atom feed without query parameters. Reopen it to refresh episodes. Remove a subscription through **Manage feeds**. |
 | Music and Audiobooks | Open the matching console folder or a USB drive, then choose an audio file. Recent playback supplies the resume position. |
 | Books, Comics and Magazines | Open EPUB, TXT or CBZ from the matching console folder or USB. Left and Right page through a book, Up and Down scroll text, L1 and R1 change chapters or comic pages and Triangle changes text size. Circle saves your position. |
-| Pleazyng account | Select the original store, then enter your existing account handle and password. Check lifetime access or sign out. Purchases and account recovery remain in the store clients. |
+| Pleazyng account | Select Apple App Store or Google Play. Register, sign in, recover access, check lifetime access, pair a gift, change your password, replace the recovery code, revoke sessions or confirm account deletion. Make purchases through the store. |
+| Playback | Profile 7 uses automatic enhancement by default. Change it here and reopen the video. This page shows reconstructed and fallback frame counts and generated motion frames for the current app session. |
 | Settings | Open the player's video, display, track, subtitle and audio options. Verify upscaling and motion smoothing on the intended console and display. |
 
-The console folders are `Music`, `Audiobooks`, `Books`, `Comics` and `Magazines` under the currently displayed storage root. Open a shelf once to create its local folder. The reader uses the EPUB spine for text, sorts CBZ pages numerically and reads JPEG, PNG and BMP images. It skips encrypted entries. Use the full Linux edition for PDF, CBR, CB7 and provider-backed reading.
+The console folders are `Music`, `Audiobooks`, `Books`, `Comics` and `Magazines` under the currently displayed storage root. Open a shelf once to create its local folder. The reader uses the EPUB spine for text, sorts CBZ pages numerically and reads JPEG, PNG and BMP images. It skips encrypted entries. Use the full Linux edition for PDF, CBR, CB7 and unsupported providers.
 
-Multiview uses software decoding, one decoder thread per pane, up to 1920 × 1088 input per feed and 480 × 270 previews. It mixes one selected stereo source at 48 kHz. Use direct playback addresses. Provider links requiring a new login or additional headers cannot be resolved in a preview. The main player retains its own decode and display path. Four simultaneous streams and audio sync need console measurements.
+Multiview uses software decoding, one decoder thread per pane, up to 1920 × 1088 input per feed and 480 × 270 previews. It mixes one selected stereo source at 48 kHz. The provider resolves each saved reference at playback time. A direct rendition or server fallback can be used. A preview skips choices requiring extra headers other than a user agent, a nested resolver or a new login. The main player retains its own decode and display path. Four simultaneous streams and audio sync need console measurements.
 
 The Pleazyng session and Seerr key are held in memory. A game client switch drops them. Use **Sign out** before switching to revoke a Pleazyng session on the server. Authenticated requests require a trusted certificate and refuse redirects. The library file stores the Seerr address, public subscriptions, file paths and reader positions. Existing player history may contain playback links. Use public addresses for subscriptions and direct streams.
 
 ### Native and Linux scope
 
-Native uses a controller menu on the EVO engine. The Linux edition runs the Flutter interface, libmpv, the desktop media processing tools and existing library integrations. The native controls cover a subset of the desktop workflows. In particular, native reading is local, account access is for sign-in and entitlement checks, and game clients run in separate processes. Native Profile 7 FEL processing, desktop neural tools and feature parity with Flutter have not been verified.
+The native interface and decoder use the console renderer and EVO engine. The Linux edition runs the Flutter interface, libmpv and desktop media tools. Test the two editions separately.
+
+The embedded Profile 7 path takes single-track HEVC packets with type 63 enhancement NAL units. It pairs decoded frames by timestamp, maps the base layer using polynomial or MMR metadata, applies the linear dead-zone residual and passes 10-bit PQ data to the player. Missing, corrupt or incompatible frames use the base layer. Separate enhancement tracks, real-time throughput and Dolby Vision HDMI signalling remain unqualified.
+
+Choose **Motion smoothing → Neural** in player settings and reopen a video. This CPU experiment uses a small trained network to combine bidirectional motion compensation with stationary prediction for 8-bit planar SDR video at roughly 20–30 fps up to 1080p. It defaults to Off and skips scene cuts, discontinuities and unsupported formats. The desktop ANVIL models and NPU provider are separate. Regenerate the weights with `python3 ps5/train_motion.py` using NumPy and scikit-learn on the development host.
+
+### Embedded game sessions
+
+Use the paired Pleazyng `server/cmd/steam-player` gateway with a trusted HTTPS origin, `STEAM_PLAYER_ROKU_FFMPEG` and the worker for the chosen protocol. Enter the server origin and 64-character gateway key on the console. The client exchanges the key for a temporary session, reads sequenced JPEG video and optional 48 kHz stereo clips and forwards controller input. The gateway update adds analog sticks and triggers. Older gateways receive digital buttons only. The streaming credentials stay in memory. No live gateway was deployed as part of this build.
+
+Press Touchpad and Options together to end the game. In game multiview, hold Touchpad and press Triangle to switch between fullscreen and the grid. Hold Touchpad and press L1 or R1 to change the audible pane. The game keeps the controller. Test input latency, audio timing, session cleanup and reconnection with a paired host. The gateway route adds network and encoding latency. The bundled direct clients remain available without a gateway.
 
 ## PS5 Linux
 

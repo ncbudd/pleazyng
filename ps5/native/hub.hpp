@@ -139,6 +139,7 @@ struct Hub {
         if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose)});
     }
     void back(){
+        if(game.live()){endGame("Game closed");abandonResolution();return;}
         sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
         if(mosaic.active){mosaic.close();return;}
@@ -152,7 +153,7 @@ struct Hub {
         page=std::move(history.back());history.pop_back();
     }
     void leave(){
-        if(mosaic.active || reading || sensitive)back();
+        if(game.live() || mosaic.active || reading || sensitive)back();
         abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
     }
@@ -166,6 +167,7 @@ struct Hub {
         else evo_keyboard_open(title,"",510,capture,this);
     }
     void update(){
+        pumpGame();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -217,6 +219,7 @@ struct Hub {
 #include "account.hpp"
 #include "providers.hpp"
 #include "discovery.hpp"
+#include "game.hpp"
 #include "remote.hpp"
     void refresh(){
         fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
@@ -417,6 +420,7 @@ struct Hub {
         if(panes.size()>=2)add("Watch together","Up to 1080p per source","Play",[this]{
             watch();
         });
+        if(!panes.empty() && panes.size()<4)add("Game streaming","Play beside these videos","",[this]{streaming();});
         if(panes.size()<4){
             add("Add stream","Enter a direct video or live playlist address","",[this]{
                 prompt("Video URL",[this](string s){addPane(s);});
@@ -451,7 +455,8 @@ struct Hub {
         paneMenu(false);
     }
     void streaming(){
-        show("Game streaming","Choose a client. Starting it closes this playback session.");
+        show("Game streaming","Play here with a gateway or switch to a direct client for pairing.");
+        gameChoices();
         add("Moonlight","Pair with a Sunshine host","ProsperoLight",[this]{startClient("/app0/moonlight.bin");});
         add("Steam Remote Play","Pair with Steam on your PC","Steam Link",[this]{startClient("/app0/steam.bin");});
     }
@@ -500,6 +505,7 @@ struct Hub {
         });
     }
     bool input(uint32_t keys){
+        if(game.live())return true;
         if(evo_keyboard_is_open())return true;
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
@@ -540,6 +546,13 @@ struct Hub {
     }
     void render(uint32_t* fb,int w,int h){
         string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
+        if(game.live() && !busy && (game.large || mosaic.active)){
+            evo_rmlui_image_params_t p{};
+            p.title=game.large?"Touchpad + Options  Close":"Touchpad + Triangle  Fullscreen    L1 / R1 with Touchpad  Audio";
+            p.pixels=game.large?(picture.empty()?nullptr:picture.data()):mosaic.draw();
+            p.w=game.large?pw:Mosaic::width;p.h=game.large?ph:Mosaic::height;p.loaded=p.pixels!=nullptr;
+            evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
+        }
         if(mosaic.active || (reading && comic && !busy)){
             evo_rmlui_image_params_t p{};
             string title=mosaic.active?"Multiview   /   Left or right for sound   /   Cross for fullscreen":bookName+"   /   "+where;

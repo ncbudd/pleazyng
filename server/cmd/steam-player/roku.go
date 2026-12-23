@@ -172,7 +172,8 @@ func (p *player) startRoku(w http.ResponseWriter, worker func(context.Context) *
 	_ = json.NewEncoder(w).Encode(struct {
 		Session string `json:"session"`
 		Audio   bool   `json:"audio"`
-	}{hex.EncodeToString(s.key[:]), audio})
+		Gamepad bool   `json:"gamepad"`
+	}{hex.EncodeToString(s.key[:]), audio, true})
 }
 
 func decodeRokuBody(w http.ResponseWriter, r *http.Request, value any) bool {
@@ -273,21 +274,28 @@ func (s *rokuSession) releaseCompanion() {
 	s.companion = false
 }
 
-func (s *rokuSession) remotePad(w http.ResponseWriter, mask uint32) bool {
+func (s *rokuSession) remotePad(w http.ResponseWriter, mask uint32, axes []int16) bool {
+	if axes == nil {
+		axes = make([]int16, 6)
+	} else if len(axes) != 6 || axes[4] < 0 || axes[5] < 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.companion || s.enqueue(w, request{Type: "pad", Mask: mask, Axes: make([]int16, 6)})
+	return s.companion || s.enqueue(w, request{Type: "pad", Mask: mask, Axes: axes})
 }
 
 func (s *rokuSession) input(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Mask *uint32 `json:"mask"`
+		Axes []int16 `json:"axes,omitempty"`
 	}
 	if !decodeRokuBody(w, r, &body) || body.Mask == nil || *body.Mask > 0x7fff {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if s.remotePad(w, *body.Mask) {
+	if s.remotePad(w, *body.Mask, body.Axes) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -323,7 +331,7 @@ func (s *rokuSession) frame(w http.ResponseWriter, r *http.Request) {
 	if first && !s.enqueue(w, request{Type: "presented", frame: picture.frame}) {
 		return
 	}
-	if body.Mask != nil && !s.remotePad(w, *body.Mask) {
+	if body.Mask != nil && !s.remotePad(w, *body.Mask, nil) {
 		return
 	}
 	timer := time.NewTimer(500 * time.Millisecond)

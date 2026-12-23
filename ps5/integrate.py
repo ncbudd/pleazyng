@@ -149,6 +149,7 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         if (header_end) {""")
     video(app)
     navigation(app)
+    gaming(app)
 
 
 def video(app):
@@ -306,3 +307,43 @@ extern "C" int pleazyng_drawer(int*,const char**,const char**);''')
         ui::text(list,fonts.regular,fit(fonts.regular,detail,21,401),68,939,21,p.text_muted);
         ui::text(list,fonts.semibold,"L1  Home       R1  Settings",68,999,20,p.accent);
     }''' + marker)
+
+
+def gaming(app):
+    launch=app / "core/src/screens/LaunchScreen.cpp"
+    with launch.open("a") as out:
+        out.write("""
+extern "C" bool pleazyng_game_input(uint32_t buttons,int lx,int ly,int rx,int ry,int lt,int rt){
+    return plz::hub().gamePad(buttons,lx,ly,rx,ry,lt,rt);
+}
+""")
+    application=app / "core/src/Application.cpp"
+    replace(application,'#include "evo/Application.hpp"','''#include "evo/Application.hpp"
+extern "C" bool pleazyng_game_input(uint32_t,int,int,int,int,int,int);''')
+    replace(application,'            if (evo_browser_bps5_owns_pad()) {','''            if (pleazyng_game_input(padData.buttons,padData.leftStick.x,padData.leftStick.y,
+                    padData.rightStick.x,padData.rightStick.y,padData.analogButtons.l2,padData.analogButtons.r2)) {
+                pressed=held=released=0;
+            } else if (evo_browser_bps5_owns_pad()) {''')
+    # Only game polls opt in. Preserve the gateway's media sequence in the
+    # callback so acknowledgments correspond to the decoded picture or clip.
+    net=app / "addons/src/evo_net.c"
+    marker="            if (out_body) {\n                *out_body = body;"
+    replace(net,marker,'''            if(private_request && status==200 && header_count==3 && headers[2] &&
+               (!strcmp(headers[2],"X-Pleazyng-Sequence: frame") || !strcmp(headers[2],"X-Pleazyng-Sequence: audio"))){
+                size_t n=0;
+                const char *name=strstr(headers[2],"audio")?"X-Audio-Sequence":"X-Frame-Sequence";
+                const char *v=find_header_val(buf,header_end,name,&n);
+                uint64_t seq=0;
+                if(v && n && n<=18)for(size_t j=0;j<n;++j){
+                    if(v[j]<'0'||v[j]>'9'){seq=0;break;}
+                    seq=seq*10+(v[j]-'0');
+                }
+                if(!seq || body_len>(512u<<10)){free(body);free(buf);return EVO_NET_ERR_HTTP;}
+                char *packet=realloc(body,body_len+9);
+                if(!packet){free(body);free(buf);return EVO_NET_ERR_MEM;}
+                body=packet;
+                memmove(body+8,body,body_len);
+                memcpy(body,&seq,8);
+                body_len+=8;body[body_len]=0;
+            }
+''' + marker)

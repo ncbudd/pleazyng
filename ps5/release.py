@@ -74,7 +74,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
-    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "motion.hpp", "motion_weights.hpp", "discovery.hpp"):
+    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "motion.hpp", "motion_weights.hpp", "discovery.hpp", "game.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:
@@ -142,7 +142,8 @@ def verify_folder(path, version):
         require(len(binary) > 1_000_000 and binary[:4] == bytes.fromhex("4f153d1d"), "Invalid PS5 executable")
         for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
                        b"X-Plex-Product: Pleazyng", b"ALL SOURCES", b"Multiview", b"Pleazyng account",
-                       b"/app0/moonlight.bin", b"/app0/steam.bin",
+                       b"/app0/moonlight.bin", b"/app0/steam.bin", b"/roku/start", b"X-Pleazyng-Sequence: frame",
+                       b"Profile 7 frames this session", b"NEURAL", b"Remote libraries", b"Add to Multiview",
                        b"/api/v1/auth/me", b"pleazyng-library.json", b"META-INF/container.xml"):
             require(marker in binary, f"Missing native integration {marker!r}")
         for marker in (b"sainsaji/EVO-PLAYER-PS5/releases/latest", b"sainsaji/EVO-PLAYER-PS5/issues/new",

@@ -169,6 +169,31 @@ func TestRokuInputWhileWaitingForVideo(t *testing.T) {
 	}
 }
 
+func TestConsoleAnalogPad(t *testing.T) {
+	s := &rokuSession{ctx: context.Background(), controls: make(chan request, 1)}
+	send := func(body string) int {
+		rec := httptest.NewRecorder()
+		s.input(rec, httptest.NewRequest(http.MethodPost, "/roku/input", strings.NewReader(body)))
+		return rec.Code
+	}
+	for _, body := range []string{
+		`{"mask":1,"axes":[0,0,0,0,0]}`,
+		`{"mask":1,"axes":[0,0,0,0,-1,0]}`,
+		`{"mask":1,"axes":[32768,0,0,0,0,0]}`,
+	} {
+		if send(body) != http.StatusBadRequest || len(s.controls) != 0 {
+			t.Fatal("invalid controller state accepted")
+		}
+	}
+	if send(`{"mask":1025,"axes":[-32767,32767,0,1,8192,32767]}`) != http.StatusNoContent {
+		t.Fatal("controller update rejected")
+	}
+	got := <-s.controls
+	if got.Type != "pad" || got.Mask != 1025 || len(got.Axes) != 6 || got.Axes[0] != -32767 || got.Axes[4] != 8192 {
+		t.Fatalf("incorrect controller state: %+v", got)
+	}
+}
+
 func TestRokuPublishesFrameBeforeNextBoundary(t *testing.T) {
 	s := &rokuSession{wake: make(chan struct{})}
 	wake := s.wake
