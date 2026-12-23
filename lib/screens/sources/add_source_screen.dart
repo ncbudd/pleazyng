@@ -52,9 +52,10 @@ String restorePemLines(String text) {
 }
 
 class AddSourceScreen extends StatefulWidget {
-  const AddSourceScreen({super.key, this.existing, this.initialKind, this.initialEndpoint});
+  const AddSourceScreen({super.key, this.existing, this.initialKind, this.initialEndpoint, this.initialShelf});
   final FileSource? existing;
   final FileSourceKind? initialKind;
+  final PublicationShelf? initialShelf;
   final String? initialEndpoint;
   @override
   State<AddSourceScreen> createState() => _AddSourceScreenState();
@@ -96,6 +97,7 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   void _chooseKind(FileSourceKind kind) {
     _kind = kind;
     _shelves = kind == FileSourceKind.komga ? {PublicationShelf.comics} : defaultPublicationShelves(kind);
+    if (widget.initialShelf case final shelf?) _shelves.add(shelf);
     if (kind == FileSourceKind.dlna) _allowHttp = true;
   }
 

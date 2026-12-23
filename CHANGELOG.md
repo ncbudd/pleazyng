@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show source setup choices at the top of empty reading shelves and preselect the shelf in the connection form.
+
 - Open Ebooks, Audiobooks, Comics, and Magazines from the desktop and TV sidebar before connecting a source, even with Libraries collapsed.
 
 - Record the current-source billing Worker retest: 23 tests pass, sandbox health returns 204, and production capabilities and tip routes remain closed.

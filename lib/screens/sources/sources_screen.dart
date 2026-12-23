@@ -1132,6 +1132,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
   }
 
   String _publicationSetupHelp(FileSourceKind kind) => switch (kind) {
+    FileSourceKind.opds when widget.shelf == PublicationShelf.magazines => t.fileSources.endpoint,
     FileSourceKind.opds => t.connectorBrowser.opds,
     FileSourceKind.audiobookshelf => t.connectorBrowser.audiobookshelf,
     FileSourceKind.komga => t.connectorBrowser.komga,
@@ -1139,7 +1140,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
     _ => '',
   };
 
-  void _addPublicationSource(FileSourceKind kind) => unawaited(_pushThenLoad(AddSourceScreen(initialKind: kind)));
+  void _addPublicationSource(FileSourceKind kind) =>
+      unawaited(_pushThenLoad(AddSourceScreen(initialKind: kind, initialShelf: widget.shelf)));
 
   /// The data of the TV front end's page: the same rows, filters, options and actions as the Material build.
   TvSources _tvData({
@@ -1159,6 +1161,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     if (publicationSetup.isNotEmpty) {
       sections.add(
         TvSourcesSection(
+          title: t.fileSources.add,
           rows: [
             for (final kind in publicationSetup)
               TvSourcesRow(
@@ -1840,6 +1843,25 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     ],
                   const SizedBox(height: 16),
                 ],
+                if (publicationSetup.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(t.fileSources.add, style: Theme.of(context).textTheme.titleMedium),
+                  ),
+                  for (final kind in publicationSetup)
+                    SourceTile(
+                      title: sourceKindName(kind),
+                      subtitle: _publicationSetupHelp(kind),
+                      leading: FileSourceMark(kind),
+                      onTap: () => _addPublicationSource(kind),
+                    ),
+                  SourceTile(
+                    title: t.fileSources.importFiles,
+                    icon: Symbols.file_open_rounded,
+                    onTap: () => unawaited(sourceAction(context, _import)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 FocusableTextField(
                   controller: _searchController,
                   textInputAction: TextInputAction.search,
@@ -1880,21 +1902,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   ),
                 if (_loading)
                   const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
-                if (publicationSetup.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  for (final kind in publicationSetup)
-                    SourceTile(
-                      title: sourceKindName(kind),
-                      subtitle: _publicationSetupHelp(kind),
-                      leading: FileSourceMark(kind),
-                      onTap: () => _addPublicationSource(kind),
-                    ),
-                  SourceTile(
-                    title: t.fileSources.importFiles,
-                    icon: Symbols.file_open_rounded,
-                    onTap: () => unawaited(sourceAction(context, _import)),
-                  ),
-                ] else if (entries.isEmpty && !_loading)
+                if (publicationSetup.isEmpty && entries.isEmpty && !_loading)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Text(root ? t.fileSources.emptyHint : t.fileSources.empty),

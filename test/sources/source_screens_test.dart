@@ -450,10 +450,14 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
         await tester.pump();
       }
+      expect(find.text(t.fileSources.add), findsOneWidget);
+      expect(tester.widget<SourceTile>(source).subtitle, isNotEmpty);
       expect(find.textContaining(t.fileSources.importFiles), findsOneWidget);
       await tester.tap(source);
       await tester.pumpAndSettle();
       expect(tester.widget<AddSourceScreen>(find.byType(AddSourceScreen)).initialKind, kind);
+      final shelfChoice = find.widgetWithText(FilterChip, shelfLabel(shelf));
+      expect(tester.widget<FilterChip>(shelfChoice).selected, isTrue);
       Navigator.of(tester.element(find.byType(AddSourceScreen))).pop();
       await tester.pumpAndSettle();
     }
