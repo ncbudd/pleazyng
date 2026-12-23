@@ -34,6 +34,7 @@ def run(binary):
                 '-pix_fmt', 'yuv420p', '-threads', '2', '-movflags', '+faststart', video,
             ], check=True)
             server.feeds['/' + video.name] = (f'pane-{i}', video.read_bytes())
+        (Path(tmp) / 'direct.mp4').write_bytes(server.feeds['/0.mp4'][1])
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

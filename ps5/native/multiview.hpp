@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "audio.hpp"
+#include "private_part.hpp"
 #include <atomic>
 #include <array>
 #include <chrono>
@@ -28,6 +29,7 @@ class Mosaic {
         std::mutex lock;
         std::vector<uint32_t> pixels;
         std::string url,agent;
+        PartAccess access;
         int slot=0;
         struct Sound {
             AVCodecContext* ctx=nullptr;
@@ -93,6 +95,7 @@ class Mosaic {
             AVFrame* frame=av_frame_alloc();
             AVPacket* packet=av_packet_alloc();
             AVDictionary* options=nullptr;
+            PrivatePart input(access,url,{interrupt,this});
             const bool local=url.size() && url[0]=='/';
             auto run=[&] {
                 if(!fmt || !frame || !packet)return;
@@ -105,7 +108,16 @@ class Mosaic {
                     av_dict_set(&options,"tls_verify","1",0);
                     av_dict_set(&options,"ca_file","/app0/assets/certs/cacert.pem",0);
                 }
-                if(avformat_open_input(&fmt,url.c_str(),nullptr,&options)<0 || avformat_find_stream_info(fmt,nullptr)<0)return;
+                const AVInputFormat *demux=nullptr;
+                if(access.get){
+                    if(!input.attach(fmt) || av_probe_input_buffer2(fmt->pb,&demux,"",nullptr,0,0)<0 || !demux)return;
+                    const std::string name=demux->name;
+                    if(name!="mov,mp4,m4a,3gp,3g2,mj2" && name!="matroska,webm" && name!="mpegts" &&
+                       name!="mpeg" && name!="avi" && name!="flac" && name!="mp3" && name!="ogg" &&
+                       name!="wav" && name!="aac")return;
+                    av_dict_set(&options,"protocol_whitelist","none",0);
+                }
+                if(avformat_open_input(&fmt,access.get?"":url.c_str(),demux,&options)<0 || avformat_find_stream_info(fmt,nullptr)<0)return;
                 const AVCodec* decoder=nullptr;
                 int index=av_find_best_stream(fmt,AVMEDIA_TYPE_VIDEO,-1,-1,&decoder,0);
                 if(index<0 || !decoder || (fmt->streams[index]->disposition&AV_DISPOSITION_ATTACHED_PIC)){
@@ -190,7 +202,7 @@ class Mosaic {
             run();
             av_dict_free(&options);av_frame_free(&frame);av_packet_free(&packet);
             sws_freeContext(scaler);avcodec_free_context(&codec);avformat_close_input(&fmt);
-            url.clear();agent.clear();done=true;
+            url.clear();agent.clear();access={};done=true;
         }
         ~Feed(){stop=true;if(worker.joinable())worker.join();}
     };
@@ -220,7 +232,9 @@ public:
     }
     bool active=false;
     ~Mosaic(){close();}
-    bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={},bool game=false) {
+    bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={},bool game=false,
+              const std::vector<PartAccess>& access={}) {
+        if(!access.empty() && sources.size()!=access.size())return false;
         if(!agents.empty() && sources.size()!=agents.size())return false;
         if(active || sources.size()+game<2 || sources.size()+game>4)return false;
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
@@ -231,6 +245,7 @@ public:
         if(game){feeds[count-1].pixels.clear();feeds[count-1].present=false;}
         for(int i=0;i<(int)sources.size();++i){
             auto& f=feeds[i];
+            f.access=access.empty()?PartAccess{}:access[i];
             f.pixels.clear();f.url=sources[i];f.agent=agents.empty()?"":agents[i];f.slot=i;f.stop=false;f.present=false;f.done=false;
             f.worker=std::thread(&Feed::decode,&f);
         }

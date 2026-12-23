@@ -65,6 +65,19 @@ int evo_net_request_async_image(const char* method,const char* path,const char* 
                              int n,evo_net_cb cb,void* arg){
     return evo_net_request_async(method,path,body,headers,n,cb,arg);
 }
+static std::atomic<unsigned> privateReads{0};
+int evo_net_http_get_sync(const char *url,const char **headers,int count,char **body,size_t *len,int *status){
+    assert(std::string(url)=="https://media.example/library/parts/1/test.mp4" && count==3);
+    assert(std::string(headers[0])=="X-Pleazyng-Private: 1");
+    assert(std::string(headers[1])=="X-Plex-Token: sample-only");
+    size_t first,last;
+    assert(std::sscanf(headers[2],"Range: bytes=%zu-%zu",&first,&last)==2);
+    assert(last>=first && last-first<(2u<<20));
+    *len=last-first+1;*body=static_cast<char*>(std::malloc(*len));assert(*body);
+    std::ifstream file("direct.mp4",std::ios::binary);
+    assert(file.seekg(first).read(*body,*len));
+    ++privateReads;*status=206;return 0;
+}
 static evo_provider_done_cb flagResponse;
 static void* flagArg;
 static std::string actionName;
@@ -77,7 +90,7 @@ static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}
 // Resolve four independent provider references, including a server fallback.
-// Each fixture has its own pixel color, frequency and required User-Agent.
+// Separate colors and tones. One protected Direct Play file and three HTTP feeds.
 static void networkGrid(const std::string& base){
     plz::Hub h;h.home();h.paneMenu();
     for(int i=0;i<4;i++){
@@ -96,6 +109,12 @@ static void networkGrid(const std::string& base){
         pick.width=1920;pick.height=1080;pick.fallback=i%2;
         std::snprintf(pick.url,sizeof pick.url,"%s/%d.mp4",base.c_str(),i);
         std::snprintf(pick.headers,sizeof pick.headers,"User-Agent: pane-%d",i);
+        if(i==0){
+            std::strcpy(pick.url,"https://media.example/library/parts/1/test.mp4");
+            std::strcpy(pick.headers,"X-Plex-Token: sample-only\r\n");
+            std::ifstream file("direct.mp4",std::ios::binary|std::ios::ate);
+            pick.size_bytes=file.tellg();assert(pick.size_bytes>0);
+        }
         auto fn=resolved;resolved=nullptr;fn(1,choices,3,pending);
     }
     auto& grid=h.mosaic;
@@ -117,6 +136,7 @@ static void networkGrid(const std::string& base){
         h.input(evo::PadButtons::Right);
         assert(!plz::previewAudio.token(i));
     }
+    assert(privateReads>0 && h.partKeys.empty());
     h.back();assert(!grid.active);
 }
 int main(int argc,char** argv){
@@ -140,6 +160,13 @@ int main(int argc,char** argv){
     uint32_t grey=0xff777777u, red=0xff0000ffu;
     assert(plztv::accent(&grey,1,1)==plztv::neutralAccent);
     assert((plztv::accent(&red,1,1)>>16)>230);
+    plz::PartAccess access;
+    const std::string directPath="https://media.example/library/parts/1/test.mp4";
+    assert(!access.bind("jellyfin",directPath,"X-Plex-Token: a",2,evo_net_http_get_sync));
+    assert(!access.bind("plex",directPath,"X-Plex-Token: a\r\nCookie: value",2,evo_net_http_get_sync));
+    assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
+    assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
+    assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
     h.start();h.update();assert(!h.visible);
     h.home();h.input(PadButtons::Up);assert(h.page.pos==0);
     click("Libraries");h.input(PadButtons::Down);
@@ -167,7 +194,14 @@ int main(int argc,char** argv){
         evo_provider_row_t person{};std::strcpy(person.title,"Person");std::strcpy(person.group,"cast");
         done(1,&person,1,arg);return 0;
     };
-    searchDone(1,&item,1,0,searchArg);click("An episode");
+    searchDone(1,&item,1,0,searchArg);
+    h.update();assert(h.hasGallery() && h.gallery.cards.size()==1 && h.gallery.cards[0]->progress==.25f);
+    assert(url=="https://library.example.org/background");
+    reply(plz::readSmall("play.jpg",512<<10));assert(h.gallery.cards[0]->width==320);
+    h.input(PadButtons::Triangle);assert(!h.hasGallery());
+    {plz::Hub restored;restored.load();assert(restored.catalogList);}
+    h.input(PadButtons::Triangle);assert(h.hasGallery());
+    click("An episode");
     assert(h.page.details && h.page.details->progress==.25f && h.page.details->summary[0]=="One episode");
     assert(h.page.details->facts.find("PG")!=std::string::npos);
     reply(plz::readSmall("play.jpg",512<<10));assert(h.page.details->width==320);
@@ -181,6 +215,17 @@ int main(int argc,char** argv){
     click("An episode");reply("bad image");assert(h.page.details->pixels.empty());
     click("Add to Multiview");
     assert(h.panes.size()==1 && h.panes.front()=="evo://plex/v:42");h.panes.clear();
+    h.home();click("Search");enter("series");
+    std::vector<evo_provider_item_t> results(17,item);
+    searchDone(1,results.data(),int(results.size()),0,searchArg);
+    h.update();assert(h.gallery.cards.size()==14 && callback);
+    std::weak_ptr<plztv::Poster> stale=h.gallery.cards[0];
+    h.input(PadButtons::Right);h.input(PadButtons::Down);assert(h.page.pos==8);
+    h.input(PadButtons::Down);h.syncGallery();assert(h.gallery.first==14 && h.gallery.focus==15 && stale.expired());
+    reply(plz::readSmall("play.jpg",512<<10));assert(h.gallery.cards[0]->pixels.empty() && !*h.pendingPosters);
+    h.input(PadButtons::Cross);reply("bad image");h.input(PadButtons::Circle);assert(h.page.pos==15);
+    h.input(PadButtons::L1);assert(h.page.pos==1);h.input(PadButtons::R1);assert(h.page.pos==15);
+    h.input(PadButtons::Right);h.input(PadButtons::Right);assert(h.page.pos==16);
     h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
     h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(secret);
     enter("sample-password-for-test");

@@ -151,7 +151,23 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         return true;
     }
 ''' + marker)
-    # Validate each authenticated book range before appending it. A proxy
+    # Limit authenticated range responses as we read, even if the server
+    # ignores Range and returns the entire file with chunked transfer.
+    replace(net, "            size_t to_read = cap - total - 1;", """            size_t to_read = cap - total - 1;
+            if (private_request && header_count==3 && headers[2] &&
+                !strncmp(headers[2],"Range: bytes=",13)) {
+                const size_t limit=(2u<<20)+131072;
+                if (total>=limit) {
+                    free(buf);
+#ifndef NO_OPENSSL
+                    if (ssl) { SSL_shutdown(ssl); SSL_free(ssl); }
+#endif
+                    close(sock);
+                    return EVO_NET_ERR_BODY_LIMIT;
+                }
+                if (to_read>limit-total)to_read=limit-total;
+            }""")
+    # Validate each authenticated book or video range before consuming it. A proxy
     # returning the same first block for every range must not corrupt a file.
     replace(net, "        if (out_status) *out_status = status;\n\n        if (header_end) {",
         """        if (private_request && header_end && status >= 200 && status < 300) {
@@ -359,6 +375,10 @@ def navigation(app):
     with launch.open("a") as out:
         out.write("""
 extern "C" bool pleazyng_list_active(){return plz::hub().inList;}
+extern "C" const plztv::Gallery *pleazyng_gallery(){
+    auto &h=plz::hub();
+    return h.inList && h.hasGallery()?&h.gallery:nullptr;
+}
 extern "C" const plztv::Details *pleazyng_details(){
     auto &h=plz::hub();
     return h.inList?h.page.details.get():nullptr;
@@ -421,7 +441,7 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
     Palette colors=own?pleazyngPalette(original.palette):original.palette;
     Context ctx{original.fonts,original.textures,colors,original.time};
     const ui::Fonts &fonts = ctx.fonts;""")
-    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && pleazyngTitle(list,ctx))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
+    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && (pleazyngTitle(list,ctx) || pleazyngGallery(list,ctx)))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
     rows+='\n    if(own)pleazyngRail(list,ctx);'
     view.write_text(source[:start]+rows+source[end:])
 

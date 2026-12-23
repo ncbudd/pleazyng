@@ -3,6 +3,7 @@
 // promote through the provider host so history and progress stay attached.
     std::map<string,string> paneTitles;
     vector<string> resolved,agents;
+    vector<PartAccess> partKeys;
     struct PendingPane { Hub* owner; unsigned version; size_t index; };
     static bool splitSource(const string& value,string& id,string& item){
         if(value.compare(0,6,"evo://"))return false;
@@ -26,11 +27,11 @@
     }
 #include "workspace.hpp"
     void abandonResolution(){
-        resolved.clear();agents.clear();busy=false;
+        resolved.clear();agents.clear();partKeys.clear();busy=false;
     }
     void resolvePane(size_t index){
         if(index==panes.size()){
-            if(!mosaic.open(resolved,agents,game.live() && game.alongside))page.hint="Closing previous streams. Try again shortly.";
+            if(!mosaic.open(resolved,agents,game.live() && game.alongside,partKeys))page.hint="Closing previous streams. Try again shortly.";
             else if(!game.live() && restorePending && savedGrid.items==panes){
                 mosaic.restore(savedGrid.focus,savedGrid.audio,savedGrid.pinned,savedGrid.muted);
             }
@@ -38,7 +39,7 @@
         }
         auto ref=panes[index];
         if(ref.compare(0,6,"evo://")){
-            resolved.push_back(ref);agents.emplace_back();resolvePane(index+1);return;
+            resolved.push_back(ref);agents.emplace_back();partKeys.emplace_back();resolvePane(index+1);return;
         }
         string id,item;
         auto* request=new PendingPane{this,generation,index};
@@ -54,13 +55,19 @@
                     auto& c=choices[i];
                     if(!!c.fallback!=pass || c.needs_resolver || c.width>1920 || c.height>1088 || !web(c.url))continue;
                     string agent=c.headers;
-                    if(!agent.empty()){
+                    PartAccess access;
+                    if(agent.compare(0,14,"X-Plex-Token: ")==0){
+                        string provider,item;
+                        if(!splitSource(h.panes[req->index],provider,item) ||
+                           !access.bind(provider,c.url,agent,c.size_bytes,evo_net_http_get_sync))continue;
+                        agent.clear();
+                    }else if(!agent.empty()){
                         if(agent.compare(0,12,"User-Agent: "))continue;
                         agent.erase(0,12);
                         if(agent.size()>=2 && agent.substr(agent.size()-2)=="\r\n")agent.resize(agent.size()-2);
                         if(agent.find_first_of("\r\n")!=string::npos)continue;
                     }
-                    h.resolved.emplace_back(c.url);h.agents.push_back(agent);
+                    h.resolved.emplace_back(c.url);h.agents.push_back(agent);h.partKeys.push_back(std::move(access));
                     h.resolvePane(req->index+1);return;
                 }
                 h.abandonResolution();

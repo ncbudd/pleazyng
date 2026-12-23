@@ -60,8 +60,18 @@ inline string readSmall(const string& path,size_t max) {
     if(std::fread(data.data(),1,data.size(),file.get())!=data.size())return {};
     return data;
 }
-struct Row {string label,detail,badge;Action choose;};
-struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;};
+struct TitleItem {
+    string provider,name,id,title,facts,summary,art;
+    int64_t resume,duration;
+    bool played,favorite,folder,live;
+};
+using TitlePtr=std::shared_ptr<TitleItem>;
+struct Row {
+    string label,detail,badge;Action choose;
+    string cover{};
+    TitlePtr item=nullptr;
+};
+struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false;};
 struct Hub {
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
@@ -102,6 +112,7 @@ struct Hub {
     }
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
+        cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         gridWrite(j.get());writeMarks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
@@ -133,6 +144,7 @@ struct Hub {
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
+        catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         gridRead(prop(j.get(),"multiview"));readMarks(j.get());
         auto preferred=str(j.get(),"startup");
         for(string id:plztv::startup)if(preferred==id)startup=id;
@@ -151,8 +163,8 @@ struct Hub {
         if(remember && !page.rows.empty() && history.size()<40)history.push_back(std::move(page));
         page={title,hint,{},0};++generation;busy=false;
     }
-    void add(string label,string detail,string badge,Action choose) {
-        if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose)});
+    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr) {
+        if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item)});
     }
     void back(){
         if(game.live()){endGame("Game closed");abandonResolution();return;}
@@ -197,7 +209,7 @@ struct Hub {
             parts.resize(pdf.doc->pages);part=pdf.at;
             picture.swap(pdf.pixels);pdf.pixels.clear();pw=pdf.width;ph=pdf.height;
         }
-        pumpGame();searchPage();
+        pumpGame();searchPage();updateGallery();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -252,6 +264,7 @@ struct Hub {
 #include "catalogs.hpp"
 #include "detail.hpp"
 #include "discovery.hpp"
+#include "gallery.hpp"
 #include "game.hpp"
 #include "remote.hpp"
 #include "reader.hpp"
@@ -579,6 +592,7 @@ struct Hub {
         if(railInput(keys))return true;
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
+        if(galleryInput(keys))return true;
         if(mosaic.active){
             if(keys&PadButtons::Triangle)mosaic.cycle();
             if(keys&PadButtons::Square)mosaic.lockAudio();
@@ -655,6 +669,9 @@ struct Hub {
         p.loading=busy;p.loading_text=loading.c_str();p.is_empty=!p.total_count;
         p.empty_title="No items found";p.empty_hint=page.hint.c_str();
         p.hint_count=2;p.hints[0]={"../icons/btn_cross.png","Select"};p.hints[1]={"../icons/btn_circle.png","Back"};
+        if(page.gallery && catalogList && !busy){
+            p.hint_count=3;p.hints[2]={"../icons/btn_triangle.png","Poster view"};
+        }
         if(page.details && !page.rows.empty()){
             auto &view=*page.details;
             view.actions.clear();
@@ -663,6 +680,7 @@ struct Hub {
             view.status=busy?loading:page.hint;
             view.caption=page.rows[page.pos].detail;
         }
+        syncGallery();
         inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
         inList=false;

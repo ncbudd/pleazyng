@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Provider-backed TV title pages shared by Search and Explore.
-    struct TitleItem {
-        string provider,name,id,title,facts,summary,art;
-        int64_t resume,duration;
-        bool played,favorite,folder,live;
-    };
-    using TitlePtr=std::shared_ptr<TitleItem>;
     struct TitleTask {Hub *owner;unsigned version;TitlePtr item;int row;bool watched;};
-    void titleArt(const string& url){
-        // Only request selected artwork. A weak reference prevents late
-        // network callbacks from retaining the whole navigation stack.
-        if(!web(url) || url.compare(0,8,"https://"))return;
-        using Pending=std::weak_ptr<plztv::Details>;
-        auto req=new Pending(page.details);
+    template<typename Target>
+    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={}){
+        if(!web(url) || url.compare(0,8,"https://"))return false;
+        struct Pending {
+            std::weak_ptr<Target> target;
+            std::shared_ptr<int> counter;
+            ~Pending(){if(counter)--*counter;}
+        };
+        auto req=new Pending{dest,pending};
+        if(pending)++*pending;
         const char *headers[]={"X-Pleazyng-Private: 1"};
         int rc=evo_net_request_async_image("GET",url.c_str(),nullptr,headers,1,
             [](int ok,int status,const char* data,size_t size,void *arg){
                 std::unique_ptr<Pending> request(static_cast<Pending*>(arg));
-                auto d=request->lock();
+                auto d=request->target.lock();
                 if(!d || !ok || status!=200 || !data || size>6u<<20)return;
                 auto *bytes=reinterpret_cast<const stbi_uc*>(data);
                 int width=0,height=0,channels;
@@ -25,13 +23,19 @@
                    width<=0 || height<=0 || uint64_t(width)*height>2400000)return;
                 auto *image=stbi_load_from_memory(bytes,int(size),&width,&height,&channels,4);
                 if(!image)return;
-                d->pixels.resize(size_t(width)*height);
-                std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
+                // Keep only display-sized thumbnails. Title pages get the
+                // original backdrop without holding onto the catalog pixels.
+                int step=request->counter?std::max(1,(std::max(width,height)+479)/480):1;
+                d->width=std::max(1,width/step);d->height=std::max(1,height/step);
+                d->pixels.resize(size_t(d->width)*d->height);
+                if(step==1)std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
+                else for(int y=0;y<d->height;y++)for(int x=0;x<d->width;x++)
+                    std::memcpy(&d->pixels[size_t(y)*d->width+x],image+4*(size_t(y)*width+x)*step,4);
                 stbi_image_free(image);
-                d->width=width;d->height=height;
-                d->accent=plztv::accent(d->pixels.data(),width,height);
+                d->accent=plztv::accent(d->pixels.data(),d->width,d->height);
             },req);
-        if(rc!=EVO_NET_ASYNC_OK)delete req;
+        if(rc!=EVO_NET_ASYNC_OK){delete req;return false;}
+        return true;
     }
     static string flagTitle(const TitleItem& item,bool watched){
         return watched?(item.played?"Mark unwatched":"Mark watched"):
@@ -98,7 +102,7 @@
         view->summary=lines(item->summary,false,74);
         if(item->duration>0 && item->resume>0)
             view->progress=std::min(1.f,float(item->resume)/item->duration);
-        titleArt(item->art);
+        artwork(item->art,view);
         if(item->folder){
             add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
         }else{

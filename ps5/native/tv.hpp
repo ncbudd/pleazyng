@@ -3,11 +3,26 @@
 #include "tv_tokens.hpp"
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <cstdint>
 #include <vector>
 #include <string>
 
 namespace plztv {
+struct Poster {
+    std::string title,subtitle,provider;
+    std::vector<uint32_t> pixels;
+    unsigned accent=neutralAccent;
+    int width=0,height=0;
+    float progress=-1;
+    bool requested=false,watched=false,favorite=false;
+};
+struct Gallery {
+    static constexpr int columns=7,window=2*columns;
+    int first=0,total=0,focus=0;
+    std::string title,hint;
+    std::vector<std::shared_ptr<Poster>> cards;
+};
 struct Details {
     std::string title,facts,status,caption;
     std::vector<std::string> summary,actions;

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The history stack retains the cursor and provider rows, never a full page of
+// bitmaps. A late thumbnail response can only fill its original visible card.
+    bool catalogList=false;
+    plztv::Gallery gallery;
+    unsigned galleryGeneration=0;
+    std::shared_ptr<int> pendingPosters=std::make_shared<int>(0);
+
+    bool hasGallery()const{
+        return visible && page.gallery && !catalogList && !busy && !page.rows.empty() &&
+               !reading && !mosaic.active && !game.live();
+    }
+    void syncGallery(){
+        using G=plztv::Gallery;
+        if(!hasGallery()){gallery={};return;}
+        const int n=int(page.rows.size()),start=(page.pos/G::window)*G::window;
+        if(galleryGeneration!=generation || gallery.first!=start || gallery.total!=n){
+            gallery={};galleryGeneration=generation;
+            gallery.total=n;gallery.first=start;gallery.title=page.title;
+            for(int i=start;i<std::min(start+G::window,n);i++){
+                auto &row=page.rows[i];
+                auto card=std::make_shared<plztv::Poster>();
+                card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
+                if(auto v=row.item){
+                    card->favorite=v->favorite;card->watched=v->played;
+                    if(v->duration>0 && v->resume>0)
+                        card->progress=std::min(1.f,float(v->resume)/v->duration);
+                }
+                gallery.cards.push_back(std::move(card));
+            }
+        }
+        gallery.focus=page.pos;gallery.hint=page.hint;
+    }
+    void updateGallery(){
+        syncGallery();
+        if(gallery.cards.empty() || overlay || *pendingPosters>=2)return;
+        int n=int(gallery.cards.size());
+        for(int i=0;i<n;i++){
+            int slot=(gallery.focus-gallery.first+i)%n;
+            auto &card=gallery.cards[slot];
+            if(card->requested)continue;
+            card->requested=true;
+            auto &url=page.rows[gallery.first+slot].cover;
+            // One new request per frame. Keep space in the network queue for
+            // activation, playback and controller actions.
+            if(artwork(url,card,pendingPosters))break;
+        }
+    }
+    bool galleryInput(uint32_t keys){
+        using namespace PadButtons;
+        using G=plztv::Gallery;
+        if(!page.gallery || page.rows.empty() || reading || mosaic.active)return false;
+        if(keys&Triangle){catalogList=!catalogList;save();return true;}
+        if(!hasGallery())return false;
+        int &pos=page.pos,last=int(page.rows.size())-1;
+        if(keys&Left)pos=std::max(0,pos-1);
+        if(keys&Right)pos=std::min(last,pos+1);
+        if((keys&Up) && pos>=G::columns)pos-=G::columns;
+        if((keys&Down) && pos/G::columns<last/G::columns)pos=std::min(last,pos+G::columns);
+        if(keys&L1)pos=std::max(0,pos-G::window);
+        if(keys&R1)pos=std::min(last,pos+G::window);
+        if(keys&Cross){Action fn=page.rows[pos].choose;fn();}
+        return true;
+    }

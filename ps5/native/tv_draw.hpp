@@ -120,3 +120,68 @@ static bool pleazyngTitle(DrawList &list,const Context &ctx){
     pleazyngRail(list,ctx);
     return true;
 }
+
+extern "C" const plztv::Gallery *pleazyng_gallery();
+static bool pleazyngGallery(DrawList &list,const Context &ctx){
+    using namespace plztv;
+    auto g=pleazyng_gallery();
+    if(!g || g->cards.empty() || g->focus<g->first || g->focus>=g->first+int(g->cards.size()))return false;
+    const auto &f=ctx.fonts;
+    const auto &p=ctx.palette;
+    const auto &choice=*g->cards[g->focus-g->first];
+    const Color accent=Color::rgb(choice.accent);
+    constexpr float right=1920-contentRightInset;
+    constexpr float width=(right-contentLeft-cardGap*(Gallery::columns-1))/Gallery::columns;
+    constexpr float height=314;
+    list.rounded_rect({0,0,1920,1080},0,p.bg_top);
+    list.glow({1020,-380,700,435},168,400,accent.with_alpha(.23f));
+    ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,97,49,kWhite);
+    ui::text(list,f.semibold,std::to_string(g->focus+1)+" / "+std::to_string(g->total),
+             right,95,24,p.text_muted,Align::right);
+    std::string caption=choice.title;
+    if(!choice.subtitle.empty())caption+="     "+choice.subtitle;
+    if(!choice.provider.empty())caption+="     "+choice.provider;
+    ui::text(list,f.regular,fit(f.regular,caption,23,right-contentLeft),contentLeft,144,23,p.text_muted);
+    for(int i=0;i<int(g->cards.size());i++){
+        const auto &card=*g->cards[i];
+        bool focused=g->first+i==g->focus;
+        float x=contentLeft+(width+cardGap)*(i%Gallery::columns);
+        float y=181.f+398.f*(i/Gallery::columns);
+        Rect r{x,y,width,height};
+        if(focused){
+            r=r.inset(-.5f*width*(focusScale-1.f));
+            list.glow(r,landscapeRadius,20,accent.with_alpha(.33f));
+        }
+        auto tex=card.pixels.empty()?0:ctx.textures.pixels(card.pixels.data(),card.width,card.height,
+            reinterpret_cast<std::uint64_t>(card.pixels.data()));
+        if(tex){
+            draw_art_fit(list,tex,card.width,card.height,r,landscapeRadius,
+                         kWhite.with_alpha(focused?1.f:restBrightness),p.surface_sel,p.surface);
+        }else{
+            list.gradient_rect(r,landscapeRadius,kWhite.with_alpha(.12f),kWhite.with_alpha(.055f));
+            if(auto icon=ctx.textures.icon("../icons/icon_list_video.png"))
+                list.image(icon,{r.cx()-25,r.cy()-57,50,50},::hui::gfx::kFullUv,p.text_muted);
+            ui::text(list,f.semibold,fit(f.semibold,card.provider,21,width-22),r.cx(),r.cy()+40,
+                     21,p.text_muted,Align::center);
+        }
+        if(card.favorite || card.watched){
+            const char *flag=card.watched?(card.favorite?"Watched   +":"Watched"):"Favorite";
+            float w=f.semibold.font->measure(flag,18)+26;
+            list.rounded_rect({r.x+10,r.y+10,w,36},18,Color::rgb(canvas,.86f));
+            ui::text(list,f.semibold,flag,r.x+23,r.y+34,18,kWhite);
+        }
+        if(card.progress>0){
+            list.rounded_rect({r.x+9,r.y+r.h-17,r.w-18,8},4,Color::rgb(canvas,.75f));
+            list.rounded_rect({r.x+9,r.y+r.h-17,std::max(8.f,(r.w-18)*card.progress),8},4,kWhite);
+        }
+        if(focused)list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
+                       kWhite.with_alpha(0),1.6f*focusRingWidth,kWhite.with_alpha(focusRingAlpha));
+        ui::text(list,f.semibold,fit(f.semibold,card.title,22,width),x,y+354,22,focused?kWhite:p.text_muted);
+    }
+    const char *help="Cross   Open        Triangle   List view        L1 / R1   Page        Square   Menu        Circle   Back";
+    ui::text(list,f.regular,help,contentLeft,1010,21,p.text_faint);
+    if(g->hint.find("unavailable")!=std::string::npos)
+        ui::text(list,f.semibold,fit(f.semibold,g->hint,20,660),right,1010,20,p.text_muted,Align::right);
+    pleazyngRail(list,ctx);
+    return true;
+}
