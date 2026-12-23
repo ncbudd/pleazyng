@@ -1036,7 +1036,17 @@ class NgTvShellState extends State<NgTvShell>
           for (final shelf in shelves.difference(readingPublicationShelves)) shelfEntry(shelf),
         ],
       ],
-      readingShelves: [for (final shelf in shelves.intersection(readingPublicationShelves)) shelfEntry(shelf)],
+      publicationEntries: [
+        for (final shelf in shelves.intersection(readingPublicationShelves)) shelfEntry(shelf),
+        if (sources?.blocked == false)
+          NgRailEntry(
+            id: podcastSourceKey,
+            action: NgRailAction.library,
+            label: t.podcasts.title,
+            icon: Symbols.podcasts_rounded,
+            libraryKey: podcastSourceKey,
+          ),
+      ],
       groups: _libraryGroups,
       visibleTabs: _visibleTabs(_isOffline),
       libraries: visible,

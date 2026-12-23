@@ -197,8 +197,14 @@ void main() {
               label: 'Files',
             ),
           ],
-          readingShelves: [
-            for (final key in ['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines'])
+          publicationEntries: [
+            for (final key in [
+              'source:ebooks',
+              'source:audiobooks',
+              'source:comics',
+              'source:magazines',
+              'source:podcasts',
+            ])
               NgRailEntry(id: key, libraryKey: key, action: NgRailAction.library, label: key),
           ],
           expanded: expanded,
@@ -211,7 +217,10 @@ void main() {
         expect(ids.contains('saved-picks'), !offline);
         final collapsedIds = entries(false).map((e) => e.id);
         expect(collapsedIds, isNot(contains('source:files')));
-        expect(collapsedIds, containsAll(['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines']));
+        expect(
+          collapsedIds,
+          containsAll(['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines', 'source:podcasts']),
+        );
       });
     }
     test('places reconnect first and omits music and find-next when offline', () {

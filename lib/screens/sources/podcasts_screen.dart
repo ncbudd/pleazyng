@@ -36,11 +36,19 @@ import 'source_video_navigation.dart';
 import 'sources_screen.dart';
 
 class PodcastsScreen extends StatefulWidget {
-  const PodcastsScreen({super.key, this.sourceId, this.parentId, this.title, this.allEpisodes = false});
+  const PodcastsScreen({
+    super.key,
+    this.sourceId,
+    this.parentId,
+    this.title,
+    this.allEpisodes = false,
+    this.embedded = false,
+  });
   final String? sourceId, parentId, title;
 
   /// Every episode of every show as one list (the TV page's "Show more episodes").
   final bool allEpisodes;
+  final bool embedded;
   @override
   State<PodcastsScreen> createState() => _PodcastsScreenState();
 }
@@ -61,6 +69,12 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
   /// The shows' own titles, for a feed that was added without a name; and the new feeds that were read here.
   final _showTitles = <String, String>{};
   final _readFeeds = <String>{};
+  final _indexedServers = <(String, String, String)>{};
+
+  static (String, String, String) _serverKey(FileSource source) => (source.id, source.endpoint, source.root);
+
+  Iterable<FileSource> _servers(SourceController sources) =>
+      sources.sources.where((source) => source.kind == FileSourceKind.audiobookshelf);
   bool _reading = false;
   bool _loading = true, _shows = false, _oldest = false, _offlineOnly = false;
   PublicationStatus _status = PublicationStatus.all;
@@ -87,6 +101,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
       _showArt.clear();
       _showTitles.clear();
       _readFeeds.clear();
+      _indexedServers.clear();
       _reading = false;
       _search.clear();
       _status = PublicationStatus.all;
@@ -98,7 +113,10 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
       _error = null;
       _loading = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _load(refresh: widget.sourceId != null));
-    } else if (!sources.loading && _automationRevision != sources.podcastAutomation.revision) {
+    } else if (!sources.loading &&
+        !_loading &&
+        (_automationRevision != sources.podcastAutomation.revision ||
+            _isRoot && _servers(sources).any((source) => !_indexedServers.contains(_serverKey(source))))) {
       _automationRevision = sources.podcastAutomation.revision;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -122,27 +140,41 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
     try {
       await sources.ready;
       sources.requireSession(epoch);
+      if (!mounted || request != _request) return;
       final profile = sources.profileId!;
-      if (refresh) {
-        if (widget.sourceId != null) {
-          final source = sources.sources.where((s) => s.id == widget.sourceId).firstOrNull;
-          if (source != null) {
-            try {
-              if (source.kind == FileSourceKind.podcastRss) {
-                await sources.browse(source.id);
-              }
-              await sources.browse(source.id, parent: widget.parentId);
-            } catch (error) {
-              refreshError = error;
+      var refreshedSources = false;
+      if (refresh && widget.sourceId != null) {
+        final source = sources.sources.where((s) => s.id == widget.sourceId).firstOrNull;
+        if (source != null) {
+          try {
+            if (source.kind == FileSourceKind.podcastRss) {
+              await sources.browse(source.id);
             }
+            await sources.browse(source.id, parent: widget.parentId);
+          } catch (error) {
+            refreshError = error;
           }
-        } else if (await PodcastLibrary(sources).refreshFeeds() > 0) {
-          if (mounted && sources.current(epoch)) {
-            showSnackBar(context, t.podcasts.refreshPartial);
-          }
+        }
+      } else if (_isRoot || refresh) {
+        final library = PodcastLibrary(sources);
+        final servers = _servers(
+          sources,
+        ).where((source) => refresh || !_indexedServers.contains(_serverKey(source))).toList();
+        _indexedServers.addAll(servers.map(_serverKey));
+        refreshedSources = refresh || servers.isNotEmpty;
+        final feedFailures = refresh ? await library.refreshFeeds() : 0;
+        final serverFailures = servers.isEmpty ? 0 : await library.refreshServers(servers);
+        sources.requireSession(epoch);
+        if (mounted && request == _request && feedFailures + serverFailures > 0) {
+          showSnackBar(context, t.podcasts.refreshPartial);
         }
       }
       sources.requireSession(epoch);
+      if (mounted && request != _request && refreshedSources) {
+        unawaited(_load());
+        return;
+      }
+      final automationRevision = sources.podcastAutomation.revision;
       final entries = <SourceEntry>[];
       final latest = <String, PublicationProgress>{};
       final offline = <String>{};
@@ -214,6 +246,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
         return;
       }
       setState(() {
+        _automationRevision = automationRevision;
         _error = refreshError;
         _continuing = continuing;
         _more = entries.length > _limit;
@@ -233,7 +266,15 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
     }
   }
 
-  bool get _tvRoot => widget.sourceId == null && !widget.allEpisodes && UiHooks.tvScreens?.podcasts != null;
+  bool get _isRoot => widget.sourceId == null && !widget.allEpisodes;
+
+  bool get _tvRoot => _isRoot && UiHooks.tvScreens?.podcasts != null;
+
+  bool _showSetup(SourceController sources) =>
+      _isRoot && !sources.blocked && (_shows || sources.sources.every((source) => !_isPodcastSource(source)));
+
+  static bool _isPodcastSource(FileSource source) =>
+      source.kind == FileSourceKind.podcastRss || source.kind == FileSourceKind.audiobookshelf;
 
   /// The started episodes, however old: the list above holds only the newest. Adds what it finds to [latest] and
   /// [offline].
@@ -506,6 +547,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
     required List<SourceEntry> visible,
     required List<FileSource> shows,
     required List<FileSource> servers,
+    required bool showSetup,
   }) {
     const shelfLength = 20;
     final root = _tvRoot;
@@ -541,7 +583,26 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
           TvSourcesKind(label: t.podcasts.shows, selected: _shows, onTap: () => setState(() => _shows = true)),
         ],
       ],
-      actions: [if (root) TvSourcesAction(label: t.podcasts.discover, glyph: 'compass', onTap: () => run('discover'))],
+      actions: [
+        if (root) TvSourcesAction(label: t.podcasts.discover, glyph: 'compass', onTap: () => run('discover')),
+        if (root)
+          TvSourcesAction(
+            label: t.fileSources.refresh,
+            glyph: 'refresh',
+            enabled: !_loading,
+            onTap: () => unawaited(_load(refresh: true)),
+          ),
+        if (showSetup) ...[
+          TvSourcesAction(label: t.podcasts.addFeed, glyph: 'plus', onTap: () => run('feed')),
+          TvSourcesAction(
+            label: sourceKindName(FileSourceKind.audiobookshelf),
+            glyph: 'server',
+            onTap: () => run('server'),
+          ),
+          TvSourcesAction(label: t.podcasts.importOpml, glyph: 'file', onTap: () => run('import')),
+        ],
+      ],
+      setupHint: showSetup ? t.podcasts.addFeedHelp : null,
       filters: shelves || _shows ? const [] : filters,
       menu: [
         TvSourcesMenuGroup(
@@ -631,6 +692,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
       serversHint: t.podcasts.serverHelp,
       emptyText: (_shows ? query.isNotEmpty : narrowed) ? t.podcasts.noResults : t.podcasts.empty,
       showEmpty:
+          (!showSetup || narrowed) &&
           !_loading &&
           (_shows ? shows.isEmpty : visible.isEmpty && (!shelves || (_continuing.isEmpty && shows.isEmpty))),
       loadMoreLabel: t.podcasts.viewAll,
@@ -689,10 +751,11 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
             .where((s) => s.kind == FileSourceKind.podcastRss && _showName(s).toLowerCase().contains(query))
             .toList()
           ..sort((a, b) => _showName(a).toLowerCase().compareTo(_showName(b).toLowerCase()));
-    final servers = sources.sources.where((s) => s.kind == FileSourceKind.audiobookshelf).toList();
+    final servers = _servers(sources).toList();
+    final showSetup = _showSetup(sources);
     final hook = UiHooks.tvScreens?.podcasts;
     if (hook != null) {
-      final page = hook(context, _tvPage(visible: visible, shows: shows, servers: servers));
+      final page = hook(context, _tvPage(visible: visible, shows: shows, servers: servers, showSetup: showSetup));
       if (page != null) return page;
     }
     final root = widget.sourceId == null;
@@ -705,6 +768,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
               visible.firstOrNull
         : null;
     return FocusedScrollScaffold(
+      automaticallyImplyLeading: !widget.embedded,
       title: Text(widget.title ?? t.podcasts.title),
       focusableAppBarActions: true,
       actions: [
@@ -758,6 +822,26 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
                       ),
                     ],
                   ),
+                if (showSetup) ...[
+                  const SizedBox(height: 16),
+                  SourceTile(
+                    title: t.podcasts.addFeed,
+                    subtitle: t.podcasts.addFeedHelp,
+                    icon: Symbols.rss_feed_rounded,
+                    onTap: () => sourceAction(context, () => _option('feed')),
+                  ),
+                  SourceTile(
+                    title: sourceKindName(FileSourceKind.audiobookshelf),
+                    subtitle: t.connectorBrowser.audiobookshelf,
+                    icon: Symbols.dns_rounded,
+                    onTap: () => sourceAction(context, () => _option('server')),
+                  ),
+                  SourceTile(
+                    title: t.podcasts.importOpml,
+                    icon: Symbols.file_open_rounded,
+                    onTap: () => sourceAction(context, () => _option('import')),
+                  ),
+                ],
                 if (resume != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -837,7 +921,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
                     padding: const EdgeInsets.only(top: 16),
                     child: SourceErrorMessage(message: sourceFailureText(_error!)),
                   ),
-                if (!_loading && (_shows ? shows.isEmpty : visible.isEmpty))
+                if (!showSetup && !_loading && (_shows ? shows.isEmpty : visible.isEmpty))
                   Padding(padding: const EdgeInsets.only(top: 16), child: Text(t.podcasts.empty)),
                 if (_shows && servers.isNotEmpty) ...[
                   const SizedBox(height: 16),

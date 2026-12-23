@@ -567,6 +567,7 @@ class TvPodcasts {
     required this.emptyText,
     required this.showEmpty,
     this.error,
+    this.setupHint,
     this.servers = const [],
     this.serversHint,
     this.onLoadMore,
@@ -576,6 +577,7 @@ class TvPodcasts {
   final String title;
   final bool loading;
   final String? error;
+  final String? setupHint;
   final List<TvSourcesKind> tabs;
   final List<TvSourcesAction> actions;
 

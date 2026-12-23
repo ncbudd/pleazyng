@@ -26,6 +26,8 @@ IconData shelfIcon(PublicationShelf shelf) => switch (shelf) {
   PublicationShelf.videos => Symbols.movie_rounded,
 };
 
+const podcastSourceKey = 'source:podcasts';
+
 const readingPublicationShelves = {
   PublicationShelf.ebooks,
   PublicationShelf.audiobooks,

@@ -241,13 +241,14 @@ void main() {
       t.fileSources.audiobooks: 'source:audiobooks',
       t.fileSources.comics: 'source:comics',
       t.fileSources.magazines: 'source:magazines',
+      t.podcasts.title: 'source:podcasts',
     }.entries) {
       final row = find.text(entry.key);
       expect(row, findsOneWidget);
       await tester.ensureVisible(row);
       await tester.tap(row);
     }
-    expect(selected, ['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines']);
+    expect(selected, ['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines', 'source:podcasts']);
   });
 
   testWidgets('closed TV rail is slim and keeps primary icons centered', (tester) async {

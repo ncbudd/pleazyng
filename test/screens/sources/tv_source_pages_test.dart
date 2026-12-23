@@ -304,12 +304,21 @@ void main() {
     });
 
     late TvPodcasts page;
-    void captureHook() => UiHooks.tvScreens = TvScreenHooks(
-      podcasts: (_, p) {
-        page = p;
-        return const SizedBox();
-      },
-    );
+    late List<String> toasts;
+    void captureHook() {
+      toasts = [];
+      UiHooks.tvScreens = TvScreenHooks(
+        podcasts: (_, p) {
+          page = p;
+          return const SizedBox();
+        },
+        toast: (message, _, _) {
+          toasts.add(message);
+          return true;
+        },
+      );
+    }
+
     Future<void> settle(WidgetTester tester) async {
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -413,6 +422,42 @@ void main() {
       expect(page.emptyText, t.podcasts.noResults);
     });
 
+    testWidgets('offers feed, server and OPML setup before connecting a source', (tester) async {
+      captureHook();
+      await pump(tester, const PodcastsScreen());
+      await settle(tester);
+      expect(page.setupHint, t.podcasts.addFeedHelp);
+      expect(
+        page.actions.map((action) => action.label),
+        containsAll([t.podcasts.addFeed, 'Audiobookshelf', t.podcasts.importOpml]),
+      );
+    });
+
+    testWidgets('aggregates RSS and multiple Audiobookshelf servers despite an unreachable server', (tester) async {
+      await seed(tester);
+      await tester.runAsync(() async {
+        sources.sources = [
+          ...sources.sources,
+          for (final id in ['offline', 'server-a', 'server-b'])
+            FileSource(id: id, profileId: 'alice', kind: FileSourceKind.audiobookshelf, name: id),
+        ];
+        await sources.repository.cacheEntries('alice', [episode('offline', 93)]);
+        sources.scanEpisodes = {'server-a': episode('server-a', 110), 'server-b': episode('server-b', 105)};
+      });
+      captureHook();
+      await pump(tester, const PodcastsScreen(embedded: true));
+      await settle(tester);
+      expect(sources.scanned, ['offline', 'server-a', 'server-b']);
+      expect(toasts, [t.podcasts.refreshPartial]);
+      final latest = page.shelves.singleWhere((shelf) => shelf.id == 'new');
+      expect(latest.cards.take(4).map((card) => card.title), [
+        'server-a episode 110',
+        'server-b episode 105',
+        'beta episode 100',
+        'offline episode 93',
+      ]);
+    });
+
     testWidgets('the real page draws the shelves without a phone widget', (tester) async {
       await seed(tester);
       await pump(tester, const PodcastsScreen());
@@ -426,19 +471,39 @@ void main() {
 }
 
 class _Sources extends MemorySources {
-  _Sources(super.repository, super.directory);
+  _Sources(super.repository, super.directory) {
+    podcastAutomation = PodcastAutomation(this, onUpdate: () {});
+  }
+
+  @override
+  void dispose() {
+    podcastAutomation.dispose();
+    super.dispose();
+  }
 
   FileSource? connected;
   Map<String, String>? credentials;
   final browsed = <(String, String?)>[];
 
   @override
-  late final PodcastAutomation podcastAutomation = PodcastAutomation(this, onUpdate: () {});
+  late final PodcastAutomation podcastAutomation;
 
   @override
   Future<SourcePage> browse(String source, {String? parent, String? cursor, String? query}) async {
     browsed.add((source, parent));
     return const SourcePage([]);
+  }
+
+  final scanned = <String>[];
+  var scanEpisodes = <String, SourceEntry>{};
+
+  @override
+  Future<void> scan(String sourceId, {bool podcastsOnly = false}) async {
+    expect(podcastsOnly, isTrue);
+    scanned.add(sourceId);
+    final episode = scanEpisodes[sourceId];
+    if (episode == null) throw const SourceException(SourceFailure.unavailable);
+    await repository.cacheEntries(profileId!, [episode]);
   }
 
   @override

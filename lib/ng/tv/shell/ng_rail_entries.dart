@@ -116,7 +116,7 @@ List<NgRailEntry> buildNgRailEntries({
   bool expanded = true,
   Set<String> collapsedServers = const {},
   List<NgRailEntry> sources = const [],
-  List<NgRailEntry> readingShelves = const [],
+  List<NgRailEntry> publicationEntries = const [],
   String? connectorsLabel,
   String? savedPicksLabel,
   List<NgLibraryGroup> groups = const [],
@@ -235,7 +235,7 @@ List<NgRailEntry> buildNgRailEntries({
         icon: Symbols.grid_view_rounded,
       ),
     if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
-    if (visible.contains(NavigationTabId.libraries)) ...readingShelves,
+    if (visible.contains(NavigationTabId.libraries)) ...publicationEntries,
     if (visible.contains(NavigationTabId.downloads)) tab(NavigationTabId.downloads),
     if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
   ]);

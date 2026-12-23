@@ -745,7 +745,7 @@ class SourceController extends ChangeNotifier {
     };
   }
 
-  Future<void> scan(String sourceId) async {
+  Future<void> scan(String sourceId, {bool podcastsOnly = false}) async {
     if (scanning.containsKey(sourceId)) {
       return;
     }
@@ -788,6 +788,11 @@ class SourceController extends ChangeNotifier {
             throw const SourceException(SourceFailure.invalidData);
           }
           for (final folder in page.entries.where((e) => e.isFolder)) {
+            if (podcastsOnly &&
+                (folder.identifiers['absLibraryType'] == 'book' ||
+                    parent != null && folder.identifiers['podcast'] != 'show')) {
+              continue;
+            }
             pending.add((folder.id, depth + 1));
           }
           cursor = page.next;
@@ -801,6 +806,7 @@ class SourceController extends ChangeNotifier {
         profile,
         sourceId,
         scanGeneration,
+        podcastsOnly: podcastsOnly,
         isCurrent: () => current(epoch) && identical(_scanSessions[sourceId], session),
       );
       checkScan();

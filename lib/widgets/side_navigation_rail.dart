@@ -749,7 +749,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     required bool hasExplore,
     required bool hasRequests,
     required bool hasGames,
-    required Iterable<String> readingShelfKeys,
+    required Iterable<String> publicationKeys,
   }) {
     return {
       _kHome,
@@ -759,7 +759,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       if (hasExplore) _kExplore,
       _kSearch,
       if (hasGames) 'games',
-      ...readingShelfKeys,
+      ...publicationKeys,
       if (_showDownloads) _kDownloads,
       _kSettings,
       if (widget.onOpenConnectors != null) _kConnectors,
@@ -839,7 +839,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     required bool hasRequests,
     required bool hasGames,
     required bool hasFileSources,
-    required Iterable<String> readingShelfKeys,
+    required Iterable<String> publicationKeys,
     required bool isCollapsed,
   }) {
     return [
@@ -871,7 +871,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         _kSearch,
       ],
       if (hasGames) 'games',
-      ...readingShelfKeys,
+      ...publicationKeys,
       if (_showDownloads) _kDownloads,
       _kSettings,
       if (widget.onOpenConnectors != null) _kConnectors,
@@ -981,7 +981,10 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final fileSources = context.watch<SourceController?>();
     final hasFileSources = fileSources != null && !fileSources.blocked;
     final readingShelves = visiblePublicationShelves(fileSources).intersection(readingPublicationShelves);
-    final readingShelfKeys = readingShelves.map((shelf) => 'source:${shelf.name}');
+    final publicationKeys = [
+      for (final shelf in readingShelves) 'source:${shelf.name}',
+      if (hasFileSources) podcastSourceKey,
+    ];
     // Nullable watch: rail tests (and any host without the profile session
     // scope) simply never show the Now Playing item. TV-only — it is the
     // way back into the now-playing screen there; desktop already has the
@@ -1051,7 +1054,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
             hasExplore: hasExplore,
             hasRequests: hasRequests,
             hasGames: hasGames,
-            readingShelfKeys: readingShelfKeys,
+            publicationKeys: publicationKeys,
           ),
         );
         final focusOrder = _buildFocusOrder(
@@ -1063,7 +1066,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           hasExplore: hasExplore,
           hasRequests: hasRequests,
           hasGames: hasGames,
-          readingShelfKeys: readingShelfKeys,
+          publicationKeys: publicationKeys,
           hasFileSources: hasFileSources,
           isCollapsed: isCollapsed,
         );
@@ -1271,6 +1274,20 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                             widget.selectedLibraryKey == 'source:${shelf.name}',
                                         onTap: () => widget.onLibrarySelected('source:${shelf.name}'),
                                         focusNode: _focusTracker.get('source:${shelf.name}'),
+                                        isCollapsed: isCollapsed,
+                                      ),
+                                      const SizedBox(height: _itemGap),
+                                    ],
+                                    if (hasFileSources) ...[
+                                      _buildNavItem(
+                                        icon: Symbols.podcasts_rounded,
+                                        selectedIcon: Symbols.podcasts_rounded,
+                                        label: Translations.of(context).podcasts.title,
+                                        isSelected:
+                                            widget.selectedTab == NavigationTabId.libraries &&
+                                            widget.selectedLibraryKey == podcastSourceKey,
+                                        onTap: () => widget.onLibrarySelected(podcastSourceKey),
+                                        focusNode: _focusTracker.get(podcastSourceKey),
                                         isCollapsed: isCollapsed,
                                       ),
                                       const SizedBox(height: _itemGap),

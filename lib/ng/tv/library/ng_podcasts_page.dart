@@ -252,6 +252,11 @@ class _NgPodcastsState extends State<_NgPodcasts> {
                 ),
               ],
             ),
+            if (p.setupHint case final hint?)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(hint, style: NgKit.text(14, 20, tokens.textSecondary, weight: FontWeight.w500)),
+              ),
             if (p.filters.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(

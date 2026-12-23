@@ -707,6 +707,7 @@ class SourceRepository {
     String source,
     int generation, {
     required bool Function() isCurrent,
+    bool podcastsOnly = false,
   }) => database.transaction(() async {
     _writable(profile);
     if (!isCurrent()) {
@@ -744,6 +745,7 @@ class SourceRepository {
           .customSelect(
             'SELECT rowid AS scan_row,id,payload FROM entries '
             'WHERE profile=? AND source=? AND scan_generation<? AND rowid>? '
+            "${podcastsOnly ? "AND json_extract(payload,'\$.identifiers.podcast') IN ('show','episode') " : ''}"
             'ORDER BY rowid LIMIT 128',
             variables: [Variable(profile), Variable(source), Variable(generation), Variable(afterRowId)],
           )
