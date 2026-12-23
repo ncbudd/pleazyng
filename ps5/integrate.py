@@ -36,6 +36,53 @@ def tabs(target):
 def plex_home(app):
     """Query Plex home hubs with the existing per-server auth and XML parser."""
     source=app / "addons/src/provider_plex.c"
+    replace(source,"static void plex_sign_out(void) { token[0] = 0;",
+            "static void plz_clear_servers(void);\nstatic void plex_sign_out(void) { plz_clear_servers(); token[0] = 0;")
+    replace(source,"static int plex_server_count;","static int plex_server_count;\n#include \"pleazyng/plex_identity.h\"")
+    replace(source,"    long index = strtol(p, &end, 10);", """    long index;
+    if (*p=='@') {
+        end=strchr(p+1,':');
+        if(!end)return 0;
+        index=plz_server_for_id(p+1,(size_t)(end-p-1));
+    } else index=strtol(p,&end,10); /* existing numeric recents */""")
+    for fmt,params,values in (
+        ("lib:%d:%s","server_index, key",'"lib",server_index,key'),
+        ("lib:%d:%s","ctx->server_index, key",'"lib",ctx->server_index,key'),
+        ("%s:%d:%s","prefix, server_index, key","prefix,server_index,key"),
+        ("video:%d:%s","server_index, key",'"video",server_index,key'),
+    ):
+        indent=" "* (17 if params.startswith("ctx->") else 21)
+        old='snprintf(it->id, sizeof it->id,\n'+indent+'"'+fmt+'", '+params+');'
+        fail="continue;" if params.startswith("ctx->") else "{p=tag_end+1;continue;}"
+        replace(source,old,"if(!plz_media_id(it->id,sizeof it->id,"+values+"))"+fail)
+    # Discovery may have reordered the servers while a request was in flight.
+    # Re-bind callbacks by server identity, dropping replies for removed servers.
+    data=source.read_text()
+    field="    int server_index;\n"
+    assignment="    ctx->server_index = server_index;\n"
+    if data.count(field)!=3 or data.count(assignment)!=4:
+        raise ValueError("Review Plex callback contexts")
+    data=data.replace(field,field+"    char plz_host[160];\n")
+    data=data.replace(assignment,assignment+'    snprintf(ctx->plz_host,sizeof ctx->plz_host,"%s",plex_servers[server_index].id);\n')
+    source.write_text(data)
+    for name,kind,params in (("libraries","catalog","0,NULL,0,0"),("media_items","catalog","0,NULL,0,0"),
+                             ("resolve","resolve","0,NULL,0"),("panel_details","panel","0,NULL,0")):
+        data=source.read_text()
+        start=data.index("static void plex_on_"+name+"(")
+        end=data.index(" *)ud;",start)+len(" *)ud;")
+        marker=data[start:end]
+        if "plex_"+kind+"_ctx_t *ctx" not in marker:raise ValueError("Check Plex "+name)
+        replace(source,marker,marker+"""
+    if(!ctx)return;
+    ctx->server_index=plz_server_for_id(ctx->plz_host,strlen(ctx->plz_host));
+    if(ctx->server_index<0){
+        if(ctx->cb)ctx->cb("""+params+""",ctx->ud);
+        free(ctx);return;
+    }""")
+    replace(source,"    plex_server_count = 0;\n    memset(plex_servers, 0, sizeof plex_servers);",
+            """    if(!plex_signed_in()){ctx->cb(0,NULL,0,0,ctx->ud);cJSON_Delete(root);free(ctx);return;}
+    plz_clear_servers();""")
+    replace(source,".resolve = plex_resolve,", ".resolve = plz_plex_resolve,")
     # The library/identity requests use JSON, but the media and direct-play
     # parsers in this revision both consume XML. Specify it per request.
     for tail in ("auth_header,\n        start_header", 'auth_header\n    };\n\n    EVO_LOGI("plex", "playback: resolving'):
@@ -51,7 +98,7 @@ def plex_home(app):
     replace(source,'ctx->cb(resolved, resolved ? choice : NULL,\n                resolved ? 1 : 0, ctx->ud);',
             'ctx->cb(resolved > 0, resolved ? choice : NULL, resolved, ctx->ud);')
     replace(source,'.list_catalog = plex_list_catalog,',
-            '.list_catalog = plex_list_catalog, .search = plz_plex_search, .item_action = plz_plex_watch,')
+            '.list_catalog = plz_plex_browse, .search = plz_plex_search, .item_action = plz_plex_watch,')
     replace(source,'.caps = EVO_PROVIDER_CAP_AUTH | EVO_PROVIDER_CAP_CATALOG |',
             '.caps = EVO_PROVIDER_CAP_AUTH | EVO_PROVIDER_CAP_CATALOG | EVO_PROVIDER_CAP_SEARCH |')
     replace(source,'        int index = plex_server_index(parent_id);',"""        if (!strncmp(parent_id, "sim:", 4)) {

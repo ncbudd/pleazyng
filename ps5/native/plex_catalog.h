@@ -128,3 +128,44 @@ static int plz_plex_editions(const char *body,size_t len,int server,evo_stream_c
     }
     return count;
 }
+
+// A saved layout can be restored before Home has ever run. In that case
+// discover the signed-in account's resources once, then resolve the exact ID.
+static int plex_resolve(const char *,evo_provider_resolve_cb,void *);
+typedef struct {
+    char item[EVO_PROVIDER_MAX_ITEM_ID];
+    evo_provider_resolve_cb resolve;
+    evo_provider_items_cb browse;
+    int page;
+    void *user;
+} plz_reconnect;
+
+static void plz_plex_ready(int ok,const evo_provider_item_t *items,int count,int more,void *arg){
+    (void)items;(void)count;(void)more;
+    plz_reconnect *r=arg;
+    if(r->resolve){
+        if(!ok || plex_resolve(r->item,r->resolve,r->user))r->resolve(0,NULL,0,r->user);
+    }else if(!ok || plex_list_catalog(r->item,r->page,r->browse,r->user)){
+        r->browse(0,NULL,0,0,r->user);
+    }
+    free(r);
+}
+static int plz_plex_connect(const char *id,int page,evo_provider_resolve_cb resolve,evo_provider_items_cb browse,void *user){
+    if(!id || !*id || strlen(id)>=EVO_PROVIDER_MAX_ITEM_ID || !plex_signed_in() || (!resolve && !browse))return -1;
+    plz_reconnect *r=calloc(1,sizeof *r);
+    if(!r)return -1;
+    memcpy(r->item,id,strlen(id)+1);
+    r->page=page;r->resolve=resolve;r->browse=browse;r->user=user;
+    int rc=plex_list_catalog("",0,plz_plex_ready,r);
+    if(rc)free(r);
+    return rc;
+}
+static int plz_plex_resolve(const char *id,evo_provider_resolve_cb done,void *user){
+    if(!done || !plex_signed_in())return -1;
+    if(!plex_server_count)return plz_plex_connect(id,0,done,NULL,user);
+    return plex_resolve(id,done,user);
+}
+static int plz_plex_browse(const char *id,int page,evo_provider_items_cb done,void *user){
+    if(id && *id && !plex_server_count)return plz_plex_connect(id,page,NULL,done,user);
+    return plex_list_catalog(id,page,done,user);
+}

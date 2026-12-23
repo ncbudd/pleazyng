@@ -11,6 +11,10 @@ static const char *expected;
 static int calls,finished;
 int evo_net_request_async(const char *method,const char *url,const char *post,const char **headers,
                           int n,evo_net_cb cb,void *user){
+    if(strstr(url,"https://plex.tv/api/v2/resources?")){
+        static const char json[]="[{\"name\":\"Office\",\"provides\":\"server\",\"clientIdentifier\":\"first\",\"accessToken\":\"example\",\"connections\":[{\"uri\":\"https://plex.example\"}]}]";
+        cb(1,200,json,sizeof json-1,user);return 0;
+    }
     assert(!strcmp(method,"GET") && !post && strstr(url,expected));
     calls++;
     int xml=0,authorized=0;
@@ -35,8 +39,8 @@ int evo_net_request_async(const char *method,const char *url,const char *post,co
 static void items(int ok,const evo_provider_item_t *it,int count,int more,void *arg){
     assert(ok && count==(arg?2:1) && !more && it->played);
     assert(!strcmp(it->title,"Summit") && !strcmp(it->overview,"Snow & ice"));
-    assert(!strcmp(it->id,"video:0:42") && it->duration_sec==40 && it->resume_pos_sec==10);
-    if(arg)assert(!strcmp(it[1].id,"video:1:42"));
+    assert(!strcmp(it->id,"video:@first:42") && it->duration_sec==40 && it->resume_pos_sec==10);
+    if(arg)assert(!strcmp(it[1].id,"video:@second:42"));
     char h[64];
     assert(evo_plex_art_auth_header(it->art_url,h,sizeof h) && !strcmp(h,"X-Plex-Token: example"));
     assert(!evo_plex_art_auth_header("https://plex.example.invalid/library/metadata/42/thumb",h,sizeof h));
@@ -78,4 +82,13 @@ int main(void){
     assert(!p->item_action("show:0:42","unplayed",changed,NULL));
     assert(p->item_action("video:0:42&key=99","played",changed,NULL)<0);
     assert(finished==8 && calls==9);
+    plex_server_t original=plex_servers[0];
+    plex_servers[0]=plex_servers[1];plex_servers[1]=original;
+    expected="https://plex.example/library/metadata/42";
+    assert(!p->resolve("video:@first:42",choice,NULL));
+    assert(p->resolve("video:@missing:42",choice,NULL)<0);
+    assert(finished==9 && calls==10);
+    plz_clear_servers();
+    assert(!p->resolve("video:@first:42",choice,NULL));
+    assert(finished==10 && calls==11 && plex_server_count==1);
 }

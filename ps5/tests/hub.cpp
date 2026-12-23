@@ -204,6 +204,63 @@ static void networkGrid(const std::string& base){
     reader.input(Circle);assert(!reader.mosaic.active && reader.reading);
     reader.input(Circle);assert(!reader.reading);
 }
+static void discoveryChecks(){
+    using namespace evo::PadButtons;
+    plz::Hub h;h.home();h.beginFeed();
+    assert(!h.validPick("local:Books/../Music/item.mp3","Item"));
+    assert(!h.validPick("local:Books/.private.pdf","Item"));
+    assert(!h.validPick("local:Music/file.mp3?token=bad","Item"));
+    assert(h.validPick("evo://plex/show:0:123","Show"));
+    assert(h.validPick("evo://plex/show:@living-room:123","Show"));
+    assert(h.restorable("evo://plex/video:@server1:42"));
+    assert(!h.restorable("evo://plex/video:@server1/extra:42"));
+    assert(!h.restorable("evo://plex/video:@:42"));
+    assert(h.validPick("evo://jellyfin/ser:abc","Show"));
+    mkdir("Books",0700);std::ofstream("Books/Ice.txt")<<"Chapter one\nNorth";
+    evo_provider_item_t movie{},song{};
+    std::strcpy(movie.id,"i:34");std::strcpy(movie.title,"On the coast");
+    std::strcpy(song.id,"a:44");std::strcpy(song.title,"Summer");song.resume_pos_sec=14;
+    h.homeCatalog({"jellyfin","Library","v:latest","latest"},&movie,1);
+    h.homeCatalog({"jellyfin","Library","v:resume","resume"},&song,1);
+    h.findNext();assert(h.inDeck() && h.choices.size()==3 && h.choices[h.deckPos].title=="Summer");
+    auto click=[&](std::string name){
+        auto it=std::find_if(h.page.rows.begin(),h.page.rows.end(),[&](auto &r){return r.label==name;});
+        assert(it!=h.page.rows.end());h.page.pos=int(it-h.page.rows.begin());h.input(Cross);
+    };
+    h.input(Right);assert(h.page.details->title=="On the coast");
+    click("Show me another");assert(h.choices.size()==2 && h.page.details->undo);
+    h.input(Circle);assert(h.choices.size()==3 && h.page.details->title=="On the coast");
+    click("Don't suggest");assert(h.choices.size()==2);
+    {plz::Hub restored;restored.load();assert(restored.decisions.size()==1 && restored.decisions.front().action=="Hidden");}
+    h.input(Triangle);click("On the coast");h.back();assert(h.choices.size()==3);
+    h.input(Options);click("Listen");click("In progress");h.back();
+    assert(h.choices.size()==1 && h.page.details->title=="Summer");
+    h.input(Options);click("Reset filters");assert(h.choices.size()==3);
+    h.input(Options);click("Read");h.back();assert(h.page.details->title=="Ice.txt");
+    click("Save for later");assert(h.choices.empty() && h.picks.size()==1);
+    click("Saved picks");click("Ice.txt");click("Open");assert(h.reading);h.input(Circle);
+    click("Remove from picks");h.back();assert(h.inDeck() && h.choices.size()==1 && h.decisions.empty());
+    h.input(Options);click("Reset filters");h.back();
+    assert(h.setPick("evo://jellyfin/i:34","On the coast",true));
+    assert(h.setPick("evo://jellyfin/a:44","Summer",true));
+    h.savedPicks();
+    click("Compare picks");click("On the coast");click("Summer");click("Compare");
+    assert(h.page.rows.size()==3);click("Choose together");click("2 people");
+    assert(h.page.title=="Summer");
+    click("Yes");click("Maybe");assert(h.page.title=="Pass the controller" && h.sensitive);
+    click("Ready");click("Not tonight");click("Yes");
+    assert(h.page.rows.front().label=="On the coast" && !h.sensitive);
+    h.back();h.back();h.back();
+    assert(h.page.title=="Saved picks");click("Summer");click("Remove from picks");click("Undo removal");
+    assert(h.picks.size()==2);
+    plz::Hub::Ballot tie(h.picks,2);
+    tie.cast(2);tie.cast(1);tie.cast(1);assert(tie.winner()<0);tie.cast(2);assert(tie.winner()==0);
+    plz::Hub::Ballot veto(h.picks,2);
+    veto.cast(0);veto.cast(2);veto.cast(2);veto.cast(0);assert(veto.winner()<0);
+    assert(h.setPick("evo://jellyfin/i:34","On the coast",false));
+    assert(h.setPick("evo://jellyfin/a:44","Summer",false));
+    remove("Books/Ice.txt");rmdir("Books");
+}
 static void dashboardChecks(){
     using namespace evo::PadButtons;
     struct Queued {std::string parent;int limit;evo_provider_items_cb deliver;void *arg;};
@@ -288,7 +345,7 @@ int main(int argc,char** argv){
     assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
-    dashboardChecks();
+    dashboardChecks();discoveryChecks();
     h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     h.input(PadButtons::Up);assert(h.page.rows[h.page.pos].label=="Search");

@@ -42,7 +42,10 @@ struct HomeView {
     bool onHero=false,hiddenFocus=false;
 };
 struct Details {
-    std::string title,facts,status,caption;
+    std::string title,facts,status,caption,reason;
+    std::shared_ptr<Poster> poster;
+    bool discovery=false,undo=false,requested=false;
+    int index=0,total=0;
     std::vector<std::string> summary,actions;
     std::vector<uint32_t> pixels;
     unsigned accent=neutralAccent;

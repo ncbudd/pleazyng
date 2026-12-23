@@ -164,6 +164,9 @@
     void openHome(bool remember=true){
         show("Home","Choose a title or open the navigation menu.",remember);
         page.homeFeed=true;
+        beginFeed();updateHome();
+    }
+    void beginFeed(){
         dashboard=std::make_shared<HomeState>();
         auto &d=*dashboard;
         for(auto& id:homeOrder){
@@ -207,7 +210,7 @@
         addHomeCard("browse","sources",{"Files and sources","Open the player launcher","Local media",[this]{
             history.clear();page={};visible=false;dashboard.reset();++generation;
         }});
-        syncHomePicks();updateHome();
+        syncHomePicks();
     }
     void syncHomePicks(){
         auto &d=*dashboard;
@@ -215,12 +218,12 @@
         row.cards.clear();
         for(auto& pick:picks){
             string key=pick.ref,provider,id;
-            if(!splitSource(key,provider,id))continue;
+            if(!localPickPath(key).empty())provider="On this console";
+            else if(!splitSource(key,provider,id))continue;
             row.cards.push_back({key,{pick.title,"Saved for later",provider,[this,key]{
                 auto it=std::find_if(picks.begin(),picks.end(),[&](auto &p){return p.ref==key;});
                 if(it==picks.end())return;
-                auto pos=int(it-picks.begin());savedPicks();
-                if(pos<int(page.rows.size())){page.pos=pos;auto fn=page.rows[pos].choose;fn();}
+                savedPicks();openPick(*it);
             }},-1,{}});
         }
         d.dirty=true;

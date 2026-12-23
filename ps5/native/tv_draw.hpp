@@ -77,10 +77,62 @@ static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int 
     list.gradient_rect({0,0,1920,138},0,bg.with_alpha(.55f*opacity),bg.with_alpha(0));
 }
 
+// Use the TV app's half-height 2:3 poster and four primary actions.
+// Horizontal navigation turns the deck. Vertical navigation changes action.
+static void pleazyngDeck(DrawList &list,const Context &ctx,const plztv::Details &d){
+    using namespace plztv;
+    const auto &p=ctx.palette;
+    const auto &f=ctx.fonts;
+    constexpr float x=contentLeft,right=1920-contentRightInset;
+    Color accent=Color::rgb(d.accent);
+    auto tex=d.pixels.empty()?0:ctx.textures.pixels(d.pixels.data(),d.width,d.height,
+        reinterpret_cast<std::uint64_t>(d.pixels.data()));
+    pleazyngBackdrop(list,ctx,tex,d.width,d.height,accent);
+    list.gradient_rect_h({0,0,1530,765},0,p.bg_top.with_alpha(.94f),p.bg_top.with_alpha(0));
+    std::string label="Find your next";
+    if(d.total)label+="    ·    "+std::to_string(d.index+1)+" of "+std::to_string(d.total);
+    ui::text(list,f.semibold,label,x,87,25,p.text_muted);
+    auto poster=d.poster;
+    if(poster && !poster->pixels.empty()){
+        auto image=ctx.textures.pixels(poster->pixels.data(),poster->width,poster->height,
+                                      reinterpret_cast<std::uint64_t>(poster->pixels.data()));
+        if(image){
+            Rect box{right-390,236,360,540};
+            list.glow(box,20,60,Color::rgb(canvas,.7f));
+            draw_art_fit(list,image,poster->width,poster->height,box,20,kWhite,p.surface_sel,p.surface);
+        }
+    }
+    float size=heroTitleSize;
+    while(size>44 && f.display.font->measure(d.title,size)>1090)size-=3;
+    ui::text(list,f.display,fit(f.display,d.title,size,1090),x-3,277,size,kWhite);
+    ui::text(list,f.semibold,fit(f.semibold,d.facts,24,1110),x,337,24,p.text_muted);
+    for(int i=0;i<std::min(2,int(d.summary.size()));i++)
+        ui::text(list,f.regular,fit(f.regular,d.summary[i],24,1020),x,402.f+34*i,24,kWhite);
+    list.rounded_rect({x,488,5,32},2,accent);
+    ui::text(list,f.semibold,fit(f.semibold,d.reason,23,1020),x+24,513,23,p.text_muted);
+    if(d.progress>0){
+        list.rounded_rect({x,556,468,6},3,kWhite.with_alpha(.16f));
+        list.rounded_rect({x,556,std::max(6.f,468*d.progress),6},3,kWhite);
+    }
+    for(int i=0;i<int(d.actions.size());i++){
+        bool focused=i==d.focus;
+        Rect box{x+(i%4)*300,618.f+(i/4)*94,282,67};
+        if(focused)list.glow(box,34,28,accent.with_alpha(.36f));
+        list.rounded_rect(box,34,focused?kWhite:kWhite.with_alpha(i>=4?.075f:.12f));
+        ui::text(list,f.semibold,fit(f.semibold,d.actions[i],23,258),box.cx(),box.cy()+8,
+                 23,focused?p.bg_top:kWhite,Align::center);
+    }
+    ui::text(list,f.regular,fit(f.regular,d.status,23,1120),x,856,23,p.text_muted);
+    std::string hint="Left / Right   Turn deck       Up / Down   Action       Cross   Select       Triangle   History       Circle   ";
+    ui::text(list,f.regular,hint+(d.undo?"Undo skip":"Back"),x,1007,21,p.text_faint);
+    pleazyngRail(list,ctx);
+}
+
 extern "C" const plztv::Details *pleazyng_details();
 static bool pleazyngTitle(DrawList &list,const Context &ctx){
     auto d=pleazyng_details();
     if(!d || d->actions.empty())return false;
+    if(d->discovery){pleazyngDeck(list,ctx,*d);return true;}
     const auto &f=ctx.fonts;
     const auto &p=ctx.palette;
     const Color accent=Color::rgb(d->accent);

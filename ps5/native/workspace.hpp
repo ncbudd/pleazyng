@@ -15,9 +15,12 @@
         if(!splitSource(source,provider,item) || item.size()>120)return false;
         if(provider=="plex" && item.rfind("video:",0)==0){
             auto colon=item.find(':',6);
-            return colon!=string::npos && colon>6 && colon+1<item.size() &&
-              item.find_first_not_of("0123456789:",6)==string::npos &&
-              item.find(':',colon+1)==string::npos;
+            if(colon==string::npos || colon<=6 || colon+1>=item.size() ||
+               item.find_first_not_of("0123456789",colon+1)!=string::npos)return false;
+            string server=item.substr(6,colon-6);
+            if(server[0]=='@')return server.size()>1 && server.find_first_not_of(
+                "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.",1)==string::npos;
+            return server.find_first_not_of("0123456789")==string::npos;
         }
         if(provider!="emby" && provider!="jellyfin")return false;
         auto pos=item.find(':');

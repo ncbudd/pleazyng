@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add Find Your Next, pick history, filters, comparisons and private group voting to native PS5. Bind new Plex picks and Multiview panes to the original server across discovery order changes.
+
 - Bring connected Home shelves, spotlight rotation, library shortcuts and configurable row order to native PS5. Search across Plex servers, open related titles, update watch status and choose among direct-play editions. Request source artwork for Jellyfin and Emby.
 
 - Qualify Google Play lifetime account claim and emulator-to-emulator restore, and repeat no-charge sandbox coverage for all three developer tips.

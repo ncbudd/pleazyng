@@ -106,6 +106,7 @@ struct Hub {
 #include "picks.hpp"
 #include "tv_navigation.hpp"
 #include "home_feed.hpp"
+#include "find_next.hpp"
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
         add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
@@ -126,7 +127,7 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        writeHomePrefs(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
+        writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -157,7 +158,7 @@ struct Hub {
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
-        readHomePrefs(j.get());
+        readHomePrefs(j.get());readDecisions(j.get());
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         pcQuality={};
         auto* size=prop(j.get(),"directHeight");
@@ -209,6 +210,7 @@ struct Hub {
         }
         if(history.empty()){dashboard.reset();visible=false;page={};return;}
         page=std::move(history.back());history.pop_back();
+        if(inDeck()){deckDirty=true;updateDeck();}
         if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
     }
     void leave(){
@@ -241,7 +243,7 @@ struct Hub {
             parts.resize(pdf.doc->pages);part=pdf.at;
             picture.swap(pdf.pixels);pdf.pixels.clear();pw=pdf.width;ph=pdf.height;
         }
-        updatePc();pumpGame();searchPage();updateGallery();updateHome();
+        updatePc();pumpGame();searchPage();updateGallery();updateHome();updateDeck();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -623,7 +625,7 @@ struct Hub {
         if(game.live())return true;
         if(evo_keyboard_is_open())return true;
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
-        if(railInput(keys))return true;
+        if(railInput(keys) || deckInput(keys))return true;
         if(mosaic.active && !reading && editStack(keys))return true;
         if(mosaic.active && !reading && ((keys&PadButtons::TouchPad) ||
            (mosaic.fullscreen && (keys&PadButtons::Circle)))){
