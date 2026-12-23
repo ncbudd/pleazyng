@@ -14,8 +14,14 @@ int main(int argc,char** argv){
     assert(zip.localFile("OPS/two.xhtml","../p/%31.jpg#page")=="p/1.jpg");
     assert(zip.localFile("OPS/two.xhtml","../../p/1.jpg").empty());
     assert(zip.localFile("OPS/two.xhtml","https://example.org/p/1.jpg").empty());
-    assert(zip.pageImage("OPS/two.xhtml","<html><body><img src='../p/1.jpg'/></body></html>")=="p/1.jpg");
-    assert(zip.pageImage("OPS/two.xhtml","<svg xmlns:xlink='http://www.w3.org/1999/xlink'><image xlink:href='../p/1.jpg'/></svg>")=="p/1.jpg");
+    std::map<int,string> images;
+    auto mixed=zip.chapterRows("OPS/two.xhtml",R"(<html xmlns:xlink="http://www.w3.org/1999/xlink">
+        <head><title>Hide</title></head><body>First<img src="../p/1.jpg" alt="Chart"/>
+        <img src="../p/2.png"/>Middle<svg><image xlink:href="../p/10.jpg"/></svg>
+        <script><img src="../p/1.jpg"/></script><img src="https://example.org/evil.jpg" alt="Last"/>
+        </body></html>)",90,images);
+    assert(mixed==vector<string>({"First","Chart","Illustration 2","Middle","Illustration 3","Last"}));
+    assert(images.size()==3 && images.at(1)=="p/1.jpg" && images.at(2)=="p/2.png" && images.at(4)=="p/10.jpg");
     auto text=lines(zip.read(chapters.front()),true,90);
     assert(text==vector<string>({"Hello & welcome","Read more"}));
     assert(zip.open(argv[2]) && zip.read("OPS/two.xhtml").empty());

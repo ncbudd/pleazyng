@@ -29,6 +29,17 @@ g++ -std=c++17 -pthread -Ips5/native -I"$moon/src/gamestream" -I"$moon/third_par
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"
+python3 - "$tmp" <<'PYFIX'
+from pathlib import Path
+import sys, zipfile
+d = Path(sys.argv[1])
+with zipfile.ZipFile(d / 'illustrated.epub', 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('META-INF/container.xml', '<container><rootfile full-path="OPS/book.opf"/></container>')
+    z.writestr('OPS/book.opf', '<package><manifest><item id="a" href="one.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>')
+    z.writestr('OPS/one.xhtml', '<html><body><p>Begin</p><img src="one.jpg" alt="Map"/><img src="two.jpg" alt="Plate"/><p>End</p></body></html>')
+    for name in ('one', 'two'):
+        z.write(d / 'play.jpg', f'OPS/{name}.jpg')
+PYFIX
 (cd "$tmp" && ./controller)
 python3 ps5/tests/grid.py "$tmp/controller"
 for color in red blue; do

@@ -8,6 +8,23 @@
     int zoom=0,scan=-1,hits=0;
     float panX=.5f,panY=0;
     string needle;
+    std::map<int,string> figures;
+    int firstRow=0,pastRow=0;
+    int visibleLines()const{return large?15:20;}
+    int lastLine()const{return std::max(firstRow,pastRow-visibleLines());}
+    void readRow(int row){
+        row=std::clamp(row,0,std::max(0,int(text.size())-1));
+        auto next=figures.lower_bound(row);
+        illustration=next!=figures.end() && next->first==row;
+        picture.clear();zoom=0;panX=.5f;panY=0;
+        if(illustration){
+            firstRow=line=row;pastRow=row+1;
+            drawPage(book.read(next->second,16u<<20));return;
+        }
+        firstRow=next==figures.begin()?0:std::prev(next)->first+1;
+        pastRow=next==figures.end()?int(text.size()):next->first;
+        line=std::min(row,lastLine());
+    }
 
     void readMarks(cJSON *state){
         large=cJSON_IsTrue(prop(state,"largePrint"));
@@ -71,7 +88,10 @@
         if(!toolsOpen || scan<0 || needle.empty())return;
         int i=scan++;
         vector<string> other;
-        if(i!=part)other=lines(book.read(parts[i]),true,large?72:95);
+        if(i!=part && !oneOf(extension(parts[i]),"|png|jpg|jpeg|bmp|webp|")){
+            std::map<int,string> unused;
+            other=book.chapterRows(parts[i],book.read(parts[i]),large?72:95,unused);
+        }
         auto &source=i==part?text:other;
         for(int row=0;row<(int)source.size() && hits<200;row++){
             if(folded(source[row]).find(needle)==string::npos)continue;
@@ -120,6 +140,8 @@
                 needle=folded(s);scan=hits=0;
             });
         });
+        if(!figures.empty())add("Chapter illustrations","Open an image at its original resolution",
+            std::to_string(figures.size()),[this]{figureList(0);});
         if(comic || illustration)add("Page direction","Swap Left and Right when viewing illustrated pages",
             rtl?"Right to left":"Left to right",[this]{rtl=!rtl;save();openTools();});
         auto key=keyFor(book.path);
@@ -133,6 +155,20 @@
             for(int i=std::max(0,part-200);i<std::min((int)parts.size(),part+201);++i)
                 add("Chapter "+std::to_string(i+1),parts[i].substr(parts[i].rfind('/')+1),
                     part==i?"Current":"",[this,i]{closeTools();chapter(i);});
+        }
+    }
+    void figureList(int start){
+        page={"Illustrations",bookName,{},0};
+        add("Reading menu","Return to bookmarks","",[this]{openTools();});
+        if(start>0)add("Previous page","","",[this,start]{figureList(start-100);});
+        int n=0;
+        for(auto &entry:figures){
+            if(n++<start)continue;
+            if(n>start+100){
+                add("Next page","","",[this,start]{figureList(start+100);});break;
+            }
+            int row=entry.first;
+            add(text[row],positionName(part,row),line==row?"Current":"",[this,row]{closeTools();readRow(row);});
         }
     }
     bool bookLeft=false;
@@ -166,9 +202,11 @@
         }
         if(keys&(Down|Cross|(image && rtl?Left:Right))){
             if(line<lastLine())line=std::min(lastLine(),line+((keys&Down)?1:visibleLines()-1));
+            else if(!comic && pastRow<int(text.size()))readRow(pastRow);
             else if(part+1<(int)parts.size())chapter(part+1);
         }else if(keys&(Up|(image && rtl?Right:Left))){
-            if(line)line=std::max(0,line-((keys&Up)?1:visibleLines()-1));
+            if(line>firstRow)line=std::max(firstRow,line-((keys&Up)?1:visibleLines()-1));
+            else if(!comic && firstRow>0)readRow(firstRow-1);
             else if(part>0)chapter(part-1,60000);
         }
     }

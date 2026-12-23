@@ -197,7 +197,7 @@ struct Hub {
                 if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
                 positions[book.path]={part,line};save();
             }
-            reading=false;picture.clear();book={};parts.clear();text.clear();return;
+            reading=false;picture.clear();book={};parts.clear();text.clear();figures.clear();return;
         }
         if(history.empty()){visible=false;page={};return;}
         page=std::move(history.back());history.pop_back();
@@ -460,8 +460,6 @@ struct Hub {
         auto it=positions.find(path);
         chapter(it==positions.end()?0:it->second.first,it==positions.end()?0:it->second.second);
     }
-    int visibleLines()const{return large?15:20;}
-    int lastLine()const{return std::max(0,(int)text.size()-visibleLines());}
     void drawPage(const string& raw){
             auto bytes=(const stbi_uc*)raw.data();int comp;
             if(raw.size()>=12 && !std::memcmp(bytes,"RIFF",4) && !std::memcmp(bytes+8,"WEBP",4)){
@@ -481,7 +479,7 @@ struct Hub {
             std::memcpy(picture.data(),image,picture.size()*4);stbi_image_free(image);
     }
     void chapter(int index,int at=0){
-        illustration=false;panX=.5f;panY=0;
+        illustration=false;panX=.5f;panY=0;figures.clear();firstRow=pastRow=0;
         if(comic && remotePages.empty() && extension(book.path)=="pdf"){
             if(!pdf.start(book.path,index)){back();page.hint="Closing previous PDF. Try again shortly.";return;}
             busy=true;loading="Rendering PDF";line=0;text.clear();picture.clear();return;
@@ -501,11 +499,8 @@ struct Hub {
                 illustration=true;drawPage(book.read(parts[part],16u<<20));return;
             }
             auto raw=epub?book.read(parts[part]):readSmall(book.path,4u<<20);
-            text=lines(raw,epub,large?72:95);line=std::clamp(at,0,lastLine());
-            if(epub && text.empty()){
-                auto image=book.pageImage(parts[part],raw);
-                if(!image.empty()){illustration=true;drawPage(book.read(image,16u<<20));}
-            }
+            text=epub?book.chapterRows(parts[part],raw,large?72:95,figures):lines(raw,false,large?72:95);
+            readRow(at);
         }
     }
     void paneMenu(bool remember=true){
@@ -659,6 +654,7 @@ struct Hub {
         if(grid || (reading && !toolsOpen && (comic || illustration) && !busy)){
             evo_rmlui_image_params_t p{};
             string title=grid?gridStatus():bookName+"   /   "+where;
+            if(illustration && line<int(text.size()))title+="   /   "+text[line];
             if(mosaic.reading)title+="   /   L3  Audio     R3  Mute     Touchpad  Move     Circle  Stop panes";
             else if(!grid)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
             p.title=title.c_str();
@@ -669,10 +665,10 @@ struct Hub {
         if(reading && !toolsOpen && !busy){
             evo_rmlui_reader_params_t p{};
             p.title=bookName.c_str();p.subtitle=where.c_str();p.badge="READING";p.face=large?2:0;
-            p.line_count=std::min(visibleLines(),(int)text.size()-line);
+            p.line_count=std::max(0,std::min(visibleLines(),pastRow-line));
             for(int i=0;i<p.line_count;i++)p.lines[i]=text[line+i].c_str();
-            p.progress=(double)line/std::max(1,lastLine());
-            p.visible_frac=std::min(1.,(double)visibleLines()/std::max(1,(int)text.size()));
+            p.progress=(double)line/std::max(1,int(text.size())-1);
+            p.visible_frac=std::min(1.,(double)p.line_count/std::max(1,(int)text.size()));
             p.footnote=mosaic.reading?"L3  Next pane    R3  Mute    Touchpad  Move    Options  Menu    Circle  Stop panes":"Left / Right  Page    Triangle  Size    Square  Bookmark    Options  Reading menu    Circle  Close";
             if(text.empty())p.notice="No readable text on this page. R1 skips to the next chapter.";
             evo_rmlui_update_reader(&p);evo_rmlui_render_reader(fb,w,h);return;

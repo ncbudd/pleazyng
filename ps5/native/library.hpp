@@ -309,20 +309,10 @@ struct Archive {
         }
         return safe(result) && entries.count(result)?result:"";
     }
-    string pageImage(const string& chapter,const string& raw)const{
-        auto doc=xml(raw);
-        if(!doc)return {};
-        string page;
-        visit(xmlDocGetRootElement(doc.get()),[&](xmlNode *node){
-            if(!page.empty() || tag(node,"script"))return false;
-            if(tag(node,"img") || tag(node,"image")){
-                auto member=localFile(chapter,attr(node,tag(node,"img")?"src":"href"));
-                if(oneOf(extension(member),"|png|jpg|jpeg|bmp|webp|"))page=member;
-            }
-            return true;
-        });
-        return page;
-    }
+    // Use the same logical rows for rendering, search hits, bookmarks and resume.
+    // Only member names are retained. Decode the selected illustration on demand.
+    vector<string> chapterRows(const string& chapter,const string& raw,size_t width,
+                               std::map<int,string>& images) const;
     vector<string> spine() const {
         string opfPath;
         auto doc=xml(read("META-INF/container.xml"));
@@ -377,5 +367,48 @@ inline vector<string> lines(const string& src,bool markup,size_t width) {
         line+=char(c);
     }
     flush();return out;
+}
+inline vector<string> Archive::chapterRows(const string& chapter,const string& raw,size_t width,
+                                            std::map<int,string>& images) const {
+    images.clear();
+    auto doc=xml(raw);
+    if(!doc)doc=xml(raw,true);
+    if(!doc)return {};
+    vector<string> rows;
+    string buffer;
+    auto flush=[&]{
+        for(auto& row:lines(buffer,false,width)){
+            if(rows.size()>=60000)break;
+            rows.push_back(std::move(row));
+        }
+        buffer.clear();
+    };
+    auto walk=[&](auto&& self,xmlNode* node)->void{
+        for(auto n=node;n && rows.size()<60000;n=n->next){
+            if(n->type==XML_TEXT_NODE && n->content)buffer+=reinterpret_cast<const char*>(n->content);
+            if(n->type!=XML_ELEMENT_NODE || tag(n,"head") || tag(n,"style") || tag(n,"script") ||
+               tag(n,"noscript") || tag(n,"defs") || tag(n,"title") || tag(n,"template"))continue;
+            if(tag(n,"img") || tag(n,"image")){
+                auto ref=attr(n,tag(n,"img")?"src":"href");
+                if(ref.empty())ref=attr(n,"xlink:href");
+                auto member=localFile(chapter,ref);
+                auto alt=attr(n,"alt");
+                if(!oneOf(extension(member),"|png|jpg|jpeg|bmp|webp|")){
+                    buffer+=alt;continue;
+                }
+                flush();
+                if(rows.size()>=60000)return;
+                images.emplace(int(rows.size()),std::move(member));
+                rows.push_back(alt.empty()?"Illustration "+std::to_string(images.size()):alt);
+                continue;
+            }
+            self(self,n->children);
+            if(tag(n,"p") || tag(n,"br") || tag(n,"div") || tag(n,"li") || tag(n,"h1") ||
+               tag(n,"h2") || tag(n,"h3") || tag(n,"figcaption") || tag(n,"tr"))buffer+='\n';
+        }
+    };
+    walk(walk,xmlDocGetRootElement(doc.get()));
+    flush();
+    return rows;
 }
 } // namespace plz

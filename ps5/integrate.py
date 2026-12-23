@@ -78,11 +78,11 @@ def integrate(app):
                 return EVO_NET_ERR_REDIRECTS;
             }
             size_t loc_len = 0;""")
-    # The image viewer passes its pixel pointer as a tag. Expire its stale
-    # frames promptly at any resolution, leaving the cover cache alone.
+    # Expire viewer and live-stream textures once the in-flight GPU frames
+    # retire. Static artwork retains the normal cover-cache lifetime.
     cache = app / "ui_kit/src/evo_hui_screens.cpp"
     replace(cache, '"px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)',
-            'tag == reinterpret_cast<std::uint64_t>(data) ? "px:view:%p:%dx%d:%llx:%llx" : "px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)')
+            '(tag == reinterpret_cast<std::uint64_t>(data) || (tag >> 48) == 0xf1ee || (tag >> 48) == 0xf1ef) ? "px:view:%p:%dx%d:%llx:%llx" : "px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)')
     replace(cache, "++it->second.idle_frames > 120", '''++it->second.idle_frames >
             (it->first.compare(0, 8, "px:view:") == 0 ? 4 : 120)''')
     package = app.parent.parent / "scripts/package-app.sh"
@@ -460,15 +460,6 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
             """uint32_t tex = grid?0:ctx.textures.pixels(pixels_, w_, h_, pleazyng_game_frame(pixels_)
                           ?0xf1ef000000000000ULL:reinterpret_cast<uint64_t>(pixels_));""")
     replace(extra,'std::string t = title_ + "   " + dim;', 'std::string t = grid ? title_ : title_ + "   " + dim;')
-    # Short-lived texture keys for video. Release after the GPU's in-flight
-    # buffers have retired, independently of source size and layout.
-    replace(view,'std::snprintf(key, sizeof(key), "px:%p:%dx%d:%llx:%llx",',
-            """bool streaming=(tag>>48)==0xf1ee || (tag>>48)==0xf1ef;
-    std::snprintf(key, sizeof(key), streaming?"mv:%p:%dx%d:%llx:%llx":"px:%p:%dx%d:%llx:%llx",""")
-    replace(view, """if (it->first.compare(0, 3, "px:") == 0 && ++it->second.idle_frames >
-            (it->first.find(":960x540:") != std::string::npos ? 4 : 120))""",
-            """bool video=it->first.compare(0,3,"mv:")==0;
-        if ((video || it->first.compare(0,3,"px:")==0) && ++it->second.idle_frames > (video?4:120))""")
     replace(extra,'    Rect card{lx, 220, 1824.0f - lx, 760};',"""    const int pane=pleazyngCompanion(list,ctx);
     if(pane)lx=pane<0?744.f:40.f;
     Rect card{lx, 220, pane?1136.f:1824.0f-lx, 760};""")
