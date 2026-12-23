@@ -190,7 +190,38 @@ int pleazyng_jellyfin_books(char *base,size_t n,char *auth,size_t cap,char *user
     WANT="${TFLAGS[*]} ${APP_DEFS} -I$BUILD/unarr"''')
 
 
+def dual_track(app):
+    demux=app / 'media/src/evo_demux.c'
+    controller=app / 'core/src/services/PlaybackController.cpp'
+    replace(demux,'#include "evo_demux.h"', """#include "evo_demux.h"
+#include "pleazyng/dual.hpp"
+extern int pleazyng_fel_enabled(void);
+void pleazyng_dual_prepare(void *format,int base){
+    if(pleazyng_fel_enabled())plz_find_el((AVFormatContext*)format,base,1);
+}""")
+    replace(controller,'#include "evo_demux.h"', '''#include "evo_demux.h"
+extern "C" void pleazyng_dual_prepare(void *,int);''')
+    replace(controller,'        chosen_program = programOfStream(play_fmt, video_stream_index);',
+            """        pleazyng_dual_prepare(play_fmt, video_stream_index);
+        chosen_program = programOfStream(play_fmt, video_stream_index);""")
+    replace(demux,'    while (demux_thread_running) {', """    plz_dual layers;
+    plz_dual_begin(&layers,play_fmt,video_stream_index,pleazyng_fel_enabled());
+    while (demux_thread_running) {""")
+    replace(demux,'        if (prospero_process_seek_request()) {',
+            """        if (prospero_process_seek_request()) {
+            plz_dual_reset(&layers,0);""")
+    replace(demux,"""            av_read_frame(
+                play_fmt,
+                pkt
+            );""","""            plz_dual_read(&layers,play_fmt,pkt);""")
+    replace(demux,'                demux_recover(read_result);',"""                plz_dual_reset(&layers,0);
+                demux_recover(read_result);""")
+    replace(demux,'    av_packet_free(&pkt);', """    plz_dual_reset(&layers,1);
+    av_packet_free(&pkt);""")
+
+
 def video(app):
+    dual_track(app)
     decoder = app / 'media/src/evo_vdec_ffmpeg.c'
     replace(decoder, '#include "evo_dovi.h"', '''#include "evo_dovi.h"
 #include "pleazyng/fel.hpp"
@@ -327,6 +358,9 @@ def navigation(app):
     with launch.open("a") as out:
         out.write("""
 extern "C" bool pleazyng_list_active(){return plz::hub().inList;}
+extern "C" void pleazyng_viewport(const void *pixels,float *x,float *y,float *w,float *h){
+    plz::hub().viewport(pixels,*x,*y,*w,*h);
+}
 extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,const char **icons){
     auto &h=plz::hub();
     int n=std::min(16,(int)h.destinations.rows.size());
@@ -339,6 +373,11 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
     return n;
 }
 """)
+    extra=app / "ui_kit/src/evo_hui_extra.cpp"
+    replace(extra,"            list.image(tex, r, ::hui::gfx::kFullUv, kWhite);",
+            """            pleazyng_viewport(pixels_,&r.x,&r.y,&r.w,&r.h);
+            list.image(tex, r, ::hui::gfx::kFullUv, kWhite);""")
+    extra.write_text('extern "C" void pleazyng_viewport(const void*,float*,float*,float*,float*);\n'+extra.read_text())
     kit=app / "ui_kit/src/evo_hui_app.cpp"
     replace(kit,"    if (with_rail)", "    if (with_rail && screen!=Screen::home && !(screen==Screen::list && pleazyng_list_active()))")
     kit.write_text('extern "C" bool pleazyng_list_active();\n'+kit.read_text())

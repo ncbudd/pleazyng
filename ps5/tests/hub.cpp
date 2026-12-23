@@ -55,9 +55,9 @@ void pleazyng_secret_input(const char*,evo_keyboard_cb callback,void* user){
 }
 static evo_net_cb callback;
 static void* request;
-static std::string url,post,header,range;
-int evo_net_request_async(const char*,const char* path,const char* body,const char** headers,int n,evo_net_cb cb,void* arg){
-    assert(!callback);url=path;post=body?body:"";header=n>=2?headers[1]:"";range=n==3?headers[2]:"";
+static std::string url,post,header,range,verb;
+int evo_net_request_async(const char* method,const char* path,const char* body,const char** headers,int n,evo_net_cb cb,void* arg){
+    assert(!callback);verb=method;url=path;post=body?body:"";header=n>=2?headers[1]:"";range=n==3?headers[2]:"";
     if(n)assert(std::string(headers[0])=="X-Pleazyng-Private: 1" && url.find("https://")==0);
     callback=cb;request=arg;return 0;
 }
@@ -224,7 +224,17 @@ int main(int argc,char** argv){
     assert(h.relative("https://books.test/a","//example.org/key").empty());
     reply(R"(<feed><entry><title>Local</title><link rel="http://opds-spec.org/acquisition" href="local.txt" type="text/plain"/></entry><entry><title>Other</title><link rel="http://opds-spec.org/acquisition" href="https://example.org/key.txt"/></entry></feed>)");
     assert(h.page.rows.size()==1);click("Local");assert(url=="https://library.example.org/feed/local.txt");
-    reply("example book");assert(h.reading && h.text.front()=="example book");h.back();h.back();
+    reply("example book");assert(h.reading && h.text.front()=="example book");
+    h.input(PadButtons::Square);assert(h.markIndex()==0);
+    {plz::Hub restored;restored.load();assert(restored.bookmarks.size()==1);}
+    h.input(PadButtons::Options);assert(h.toolsOpen);
+    click("Find in book");enter("EXAMPLE");h.update();
+    assert(h.page.rows.size()==2 && h.hits==1);click("example book");
+    assert(!h.toolsOpen && h.reading && h.page.title=="OPDS");
+    h.input(PadButtons::Options);click("Remove bookmark");assert(h.bookmarks.empty());
+    click("Go to chapter");enter("2");assert(h.toolsOpen);
+    click("Go to chapter");enter("1");assert(!h.toolsOpen);
+    h.back();h.back();
     click("Jellyfin books");assert(header=="Authorization: MediaBrowser test");
     assert(url.find("/media/Items?UserId=user1")!=std::string::npos);
     reply(R"({"Items":[{"Id":"item1","Name":"Comic","Container":"cbr","MediaSources":[{"Size":25}]}]})");
@@ -244,8 +254,36 @@ int main(int argc,char** argv){
     reply("OPDS 2 reading");assert(h.reading && h.text.front()=="OPDS 2 reading");h.back();h.back();
     click("Komga");enter("https://komga.example.org");enter("reader-key");assert(header=="X-API-Key: reader-key");
     reply(R"({"content":[{"id":"bk2","name":"Book","media":{"pagesCount":2}}]})");
+    click("Libraries");assert(verb=="GET" && url=="https://komga.example.org/api/v1/libraries");
+    reply(R"([{"id":"a1","name":"Manga"}])");click("Manga");
+    assert(verb=="POST" && post.find("libraryId")!=std::string::npos);
+    reply(R"({"content":[{"id":"s2","metadata":{"title":"Saga"}}]})");click("Saga");
+    assert(post.find("seriesId")!=std::string::npos);reply(R"({"content":[]})");
+    h.back();h.back();h.back();
+    click("Reading lists");reply(R"({"content":[{"id":"r1","name":"Order"}]})");click("Order");
+    assert(verb=="GET" && url.find("readlists/r1/books?")!=std::string::npos);
+    reply(R"({"content":[{"id":"bk3","name":"Third","media":{"pagesCount":4},"readProgress":{"page":3}}]})");
+    click("Third");assert(h.part==2);reply("bad");h.back();h.back();h.back();
     click("Book");assert(url.find("/books/bk2/pages/0?")!=std::string::npos);
+    reply("unreadable");
+    h.input(PadButtons::Options);click("Page direction");h.back();
+    assert(h.rtl && h.reading && !h.toolsOpen);
+    h.picture={0xff00ff00};h.input(PadButtons::Options);click("Save to Komga");
+    assert(verb=="PATCH" && url=="https://komga.example.org/api/v1/books/bk2/read-progress");
+    assert(post==R"({"page":1,"completed":false})");reply("",204);
+    click("Resume from Komga");assert(verb=="GET" && url=="https://komga.example.org/api/v1/books/bk2");
+    reply(R"({"readProgress":{"page":1}})");assert(!h.toolsOpen && callback);reply("bad");
+    h.picture={0xff00ff00};h.input(PadButtons::Triangle);
+    float x=0,y=0,w=1920,ht=1080;
+    h.viewport(h.picture.data(),x,y,w,ht);
+    assert(w==2880 && ht==1620 && y==0 && x==-480);
+    h.input(PadButtons::Down);assert(h.panY>0 && !callback);
+    for(int i=0;i<3;i++)h.input(PadButtons::Triangle);
+    assert(!h.zoom);
+    h.input(PadButtons::Left);assert(url.find("/books/bk2/pages/1?")!=std::string::npos);
     h.back();reply("late");assert(!h.reading && h.picture.empty());h.back();
+    click("OPDS with password");enter("https://catalog.example.org/");enter("test");assert(secret);enter("123");
+    assert(header=="Authorization: Basic dGVzdDoxMjM=");reply("<feed/>");h.back();
     click("Audiobookshelf");enter("https://audio.example.org");enter("listen-key");
     assert(header=="Authorization: Bearer listen-key");
     reply(R"({"libraries":[{"id":"lib1","name":"Listen"}]})");click("Listen");

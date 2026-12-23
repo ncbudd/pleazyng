@@ -9,6 +9,9 @@
 #include "evo_net.h"
 #include "evo_provider.h"
 #include "cJSON.h"
+extern "C" {
+#include <libavutil/base64.h>
+}
 #include <dirent.h>
 #include <sys/stat.h>
 #include <cstdlib>
@@ -96,7 +99,7 @@ struct Hub {
     }
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
-        gridWrite(j.get());
+        gridWrite(j.get());writeMarks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -127,7 +130,7 @@ struct Hub {
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
-        gridRead(prop(j.get(),"multiview"));
+        gridRead(prop(j.get(),"multiview"));readMarks(j.get());
         auto preferred=str(j.get(),"startup");
         for(string id:plztv::startup)if(preferred==id)startup=id;
         auto saved=str(j.get(),"server");
@@ -138,7 +141,7 @@ struct Hub {
                !std::strncmp(u->valuestring,"https://",8) && !std::strpbrk(u->valuestring,"?#"))feeds.emplace_back(u->valuestring);
         for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
             auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
-            if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,8191),std::clamp(l->valueint,0,60000)};
+            if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,9999),std::clamp(l->valueint,0,60000)};
         }
     }
     void show(string title,string hint,bool remember=true){
@@ -154,8 +157,9 @@ struct Hub {
         sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
         if(mosaic.active){mosaic.close();return;}
+        if(toolsOpen){closeTools();return;}
         if(reading){
-            remotePages.clear();
+            remotePages.clear();zoom=0;illustration=false;
             if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
             positions[book.path]={part,line};save();
             reading=false;picture.clear();book={};parts.clear();text.clear();return;
@@ -164,6 +168,7 @@ struct Hub {
         page=std::move(history.back());history.pop_back();
     }
     void leave(){
+        closeTools();
         if(game.live() || mosaic.active || reading || sensitive)back();
         abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
@@ -181,7 +186,7 @@ struct Hub {
         if(startPending){
             startPending=false;activateTab(tabIndex(startup));return;
         }
-        pumpGame();
+        pumpGame();searchPage();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -200,7 +205,7 @@ struct Hub {
     }
     using Result=std::function<void(const string&)>;
     struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit; };
-    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader=""){
+    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
         const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str(),extraHeader.c_str()};
@@ -208,7 +213,7 @@ struct Hub {
         if(!extraHeader.empty())headers[count++]=extraHeader.c_str();
         auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit};
         busy=true;
-        int status=evo_net_request_async(body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
+        int status=evo_net_request_async(patch?"PATCH":body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
             headers,count,
             [](int ok,int code,const char* bytes,size_t size,void* data){
                 std::unique_ptr<Request> r(static_cast<Request*>(data));
@@ -236,6 +241,7 @@ struct Hub {
 #include "discovery.hpp"
 #include "game.hpp"
 #include "remote.hpp"
+#include "reader.hpp"
     void refresh(){
         fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
             Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
@@ -424,6 +430,7 @@ struct Hub {
             std::memcpy(picture.data(),image,picture.size()*4);stbi_image_free(image);
     }
     void chapter(int index,int at=0){
+        illustration=false;panX=.5f;panY=0;
         part=std::clamp(index,0,(int)parts.size()-1);line=0;text.clear();picture.clear();
         if(comic){
             if(!remotePages.empty()){
@@ -435,8 +442,15 @@ struct Hub {
             drawPage(raw);
         }else{
             bool epub=extension(book.path)=="epub";
+            if(epub && oneOf(extension(parts[part]),"|png|jpg|jpeg|bmp|webp|")){
+                illustration=true;drawPage(book.read(parts[part],16u<<20));return;
+            }
             auto raw=epub?book.read(parts[part]):readSmall(book.path,4u<<20);
             text=lines(raw,epub,large?72:95);line=std::clamp(at,0,lastLine());
+            if(epub && text.empty()){
+                auto image=book.pageImage(parts[part],raw);
+                if(!image.empty()){illustration=true;drawPage(book.read(image,16u<<20));}
+            }
         }
     }
     void paneMenu(bool remember=true){
@@ -539,6 +553,7 @@ struct Hub {
     bool input(uint32_t keys){
         if(game.live())return true;
         if(evo_keyboard_is_open())return true;
+        if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
         if(railInput(keys))return true;
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
@@ -556,18 +571,8 @@ struct Hub {
             if(keys&PadButtons::Cross){
                 promote(mosaic.focus);
             }
-        }else if(reading){
-            if(keys&PadButtons::L1){if(part>0)chapter(part-1);}
-            else if(keys&PadButtons::R1){if(part+1<(int)parts.size())chapter(part+1);}
-            else if(!comic && (keys&PadButtons::Triangle)){
-                int offset=line*(large?72:95);large=!large;chapter(part,offset/(large?72:95));
-            }else if(keys&(PadButtons::Down|PadButtons::Right|PadButtons::Cross)){
-                if(line<lastLine())line=std::min(lastLine(),line+((keys&PadButtons::Down)?1:visibleLines()-1));
-                else if(part+1<(int)parts.size())chapter(part+1);
-            }else if(keys&(PadButtons::Up|PadButtons::Left)){
-                if(line)line=std::max(0,line-((keys&PadButtons::Up)?1:visibleLines()-1));
-                else if(part>0)chapter(part-1,60000);
-            }
+        }else if(reading && !toolsOpen){
+            readerInput(keys);
         }else if(!page.rows.empty()){
             int count=(int)page.rows.size();
             if(keys&PadButtons::Up)page.pos=(page.pos+count-1)%count;
@@ -587,22 +592,24 @@ struct Hub {
             p.w=game.large?pw:Mosaic::width;p.h=game.large?ph:Mosaic::height;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
-        if(mosaic.active || (reading && comic && !busy)){
+        if(reading && !toolsOpen && markIndex()>=0)where+="   •   Bookmarked";
+        if(mosaic.active || (reading && !toolsOpen && (comic || illustration) && !busy)){
             evo_rmlui_image_params_t p{};
             string title=mosaic.active?gridStatus():bookName+"   /   "+where;
+            if(!mosaic.active)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
             p.title=title.c_str();
             p.pixels=mosaic.active?mosaic.draw():(picture.empty()?nullptr:picture.data());
             p.w=mosaic.active?Mosaic::width:pw;p.h=mosaic.active?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
-        if(reading && !busy){
+        if(reading && !toolsOpen && !busy){
             evo_rmlui_reader_params_t p{};
             p.title=bookName.c_str();p.subtitle=where.c_str();p.badge="READING";p.face=large?2:0;
             p.line_count=std::min(visibleLines(),(int)text.size()-line);
             for(int i=0;i<p.line_count;i++)p.lines[i]=text[line+i].c_str();
             p.progress=(double)line/std::max(1,lastLine());
             p.visible_frac=std::min(1.,(double)visibleLines()/std::max(1,(int)text.size()));
-            p.footnote="Left / Right  Page     L1 / R1  Chapter     Triangle  Text size     Circle  Save and close";
+            p.footnote="Left / Right  Page    Triangle  Size    Square  Bookmark    Options  Reading menu    Circle  Close";
             if(text.empty())p.notice="No readable text on this page. R1 skips to the next chapter.";
             evo_rmlui_update_reader(&p);evo_rmlui_render_reader(fb,w,h);return;
         }

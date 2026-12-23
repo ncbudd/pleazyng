@@ -85,8 +85,8 @@
         remoteAuth.clear();remoteBase.clear();
         show("Remote libraries","HTTPS servers. Credentials stay in this session.");
         add("Jellyfin books","Use your signed-in Jellyfin server","",[this]{jellyBooks(0,"");});
-        for(string kind:{"Komga","Audiobookshelf","BookOrbit","OPDS","OPDS with token"}){
-            add(kind,kind=="Komga"?"Books, manga and comics":kind=="Audiobookshelf"?"Books, audio and podcast episodes":"Browse a book catalog","",[this,kind]{
+        for(string kind:{"Komga","Komga with password","Audiobookshelf","BookOrbit","OPDS","OPDS with token","OPDS with password"}){
+            add(kind,kind.find("Komga")==0?"Books, manga and comics":kind=="Audiobookshelf"?"Books, audio and podcast episodes":"Browse a book catalog","",[this,kind]{
                 prompt("HTTPS server or catalog URL",[this,kind](string base){
                     if(origin(base).empty() || base.find_first_of("?#")!=string::npos){
                         page.hint="Enter a valid HTTPS address without query parameters";return;
@@ -94,6 +94,23 @@
                     if(kind.find("OPDS")!=0)while(base.back()=='/')base.pop_back();
                     remoteAuth.clear();remoteBase.clear();
                     if(kind=="BookOrbit"){orbitLogin(base);return;}
+                    if(kind=="Komga with password" || kind=="OPDS with password"){
+                        prompt("Username",[this,kind,base](string user){
+                            if(user.find(':')!=string::npos){page.hint="Username cannot contain a colon";return;}
+                            prompt("Password",[this,user,kind,base](string pass){
+                                string credentials=user+":"+pass;
+                                char encoded[1400];
+                                if(!av_base64_encode(encoded,sizeof encoded,
+                                    reinterpret_cast<const uint8_t*>(credentials.data()),int(credentials.size()))){
+                                    page.hint="Login too long";return;
+                                }
+                                remoteBase=base;remoteAuth=string("Authorization: Basic ")+encoded;
+                                if(kind=="Komga with password")komga(0,"");
+                                else opds(base);
+                            },true);
+                        });
+                        return;
+                    }
                     auto start=[this,kind,base](string key){
                         if(key.find_first_of("\r\n")!=string::npos)return;
                         remoteBase=base;
@@ -155,29 +172,91 @@
             if(!next.empty())add("Next page","","",[this,next]{opds(next);});
         });
     }
-    void komga(int number,string term){
-        string url=remoteBase+"/api/v1/books/list?page="+std::to_string(number)+"&size=50&sort=metadata.numberSort,asc";
-        fetch(url,term.empty()?"{}":object({{"fullTextSearch",term}}),remoteAuth,[this,term,number](const string& body){
+    // Match KomgaSourceAdapter, preserving the order of crossover read lists.
+    void komga(int number,string term,string kind="books",string parent=""){
+        bool series=kind=="library" || kind=="collection";
+        bool folders=kind=="libraries" || kind=="collections" || kind=="readlists";
+        string path=remoteBase+"/api/v1/",data;
+        string params="?page="+std::to_string(number)+"&size=50";
+        if(folders)path+=kind+(kind=="libraries"?"":params+(term.empty()?"":"&search="+encode(term)));
+        else if(kind=="readlist")path+="readlists/"+parent+"/books"+params;
+        else{
+            path+=series?"series/list":"books/list";
+            path+=params+(series?"&sort=metadata.titleSort,asc":"&sort=metadata.numberSort,asc");
+            Json query(cJSON_CreateObject(),cJSON_Delete);
+            if(!term.empty())cJSON_AddStringToObject(query.get(),"fullTextSearch",term.c_str());
+            if(!parent.empty()){
+                auto cond=cJSON_CreateObject(),clause=cJSON_CreateObject();
+                cJSON_AddStringToObject(clause,"operator","is");
+                cJSON_AddStringToObject(clause,"value",parent.c_str());
+                cJSON_AddItemToObject(cond,(kind+"Id").c_str(),clause);
+                cJSON_AddItemToObject(query.get(),"condition",cond);
+            }
+            data=asJson(query.get());
+        }
+        fetch(path,data,remoteAuth,[this,term,number,kind,parent,folders,series](const string& body){
             Json reply(cJSON_ParseWithLength(body.data(),body.size()),cJSON_Delete);
-            auto rows=prop(reply.get(),"content");
-            if(!cJSON_IsArray(rows)){page.hint="Komga did not return a book list";return;}
-            show("Komga",term.empty()?"Browse books":term);
-            add("Search","Titles and authors","",[this]{prompt("Search Komga",[this](string query){komga(0,query);});});
+            auto rows=kind=="libraries"?reply.get():prop(reply.get(),"content");
+            if(!cJSON_IsArray(rows)){page.hint="Komga did not return a list";return;}
+            show("Komga",term.empty()?"Browse "+kind:term);
+            if(kind!="readlist" && kind!="libraries"){
+                add("Search","Search this section","",[this,kind,parent]{
+                    prompt("Search Komga",[this,kind,parent](string query){komga(0,query,kind,parent);});
+                });
+            }
+            if(kind=="books" && number==0 && term.empty()){
+                add("Libraries","Browse series by library","",[this]{komga(0,"","libraries");});
+                add("Collections","Series grouped by collection","",[this]{komga(0,"","collections");});
+                add("Reading lists","Follow the server reading order","",[this]{komga(0,"","readlists");});
+            }
             for(auto row=rows->child;row;row=row->next){
                 auto id=safeId(str(row,"id")),title=str(prop(row,"metadata"),"title");
                 if(title.empty())title=str(row,"name");
+                if(id.empty() || title.empty())continue;
+                if(folders || series){
+                    string next=series?"series":kind=="libraries"?"library":kind=="collections"?"collection":"readlist";
+                    add(title,series?"Series":"Open","",[this,id,next]{komga(0,"",next,id);});
+                    continue;
+                }
                 auto count=prop(prop(row,"media"),"pagesCount");
-                if(id.empty() || !count || count->valueint<=0 || count->valueint>10000)continue;
+                if(!cJSON_IsNumber(count) || count->valueint<=0 || count->valueint>10000)continue;
                 int pages=count->valueint;
-                add(title,std::to_string(pages)+" pages","Read",[this,id,title,pages]{
+                auto progress=prop(row,"readProgress");
+                auto pos=prop(progress,"page");
+                int resume=cJSON_IsNumber(pos)?std::clamp(pos->valueint,1,pages):1;
+                bool done=cJSON_IsTrue(prop(progress,"completed"));
+                add(title,std::to_string(pages)+" pages",done?"Finished":resume>1?"Resume":"Read",[this,id,title,pages,resume]{
                     remotePages=remoteBase+"/api/v1/books/"+id+"/pages/";
                     book={};book.path="komga/"+keyFor(remotePages);bookName=title;
                     comic=reading=true;parts.assign(pages,"");auto it=positions.find(book.path);
-                    chapter(it==positions.end()?0:it->second.first);
+                    chapter(it==positions.end()?resume-1:it->second.first);
                 });
             }
             auto pages=prop(reply.get(),"totalPages");
-            if(pages && number+1<pages->valueint)add("Next page","","",[this,number,term]{komga(number+1,term);});
+            if((pages && number+1<pages->valueint) || cJSON_IsFalse(prop(reply.get(),"last")))
+                add("Next page","","",[this,number,term,kind,parent]{komga(number+1,term,kind,parent);});
+        });
+    }
+    void serverProgress(){
+        if(remotePages.empty())return;
+        auto base=remotePages.substr(0,remotePages.size()-7);
+        add("Resume from Komga","Check the page saved on the server","",[this,base]{
+            fetch(base,"",remoteAuth,[this](const string& data){
+                Json state(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+                auto pos=prop(prop(state.get(),"readProgress"),"page");
+                if(!cJSON_IsNumber(pos) || pos->valueint<1 || pos->valueint>(int)parts.size()){
+                    page.hint="No saved page for this edition";return;
+                }
+                closeTools();chapter(pos->valueint-1);
+            });
+        });
+        if(picture.empty())return;
+        bool last=part+1==(int)parts.size();
+        add("Save to Komga",last?"Mark this book finished":"Update your server position",positionName(part,0),[this,base,last]{
+            string data="{\"page\":"+std::to_string(part+1)+",\"completed\":"+(last?"true":"false")+"}";
+            fetch(base+"/read-progress",data,remoteAuth,[this](const string&){
+                page.hint="Saved page "+std::to_string(part+1)+" to Komga";
+            },true,1u<<20,"",true);
         });
     }
     void audioCatalog(const string& library,int number){

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -279,6 +280,49 @@ struct Archive {
         std::sort(pages.begin(),pages.end(),natural);
         return pages;
     }
+    // Resolve only existing members of this archive, never filesystem paths.
+    string localFile(const string& source,string ref)const{
+        ref=ref.substr(0,ref.find_first_of("?#"));
+        if(ref.empty() || ref[0]=='/' || ref.find_first_of(":\\")!=string::npos)return {};
+        string decoded;
+        for(size_t i=0;i<ref.size();i++){
+            if(ref[i]!='%'){decoded+=ref[i];continue;}
+            if(i+2>=ref.size() || !std::isxdigit((unsigned char)ref[i+1]) || !std::isxdigit((unsigned char)ref[i+2]))return {};
+            int c=(int)std::strtol(ref.substr(i+1,2).c_str(),nullptr,16);
+            if(!c || c==47 || c==92)return {};
+            decoded+=char(c);i+=2;
+        }
+        string result=source.substr(0,source.rfind('/')+1);
+        size_t start=0;
+        while(start<decoded.size()){
+            size_t end=decoded.find('/',start);
+            auto part=decoded.substr(start,end-start);
+            if(part==".."){
+                if(result.empty())return {};
+                result.pop_back();result.resize(result.rfind('/')+1);
+            }else if(!part.empty() && part!="."){
+                result+=part;
+                if(end!=string::npos)result+='/';
+            }
+            if(end==string::npos)break;
+            start=end+1;
+        }
+        return safe(result) && entries.count(result)?result:"";
+    }
+    string pageImage(const string& chapter,const string& raw)const{
+        auto doc=xml(raw);
+        if(!doc)return {};
+        string page;
+        visit(xmlDocGetRootElement(doc.get()),[&](xmlNode *node){
+            if(!page.empty() || tag(node,"script"))return false;
+            if(tag(node,"img") || tag(node,"image")){
+                auto member=localFile(chapter,attr(node,tag(node,"img")?"src":"href"));
+                if(oneOf(extension(member),"|png|jpg|jpeg|bmp|webp|"))page=member;
+            }
+            return true;
+        });
+        return page;
+    }
     vector<string> spine() const {
         string opfPath;
         auto doc=xml(read("META-INF/container.xml"));
@@ -298,12 +342,11 @@ struct Archive {
             if(tag(n,"itemref") && attr(n,"linear")!="no") ids.push_back(attr(n,"idref"));
             return true;
         });
-        auto dir=opfPath.substr(0,opfPath.rfind('/')+1);
         for(const auto& id:ids) {
             auto it=items.find(id);
             if(it==items.end())continue;
-            auto file=dir+it->second.substr(0,it->second.find('#'));
-            if(entries.count(file))chapters.push_back(file);
+            auto file=localFile(opfPath,it->second);
+            if(!file.empty())chapters.push_back(file);
         }
         return chapters;
     }

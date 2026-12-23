@@ -31,3 +31,11 @@ gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/anvil.c "${media[@]}" -l
 "$tmp/anvil" "$player/assets/pleazyng/anvil-s.bin"
 gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/motion.c "${media[@]}" -o "$tmp/motion"
 "$tmp/motion" "$player/assets/pleazyng/anvil-s.bin"
+# Fake RPU payload for transport only. The FEL tests exercise reconstruction.
+cp "$tmp/el.hevc" "$tmp/layer.hevc"
+printf '\000\000\000\001\174\001\031\200' >> "$tmp/layer.hevc"
+ffmpeg -nostdin -v error -f lavfi -i "color=gray:s=128x128:r=24" -frames:v 1 -c:v libx265 \
+  -x265-params 'pools=1:frame-threads=1:log-level=error' -f hevc "$tmp/base.hevc"
+ffmpeg -nostdin -v error -r 24 -i "$tmp/base.hevc" -r 24 -i "$tmp/layer.hevc" -map 0:v -map 1:v -c copy "$tmp/dual.mp4"
+gcc -O2 -std=c11 ps5/tests/dual.c "${media[@]}" -lm -o "$tmp/dual"
+"$tmp/dual" "$tmp/dual.mp4"

@@ -10,6 +10,12 @@ int main(int argc,char** argv){
     assert(zip.comic()==vector<string>({"p/1.jpg","p/2.png","p/10.jpg"}));
     auto chapters=zip.spine();
     assert(chapters==vector<string>({"OPS/two.xhtml","OPS/one.xhtml"}));
+    assert(zip.localFile("OPS/two.xhtml","../p/1.jpg")=="p/1.jpg");
+    assert(zip.localFile("OPS/two.xhtml","../p/%31.jpg#page")=="p/1.jpg");
+    assert(zip.localFile("OPS/two.xhtml","../../p/1.jpg").empty());
+    assert(zip.localFile("OPS/two.xhtml","https://example.org/p/1.jpg").empty());
+    assert(zip.pageImage("OPS/two.xhtml","<html><body><img src='../p/1.jpg'/></body></html>")=="p/1.jpg");
+    assert(zip.pageImage("OPS/two.xhtml","<svg xmlns:xlink='http://www.w3.org/1999/xlink'><image xlink:href='../p/1.jpg'/></svg>")=="p/1.jpg");
     auto text=lines(zip.read(chapters.front()),true,90);
     assert(text==vector<string>({"Hello & welcome","Read more"}));
     assert(zip.open(argv[2]) && zip.read("OPS/two.xhtml").empty());
