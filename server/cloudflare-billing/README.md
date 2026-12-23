@@ -481,6 +481,21 @@ Google verifier consumes an unconsumed Play token before returning success.
 Lifetime access remained visible after all three tips, which grant no access.
 No receipt, purchase token, account header, or request body was recorded.
 
+### Live Worker readback — 2026-12-22
+
+Read-only Cloudflare API inspection after the emulator trial found the
+`pleazyng-billing-test` Worker serving 100% of version
+`d4f5dd1a-2615-42d2-a3a6-a6485427ad5c` from deployment
+`ba4f8261-0da1-4df0-b07d-2a2268c88164`. Its custom domain is enabled,
+workers.dev is disabled, and its existing `SandboxAccounts` Durable Object and
+`ACCOUNT_LIMIT` bindings are present. Logs and traces are disabled. The public
+sandbox `/health` endpoint returned 204.
+
+The production `pleazyng-billing` Worker remained on version
+`caf748bc-0e1a-4f3c-9e8a-2b3eb7f112c5`; its route and production Durable Object
+bindings remain present. The public Play capabilities endpoint returned 404.
+No Worker, route, binding, or secret was changed during the trial.
+
 The emulated cross-device restore remains unqualified: the restore AVD is not
 signed into Google Play, and the same Pleazyng lifetime account was not linked
 on both devices. Apple sandbox transactions remain outstanding. No alpha
