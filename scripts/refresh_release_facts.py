@@ -49,7 +49,7 @@ def update(root: Path, metadata: dict, commit: str, observed: str) -> list[str]:
         raise ValueError("Only an actual stable published release with an immutable tag is recordable")
     names = sorted(asset["name"] for asset in metadata.get("assets", [])
                    if isinstance(asset, dict) and isinstance(asset.get("name"), str) and asset.get("size", 0) > 0)
-    missing = missing_assets(set(names))
+    missing = missing_assets(set(names), published_tag=tag)
     if missing:
         raise ValueError("Published release is incomplete: " + "; ".join(missing))
     page = f"https://github.com/{REPOSITORY}/releases/tag/{tag}"

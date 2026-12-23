@@ -52,7 +52,7 @@ def release_version(release, source, minimum):
         raise ValueError(f"{tag} differs from its immutable source version")
     names = {asset["name"] for asset in release.get("assets", [])
              if isinstance(asset.get("size"), int) and asset["size"] > 0}
-    missing = missing_assets(names)
+    missing = missing_assets(names, published_tag=tag)
     missing.extend(name for name in ("pleazyng-android-play.aab", "SHA256SUMS.txt") if name not in names)
     if missing:
         raise ValueError(f"{tag} has incomplete release coverage: {', '.join(missing)}")

@@ -51,7 +51,7 @@ def validate_release(metadata: dict) -> dict[str, dict]:
         if name in assets:
             raise ValueError("Duplicate release asset")
         assets[name] = asset
-    missing = missing_assets(set(assets))
+    missing = missing_assets(set(assets), published_tag=metadata["tag_name"])
     if missing or "SHA256SUMS.txt" not in assets:
         raise ValueError("Nix metadata requires complete release coverage and final checksums")
     return assets
