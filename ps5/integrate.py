@@ -355,6 +355,23 @@ def textures(app):
     header=app / "ui_kit/include/evo_hui_screens.hpp"
     cache=app / "ui_kit/src/evo_hui_screens.cpp"
     kit=app / "ui_kit/src/evo_hui_app.cpp"
+    batch=app / "ui_kit/src/hui_agc_batch.cpp"
+    # Four 1080p feeds with four surfaces each need 126.6 MiB. Keep the
+    # shared 64 MiB pool available for the UI and small textures. The
+    # mapping allocator rounds to 2 MiB and returns GPU-visible memory.
+    replace(batch, """    if (bytes > kOwnMappingBytes)
+        tex->alloc_base = evo_direct_mem_map_gpu(bytes, &tex->own_len, &tex->own_phys);
+    else
+        tex->alloc_base = evo_direct_mem_alloc_gpu(bytes + 255u);""", """    const bool large = bytes > kOwnMappingBytes ||
+                       (bytes_per_pixel == 4 && bytes >= 2u * 1024u * 1024u);
+    if (large)
+        tex->alloc_base = evo_direct_mem_map_gpu(bytes, &tex->own_len, &tex->own_phys);
+    if (!tex->alloc_base && bytes <= kOwnMappingBytes)
+        tex->alloc_base = evo_direct_mem_alloc_gpu(bytes + 255u);
+    if (!tex->alloc_base && !large && bytes >= 256u * 1024u)
+        tex->alloc_base = evo_direct_mem_map_gpu(bytes, &tex->own_len, &tex->own_phys);""")
+    # Descriptors can be rejected after a dedicated mapping succeeded.
+    replace(batch, "        evo_direct_mem_free(tex->alloc_base);\n        delete tex;", "        destroy(tex);")
     replace(header,'#define EVO_HUI_SCREENS_HPP', '#define EVO_HUI_SCREENS_HPP\n#include "pleazyng/video_textures.hpp"')
     replace(header,'    virtual void release_texture(std::uint32_t handle) = 0;', """    virtual void release_texture(std::uint32_t handle) = 0;
     virtual bool update_video(std::uint32_t,int,int,const std::uint8_t*){return false;}""")

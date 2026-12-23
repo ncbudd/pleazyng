@@ -4,6 +4,11 @@ cd "$(dirname "$0")/../.."
 player=$(realpath "$1")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+g++ -std=c++20 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I"$player/../../third_party/ps5-homebrew-ui/src" -I"$player/ui_kit/include" \
+    -I"$player/media/include" -I"$player/include" -I"$player/pp/include" \
+    ps5/tests/gpu_alloc.cpp "$player/ui_kit/src/hui_agc_batch.cpp" -o "$tmp/gpu-alloc"
+"$tmp/gpu-alloc"
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"

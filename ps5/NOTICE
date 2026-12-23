@@ -11,7 +11,7 @@ beside the binary at https://github.com/snapetech-org/pleazyng/releases.
 No affiliation with Sony or endorsement by the upstream authors.
 
 The ANVIL motion settings use ANVIL-S and ANVIL-M by NihilDigit. See ANVIL_MIT_LICENSE.txt.
-The source archive contains the ONNX graph and PS5 weight packing tools.
+The source archive contains both ONNX graphs and PS5 weight packing tools.
 
 The comic reader uses libarchive 3.7.4 for RAR5 and libwebp 1.4.0 for WebP,
 as provided by the PS5 toolchain. See libarchive.txt and libwebp.txt.
