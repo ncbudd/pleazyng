@@ -81,6 +81,7 @@ jobs:
           PLEAZYNG_PS5_LINUX=1 flutter test --no-pub test/ps5_linux_test.dart
       - name: Build the full Linux client
         env:
+          GH_TOKEN: ${{ github.token }}
           PKG_CONFIG_PATH: ${{ github.workspace }}/libmpv-prefix/lib/pkgconfig:${{ github.workspace }}/libmpv-prefix/lib/x86_64-linux-gnu/pkgconfig
           FLUTTER_WHISPER_GPU_BACKEND: CPU
           DISCORD_ID: ${{ vars.PLEAZYNG_DISCORD_APPLICATION_ID }}
@@ -92,6 +93,8 @@ jobs:
             --dart-define="PLEAZYNG_DISCORD_APPLICATION_ID=$DISCORD_ID" --dart-define-from-file=.dart_tool/provider-release.json \
             --dart-define=ENABLE_UPDATE_CHECK=true --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/linux-x64
       - name: Bundle, verify and package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bundle=build/linux/x64/release/bundle
