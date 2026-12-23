@@ -39,7 +39,7 @@ typedef struct {
     int stop[PLZ_STEPS+1][49];
     unsigned capacity;
 } plz_anvil;
-static inline float *plz_row(plz_anvil *a,int id,int y){
+static inline float *plz_anvil_row(plz_anvil *a,int id,int y){
     const plz_lines *b=&a->lines[id];
     int row=(unsigned)y<(unsigned)b->height?1+y%b->lines:0;
     return a->arena+b->offset+row*b->pitch;
@@ -62,10 +62,10 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
     int start=a->stop[a->step-1][l->dst],nrows=a->stop[a->step][l->dst]-start;
     const float *bias=a->model+l->weights,*filter=bias+oc;
     for(int y=start+nrows*job/jobs;y<start+nrows*(job+1)/jobs;y++){
-        float *dst=plz_row(a,l->dst,y)+oc;
-        const float *skip=l->skip<0?NULL:plz_row(a,l->skip,y)+oc;
+        float *dst=plz_anvil_row(a,l->dst,y)+oc;
+        const float *skip=l->skip<0?NULL:plz_anvil_row(a,l->skip,y)+oc;
         if(l->k==1){
-            const float *in=plz_row(a,l->src,y)+ic;
+            const float *in=plz_anvil_row(a,l->src,y)+ic;
             for(int x=0;x<w;x++,in+=ic){
                 for(int c=0;c<3;c++){
                     float v=bias[c];
@@ -77,8 +77,8 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
         }
         const int pitch=up?ic:ic*l->stride,cols=up?w/2:w;
         const float *rows[3];
-        if(up)rows[0]=plz_row(a,l->src,y/2)+ic;
-        else for(int j=0;j<3;j++)rows[j]=plz_row(a,l->src,y*l->stride-1+j);
+        if(up)rows[0]=plz_anvil_row(a,l->src,y/2)+ic;
+        else for(int j=0;j<3;j++)rows[j]=plz_anvil_row(a,l->src,y*l->stride-1+j);
         for(int parity=0;parity<=up;parity++){
             const int lane=up?((y&1)*2+parity):0;
             for(int c=0;c<oc;c+=16){

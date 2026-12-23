@@ -31,7 +31,7 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
     int pitch=(f->width+15)/16,ten=f->format==AV_PIX_FMT_YUV420P10LE;
     float divisor=ten?1024.f:256.f;
     for(int row=top;row<end;row++){
-        float *input=plz_row(&r->net,0,row)+(side<0?0:3);
+        float *input=plz_anvil_row(&r->net,0,row)+(side<0?0:3);
         for(int col=0;col<r->net.w;col++){
             int x=plz_reflect(col,f->width),y=plz_reflect(row,f->height);
             plz_flow v=r->field[(y/16)*pitch+x/16];
@@ -78,7 +78,7 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         plz_anvil_run(&r->net,step);
         int last=r->net.output;
         for(int y=begin[last];y<h && y<end[last];y+=2){
-            const float *lines[]={plz_row(&r->net,last,y),plz_row(&r->net,last,y+1)};
+            const float *lines[]={plz_anvil_row(&r->net,last,y),plz_anvil_row(&r->net,last,y+1)};
             for(int x=0;x<w;x+=2){
                 float u=0,v=0;
                 for(int j=0;j<2;j++)for(int i=0;i<2;i++){

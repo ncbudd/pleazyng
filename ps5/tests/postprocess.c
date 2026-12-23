@@ -3,6 +3,8 @@
 #include <string.h>
 static const char *model_path;
 #define PLZ_ANVIL_PATH model_path
+// Both paths share the player decoder translation unit.
+#include "../native/native_video.hpp"
 #include "../native/postprocess.hpp"
 
 static void test_surface(int width,int height,int trc,int dovi){

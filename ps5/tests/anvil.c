@@ -53,13 +53,13 @@ static void check(plz_anvil *a,int w,int h,int which){
         const int *begin=a->stop[batch-1],*end=a->stop[batch];
         for(int y=begin[0];y<end[0];y++)for(int x=0;x<pw;x++){
             int index=(plz_reflect(y,h)*w+plz_reflect(x,w))*6;
-            float *p=plz_row(a,0,y)+(x+1)*6;
+            float *p=plz_anvil_row(a,0,y)+(x+1)*6;
             for(int k=0;k<6;k++)p[k]=((index+k)*27%251)/250.f;
         }
         plz_anvil_run(a,batch);
         assert(!(begin[a->output]&1) && !(end[a->output]&1));
         for(int y=begin[a->output];y<h && y<end[a->output];y++){
-            const float *row=plz_row(a,a->output,y);
+            const float *row=plz_anvil_row(a,a->output,y);
             for(int x=0;x<w;x++){
                 const float *p=row+(x+1)*3;
                 for(int k=0;k<3;k++){
