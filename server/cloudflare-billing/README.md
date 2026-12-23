@@ -116,7 +116,7 @@ each store's rollout map includes `"tips"`, and a new app build is released.
 This capability is separate from lifetime access, gifts, LG Paymentwall and
 user accounts.
 
-### Current provisioning status — 2026-12-22
+### Current provisioning status — 2026-12-23
 
 - App Store Connect has all three SKUs as Consumable drafts with the suggested
   US prices and English (US) names/descriptions. They remain Prepare for
@@ -126,22 +126,20 @@ user accounts.
   `buy` purchase option active across 174 countries or regions, with prices
   generated from the suggested US base tiers. The Worker rollout remains
   disabled, so product activation alone does not expose a purchase flow.
-- Apple sandbox purchase and tip qualification remains outstanding. A later
-  visible Google Play sandbox trial qualified the native lifetime purchase and
-  all three consumable tips; see the result below. The app-account claim of the
-  lifetime purchase and a second-device restore remain outstanding. No app
-  release has been made for tips.
+- Apple sandbox purchase and tip qualification remain outstanding. Visible
+  Google Play sandbox trials qualified the native lifetime purchase, all three
+  consumable tips, the app-account claim, and the emulated cross-device restore;
+  see the dated results below. No app release has been made for tips.
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
   any change; secret values cannot be read back from Cloudflare.
 - Play Console has active one-time products for lifetime unlock, lifetime gift,
-  and all three developer tips. Internal testing has draft release 3.0.61
-  (version code 221), but the track is inactive. The License testing page was
-  read on 2026-12-22 and still has the existing `Snape Tech billing sandbox`
-  email list selected; the Pleazyng Alpha testers list and Google Groups option
-  remain unselected. Do not change these settings or create an alpha cohort for
-  emulator qualification.
+  and all three developer tips. The License testing page was read on
+  2026-12-22 and still has the existing `Snape Tech billing sandbox` email list
+  selected; the Pleazyng Alpha testers list and Google Groups option remain
+  unselected. The 2026-12-23 emulator qualification used the publishing account
+  and did not change Play Console tester, group, track, or rollout settings.
 
 Keep the production Worker rollout closed for now. Apple sandbox purchases can
 use configured products before App Review approval; use a Sandbox Apple Account
@@ -481,26 +479,59 @@ Google verifier consumes an unconsumed Play token before returning success.
 Lifetime access remained visible after all three tips, which grant no access.
 No receipt, purchase token, account header, or request body was recorded.
 
-### Live Worker readback — 2026-12-22
+### Live Worker readback — 2026-12-23
 
-Read-only Cloudflare API inspection after the emulator trial found the
-`pleazyng-billing-test` Worker serving 100% of version
+Read-only Cloudflare API inspection during the visible emulator trial confirmed
+that `pleazyng-billing-test` still serves 100% of version
 `d4f5dd1a-2615-42d2-a3a6-a6485427ad5c` from deployment
 `ba4f8261-0da1-4df0-b07d-2a2268c88164`. Its custom domain is enabled,
-workers.dev is disabled, and its existing `SandboxAccounts` Durable Object and
-`ACCOUNT_LIMIT` bindings are present. Logs and traces are disabled. The public
-sandbox `/health` endpoint returned 204.
+workers.dev is disabled, and its `SandboxAccounts` Durable Object,
+`ACCOUNT_LIMIT`, `BILLING_ROLLOUT`, Play/Apple verifier, and test-hash bindings
+are present. Logs and traces are disabled. The public sandbox `/health`
+endpoint returned 204.
 
-The production `pleazyng-billing` Worker remained on version
-`caf748bc-0e1a-4f3c-9e8a-2b3eb7f112c5`; its route and production Durable Object
-bindings remain present. The public Play capabilities endpoint returned 404.
-No Worker, route, binding, or secret was changed during the trial.
+The production `pleazyng-billing` Worker still serves version
+`caf748bc-0e1a-4f3c-9e8a-2b3eb7f112c5` on `billing.pleazyng.app/*` with its
+existing account, sandbox, and rate-limit bindings. Its settings still have no
+`BILLING_ROLLOUT` binding, and the public Play capabilities endpoint returned
+404. Workers.dev, logs, and traces are disabled. No Worker, route, binding, or
+secret was changed during the trial.
 
-The emulated cross-device restore remains unqualified: the restore AVD is not
-signed into Google Play, and the same Pleazyng lifetime account was not linked
-on both devices. Apple sandbox transactions remain outstanding. No alpha
-tester list, Google Group, Play track, production rollout, or production
-secret was changed.
+At the end of this 2026-12-22 trial, the emulated cross-device restore was
+still unqualified: the restore AVD was not signed into Google Play, and the
+same Pleazyng lifetime account was not linked on both devices. This was
+completed on 2026-12-23; see the follow-up below. Apple sandbox transactions
+remain outstanding. No alpha tester list, Google Group, Play track, production
+rollout, or production secret was changed.
+
+### Emulated account claim and cross-device restore — 2026-12-23
+
+The owner-approved two-device trial used the visible purchase and restore AVDs
+with the same Play account on each and the same sandbox Pleazyng lifetime
+account. Both ran the installed debug build v3.0.62 (code 223). The sandbox
+account credentials and one-time recovery code were saved in Proton Pass; no
+credential or recovery code is recorded here.
+
+- **Purchase AVD:** `Link a purchase from this store` linked its existing
+  `pleazyng_lifetime_unlock` Play purchase to the sandbox Pleazyng account. The
+  account screen confirmed “Lifetime access is linked to your Pleazyng
+  account.”
+- **Restore AVD:** after signing into the same Pleazyng account, the same store
+  link action confirmed the lifetime purchase on this device. Settings →
+  Support Pleazyng displayed “Pleazyng unlocked for life” and access to every
+  Pleazyng feature.
+- **Tips:** the small (CAD 2.89), medium (CAD 6.99), and large (CAD 13.99)
+  developer tips were each purchased on the restore AVD. Google Play showed
+  “Test card, always approves” and explicitly said each order was a test order
+  with no charge. Each flow returned to Pleazyng without a billing error, and
+  lifetime access remained visible.
+
+This qualifies the emulated Play lifetime claim and cross-device restore flow,
+plus repeat sandbox coverage of all three consumable tips. No alpha testers,
+groups, tracks, production Worker settings, routes, or secrets were changed.
+No receipt, purchase token, account header, account name, or request body was
+recorded. The platform-qualified result is for Google Play's test sandbox;
+Apple sandbox transactions remain outstanding.
 
 ### Rollback
 
