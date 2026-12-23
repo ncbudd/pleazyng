@@ -141,6 +141,11 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn("play_billing_sandbox == 'true'", steps['Build signed Android App Bundle']['if'])
         self.assertIn("steps.android-signing.outputs.configured == 'true'",
                       steps['Build signed Android App Bundle']['if'])
+        bundle_run = steps['Build signed Android App Bundle']['run']
+        self.assertIn('TARGET_PLATFORM_ARGS=()', bundle_run)
+        self.assertIn('play_billing_sandbox }}" == "true"', bundle_run)
+        self.assertIn('TARGET_PLATFORM_ARGS+=(--target-platform=android-arm64,android-x64)', bundle_run)
+        self.assertIn('"${TARGET_PLATFORM_ARGS[@]}"', bundle_run)
 
         package = workflow['jobs']['build-android']
         self.assertIn('select-runners', package['needs'])

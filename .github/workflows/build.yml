@@ -1344,7 +1344,13 @@ jobs:
           ORG_GRADLE_PROJECT_pleazyngPlayAiPacks: "true"
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.play_billing_sandbox == 'true') && steps.android-signing.outputs.configured == 'true' && matrix.variant == 'play' }}
         run: |
-          python3 scripts/run_android_build.py flutter --verbose build appbundle --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --obfuscate --split-debug-info=debug-info/android-play
+          TARGET_PLATFORM_ARGS=()
+          if [[ "${{ needs.validate-trusted-ref.outputs.play_billing_sandbox }}" == "true" ]]; then
+            # This qualification-only bundle keeps emulator and handset ABIs
+            # while avoiding a third concurrent Flutter AOT compiler on JIT guests.
+            TARGET_PLATFORM_ARGS+=(--target-platform=android-arm64,android-x64)
+          fi
+          python3 scripts/run_android_build.py flutter --verbose build appbundle --release "${TARGET_PLATFORM_ARGS[@]}" ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --obfuscate --split-debug-info=debug-info/android-play
           cp build/app/outputs/bundle/release/app-release.aab pleazyng-android-play.aab
           python3 scripts/motion/verify_play_ai_packs.py pleazyng-android-play.aab
 
