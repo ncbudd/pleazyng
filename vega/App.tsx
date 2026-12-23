@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, Pressable, StyleSheet, Text, View} from 'react-native';
+import {BackHandler, Linking, Pressable, StyleSheet, Text, View} from 'react-native';
 import {WebView} from '@amazon-devices/webview';
 import {
   useHideSplashScreenCallback,
@@ -78,6 +78,15 @@ export function App() {
             const message = event.nativeEvent.data;
             try {
               const request = JSON.parse(message);
+              if (request?.type === 'openExternal' && typeof request.url === 'string') {
+                try {
+                  const url = new URL(request.url);
+                  if (url.protocol === 'https:') void Linking.openURL(url.href);
+                } catch {
+                  setError('The approval link is invalid. Check the connection details.');
+                }
+                return;
+              }
               if (request?.type === 'privateNetwork' && typeof request.id === 'string' && request.request) {
                 void PleazyngPrivateNetwork.request(JSON.stringify(request.request)).then(
                   result => {
