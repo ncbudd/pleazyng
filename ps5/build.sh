@@ -9,6 +9,7 @@ sha=$(git rev-parse HEAD)
 field() { python3 -c 'import json,sys; print(json.load(open("ps5/lock.json"))[sys.argv[1]])' "$1"; }
 python3 -c 'from ps5.prepare import content_version; import sys; content_version(sys.argv[1])' "$version"
 for tool in docker git curl convert python3 g++; do command -v "$tool" > /dev/null; done
+python3 -B ps5/check_title.py
 [[ $(uname -m) == x86_64 && $(uname -s) == Linux ]] || exit 1
 mkdir -p "$out"
 [[ -z $(ls -A "$out") ]] || { echo 'PS5 output must be empty' >&2; exit 1; }

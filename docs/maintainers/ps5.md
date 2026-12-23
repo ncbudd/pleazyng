@@ -4,14 +4,18 @@ Choose **PS5 homebrew** to launch directly on the console. Choose **PS5 Linux** 
 
 ## Native homebrew
 
-This build targets PS5 and PS5 Pro consoles already set up to launch homebrew app modules. It is experimental. Build and archive checks run on Linux. Device qualification is outstanding. The console title ID is `PPSA99736`, a project choice for this build. Check for a title collision before installation. Keep the existing title if it belongs to another app.
+This experimental build targets PS5 and PS5 Pro consoles already set up to launch homebrew app modules. Build and archive checks run on Linux. Device qualification is outstanding.
+
+**Install only the Pleazyng packages marked `PPSA98637`.** Discard earlier test downloads marked `PPSA99736`, which [another project reserved](https://prosperostore.net/app/PPSA99736/). Never overwrite a different application on your console. Renaming an old package leaves the wrong ID inside.
+
+Before compiling, `ps5/check_title.py` compares the fixed ID against the [homebrew catalog](https://github.com/darkxex/ps5-homebrew-catalog/tree/main/apps), including reservations and shared IDs, and a [retail index](https://github.com/Ephellon/game-store-catalog/tree/main/ps5). The build stops on conflicts or incomplete results. Public indexes cannot cover private installs or guarantee a permanent allocation. A [community reservation](https://github.com/darkxex/ps5-homebrew-catalog/blob/main/docs/submitting.md#reserving-a-title-id) is a separate public submission. Until confirmed, an ownerless reservation is treated as a collision.
 
 Get the **ps5-native** artifact from a successful [PS5 workflow](https://github.com/snapetech-org/pleazyng/actions/workflows/build-ps5.yml) or use the [release files](https://github.com/snapetech-org/pleazyng/releases) for a version that includes PS5. The workflow artifact is an outer ZIP. Extract it first. Match the selected file's SHA-256 to the provenance record and, for a published version, the signed release checksum manifest.
 
 | File | Use |
 | --- | --- |
-| `pleazyng-ps5-PPSA99736.ffpfsc` | For an image-capable launcher. Use the installed name `PPSA99736.ffpfsc` in the launcher's homebrew folder. |
-| `pleazyng-ps5-PPSA99736.zip` | For a folder launcher. Extract the included `PPSA99736` directory alongside other homebrew titles. Keep `eboot.bin`, `sce_module`, `sce_sys` and `assets` together. |
+| `pleazyng-ps5-PPSA98637.ffpfsc` | For an image-capable launcher. Use the installed name `PPSA98637.ffpfsc` in the launcher's homebrew folder. |
+| `pleazyng-ps5-PPSA98637.zip` | For a folder launcher. Extract the included `PPSA98637` directory alongside other homebrew titles. Keep `eboot.bin`, `sce_module`, `sce_sys` and `assets` together. |
 | `pleazyng-ps5-provenance.json` | Version, Pleazyng commit, pinned components, file hashes and build qualification. |
 | `pleazyng-ps5-source.tar.gz` | Modified player sources, UI sources, FFmpeg archive, notices, configuration and build instructions. |
 

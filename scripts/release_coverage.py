@@ -19,7 +19,7 @@ REQUIRED = {
         "pleazyng-amazon-automotive.apk", "pleazyng-amazon-automotive-provenance.json",
     ),
     "PS5": (
-        "pleazyng-ps5-PPSA99736.ffpfsc", "pleazyng-ps5-PPSA99736.zip",
+        "pleazyng-ps5-PPSA98637.ffpfsc", "pleazyng-ps5-PPSA98637.zip",
         "pleazyng-ps5-source.tar.gz", "pleazyng-ps5-provenance.json",
     ),
     "Linux x64": ("pleazyng-linux-x64.tar.gz",),

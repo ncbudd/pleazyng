@@ -125,7 +125,7 @@ def verify_folder(path, version):
                        b"X-Plex-Product: Pleazyng", b"ALL SOURCES"):
             require(marker in binary, f"Missing native integration {marker!r}")
         for marker in (b"sainsaji/EVO-PLAYER-PS5/releases/latest", b"sainsaji/EVO-PLAYER-PS5/issues/new",
-                       b"PPSA99039", b"/data/evoplayer", b"/download0/evoplayer"):
+                       b"PPSA99039", b"PPSA99736", b"/data/evoplayer", b"/download0/evoplayer"):
             require(marker not in binary, f"Upstream integration still active {marker!r}")
 
 
