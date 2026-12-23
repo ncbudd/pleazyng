@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+static const char *model_path;
+#define PLZ_ANVIL_PATH model_path
 #include "../native/motion.hpp"
 #include <assert.h>
 #include <string.h>
@@ -16,7 +18,9 @@ static AVFrame *picture(int offset){
             f->data[c][y*f->linesize[c]+x]=offset<0?0:c?128:pattern(x+offset,y);
     return f;
 }
-int main(void){
+int main(int argc,char **argv){
+    assert(argc==2);
+    model_path=argv[1];
     AVFrame *a=picture(4),*b=picture(0),*cut=picture(-1);
     plz_motion m={0};
     assert(!plz_interpolate(&m,a,0) && !m.previous);
@@ -24,6 +28,8 @@ int main(void){
     assert(!plz_interpolate(&m,a,0));
     assert(plz_interpolate(&m,b,41666));
     assert(m.middle->pts==20833);
+    int requires=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
+    assert(m.anvil_used==((av_get_cpu_flags()&requires)==requires));
     int warp=0,still=0;
     for(int y=16;y<80;y++)for(int x=16;x<80;x++){
         int truth=pattern(x+2,y);
@@ -35,6 +41,11 @@ int main(void){
     assert(!plz_interpolate(&m,b,100000));
     assert(!plz_interpolate(&m,b,3000000));
     assert(!plz_interpolate(&m,b,AV_NOPTS_VALUE) && !m.previous);
+    plz_motion_reset(&m);
+    assert(!m.refine && !m.anvil_used);
+    model_path="/dev/null";
+    assert(!plz_interpolate(&m,a,0));
+    assert(plz_interpolate(&m,b,41666) && !m.anvil_used);
     plz_motion_reset(&m);
     av_frame_free(&a);av_frame_free(&b);av_frame_free(&cut);
 }

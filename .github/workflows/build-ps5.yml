@@ -19,6 +19,9 @@ on:
     branches: [main]
     paths:
       - 'ps5/**'
+      - 'assets/motion_models/anvil-s-540p.onnx'
+      - 'assets/motion_models/manifest.json'
+      - 'assets/licenses/ANVIL_MIT_LICENSE.txt'
       - 'lib/navigation/navigation_tabs.dart'
       - 'lib/ng/tv/theme/ng_obsidian.dart'
       - 'lib/ng/tv/theme/ng_tokens.dart'
@@ -43,6 +46,8 @@ jobs:
           sparse-checkout: |
             ps5
             assets/branding
+            assets/licenses
+            assets/motion_models
             lib/navigation
             lib/ng/tv/theme
             server/cmd/steam-player

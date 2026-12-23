@@ -95,6 +95,12 @@ def adapt(tree, version):
     else:
         from integrate import integrate
     integrate(app)
+    if __package__:
+        from .anvil import compile_model
+    else:
+        from anvil import compile_model
+    if compile_model(app) != LOCK["anvil"]["packed_sha256"]:
+        raise ValueError("Unexpected packed ANVIL-S model")
     param.write_text(json.dumps(params, indent=2) + "\n")
     (app / "VERSION").write_text(version + "\n")
     adapt_report(app / "assets/web/log.html")
@@ -157,6 +163,7 @@ def adapt(tree, version):
 ''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 9 },' + after)
     notices = app / "assets/licenses/pleazyng"
     notices.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "assets/licenses/ANVIL_MIT_LICENSE.txt", notices / "ANVIL_MIT_LICENSE.txt")
     for source, name in [(HERE / "NOTICE", "NOTICE"), (ROOT / "LICENSE", "GPL-3.0"),
                          (app / "NOTICE", "EVO-NOTICE"), (tree / "COPYRIGHT.md", "EVO-COPYRIGHT.md"),
                          (HERE / "lock.json", "components.json")]:

@@ -27,6 +27,7 @@ REQUIRED = {
     "sce_sys/pic0.png", "sce_sys/pic1.png", "assets/certs/cacert.pem",
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
     "assets/web/log.html",
+    "assets/pleazyng/anvil-s.bin", "assets/licenses/pleazyng/ANVIL_MIT_LICENSE.txt",
     "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",
     "assets/licenses/pleazyng/libarchive.txt", "assets/licenses/pleazyng/libwebp.txt",
     "assets/licenses/pleazyng/EVO-NOTICE", "assets/licenses/pleazyng/components.json",
@@ -54,6 +55,7 @@ def source_bundle(tree, target):
         if path.is_file():
             files.add(path.relative_to(tree).as_posix())
     files.add("scripts/pleazyng-unarr.sh")
+    files.add("projects/evoplayer/assets/pleazyng/anvil-s.bin")
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
     for path in (tree / "projects/evoplayer/include/pleazyng").glob("*.hpp"):
         files.add(path.relative_to(tree).as_posix())
@@ -68,12 +70,17 @@ def source_bundle(tree, target):
         for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
-        for file in ("lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
+        for file in ("assets/motion_models/anvil-s-540p.onnx", "assets/motion_models/manifest.json",
+                     "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
 
 
 def verify_source(path, version):
-    required = {"pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
+    required = {"pleazyng/ps5/anvil.py", "pleazyng/assets/motion_models/anvil-s-540p.onnx",
+                "pleazyng/assets/motion_models/manifest.json", "pleazyng/assets/licenses/ANVIL_MIT_LICENSE.txt",
+                "player/projects/evoplayer/assets/pleazyng/anvil-s.bin",
+                "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
+                "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
                 "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
                 "player/third_party/unarr/rar/rar.c", "player/third_party/unarr/_7z/_7z.c",
                 "player/third_party/unarr/COPYING", "player/scripts/pleazyng-unarr.sh",
@@ -84,7 +91,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
-    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "discovery.hpp", "game.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp"):
+    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "game.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:
@@ -142,6 +149,8 @@ def verify_folder(path, version):
                 params["applicationDrmType"] == "free" and params["attribute3"] & 0x400000,
                 "PS5 title, base/Pro, or version mismatch")
         require(json.loads(read("assets/licenses/pleazyng/components.json")) == LOCK, "Unexpected player revision")
+        require(hashlib.sha256(read("assets/pleazyng/anvil-s.bin")).hexdigest() == LOCK["anvil"]["packed_sha256"],
+                "Incorrect ANVIL-S weights")
         require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")
         require(b"BEGIN CERTIFICATE" in read("assets/certs/cacert.pem"), "Missing HTTPS trust roots")
         require(len(read("assets/licenses/pleazyng/unarr-COPYING")) > 1000, "Missing comic decoder license")

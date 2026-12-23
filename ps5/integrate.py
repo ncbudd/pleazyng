@@ -273,7 +273,8 @@ def motion(app, decoder):
                     ? 0 : static_cast<int>(m_settingsService->getMotionSmoothing()));''')
     replace(decoder, 'static atomic_int plz_fel_auto=1;', '''#include "pleazyng/motion.hpp"
 static atomic_int plz_neural;
-static atomic_uint plz_generated;
+static atomic_uint plz_generated,plz_anvil_frames;
+unsigned pleazyng_anvil_count(void){return atomic_load(&plz_anvil_frames);}
 void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
 unsigned pleazyng_neural_count(void){return atomic_load(&plz_generated);}
 static atomic_int plz_fel_auto=1;''')
@@ -295,6 +296,7 @@ static atomic_int plz_fel_auto=1;''')
         if(pp_map_avframe(middle,out,middle->pts)==0){
             v->motion.queued=1;
             atomic_fetch_add(&plz_generated,1);
+            if(v->motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
             return 1;
         }
     }

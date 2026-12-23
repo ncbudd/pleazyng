@@ -65,6 +65,7 @@ static void reply(const std::string& body,int code=200){
     assert(callback);auto fn=callback;callback=nullptr;fn(code<300,code,body.data(),body.size(),request);
 }
 extern "C" unsigned pleazyng_neural_count(){return 0;}
+extern "C" unsigned pleazyng_anvil_count(){return 0;}
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}

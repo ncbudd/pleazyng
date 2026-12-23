@@ -28,6 +28,7 @@ extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
 extern "C" unsigned pleazyng_neural_count(void);
+extern "C" unsigned pleazyng_anvil_count(void);
 extern "C" void pleazyng_fel_set(int);
 extern "C" unsigned pleazyng_fel_count(int);
 
@@ -88,7 +89,7 @@ struct Hub {
         add("Profile 7 frames this session",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer","Experimental",[]{
         });
-        add("Motion smoothing","Open player settings and choose Neural for CPU interpolation",
+        add("Motion smoothing","Neural in player settings   /   "+std::to_string(pleazyng_anvil_count())+" ANVIL-S frames",
             std::to_string(pleazyng_neural_count())+" generated",[]{
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });

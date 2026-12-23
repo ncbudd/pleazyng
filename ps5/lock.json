@@ -1,4 +1,7 @@
 {
+  "anvil": {
+    "packed_sha256": "b40c63aae4507e5a81145dbacb99c5c2f6dcd02ad1b2cdd880f7333a19f36d09"
+  },
   "title": "PPSA98637",
   "engine": "https://github.com/sainsaji/EVO-PLAYER-PS5.git",
   "revision": "3d7804bf9cd7b08857f9b75057950193ef70df48",
