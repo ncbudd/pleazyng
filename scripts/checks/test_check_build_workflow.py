@@ -124,14 +124,27 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn('play-billing-sandbox', dispatch['mode']['options'])
 
         android = workflow['jobs']['android-variant']
+        self.assertIn('select-runners', android['needs'])
+        self.assertIn("needs.select-runners.outputs.linux_x64 == 'private'", android['runs-on'])
+        self.assertIn('gha-{0}-{1}-android-variant', android['runs-on'])
         self.assertIn("needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox' && '[\"play\"]'",
                       android['strategy']['matrix']['variant'])
         steps = {step.get('name'): step for step in android['steps']}
+        self.assertEqual(
+            steps['Configure Java and Gradle for the private runner proxy']['if'],
+            "${{ runner.environment == 'self-hosted' }}",
+        )
+        self.assertEqual(
+            steps['Configure Java and Gradle for the private runner proxy']['run'],
+            'python3 scripts/prepare_android_sdk.py proxy',
+        )
         self.assertIn("play_billing_sandbox == 'true'", steps['Build signed Android App Bundle']['if'])
         self.assertIn("steps.android-signing.outputs.configured == 'true'",
                       steps['Build signed Android App Bundle']['if'])
 
         package = workflow['jobs']['build-android']
+        self.assertIn('select-runners', package['needs'])
+        self.assertIn('gha-{0}-build-android', package['runs-on'])
         steps = {step.get('name'): step for step in package['steps']}
         self.assertEqual(steps['Verify Play billing sandbox output']['run'], 'test -s pleazyng-android-play.aab')
         self.assertEqual(steps['Attest Play billing sandbox bundle']['with']['subject-path'],
