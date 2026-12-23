@@ -429,6 +429,13 @@ int main(int argc,char** argv){
     h.picture.clear();h.drawPage(pageBytes.substr(0,23));assert(h.picture.empty());
     h.home();click("Settings");click("Playback");assert(h.autoFel);click("Dolby Vision Profile 7");
     assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
+    h.home();click("Games");click("Connect to Sunshine");enter("https://host.invalid/?token=x");
+    assert(!h.pcMenu && h.sunshine.empty());
+    click("Direct stream quality");assert(h.pcFullHd);
+    {plz::Hub restored;restored.load();assert(restored.pcFullHd);}
+    click("Connect to Sunshine");enter("127.0.0.1:1");
+    assert(h.pcMenu && h.page.title=="Moonlight" && !h.game.live());
+    h.input(PadButtons::Circle);assert(!h.pcMenu && h.page.title=="Game streaming");
     h.home();click("Games");click("Play Moonlight here");enter("https://games.example.net");
     assert(secret);std::string gateway(64,'b');enter(gateway.c_str());
     assert(url=="https://games.example.net/roku/start" && header=="Authorization: Bearer "+gateway);

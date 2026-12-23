@@ -203,6 +203,8 @@ int pleazyng_jellyfin_books(char *base,size_t n,char *auth,size_t cap,char *user
 """)
     replace(package, '    WANT="${TFLAGS[*]} ${APP_DEFS}"', '''    CC="$TCC" AR="$AR" bash "$REPO_ROOT/scripts/pleazyng-unarr.sh" "$REPO_ROOT/third_party/unarr" "$BUILD/unarr"
     CC="$TCC" AR="$AR" bash "$REPO_ROOT/scripts/pleazyng-pdf.sh" "$REPO_ROOT/third_party/wasm3" "$BUILD/pdf" "$REPO_ROOT/scripts/pleazyng-pdf-host.c"
+    CC="$TCC" CXX="$TCXX" AR="$AR" bash "$REPO_ROOT/scripts/pleazyng-direct/direct.sh" "$REPO_ROOT/third_party/sunshine" "$REPO_ROOT/third_party/steam" "$BUILD/pc" ps5 "$REPO_ROOT/scripts/pleazyng-direct" "$REPO_ROOT/projects/evoplayer/include/pleazyng" "$HB"
+    ARCHIVE_GROUP+=("$BUILD/pc/libdirect.a" "$BUILD/pc/libopus.a" "$BUILD/pc/libmbedtls.a" "$BUILD/pc/libmbedx509.a" "$BUILD/pc/libmbedcrypto.a")
     ARCHIVE_GROUP+=("$BUILD/pdf/libreader.a" "$BUILD/unarr/libunarr.a" "$HB/lib/libarchive.a" "$HB/lib/libwebp.a" "$HB/lib/libsharpyuv.a")
     WANT="${TFLAGS[*]} ${APP_DEFS} -I$BUILD/unarr -I$BUILD/pdf"''')
 

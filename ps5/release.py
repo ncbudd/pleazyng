@@ -59,6 +59,8 @@ def source_bundle(tree, target):
                 files.add(path.relative_to(tree).as_posix())
     files.update(["scripts/pleazyng-pdf.sh", "scripts/pleazyng-pdf-host.c",
                   "projects/evoplayer/assets/pleazyng/pdfium.wasm"])
+    for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
+        files.add("scripts/pleazyng-direct/" + file)
     files.add("scripts/pleazyng-unarr.sh")
     files.add("projects/evoplayer/assets/pleazyng/anvil-s.bin")
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
@@ -72,7 +74,7 @@ def source_bundle(tree, target):
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
-        for pattern in ("*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
+        for pattern in ("*.cpp", "*.inc", "*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/anvil-s-540p.onnx", "assets/motion_models/manifest.json",
@@ -99,7 +101,9 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
-    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
+    for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
+        required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
+    for name in ("direct.hpp", "direct_menu.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:

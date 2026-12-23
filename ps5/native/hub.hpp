@@ -6,6 +6,8 @@
 #include "tv.hpp"
 #include "multiview.hpp"
 #include "console_video.hpp"
+#include "direct.hpp"
+#include <cerrno>
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -113,6 +115,8 @@ struct Hub {
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
+        cJSON_AddItemToObject(j.get(),"directFullHd",cJSON_CreateBool(pcFullHd));
+        if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
         gridWrite(j.get());writeMarks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
@@ -145,6 +149,9 @@ struct Hub {
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
+        pcFullHd=cJSON_IsTrue(prop(j.get(),"directFullHd"));
+        string host,address=str(j.get(),"sunshine");int port=0;
+        if(pcAddress(address,host,port))sunshine=address;
         gridRead(prop(j.get(),"multiview"));readMarks(j.get());
         auto preferred=str(j.get(),"startup");
         for(string id:plztv::startup)if(preferred==id)startup=id;
@@ -168,6 +175,7 @@ struct Hub {
     }
     void back(){
         if(game.live()){endGame("Game closed");abandonResolution();return;}
+        if(pcMenu){computer.stop();pcMenu=false;}
         if(page.title=="Remote libraries"){remoteAuth.clear();remoteBase.clear();}
         sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
@@ -186,7 +194,7 @@ struct Hub {
     }
     void leave(){
         closeTools();
-        if(game.live() || mosaic.active || reading || sensitive)back();
+        if(game.live() || mosaic.active || reading || sensitive || pcMenu)back();
         abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
     }
@@ -209,7 +217,7 @@ struct Hub {
             parts.resize(pdf.doc->pages);part=pdf.at;
             picture.swap(pdf.pixels);pdf.pixels.clear();pw=pdf.width;ph=pdf.height;
         }
-        pumpGame();searchPage();updateGallery();
+        updatePc();pumpGame();searchPage();updateGallery();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -266,6 +274,7 @@ struct Hub {
 #include "discovery.hpp"
 #include "gallery.hpp"
 #include "game.hpp"
+#include "direct_menu.hpp"
 #include "remote.hpp"
 #include "reader.hpp"
     void refresh(){
@@ -528,8 +537,9 @@ struct Hub {
         if(panes.size()<4)panes.push_back(s);
         paneMenu(false);
     }
-    void streaming(){
-        show("Game streaming","Play here with a gateway or switch to a direct client for pairing.");
+    void streaming(bool remember=true){
+        show("Game streaming","Connect directly to your PC or use a paired gateway.",remember);
+        directChoices();
         gameChoices();
         add("Moonlight","Pair with a Sunshine host","ProsperoLight",[this]{startClient("/app0/moonlight.bin");});
         add("Steam Remote Play","Pair with Steam on your PC","Steam Link",[this]{startClient("/app0/steam.bin");});

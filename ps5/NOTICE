@@ -19,8 +19,11 @@ The comic reader links unarr 1.2.2 by the unarr contributors (LGPLv3).
 Pleazyng caps 7z SDK allocations at 128 MiB each. See unarr-AUTHORS and unarr-COPYING. The corresponding source package includes
 the decoder, build inputs and scripts to rebuild the app with a modified copy.
 
-The two direct game clients launch as separate processes from this app.
-The Pleazyng gateway also supports an in-player game session.
+Native PC streaming uses ProsperoLight's GameStream client, moonlight-common-c,
+mbed TLS, ENet, nanors and Opus, and Steam Link PS5's patched ihslib,
+POSIX threads, Steam HID report adapter and protobuf-c. Pleazyng supplies
+the session, input, media, storage, lifecycle and build integration.
+The same clients are available separately, alongside the optional gateway.
 ProsperoLight 1.000.380 by BlackBearReloaded and contributors and Steam Link
 PS5 v1.2.0 by jmelovich and contributors are GPL-3.0-or-later. See each
 client's license and third-party notices in this folder. Both clients use
