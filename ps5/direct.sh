@@ -38,6 +38,20 @@ mapfile -t ihs_units < <(find "$ihs/src" -type f -name '*.c' ! -path '*/hid/sdl/
 units=("$common"/src/*.c "$common"/enet/*.c "$common/nanors/rs.c"
        "$common"/nanors/deps/obl/oblas_{common,lite}.c "$moon"/src/gamestream/*.c
        "$steam/platform/ps5/ihs_thread_posix.c" "$proto/protobuf-c/protobuf-c.c" "${ihs_units[@]}")
+if [[ $4 == ps5 ]]; then
+    # The SDK defines __FreeBSD__ but lacks the thread-name extension.
+    # Do not rename new Moonlight threads. Keep EVO's BSD socket descriptors.
+    cat > "$out/port.h" <<'PORT'
+#include <pthread.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <poll.h>
+#include <sys/select.h>
+#define pthread_setname_np(thread,name) ((void)0)
+PORT
+    flags+=(-include "$out/port.h" -fno-stack-protector -fno-plt)
+fi
 objects=()
 pids=()
 for unit in "${units[@]}"; do
@@ -64,7 +78,7 @@ native=$(realpath "$6")
 cxx=${CXX:-c++}
 cxxflags=(-std=c++17 -O2 -fPIC -ffunction-sections -fdata-sections -I"$native" -I"$moon/include" -I"$steam/src" -I"$moon/third_party/opus/include")
 if [[ $4 == ps5 ]]; then
-    cxxflags+=(-fno-exceptions -fno-rtti -I"$7/include")
+    cxxflags+=(-fno-stack-protector -fno-plt -fno-exceptions -fno-rtti -I"$7/include")
     # Use the same Opus release as the console Moonlight sources.
     cmake -S "$moon/third_party/opus" -B "$out/opus" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER="$(command -v "$cc")" -DCMAKE_AR="$(command -v "$ar")" \
