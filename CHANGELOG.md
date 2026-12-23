@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Add PS5 library ordering, hidden library access, collapsible servers and reconnection from the navigation menu.
+- Prepare full-size Multiview surfaces before starting seekable UHD video and pace independent uploads. Report decoded and submitted pictures for each pane, ANVIL processing time, scanout mode and VideoOut status in Playback diagnostics.
+- Distribute full-resolution ANVIL rows across available workers and run a four-stream 4K playback and upload check during PS5 packaging.
+
 - Add direct PS5 connector sign-in with four-character Plex codes, code replacement, polling and retry. Prevent cancelled Plex, Jellyfin, Emby and Stremio requests from completing in a later session. Test all seven native providers in the packaged player.
 
 - Resume seekable titles in PS5 Multiview and carry the selected position into the regular player. Prepare frames ahead of presentation, use contiguous full-width texture uploads and drain delayed pictures at the end of a video.

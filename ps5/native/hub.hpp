@@ -41,6 +41,8 @@ extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
 extern "C" unsigned pleazyng_neural_count(void);
 extern "C" unsigned pleazyng_anvil_count(void);
+extern "C" int pleazyng_anvil_sample(int64_t*);
+extern "C" int pleazyng_last_display(int*,int*,int*);
 extern "C" void pleazyng_fel_set(int);
 extern "C" unsigned pleazyng_fel_count(int);
 
@@ -108,8 +110,39 @@ struct Hub {
 #include "home_feed.hpp"
 #include "find_next.hpp"
 #include "connectors.hpp"
+    void playbackDiagnostics(){
+        show("Playback diagnostics","Last measurements on this console. Counts reset on app exit.");
+        auto refresh=[this]{back();playbackDiagnostics();};
+        int range=0,w=0,h=0;
+        auto display=pleazyng_last_display(&range,&w,&h);
+        string mode=display==1?"HDR10":display==2?"SDR  /  HDR10 unavailable":
+                    display==3?"SDR  /  HDR output off":display==4?"SDR":"No video observed";
+        add("Player output",mode,"Scanout",refresh);
+        string screen=range==1?"SDR":range==2?"HDR":"Unknown";
+        if(w>0 && h>0)screen+="  /  "+std::to_string(w)+" x "+std::to_string(h);
+        add("Display status",screen,"VideoOut",refresh);
+        add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
+            std::to_string(pleazyng_fel_count(0))+" base layer. Native Dolby HDMI output is unavailable.","FEL",refresh);
+        int64_t sample[5]={};
+        if(pleazyng_anvil_sample(sample)){
+            auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
+            add(string(sample[2]==2?"ANVIL-M  ":"ANVIL-S  ")+std::to_string(sample[0])+" x "+std::to_string(sample[1]),
+                ms(sample[3])+" per midpoint  /  "+ms(sample[4])+" source interval",
+                sample[3]>sample[4]?"Late":"In budget",refresh);
+        }else add("ANVIL","No full model midpoint measured this session","",refresh);
+        bool found=false;
+        for(int i=0;i<4;i++){
+            auto s=mosaic.stats(i);
+            if(!s.decoded)continue;
+            found=true;
+            add("Multiview pane "+std::to_string(i+1),std::to_string(s.submitted)+" sent to renderer  /  "+
+                std::to_string(s.decoded)+" decoded",std::to_string(s.width)+" x "+std::to_string(s.height),refresh);
+        }
+        if(!found)add("Multiview","No video panes measured this session","",refresh);
+    }
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
+        add("Playback diagnostics","Display mode, ANVIL timing and Multiview frame counts","",[this]{playbackDiagnostics();});
         add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
             autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
         });

@@ -12,6 +12,7 @@ typedef struct {
     int index,has_dovi,skip;
     int64_t last_input,elapsed,budget;
     int samples;
+    int64_t midpoint_us,interval_us;
     evo_dovi_params metadata;
 } plz_post;
 
@@ -103,11 +104,13 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
         b=surface;
     }
     if(!plz_interpolate(m,b,pts))return 0;
+    s->midpoint_us=av_gettime_relative()-start;
+    s->interval_us=(int64_t)gap;
     // A single late worker wakeup is common during a seek or decoder
     // startup. Back off only for sustained overruns of the lighter path.
     if(!m->anvil_used){
         s->budget+=(int64_t)gap;
-        s->elapsed+=av_gettime_relative()-start;
+        s->elapsed+=s->midpoint_us;
         if(++s->samples==8){
             if(s->elapsed>s->budget)s->skip=1000000/gap;
             s->samples=0;s->elapsed=s->budget=0;

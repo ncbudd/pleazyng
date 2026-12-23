@@ -4,13 +4,19 @@ cd "$(dirname "$0")/../.."
 player=$(realpath "$1")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-g++ -std=c++20 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
+g++ -std=c++20 -O2 -pthread -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I"$player/../../third_party/ps5-homebrew-ui/src" -I"$player/ui_kit/include" \
     -I"$player/media/include" -I"$player/include" -I"$player/pp/include" \
-    ps5/tests/gpu_alloc.cpp "$player/ui_kit/src/hui_agc_batch.cpp" -o "$tmp/gpu-alloc"
+    ps5/tests/gpu_alloc.cpp "$player/ui_kit/src/hui_agc_batch.cpp" "${media[@]}" -o "$tmp/gpu-alloc"
 "$tmp/gpu-alloc"
+for color in red blue yellow green; do
+  ffmpeg -nostdin -v error -f lavfi -i "color=$color:s=3840x2160:r=24" -f lavfi -i "sine=frequency=440:sample_rate=48000" \
+    -t 6 -vf "drawbox=x=64:y=64:w=240:h=180:color=white:t=fill:enable=lt(mod(n\,24)\,12)" \
+    -c:a aac -c:v libx264 -preset ultrafast -threads 2 -pix_fmt yuv420p "$tmp/uhd-$color.mp4"
+done
+"$tmp/gpu-alloc" "$tmp"/uhd-{red,blue,yellow,green}.mp4
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
-read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
 media+=(-larchive -lwebp -DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")
 bash ps5/pdf.sh "$player/../../third_party/wasm3" "$tmp/pdf" ps5/pdf_host.c

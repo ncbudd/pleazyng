@@ -7,6 +7,7 @@
 #include <chrono>
 #include <thread>
 #include <mutex>
+#include <condition_variable>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -26,6 +27,11 @@ class Mosaic {
         std::atomic<bool> stop{false}, done{false}, present{false};
         std::atomic<long long> expiry{0};
         std::atomic<unsigned> version{0};
+        std::condition_variable visited;
+        unsigned viewed=0,submitted=0;
+        std::atomic<unsigned> decoded{0};
+        int priming=0;
+        long long lastVisit=0;
         double resume=0;
         std::atomic<int64_t> positionMs{-1};
         // Seek in stream time, publish in elapsed media time. A negative
@@ -227,9 +233,10 @@ class Mosaic {
                         // Decode keyframe dependencies, but never display preroll.
                         if(stamp!=AV_NOPTS_VALUE && time.preroll(ms+interval-1)){av_frame_unref(frame);continue;}
                         time.skipUntil=AV_NOPTS_VALUE;
+                        ++decoded;
                         auto delta=clockStart+ms-now();
                         bool discontinuity=!clockStart || delta>1200 || delta< -1500;
-                        if(stop.load() || (!discontinuity && delta< -90)){av_frame_unref(frame);continue;}
+                        if(stop.load() || (!discontinuity && delta< (time.duration?-200:-90))){av_frame_unref(frame);continue;}
                         // Convert pixel format only. The renderer maps this texture
                         // straight to its final rectangle, including floating panes.
                         int w=frame->width,h=frame->height;
@@ -250,12 +257,34 @@ class Mosaic {
                         int pitch[]={w*4,0,0,0};
                         if(sws_scale(scaler,frame->data,frame->linesize,0,h,dest,pitch)==h){
                             // Convert the next picture while the previous one is visible.
-                            if(discontinuity)clockStart=now()-ms;
+                            // Stagger independent uploads over one source interval.
+                            const auto offset=time.duration?slot*std::min<int64_t>(10,interval/4):0;
+                            if(discontinuity)clockStart=now()-ms+offset;
                             const long long due=clockStart+ms;
                             while(!stop.load() && now()<due)std::this_thread::sleep_for(std::chrono::milliseconds(1));
                             if(stop.load())break;
-                            std::lock_guard<std::mutex> guard(lock);
+                            std::unique_lock<std::mutex> guard(lock);
+                            // Let the compositor finish its current pass before replacing
+                            // a picture it has not uploaded yet. Never wait for a hidden
+                            // pane, a stalled display, or a discontinuous timeline.
+                            if(time.duration && !discontinuity && viewed!=version && now()-lastVisit<200){
+                                auto grace=std::min<long long>(160,due+200-now());
+                                if(grace>0)visited.wait_for(guard,std::chrono::milliseconds(grace),
+                                                          [&]{return stop || viewed==version;});
+                            }
+                            if(stop.load())break;
                             pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;
+                            // Prepare the four in-flight display surfaces before starting
+                            // a UHD file clock. Never hold live feeds for an offscreen pane.
+                            if(time.duration && decoded==1 && w*h>=3840*2160){
+                                priming=5;
+                                guard.unlock();
+                                buf.resize(size_t(w)*h+16);
+                                guard.lock();
+                                visited.wait_for(guard,std::chrono::seconds(4),[&]{return stop || !priming;});
+                                priming=0;
+                                clockStart=now()-ms+offset;
+                            }
                         }
                         av_frame_unref(frame);
                     }
@@ -347,6 +376,10 @@ public:
            sources.size()+game+book<2 || sources.size()+game+book>4)return false;
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
+        for(auto& f:feeds){
+            f.viewed=f.version.load();f.lastVisit=0;f.priming=0;
+            f.submitted=0;f.decoded=0;f.pixelWidth=f.pixelHeight=0;
+        }
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
         gain.fill(100);order={0,1,2,3};mixed=-1;
         fullscreen=locked=muted=false;sound();
@@ -368,7 +401,21 @@ public:
         f.pixelWidth=w;f.pixelHeight=h;++f.version;
         f.present=true;
     }
-    void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;reading=editing=active=false;std::vector<uint32_t>().swap(composite);}
+    void close(){
+        if(active)previewAudio.select(-1);
+        for(auto& f:feeds){
+            std::lock_guard<std::mutex> guard(f.lock);
+            f.stop=true;f.visited.notify_one();
+            std::vector<uint32_t>().swap(f.pixels);
+        }
+        reading=editing=active=false;std::vector<uint32_t>().swap(composite);
+    }
+    struct Stats {int width,height;unsigned decoded,submitted;};
+    Stats stats(int i){
+        if(i<0 || i>=count)return {};
+        auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
+        return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted};
+    }
     void move(int delta){
         if(!active || !count)return;
         const int pos=int(std::find(order.begin(),order.begin()+count,focus)-order.begin());
@@ -425,6 +472,13 @@ public:
             auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
             paint(i,f.pixels.empty()?nullptr:f.pixels.data(),f.pixelWidth,f.pixelHeight,
                   x,y,w,h,i==focus,!muted && (i==audible || i==mixed) && gain[i]>0,f.version.load(),f.done.load());
+            f.lastVisit=Feed::now();
+            if(f.priming && !--f.priming)f.visited.notify_one();
+            if(f.viewed!=f.version){
+                ++f.submitted;
+                f.viewed=f.version.load();
+                f.visited.notify_one();
+            }
         };
         if(fullscreen){
             show(focus,0,0,width,height);

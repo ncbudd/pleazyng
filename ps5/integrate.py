@@ -432,12 +432,60 @@ def motion(app, decoder):
     replace(settings, '''"../icons/icon_wind.png", 3, static_cast<int>(settings->getMotionSmoothing()));
         for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 6, static_cast<int>(settings->getMotionSmoothing()));
         for (int i = 0; i < 6; ++i)''')
+    # Keep scanout format separate from VideoOut status. The system can
+    # convert SDR to HDR, and a mode request is applied on a later flip.
+    runtime=app / 'media/src/evo_agc_runtime.c'
+    replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''// UI thread only. Retain the last reading after the player closes.
+static int plz_scanout,plz_range,plz_width,plz_height;
+static int64_t plz_recheck;
+void pleazyng_observe_display(int trc,int automatic){
+    if(!trc){plz_recheck=0;return;}
+    if(!g_agc_dev.initialized || g_agc_dev.video_handle<0)return;
+    const int mode=g_agc_dev.is_hdr?1:(trc==16 || trc==18)?(automatic?2:3):4;
+    int64_t now=agc_now_us();
+    if(plz_recheck && plz_scanout==mode && now<plz_recheck)return;
+    plz_recheck=now+(plz_recheck && plz_scanout==mode?1000000:250000);
+    plz_scanout=mode;
+    evo_vo_output_status status={0};
+    evo_vo_resolution_status size={0};
+    plz_range=plz_width=plz_height=0;
+    if(!sceVideoOutGetOutputStatus(g_agc_dev.video_handle,&status))
+        plz_range=(int)status.dynamic_range;
+    if(!sceVideoOutGetResolutionStatus(g_agc_dev.video_handle,&size)){
+        plz_width=(int)size.full_width;plz_height=(int)size.full_height;
+    }
+}
+int pleazyng_last_display(int *range,int *width,int *height){
+    *range=plz_range;*width=plz_width;*height=plz_height;
+    return plz_scanout;
+}
+
+int evo_agc_runtime_hdr_output_active(void)
+{''')
+    application=app / 'core/src/Application.cpp'
+    replace(application,'#include "evo/Application.hpp"','''#include "evo/Application.hpp"
+extern "C" void pleazyng_observe_display(int,int);''')
+    replace(application,'        }\n\n        /*\n         * 120 Hz, Playback only.','''            pleazyng_observe_display(isPlayer && trc>0?trc:0,setting_on);
+        }
+
+        /*
+         * 120 Hz, Playback only.''')
     replace(app / 'core/src/Application.cpp', 'evo_agc_motion_smoothing_set_mode(static_cast<int>(m_settingsService->getMotionSmoothing()));',
             '''evo_agc_motion_smoothing_set_mode(m_settingsService->getMotionSmoothing()>=MotionSmoothing::Neural
                     ? 0 : static_cast<int>(m_settingsService->getMotionSmoothing()));''')
     replace(decoder, 'static atomic_int plz_fel_auto=1;', '''#include "pleazyng/postprocess.hpp"
 static atomic_int plz_neural;
 static atomic_uint plz_generated,plz_anvil_frames;
+// The settings view can read the previous sample while a decoder publishes.
+// Skip a concurrent sample instead of delaying playback or tearing a record.
+static atomic_flag plz_sampling=ATOMIC_FLAG_INIT;
+static int64_t plz_anvil_measurement[5];
+int pleazyng_anvil_sample(int64_t *out){
+    if(atomic_flag_test_and_set(&plz_sampling))return 0;
+    memcpy(out,plz_anvil_measurement,sizeof plz_anvil_measurement);
+    atomic_flag_clear(&plz_sampling);
+    return out[0]>0;
+}
 unsigned pleazyng_anvil_count(void){return atomic_load(&plz_anvil_frames);}
 void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
 unsigned pleazyng_neural_count(void){return atomic_load(&plz_generated);}
@@ -453,7 +501,15 @@ static atomic_int plz_fel_auto=1;''')
             const AVFrame *sw=v->backend==EVO_VDEC_BACKEND_NATIVE?NULL:v->frames[v->frame_idx];
             if(plz_post_frame(&v->post,out,sw)){
                 atomic_fetch_add(&plz_generated,1);
-                if(v->post.motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
+                if(v->post.motion.anvil_used){
+                    atomic_fetch_add(&plz_anvil_frames,1);
+                    if(!atomic_flag_test_and_set(&plz_sampling)){
+                        plz_anvil_measurement[0]=out->width;plz_anvil_measurement[1]=out->height;
+                        plz_anvil_measurement[2]=v->post.motion.quality;
+                        plz_anvil_measurement[3]=v->post.midpoint_us;plz_anvil_measurement[4]=v->post.interval_us;
+                        atomic_flag_clear(&plz_sampling);
+                    }
+                }
             }
         }else if((r || !mode) && v->post.motion.enabled)
             plz_post_reset(&v->post);

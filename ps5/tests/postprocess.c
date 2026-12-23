@@ -66,6 +66,7 @@ int main(int argc,char **argv){
     assert(!plz_post_frame(&p,&frame,f));
     frame.pts_us=40000;
     assert(plz_post_frame(&p,&frame,f));
+    assert(p.midpoint_us>=0 && p.interval_us==40000);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     assert(p.motion.anvil_used==((av_get_cpu_flags()&required)==required));
     int fine=0;

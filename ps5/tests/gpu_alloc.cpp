@@ -6,6 +6,8 @@
 #include "evo_boot_log.h"
 #include "evo_direct_mem.h"
 #include "../native/video_textures.hpp"
+#include "../native/multiview.hpp"
+#include <cstdio>
 #include <cassert>
 #include <cstdlib>
 #include <map>
@@ -54,7 +56,57 @@ struct Display : evo::hui_agc::AgcBatch {
         return update_texture(handle,0,0,w,h,src,4*w);
     }
 };
-int main(){
+// Four independent AVC/AAC decoders and actual RGBA uploads. This counts
+// unique pictures sent to the renderer, not HDMI flips or physical scanout.
+static void simultaneous(char** files){
+    using namespace std::chrono;
+    Display host;
+    assert(host.init());
+    plztv::VideoTextures video;
+    plz::Mosaic grid;
+    assert(grid.open({files[0],files[1],files[2],files[3]}));
+    unsigned last[4]={},submitted[4]={};
+    auto start=steady_clock::now();
+    for(;;){
+        assert(steady_clock::now()-start<seconds(30));
+        int done=0;
+        assert(grid.visit([&](int i,const uint32_t* pixels,int w,int h,int,int,int,int,
+                              bool,bool,unsigned version,bool ended){
+            if(ended)++done;
+            if(!pixels)return;
+            assert(w==3840 && h==2160);
+            uint64_t tag=0xf1ee000000000000ULL|(uint64_t(i)<<32)|version;
+            assert(video.upload(host,pixels,w,h,tag));
+            if(last[i]!=version){
+                assert(version>last[i]);
+                ++submitted[i];last[i]=version;
+            }
+        }));
+        host.end_frame();video.tick(host);
+        if(done==4)break;
+        std::this_thread::sleep_for(milliseconds(2));
+    }
+    grid.close();
+    bool complete=true;
+    for(int i=0;i<4;++i){
+        auto s=grid.stats(i);
+        assert(s.width==3840 && s.height==2160 && s.decoded==144);
+        assert(s.submitted==submitted[i] && s.submitted>1 && s.submitted<=s.decoded);
+        std::printf("Multiview UHD pane %d: %u / %u unique pictures submitted, %u missed\n",
+                    i+1,s.submitted,s.decoded,s.decoded-s.submitted);
+        complete&=s.submitted==s.decoded;
+    }
+    assert(dedicated.size()==16);
+    video.clear(host);
+    for(int i=0;i<4;++i)host.end_frame();
+    host.release();
+    assert(dedicated.empty() && pool.empty() && !used);
+    std::fflush(stdout);
+    if(std::getenv("PLEAZYNG_REQUIRE_NO_DROPS"))assert(complete);
+}
+int main(int argc,char** argv){
+    if(argc==5){simultaneous(argv+1);return 0;}
+    assert(argc==1);
     Display host;
     assert(host.init());
     size_t initial=used;

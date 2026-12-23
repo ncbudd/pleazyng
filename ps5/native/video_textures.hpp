@@ -11,7 +11,7 @@ class VideoTextures {
         uint32_t handle=0,version=0;
         int w=0,h=0,age=0;
     };
-    struct Ring {Surface slot[4];int current=0,idle=0;};
+    struct Ring {Surface slot[4];int current=0,idle=0;bool primed=false;};
     Ring streams[5]{};
     template<class Host> static void release(Host& host,Ring& ring){
         for(auto& s:ring.slot)if(s.handle)host.release_texture(s.handle);
@@ -32,9 +32,23 @@ public:
         unsigned i=(tag>>32)&0xffffu;
         if(i>=5 || !pixels || w<1 || h<1 || w>4096 || h>2160)return 0;
         Ring& ring=streams[i];
+        bool newTick=ring.idle>0;
         ring.idle=0;
         Surface& current=ring.slot[ring.current];
         if(current.handle && current.version==uint32_t(tag) && current.w==w && current.h==h){
+            // Use the held UHD opening picture to reserve one spare per
+            // display tick. Never overwrite a surface still in flight.
+            if(newTick && i<4 && w*h>=3840*2160 && !ring.primed){
+                ring.primed=true;
+                for(auto& spare:ring.slot)if(!spare.handle){
+                    auto id=host.create_texture(w,h,reinterpret_cast<const uint8_t*>(pixels));
+                    if(id){
+                        spare={id,uint32_t(tag),w,h,4};
+                        ring.primed=false;
+                    }
+                    break;
+                }
+            }
             current.age=0;return current.handle;
         }
         for(int j=1;j<=4;j++){

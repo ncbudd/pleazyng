@@ -105,6 +105,15 @@ static void reply(const std::string& body,int code=200){
 }
 extern "C" unsigned pleazyng_neural_count(){return 0;}
 extern "C" unsigned pleazyng_anvil_count(){return 0;}
+static int displayMode=0;
+extern "C" int pleazyng_last_display(int* range,int* w,int* h){
+    if(displayMode){*range=2;*w=3840;*h=2160;}
+    return displayMode;
+}
+extern "C" int pleazyng_anvil_sample(int64_t* v){
+    if(!displayMode)return 0;
+    v[0]=3840;v[1]=2160;v[2]=2;v[3]=5000000;v[4]=41666;return 1;
+}
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}
@@ -319,8 +328,8 @@ static void dashboardChecks(){
         libs[i].is_folder=1;
     }
     answer(4,libs,3);h.update();
-    assert(h.libraryLinks.empty());h.input(Right);h.input(Square);
-    assert(h.libraryLinks.size()==3 && h.drawerCount()==int(h.destinations.rows.size())+3);
+    assert(h.libraryLinks.size()==1 && h.libraryLinks[0].label=="Reconnect libraries");h.input(Right);h.input(Square);
+    assert(h.libraryLinks.size()==4 && h.drawerCount()==int(h.destinations.rows.size())+4);
     assert(h.drawerRow(h.drawerCount()-1).label=="Settings");
     h.input(Down);h.input(Down);h.input(Cross);
     assert(h.page.title=="Cinema 0" && jobs.back().parent=="lib:movies:0");
@@ -332,6 +341,30 @@ static void dashboardChecks(){
     {plz::Hub other;other.load();assert(other.homeOrder[1]=="resume" && other.hiddenBands.count("resume"));}
     h.input(Cross);h.input(Left);h.back();h.back();
     assert(h.page.homeFeed && d.visible[0]=="resume");
+    assert(!h.libraryKey("evo://plex/lib:@server:1?X-Plex-Token=x"));
+    assert(!h.libraryKey("evo://emby/lib:movies:http://invalid"));
+    assert(h.libraryKey("evo://plex/lib:@server-1:8"));
+    h.input(Options);h.input(Down);h.input(Down);h.input(Cross);
+    assert(h.page.title=="Library layout" && h.page.rows[0].label=="Cinema 0");
+    h.input(Right);assert(h.page.pos==1 && h.page.rows[0].label=="Cinema 1");
+    h.input(Cross);assert(h.page.rows[1].badge=="Hidden");
+    {plz::Hub other;other.load();assert(other.libraryOrder[0]=="evo://jellyfin/lib:movies:1");
+        assert(other.hiddenLibraries.count("evo://jellyfin/lib:movies:0"));}
+    h.back();h.back();assert(h.page.homeFeed);
+    assert(d.bands["libraries"].cards.size()==3 && d.bands["libraries"].cards[1].row.label=="Cinema 1");
+    h.input(Square);assert(h.overlay && h.libraryLinks[2].label.find("Hidden")==0);
+    h.railCursor=h.firstLibrary()+2;h.input(Cross);
+    assert(h.overlay && h.libraryLinks[3].label.find("Cinema 0")==0);
+    h.input(Cross);assert(h.overlay && h.libraryLinks[3].label=="Reconnect libraries");
+    h.input(Down);h.input(Cross);assert(h.page.title=="Reconnect libraries");
+    h.back();assert(h.page.homeFeed);
+    evo_provider_item_t otherLib{};
+    std::strcpy(otherLib.id,"lib:@server-2:1");std::strcpy(otherLib.title,"Cinema 1");otherLib.is_folder=1;
+    h.homeCatalog({"plex","Upstairs","srv:2","libraries"},&otherLib,1);
+    h.input(Square);assert(h.overlay && h.libraryLinks.size()==7 && h.libraryLinks[3].label.find("Upstairs")==0);
+    h.railCursor=h.firstLibrary();h.input(Cross);
+    assert(h.overlay && h.libraryLinks.size()==5 && h.libraryLinks[1].label.find("Upstairs")==0);
+    h.input(Cross);assert(h.libraryLinks.size()==7);h.input(Right);
     h.input(Options);h.input(Cross);assert(jobs.size()==7);
     h.home();answer(6,episodes,2);
     assert(!h.dashboard && h.rail());
@@ -339,6 +372,18 @@ static void dashboardChecks(){
 }
 int main(int argc,char** argv){
     if(argc==2){networkGrid(argv[1]);return 0;}
+    {
+        plz::Hub view;
+        view.home();view.playbackSettings();view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[0].detail=="No video observed" && view.page.rows[3].label=="ANVIL");
+        displayMode=1;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[0].detail=="HDR10" && view.page.rows[3].badge=="Late");
+        assert(view.page.rows[3].label=="ANVIL-M  3840 x 2160");
+        displayMode=2;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[0].detail=="SDR  /  HDR10 unavailable");
+        assert(view.page.rows[1].detail=="HDR  /  3840 x 2160"); // SDR scanout, system HDR
+        view.back();assert(view.page.title=="Playback");displayMode=0;
+    }
     using namespace evo;
     plz::Hub h;
     auto click=[&](std::string name){

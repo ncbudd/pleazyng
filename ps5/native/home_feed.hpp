@@ -20,6 +20,7 @@
         std::deque<HomeQuery> todo;
         std::set<string> seen;
         vector<string> visible;
+        vector<HomeCard> libraries;
         plztv::HomeView view;
         int selected=0,pending=0,errors=0,cycles=0,spot=0;
         bool dirty=true,touched=false,onHero=false;
@@ -28,7 +29,69 @@
     };
     std::shared_ptr<HomeState> dashboard;
     vector<string> homeOrder{"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
-    std::set<string> hiddenBands;
+    std::set<string> hiddenBands,hiddenLibraries;
+    vector<string> libraryOrder,editingLibraries;
+    // Persist only the provider's opaque library identifier. Never persist
+    // a folder URL, artwork address, title or bearer token in layout data.
+    static bool libraryKey(const string& key){
+        if(key.size()>192)return false;
+        for(const string prefix:{"evo://plex/lib:@","evo://jellyfin/lib:","evo://emby/lib:"}){
+            if(key.rfind(prefix,0)!=0)continue;
+            auto i=key.find(':',prefix.size());
+            if(i==string::npos || i==prefix.size() || i+1==key.size() || key.find(':',i+1)!=string::npos)return false;
+            return key.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:._-",prefix.size())==string::npos;
+        }
+        return false;
+    }
+    void sortLibraries(){
+        auto &d=*dashboard;
+        auto &band=d.bands["libraries"];
+        string selected=band.cursor>=0 && band.cursor<int(band.cards.size())?band.cards[band.cursor].key:"";
+        std::map<string,int> ranks;
+        for(size_t i=0;i<libraryOrder.size();i++)ranks[libraryOrder[i]]=int(i);
+        auto rank=[&](const string& key){auto it=ranks.find(key);return it==ranks.end()?int(ranks.size()):it->second;};
+        std::stable_sort(d.libraries.begin(),d.libraries.end(),[&](const HomeCard& a,const HomeCard& b){
+            return rank(a.key)<rank(b.key);
+        });
+        auto& cards=band.cards;
+        std::map<string,std::shared_ptr<plztv::Poster>> posters;
+        for(auto& c:cards)if(c.image)posters[c.key]=c.image;
+        cards.erase(std::remove_if(cards.begin(),cards.end(),[](const HomeCard& c){
+            return c.key.rfind("evo://",0)==0;
+        }),cards.end());
+        for(auto &card:d.libraries)if(!hiddenLibraries.count(card.key)){
+            if(card.key==selected)band.cursor=int(cards.size());
+            cards.push_back(card);cards.back().image=posters[card.key];
+        }
+        band.cursor=std::clamp(band.cursor,0,std::max(0,int(cards.size())-1));
+        d.dirty=true;
+    }
+    void commitLibraryOrder(){
+        // Retain preferences for libraries on temporarily offline servers.
+        auto prior=libraryOrder;libraryOrder=editingLibraries;
+        for(auto& id:prior)if(libraryOrder.size()<256 && std::find(libraryOrder.begin(),libraryOrder.end(),id)==libraryOrder.end())
+            libraryOrder.push_back(id);
+    }
+    void libraryLayout(bool remember=true,int cursor=0){
+        show("Library layout","Left or Right moves a library. Cross shows or hides it on Home and in the menu.",remember);
+        editingLibraries.clear();
+        if(dashboard)for(auto& c:dashboard->libraries){
+            if(!libraryKey(c.key))continue;
+            editingLibraries.push_back(c.key);
+            add(c.row.label,c.row.badge,hiddenLibraries.count(c.key)?"Hidden":"Shown",[this,key=c.key]{
+                commitLibraryOrder();
+                if(!hiddenLibraries.erase(key))hiddenLibraries.insert(key);
+                save();sortLibraries();libraryLayout(false,page.pos);
+            });
+        }
+        add("Group by server","Collapse or expand each server in the navigation menu",groupByServer?"On":"Off",[this]{
+            groupByServer=!groupByServer;save();libraryLayout(false,page.pos);
+        });
+        add("Reset library layout","Restore server order and show all libraries","",[this]{
+            groupByServer=true;collapsedServers.clear();libraryOrder.clear();hiddenLibraries.clear();save();back();back();openHome(false);
+        });
+        page.pos=std::clamp(cursor,0,int(page.rows.size())-1);
+    }
     bool rotateHome=true,refreshHome=false;
     void returnToHub(){
         if(!loaded)start();
@@ -45,6 +108,15 @@
         return "Browse";
     }
     void readHomePrefs(cJSON* root){
+        libraryOrder.clear();hiddenLibraries.clear();
+        groupByServer=!cJSON_IsFalse(prop(root,"groupByServer"));
+        auto *prefs=prop(root,"libraryLayout");
+        if(cJSON_IsArray(prefs))for(auto *r=prefs->child;r && libraryOrder.size()<256;r=r->next){
+            auto key=str(r,"id");
+            if(!libraryKey(key) || std::find(libraryOrder.begin(),libraryOrder.end(),key)!=libraryOrder.end())continue;
+            libraryOrder.push_back(key);
+            if(cJSON_IsTrue(prop(r,"hidden")))hiddenLibraries.insert(key);
+        }
         hiddenBands.clear();rotateHome=!cJSON_IsFalse(prop(root,"rotateHome"));
         auto *list=prop(root,"homeRows");
         if(!cJSON_IsArray(list))return;
@@ -60,6 +132,17 @@
         homeOrder=std::move(rows);
     }
     void writeHomePrefs(cJSON* root){
+        cJSON_AddItemToObject(root,"groupByServer",cJSON_CreateBool(groupByServer));
+        auto prefs=cJSON_CreateArray();cJSON_AddItemToObject(root,"libraryLayout",prefs);
+        std::set<string> saved;
+        auto write=[&](const string& key){
+            if(saved.size()>=256 || !libraryKey(key) || !saved.insert(key).second)return;
+            auto r=cJSON_CreateObject();cJSON_AddItemToArray(prefs,r);
+            cJSON_AddStringToObject(r,"id",key.c_str());
+            cJSON_AddItemToObject(r,"hidden",cJSON_CreateBool(hiddenLibraries.count(key)!=0));
+        };
+        for(auto& key:libraryOrder)write(key);
+        for(auto& key:hiddenLibraries)write(key);
         cJSON_AddItemToObject(root,"rotateHome",cJSON_CreateBool(rotateHome));
         auto list=cJSON_CreateArray();cJSON_AddItemToObject(root,"homeRows",list);
         for(auto& id:homeOrder){
@@ -91,6 +174,10 @@
         auto &d=*dashboard;
         auto &b=d.bands[band];
         if(key.empty() || row.label.empty() || b.cards.size()>=256 || !d.seen.insert(band+"|"+key).second)return;
+        if(band=="libraries" && key.rfind("evo://",0)==0){
+            if(d.libraries.size()<256)d.libraries.push_back({std::move(key),std::move(row),progress,{}});
+            return;
+        }
         b.cards.push_back({std::move(key),std::move(row),progress,{}});
         d.dirty=true;
     }
@@ -133,6 +220,7 @@
                     *item.art_url?item.art_url:item.backdrop_url,media});
             }
         }
+        if(q.band=="libraries")sortLibraries();
     }
     void pumpHome(){
         auto d=dashboard;
@@ -326,6 +414,12 @@
     }
     bool homeInput(uint32_t keys){
         using namespace PadButtons;
+        if(page.title=="Library layout" && dashboard && page.pos<int(editingLibraries.size()) && (keys&(Left|Right))){
+            int a=page.pos,b=std::clamp(a+((keys&Left)?-1:1),0,int(editingLibraries.size())-1);
+            std::swap(editingLibraries[a],editingLibraries[b]);
+            commitLibraryOrder();
+            save();sortLibraries();libraryLayout(false,b);return true;
+        }
         if(page.title=="Home layout" && page.pos>0 && (keys&(Left|Right))){
             int a=page.pos-1,b=std::clamp(a+((keys&Left)?-1:1),0,int(homeOrder.size())-1);
             std::swap(homeOrder[a],homeOrder[b]);save();customizeHome(false,b+1);return true;
@@ -344,6 +438,8 @@
             show("Home options","Choose what appears on Home");
             add("Refresh","Reload all connected libraries","",[this]{back();openHome(false);});
             add("Home layout","Choose rows, order and spotlight rotation","",[this]{customizeHome();});
+            if(!d.libraries.empty() || !libraryOrder.empty())
+                add("Library layout","Show, hide or reorder individual libraries","",[this]{libraryLayout();});
             for(int i=0;i<recent_file_count;i++)if(ref==recent_files[i].path){
                 add("Remove from recents",label,"This console",[this,ref]{
                     recent_forget(ref.c_str());back();openHome(false);

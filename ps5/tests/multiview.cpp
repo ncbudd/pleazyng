@@ -127,7 +127,11 @@ int main(int argc, char** argv){
         if(!ended)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     assert(ended && reader.position(0)>1.9 && reader.position(0)<2);
+    auto measured=reader.stats(0);
+    assert(measured.width==160 && measured.height==90 && measured.decoded==48);
+    assert(measured.submitted>=18 && measured.submitted<=measured.decoded);
     reader.close();
+    assert(reader.stats(0).submitted==measured.submitted && !reader.stats(1).decoded);
     assert(reader.position(0)<0);
     plz::Mosaic resumed;
     assert(!resumed.open({argv[4]}, {}, false, {}, true,{.9,1}));

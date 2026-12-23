@@ -7,7 +7,7 @@ struct Host {
     unsigned made=0,updates=0;
     int time=0;
     std::map<unsigned,int> drawn;
-    unsigned create_texture(int,int,const uint8_t*){return ++made;}
+    unsigned create_texture(int,int,const uint8_t*){drawn[++made]=time-4;return made;}
     void release_texture(unsigned id){assert(drawn.erase(id)==1);}
     bool update_video(unsigned id,int,int,const uint8_t*){
         assert(time-drawn.at(id)>=4);++updates;return true;

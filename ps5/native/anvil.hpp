@@ -210,7 +210,10 @@ static void plz_anvil_run(plz_anvil *a,int step){
         int n=a->stop[step][i+1]-a->stop[step-1][i+1];
         if(!n)continue;
         a->layer=&a->bound[i];
-        if(a->pool && n>=4)avpriv_slicethread_execute(a->pool,n>=8?8:n,0);
+        // Queue individual rows on the same eight workers. Workers that
+        // finish early can take another row before the layer barrier. Every
+        // output still sees the original kernel and accumulation order.
+        if(a->pool && n>=4)avpriv_slicethread_execute(a->pool,n,0);
         else plz_anvil_rows(a,0,0,1,1);
     }
 }
