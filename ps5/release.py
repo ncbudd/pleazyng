@@ -68,12 +68,13 @@ def source_bundle(tree, target):
         for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
-        for file in ("lib/navigation/navigation_tabs.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
+        for file in ("lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
 
 
 def verify_source(path, version):
-    required = {"pleazyng/lib/navigation/navigation_tabs.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
+    required = {"pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
+                "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
                 "player/third_party/unarr/rar/rar.c", "player/third_party/unarr/_7z/_7z.c",
                 "player/third_party/unarr/COPYING", "player/scripts/pleazyng-unarr.sh",
                 "streaming/steam-source.tar.gz", "streaming/" + MOON_SOURCE["name"],
@@ -83,7 +84,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
-    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "discovery.hpp", "game.hpp", "catalogs.hpp"):
+    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "discovery.hpp", "game.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:

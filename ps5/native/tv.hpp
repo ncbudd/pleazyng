@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "tv_tokens.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace plztv {
+// Match NgAccent.fromRgba. Sample roughly 64 pixels per row so a large
+// backdrop doesn't cost a full image scan at every focus change.
+inline unsigned accent(const uint32_t *art,int w,int h){
+    if(!art || w<=0 || h<=0)return neutralAccent;
+    struct Bin {float sum=0,r=0,g=0,b=0;} bins[12];
+    int step=std::max(1,std::max(w,h)/64);
+    for(int y=0;y<h;y+=step)for(int x=0;x<w;x+=step){
+        auto pixel=art[size_t(y)*w+x];
+        if((pixel>>24)<128)continue;
+        float r=(pixel&255)/255.f,g=((pixel>>8)&255)/255.f,b=((pixel>>16)&255)/255.f;
+        float hi=std::max({r,g,b}),lo=std::min({r,g,b}),d=hi-lo;
+        if(hi<.28f || d<.28f*hi)continue;
+        float hue=hi==r?(g-b)/d:hi==g?2+(b-r)/d:4+(r-g)/d;
+        if(hue<0)hue+=6;
+        auto &c=bins[int(hue*2)%12];
+        float weight=d*d/hi;
+        c.sum+=weight;c.r+=weight*r;c.g+=weight*g;c.b+=weight*b;
+    }
+    int best=0;
+    for(int i=1;i<12;i++)if(bins[i].sum>bins[best].sum)best=i;
+    auto &c=bins[best];if(c.sum<.5f)return neutralAccent;
+    float hi=std::max({c.r,c.g,c.b}),lo=std::min({c.r,c.g,c.b});
+    if(hi<=lo)return neutralAccent;
+    float v=std::clamp(hi/c.sum,.62f,.95f),s=std::clamp((hi-lo)/hi,.55f,.90f);
+    auto component=[&](float x){return unsigned(255*v*(1-s*(hi-x)/(hi-lo))+.5f);};
+    return component(c.r)<<16 | component(c.g)<<8 | component(c.b);
+}
+}

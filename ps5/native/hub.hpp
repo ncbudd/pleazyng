@@ -2,6 +2,7 @@
 #pragma once
 #include "library.hpp"
 #include "tabs.hpp"
+#include "tv.hpp"
 #include "multiview.hpp"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
@@ -78,6 +79,7 @@ struct Hub {
     std::map<string,std::pair<int,int>> positions;
 
     bool autoFel=true;
+#include "tv_navigation.hpp"
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
         add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
@@ -98,6 +100,7 @@ struct Hub {
         cJSON_AddItemToObject(j.get(),"progress",marks);
         cJSON_AddItemToObject(j.get(),"autoFel",cJSON_CreateBool(autoFel));
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
+        cJSON_AddStringToObject(j.get(),"startup",startup.c_str());
         for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
         for(auto& v:positions){
             auto* mark=cJSON_CreateObject();
@@ -122,6 +125,8 @@ struct Hub {
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
+        auto preferred=str(j.get(),"startup");
+        for(string id:plztv::startup)if(preferred==id)startup=id;
         auto saved=str(j.get(),"server");
         if(web(saved) && saved.rfind("https://",0)==0 && saved.find_first_of("?#")==string::npos)server=saved;
         auto* urls=prop(j.get(),"subscriptions");auto* marks=prop(j.get(),"progress");
@@ -170,6 +175,9 @@ struct Hub {
         else evo_keyboard_open(title,"",510,capture,this);
     }
     void update(){
+        if(startPending){
+            startPending=false;activateTab(tabIndex(startup));return;
+        }
         pumpGame();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
@@ -484,7 +492,7 @@ struct Hub {
         });
     }
     void home(){
-        sensitive=false;load();visible=true;history.clear();
+        sensitive=overlay=startPending=false;load();visible=true;history.clear();section=0;
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
         // The order is generated from the same allNavigationTabs as the TV app.
         for(string id:pleazyng_tv_tabs){
@@ -513,6 +521,7 @@ struct Hub {
                 add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
+                    add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
                     add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
                     add("Player settings","Upscaling, display, audio and subtitles","",[]{
                         if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
@@ -521,20 +530,14 @@ struct Hub {
                 });
             }
         }
+        destinations=page;
     }
     bool input(uint32_t keys){
         if(game.live())return true;
         if(evo_keyboard_is_open())return true;
+        if(railInput(keys))return true;
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
-        if(rail()){
-            if(keys&(PadButtons::Right|PadButtons::Square)){back();return true;}
-            if(keys&PadButtons::Triangle){search();return true;}
-            if(keys&PadButtons::L1)page.pos=0;
-            if(keys&PadButtons::R1)for(size_t i=0;i<page.rows.size();++i)
-                if(page.rows[i].label=="Settings")page.pos=(int)i;
-            keys&=~PadButtons::Left;
-        }
         if(mosaic.active){
             if(keys&(PadButtons::Left|PadButtons::Up))mosaic.move(-1);
             if(keys&(PadButtons::Right|PadButtons::Down))mosaic.move(1);
@@ -599,12 +602,21 @@ struct Hub {
         for(int i=0;i<p.row_count;i++){
             auto& src=page.rows[first+i];auto& row=p.rows[i];
             row.title=src.label.c_str();row.detail=src.detail.c_str();row.badge=src.badge.c_str();
-            row.icon_path="../icons/icon_folder.png";row.progress=-1;row.has_chevron=1;row.is_focused=first+i==page.pos;
+            row.icon_path=src.label=="Games"?"../icons/icon_gamepad.png":
+                       src.label=="Downloads"?"../icons/icon_download.png":
+                       src.label=="Pleazyng account"?"../icons/icon_link.png":
+                       src.label=="Player settings"?"../icons/icon_settings.png":
+                       src.label=="Multiview"?"../icons/icon_rows_2.png":
+                       src.label=="Remote libraries"?"../icons/icon_globe.png":
+                       src.label=="Search"?"../icons/icon_keyboard.png":"../icons/icon_folder.png";
+            row.progress=-1;row.has_chevron=1;row.is_focused=first+i==page.pos;
         }
         p.loading=busy;p.loading_text=loading.c_str();p.is_empty=!p.total_count;
         p.empty_title="No items found";p.empty_hint=page.hint.c_str();
         p.hint_count=2;p.hints[0]={"../icons/btn_cross.png","Select"};p.hints[1]={"../icons/btn_circle.png","Back"};
+        inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
+        inList=false;
     }
 };
 inline Hub& hub(){static Hub instance;return instance;}

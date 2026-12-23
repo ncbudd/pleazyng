@@ -1,0 +1,43 @@
+"""Read the Pleazyng TV design constants directly from the application."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+THEME = ROOT / "lib/ng/tv/theme"
+
+
+def generate(out):
+    palette = (THEME / "ng_obsidian.dart").read_text()
+    tokens = (THEME / "ng_tokens.dart").read_text()
+    navigation = (ROOT / "lib/navigation/navigation_tabs.dart").read_text()
+    lines = ["// Generated from NgObsidian, NgTokens and startupSectionTabs.",
+             "#pragma once", "namespace plztv {"]
+    def extract(source, pattern, name):
+        match = re.search(pattern, source)
+        if not match:
+            raise ValueError(f"Missing TV design constant {name}")
+        return match.group(1)
+
+    for name in ("canvas", "platinum", "platinumBright", "textBody", "textSecondary",
+                 "textTertiary", "textQuiet", "neutralAccent"):
+        color = extract(palette, rf"Color {name} = Color\(0xFF([\da-fA-F]{{6}})\)", name)
+        lines.append(f"inline constexpr unsigned {name}=0x{color};")
+    for name in ("restBrightness", "focusScale", "focusRingGap", "focusRingWidth",
+                 "focusRingAlpha", "glassBorder"):
+        value = extract(palette, rf"double {name} = ([\d.]+);", name)
+        lines.append(f"inline constexpr float {name}={float(value)}f;")
+    for name in ("railToggle", "heroCrossfade"):
+        ms = extract(tokens, rf"this\.{name} = const Duration\(milliseconds: (\d+)\)", name)
+        lines.append(f"inline constexpr float {name}={int(ms)/1000}f;")
+    # TV widgets use a 1200-wide logical canvas. The native renderer uses 1920.
+    for name in ("contentLeft", "contentRightInset", "railSheetLeft", "railSheetInset", "railSheetRadius",
+                 "railOpenWidth", "railRestWidth", "railMarkSize", "railIconSize", "railRowHeight",
+                 "heroTitleSize", "heroArtHeight", "cardGap", "landscapeRadius", "buttonHeight"):
+        size = extract(tokens, rf"this\.{name} = ([\d.]+),", name)
+        lines.append(f"inline constexpr float {name}={float(size)}f*1.6f;")
+    section = extract(navigation, r"const startupSectionTabs = \[([^\]]+)\]", "startupSectionTabs")
+    startup = re.findall(r"NavigationTabId\.(\w+)", section)
+    if not startup or len(set(startup)) != len(startup):
+        raise ValueError("Invalid startup section list")
+    lines.extend(['inline constexpr const char *startup[]={' + ','.join(f'"{s}"' for s in startup) + '};', '}'])
+    out.write_text("\n".join(lines) + "\n")

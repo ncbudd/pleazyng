@@ -28,10 +28,15 @@ def tabs(target):
 def integrate(app):
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
     tabs(app / "include/pleazyng/tabs.hpp")
+    if __package__:
+        from .tv import generate
+    else:
+        from tv import generate
+    generate(app / "include/pleazyng/tv_tokens.hpp")
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
-    if (!plz::hub().loaded) plz::hub().home();""")
+    if (!plz::hub().loaded) plz::hub().start();""")
     replace(launch, "    StatefulScreen::onExit();", """    plz::hub().leave();
     StatefulScreen::onExit();""")
     replace(launch, "    if (pressed & PadButtons::Triangle) {", """    if (plz::hub().visible) return plz::hub().input(pressed);
@@ -307,43 +312,72 @@ def navigation(app):
     replace(launch, 'railFocused = sm->isRailFocused();',
             'railFocused = sm->isRailFocused() || plz::hub().rail();')
     replace(launch, '                sm->setRailFocused(true);', '                plz::hub().home();')
-    with launch.open('a') as out:
+    # Just like NgHeroBand, follow the focused title while browsing recents.
+    start=launch.read_text().split("std::string LaunchScreen::heroPathForSelection() const {")[1].split("\n}")[0]
+    replace(launch,start,"""
+    if(recent_file_count<=0)return {};
+    int i=m_selectedRow==1 && m_selectedCol>=0 && m_selectedCol<recent_file_count?m_selectedCol:0;
+    return std::string(recent_files[i].path);""")
+    replace(launch, "    // Hero - always the most recent file; it does not track the cursor.",
+            "    // Focused shelf item or the latest title when the hero itself has focus.")
+    replace(launch,"        const auto& r = recent_files[0];", """        const int index=m_selectedRow==1 && m_selectedCol>=0 && m_selectedCol<recent_file_count?m_selectedCol:0;
+        const auto& r=recent_files[index];""")
+    with launch.open("a") as out:
         out.write("""
-extern "C" int pleazyng_drawer(int *cursor,const char **titles,const char **icons,const char **detail){
-    auto &hub=plz::hub();
-    if(!hub.rail())return 0;
-    auto &page=hub.page;
-    int n=std::min(11,(int)page.rows.size());
-    int start=std::clamp(page.pos-5,0,(int)page.rows.size()-n);
+extern "C" bool pleazyng_list_active(){return plz::hub().inList;}
+extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,const char **icons){
+    auto &h=plz::hub();
+    int n=std::min(16,(int)h.destinations.rows.size());
     for(int i=0;i<n;i++){
-        titles[i]=page.rows[start+i].label.c_str();
-        icons[i]=page.rows[start+i].badge.c_str();
+        titles[i]=h.destinations.rows[i].label.c_str();
+        icons[i]=h.destinations.rows[i].badge.c_str();
     }
-    *cursor=page.pos-start;*detail=page.rows[page.pos].detail.c_str();
+    *cursor=h.overlay?h.railCursor:h.rail()?h.page.pos:-1;
+    *selected=h.section;
     return n;
 }
 """)
-    replace(view,'#include "evo_hui_screens.hpp"', '''#include "evo_hui_screens.hpp"
-extern "C" int pleazyng_drawer(int*,const char**,const char**,const char**);''')
-    marker='\n}\n\n/* -------------------------------------------------------------------- list */'
-    replace(view,marker,'''
-    const char *entries[11], *icons[11], *detail=nullptr;
-    int current=0,n=pleazyng_drawer(&current,entries,icons,&detail);
-    if(n){
-        list.rounded_rect({0,0,1920,1080},0,Color::rgb(0x02060d,0.44f));
-        list.rounded_rect({-24,0,540,1080},24,Color::rgb(0x10141d,0.99f));
-        ui::text(list,fonts.semibold,"PLEAZYNG",68,93,30,p.accent,Align::left,4.f);
-        for(int i=0;i<n;i++){
-            const float y=140.f+69.f*i;
-            if(i==current)list.rounded_rect({46,y,425,60},16,kWhite);
-            if(auto icon=ctx.textures.icon(std::string("../icons/")+icons[i]+".png"))
-                list.image(icon,{73,y+14,32,32},::hui::gfx::kFullUv,i==current?kInk:p.accent);
-            ui::text(list,fonts.semibold,fit(fonts.semibold,entries[i],26,312),129,y+39,26,
-                     i==current?kInk:kWhite);
-        }
-        ui::text(list,fonts.regular,fit(fonts.regular,detail,21,401),68,939,21,p.text_muted);
-        ui::text(list,fonts.semibold,"L1  Home       R1  Settings",68,999,20,p.accent);
-    }''' + marker)
+    kit=app / "ui_kit/src/evo_hui_app.cpp"
+    replace(kit,"    if (with_rail)", "    if (with_rail && screen!=Screen::home && !(screen==Screen::list && pleazyng_list_active()))")
+    kit.write_text('extern "C" bool pleazyng_list_active();\n'+kit.read_text())
+    replace(view,'#include "evo_hui_screens.hpp"', '#include "evo_hui_screens.hpp"\n#include "pleazyng/tv.hpp"')
+    replace(view,'constexpr float kLeft = NavRail::kWidth + 64.0f;', 'constexpr float kLeft = plztv::contentLeft;')
+    replace(view,'constexpr float kCardGap = 30.0f;', 'constexpr float kCardGap = plztv::cardGap;')
+    replace(view,'constexpr float kRecentY = 636.0f;', 'constexpr float kRecentY = 595.0f;')
+    replace(view,'constexpr float kLibraryY = 920.0f;', 'constexpr float kLibraryY = 870.0f;')
+    replace(view,'const Rect kHeroAction{kLeft, 452, 260, 64};','const Rect kHeroAction{kLeft, 443, 260, plztv::buttonHeight};')
+    replace(view,'hero_fade_.start(0.45f);','hero_fade_.start(plztv::heroCrossfade);')
+    replace(view,'void HomeScreen::draw_hero(', '#include "pleazyng/tv_draw.hpp"\n\nvoid HomeScreen::draw_hero(')
+    source=view.read_text()
+    start=source.index('    /* Artwork, floating')
+    source=source[:start]+source[source.index("    const float x = kLeft + slide;",start):]
+    source=source.replace("float title_size = 76.0f;", "float title_size = plztv::heroTitleSize;")
+    start=source.index('void HomeScreen::draw(DrawList')
+    end=source.index('/* -------------------------------------------------------------------- list */',start)
+    home=source[start:end].replace('const Context &ctx) const','const Context &original) const')
+    home=home.replace('    const ui::Fonts &fonts = ctx.fonts;',"""    Palette colors=pleazyngPalette(original.palette);
+    auto highlight=Color::rgb(plztv::accent(hero_.art,hero_.art_w,hero_.art_h));
+    Context ctx{original.fonts,original.textures,colors,original.time};
+    const ui::Fonts &fonts = ctx.fonts;""")
+    home=home.replace("draw_backdrop(list, ctx, hero_tex, 1.0f);","pleazyngBackdrop(list,ctx,hero_tex,hero_.art_w,hero_.art_h,highlight);")
+    home=home.replace('"JUMP BACK IN"','"Continue Watching"').replace('"LIBRARY"','"Libraries"')
+    home=home.replace('p.accent.with_alpha(0.35f','highlight.with_alpha(0.35f')
+    home=home.replace('t.focused ? 1.0f : 0.82f','t.focused ? 1.0f : plztv::restBrightness')
+    home=home.replace('r = {r.x - 10, r.y - 10, r.w + 20, r.h + 20};','r = r.inset(-0.5f*r.h*(plztv::focusScale-1.f));')
+    home=home.replace('ring.inset(-5), page::kRadiusTile + 5, Color::rgb(0x000000, 0.0f), 4, kWhite',
+        'ring.inset(-1.6f*plztv::focusRingGap), plztv::landscapeRadius+2, Color::rgb(0x000000, 0.0f), 1.6f*plztv::focusRingWidth, kWhite.with_alpha(plztv::focusRingAlpha)')
+    home=home.rstrip()[:-1]+'    pleazyngRail(list,ctx);\n}\n\n'
+    source=source[:start]+home+source[end:]
+    start=source.index('void ListScreen::draw(DrawList')
+    end=source.index('\n}',start)
+    rows=source[start:end].replace('const Context &ctx) const','const Context &original) const')
+    rows=rows.replace('    const ui::Fonts &fonts = ctx.fonts;',"""    const bool own=pleazyng_list_active();
+    Palette colors=own?pleazyngPalette(original.palette):original.palette;
+    Context ctx{original.fonts,original.textures,colors,original.time};
+    const ui::Fonts &fonts = ctx.fonts;""")
+    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
+    rows+='\n    if(own)pleazyngRail(list,ctx);'
+    view.write_text(source[:start]+rows+source[end:])
 
 
 def gaming(app):

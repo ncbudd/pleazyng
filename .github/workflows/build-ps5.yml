@@ -20,6 +20,8 @@ on:
     paths:
       - 'ps5/**'
       - 'lib/navigation/navigation_tabs.dart'
+      - 'lib/ng/tv/theme/ng_obsidian.dart'
+      - 'lib/ng/tv/theme/ng_tokens.dart'
       - '.github/workflows/build-ps5.yml'
 
 permissions:
@@ -42,6 +44,7 @@ jobs:
             ps5
             assets/branding
             lib/navigation
+            lib/ng/tv/theme
             server/cmd/steam-player
             scripts
       - name: Check for append-only recovery

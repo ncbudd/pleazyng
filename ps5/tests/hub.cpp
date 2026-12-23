@@ -129,6 +129,22 @@ int main(int argc,char** argv){
     server.search=[](const char* q,int page,evo_provider_items_cb done,void* arg){
         assert(!page && std::string(q)=="series");searchDone=done;searchArg=arg;return 0;
     };
+    uint32_t grey=0xff777777u, red=0xff0000ffu;
+    assert(plztv::accent(&grey,1,1)==plztv::neutralAccent);
+    assert((plztv::accent(&red,1,1)>>16)>230);
+    h.start();h.update();assert(!h.visible);
+    h.home();h.input(PadButtons::Up);assert(h.page.pos==0);
+    click("Libraries");h.input(PadButtons::Down);
+    auto at=h.page.pos;
+    h.input(PadButtons::Square);assert(h.overlay);
+    h.input(PadButtons::Down);h.input(PadButtons::Right);
+    assert(!h.overlay && h.page.title=="Libraries" && h.page.pos==at);
+    h.input(PadButtons::Square);h.input(PadButtons::R1);h.input(PadButtons::Cross);
+    assert(!h.overlay && h.page.title=="Settings");
+    click("Startup section");click("Libraries");
+    plz::Hub boot;boot.start();boot.update();
+    assert(boot.visible && boot.page.title=="Libraries");
+    click("Startup section");click("Home");
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     click("Search");enter("series");assert(h.busy && !h.rail());
     evo_provider_item_t item={};std::strcpy(item.id,"v:42");std::strcpy(item.title,"An episode");

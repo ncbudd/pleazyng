@@ -58,7 +58,7 @@ The Pleazyng session and Seerr key are held in memory. A game client switch drop
 
 ### Native and Linux scope
 
-The native build reads the TV tab order from `lib/navigation/navigation_tabs.dart`. Multiview and account shortcuts precede Settings. The renderer and media engine are console-specific. The Linux edition runs the Flutter interface, libmpv and desktop media tools. Test the two editions separately.
+The native build reads the TV tab order and startup choices from `lib/navigation/navigation_tabs.dart` and pulls colors, geometry, focus and motion constants from the TV app's NgObsidian and NgTokens. The hero follows the focused recent item. Square opens the rail over library pages and Right restores the previous cursor. Settings → Startup section selects the initial destination. Home starts with the rail collapsed. Multiview and account shortcuts precede Settings. The renderer and media engine are console-specific. The Linux edition runs the Flutter interface, libmpv and desktop media tools. Test the two editions separately.
 
 The native Main10 and FFmpeg software paths both accept single-track HEVC packets with type 63 enhancement NAL units. Each pairs decoded frames by timestamp, maps the base layer using polynomial or MMR metadata, applies the linear dead-zone residual and passes 10-bit PQ data to the player. Missing, corrupt or incompatible frames use the base layer. Separate enhancement tracks, real-time throughput and Dolby Vision HDMI signalling remain unqualified.
 
