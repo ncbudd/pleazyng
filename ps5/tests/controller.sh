@@ -69,6 +69,14 @@ g++ -std=c++17 -pthread -I"$player/media/src" -I"$player/media/include" -I"$play
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex.c "$tmp/json.o" -lm -o "$tmp/plex"
 "$tmp/plex"
+mkdir "$tmp/https"
+openssl req -new -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+  -days 1 -keyout "$tmp/https/key.pem" -out "$tmp/https/root.pem" 2>/dev/null
+gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
+  -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" ps5/tests/transport.c \
+  "$player/addons/src/evo_net.c" "$player/src/evo_error.c" "$tmp/json.o" -lpthread -lssl -lcrypto -lm -o "$tmp/https/transport"
+fixture=$(realpath ps5/tests/transport.py)
+(cd "$tmp/https" && python3 "$fixture")
 if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 ]]; then
   gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex_live.c "$tmp/json.o" -lcurl -lm -o "$tmp/plex-live"
   (cd "$tmp" && ./plex-live)

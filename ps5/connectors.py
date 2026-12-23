@@ -62,6 +62,25 @@ static char   g_code[16];''')
 
     ms = addons / "addon_emby.c"
     jf = addons / "provider_jellyfin.c"
+    # Preserve the server's source dimensions. Never request a 1080p rendition
+    # for a UHD source or label a server-generated variant as a measured size.
+    replace(ms, "H.264 + AAC/AC-3 at up to 1080p,", "H.264 + AAC/AC-3,")
+    replace(ms, "&MaxStreamingBitrate=15000000&MaxWidth=1920", "")
+    replace(ms, "Server transcode (1080p H.264)", "Server transcode (H.264)")
+    replace(ms, "    out->width = 1920; out->height = 1080;\n", "")
+    replace(ms, "&AutoOpenLiveStream=true&MaxStreamingBitrate=20000000", "&AutoOpenLiveStream=true")
+    replace(ms, r'\"DeviceProfile\":{\"MaxStreamingBitrate\":20000000,', r'\"DeviceProfile\":{')
+    replace(ms, r'\"VideoCodec\":\"h264\",\"AudioCodec\":\"aac,ac3\",',
+            r'\"VideoCodec\":\"h264,hevc\",\"AudioCodec\":\"aac,ac3,eac3\",')
+    replace(ms, '    if (turl[0]) {', '''    /* Only append authentication to a path on the configured server. */
+    if (turl[0]=='/' && turl[1]!='/' && !strpbrk(turl,"\\\\\\r\\n#")) {''')
+    replace(ms, '        snprintf(ch.url, sizeof ch.url, "%s%s%s%s", base, turl,',
+            '        int written=snprintf(ch.url, sizeof ch.url, "%s%s%s%s", base, turl,')
+    replace(ms, '        snprintf(ch.container, sizeof ch.container, "hls");', '''        if(written<0 || (size_t)written>=sizeof ch.url){
+            if(x->cb)x->cb(0,NULL,0,x->ud);
+            cJSON_Delete(root);free(x);return;
+        }
+        snprintf(ch.container, sizeof ch.container, "hls");''')
     replace(ms,'    char qc_secret[128];','    unsigned sign_generation;\n    char qc_secret[128];')
     replace(ms,'int ms_load(ms_client_t *c)\n{','''void pleazyng_ms_cancel(ms_client_t *c)
 {

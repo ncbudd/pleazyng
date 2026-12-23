@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Only stable library item IDs can be restored. A fresh resolve is required
-// after selecting Watch together. Never serialize playable URLs or headers.
+// after selecting Start Multiview. Never serialize playable URLs or headers.
     struct Workspace {
         vector<string> items;
         int focus=0,audio=0,corner=0;
@@ -119,7 +119,7 @@
             add("Save layout","Keep the library item IDs on this console","",[this]{captureGrid();});
         }
         if(!savedGrid.items.empty()){
-            add("Restore layout","Replace the current selection. Choose Watch together to reconnect.","",[this]{
+            add("Restore layout","Replace the current selection. Choose Start Multiview to reconnect.","",[this]{
                 panes=savedGrid.items;paneTitles.clear();paneStarts.clear();restorePending=true;
                 mosaic.floating=savedGrid.floating;mosaic.corner=savedGrid.corner;mosaic.placement=savedGrid.placement;
                 paneMenu(false);

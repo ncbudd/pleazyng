@@ -417,6 +417,52 @@ int main(int argc,char** argv){
     auto enter=[&](const char* value){
         assert(kb);kb(value,context);kb=nullptr;h.update();
     };
+    // Exercise the actual rail, provider references, server DVR defaults and
+    // confirmation screens. Both server families must preserve proxy paths.
+    for(bool emby:{false,true}){
+        std::string name=emby?"Emby":"Jellyfin";
+        std::string endpoint=emby?"https://emby.example.org/emby/LiveTv/":"https://jelly.example.org/media/LiveTv/";
+        std::string provider=emby?"emby":"jellyfin";
+        std::string base="evo://"+provider+"/";
+        h.home();click("Live TV");click(name);click("Channels");
+        assert(url.find(endpoint+"Channels?UserId="+(emby?"user2":"user1"))==0);
+        assert(header==(emby?"X-Emby-Token: test":"Authorization: MediaBrowser test"));
+        reply(R"({"Items":[{"Id":"239","Number":"9","Name":"Nine","CurrentProgram":{"Name":"Climb","Id":"99"}}]})");
+        click("9  Nine");click("Watch channel");
+        assert(ProviderHostScreen::promoted==base+"tv:239");
+        click("Add to Multiview");assert(h.panes.size()==1 && h.panes[0]==base+"tv:239" && h.paneStart(h.panes[0])<0);
+        h.back();h.panes.clear();h.paneStarts.clear();h.paneTitles.clear();
+        click("Channel schedule");
+        assert(url.find(endpoint+"Programs?")==0 && url.find("ChannelIds=239")!=std::string::npos);
+        auto guide=R"({"Items":[{"Id":"100","ChannelId":"239","Name":"Mountain","IsSeries":true},{"Id":"../x","ChannelId":"239","Name":"Broken"}]})";
+        reply(guide);click("Mountain");click("Record program");
+        assert(url==endpoint+"Timers/Defaults?ProgramId=100" && verb=="GET");
+        reply(R"({"ProgramId":"101","Name":"Wrong program"})");
+        assert(h.page.title=="Mountain" && !callback && h.page.hint.find("match")!=std::string::npos);
+        auto defaults=R"({"ProgramId":"100","ChannelId":"239","StartDate":"2026-12-25T21:00:00Z","EndDate":"2026-12-25T22:00:00Z","PrePaddingSeconds":60})";
+        click("Record program");reply(defaults);click("Cancel");assert(!callback);
+        click("Record program");reply(defaults);click("Confirm");
+        assert(url==endpoint+"Timers" && verb=="POST" && post==defaults);
+        reply("",403);assert(h.page.hint.find("403")!=std::string::npos);
+        click("Record series");reply(defaults);click("Confirm");
+        assert(verb=="POST" && url==endpoint+"SeriesTimers" && post==defaults);
+        reply("",204);assert(h.page.hint=="Series scheduled");
+        for(bool series:{true,false}){
+            click(series?"Series recordings":"Scheduled recordings");
+            auto route=endpoint+(series?"SeriesTimers":"Timers");
+            assert(url==route && verb=="GET");
+            reply(R"({"Items":[{"Id":"T91","Name":"Mountain"},{"Id":"../bad","Name":"Hidden"}]})");
+            assert(h.page.rows.size()==2);
+            click("Mountain");click("Cancel");assert(!callback);
+            click("Mountain");click("Confirm");assert(url==route+"/T91" && verb=="DELETE" && post.empty());
+            reply("",204);assert(h.page.title==name+" Live TV");
+        }
+        click("Recordings");reply(R"({"Items":[{"Id":"024","Name":"Summit","UserData":{"PlaybackPositionTicks":620000000}}]})");
+        click("Summit");click("Resume");assert(ProviderHostScreen::promoted==base+"i:024" && ProviderHostScreen::at==62);
+        h.back();h.back();click("Sports");assert(url.find("IsSports=true")!=std::string::npos);
+        h.back();reply(guide);assert(h.page.title=="Live TV");
+        h.back();assert(h.rail());
+    }
     server.id="plex";server.name="Plex";server.caps=EVO_PROVIDER_CAP_SEARCH;
     static int issued=0,polls=0,cancelled=0,linked=0;
     server.is_configured=[](){return linked;};
@@ -632,10 +678,10 @@ int main(int argc,char** argv){
     click("Multiview");assert(h.pin("evo://plex/v:42","Example"));
     assert(!h.pin("evo://plex/v:42","Duplicate"));
     assert(!h.pin("evo://../file","Invalid"));
-    h.addPane("https://example.org/second");click("Watch together");
+    h.addPane("https://example.org/second");click("Start Multiview");
     assert(h.busy && resolved);h.back();
     resolved(0,nullptr,0,pending);assert(!h.busy && h.page.title=="PLEAZYNG");
-    click("Multiview");click("Watch together");
+    click("Multiview");click("Start Multiview");
     evo_stream_choice_t unsafe{};std::strcpy(unsafe.url,"https://example.org/video");
     std::strcpy(unsafe.headers,"Authorization: Bearer test");
     resolved(1,&unsafe,1,pending);assert(!h.busy && !h.mosaic.active);h.back();

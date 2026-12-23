@@ -15,9 +15,12 @@ Record the commit, app version, console model, firmware, controller, display and
 7. From a movie or episode in Search or Explore, select Download. Test Plex with downloads enabled, Jellyfin and Emby over HTTPS. Try a server that denies downloads and one that ignores range requests. Cancel mid-transfer with Circle. Check that only completed files appear in Downloads. Restart without a network, open a saved title and use Options to remove its local copy. Repeat for a podcast under Libraries → Podcasts → Save episodes.
 8. Open Libraries → Photos and home videos. Check a local folder, a USB drive and an authenticated server album. Compare the opened photo with the original. Use Options in the grid for a slideshow, Cross to pause, Options while playing to change the interval and Triangle to zoom. Confirm that Circle during a remote load discards the late response. Check a home video opens in the player.
 
+9. In Live TV, check M3U and Xtream separately. On an HTTPS Jellyfin or Emby server with a tuner, browse On now, Sports, Favorites and the channel schedule. Start a channel, add it to Multiview, then promote it. Check a 4K original and a server-generated HLS variant against the server playback dashboard. The client leaves the output width and bitrate to the server.
+10. On a test DVR profile, confirm a single program and a series. Verify the dates and padding on the server, play and resume a recorded title, and cancel only the timers created for this test. Check that backing out before confirmation leaves the server unchanged. Repeat with a profile without recording permission.
+
 Never attach a pairing code, password, token, playlist URL or account file to an issue.
 
-The normal controller suite simulates account responses. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. This exercises the generated provider over host HTTPS. Console networking, display and account approval still need step 1.
+The normal controller suite simulates account responses. It exercises the app HTTPS client against a loopback server for Plex pairing, sign-out, DVR HTTP methods and private byte ranges. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. This exercises the generated provider over host HTTPS. Console networking, display and account approval still need step 1.
 
 ## Playback measurements
 

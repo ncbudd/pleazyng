@@ -78,6 +78,19 @@ static void plex(void){
     }
     assert(!p->init() && p->is_signed_in());p->sign_out();assert(!p->is_signed_in());
 }
+static int tested_sources;
+static void rendition(int ok,const evo_stream_choice_t *ch,int n,void *arg){
+    if(!arg){
+        assert(ok && n==2 && ch[0].width==3840 && ch[0].height==2160);
+        assert(strstr(ch[0].url,"Static=true") && !ch[0].fallback && ch[1].fallback);
+        assert(!strstr(ch[1].url,"MaxWidth") && !strstr(ch[1].url,"MaxStreamingBitrate"));
+        assert(!strstr(ch[1].label,"1080") && !ch[1].width && !ch[1].height);
+    }else if(arg==&tested_sources){
+        assert(ok && n==1 && ch->is_live && strstr(ch->url,"/Videos/239/master.m3u8?api_key=session"));
+        assert(!strstr(ch->url,"/emby/emby/"));
+    }else assert(!ok && !n);
+    ++tested_sources;
+}
 static void media(void){
     const evo_provider_t *jf=evo_provider_find("jellyfin"),*em=evo_provider_find("emby");
     assert(jf && em && jf->qc_cancel && em->qc_cancel);
@@ -107,7 +120,17 @@ static void media(void){
         reply(200,"{\"AccessToken\":\"\",\"User\":{\"Id\":\"name\"}}");assert(!result);
         assert(!p->sign_in("user","sample",finish,NULL));
         reply(200,"{\"AccessToken\":\"session\",\"User\":{\"Id\":\"1\"}}");assert(result && p->is_signed_in());
-        assert(!p->init() && p->is_signed_in());p->sign_out();assert(p->needs_sign_in());
+        assert(!p->init() && p->is_signed_in());
+        assert(!p->resolve("i:24",rendition,NULL));
+        reply(200,"{\"MediaSources\":[{\"Id\":\"source\",\"MediaStreams\":[{\"Type\":\"Video\",\"Width\":3840,\"Height\":2160}]}]}");
+        assert(!p->resolve("tv:239",rendition,&tested_sources));
+        assert(strstr(path,"AutoOpenLiveStream=true") && !strstr(path,"MaxStreamingBitrate"));
+        assert(!strstr(payload,"MaxStreamingBitrate") && strstr(payload,"h264,hevc"));
+        reply(200,"{\"MediaSources\":[{\"TranscodingUrl\":\"/emby/Videos/239/master.m3u8\"}]}");
+        assert(!p->resolve("tv:239",rendition,&count));
+        reply(200,"{\"MediaSources\":[{\"TranscodingUrl\":\"https://other.example/Videos/239\"}]}");
+        assert(tested_sources==3*(i+1));
+        p->sign_out();assert(p->needs_sign_in());
     }
 }
 static void addons(void){
