@@ -1,0 +1,54 @@
+from pathlib import Path
+import io
+import json
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import prepare
+import release
+
+
+class Package(unittest.TestCase):
+    def test_version(self):
+        self.assertEqual(prepare.content_version("3.0.62"), "03.000.062")
+        self.assertLess(prepare.content_version("3.0.99"), prepare.content_version("3.0.100"))
+        for bad in ["100.0.0", "1.1000.1", "2.1.1000", "v1.0.0", "2.0.1+3", "3.1", "0.1.03"]:
+            with self.assertRaises(ValueError):
+                prepare.content_version(bad)
+
+    def test_identity(self):
+        result = prepare.identity({"titleId": "PPSA99039", "applicationDrmType": "free",
+                                   "localizedParameters": {"defaultLanguage": "en-US", "en-US": {}}}, "3.0.62")
+        self.assertEqual(result["titleId"], prepare.TITLE)
+        self.assertRegex(result["contentId"], r"^UP9000-PPSA\d{5}_00-[A-Z0-9]{16}$")
+        self.assertEqual(result["localizedParameters"]["en-US"]["titleName"], "Pleazyng")
+        with self.assertRaises(ValueError):
+            prepare.identity(result, "3.0.62")
+
+    def test_invalid_archives(self):
+        for file in ["../loose", "other-title/eboot.bin", "sce_sys/icon0.png", "evo-pkg-install"]:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as archive:
+                archive.writestr(prepare.TITLE + "/" + file, b"")
+            with self.assertRaises(ValueError):
+                release.verify_folder(buf, "3.0.62")
+
+    def test_release_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in (release.SOURCE, release.IMAGE, release.FOLDER):
+                (root / name).write_bytes(b"old")
+            record = {"version": "3.0.62", "commit": "b" * 40, "components": prepare.LOCK,
+                      "sha256": {p.name: release.digest(p) for p in root.iterdir()}}
+            (root / release.PROVENANCE).write_text(json.dumps(record))
+            (root / release.IMAGE).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                release.verify(root, record["version"], record["commit"])
+            with self.assertRaisesRegex(ValueError, "provenance"):
+                release.verify(root, record["version"], "f" * 40)
+            (root / release.FOLDER).unlink()
+            with self.assertRaisesRegex(ValueError, "asset set"):
+                release.verify(root, record["version"], record["commit"])

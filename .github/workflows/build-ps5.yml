@@ -1,0 +1,84 @@
+# ng-runner-policy: available-capacity-v1
+name: Build Pleazyng for PS5
+
+on:
+  workflow_call:
+    inputs:
+      source:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      release_tag:
+        type: string
+      recovery_source:
+        type: string
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ps5/**'
+      - '.github/workflows/build-ps5.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'snapetech-org/pleazyng' && (github.ref == 'refs/heads/main' || (github.ref_type == 'tag' && inputs.source != '' && github.ref_name == inputs.release_tag))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PRODUCT_SHA: ${{ inputs.source || github.sha }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.PRODUCT_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            ps5
+            assets/branding
+            scripts
+      - name: Check for append-only recovery
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PACKAGING_SOURCE_SHA: ${{ inputs.recovery_source }}
+        run: python3 scripts/release_assembly_mode.py
+      - name: Validate launcher, navigation and packaging
+        if: steps.mode.outputs.append_only != 'true'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          if [[ -z "$VERSION" ]]; then
+            version=$(python3 scripts/pubspec_version.py pubspec.yaml)
+            echo "VERSION=${version%%+*}" >> "$GITHUB_ENV"
+          fi
+          bash ps5/test.sh
+      - name: Prepare the hosted toolchain
+        if: steps.mode.outputs.append_only != 'true'
+        run: |
+          set -euo pipefail
+          docker info > /dev/null
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends imagemagick
+          fi
+      - name: Build native PS5 and PS5 Pro app, image and corresponding source
+        if: steps.mode.outputs.append_only != 'true'
+        run: bash ps5/build.sh "$VERSION" "$RUNNER_TEMP/pleazyng-ps5"
+      - name: Verify staged release
+        if: steps.mode.outputs.append_only != 'true'
+        run: python3 ps5/release.py verify "$RUNNER_TEMP/pleazyng-ps5" "$VERSION" "$PRODUCT_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.mode.outputs.append_only != 'true'
+        with:
+          name: ps5-native
+          path: ${{ runner.temp }}/pleazyng-ps5/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14

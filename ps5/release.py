@@ -1,0 +1,164 @@
+"""Build and validate the PS5 homebrew distribution and corresponding source."""
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import subprocess
+import tarfile
+import zipfile
+
+from prepare import HERE, ROOT, LOCK, TITLE, content_version
+
+IMAGE = f"pleazyng-ps5-{TITLE}.ffpfsc"
+FOLDER = f"pleazyng-ps5-{TITLE}.zip"
+SOURCE = "pleazyng-ps5-source.tar.gz"
+PROVENANCE = "pleazyng-ps5-provenance.json"
+FFMPEG = f"third_party/ffmpeg/ffmpeg-{LOCK['ffmpeg']}.tar.xz"
+REQUIRED = {
+    "eboot.bin", "sce_module/libc.prx", "sce_sys/param.json", "sce_sys/icon0.png",
+    "sce_sys/pic0.png", "sce_sys/pic1.png", "assets/certs/cacert.pem",
+    "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
+    "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",
+    "assets/licenses/pleazyng/EVO-NOTICE", "assets/licenses/pleazyng/components.json",
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def source_bundle(tree, target):
+    # Only tracked upstream files, the explicit downstream additions and the
+    # exact FFmpeg source. Never archive a checkout's .git, .env or build state.
+    require(digest(tree / FFMPEG) == LOCK["ffmpeg_sha256"], "FFmpeg source mismatch")
+    tracked = subprocess.check_output(["git", "-C", tree, "ls-files", "--recurse-submodules", "-z"])
+    files = set(tracked.decode().strip("\0").split("\0"))
+    files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
+    for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
+        files.add(path.relative_to(tree).as_posix())
+    with tarfile.open(target, "w:gz", compresslevel=5) as tar:
+        for file in sorted(files):
+            require(".git" not in Path(file).parts and Path(file).name != ".env", file)
+            tar.add(tree / file, "player/" + file, recursive=False)
+        for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp"):
+            for file in sorted(HERE.glob(pattern)):
+                tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
+        for file in ("assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
+            tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
+
+
+def verify_source(path, version):
+    required = {"player/" + FFMPEG, "player/projects/evoplayer/include/pleazyng_home.hpp",
+                "player/projects/evoplayer/core/src/screens/LaunchScreen.cpp",
+                "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
+                "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
+                "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
+    ui = False
+    with tarfile.open(path, "r|gz") as tar:
+        for item in tar:
+            name = PurePosixPath(item.name)
+            require(not name.is_absolute() and not {"..", ".git", ".env"}.intersection(name.parts),
+                    f"Unsafe source path {item.name}")
+            if not item.isfile():
+                continue
+            if item.name.startswith("player/third_party/ps5-homebrew-ui/"):
+                ui = True
+            if item.name == "player/" + FFMPEG:
+                with tar.extractfile(item) as stream:
+                    require(hashlib.file_digest(stream, "sha256").hexdigest() == LOCK["ffmpeg_sha256"], "Wrong FFmpeg")
+            if item.name == "player/projects/evoplayer/VERSION":
+                require(tar.extractfile(item).read(64).decode().strip() == version, "Source version mismatch")
+            if item.size:
+                required.discard(item.name)
+    require(ui and not required, f"Incomplete corresponding source, UI={ui}, missing {required}")
+
+
+def verify_folder(path, version):
+    with zipfile.ZipFile(path) as archive:
+        files = set()
+        for entry in archive.infolist():
+            member = PurePosixPath(entry.filename)
+            require(not member.is_absolute() and ".." not in member.parts and "\\" not in entry.filename
+                    and member.parts and member.parts[0] == TITLE and not stat.S_ISLNK(entry.external_attr >> 16),
+                    f"Invalid PS5 archive member {entry.filename}")
+            if entry.is_dir():
+                continue
+            name = member.relative_to(TITLE).as_posix()
+            require(name not in files and name != "evo-pkg-install", f"Unexpected PS5 file {name}")
+            files.add(name)
+            if name in REQUIRED:
+                require(entry.file_size > 0, f"Empty {name}")
+        require(not (REQUIRED - files), f"Missing PS5 files {REQUIRED - files}")
+        require(archive.testzip() is None, "PS5 folder CRC failure")
+
+        def read(name):
+            return archive.read(TITLE + "/" + name)
+
+        params = json.loads(read("sce_sys/param.json"))
+        require(params["titleId"] == TITLE and params["conceptId"] == TITLE[4:] and
+                params["contentId"] == f"UP9000-{TITLE}_00-PLEAZYNG00000000" and
+                params["contentVersion"] == content_version(version) and
+                params["localizedParameters"]["en-US"]["titleName"] == "Pleazyng" and
+                params["applicationDrmType"] == "free" and params["attribute3"] & 0x400000,
+                "PS5 title, base/Pro, or version mismatch")
+        require(json.loads(read("assets/licenses/pleazyng/components.json")) == LOCK, "Unexpected player revision")
+        require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")
+        require(b"BEGIN CERTIFICATE" in read("assets/certs/cacert.pem"), "Missing HTTPS trust roots")
+        binary = read("eboot.bin")
+        require(len(binary) > 1_000_000 and binary[:4] == bytes.fromhex("4f153d1d"), "Invalid PS5 executable")
+        for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest",
+                       b"X-Plex-Product: Pleazyng", b"ALL SOURCES"):
+            require(marker in binary, f"Missing native integration {marker!r}")
+        require(b"sainsaji/EVO-PLAYER-PS5/releases/latest" not in binary, "Upstream updater still active")
+
+
+def verify(directory, version, commit):
+    require(re.fullmatch("[0-9a-f]{40}", commit), "Expected a full Pleazyng commit")
+    require({p.name for p in directory.iterdir()} == {IMAGE, FOLDER, SOURCE, PROVENANCE}
+            and all(p.is_file() and not p.is_symlink() for p in directory.iterdir()), "PS5 asset set mismatch")
+    record = json.loads((directory / PROVENANCE).read_text())
+    require(record["version"] == version and record["commit"] == commit and record["components"] == LOCK,
+            "PS5 provenance mismatch")
+    require(record["sha256"] == {name: digest(directory / name) for name in (IMAGE, FOLDER, SOURCE)},
+            "PS5 checksum mismatch")
+    require(1_048_576 <= (directory / IMAGE).stat().st_size <= 512 * 1024**2, "Invalid PS5 image size")
+    verify_folder(directory / FOLDER, version)
+    verify_source(directory / SOURCE, version)
+
+
+def collect(tree, directory, version, commit):
+    directory.mkdir(parents=True, exist_ok=True)
+    app = tree / "output/app"
+    for name in (IMAGE, FOLDER):
+        shutil.copyfile(app / (TITLE + Path(name).suffix), directory / name)
+    record = {"schema": 1, "version": version, "commit": commit, "components": LOCK,
+              "qualification": "cross-build only", "console_tested": False,
+              "sha256": {name: digest(directory / name) for name in (IMAGE, FOLDER, SOURCE)}}
+    (directory / PROVENANCE).write_text(json.dumps(record, indent=2) + "\n")
+    verify(directory, version, commit)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("source", "collect", "verify"))
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("version")
+    parser.add_argument("commit")
+    parser.add_argument("--tree", type=Path)
+    args = parser.parse_args()
+    content_version(args.version)
+    if args.action == "source":
+        source_bundle(args.tree, args.directory / SOURCE)
+    elif args.action == "collect":
+        collect(args.tree, args.directory, args.version, args.commit)
+    else:
+        verify(args.directory, args.version, args.commit)

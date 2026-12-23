@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Run in a fresh Linux x64 work directory. No console, key or service credential is used.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PYTHONDONTWRITEBYTECODE=1
+version=$1
+out=$(realpath -m "$2")
+sha=$(git rev-parse HEAD)
+field() { python3 -c 'import json,sys; print(json.load(open("ps5/lock.json"))[sys.argv[1]])' "$1"; }
+python3 -c 'from ps5.prepare import content_version; import sys; content_version(sys.argv[1])' "$version"
+for tool in docker git curl convert python3 g++; do command -v "$tool" > /dev/null; done
+[[ $(uname -m) == x86_64 && $(uname -s) == Linux ]] || exit 1
+mkdir -p "$out"
+[[ -z $(ls -A "$out") ]] || { echo 'PS5 output must be empty' >&2; exit 1; }
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+tree="$scratch/player"
+git init -q "$tree"
+git -C "$tree" fetch --depth=1 --no-tags "$(field engine)" "$(field revision)"
+git -C "$tree" checkout -q --detach FETCH_HEAD
+[[ $(git -C "$tree" config -f .gitmodules --get submodule.third_party/ps5-homebrew-ui.url) == "$(field ui)" ]]
+git -C "$tree" submodule update --init --depth=1 -- third_party/ps5-homebrew-ui
+python3 ps5/prepare.py "$tree" "$version"
+grep -Fxq "ARG PS5_SDK_VERSION=$(field sdk)" "$tree/Dockerfile"
+grep -Fxq "ARG PACBREW_VERSION=$(field pacbrew)" "$tree/Dockerfile"
+grep -Fq "$(field mkpfs)" "$tree/scripts/setup-pfs-tool.sh"
+ffmpeg="ffmpeg-$(field ffmpeg).tar.xz"
+mkdir -p "$tree/third_party/ffmpeg"
+curl -fsSL --retry 4 --proto '=https' "https://ffmpeg.org/releases/$ffmpeg" -o "$tree/third_party/ffmpeg/$ffmpeg"
+python3 ps5/release.py source "$out" "$version" "$sha" --tree "$tree"
+image="pleazyng-ps5:$(field revision)"
+docker build --tag "$image" --build-arg USER_UID="$(id -u)" --build-arg USER_GID="$(id -g)" "$tree"
+docker run --rm -v "$tree:/workspace" -w /workspace -e TITLE_ID="$(field title)" "$image" bash -lc '
+  set -euo pipefail
+  ./scripts/build-ffmpeg.sh --profile minimal --install
+  ./scripts/package-app.sh --ffpfsc --zip 2>&1 | tee output-ps5.log
+  grep -Fq "ffpfsc: " output-ps5.log
+  test -s "output/app/$TITLE_ID.ffpfsc"
+  test -s "output/app/$TITLE_ID.zip"
+  file output/app/.build/eboot.elf | grep "ELF 64-bit LSB.*x86-64"
+  llvm-readelf -l output/app/.build/eboot.elf > program-headers.txt
+  if grep -q /lib64/ld-linux program-headers.txt; then exit 1; fi
+  output/app/.build/host/ps5-native-tool self --inspect --file "output/app/$TITLE_ID/eboot.bin" | grep "integrity: valid"
+'
+python3 ps5/release.py collect "$out" "$version" "$sha" --tree "$tree"

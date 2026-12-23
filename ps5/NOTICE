@@ -1,0 +1,11 @@
+Pleazyng for PS5 | Snape Technologies | December 2026
+GPL-3.0-or-later. This is an independently modified native client.
+Based on EVO Player by sainsaji and contributors, based on ProsperoPlayer
+by KINGDKAK and contributors. PS5 Homebrew UI by BlackBearReloaded and
+contributors. Original notices and licensing are retained in this package.
+
+Changes include the Pleazyng home and controller navigation, direct server
+setup, source labelling, account and storage isolation, release update feed,
+application identity and packaging. See the versioned source and build scripts
+beside the binary at https://github.com/snapetech-org/pleazyng/releases.
+No affiliation with Sony or endorsement by the upstream authors.
