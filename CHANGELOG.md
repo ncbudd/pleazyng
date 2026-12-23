@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Record the current-source billing Worker retest: 23 tests pass, sandbox health returns 204, and production capabilities and tip routes remain closed.
+- Pass 62 focused supporter UI and service tests for lifetime offers, restore, tip gating and Apple trial disclosure; keep these separate from live App Store sandbox qualification.
 
 - Use an available PS5 hardware decoder for a seekable UHD AVC or HEVC pane. Recover through FFmpeg from the last playback position on decoder failure. Keep other panes at their source size and report the decoder used.
 

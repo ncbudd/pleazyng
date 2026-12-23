@@ -130,14 +130,17 @@ user accounts.
   Google Play sandbox trials qualified the native lifetime purchase, all three
   consumable tips, the app-account claim, and the emulated cross-device restore;
   see the dated results below. No app release has been made for tips.
-- Apple’s App Store sandbox cannot be signed into from an iOS Simulator. The
-  simulator’s Xcode StoreKit Test environment uses local test transactions and
-  does not qualify the App Store server and sandbox Worker round trip. Apple
-  sandbox qualification therefore needs a development-signed app on a physical
-  iOS device, as described in [Apple’s sandbox setup](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
+- Apple’s App Store sandbox cannot be signed into from an iOS Simulator. Xcode
+  StoreKit Testing can exercise local products and transactions on a Simulator,
+  but Xcode signs those transactions and they do not qualify the App Store
+  server and sandbox Worker round trip. Under the emulator-only test scope, that
+  Apple server qualification remains outstanding; see [Apple’s sandbox setup](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
   and [StoreKit testing guidance](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox).
-  The visible Agent VM used for the Google trial is Linux and has no Xcode;
-  no Apple sandbox transaction was run there.
+- The visible iOS Simulator was used only to inspect startup on an older
+  v3.0.61/code 222 app from source `36d47b1b`; it was not the current v3.0.63
+  Store build and no Apple billing transaction was attempted there. The
+  v3.0.63 local StoreKit UI workflow did not start because GitHub assigned no
+  runner (`runner_id: 0` in run `51380134271`).
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
@@ -505,7 +508,7 @@ existing account, sandbox, and rate-limit bindings. Its settings still have no
 404. Workers.dev, logs, and traces are disabled. No Worker, route, binding, or
 secret was changed during the trial.
 
-### Current-source Worker retest — 2026-12-23
+### Current-source Worker and supporter tests — 2026-12-23
 
 On source `97e71865d`, `node --test *.test.mjs` in this directory passed all
 23 tests. Coverage includes sandbox lifetime restore, Play tip verification and
@@ -515,6 +518,15 @@ and fail-closed production routes. The live sandbox `/health` endpoint returned
 route, rollout, or secret was changed for this retest. These automated checks do
 not replace provider-issued transactions; the visible Play results above remain
 the store-side qualification, and Apple server verification remains outstanding.
+
+On source `d0a25f9d`, the focused Flutter supporter suites also passed all 62
+tests:
+`test/widgets/supporter_sheet_test.dart`,
+`test/services/supporter/supporter_service_test.dart`, and
+`test/services/supporter/app_store_trial_test.dart`. They cover the lifetime
+offer, restore UI, tip gating, purchase errors, and Apple trial disclosure with
+test stores. These are app-side automated tests, not live Apple StoreKit or
+App Store sandbox transactions.
 
 At the end of this 2026-12-22 trial, the emulated cross-device restore was
 still unqualified: the restore AVD was not signed into Google Play, and the
