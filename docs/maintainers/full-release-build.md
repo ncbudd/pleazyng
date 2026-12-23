@@ -271,11 +271,12 @@ and publication requests keep their place.
 
 ## Apple native qualification
 
-Versioned releases request at most one hosted Xcode 27 native suite and one
-hosted Xcode 27 package at a time. Each queue belongs to one workflow run.
-Keep `queue: max` so a third platform cannot displace the second. Private
-Mac jobs and other actions keep separate groups. A hosted acquisition failure
-still requires diagnosis before retrying.
+Versioned releases share one hosted Xcode 27 concurrency group per workflow run
+across native qualification, the iOS compatibility launch, and Apple package
+jobs. This prevents separate qualification and package queues from requesting
+the same limited hosted capacity at once. Keep `queue: max` so every Apple
+platform stays queued. Private Mac jobs keep their task-specific groups. A
+hosted acquisition failure still requires diagnosis before retrying.
 
 Apple native reliability runs iOS, macOS, and tvOS as separate matrix jobs with
 `fail-fast` disabled. Each suite can be rerun independently; the required

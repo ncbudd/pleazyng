@@ -166,7 +166,7 @@ class NativePreparationOrderTests(unittest.TestCase):
                               ['macOS', 'tvOS'])
         self.assertEqual(apple['name'], 'Apple native reliability (${{ matrix.platform }})')
         hosted_apple_group = (
-            "xcode-qualification-${{ github.run_id }}-"
+            "xcode-hosted-${{ github.run_id }}-"
             "${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}"
         )
         self.assertEqual(apple['concurrency']['group'], hosted_apple_group)
@@ -186,7 +186,7 @@ class NativePreparationOrderTests(unittest.TestCase):
         compatibility = jobs['apple-native-ios-compatibility']
         self.assertEqual(compatibility['needs'], 'apple-native-ios-suite')
         self.assertEqual(compatibility['concurrency']['group'],
-                         'xcode-qualification-${{ github.run_id }}-hosted')
+                         'xcode-hosted-${{ github.run_id }}-hosted')
         self.assertEqual(compatibility['concurrency']['queue'], 'max')
         self.assertEqual(compatibility['runs-on'], 'macos-26')
         self.assertIn('needs.apple-native-ios-suite.outputs.ios-compatibility-artifact-id', compatibility['if'])

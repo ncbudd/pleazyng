@@ -959,7 +959,7 @@ jobs:
     # Hosted Xcode capacity is shared by all Apple suites; serialize those jobs
     # so a burst of matrix assignments cannot lose a platform to allocation limits.
     concurrency:
-      group: xcode-qualification-${{ github.run_id }}-${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}
+      group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}
       queue: max
     runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(matrix.slug == 'macos' && format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-macos"]}}', github.run_id) || format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-tvos"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
@@ -1037,7 +1037,7 @@ jobs:
             slug: ios
     # Private iOS jobs select Xcode 27.1 and verify the matching simulator.
     concurrency:
-      group: xcode-qualification-${{ github.run_id }}-${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}
+      group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}
       queue: max
     runs-on: ${{ needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-apple-native-test-ios"]}}', github.run_id)) || 'xcode-27' }}
     permissions:
@@ -1053,7 +1053,7 @@ jobs:
     if: ${{ inputs.action != 'ios-motion' && needs.apple-native-ios-suite.outputs.ios-compatibility-artifact-id != '' }}
     needs: apple-native-ios-suite
     concurrency:
-      group: xcode-qualification-${{ github.run_id }}-hosted
+      group: xcode-hosted-${{ github.run_id }}-hosted
       queue: max
     runs-on: macos-26
     timeout-minutes: 90

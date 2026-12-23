@@ -1375,29 +1375,35 @@ require(
 
 apple_native = job_block(ci_text, "apple-native-suite")
 apple_native_ios = job_block(ci_text, "apple-native-ios-suite")
-# Keep hosted qualification requests serialized and private platform routes
-# independent; package jobs retain their release-only hosted queue.
+# Share one hosted queue across Apple qualification and package jobs so one
+# hosted Xcode runner is never oversubscribed by separate concurrency groups.
 for apple_job in (apple_native, apple_native_ios):
     require(
-        "    concurrency:\n      group: xcode-qualification-${{ github.run_id }}-${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}\n"
+        "    concurrency:\n      group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.macos_arm64 == 'private' && matrix.slug || 'hosted' }}\n"
         in apple_job
         and "      queue: max\n" in apple_job,
-        "Apple native qualification jobs must share a per-run queue and preserve private platform routes",
+        "Apple native qualification jobs must share the release Xcode queue and preserve private platform routes",
     )
 apple_native_ios_compatibility = job_block(ci_text, "apple-native-ios-compatibility")
 require(
-    "    concurrency:\n      group: xcode-qualification-${{ github.run_id }}-hosted\n"
+    "    concurrency:\n      group: xcode-hosted-${{ github.run_id }}-hosted\n"
     in apple_native_ios_compatibility
     and "      queue: max\n" in apple_native_ios_compatibility,
-    "The iOS compatibility launch must use the hosted Apple qualification queue",
+    "The iOS compatibility launch must use the shared hosted Apple queue",
 )
-for apple_job in tuple(job_block(text, f"build-{platform}") for platform in ("ios", "tvos", "macos")):
+apple_package_jobs = tuple(job_block(text, f"build-{platform}") for platform in ("ios", "tvos", "macos"))
+for apple_job in apple_package_jobs:
     require(
-        "    concurrency:\n      group: xcode-package-${{ github.run_id }}-${{ inputs.action == 'release'" in apple_job
+        "    concurrency:\n      group: xcode-hosted-${{ github.run_id }}-${{ inputs.action == 'release'" in apple_job
         and " && 'hosted' || " in apple_job
         and "      queue: max\n" in apple_job,
-        "Hosted Apple package jobs must queue per release without cancelling pending platforms",
+        "Hosted Apple package jobs must queue with qualification without cancelling pending platforms",
     )
+require(
+    all("xcode-hosted-${{ github.run_id }}-" in apple_job for apple_job in (apple_native, apple_native_ios,
+        apple_native_ios_compatibility, *apple_package_jobs)),
+    "Hosted Apple qualification and package jobs must share one per-run Xcode concurrency group",
+)
 
 
 def native_apple_target(slug):

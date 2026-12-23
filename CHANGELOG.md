@@ -3,6 +3,7 @@
 ## [Unreleased]
 - Add an experimental [native PS5 and PS5 Pro client](docs/maintainers/ps5.md), independently adapted from the [EVO Player v0.14.5 release commit](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/3d7804bf9cd7b08857f9b75057950193ef70df48) by [@enigmaticrex](https://github.com/enigmaticrex) in [@sainsaji's project](https://github.com/sainsaji/EVO-PLAYER-PS5). Open Plex, Jellyfin, Emby, M3U or Xtream directly from Home; use Triangle to switch to the library. Releases include an image, folder ZIP, corresponding source and a build record.
 - Add a native PS5 controller menu with multiview and selected-pane audio, Seerr search and requests, public RSS and Atom subscriptions, local music and audiobooks, EPUB, TXT and CBZ reading, and Pleazyng sign-in and lifetime status. Independently package [ProsperoLight 1.000.380 by @BlackBearRevived](https://github.com/BlackBearRevived/ProsperoLight/commit/2264c2279f58a78533b785382e526e35c774e01f) and [Steam Link PS5 v1.2.0 by @jmelovich](https://github.com/jmelovich/Steam-Link-PS5/commit/731424c62377493dfa7fed24c94b69d3247a05fb) as separate game-streaming processes.
+- Extend the native PS5 and PS5 Pro client with BookOrbit, Jellyfin publication shelves, OPDS 2 catalogs, CBR and CB7 comics, in-player Steam and Moonlight gateway sessions, and faster Profile 7 FEL playback with negotiated 720p game streams. See the [PS5 implementation notes](docs/maintainers/ps5.md) and [upstream source credits](UPSTREAM_ATTRIBUTION.md).
 - Run Linux ThreadSanitizer on a compatible hosted runner and fail before compilation if its ASLR entropy cannot be qualified.
 - Package the full Linux app for PS5 as `pleazyng-ps5-linux-x64.tar.xz`. Launch `pleazyng-ps5.sh` for controller navigation and fullscreen TV Home. The console package preserves shared libraries and leaves out four hardware-specific Intel and NVIDIA plugins.
 - Keep the saved game catalog available when a network blocks multicast discovery.
@@ -16,7 +17,7 @@
 - Allow the MacBook Air to run all three Apple test suites and build unsigned release packages with the matching Xcode SDKs.
 - Select compatible hosted or private hybrid runners from fresh capacity and the reported hosted allowance, keeping native hosted fallback when private capacity is missing or stale.
 - Fix the private connection library build for LG webOS and check that the ARM library ships in the TV package.
-- Queue hosted Apple release tests and packages separately to reduce simultaneous requests for Xcode runners.
+- Serialize hosted Apple qualification, compatibility checks and packages through one per-run Xcode queue.
 - Give the Podcasts page the TV design: covers for what you are listening to, new episodes and your subscriptions, with filters and full episode lists.
 - Add a source on TV in two steps: choose where your files are, then fill in a short form with the rarely used settings folded away. The SMB domain is now saved.
 - Label the Podcasts filter "All" instead of "All books", and keep the startup diagnostics when Android starts the app only for its background music service.
