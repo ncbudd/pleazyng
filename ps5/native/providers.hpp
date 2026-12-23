@@ -18,19 +18,23 @@
         if(!splitSource(source,id,item) || panes.size()>=4 ||
            std::find(panes.begin(),panes.end(),source)!=panes.end())return false;
         paneTitles[source]=title.empty()?pleazyng::origin(source.c_str()):title;
-        panes.push_back(source);return true;
+        restorePending=false;panes.push_back(source);return true;
     }
     string paneTitle(const string& ref)const{
         auto it=paneTitles.find(ref);
         return it==paneTitles.end()?pleazyng::origin(ref.c_str()):it->second;
     }
+#include "workspace.hpp"
     void abandonResolution(){
         resolved.clear();agents.clear();busy=false;
     }
     void resolvePane(size_t index){
         if(index==panes.size()){
             if(!mosaic.open(resolved,agents,game.live() && game.alongside))page.hint="Closing previous streams. Try again shortly.";
-            abandonResolution();return;
+            else if(!game.live() && restorePending && savedGrid.items==panes){
+                mosaic.restore(savedGrid.focus,savedGrid.audio,savedGrid.pinned,savedGrid.muted);
+            }
+            restorePending=false;abandonResolution();return;
         }
         auto ref=panes[index];
         if(ref.compare(0,6,"evo://")){

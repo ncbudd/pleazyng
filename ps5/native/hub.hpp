@@ -95,6 +95,7 @@ struct Hub {
     }
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
+        gridWrite(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -125,6 +126,7 @@ struct Hub {
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
+        gridRead(prop(j.get(),"multiview"));
         auto preferred=str(j.get(),"startup");
         for(string id:plztv::startup)if(preferred==id)startup=id;
         auto saved=str(j.get(),"server");
@@ -437,10 +439,11 @@ struct Hub {
         }
     }
     void paneMenu(bool remember=true){
-        show("Multiview","2 to 4 videos. Left or right switches audio. Cross opens fullscreen.",remember);
+        show("Multiview","2 to 4 sources. Triangle changes layout. Square pins audio. R3 mutes. Options saves and closes.",remember);
         if(panes.size()>=2)add("Watch together","Up to 1080p per source","Play",[this]{
             watch();
         });
+        gridActions();
         if(!panes.empty() && panes.size()<4)add("Game streaming","Play beside these videos","",[this]{streaming();});
         if(panes.size()<4){
             add("Add stream","Enter a direct video or live playlist address","",[this]{
@@ -464,7 +467,7 @@ struct Hub {
             });
         }
         for(size_t i=0;i<panes.size();++i)add("Pane "+std::to_string(i+1),paneTitle(panes[i]),"Remove",[this,i]{
-            paneTitles.erase(panes[i]);panes.erase(panes.begin()+i);paneMenu(false);
+            restorePending=false;paneTitles.erase(panes[i]);panes.erase(panes.begin()+i);paneMenu(false);
         });
     }
     void addPane(const string& s){
@@ -539,6 +542,14 @@ struct Hub {
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
         if(mosaic.active){
+            if(keys&PadButtons::Triangle)mosaic.cycle();
+            if(keys&PadButtons::Square)mosaic.lockAudio();
+            if(keys&PadButtons::R3)mosaic.mute();
+            if(keys&(PadButtons::L1|PadButtons::R1))mosaic.shift();
+            if(keys&PadButtons::Options){
+                captureGrid();string result=page.hint;
+                mosaic.close();paneMenu(false);page.hint=result;return true;
+            }
             if(keys&(PadButtons::Left|PadButtons::Up))mosaic.move(-1);
             if(keys&(PadButtons::Right|PadButtons::Down))mosaic.move(1);
             if(keys&PadButtons::Cross){
@@ -577,7 +588,7 @@ struct Hub {
         }
         if(mosaic.active || (reading && comic && !busy)){
             evo_rmlui_image_params_t p{};
-            string title=mosaic.active?"Multiview   /   Left or right for sound   /   Cross for fullscreen":bookName+"   /   "+where;
+            string title=mosaic.active?gridStatus():bookName+"   /   "+where;
             p.title=title.c_str();
             p.pixels=mosaic.active?mosaic.draw():(picture.empty()?nullptr:picture.data());
             p.w=mosaic.active?Mosaic::width:pw;p.h=mosaic.active?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;

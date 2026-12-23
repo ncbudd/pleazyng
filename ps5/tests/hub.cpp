@@ -273,6 +273,19 @@ int main(int argc,char** argv){
     h.input(PadButtons::Right);int line=h.line;assert(line>0);h.back();
     plz::Hub restored;restored.home();assert(restored.feeds.size()==1);
     restored.readBook("./Books/One.txt","One.txt");assert(restored.line==line);restored.back();
+    plz::Hub workspace;workspace.home();
+    assert(workspace.pin("evo://plex/video:0:421","Movie"));
+    assert(workspace.pin("evo://jellyfin/a:a4f8","Music"));
+    workspace.mosaic.floating=true;workspace.mosaic.corner=3;
+    workspace.captureGrid();
+    plz::Hub saved;saved.home();
+    assert(saved.panes.empty() && !saved.mosaic.active && saved.savedGrid.items==workspace.panes);
+    assert(saved.savedGrid.floating && saved.savedGrid.corner==3);
+    assert(!saved.restorable("evo://jellyfin/i:abcd?api_key=private"));
+    assert(!saved.restorable("https://example.invalid/key"));
+    assert(!saved.restorable("evo://plex/video:1:1234:1234"));
+    saved.panes={"evo://plex/video:0:421","https://example.invalid/key"};saved.captureGrid();
+    assert(saved.savedGrid.items==workspace.panes);
     auto state=plz::readSmall("pleazyng-library.json",512*1024);
     for(std::string value:std::vector<std::string>{"example-secret","sample-password-for-test","orbit-pass","orbit-token","catalog-token",token})
         assert(state.find(value)==std::string::npos);

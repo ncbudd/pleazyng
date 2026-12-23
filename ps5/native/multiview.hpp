@@ -35,6 +35,7 @@ class Mosaic {
             AVFrame* frame=av_frame_alloc();
             std::vector<int16_t> output;
             unsigned previous=0;
+            int level=0;
             ~Sound(){
                 swr_free(&converter);avcodec_free_context(&ctx);av_frame_free(&frame);
             }
@@ -68,7 +69,12 @@ class Mosaic {
                     uint8_t* dst=reinterpret_cast<uint8_t*>(output.data());
                     int made=swr_convert(converter,&dst,(int)output.size()/2,
                         const_cast<const uint8_t**>(frame->extended_data),frame->nb_samples);
-                    if(made>0)previewAudio.put(key,output.data(),size_t(made)*2);
+                    if(made>0){
+                        int peak=0;
+                        for(int i=0;i<made*2;i+=8)peak=std::max(peak,std::abs(int(output[i])));
+                        level=std::max(peak,level*8/10);
+                        previewAudio.put(key,output.data(),size_t(made)*2);
+                    }
                 }
             }
         };
@@ -102,7 +108,43 @@ class Mosaic {
                 if(avformat_open_input(&fmt,url.c_str(),nullptr,&options)<0 || avformat_find_stream_info(fmt,nullptr)<0)return;
                 const AVCodec* decoder=nullptr;
                 int index=av_find_best_stream(fmt,AVMEDIA_TYPE_VIDEO,-1,-1,&decoder,0);
-                if(index<0 || !decoder)return;
+                if(index<0 || !decoder || (fmt->streams[index]->disposition&AV_DISPOSITION_ATTACHED_PIC)){
+                    // Audio-only streams must advance at presentation speed even
+                    // when a different source is audible. Never decode cover art as video.
+                    Sound music;
+                    const int track=music.open(fmt,-1);
+                    if(track<0)return;
+                    AVStream *s=fmt->streams[track];
+                    long long start=0,last=-1000;
+                    int64_t fallback=0;
+                    std::vector<uint32_t> cover(W*H,0xff17110eu);
+                    while(!stop.load()){
+                        expiry=now()+8000;
+                        if(av_read_frame(fmt,packet)<0)break;
+                        if(packet->stream_index==track){
+                            auto pts=packet->pts==AV_NOPTS_VALUE?fallback:packet->pts;
+                            auto ms=av_rescale_q(pts,s->time_base,AVRational{1,1000});
+                            fallback=pts+std::max<int64_t>(1,packet->duration);
+                            if(!start || start+ms-now()>1200 || now()-start-ms>1500)start=now()-ms;
+                            while(!stop.load() && now()<start+ms)std::this_thread::sleep_for(std::chrono::milliseconds(4));
+                            if(stop.load())break;
+                            music.push(packet,slot);
+                            if(now()-last>=75){
+                                for(int y=0;y<H;y++){
+                                    auto row=cover.data()+y*W;
+                                    std::move(row+4,row+W,row);
+                                    const int amplitude=previewAudio.token(slot)?music.level/160:0;
+                                    auto ink=std::abs(y-H/2)<=std::min(H/2-5,amplitude+1)?0xfff2d782u:0xff17110eu;
+                                    std::fill_n(row+W-4,4,ink);
+                                }
+                                std::lock_guard<std::mutex> guard(lock);
+                                pixels=cover;present=true;last=now();
+                            }
+                        }
+                        av_packet_unref(packet);
+                    }
+                    return;
+                }
                 auto stream=fmt->streams[index];
                 codec=avcodec_alloc_context3(decoder);
                 if(!codec || avcodec_parameters_to_context(codec,stream->codecpar)<0)return;
@@ -158,7 +200,24 @@ class Mosaic {
     int count=0;
 public:
     static constexpr int width=W*2,height=H*2;
-    int focus=0;
+    int focus=0,audible=0;
+    bool floating=false,locked=false,muted=false;
+    int corner=0;
+    void sound(){
+        if(!locked)audible=focus;
+        if(active)previewAudio.select(muted?-1:audible);
+        next=0;
+    }
+    void lockAudio(){locked=!locked;audible=focus;muted=false;sound();}
+    void mute(){muted=!muted;sound();}
+    void cycle(){floating=!floating;next=0;}
+    void shift(){corner=(corner+1)%4;next=0;}
+    void restore(int cursor,int audio,bool pin,bool silent){
+        if(!active)return;
+        focus=std::clamp(cursor,0,count-1);
+        audible=std::clamp(audio,0,count-1);
+        locked=pin;muted=silent;sound();
+    }
     bool active=false;
     ~Mosaic(){close();}
     bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={},bool game=false) {
@@ -167,7 +226,7 @@ public:
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         count=(int)sources.size()+game;focus=game?count-1:0;active=true;next=0;
-        previewAudio.select(focus);
+        locked=muted=false;sound();
         buffer.assign(width*height,0xff181410u);
         if(game){feeds[count-1].pixels.clear();feeds[count-1].present=false;}
         for(int i=0;i<(int)sources.size();++i){
@@ -186,21 +245,47 @@ public:
         f.present=true;next=0;
     }
     void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;active=false;buffer.clear();}
-    void move(int delta){focus=(focus+count+delta)%count;previewAudio.select(focus);next=0;}
+    void move(int delta){
+        if(!active || !count)return;
+        focus=((focus+delta)%count+count)%count;
+        if(!locked)sound();
+        next=0;
+    }
     bool ready(int i)const{return i>=0 && i<count && feeds[i].present.load();}
     const uint32_t* draw(){
         if(!active)return nullptr;
         if(Feed::now()<next)return buffer.data();
         next=Feed::now()+80;
-        for(int i=0;i<count;++i) {
+        // Both layouts use the same decoder threads. Swapping the primary
+        // pane, moving a floating stack or changing audio never restarts them.
+        std::fill(buffer.begin(),buffer.end(),0xff0b0807u);
+        auto paint=[&](int i,int x0,int y0,int w,int h){
             auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
-            for(int y=0;y<H;++y) {
-                auto row=buffer.data()+((i/2)*H+y)*width+(i%2)*W;
-                if(f.pixels.empty())std::fill_n(row,W,f.done?0xff293368u:0xff271507u);
-                else std::copy_n(f.pixels.data()+y*W,W,row);
-                uint32_t border=i==focus ? 0xffced656u:0xff141414u;
-                if(y<3||y>=H-3)std::fill_n(row,W,border);
-                else {std::fill_n(row,3,border);std::fill_n(row+W-3,3,border);}
+            const uint32_t border=i==focus?0xfffaf7f5u:0xff262321u;
+            for(int y=0;y<h;++y){
+                auto row=buffer.data()+(y0+y)*width+x0;
+                if(f.pixels.empty())std::fill_n(row,w,f.done?0xff293368u:0xff271507u);
+                else{
+                    const auto from=f.pixels.data()+y*H/h*W;
+                    if(w==W)std::copy_n(from,W,row);
+                    else for(int x=0;x<w;x++)row[x]=from[x*W/w];
+                }
+                if(y<2 || y>=h-2)std::fill_n(row,w,border);
+                else {std::fill_n(row,2,border);std::fill_n(row+w-2,2,border);}
+                if(!muted && i==audible && y>=h-8 && y<h-3)std::fill_n(row+6,w/5,0xff8cebd2u);
+            }
+        };
+        if(floating){
+            paint(focus,0,0,width,height);
+            const int w=count==2?320:256,h=w*9/16;
+            const int x=corner&1?12:width-w-12;
+            int y=corner&2?12:height-12-(count-1)*(h+6)+6;
+            for(int i=0;i<count;i++)if(i!=focus){paint(i,x,y,w,h);y+=h+6;}
+        }else{
+            for(int i=0;i<count;i++){
+                int x=count==3 && i==2?W/2:(i%2)*W;
+                int y=count==2?H/2:(i/2)*H;
+                paint(i,x,y,W,H);
             }
         }
         return buffer.data();

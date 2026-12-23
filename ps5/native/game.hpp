@@ -97,7 +97,13 @@
                     game.large=!game.large;
                     if(game.large)mosaic.move(int(panes.size())-mosaic.focus);
                 }
-                if(!game.large && (pressed&(L1|R1)))mosaic.move(pressed&L1?-1:1);
+                if(!game.large){
+                    if(pressed&(L1|R1))mosaic.move(pressed&L1?-1:1);
+                    if(pressed&Square)mosaic.cycle();
+                    if(pressed&Up)mosaic.shift();
+                    if(pressed&Right)mosaic.lockAudio();
+                    if(pressed&Down)mosaic.mute();
+                }
             }
             keys=0;lx=ly=rx=ry=128;lt=rt=0;
         }

@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Only stable library item IDs can be restored. A fresh resolve is required
+// after selecting Watch together. Never serialize playable URLs or headers.
+    struct Workspace {
+        vector<string> items;
+        int focus=0,audio=0,corner=0;
+        bool floating=false,pinned=false,muted=false;
+    } savedGrid;
+    bool restorePending=false;
+    static bool restorable(const string& source){
+        string provider,item;
+        if(!splitSource(source,provider,item) || item.size()>120)return false;
+        if(provider=="plex" && item.rfind("video:",0)==0){
+            auto colon=item.find(':',6);
+            return colon!=string::npos && colon>6 && colon+1<item.size() &&
+              item.find_first_not_of("0123456789:",6)==string::npos &&
+              item.find(':',colon+1)==string::npos;
+        }
+        if(provider!="emby" && provider!="jellyfin")return false;
+        auto pos=item.find(':');
+        if(pos==string::npos || pos+1>=item.size())return false;
+        string kind=item.substr(0,pos);
+        return (kind=="tv" || kind=="i" || kind=="a") &&
+            item.find_first_not_of("0123456789abcdefABCDEF-",pos+1)==string::npos;
+    }
+    void gridWrite(cJSON *root){
+        if(savedGrid.items.empty())return;
+        auto *ws=cJSON_CreateObject(),*items=cJSON_CreateArray();
+        cJSON_AddItemToObject(root,"multiview",ws);
+        cJSON_AddItemToObject(ws,"items",items);
+        for(const auto &id:savedGrid.items)cJSON_AddItemToArray(items,cJSON_CreateString(id.c_str()));
+        cJSON_AddNumberToObject(ws,"focus",savedGrid.focus);
+        cJSON_AddNumberToObject(ws,"audio",savedGrid.audio);
+        cJSON_AddNumberToObject(ws,"corner",savedGrid.corner);
+        cJSON_AddItemToObject(ws,"floating",cJSON_CreateBool(savedGrid.floating));
+        cJSON_AddItemToObject(ws,"pinned",cJSON_CreateBool(savedGrid.pinned));
+        cJSON_AddItemToObject(ws,"muted",cJSON_CreateBool(savedGrid.muted));
+    }
+    void gridRead(cJSON *root){
+        Workspace ws;
+        const auto items=prop(root,"items");
+        if(!cJSON_IsArray(items))return;
+        for(auto e=items->child;e;e=e->next){
+            if(ws.items.size()>=4 || !cJSON_IsString(e) || !e->valuestring || !restorable(e->valuestring) ||
+               std::find(ws.items.begin(),ws.items.end(),e->valuestring)!=ws.items.end())return;
+            ws.items.push_back(e->valuestring);
+        }
+        if(ws.items.size()<2)return;
+        auto number=[&](const char *key,int max){
+            const auto n=prop(root,key);
+            return cJSON_IsNumber(n)?std::clamp(n->valueint,0,max):0;
+        };
+        ws.focus=number("focus",int(ws.items.size())-1);
+        ws.audio=number("audio",int(ws.items.size())-1);
+        ws.corner=number("corner",3);
+        ws.floating=cJSON_IsTrue(prop(root,"floating"));
+        ws.pinned=cJSON_IsTrue(prop(root,"pinned"));
+        ws.muted=cJSON_IsTrue(prop(root,"muted"));
+        savedGrid=std::move(ws);
+    }
+    void captureGrid(){
+        if(game.live() || panes.size()<2 || !std::all_of(panes.begin(),panes.end(),restorable)){
+            page.hint="Save a mix of Plex, Jellyfin and Emby library items. Direct links stay temporary.";
+            return;
+        }
+        const bool current=mosaic.active;
+        savedGrid={panes,current?mosaic.focus:0,current?mosaic.audible:0,mosaic.corner,
+                   mosaic.floating,current&&mosaic.locked,current&&mosaic.muted};
+        restorePending=true;
+        page.hint="Saved on this console. Open Multiview to restore these sources.";save();
+    }
+    void gridActions(){
+        if(panes.size()>=2){
+            add("Layout","Triangle also changes the layout during playback",mosaic.floating?"Floating":"Side by side",
+                [this]{mosaic.cycle();restorePending=false;paneMenu(false);});
+            add("Save layout","Keep the library item IDs on this console","",[this]{captureGrid();});
+        }
+        if(!savedGrid.items.empty()){
+            add("Restore layout","Replace the current selection. Choose Watch together to reconnect.","",[this]{
+                panes=savedGrid.items;paneTitles.clear();restorePending=true;
+                mosaic.floating=savedGrid.floating;mosaic.corner=savedGrid.corner;
+                paneMenu(false);
+            });
+            add("Forget saved layout","Clear saved items and layout on this console","",[this]{
+                savedGrid={};restorePending=false;save();paneMenu(false);
+            });
+        }
+    }
+    string gridStatus(){
+        string title=(mosaic.floating?"Floating  /  ":"Multiview  /  ")+std::to_string(mosaic.focus+1);
+        if(mosaic.focus<int(panes.size()))title+="  "+paneTitle(panes[mosaic.focus]).substr(0,32);
+        title+=mosaic.muted?"   Muted":"   Audio "+std::to_string(mosaic.audible+1)+(mosaic.locked?" pinned":"");
+        return title;
+    }

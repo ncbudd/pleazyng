@@ -2,7 +2,7 @@
 #include "../native/multiview.hpp"
 #include <cassert>
 int main(int argc, char** argv){
-    assert(argc==3);
+    assert(argc==4);
     plz::Mosaic grid;
     assert(!grid.open({argv[1]}));
     assert(grid.open({argv[1],argv[2]}));
@@ -33,9 +33,18 @@ int main(int argc, char** argv){
     tone(88);
     assert(grid.focus==1);
     auto pixels=grid.draw();
-    auto red=pixels[135*960+240],blue=pixels[135*960+720];
+    auto red=pixels[270*960+240],blue=pixels[270*960+720];
     assert((red&255)>220 && ((red>>16)&255)<32);
     assert((blue&255)<32 && ((blue>>16)&255)>220);
+    grid.lockAudio();grid.move(1);
+    assert(grid.focus==0 && grid.audible==1 && plz::previewAudio.token(1));
+    tone(88);
+    grid.cycle();assert(grid.floating);
+    auto pip=grid.draw();
+    assert((pip[270*960+360]&255)>220 && ((pip[420*960+800]>>16)&255)>220);
+    grid.shift();assert(((grid.draw()[420*960+135]>>16)&255)>220);
+    grid.mute();assert(!plz::previewAudio.token(1));
+    grid.mute();grid.lockAudio();assert(plz::previewAudio.token(0));
     grid.close();
     assert(!grid.active && !grid.draw());
     assert(!plz::previewAudio.take(stale,512));
@@ -43,7 +52,11 @@ int main(int argc, char** argv){
     assert(hybrid.open({argv[1]}, {}, true));
     uint32_t tile[]={0xff005522,0xff335577,0xff557711,0xff882211};
     hybrid.gameFrame(tile,2,2);
-    assert(hybrid.focus==1 && hybrid.ready(1) && hybrid.draw()[40*960+520]==tile[0]);
+    assert(hybrid.focus==1 && hybrid.ready(1) && hybrid.draw()[(135+40)*960+520]==tile[0]);
     hybrid.move(-1);assert(hybrid.focus==0);tone(44);
     hybrid.close();
+    plz::Mosaic audio;
+    assert(audio.open({argv[3],argv[2]}));
+    tone(66);assert(audio.ready(0));
+    audio.move(1);tone(88);audio.close();
 }
