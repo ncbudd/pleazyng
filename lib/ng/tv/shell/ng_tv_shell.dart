@@ -54,6 +54,7 @@ import '../../../services/music/music_endpoint_mode.dart';
 import '../../../services/music/music_playback_service.dart';
 import '../../../services/new_episode_notification_service.dart';
 import '../../../services/settings_service.dart';
+import '../../../sources/publication_shelf.dart';
 import '../../../sources/source_controller.dart';
 import '../../../utils/apple_store_profile.dart';
 import '../../../utils/content_utils.dart';
@@ -1008,6 +1009,15 @@ class NgTvShellState extends State<NgTvShell>
     final hasTrack = context.select<MusicPlaybackService?, bool>((m) => m?.currentTrack != null);
     _libraryGroups = _libraryPrefs.groupsFor(visible);
     final sources = context.watch<SourceController?>();
+    final shelves = visiblePublicationShelves(sources);
+    NgRailEntry shelfEntry(PublicationShelf shelf) => NgRailEntry(
+      id: 'source:${shelf.name}',
+      action: NgRailAction.library,
+      label: shelfLabel(shelf),
+      icon: shelfIcon(shelf),
+      libraryKey: 'source:${shelf.name}',
+    );
+
     return buildNgRailEntries(
       librariesLabel: t.navigation.libraries,
       expanded: settings?.read(SettingsService.librariesSectionExpanded) ?? true,
@@ -1023,16 +1033,10 @@ class NgTvShellState extends State<NgTvShell>
             libraryKey: 'source:files',
             icon: Symbols.folder_open_rounded,
           ),
-          for (final shelf in visiblePublicationShelves(sources))
-            NgRailEntry(
-              id: 'source:${shelf.name}',
-              action: NgRailAction.library,
-              label: shelfLabel(shelf),
-              icon: shelfIcon(shelf),
-              libraryKey: 'source:${shelf.name}',
-            ),
+          for (final shelf in shelves.difference(readingPublicationShelves)) shelfEntry(shelf),
         ],
       ],
+      readingShelves: [for (final shelf in shelves.intersection(readingPublicationShelves)) shelfEntry(shelf)],
       groups: _libraryGroups,
       visibleTabs: _visibleTabs(_isOffline),
       libraries: visible,

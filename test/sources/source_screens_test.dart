@@ -433,22 +433,6 @@ void main() {
     expect(find.text(t.fileSources.ebooks), findsOneWidget);
     expect(find.text(t.fileSources.audiobooks), findsOneWidget);
     expect(find.text(t.fileSources.comics), findsOneWidget);
-    expect(find.text(t.fileSources.magazines), findsNothing);
-    sources.shelves.add(PublicationShelf.magazines);
-    await pump(
-      tester,
-      Builder(
-        builder: (context) => Scaffold(
-          body: Column(
-            children: [
-              for (final item in sourceLibraryMenu(context).whereType<AppMenuItem<String>>()) Text(item.label!),
-            ],
-          ),
-        ),
-      ),
-      MonoPalette.dark,
-      const Size(390, 844),
-    );
     expect(find.text(t.fileSources.magazines), findsOneWidget);
   });
 
@@ -458,6 +442,7 @@ void main() {
       (PublicationShelf.ebooks, 'OPDS', FileSourceKind.opds),
       (PublicationShelf.audiobooks, 'Audiobookshelf', FileSourceKind.audiobookshelf),
       (PublicationShelf.comics, 'Komga', FileSourceKind.komga),
+      (PublicationShelf.magazines, 'OPDS', FileSourceKind.opds),
     ]) {
       await pump(tester, SourcesScreen(key: ValueKey(shelf), shelf: shelf), MonoPalette.dark, const Size(390, 844));
       final source = find.byWidgetPredicate((widget) => widget is SourceTile && widget.title == label);

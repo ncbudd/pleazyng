@@ -190,7 +190,15 @@ void main() {
           words: _testVocabulary(),
           libraries: const [],
           sources: [
-            for (final key in ['source:files', 'source:ebooks'])
+            const NgRailEntry(
+              id: 'source:files',
+              libraryKey: 'source:files',
+              action: NgRailAction.library,
+              label: 'Files',
+            ),
+          ],
+          readingShelves: [
+            for (final key in ['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines'])
               NgRailEntry(id: key, libraryKey: key, action: NgRailAction.library, label: key),
           ],
           expanded: expanded,
@@ -201,7 +209,9 @@ void main() {
         final ids = entries(true).map((e) => e.id);
         expect(ids, containsAll(['libraries', 'source:files', 'source:ebooks', 'connectors']));
         expect(ids.contains('saved-picks'), !offline);
-        expect(entries(false).map((e) => e.id), isNot(contains('source:files')));
+        final collapsedIds = entries(false).map((e) => e.id);
+        expect(collapsedIds, isNot(contains('source:files')));
+        expect(collapsedIds, containsAll(['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines']));
       });
     }
     test('places reconnect first and omits music and find-next when offline', () {

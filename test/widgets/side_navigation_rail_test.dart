@@ -227,6 +227,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('reading shelves open before source setup with Libraries collapsed', (tester) async {
+    final sources = _IndependentSources()..sources = const [];
+    sources.shelves = {};
+    addTearDown(sources.dispose);
+    final settings = await SettingsService.getInstance();
+    await settings.write(SettingsService.librariesSectionExpanded, false);
+    final selected = <String>[];
+    await _pumpBasicRail(tester, alwaysExpanded: true, sources: sources, onLibrarySelected: selected.add);
+
+    for (final entry in {
+      t.fileSources.ebooks: 'source:ebooks',
+      t.fileSources.audiobooks: 'source:audiobooks',
+      t.fileSources.comics: 'source:comics',
+      t.fileSources.magazines: 'source:magazines',
+    }.entries) {
+      final row = find.text(entry.key);
+      expect(row, findsOneWidget);
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+    }
+    expect(selected, ['source:ebooks', 'source:audiobooks', 'source:comics', 'source:magazines']);
+  });
+
   testWidgets('closed TV rail is slim and keeps primary icons centered', (tester) async {
     TvDetectionService.debugSetAppleTVOverride(true);
     addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));

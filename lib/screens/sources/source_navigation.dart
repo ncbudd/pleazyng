@@ -26,6 +26,13 @@ IconData shelfIcon(PublicationShelf shelf) => switch (shelf) {
   PublicationShelf.videos => Symbols.movie_rounded,
 };
 
+const readingPublicationShelves = {
+  PublicationShelf.ebooks,
+  PublicationShelf.audiobooks,
+  PublicationShelf.comics,
+  PublicationShelf.magazines,
+};
+
 /// Configured shelves plus the reading and listening shelves users can set up here.
 Set<PublicationShelf> visiblePublicationShelves(SourceController? sources) {
   if (sources == null || sources.blocked) return const {};
@@ -34,6 +41,7 @@ Set<PublicationShelf> visiblePublicationShelves(SourceController? sources) {
     if (canRead) PublicationShelf.ebooks,
     PublicationShelf.audiobooks,
     if (canRead) PublicationShelf.comics,
+    if (canRead) PublicationShelf.magazines,
     ...sources.shelves,
   };
 }
@@ -42,6 +50,7 @@ List<FileSourceKind> suggestedPublicationSources(PublicationShelf? shelf) => swi
   PublicationShelf.ebooks => [FileSourceKind.opds, FileSourceKind.bookorbit],
   PublicationShelf.audiobooks => [FileSourceKind.audiobookshelf, FileSourceKind.bookorbit],
   PublicationShelf.comics => [FileSourceKind.komga, FileSourceKind.opds],
+  PublicationShelf.magazines => [FileSourceKind.opds],
   _ => const [],
 };
 

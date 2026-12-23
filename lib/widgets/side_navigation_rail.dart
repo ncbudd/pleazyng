@@ -732,7 +732,9 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
   Iterable<String> _sourceLibraryFocusKeys() sync* {
     yield 'source:files';
-    for (final shelf in visiblePublicationShelves(context.read<SourceController?>())) {
+    for (final shelf in visiblePublicationShelves(
+      context.read<SourceController?>(),
+    ).difference(readingPublicationShelves)) {
       yield 'source:${shelf.name}';
     }
   }
@@ -747,6 +749,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     required bool hasExplore,
     required bool hasRequests,
     required bool hasGames,
+    required Iterable<String> readingShelfKeys,
   }) {
     return {
       _kHome,
@@ -756,6 +759,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       if (hasExplore) _kExplore,
       _kSearch,
       if (hasGames) 'games',
+      ...readingShelfKeys,
       if (_showDownloads) _kDownloads,
       _kSettings,
       if (widget.onOpenConnectors != null) _kConnectors,
@@ -835,6 +839,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     required bool hasRequests,
     required bool hasGames,
     required bool hasFileSources,
+    required Iterable<String> readingShelfKeys,
     required bool isCollapsed,
   }) {
     return [
@@ -866,6 +871,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         _kSearch,
       ],
       if (hasGames) 'games',
+      ...readingShelfKeys,
       if (_showDownloads) _kDownloads,
       _kSettings,
       if (widget.onOpenConnectors != null) _kConnectors,
@@ -974,6 +980,8 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final hasExploreSource = context.watch<CatalogSourcesProvider?>()?.hasAnySource ?? false;
     final fileSources = context.watch<SourceController?>();
     final hasFileSources = fileSources != null && !fileSources.blocked;
+    final readingShelves = visiblePublicationShelves(fileSources).intersection(readingPublicationShelves);
+    final readingShelfKeys = readingShelves.map((shelf) => 'source:${shelf.name}');
     // Nullable watch: rail tests (and any host without the profile session
     // scope) simply never show the Now Playing item. TV-only — it is the
     // way back into the now-playing screen there; desktop already has the
@@ -1043,6 +1051,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
             hasExplore: hasExplore,
             hasRequests: hasRequests,
             hasGames: hasGames,
+            readingShelfKeys: readingShelfKeys,
           ),
         );
         final focusOrder = _buildFocusOrder(
@@ -1054,6 +1063,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           hasExplore: hasExplore,
           hasRequests: hasRequests,
           hasGames: hasGames,
+          readingShelfKeys: readingShelfKeys,
           hasFileSources: hasFileSources,
           isCollapsed: isCollapsed,
         );
@@ -1247,6 +1257,20 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                         isSelected: widget.selectedTab == NavigationTabId.games,
                                         onTap: () => widget.onDestinationSelected(NavigationTabId.games),
                                         focusNode: _focusTracker.get('games'),
+                                        isCollapsed: isCollapsed,
+                                      ),
+                                      const SizedBox(height: _itemGap),
+                                    ],
+                                    for (final shelf in readingShelves) ...[
+                                      _buildNavItem(
+                                        icon: shelfIcon(shelf),
+                                        selectedIcon: shelfIcon(shelf),
+                                        label: shelfLabel(shelf),
+                                        isSelected:
+                                            widget.selectedTab == NavigationTabId.libraries &&
+                                            widget.selectedLibraryKey == 'source:${shelf.name}',
+                                        onTap: () => widget.onLibrarySelected('source:${shelf.name}'),
+                                        focusNode: _focusTracker.get('source:${shelf.name}'),
                                         isCollapsed: isCollapsed,
                                       ),
                                       const SizedBox(height: _itemGap),
@@ -1464,7 +1488,9 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final librariesProvider = context.watch<LibrariesProvider>();
     final isLoading = !widget.isOfflineMode && librariesProvider.isLoading;
     final isLibrariesTabSelected = widget.selectedTab == NavigationTabId.libraries;
-    final sourceShelves = visiblePublicationShelves(context.watch<SourceController?>());
+    final sourceShelves = visiblePublicationShelves(
+      context.watch<SourceController?>(),
+    ).difference(readingPublicationShelves);
     final allEmpty = !widget.isOfflineMode && visibleRows.isEmpty && hiddenLibraryCount == 0 && sourceShelves.isEmpty;
     final headerLabelColor = isLibrariesTabSelected ? t.text : t.textMuted;
 
