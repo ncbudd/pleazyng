@@ -37,6 +37,7 @@ extern "C" {
 
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
 extern "C" int pleazyng_media_server(int,char*,size_t,char*,size_t,char*,size_t);
+extern "C" int pleazyng_plex_pin_seconds(void);
 extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_download(const char*,const char*);
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);

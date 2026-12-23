@@ -17,6 +17,8 @@ Record the commit, app version, console model, firmware, controller, display and
 
 Never attach a pairing code, password, token, playlist URL or account file to an issue.
 
+The normal controller suite simulates account responses. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. This exercises the generated provider over host HTTPS. Console networking, display and account approval still need step 1.
+
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
@@ -29,6 +31,8 @@ Open Settings → Playback → Playback diagnostics after each session, before c
 Use **Save measurements** to write `pleazyng-playback.json` in the app data folder. Each save replaces the last export. The file contains numerical counters only. It covers the last observed ANVIL segment, the last grid and session-wide FEL counts, which may come from different titles. A decoder reset, resolution change or model change starts a fresh timing segment. Compare `totalUs` with `budgetUs` and inspect `late`. Pane `spanMs` and `longestGapMs` start at submission two to exclude initial surface allocation. Compare the span with the elapsed time between the second and last input pictures. Hidden panes and intentional pauses can affect the result.
 
 In schema 1, `playerMode` is 0 for unobserved, 1 for HDR10, 2 for SDR after an unavailable HDR10 request, 3 for SDR with HDR disabled and 4 for normal SDR. `videoOutRange` is 0 for unknown, 1 for SDR and 2 for HDR. ANVIL `quality` is 1 for S and 2 for M. Inspect the TV independently for actual input signalling.
+
+Set `PLEAZYNG_UHD_CYCLES=50` on a test host for approximately five minutes of four independent 4K Main10 streams. The suite loops four six-second encodes with different image orientations and tones. Compare against 7,200 input pictures per pane. The test reports unique uploads and the longest interval between uploads after warm-up. Give the host at least 5 GiB of temporary storage. This mode works with `PLEAZYNG_REQUIRE_NO_DROPS=1`.
 
 The packaging test in `ps5/tests/controller.sh` uses four six-second 4K/24 AVC clips with distinct colours and a changing marker. It also opens a moving 4K/24 HEVC Main10 clip in four independent decoders. It exercises FFmpeg and the texture upload code with simulated device calls. Set `PLEAZYNG_REQUIRE_NO_DROPS=1` to fail this host test on any missed submission. The slot tests simulate Main10 surfaces, four simultaneous leases, an occupied game or movie decoder, a partially allocated extra slot, startup failure, failure during playback and end-of-stream drain. Neither test measures HDMI flips.
 

@@ -13,7 +13,9 @@ static char path[2048],payload[4096],fields[4096],method[20];
 static int result,count;
 static char message[256];
 const char *evo_data_path(const char *name){return name;}
-int evo_net_callback_error(void){return 0;}
+int pleazyng_plex_pin_seconds(void);
+static int transport_error;
+int evo_net_callback_error(void){return transport_error;}
 int evo_net_request_async(const char *m,const char *url,const char *post,const char **hdr,
                           int n,evo_net_cb cb,void *ud){
     assert(!pending);
@@ -48,10 +50,16 @@ static void plex(void){
     evo_net_cb old=pending;void *old_data=user;pending=NULL;
     p->qc_cancel();assert(!p->qc_start(finish,NULL));
     old(1,201,"{\"code\":\"ABCD\",\"id\":12}",23,old_data);assert(!count);
+    transport_error=EVO_NET_ERR_DNS;
+    reply(0,"");assert(!result && strstr(message,"DNS"));
+    transport_error=EVO_NET_ERR_SSL_CONN;
+    assert(!p->qc_start(finish,NULL));reply(0,"");assert(!result && strstr(message,"secure connection"));
+    transport_error=0;
+    assert(!p->qc_start(finish,NULL));
     reply(201,"{\"id\":3345678901,\"code\":\"too-long\"}");assert(!result && !p->is_signed_in());
     assert(!p->qc_start(finish,NULL));
     reply(201,"{\"id\":3345678901,\"code\":\"Q9TZ\",\"expiresIn\":900}");
-    assert(result==1 && !strcmp(message,"Q9TZ"));
+    assert(result==1 && !strcmp(message,"Q9TZ") && pleazyng_plex_pin_seconds()==900);
     assert(!p->qc_poll(finish,NULL) && p->qc_poll(finish,NULL));
     assert(!strcmp(method,"GET") && !strcmp(path,"https://plex.tv/api/v2/pins/3345678901?code=Q9TZ"));
     reply(503,"");assert(!result);
@@ -59,7 +67,7 @@ static void plex(void){
     assert(!result && !p->is_signed_in());
     assert(!p->qc_poll(finish,NULL));p->qc_cancel();
     reply(200,"{\"id\":3345678901,\"code\":\"Q9TZ\",\"authToken\":\"cancelled\"}");
-    assert(!p->is_signed_in());
+    assert(!p->is_signed_in() && !pleazyng_plex_pin_seconds());
     for(int i=0;i<3;++i){
         assert(!p->qc_start(finish,NULL));reply(201,"{\"id\":\"900\",\"code\":\"3G7R\"}");
         assert(!p->qc_poll(finish,NULL));

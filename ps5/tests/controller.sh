@@ -28,6 +28,23 @@ ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=s=3840x2160:r=24' -f lavfi -i 'si
     -x265-params 'pools=4:frame-threads=2:log-level=error' "$tmp/moving-main10.mp4"
 printf '%s\n' 'Moving 4K HEVC Main10, four independent decoders'
 "$tmp/gpu-alloc" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4"
+# Optional longer stress run with four different encodes, tones and files.
+if [[ ${PLEAZYNG_UHD_CYCLES:-1} != 1 ]]; then
+  cycles=$PLEAZYNG_UHD_CYCLES
+  [[ $cycles =~ ^([2-9]|[1-9][0-9]|100)$ ]] || { echo 'Choose 2 to 100 cycles' >&2; exit 2; }
+  effects=(null hflip vflip hflip,vflip)
+  for i in 0 1 2 3; do
+    src="$tmp/moving-main10.mp4"
+    if (( i )); then
+      src="$tmp/variant-$i.mp4"
+      ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=s=3840x2160:r=24' -f lavfi -i "sine=frequency=$((440+110*i)):sample_rate=48000" \
+          -t 6 -vf "${effects[i]}" -c:a aac -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 24 \
+          -x265-params 'pools=4:frame-threads=2:log-level=error' "$src"
+    fi
+    ffmpeg -nostdin -v error -stream_loop "$((cycles-1))" -i "$src" -c copy "$tmp/sustained-$i.mp4"
+  done
+  "$tmp/gpu-alloc" "$tmp"/sustained-{0,1,2,3}.mp4 "$cycles"
+fi
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
 media+=(-larchive -lwebp -DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")
@@ -52,6 +69,10 @@ g++ -std=c++17 -pthread -I"$player/media/src" -I"$player/media/include" -I"$play
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex.c "$tmp/json.o" -lm -o "$tmp/plex"
 "$tmp/plex"
+if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 ]]; then
+  gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex_live.c "$tmp/json.o" -lcurl -lm -o "$tmp/plex-live"
+  (cd "$tmp" && ./plex-live)
+fi
 gcc -O1 -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections "${flags[@]}" \
   ps5/tests/connectors.c "$tmp/json.o" "$player/src/evo_error.c" \
   "$player/addons/src/"{evo_provider_mgr,provider_plex,provider_jellyfin,provider_emby,addon_emby,provider_stremio,evo_stremio_account,provider_nuvio,provider_iptv,provider_xtream,xtream_epg}.c \

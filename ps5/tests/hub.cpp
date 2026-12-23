@@ -23,6 +23,7 @@ struct ProviderHostScreen {
     static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
+int pleazyng_plex_pin_seconds(){return 93;}
 int pleazyng_plex_album(const char *id,char *base,size_t,char *auth,size_t){
     if(std::string(id)!="first")return 0;
     std::strcpy(base,"https://plex.example");std::strcpy(auth,"X-Plex-Token: sample");return 1;
@@ -430,14 +431,19 @@ int main(int argc,char** argv){
     };
     h.home();click("Connectors");click("Plex");assert(h.page.hint=="Unable to request code");
     click("Request a new code");h.render(nullptr,3840,2160);
+    plztv::LinkView link;
+    assert(h.linkView(link) && link.service=="Plex" && link.code=="C0DE" && link.seconds>90 && link.seconds<=93);
     assert(presentedCode=="C0DE" && pairingHint.find("plex.tv/link")!=std::string::npos);
     h.input(PadButtons::Triangle);h.render(nullptr,3840,2160);
     assert(presentedCode=="PLAY" && issued==3);
     h.input(PadButtons::Circle);assert(!h.pairing.provider && h.page.title=="Connectors");
-    click("Plex");h.pairing.expires={};h.update();
+    assert(!h.linkView(link));
+    click("Plex");h.pairing.expires={};h.pairing.waiting=true;
+    assert(h.linkView(link) && link.code.empty());h.update();
     assert(!h.pairing.provider && h.page.hint.find("expired")!=std::string::npos);
     click("Request a new code");h.pairing.next={};h.update();
     assert(polls==1 && h.pairing.code=="PLAY");
+    assert(h.linkView(link) && link.notice=="Waiting for approval");
     h.pairing.next={};h.update();
     assert(polls==2 && !h.pairing.provider && h.page.title=="Connectors" && cancelled>=3);
     assert(h.page.rows[0].badge=="Connected");h.home();

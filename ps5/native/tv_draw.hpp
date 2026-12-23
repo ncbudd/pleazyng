@@ -13,6 +13,49 @@ static Palette pleazyngPalette(const Palette& base){
     return p;
 }
 
+extern "C" bool pleazyng_link_view(plztv::LinkView*);
+static bool pleazyngLink(DrawList &list,const Context &ctx){
+    plztv::LinkView v;
+    if(!pleazyng_link_view(&v))return false;
+    const auto &f=ctx.fonts;
+    const auto &p=ctx.palette;
+    const auto accent=Color::rgb(plztv::neutralAccent);
+    list.rounded_rect({0,0,1920,1080},0,p.bg_top);
+    list.glow({540,-275,840,320},155,500,accent.with_alpha(.18f));
+    ui::text(list,f.semibold,"PLEAZYNG",960,123,24,p.text_muted,Align::center);
+    ui::text(list,f.display,"Connect "+v.service,960,248,68,kWhite,Align::center);
+    ui::text(list,f.regular,fit(f.regular,v.instructions,31,1580),960,327,31,p.text_muted,Align::center);
+    if(v.code.empty()){
+        ui::text(list,f.semibold,v.notice.empty()?"Contacting "+v.service+"…":v.notice,
+                 960,574,36,kWhite,Align::center);
+    }else{
+        int n=int(v.code.size());
+        if(n<=8){
+            const float width=n>6?148.f:174.f,step=width+18;
+            for(int i=0;i<n;i++){
+                float x=960-(n*step-18)/2+i*step;
+                Rect box{x,405,width,206};
+                list.gradient_rect(box,24,kWhite.with_alpha(.14f),kWhite.with_alpha(.06f));
+                list.bordered_rect(box,24,kWhite.with_alpha(0),1.5f,kWhite.with_alpha(.22f));
+                ui::text(list,f.display,v.code.substr(i,1),box.cx(),551,115,kWhite,Align::center);
+            }
+        }else{
+            float size=100;
+            while(size>32 && f.semibold.font->measure(v.code,size)>1580)size-=2;
+            ui::text(list,f.semibold,v.code,960,548,size,kWhite,Align::center);
+        }
+        std::string time=std::to_string(v.seconds/60)+":"+(v.seconds%60<10?"0":"")+std::to_string(v.seconds%60);
+        ui::text(list,f.semibold,"Time remaining   "+time,960,697,26,kWhite,Align::center);
+        auto status=v.notice.empty()?std::string("Waiting for approval"):v.notice;
+        ui::text(list,f.regular,fit(f.regular,status,24,1500),960,762,24,p.text_muted,Align::center);
+    }
+    std::string controls="Triangle   New code";
+    if(v.password)controls+="         Square   Use password";
+    controls+="         Circle   Cancel";
+    ui::text(list,f.semibold,controls,960,972,24,p.text_muted,Align::center);
+    return true;
+}
+
 static void pleazyngRail(DrawList &list,const Context &ctx){
     using namespace plztv;
     const char *entries[16],*icons[16];

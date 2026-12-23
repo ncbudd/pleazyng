@@ -3,11 +3,23 @@
 // provider request before the screen can be reused or placed in history.
     struct Pairing {
         const evo_provider_t *provider=nullptr;
-        string code;
+        string code,notice;
         bool waiting=false;
         using Clock=std::chrono::steady_clock;
         Clock::time_point next{},expires{},timeout{};
     } pairing;
+    bool linkView(plztv::LinkView& v)const{
+        auto *p=pairing.provider;
+        if(!p || busy || !visible || !sensitive)return false;
+        v.service=p->name;v.instructions=page.hint;v.code=pairing.code;
+        v.password=p->sign_in!=nullptr;v.notice=pairing.notice;
+        if(!v.code.empty()){
+            auto left=pairing.expires-Pairing::Clock::now();
+            v.seconds=int(std::chrono::ceil<std::chrono::seconds>(left).count());
+            if(v.seconds<=0){v.code.clear();v.instructions="Code expired";v.notice="Press Triangle for a new code";}
+        }
+        return true;
+    }
     void cancelPairing(){
         auto p=pairing.provider;
         pairing={};
@@ -75,7 +87,8 @@
             state.waiting=false;state.code=code;
             auto now=Pairing::Clock::now();
             state.next=now+std::chrono::seconds(3);
-            state.expires=now+std::chrono::seconds(id=="addons"?270:id=="plex"?870:540);
+            int seconds=id=="plex"?pleazyng_plex_pin_seconds():id=="addons"?270:540;
+            state.expires=now+std::chrono::seconds(std::max(1,seconds));
             h.page.hint=id=="plex"?"On your phone or computer, enter these four characters at plex.tv/link":
                 id=="addons"?"Enter this code at link.stremio.com":
                 "Open Jellyfin on another device and go to Settings → Quick Connect.";
@@ -86,11 +99,13 @@
         auto p=pairing.provider;
         if(!p)return;
         auto now=Pairing::Clock::now();
+        if(!pairing.code.empty() && now>=pairing.expires){
+            connectionError(p,"This code has expired.");return;
+        }
         if(pairing.waiting){
             if(now>=pairing.timeout)connectionError(p,"The server took too long to respond.");
             return;
         }
-        if(now>=pairing.expires){connectionError(p,"This code has expired.");return;}
         if(now<pairing.next)return;
         pairing.waiting=true;
         pairing.timeout=now+std::chrono::seconds(35);
@@ -100,6 +115,8 @@
             if(!p)return;
             if(status==0){
                 h.pairing.waiting=false;
+                // Keep the service URL and code visible during a transient failure.
+                h.pairing.notice=message && *message?message:"Waiting for approval";
                 h.pairing.next=Pairing::Clock::now()+std::chrono::seconds(
                     message && std::strstr(message,"busy")?15:3);
                 return;

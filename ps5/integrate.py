@@ -612,6 +612,10 @@ def navigation(app):
     with launch.open("a") as out:
         out.write("""
 extern "C" bool pleazyng_list_active(){return plz::hub().inList;}
+extern "C" bool pleazyng_link_view(plztv::LinkView *view){
+    auto &h=plz::hub();
+    return view && h.inList && h.linkView(*view);
+}
 extern "C" const plztv::HomeView *pleazyng_dashboard(){
     auto &h=plz::hub();
     return h.inList && h.page.homeFeed && h.dashboard?&h.dashboard->view:nullptr;
@@ -783,7 +787,7 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
     Palette colors=own?pleazyngPalette(original.palette):original.palette;
     Context ctx{original.fonts,original.textures,colors,original.time};
     const ui::Fonts &fonts = ctx.fonts;""")
-    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && (pleazyngHome(list,ctx) || pleazyngTitle(list,ctx) || pleazyngGallery(list,ctx)))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
+    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && (pleazyngLink(list,ctx) || pleazyngHome(list,ctx) || pleazyngTitle(list,ctx) || pleazyngGallery(list,ctx)))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
     rows+='\n    if(own)pleazyngRail(list,ctx);'
     view.write_text(source[:start]+rows+source[end:])
 

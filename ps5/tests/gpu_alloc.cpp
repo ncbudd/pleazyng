@@ -58,7 +58,7 @@ struct Display : evo::hui_agc::AgcBatch {
 };
 // Four independent video/AAC decoders and actual RGBA uploads. This counts
 // unique pictures sent to the renderer, not HDMI flips or physical scanout.
-static void simultaneous(char** files){
+static void simultaneous(char** files,int cycles){
     using namespace std::chrono;
     Display host;
     assert(host.init());
@@ -71,7 +71,7 @@ static void simultaneous(char** files){
     steady_clock::time_point begin[4]={},end[4]={};
     long long gap[4]={};
     for(;;){
-        assert(steady_clock::now()-start<seconds(60));
+        assert(steady_clock::now()-start<seconds(60+6*cycles));
         int done=0;
         assert(grid.visitChecked([&](int i,const uint32_t* pixels,int w,int h,int,int,int,int,
                               bool,bool,unsigned version,bool ended){
@@ -103,7 +103,7 @@ static void simultaneous(char** files){
     bool complete=true;
     for(int i=0;i<4;++i){
         auto s=grid.stats(i);
-        assert(s.width==3840 && s.height==2160 && s.decoded==144);
+        assert(s.width==3840 && s.height==2160 && s.decoded==144u*cycles);
         assert(s.submitted==submitted[i] && s.submitted>1 && s.submitted<=s.decoded);
         std::printf("Multiview UHD pane %d: %u / %u unique pictures submitted, %u missed\n",
                     i+1,s.submitted,s.decoded,s.decoded-s.submitted);
@@ -153,7 +153,11 @@ int main(int argc,char** argv){
 #ifdef PLZ_NATIVE_PANE
     if(argc==2){hardwareRecovery(argv[1]);return 0;}
 #endif
-    if(argc==5){simultaneous(argv+1);return 0;}
+    if(argc==5 || argc==6){
+        int cycles=argc==6?std::atoi(argv[5]):1;
+        assert(cycles>=1 && cycles<=100);
+        simultaneous(argv+1,cycles);return 0;
+    }
     assert(argc==1);
     Display host;
     assert(host.init());

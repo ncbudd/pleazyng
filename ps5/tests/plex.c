@@ -2,6 +2,7 @@
 // Exercise the actual integrated provider. Only transport and storage are fake.
 #include <assert.h>
 #include "provider_plex.c"
+int evo_net_callback_error(void){return 0;}
 void evo_provider_item_clear(evo_provider_item_t *it){memset(it,0,sizeof *it);}
 void evo_provider_stream_choice_clear(evo_stream_choice_t *v){memset(v,0,sizeof *v);}
 void evo_provider_set_enabled(const char *id,int enabled){}

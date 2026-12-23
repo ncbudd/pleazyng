@@ -5,10 +5,26 @@
 static struct {
     uintptr_t generation;
     char id[24], code[5];
+    int valid_seconds;
     evo_provider_qc_code_cb start;
     evo_provider_qc_cb poll;
     void *owner;
 } link_pin;
+
+int pleazyng_plex_pin_seconds(void) { return link_pin.valid_seconds; }
+
+static const char *plz_link_failure(void) {
+    switch (evo_net_callback_error()) {
+        case EVO_NET_ERR_DNS: return "DNS could not find plex.tv. Check the console DNS settings.";
+        case EVO_NET_ERR_CONNECT: return "Cannot connect to plex.tv. Check network access.";
+        case EVO_NET_ERR_SSL_CTX: return "Could not load the app certificate bundle for Plex.";
+        case EVO_NET_ERR_SSL_NEW:
+        case EVO_NET_ERR_SSL_CONN: return "The secure connection to plex.tv failed. Check the network and certificates.";
+        case EVO_NET_ERR_REDIRECTS:
+        case EVO_NET_ERR_DOWNGRADE: return "Plex returned an unexpected redirect. Check for a network sign-in page.";
+        default: return "Cannot reach plex.tv. Check the network and try again.";
+    }
+}
 
 static void plex_qc_cancel(void) {
     uintptr_t next = link_pin.generation + 1;
@@ -42,13 +58,17 @@ static void on_pin(int ok, int status, const char *body, size_t len, void *ud) {
         strspn(code,"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")==4 &&
         (!cJSON_IsNumber(ttl) || ttl->valuedouble>0) &&
         plz_pin_id(cJSON_GetObjectItem(root,"id"),link_pin.id,sizeof link_pin.id);
-    if (valid) memcpy(link_pin.code,code,5);
+    if (valid) {
+        memcpy(link_pin.code,code,5);
+        link_pin.valid_seconds=cJSON_IsNumber(ttl) && ttl->valuedouble>=1 && ttl->valuedouble<=86400 ?
+            (int)ttl->valuedouble : 870;
+    }
     cJSON_Delete(root);
     if (valid) { cb(1,link_pin.code,owner); return; }
     char message[112];
     if (status == 429) snprintf(message,sizeof message,"Plex is rate limiting requests. Wait before retrying.");
     else if (status > 0) snprintf(message,sizeof message,"Plex did not issue a TV code (HTTP %d). Try again.",status);
-    else snprintf(message,sizeof message,"Cannot reach plex.tv. Check DNS, network and HTTPS.");
+    else snprintf(message,sizeof message,"%s",plz_link_failure());
     plex_qc_cancel();
     cb(0,message,owner);
 }
@@ -74,7 +94,7 @@ static void on_poll(int ok, int status, const char *body, size_t len, void *ud) 
     void *owner=link_pin.owner;
     link_pin.poll=NULL;
     if (!status || status==408 || status==429 || status>=500) {
-        cb(0,status==429?"Plex is busy. Waiting to retry.":"Reconnecting to Plex…",owner);
+        cb(0,!status?plz_link_failure():status==429?"Plex is busy. Waiting to retry.":"Reconnecting to Plex…",owner);
         return;
     }
     cJSON *root=ok && status/100==2 && body ? cJSON_ParseWithLength(body,len) : NULL;

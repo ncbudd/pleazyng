@@ -9,6 +9,12 @@
 #include <string>
 
 namespace plztv {
+// Created on demand for one render. Never added to a page, card or cache.
+struct LinkView {
+    std::string service,instructions,code,notice;
+    int seconds=0;
+    bool password=false;
+};
 struct Poster {
     std::string title,subtitle,provider,icon;
     std::vector<uint32_t> pixels;
