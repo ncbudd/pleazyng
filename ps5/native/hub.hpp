@@ -65,7 +65,7 @@ struct Hub {
     vector<string> parts,text;
     int part=0,line=0;
     bool reading=false,large=false,comic=false;
-    string bookName;
+    string bookName,loading="Connecting";
     vector<uint32_t> picture;
     int pw=0,ph=0;
     Mosaic mosaic;
@@ -118,10 +118,11 @@ struct Hub {
         if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose)});
     }
     void back(){
-        sensitive=false;abandonResolution();
+        sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
         if(mosaic.active){mosaic.close();return;}
         if(reading){
+            remotePages.clear();
             if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
             positions[book.path]={part,line};save();
             reading=false;picture.clear();book={};parts.clear();text.clear();return;
@@ -162,19 +163,21 @@ struct Hub {
     }
     using Result=std::function<void(const string&)>;
     struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit; };
-    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20){
+    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string range=""){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
-        const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str()};
+        const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str(),range.c_str()};
+        int count=privateCall?(credential.empty()?1:2):0;
+        if(!range.empty())headers[count++]=range.c_str();
         auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit};
         busy=true;
         int status=evo_net_request_async(body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
-            headers,privateCall?(credential.empty()?1:2):0,
+            headers,count,
             [](int ok,int code,const char* bytes,size_t size,void* data){
                 std::unique_ptr<Request> r(static_cast<Request*>(data));
                 auto h=r->owner;
                 if(!h->visible || r->generation!=h->generation)return;
-                h->busy=false;
+                h->busy=false;h->loading="Connecting";
                 if(r->account && code==401){
                     h->session.clear();h->login.clear();h->account(false);
                     h->page.hint="Session expired. Please sign in again.";return;
@@ -192,6 +195,7 @@ struct Hub {
     }
 #include "account.hpp"
 #include "providers.hpp"
+#include "remote.hpp"
     void refresh(){
         fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
             Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
@@ -321,7 +325,7 @@ struct Hub {
             add("USB "+std::to_string(i),usb,"",[this,usb,audio]{folder(usb,audio);});
         }
     }
-    void folder(string path,bool audio){
+    void folder(string path,bool audio,bool mixed=false){
         DIR* dir=opendir(path.c_str());
         if(!dir){page.hint="Storage unavailable";return;}
         vector<string> folders,files;
@@ -331,20 +335,22 @@ struct Hub {
             struct stat st{};
             if(lstat(full.c_str(),&st))continue;
             if(S_ISDIR(st.st_mode))folders.push_back(name);
-            if(S_ISREG(st.st_mode) && oneOf(extension(name),audio?
-                "|m4b|m4a|mp3|flac|aac|opus|ogg|wav|mka|oga|":"|epub|txt|cbz|"))files.push_back(name);
+            auto ext=extension(name);
+            if(S_ISREG(st.st_mode) && (((mixed || audio) && audible(ext)) ||
+               ((mixed || !audio) && readable(ext))))files.push_back(name);
             if(folders.size()+files.size()>=1500)break;
         }
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
-        show(path.substr(path.rfind('/')+1),audio?"Music, audiobooks and local episodes":"EPUB, CBZ and plain text");
-        for(auto& name:folders)add(name,"Folder","",[this,path,name,audio]{folder(path+"/"+name,audio);});
+        show(path.substr(path.rfind('/')+1),mixed?"Saved for offline playback":audio?"Music, audiobooks and local episodes":"EPUB, CBZ and plain text");
+        for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,mixed]{folder(path+"/"+name,audio,mixed);});
         for(auto& name:files){
             string full=path+"/"+name;
-            bool resume=audio?recent_lookup(full.c_str())>0:positions.count(full)>0;
-            add(name,resume?"Continue":"Open",extension(name),[this,full,name,audio]{
-                if(audio)play(full,name);else readBook(full,name);
+            bool isAudio=audible(extension(name));
+            bool resume=isAudio?recent_lookup(full.c_str())>0:positions.count(full)>0;
+            add(name,resume?"Continue":"Open",extension(name),[this,full,name,isAudio]{
+                if(isAudio)play(full,name);else readBook(full,name);
             });
         }
     }
@@ -359,10 +365,7 @@ struct Hub {
     }
     int visibleLines()const{return large?15:20;}
     int lastLine()const{return std::max(0,(int)text.size()-visibleLines());}
-    void chapter(int index,int at=0){
-        part=std::clamp(index,0,(int)parts.size()-1);line=0;text.clear();picture.clear();
-        if(comic){
-            string raw=book.read(parts[part],16u<<20);
+    void drawPage(const string& raw){
             auto bytes=(const stbi_uc*)raw.data();int comp;
             if(raw.empty() || !stbi_info_from_memory(bytes,(int)raw.size(),&pw,&ph,&comp) ||
                pw<=0 || ph<=0 || uint64_t(pw)*ph>12000000)return;
@@ -370,6 +373,17 @@ struct Hub {
             if(!image)return;
             picture.resize(size_t(pw)*ph);
             std::memcpy(picture.data(),image,picture.size()*4);stbi_image_free(image);
+    }
+    void chapter(int index,int at=0){
+        part=std::clamp(index,0,(int)parts.size()-1);line=0;text.clear();picture.clear();
+        if(comic){
+            if(!remotePages.empty()){
+                fetch(remotePages+std::to_string(part)+"?zero_based=true&convert=png","",remoteAuth,
+                    [this](const string& data){drawPage(data);},true,16u<<20);
+                return;
+            }
+            string raw=book.read(parts[part],16u<<20);
+            drawPage(raw);
         }else{
             bool epub=extension(book.path)=="epub";
             auto raw=epub?book.read(parts[part]):readSmall(book.path,4u<<20);
@@ -441,6 +455,10 @@ struct Hub {
         add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
         add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
         add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
+        add("Remote libraries","Komga, OPDS and Audiobookshelf","",[this]{remote();});
+        add("Downloads","Books and audio saved on this console","",[this]{
+            string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
+        });
         add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
         add("Comics","Read image archives","CBZ",[this]{shelf("Comics",false);});
         add("Magazines","Read issues in CBZ and EPUB","",[this]{shelf("Magazines",false);});
@@ -483,7 +501,7 @@ struct Hub {
     }
     void render(uint32_t* fb,int w,int h){
         string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
-        if(mosaic.active || (reading && comic)){
+        if(mosaic.active || (reading && comic && !busy)){
             evo_rmlui_image_params_t p{};
             string title=mosaic.active?"Multiview   /   Left or right for sound   /   Cross for fullscreen":bookName+"   /   "+where;
             p.title=title.c_str();
@@ -491,7 +509,7 @@ struct Hub {
             p.w=mosaic.active?Mosaic::width:pw;p.h=mosaic.active?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
-        if(reading){
+        if(reading && !busy){
             evo_rmlui_reader_params_t p{};
             p.title=bookName.c_str();p.subtitle=where.c_str();p.badge="READING";p.face=large?2:0;
             p.line_count=std::min(visibleLines(),(int)text.size()-line);
@@ -512,7 +530,7 @@ struct Hub {
             row.title=src.label.c_str();row.detail=src.detail.c_str();row.badge=src.badge.c_str();
             row.icon_path="../icons/icon_folder.png";row.progress=-1;row.has_chevron=1;row.is_focused=first+i==page.pos;
         }
-        p.loading=busy;p.loading_text="Connecting";p.is_empty=!p.total_count;
+        p.loading=busy;p.loading_text=loading.c_str();p.is_empty=!p.total_count;
         p.empty_title="No items found";p.empty_hint=page.hint.c_str();
         p.hint_count=2;p.hints[0]={"../icons/btn_cross.png","Select"};p.hints[1]={"../icons/btn_circle.png","Back"};
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);

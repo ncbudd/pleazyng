@@ -44,9 +44,9 @@ void pleazyng_secret_input(const char*,evo_keyboard_cb callback,void* user){
 }
 static evo_net_cb callback;
 static void* request;
-static std::string url,post,header;
+static std::string url,post,header,range;
 int evo_net_request_async(const char*,const char* path,const char* body,const char** headers,int n,evo_net_cb cb,void* arg){
-    assert(!callback);url=path;post=body?body:"";header=n==2?headers[1]:"";
+    assert(!callback);url=path;post=body?body:"";header=n>=2?headers[1]:"";range=n==3?headers[2]:"";
     if(n)assert(std::string(headers[0])=="X-Pleazyng-Private: 1" && url.find("https://")==0);
     callback=cb;request=arg;return 0;
 }
@@ -103,6 +103,32 @@ int main(){
     assert(url=="https://example.org/base/api/v1/request" && post==R"({"mediaType":"tv","mediaId":51,"seasons":"all"})");
     reply("{}",201);h.back();click("Trending");h.back();reply("{}");
     assert(!h.busy && h.page.title=="PLEAZYNG");
+    click("Remote libraries");click("OPDS");enter("https://library.example.org/feed/");
+    assert(h.relative("https://books.test/a","//example.org/key").empty());
+    reply(R"(<feed><entry><title>Local</title><link rel="http://opds-spec.org/acquisition" href="local.txt" type="text/plain"/></entry><entry><title>Other</title><link rel="http://opds-spec.org/acquisition" href="https://example.org/key.txt"/></entry></feed>)");
+    assert(h.page.rows.size()==1);click("Local");assert(url=="https://library.example.org/feed/local.txt");
+    reply("example book");assert(h.reading && h.text.front()=="example book");h.back();h.back();
+    click("Komga");enter("https://komga.example.org");enter("reader-key");assert(header=="X-API-Key: reader-key");
+    reply(R"({"content":[{"id":"bk2","name":"Book","media":{"pagesCount":2}}]})");
+    click("Book");assert(url.find("/books/bk2/pages/0?")!=std::string::npos);
+    h.back();reply("late");assert(!h.reading && h.picture.empty());h.back();
+    click("Audiobookshelf");enter("https://audio.example.org");enter("listen-key");
+    assert(header=="Authorization: Bearer listen-key");
+    reply(R"({"libraries":[{"id":"lib1","name":"Listen"}]})");click("Listen");
+    reply(R"({"results":[{"id":"abc","media":{"metadata":{"title":"Sample"}}}]})");
+    click("Sample");reply(R"({"media":{"audioFiles":[{"ino":"a123","metadata":{"filename":"audio.mp3","size":4}}]}})");
+    click("audio.mp3");reply("abcd");
+    assert(Application::getInstance().played.find("Downloads/audio - ")!=std::string::npos);
+    auto saveLarge=[&]{h.acquire("https://audio.example.org/full","Long","mp3",2097155);};
+    saveLarge();assert(range=="Range: bytes=0-2097151");
+    reply(std::string(2097152,'a'),206);assert(range=="Range: bytes=2097152-2097154");
+    reply("end",206);
+    auto path=Application::getInstance().played;
+    assert(plz::readSmall(path,3000000)==std::string(2097152,'a')+"end");
+    saveLarge();reply("short",206);
+    assert(!callback && plz::readSmall(path,3000000).size()==2097155);
+    h.back();h.back();h.back();click("Disconnect");
+    assert(h.remoteAuth.empty() && h.remoteBase.empty());
     click("Podcasts");click("Subscribe");enter("https://example.org/feed");
     assert(header.empty() && post.empty());
     reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item></channel></rss>)");

@@ -127,3 +127,23 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         return true;
     }
 ''' + marker)
+    # Validate each authenticated book range before appending it. A proxy
+    # returning the same first block for every range must not corrupt a file.
+    replace(net, "        if (out_status) *out_status = status;\n\n        if (header_end) {",
+        """        if (private_request && header_end && status >= 200 && status < 300) {
+            for (int i=0; i<header_count; ++i) {
+                if (!headers[i] || strncmp(headers[i],"Range: bytes=",13)) continue;
+                size_t length=0;
+                const char *actual=find_header_val(buf,header_end,"Content-Range",&length);
+                const char *wanted=headers[i]+13;
+                const size_t n=strlen(wanted);
+                if (status!=206 || !actual || length<7+n || strncmp(actual,"bytes ",6) ||
+                    strncmp(actual+6,wanted,n) || actual[6+n]!='/') {
+                    free(buf);
+                    return EVO_NET_ERR_INVALID_URL;
+                }
+            }
+        }
+        if (out_status) *out_status = status;
+
+        if (header_end) {""")
