@@ -62,7 +62,7 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertIn('libdrm-dev', dependencies)
         self.assertIn('libwayland-dev', dependencies)
 
-    def test_thread_sanitizer_uses_hosted_runner_and_requires_tunable_aslr(self):
+    def test_thread_sanitizer_uses_hosted_runner_and_qualifies_process_local_aslr(self):
         workflow = WORKFLOW.read_text()
         native_job = yaml.safe_load(workflow)['jobs']['linux-native-test']
         self.assertIn("matrix.sanitizer == 'thread'", native_job['runs-on'])
@@ -70,13 +70,18 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertIn("needs.select-runners.outputs.linux_x64 == 'private'", native_job['runs-on'])
 
         body = job(workflow, 'linux-native-test')
-        entropy = step(body, 'Set ThreadSanitizer-compatible ASLR entropy')
-        self.assertLess(body.index(entropy), body.index('Install Linux native test dependencies'))
-        self.assertLess(body.index(entropy), body.index('Run Linux native reliability tests'))
-        self.assertIn('sysctl -n vm.mmap_rnd_bits', entropy)
-        self.assertIn('sudo -n sysctl -w vm.mmap_rnd_bits=28', entropy)
-        self.assertIn('::error::', entropy)
-        self.assertNotIn('warning::', entropy)
+        qualification = step(body, 'Qualify ThreadSanitizer with process-local ASLR')
+        self.assertGreater(body.index(qualification), body.index('Install Linux native test dependencies'))
+        self.assertLess(body.index(qualification), body.index('Build Linux native reliability tests'))
+        self.assertIn('command -v setarch', qualification)
+        self.assertIn('c++ -std=c++17', qualification)
+        self.assertIn('-fsanitize=thread', qualification)
+        self.assertIn('setarch "$arch" -R "$RUNNER_TEMP/tsan-runner-probe"', qualification)
+        self.assertNotIn('sysctl -w', qualification)
+
+        tests = step(body, 'Run Linux native reliability tests')
+        self.assertIn('setarch "$(uname -m)" -R ctest --test-dir build/linux-native-thread', tests)
+        self.assertIn('ctest --test-dir build/linux-native-address', tests)
 
     def test_desktop_native_builds_use_the_current_application_target(self):
         workflow = WORKFLOW.read_text()

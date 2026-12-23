@@ -765,29 +765,6 @@ jobs:
         run: |
           echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2
           exit 1
-      # The private JIT container denies writes to vm.mmap_rnd_bits. Run TSan
-      # on a disposable hosted VM and require its supported shadow-memory layout
-      # before spending time on native compilation.
-      - name: Set ThreadSanitizer-compatible ASLR entropy
-        if: matrix.sanitizer == 'thread'
-        shell: bash
-        run: |
-          current_bits="$(sysctl -n vm.mmap_rnd_bits)"
-          if [[ ! "$current_bits" =~ ^[0-9]+$ ]]; then
-            echo "::error::Cannot read vm.mmap_rnd_bits on the ThreadSanitizer runner."
-            exit 1
-          fi
-          if (( current_bits > 28 )); then
-            if ! sudo -n sysctl -w vm.mmap_rnd_bits=28; then
-              echo "::error::Cannot lower vm.mmap_rnd_bits for ThreadSanitizer."
-              exit 1
-            fi
-          fi
-          current_bits="$(sysctl -n vm.mmap_rnd_bits)"
-          if [[ ! "$current_bits" =~ ^[0-9]+$ ]] || (( current_bits > 28 )); then
-            echo "::error::ThreadSanitizer requires vm.mmap_rnd_bits <= 28."
-            exit 1
-          fi
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -832,6 +809,30 @@ jobs:
             libstdc++-12-dev libmpv-dev libepoxy-dev libcurl4-openssl-dev libevdev-dev \
             libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+
+      # GitHub-hosted Linux exposes mmap_rnd_bits=32 and denies sysctl writes.
+      # Qualify process-local ASLR control and the installed TSan runtime with
+      # a real instrumented process before compiling the much larger test suite.
+      - name: Qualify ThreadSanitizer with process-local ASLR
+        if: matrix.sanitizer == 'thread'
+        shell: bash
+        run: |
+          arch="$(uname -m)"
+          if [[ "$arch" != x86_64 ]] || ! command -v setarch >/dev/null 2>&1; then
+            echo "::error::ThreadSanitizer requires setarch on an x86_64 Linux runner."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/tsan-runner-probe.cc" <<'EOF'
+          #include <thread>
+          int main() {
+            std::thread worker([] {});
+            worker.join();
+          }
+          EOF
+          c++ -std=c++17 -O1 -g -fsanitize=thread -fno-omit-frame-pointer \
+            -pthread "$RUNNER_TEMP/tsan-runner-probe.cc" \
+            -o "$RUNNER_TEMP/tsan-runner-probe"
+          setarch "$arch" -R "$RUNNER_TEMP/tsan-runner-probe"
 
       - name: Ensure Rust launcher for MilkRust
         shell: bash
@@ -886,8 +887,13 @@ jobs:
 
       - name: Run Linux native reliability tests
         run: |
-          ctest --test-dir build/linux-native-${{ matrix.sanitizer }} \
-            --output-on-failure --no-tests=error
+          if [[ "${{ matrix.sanitizer }}" == thread ]]; then
+            setarch "$(uname -m)" -R ctest --test-dir build/linux-native-thread \
+              --output-on-failure --no-tests=error
+          else
+            ctest --test-dir build/linux-native-address \
+              --output-on-failure --no-tests=error
+          fi
 
       - name: Prepare pinned Steam sources
         if: matrix.sanitizer == 'address'
