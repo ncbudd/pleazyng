@@ -40,6 +40,8 @@ The native client uses the EVO media engine, its FFmpeg fallback and native cont
 
 ## PS5 Linux
 
+For pre-release testing, [the Linux validation workflow](https://github.com/snapetech-org/pleazyng/actions/workflows/ps5-linux.yml) builds the portable x64 client and runs the layout checks in separate desktop and console sessions. Extract the outer `ps5-linux` workflow ZIP and check the tarball against `SHA256SUMS.txt`. Production releases use the normal x64 download.
+
 Extract `pleazyng-linux-x64.tar.gz` from a release containing the console launcher. Start `./pleazyng-ps5.sh` in that folder from your graphical Linux session. It selects the TV home layout and fullscreen for that launch while retaining Linux rendering and gamepad handling. The normal `./pleazyng.sh` entry point keeps the user's desktop preferences. No additional runtime download is required. This tarball runs inside Linux, outside the PS5 home screen.
 
 ## Building and verification
