@@ -236,7 +236,7 @@ class Mosaic {
                 int64_t fallback=0;
                 int lastMatrix=-1,lastRange=-1,lastFormat=-1,lastWidth=0,lastHeight=0;
                 std::vector<uint32_t> buf;
-                long long lastPublication=0;
+                long long lastPublication=0,lastOnTime=0;
                 while(!stop.load()){
                     expiry=now()+8000;
                     int status=av_read_frame(fmt,packet);
@@ -293,11 +293,18 @@ class Mosaic {
                         if(lease.decoder){++nativeFrames;nextMedia=ms+interval;}
 #endif
                         ++decoded;
-                        auto delta=clockStart+ms-now();
+                        const auto ready=now();
+                        auto delta=clockStart+ms-ready;
                         bool discontinuity=!clockStart || delta>1200 || delta< -1500;
+                        // A file that was keeping pace can recover from a short
+                        // renderer stall. Keep the original presentation clock
+                        // and only the existing two pictures. Persistently slow
+                        // decoders return to normal catch-up after three seconds.
+                        if(discontinuity || delta>=-interval)lastOnTime=ready;
+                        const int tolerance=!time.duration?90:ready-lastOnTime<3000?750:200;
                         // If a CPU-bound decoder never catches up, do not
                         // discard an entire GOP without refreshing the pane.
-                        bool late=!discontinuity && delta<(time.duration?-200:-90);
+                        bool late=!discontinuity && delta < -tolerance;
                         if(stop.load() || (late && now()-lastPublication<2*interval)){av_frame_unref(frame);continue;}
                         // Convert pixel format only. The renderer maps this texture
                         // straight to its final rectangle, including floating panes.
@@ -330,10 +337,14 @@ class Mosaic {
                             // Let the compositor finish its current pass before replacing
                             // a picture it has not uploaded yet. Never wait for a hidden
                             // pane, a stalled display, or a discontinuous timeline.
-                            if(time.duration && !discontinuity && viewed!=version && now()-lastVisit<200){
-                                auto grace=std::min<long long>(160,due+200-now());
-                                if(grace>0)visited.wait_for(guard,std::chrono::milliseconds(grace),
-                                                          [&]{return stop || viewed==version;});
+                            while(time.duration && !discontinuity && !stop && viewed!=version){
+                                // A visit can fail when all four textures are in
+                                // flight. Retry while the compositor keeps visiting,
+                                // even if the first retirement takes several ticks.
+                                auto grace=std::min(lastVisit+160,due+tolerance)-now();
+                                if(grace<=0)break;
+                                visited.wait_for(guard,std::chrono::milliseconds(grace),
+                                                 [&]{return stop || viewed==version;});
                             }
                             if(stop.load())break;
                             pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;

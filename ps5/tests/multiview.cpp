@@ -1,8 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../native/multiview.hpp"
 #include <cassert>
+// A temporarily full upload ring still visits the pane. Keep the pending
+// picture until a surface retires, then catch up on the original clock.
+static void recoverUploads(const char* clip){
+    using namespace std::chrono;
+    plz::Mosaic movie;
+    assert(movie.open({clip},{},false,{},true));
+    auto start=steady_clock::now(),release=start;
+    bool stalled=false,ended=false;
+    unsigned previous=0;
+    while(!ended){
+        assert(steady_clock::now()-start<seconds(8));
+        movie.visitChecked([&](int,const uint32_t* p,int,int,int,int,int,int,bool,bool,unsigned version,bool done){
+            if(!p)return false;
+            if(!stalled && version>=5){
+                stalled=true;release=steady_clock::now()+milliseconds(340);
+            }
+            if(steady_clock::now()<release)return false;
+            assert(!previous || version==previous || version==previous+1);
+            previous=version;ended=done;
+            return true;
+        });
+        std::this_thread::sleep_for(milliseconds(3));
+    }
+    auto s=movie.stats(0);
+    assert(stalled && s.decoded==48 && s.submitted==s.decoded && s.longestGap>=300);
+    movie.close();
+}
 int main(int argc, char** argv){
     assert(argc==5);
+    recoverUploads(argv[4]);
     {
         plz::PreviewAudio audio;
         const int16_t left[]={30000,-30000,1000,-1000},right[]={24000,-24000,-1000,1000};

@@ -43,7 +43,11 @@ if [[ ${PLEAZYNG_UHD_CYCLES:-1} != 1 ]]; then
     fi
     ffmpeg -nostdin -v error -stream_loop "$((cycles-1))" -i "$src" -c copy "$tmp/sustained-$i.mp4"
   done
-  "$tmp/gpu-alloc" "$tmp"/sustained-{0,1,2,3}.mp4 "$cycles"
+  if [[ ${PLEAZYNG_UHD_HTTP:-0} == 1 ]]; then
+    python3 ps5/tests/uhd_http.py "$tmp/gpu-alloc" "$cycles" "$tmp"/sustained-{0,1,2,3}.mp4
+  else
+    "$tmp/gpu-alloc" "$tmp"/sustained-{0,1,2,3}.mp4 "$cycles"
+  fi
 fi
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
