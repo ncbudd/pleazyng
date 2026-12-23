@@ -5,6 +5,7 @@
         vector<string> items;
         int focus=0,audio=0,corner=0;
         bool floating=false,pinned=false,muted=false;
+        Mosaic::Placement placement{};
     } savedGrid;
     bool restorePending=false;
     static bool restorable(const string& source){
@@ -35,6 +36,12 @@
         cJSON_AddItemToObject(ws,"floating",cJSON_CreateBool(savedGrid.floating));
         cJSON_AddItemToObject(ws,"pinned",cJSON_CreateBool(savedGrid.pinned));
         cJSON_AddItemToObject(ws,"muted",cJSON_CreateBool(savedGrid.muted));
+        if(savedGrid.placement.width>0){
+            auto *box=cJSON_CreateObject();cJSON_AddItemToObject(ws,"placement",box);
+            cJSON_AddNumberToObject(box,"left",savedGrid.placement.left);
+            cJSON_AddNumberToObject(box,"top",savedGrid.placement.top);
+            cJSON_AddNumberToObject(box,"width",savedGrid.placement.width);
+        }
     }
     void gridRead(cJSON *root){
         Workspace ws;
@@ -56,6 +63,13 @@
         ws.floating=cJSON_IsTrue(prop(root,"floating"));
         ws.pinned=cJSON_IsTrue(prop(root,"pinned"));
         ws.muted=cJSON_IsTrue(prop(root,"muted"));
+        if(auto *box=prop(root,"placement")){
+            auto coordinate=[&](const char *key){
+                auto n=prop(box,key);
+                return cJSON_IsNumber(n) && n->valuedouble>=0 && n->valuedouble<=1?float(n->valuedouble):0.f;
+            };
+            ws.placement={coordinate("left"),coordinate("top"),coordinate("width")};
+        }
         savedGrid=std::move(ws);
     }
     void captureGrid(){
@@ -65,7 +79,7 @@
         }
         const bool current=mosaic.active;
         savedGrid={panes,current?mosaic.focus:0,current?mosaic.audible:0,mosaic.corner,
-                   mosaic.floating,current&&mosaic.locked,current&&mosaic.muted};
+                   mosaic.floating,current&&mosaic.locked,current&&mosaic.muted,mosaic.placement};
         restorePending=true;
         page.hint="Saved on this console. Open Multiview to restore these sources.";save();
     }
@@ -78,7 +92,7 @@
         if(!savedGrid.items.empty()){
             add("Restore layout","Replace the current selection. Choose Watch together to reconnect.","",[this]{
                 panes=savedGrid.items;paneTitles.clear();restorePending=true;
-                mosaic.floating=savedGrid.floating;mosaic.corner=savedGrid.corner;
+                mosaic.floating=savedGrid.floating;mosaic.corner=savedGrid.corner;mosaic.placement=savedGrid.placement;
                 paneMenu(false);
             });
             add("Forget saved layout","Clear saved items and layout on this console","",[this]{
@@ -86,9 +100,22 @@
             });
         }
     }
+    bool editStack(uint32_t keys){
+        using namespace PadButtons;
+        if(!mosaic.floating)return false;
+        if(!keys)return mosaic.editing;
+        if(keys&L3){mosaic.editing=!mosaic.editing;return true;}
+        if(!mosaic.editing)return false;
+        if(keys&(Cross|Circle)){mosaic.editing=false;return true;}
+        mosaic.adjust(!!(keys&Right)-!!(keys&Left),!!(keys&Down)-!!(keys&Up),!!(keys&R1)-!!(keys&L1));
+        return true;
+    }
     string gridStatus(){
+        if(mosaic.editing)return "D-pad  Move    L1 / R1  Resize    Cross  Done";
+
         string title=(mosaic.floating?"Floating  /  ":"Multiview  /  ")+std::to_string(mosaic.focus+1);
         if(mosaic.focus<int(panes.size()))title+="  "+paneTitle(panes[mosaic.focus]).substr(0,32);
         title+=mosaic.muted?"   Muted":"   Audio "+std::to_string(mosaic.audible+1)+(mosaic.locked?" pinned":"");
+        if(mosaic.floating)title+="   L3  Move / resize";
         return title;
     }

@@ -103,7 +103,7 @@ def verify_source(path, version):
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
-    for name in ("direct.hpp", "direct_menu.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
+    for name in ("direct.hpp", "direct_menu.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:
@@ -178,6 +178,7 @@ def verify_folder(path, version):
         for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
                        b"X-Plex-Product: Pleazyng", b"ALL SOURCES", b"Multiview", b"Pleazyng account",
                        b"/app0/moonlight.bin", b"/app0/steam.bin", b"/roku/start", b"X-Pleazyng-Sequence: frame",
+                       b"Connect to Sunshine", b"Connect to Steam", b"Read with Multiview",
                        b"Profile 7 frames this session", b"NEURAL", b"Remote libraries", b"Add to Multiview", b"CBZ, CB7, CBR",
                        b"/api/v1/auth/me", b"pleazyng-library.json", b"META-INF/container.xml"):
             require(marker in binary, f"Missing native integration {marker!r}")

@@ -179,8 +179,8 @@ struct Hub {
         if(page.title=="Remote libraries"){remoteAuth.clear();remoteBase.clear();}
         sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
-        if(mosaic.active){mosaic.close();return;}
         if(toolsOpen){closeTools();return;}
+        if(mosaic.active){mosaic.close();return;}
         if(reading){
             pdf.close();remotePages.clear();zoom=0;illustration=false;
             if(!parts.empty()){
@@ -600,10 +600,11 @@ struct Hub {
         if(evo_keyboard_is_open())return true;
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
         if(railInput(keys))return true;
+        if(mosaic.active && !reading && editStack(keys))return true;
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
         if(galleryInput(keys))return true;
-        if(mosaic.active){
+        if(mosaic.active && !reading){
             if(keys&PadButtons::Triangle)mosaic.cycle();
             if(keys&PadButtons::Square)mosaic.lockAudio();
             if(keys&PadButtons::R3)mosaic.mute();
@@ -639,13 +640,15 @@ struct Hub {
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
         if(reading && !toolsOpen && markIndex()>=0)where+="   •   Bookmarked";
-        if(mosaic.active || (reading && !toolsOpen && (comic || illustration) && !busy)){
+        const bool grid=mosaic.active && !reading;
+        if(grid || (reading && !toolsOpen && (comic || illustration) && !busy)){
             evo_rmlui_image_params_t p{};
-            string title=mosaic.active?gridStatus():bookName+"   /   "+where;
-            if(!mosaic.active)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
+            string title=grid?gridStatus():bookName+"   /   "+where;
+            if(mosaic.reading)title+="   /   L3  Audio     R3  Mute     Touchpad  Move     Circle  Stop panes";
+            else if(!grid)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
             p.title=title.c_str();
-            p.pixels=mosaic.active?mosaic.draw():(picture.empty()?nullptr:picture.data());
-            p.w=mosaic.active?Mosaic::width:pw;p.h=mosaic.active?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;
+            p.pixels=grid?mosaic.draw():(picture.empty()?nullptr:picture.data());
+            p.w=grid?Mosaic::width:pw;p.h=grid?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
         if(reading && !toolsOpen && !busy){
@@ -655,7 +658,7 @@ struct Hub {
             for(int i=0;i<p.line_count;i++)p.lines[i]=text[line+i].c_str();
             p.progress=(double)line/std::max(1,lastLine());
             p.visible_frac=std::min(1.,(double)visibleLines()/std::max(1,(int)text.size()));
-            p.footnote="Left / Right  Page    Triangle  Size    Square  Bookmark    Options  Reading menu    Circle  Close";
+            p.footnote=mosaic.reading?"L3  Next pane    R3  Mute    Touchpad  Move    Options  Menu    Circle  Stop panes":"Left / Right  Page    Triangle  Size    Square  Bookmark    Options  Reading menu    Circle  Close";
             if(text.empty())p.notice="No readable text on this page. R1 skips to the next chapter.";
             evo_rmlui_update_reader(&p);evo_rmlui_render_reader(fb,w,h);return;
         }

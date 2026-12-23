@@ -103,7 +103,7 @@
                     game.large=!game.large;
                     if(game.large)mosaic.move(int(panes.size())-mosaic.focus);
                 }
-                if(!game.large){
+                if(!game.large && !editStack(pressed)){
                     if(pressed&(L1|R1))mosaic.move(pressed&L1?-1:1);
                     if(pressed&Square)mosaic.cycle();
                     if(pressed&Up)mosaic.shift();

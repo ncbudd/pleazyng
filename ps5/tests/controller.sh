@@ -36,7 +36,8 @@ for color in red blue; do
 done
 g++ -std=c++17 -pthread ps5/tests/multiview.cpp "${media[@]}" -o "$tmp/multiview"
 ffmpeg -nostdin -v error -f lavfi -i "sine=frequency=660:sample_rate=44100" -t 4 -c:a aac "$tmp/music.m4a"
-"$tmp/multiview" "$tmp/red.mp4" "$tmp/blue.mp4" "$tmp/music.m4a"
+ffmpeg -nostdin -v error -f lavfi -i "color=white:s=160x90:r=24,fade=in:0:48" -t 2 -c:v mpeg4 -bf 0 "$tmp/moving.mp4"
+"$tmp/multiview" "$tmp/red.mp4" "$tmp/blue.mp4" "$tmp/music.m4a" "$tmp/moving.mp4"
 ffmpeg -nostdin -v error -f lavfi -i "color=gray:s=64x64:r=24" -frames:v 1 -c:v libx265 \
   -x265-params 'pools=1:frame-threads=1:log-level=error' -f hevc "$tmp/el.hevc"
 gcc -O2 -std=c11 -I"$player/pp/include" ps5/tests/fel.c "${media[@]}" -lm -o "$tmp/fel"

@@ -137,7 +137,39 @@ static void networkGrid(const std::string& base){
         assert(!plz::previewAudio.token(i));
     }
     assert(privateReads>0 && h.partKeys.empty());
+    using namespace evo::PadButtons;
+    h.input(Triangle);h.input(L3);assert(grid.editing);
+    h.input(Up);h.input(Left);h.input(R1);assert(grid.focus==0);
+    for(int n=0;n<32;n++)h.input(R1);
+    auto box=grid.stack();
+    assert(box.x>=0 && box.y>=0 && box.x+box.w<=960 && box.y+3*box.h+12<=540);
+    assert(grid.draw());h.input(Cross);assert(!grid.editing && grid.active);
     h.back();assert(!grid.active);
+
+    plz::Hub reader;reader.home();
+    std::ofstream("read.txt")<<"A short chapter.";
+    reader.readBook("read.txt","Book");assert(reader.reading);
+    assert(reader.pin("evo://plex/v:42","Video"));
+    reader.input(Options);assert(reader.toolsOpen);
+    auto &rows=reader.page.rows;
+    auto it=std::find_if(rows.begin(),rows.end(),[](auto& row){return row.label=="Read with Multiview";});
+    assert(it!=rows.end());reader.page.pos=int(it-rows.begin());reader.input(Cross);
+    assert(reader.busy && resolved);
+    evo_stream_choice_t movie{};
+    std::strcpy(movie.url,"https://media.example/library/parts/1/test.mp4");
+    std::strcpy(movie.headers,"X-Plex-Token: sample-only\r\n");
+    std::ifstream file("direct.mp4",std::ios::binary|std::ios::ate);
+    movie.size_bytes=file.tellg();resolved(1,&movie,1,pending);
+    assert(reader.mosaic.reading && !reader.toolsOpen && reader.reading);
+    for(int n=0;n<300 && !reader.mosaic.ready(0);n++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    int left=0;
+    assert(reader.mosaic.ready(0) && (reader.bookPane(left)[270*960+480]&255)>230 && !left);
+    reader.input(TouchPad);assert(reader.bookPane(left) && left);
+    reader.input(R3);assert(reader.mosaic.muted);
+    reader.input(Options);assert(reader.toolsOpen && !reader.bookPane(left));
+    reader.input(Circle);assert(!reader.toolsOpen && reader.bookPane(left));
+    reader.input(Circle);assert(!reader.mosaic.active && reader.reading);
+    reader.input(Circle);assert(!reader.reading);
 }
 int main(int argc,char** argv){
     if(argc==2){networkGrid(argv[1]);return 0;}
@@ -408,11 +440,12 @@ int main(int argc,char** argv){
     plz::Hub workspace;workspace.home();
     assert(workspace.pin("evo://plex/video:0:421","Movie"));
     assert(workspace.pin("evo://jellyfin/a:a4f8","Music"));
-    workspace.mosaic.floating=true;workspace.mosaic.corner=3;
+    workspace.mosaic.floating=true;workspace.mosaic.corner=3;workspace.mosaic.adjust(1,1,-1);
     workspace.captureGrid();
     plz::Hub saved;saved.home();
     assert(saved.panes.empty() && !saved.mosaic.active && saved.savedGrid.items==workspace.panes);
     assert(saved.savedGrid.floating && saved.savedGrid.corner==3);
+    assert(saved.savedGrid.placement.width==workspace.mosaic.placement.width && saved.savedGrid.placement.left>0);
     assert(!saved.restorable("evo://jellyfin/i:abcd?api_key=private"));
     assert(!saved.restorable("https://example.invalid/key"));
     assert(!saved.restorable("evo://plex/video:1:1234:1234"));

@@ -2,7 +2,7 @@
 #include "../native/multiview.hpp"
 #include <cassert>
 int main(int argc, char** argv){
-    assert(argc==4);
+    assert(argc==5);
     plz::Mosaic grid;
     assert(!grid.open({argv[1]}));
     assert(grid.open({argv[1],argv[2]}));
@@ -59,4 +59,18 @@ int main(int argc, char** argv){
     assert(audio.open({argv[3],argv[2]}));
     tone(66);assert(audio.ready(0));
     audio.move(1);tone(88);audio.close();
+    plz::Mosaic reader;
+    assert(reader.open({argv[4]}, {}, false, {}, true));
+    for(int i=0;i<200 && !reader.ready(0);i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(reader.ready(0));
+    unsigned changes=0,last=0;
+    const auto start=std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now()-start<std::chrono::milliseconds(1100)){
+        auto pixel=reader.draw()[270*960+480];
+        if(last!=pixel){++changes;last=pixel;}
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    assert(changes>=18); // a 24 Hz picture should advance faster than the old 12 Hz cap
+    reader.close();
 }

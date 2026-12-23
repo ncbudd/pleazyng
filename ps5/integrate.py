@@ -375,6 +375,9 @@ extern "C" const plztv::Details *pleazyng_details(){
     auto &h=plz::hub();
     return h.inList?h.page.details.get():nullptr;
 }
+extern "C" const uint32_t *pleazyng_book_pane(int *left){
+    return plz::hub().bookPane(*left);
+}
 extern "C" void pleazyng_viewport(const void *pixels,float *x,float *y,float *w,float *h){
     plz::hub().viewport(pixels,*x,*y,*w,*h);
 }
@@ -391,9 +394,41 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
 }
 """)
     extra=app / "ui_kit/src/evo_hui_extra.cpp"
+    replace(extra, 'void ReaderScreen::set(const evo_rmlui_reader_params_t &p)', """
+extern "C" const uint32_t *pleazyng_book_pane(int*);
+static int pleazyngCompanion(DrawList& list,const Context& ctx){
+    int left=0;
+    auto *pixels=pleazyng_book_pane(&left);
+    if(!pixels)return 0;
+    auto tex=ctx.textures.pixels(pixels,960,540,reinterpret_cast<uint64_t>(pixels));
+    Rect box{left?40.f:1208.f,351,672,378};
+    list.rounded_rect(box.inset(-4),5,kWhite.with_alpha(.22f));
+    if(tex)list.image(tex,box,::hui::gfx::kFullUv,kWhite);
+    return left?-1:1;
+}
+
+void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
+    replace(extra,'    Rect card{lx, 220, 1824.0f - lx, 760};',"""    const int pane=pleazyngCompanion(list,ctx);
+    if(pane)lx=pane<0?744.f:40.f;
+    Rect card{lx, 220, pane?1136.f:1824.0f-lx, 760};""")
+    replace(extra,'        float line_height = size * 1.5f;',"""        if(pane)for(const auto& line:lines_){
+            float needed=fonts.regular.measure(line,size);
+            if(needed>card.w-88)size*=(card.w-88)/needed;
+        }
+        float line_height = size * 1.5f;""")
     replace(extra,"            list.image(tex, r, ::hui::gfx::kFullUv, kWhite);",
-            """            pleazyng_viewport(pixels_,&r.x,&r.y,&r.w,&r.h);
-            list.image(tex, r, ::hui::gfx::kFullUv, kWhite);""")
+            """            int pane=pleazyngCompanion(list,ctx);
+            pleazyng_viewport(pixels_,&r.x,&r.y,&r.w,&r.h);
+            if(pane){
+                const float x=pane<0?744.f:0.f;
+                float scale=std::min(1.f,1176.f/iw);
+                r.x=x+588.f+(r.x-960.f)*scale;
+                r.y=540.f+(r.y-540.f)*scale;
+                r.w*=scale;r.h*=scale;
+                list.push_clip({x,0,1176,1080});
+            }
+            list.image(tex, r, ::hui::gfx::kFullUv, kWhite);
+            if(pane)list.pop_clip();""")
     extra.write_text('extern "C" void pleazyng_viewport(const void*,float*,float*,float*,float*);\n'+extra.read_text())
     kit=app / "ui_kit/src/evo_hui_app.cpp"
     replace(kit,"    if (with_rail)", "    if (with_rail && screen!=Screen::home && !(screen==Screen::list && pleazyng_list_active()))")

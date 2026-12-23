@@ -90,6 +90,18 @@
         scan=-1;needle.clear();
         page={"Reading",bookName,{},0};
         add("Resume",positionName(part,line),"",[this]{closeTools();});
+        if(mosaic.reading){
+            add("Stop Multiview","Keep this page open","",[this]{mosaic.close();closeTools();});
+            add("Switch pane","L3 changes focus and audio while reading","",[this]{mosaic.move(1);closeTools();});
+            add("Change layout","Switch between a grid and a primary stream","",[this]{mosaic.cycle();closeTools();});
+            add("Move video","Switch sides of the page","",[this]{bookLeft=!bookLeft;closeTools();});
+        }else if(!panes.empty() && panes.size()<=3){
+            add("Read with Multiview","Watch or listen beside this page",std::to_string(panes.size()),[this]{
+                if(!busy){++generation;abandonResolution();busy=true;resolvePane(0);}
+            });
+        }else add("Read with Multiview","Select one to three sources in Multiview before opening a book","",[this]{
+            page.hint="Close the book and choose up to three sources from Multiview.";
+        });
         add(markIndex()<0?"Add bookmark":"Remove bookmark","Square while reading","",[this]{toggleMark();});
         add(comic?"Go to page":"Go to chapter","1 to "+std::to_string(parts.size()),"",[this]{
             prompt(comic?"Page number":"Chapter number",[this](string value){
@@ -123,8 +135,19 @@
                     part==i?"Current":"",[this,i]{closeTools();chapter(i);});
         }
     }
+    bool bookLeft=false;
+    const uint32_t *bookPane(int& left){
+        left=bookLeft;
+        if(!visible || !reading || busy || toolsOpen || !mosaic.reading)return nullptr;
+        return mosaic.draw();
+    }
     void readerInput(uint32_t keys){
         using namespace PadButtons;
+        if(mosaic.reading){
+            if(keys&L3){mosaic.move(1);return;}
+            if(keys&R3){mosaic.mute();return;}
+            if(keys&TouchPad){bookLeft=!bookLeft;return;}
+        }
         if(keys&Options){openTools();return;}
         if(keys&Square){toggleMark();return;}
         if(keys&L1){if(part>0)chapter(part-1);return;}
