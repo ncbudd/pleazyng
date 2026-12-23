@@ -16,9 +16,15 @@ struct Application {
     std::string played;
     bool startPlaybackAsync(const std::string& path,double,const std::string&){played=path;return true;}
 };
-struct ProviderHostScreen {static void setPendingProvider(const std::string&){}};
+struct ProviderHostScreen {static bool launchRecent(const char*,const char*,double){return true;}static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
+static evo_provider_resolve_cb resolved;
+static void* pending;
+int evo_provider_resolve_chain(const char* provider,const char* item,evo_provider_resolve_cb cb,void* arg){
+    assert(std::string(provider)=="plex" && std::string(item)=="v:42");
+    resolved=cb;pending=arg;return 0;
+}
 RecentFileEntry recent_files[MAX_RECENT_FILES];
 int recent_file_count;
 double recent_lookup(const char*){return 0;}
@@ -69,6 +75,24 @@ int main(){
     reply("{\"owned\":true}");
     assert(h.page.hint.find("Lifetime")!=std::string::npos);
     click("Sign out");assert(h.session.empty());reply("{}");h.back();
+    click("Pleazyng account");click("Create account");click("Apple App Store");
+    enter("reader");enter("test-new-password");enter("test-new-password");
+    assert(url.find("register?store=apple")!=std::string::npos);
+    reply("{\"handle\":\"reader\",\"token\":\""+token+"\",\"recoveryCode\":\"plr1-"+token+"\"}");
+    assert(h.sensitive);click("Done");assert(!h.sensitive);
+    click("Sign out other devices");click("Cancel");assert(!callback);
+    click("Delete account");click("Confirm");enter("someone-else");assert(!callback);
+    click("Check lifetime access");reply("{}",401);assert(h.session.empty());h.back();
+    click("Multiview");assert(h.pin("evo://plex/v:42","Example"));
+    assert(!h.pin("evo://plex/v:42","Duplicate"));
+    assert(!h.pin("evo://../file","Invalid"));
+    h.addPane("https://example.org/second");click("Watch together");
+    assert(h.busy && resolved);h.back();
+    resolved(0,nullptr,0,pending);assert(!h.busy && h.page.title=="PLEAZYNG");
+    click("Multiview");click("Watch together");
+    evo_stream_choice_t unsafe{};std::strcpy(unsafe.url,"https://example.org/video");
+    std::strcpy(unsafe.headers,"Authorization: Bearer test");
+    resolved(1,&unsafe,1,pending);assert(!h.busy && !h.mosaic.active);h.back();
     click("Seerr");click("Set server");enter("http://bad");assert(!kb && !callback);
     click("Set server");enter("https://example.org/base/");assert(secret);
     enter("example-secret");assert(header=="X-Api-Key: example-secret");reply("{\"id\":1}");

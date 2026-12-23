@@ -103,3 +103,27 @@ void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ct
             continue;
         }
         int effect = m_pendingEffect.exchange(0);""")
+    # Every provider uses the same opaque ID contract, including IPTV.
+    with launch.open("a") as out:
+        out.write("""
+extern "C" int pleazyng_pin_video(const char* provider,const char* id,const char* title) {
+    if (!provider || !id || !*id) return 0;
+    auto& hub=plz::hub();
+    if (!hub.pin(std::string("evo://")+provider+"/"+id,title?title:"")) return 0;
+    hub.home();hub.paneMenu();return 1;
+}
+""")
+    host=app / "core/src/screens/ProviderHostScreen.cpp"
+    replace(host, '#include "evo_provider.h"', '''#include "evo_provider.h"
+extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
+    marker='    if ((pressed & PadButtons::Square) && m_providerId != "plex") {'
+    replace(host,marker,'''    if ((pressed & PadButtons::L3) && !m_resolving && !m_tunePending && !g_start_running) {
+        if (evo_rmlui_provider_get_focused_is_folder())
+            toast("MULTIVIEW","Choose a video or channel first");
+        else if (pleazyng_pin_video(m_providerId.c_str(),evo_rmlui_provider_get_focused_id(),
+                                    evo_rmlui_provider_get_focused_title())) {
+            if (sm) sm->navigateTo(ScreenId::MainMenu);
+        } else toast("MULTIVIEW","Already selected, no item, or four panes in use");
+        return true;
+    }
+''' + marker)

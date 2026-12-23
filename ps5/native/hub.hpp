@@ -5,6 +5,7 @@
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
+#include "evo_provider.h"
 #include "cJSON.h"
 #include <dirent.h>
 #include <sys/stat.h>
@@ -57,6 +58,7 @@ struct Hub {
     vector<Page> history;
     std::function<void(string)> submit;
     string submitted;
+    bool sensitive=false;
     string login,session,store="play",server,apiKey;
     vector<string> feeds,panes;
     Archive book;
@@ -116,6 +118,7 @@ struct Hub {
         if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose)});
     }
     void back(){
+        sensitive=false;abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
         if(mosaic.active){mosaic.close();return;}
         if(reading){
@@ -127,7 +130,8 @@ struct Hub {
         page=std::move(history.back());history.pop_back();
     }
     void leave(){
-        if(mosaic.active || reading)back();
+        if(mosaic.active || reading || sensitive)back();
+        abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
     }
     void prompt(const char* title,std::function<void(string)> fn,bool secret=false){
@@ -157,12 +161,12 @@ struct Hub {
         }
     }
     using Result=std::function<void(const string&)>;
-    struct Request { Hub* owner; unsigned generation; Result done; };
-    void fetch(string url,string body,string credential,Result done,bool privateCall=true){
+    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit; };
+    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
         const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str()};
-        auto req=new Request{this,generation,std::move(done)};
+        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit};
         busy=true;
         int status=evo_net_request_async(body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
             headers,privateCall?(credential.empty()?1:2):0,
@@ -171,7 +175,11 @@ struct Hub {
                 auto h=r->owner;
                 if(!h->visible || r->generation!=h->generation)return;
                 h->busy=false;
-                if(!ok || code<200 || code>=300 || size>4u*1024*1024 || (!bytes && size)){
+                if(r->account && code==401){
+                    h->session.clear();h->login.clear();h->account(false);
+                    h->page.hint="Session expired. Please sign in again.";return;
+                }
+                if(!ok || code<200 || code>=300 || size>r->limit || (!bytes && size)){
                     h->page.hint=code>0?"Request failed (HTTP "+std::to_string(code)+")":"Could not connect. Check the address and certificate.";
                     return;
                 }
@@ -182,37 +190,8 @@ struct Hub {
     string endpoint(const string& op)const{
         return "https://billing.pleazyng.app/account/v1/"+op+"?store="+store;
     }
-    void account(bool remember=true){
-        show("Pleazyng account",session.empty()?"Use your original purchase store. Sign-in lasts until you quit.":login,remember);
-        if(session.empty()){
-            for(string name:{"play","apple"})add(name=="play"?"Google Play":"Apple App Store","Sign in with your existing Pleazyng account","",[this,name]{
-                store=name;
-                prompt("Pleazyng handle",[this](string user){
-                    prompt("Pleazyng password",[this,user](string pass){
-                        if(pass.size()<14 || pass.size()>256){page.hint="Password must be 14 to 256 bytes";return;}
-                        Json data(cJSON_CreateObject(),cJSON_Delete);
-                        cJSON_AddStringToObject(data.get(),"handle",user.c_str());
-                        cJSON_AddStringToObject(data.get(),"password",pass.c_str());
-                        fetch(endpoint("login"),asJson(data.get()),"",[this](const string& s){
-                            Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
-                            auto token=str(reply.get(),"token");
-                            if(token.size()!=64 || token.find_first_not_of("0123456789abcdef")!=string::npos){
-                                page.hint="Unexpected sign-in reply";return;
-                            }
-                            login=str(reply.get(),"handle");session=token;
-                            account(false);refresh();
-                        });
-                    },true);
-                });
-            });
-        }else{
-            add("Check lifetime access","Refresh purchases and gifts","",[this]{refresh();});
-            add("Sign out","Remove this session","",[this]{
-                string token=std::move(session);session.clear();login.clear();account(false);
-                fetch(endpoint("logout"),"{}","Authorization: Bearer "+token,[this](const string&){page.hint="Signed out";});
-            });
-        }
-    }
+#include "account.hpp"
+#include "providers.hpp"
     void refresh(){
         fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
             Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
@@ -400,24 +379,31 @@ struct Hub {
     void paneMenu(bool remember=true){
         show("Multiview","2 to 4 videos. Left or right switches audio. Cross opens fullscreen.",remember);
         if(panes.size()>=2)add("Watch together","Up to 1080p per source","Play",[this]{
-            if(!mosaic.open(panes))page.hint="Closing previous streams. Try again shortly.";
+            watch();
         });
         if(panes.size()<4){
             add("Add stream","Enter a direct video or live playlist address","",[this]{
                 prompt("Video URL",[this](string s){addPane(s);});
             });
-            add("Pick from recent playback","Direct streams and local videos","",[this]{
+            add("Browse a provider","Press L3 on a video or channel to add it","",[this]{openSource("");});
+            add("Pick from recent playback","Server titles, channels, URLs and local videos","",[this]{
                 show("Recent videos","Choose a preview");
                 for(int i=0;i<recent_file_count;++i){
                     string s=recent_files[i].path;
+                    if(!s.compare(0,6,"evo://")){
+                        string title=recent_files[i].title;
+                        add(title.empty()?pleazyng::origin(s.c_str()):title,pleazyng::origin(s.c_str()),"Add",[this,s,title]{
+                            back();if(pin(s,title))paneMenu(false);else page.hint="Already selected or unavailable";
+                        });continue;
+                    }
                     if(!web(s) && s.find("/mnt/")!=0 && s.find("/data/")!=0)continue;
                     add(web(s)?"Stream "+std::to_string(i+1):s.substr(s.rfind('/')+1),
                         pleazyng::origin(s.c_str()),"Add",[this,s]{back();addPane(s);});
                 }
             });
         }
-        for(size_t i=0;i<panes.size();++i)add("Pane "+std::to_string(i+1),pleazyng::origin(panes[i].c_str()),"Remove",[this,i]{
-            panes.erase(panes.begin()+i);paneMenu(false);
+        for(size_t i=0;i<panes.size();++i)add("Pane "+std::to_string(i+1),paneTitle(panes[i]),"Remove",[this,i]{
+            paneTitles.erase(panes[i]);panes.erase(panes.begin()+i);paneMenu(false);
         });
     }
     void addPane(const string& s){
@@ -444,7 +430,7 @@ struct Hub {
         });
     }
     void home(){
-        load();visible=true;history.clear();
+        sensitive=false;load();visible=true;history.clear();
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
         add("Continue watching","Recents, favorites, files and servers","Home",[this]{back();});
         add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
@@ -471,7 +457,7 @@ struct Hub {
             if(keys&(PadButtons::Left|PadButtons::Up))mosaic.move(-1);
             if(keys&(PadButtons::Right|PadButtons::Down))mosaic.move(1);
             if(keys&PadButtons::Cross){
-                int i=mosaic.focus;mosaic.close();play(panes[i],"Multiview "+std::to_string(i+1));
+                promote(mosaic.focus);
             }
         }else if(reading){
             if(keys&PadButtons::L1){if(part>0)chapter(part-1);}

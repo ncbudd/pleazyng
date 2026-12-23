@@ -27,7 +27,7 @@ class Mosaic {
         std::atomic<long long> expiry{0};
         std::mutex lock;
         std::vector<uint32_t> pixels;
-        std::string url;
+        std::string url,agent;
         int slot=0;
         struct Sound {
             AVCodecContext* ctx=nullptr;
@@ -94,6 +94,7 @@ class Mosaic {
                 expiry=now()+12000;
                 av_dict_set(&options,"protocol_whitelist",local?"file":"https,http,tls,tcp,crypto",0);
                 av_dict_set(&options,"rw_timeout","4000000",0);
+                if(!agent.empty())av_dict_set(&options,"user_agent",agent.c_str(),0);
                 if(url.rfind("https://",0)==0){
                     av_dict_set(&options,"tls_verify","1",0);
                     av_dict_set(&options,"ca_file","/app0/assets/certs/cacert.pem",0);
@@ -147,7 +148,7 @@ class Mosaic {
             run();
             av_dict_free(&options);av_frame_free(&frame);av_packet_free(&packet);
             sws_freeContext(scaler);avcodec_free_context(&codec);avformat_close_input(&fmt);
-            done=true;
+            url.clear();agent.clear();done=true;
         }
         ~Feed(){stop=true;if(worker.joinable())worker.join();}
     };
@@ -160,7 +161,8 @@ public:
     int focus=0;
     bool active=false;
     ~Mosaic(){close();}
-    bool open(const std::vector<std::string>& sources) {
+    bool open(const std::vector<std::string>& sources,const std::vector<std::string>& agents={}) {
+        if(!agents.empty() && sources.size()!=agents.size())return false;
         if(active || sources.size()<2 || sources.size()>4)return false;
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
@@ -169,7 +171,7 @@ public:
         buffer.assign(width*height,0xff181410u);
         for(int i=0;i<count;++i){
             auto& f=feeds[i];
-            f.pixels.clear();f.url=sources[i];f.slot=i;f.stop=false;f.present=false;f.done=false;
+            f.pixels.clear();f.url=sources[i];f.agent=agents.empty()?"":agents[i];f.slot=i;f.stop=false;f.present=false;f.done=false;
             f.worker=std::thread(&Feed::decode,&f);
         }
         return true;
