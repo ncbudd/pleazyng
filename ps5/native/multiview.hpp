@@ -223,7 +223,9 @@ class Mosaic {
 public:
     // Layout coordinates in the TV interface, independent of image resolution.
     static constexpr int width=1920,height=1080,W=width/2,H=height/2;
-    int focus=0,audible=0;
+    int focus=0,audible=0,mixed=-1;
+    std::array<int,4> gain{100,100,100,100},order{0,1,2,3};
+    bool fullscreen=false;
     bool floating=false,locked=false,muted=false;
     int corner=0;
     bool reading=false,editing=false;
@@ -245,18 +247,41 @@ public:
         placement={float(box.x+dx*48)/width,float(box.y+dy*28)/height,float(box.w+scale*32)/width};
         box=stack();placement={float(box.x)/width,float(box.y)/height,float(box.w)/width};
     }
+    void swapNext(){
+        if(!active || count<2 || floating || fullscreen)return;
+        int pos=int(std::find(order.begin(),order.begin()+count,focus)-order.begin());
+        if(pos<count)std::swap(order[pos],order[(pos+1)%count]);
+    }
     void sound(){
         if(!locked)audible=focus;
-        if(active)previewAudio.select(muted?-1:audible);
+        if(!locked || mixed==audible)mixed=-1;
+        if(active)previewAudio.select(muted?-1:audible,mixed,gain[audible],mixed<0?100:gain[mixed]);
     }
-    void lockAudio(){locked=!locked;audible=focus;muted=false;sound();}
+    void lockAudio(){locked=!locked;audible=focus;mixed=-1;muted=false;sound();}
+    void mix(){
+        if(!active || count<2)return;
+        if(mixed>=0 && (focus==mixed || focus==audible))mixed=-1;
+        else mixed=focus!=audible?focus:(focus+1)%count;
+        locked=true;muted=false;sound();
+    }
+    void adjustGain(int change){
+        if(!active)return;
+        gain[focus]=std::clamp(gain[focus]+change,0,100);
+        previewAudio.gains(gain[audible],mixed<0?100:gain[mixed]);
+    }
     void mute(){muted=!muted;sound();}
     void cycle(){floating=!floating;editing=false;}
     void shift(){corner=(corner+1)%4;placement={};}
-    void restore(int cursor,int audio,bool pin,bool silent){
+    void restore(int cursor,int audio,bool pin,bool silent,int second=-1,
+                 std::array<int,4> gains={100,100,100,100},std::array<int,4> positions={0,1,2,3}){
         if(!active)return;
         focus=std::clamp(cursor,0,count-1);
         audible=std::clamp(audio,0,count-1);
+        mixed=second>=0 && second<count ? second:-1;
+        for(int i=0;i<count;i++)gain[i]=std::clamp(gains[i],0,100);
+        bool valid=true;
+        for(int i=0;i<count;i++)if(std::count(positions.begin(),positions.begin()+count,i)!=1)valid=false;
+        if(valid)order=positions;
         locked=pin;muted=silent;sound();
     }
     bool active=false;
@@ -270,7 +295,8 @@ public:
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
-        locked=muted=false;sound();
+        gain.fill(100);order={0,1,2,3};mixed=-1;
+        fullscreen=locked=muted=false;sound();
         if(game){feeds[count-1].pixels.clear();feeds[count-1].present=false;}
         for(int i=0;i<(int)sources.size();++i){
             auto& f=feeds[i];
@@ -291,7 +317,8 @@ public:
     void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;reading=editing=active=false;std::vector<uint32_t>().swap(composite);}
     void move(int delta){
         if(!active || !count)return;
-        focus=((focus+delta)%count+count)%count;
+        const int pos=int(std::find(order.begin(),order.begin()+count,focus)-order.begin());
+        focus=order[((pos+delta)%count+count)%count];
         if(!locked)sound();
     }
     bool ready(int i)const{return i>=0 && i<count && feeds[i].present.load();}
@@ -339,20 +366,22 @@ public:
         auto show=[&](int i,int x,int y,int w,int h){
             auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
             paint(i,f.pixels.empty()?nullptr:f.pixels.data(),f.pixelWidth,f.pixelHeight,
-                  x,y,w,h,i==focus,!muted && i==audible,f.version.load(),f.done.load());
+                  x,y,w,h,i==focus,!muted && (i==audible || i==mixed) && gain[i]>0,f.version.load(),f.done.load());
         };
-        if(count==1 || floating){
+        if(fullscreen){
+            show(focus,0,0,width,height);
+        }else if(count==1 || floating){
             show(focus,0,0,width,height);
             auto box=stack();
-            for(int i=0;i<count;i++)if(i!=focus){
-                show(i,box.x,box.y,box.w,box.h);
+            for(int i=0;i<count;i++)if(order[i]!=focus){
+                show(order[i],box.x,box.y,box.w,box.h);
                 box.y+=box.h+12;
             }
         }else{
             for(int i=0;i<count;i++){
                 int x=count==3 && i==2?W/2:(i%2)*W;
                 int y=count==2?H/2:(i/2)*H;
-                show(i,x,y,W,H);
+                show(order[i],x,y,W,H);
             }
         }
         return true;

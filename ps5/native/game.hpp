@@ -109,6 +109,9 @@
                     if(pressed&(L1|R1))mosaic.move(pressed&L1?-1:1);
                     if(pressed&Square)mosaic.cycle();
                     if(pressed&Up)mosaic.shift();
+                    if(pressed&Left)mosaic.mix();
+                    if(pressed&L2)mosaic.adjustGain(-10);
+                    if(pressed&R2)mosaic.adjustGain(10);
                     if(pressed&Right)mosaic.lockAudio();
                     if(pressed&Down)mosaic.mute();
                 }

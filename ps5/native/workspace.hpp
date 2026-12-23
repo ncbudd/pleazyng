@@ -6,6 +6,8 @@
         int focus=0,audio=0,corner=0;
         bool floating=false,pinned=false,muted=false;
         Mosaic::Placement placement{};
+        int mixed=-1;
+        std::array<int,4> gain{100,100,100,100},order{0,1,2,3};
     } savedGrid;
     bool restorePending=false;
     static bool restorable(const string& source){
@@ -32,6 +34,14 @@
         for(const auto &id:savedGrid.items)cJSON_AddItemToArray(items,cJSON_CreateString(id.c_str()));
         cJSON_AddNumberToObject(ws,"focus",savedGrid.focus);
         cJSON_AddNumberToObject(ws,"audio",savedGrid.audio);
+        if(savedGrid.mixed>=0)cJSON_AddNumberToObject(ws,"mixed",savedGrid.mixed);
+        auto *levels=cJSON_CreateArray(),*positions=cJSON_CreateArray();
+        cJSON_AddItemToObject(ws,"gains",levels);
+        cJSON_AddItemToObject(ws,"order",positions);
+        for(size_t i=0;i<savedGrid.items.size();i++){
+            cJSON_AddItemToArray(levels,cJSON_CreateNumber(savedGrid.gain[i]));
+            cJSON_AddItemToArray(positions,cJSON_CreateNumber(savedGrid.order[i]));
+        }
         cJSON_AddNumberToObject(ws,"corner",savedGrid.corner);
         cJSON_AddItemToObject(ws,"floating",cJSON_CreateBool(savedGrid.floating));
         cJSON_AddItemToObject(ws,"pinned",cJSON_CreateBool(savedGrid.pinned));
@@ -63,6 +73,19 @@
         ws.floating=cJSON_IsTrue(prop(root,"floating"));
         ws.pinned=cJSON_IsTrue(prop(root,"pinned"));
         ws.muted=cJSON_IsTrue(prop(root,"muted"));
+        const int count=int(ws.items.size());
+        if(auto second=prop(root,"mixed");ws.pinned && cJSON_IsNumber(second) &&
+           second->valueint>=0 && second->valueint<count && second->valueint!=ws.audio)
+            ws.mixed=second->valueint;
+        auto levels=prop(root,"gains"),positions=prop(root,"order");
+        for(int i=0;i<count;i++){
+            if(auto n=cJSON_GetArrayItem(levels,i);cJSON_IsNumber(n))
+                ws.gain[i]=std::clamp(n->valueint,0,100);
+            if(auto n=cJSON_GetArrayItem(positions,i);cJSON_IsNumber(n))ws.order[i]=n->valueint;
+        }
+        for(int i=0;i<count;i++)if(std::count(ws.order.begin(),ws.order.begin()+count,i)!=1){
+            ws.order={0,1,2,3};break;
+        }
         if(auto *box=prop(root,"placement")){
             auto coordinate=[&](const char *key){
                 auto n=prop(box,key);
@@ -80,6 +103,9 @@
         const bool current=mosaic.active;
         savedGrid={panes,current?mosaic.focus:0,current?mosaic.audible:0,mosaic.corner,
                    mosaic.floating,current&&mosaic.locked,current&&mosaic.muted,mosaic.placement};
+        if(current){
+            savedGrid.gain=mosaic.gain;savedGrid.mixed=mosaic.mixed;savedGrid.order=mosaic.order;
+        }
         restorePending=true;
         page.hint="Saved on this console. Open Multiview to restore these sources.";save();
     }
@@ -102,7 +128,7 @@
     }
     bool editStack(uint32_t keys){
         using namespace PadButtons;
-        if(!mosaic.floating)return false;
+        if(!mosaic.floating || mosaic.fullscreen)return false;
         if(!keys)return mosaic.editing;
         if(keys&L3){mosaic.editing=!mosaic.editing;return true;}
         if(!mosaic.editing)return false;
@@ -113,9 +139,14 @@
     string gridStatus(){
         if(mosaic.editing)return "D-pad  Move    L1 / R1  Resize    Cross  Done";
 
-        string title=(mosaic.floating?"Floating  /  ":"Multiview  /  ")+std::to_string(mosaic.focus+1);
+        string title=(mosaic.fullscreen?"Fullscreen  /  ":mosaic.floating?"Floating  /  ":"Multiview  /  ")+std::to_string(mosaic.focus+1);
         if(mosaic.focus<int(panes.size()))title+="  "+paneTitle(panes[mosaic.focus]).substr(0,32);
-        title+=mosaic.muted?"   Muted":"   Audio "+std::to_string(mosaic.audible+1)+(mosaic.locked?" pinned":"");
-        if(mosaic.floating)title+="   L3  Move / resize";
+        title+="   "+std::to_string(mosaic.gain[mosaic.focus])+"%";
+        title+=mosaic.muted?"   Muted":"   Audio "+std::to_string(mosaic.audible+1);
+        if(!mosaic.muted && mosaic.mixed>=0)title+=" + "+std::to_string(mosaic.mixed+1);
+        if(!mosaic.muted && mosaic.locked)title+=" pinned";
+        if(mosaic.fullscreen)return title+"    Circle  Return";
+        title+=mosaic.floating?"   L3  Move / resize":"   L3  Swap";
+        title+="   L1  Mix   L2 / R2  Volume   Touchpad  Fullscreen";
         return title;
     }

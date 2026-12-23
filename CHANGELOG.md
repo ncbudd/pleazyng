@@ -7,7 +7,7 @@
 - Expose provider title pages on PS5 with cast and watch actions, and align native library shelves with Flutter TV spacing.
 - Preserve source dimensions through 4096 × 2160 in native PS5 multiview. Prefer the highest-resolution compatible direct rendition and draw each video at its final pane size. Use dedicated GPU mappings for large textures so the interface retains room for text and controls.
 - Open mixed text and illustrated EPUB chapters in reading order on PS5. Preserve consecutive images, bookmarks and manga navigation. Render PDFs with a 3840-pixel long edge.
-- Expand PS5 multiview with audio-only panes, floating layouts, independent sound selection and mute controls, and saved layouts that retain provider references but exclude stream URLs and credentials.
+- Mix two sources in PS5 multiview, adjust volume per pane, swap side-by-side panes and toggle fullscreen without disconnecting the other streams. Saved layouts retain provider references, pane order and audio levels while excluding stream URLs and credentials.
 - Extend the PS5 reader with RAR5 and WebP pages, image-based EPUB chapters, chapter-wide search, bookmarks, zoomed-page navigation, manga controls and explicit Komga progress actions. Align the native theme, startup destinations and sidebar with TV navigation.
 - Pair separately tagged Profile 7 enhancement tracks only when stream identity and timestamps match, preserving base-layer fallback on invalid or missing pairs. Real-disc compatibility, sustained frame rate and Dolby Vision HDMI signalling remain unqualified.
 - Decode paired Steam and Moonlight H.264 gateway streams inside the PS5 player and preserve JPEG compatibility for Roku.

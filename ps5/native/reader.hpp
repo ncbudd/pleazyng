@@ -113,6 +113,10 @@
         if(mosaic.reading){
             add("Stop Multiview","Keep this page open","",[this]{mosaic.close();closeTools();});
             add("Switch pane","L3 changes focus and audio while reading","",[this]{mosaic.move(1);closeTools();});
+            if(panes.size()>1){
+                add(mosaic.locked?"Follow focus":"Pin audio","Select the main sound source","",[this]{mosaic.lockAudio();closeTools();});
+                add("Mix audio","Add or remove a second source","",[this]{mosaic.mix();closeTools();});
+            }
             add("Change layout","Switch between a grid and a primary stream","",[this]{mosaic.cycle();closeTools();});
             add("Move video","Switch sides of the page","",[this]{bookLeft=!bookLeft;closeTools();});
         }else if(!panes.empty() && panes.size()<=3){
@@ -179,6 +183,8 @@
     void readerInput(uint32_t keys){
         using namespace PadButtons;
         if(mosaic.reading){
+            if(keys&L2){mosaic.adjustGain(-10);return;}
+            if(keys&R2){mosaic.adjustGain(10);return;}
             if(keys&L3){mosaic.move(1);return;}
             if(keys&R3){mosaic.mute();return;}
             if(keys&TouchPad){bookLeft=!bookLeft;return;}

@@ -611,6 +611,10 @@ struct Hub {
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
         if(railInput(keys))return true;
         if(mosaic.active && !reading && editStack(keys))return true;
+        if(mosaic.active && !reading && ((keys&PadButtons::TouchPad) ||
+           (mosaic.fullscreen && (keys&PadButtons::Circle)))){
+            mosaic.fullscreen=!mosaic.fullscreen;return true;
+        }
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
         if(galleryInput(keys))return true;
@@ -618,7 +622,11 @@ struct Hub {
             if(keys&PadButtons::Triangle)mosaic.cycle();
             if(keys&PadButtons::Square)mosaic.lockAudio();
             if(keys&PadButtons::R3)mosaic.mute();
-            if(keys&(PadButtons::L1|PadButtons::R1))mosaic.shift();
+            if(keys&PadButtons::L1)mosaic.mix();
+            if(keys&PadButtons::R1)mosaic.shift();
+            if(keys&PadButtons::L2)mosaic.adjustGain(-10);
+            if(keys&PadButtons::R2)mosaic.adjustGain(10);
+            if(keys&PadButtons::L3)mosaic.swapNext();
             if(keys&PadButtons::Options){
                 captureGrid();string result=page.hint;
                 mosaic.close();paneMenu(false);page.hint=result;return true;
@@ -644,7 +652,10 @@ struct Hub {
         string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
         if(game.live() && !busy && (game.large || mosaic.active)){
             evo_rmlui_image_params_t p{};
-            p.title=game.large?"Touchpad + Options  Close":"Touchpad + Triangle  Fullscreen    L1 / R1 with Touchpad  Audio";
+            string title=game.large?"Touchpad + Options  Close":
+                "Hold Touchpad    Triangle  Fullscreen    L1 / R1  Pane    Left  Mix    L2 / R2  Volume  "+
+                std::to_string(mosaic.gain[mosaic.focus])+"%";
+            p.title=title.c_str();
             p.pixels=game.large && !picture.empty()?picture.data():nullptr;
             p.w=game.large?pw:Mosaic::width;p.h=game.large?ph:Mosaic::height;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
@@ -655,7 +666,7 @@ struct Hub {
             evo_rmlui_image_params_t p{};
             string title=grid?gridStatus():bookName+"   /   "+where;
             if(illustration && line<int(text.size()))title+="   /   "+text[line];
-            if(mosaic.reading)title+="   /   L3  Audio     R3  Mute     Touchpad  Move     Circle  Stop panes";
+            if(mosaic.reading)title+="   /   L3  Pane    L2 / R2  Volume  "+std::to_string(mosaic.gain[mosaic.focus])+"%    R3  Mute    Touchpad  Move";
             else if(!grid)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
             p.title=title.c_str();
             p.pixels=!grid && !picture.empty()?picture.data():nullptr;
@@ -669,7 +680,7 @@ struct Hub {
             for(int i=0;i<p.line_count;i++)p.lines[i]=text[line+i].c_str();
             p.progress=(double)line/std::max(1,int(text.size())-1);
             p.visible_frac=std::min(1.,(double)p.line_count/std::max(1,(int)text.size()));
-            p.footnote=mosaic.reading?"L3  Next pane    R3  Mute    Touchpad  Move    Options  Menu    Circle  Stop panes":"Left / Right  Page    Triangle  Size    Square  Bookmark    Options  Reading menu    Circle  Close";
+            p.footnote=mosaic.reading?"L3  Pane    L2 / R2  Volume    R3  Mute    Touchpad  Move    Options  Menu    Circle  Stop panes":"Left / Right  Page    Triangle  Size    Square  Bookmark    Options  Reading menu    Circle  Close";
             if(text.empty())p.notice="No readable text on this page. R1 skips to the next chapter.";
             evo_rmlui_update_reader(&p);evo_rmlui_render_reader(fb,w,h);return;
         }

@@ -3,6 +3,23 @@
 #include <cassert>
 int main(int argc, char** argv){
     assert(argc==5);
+    {
+        plz::PreviewAudio audio;
+        const int16_t left[]={30000,-30000,1000,-1000},right[]={24000,-24000,-1000,1000};
+        int16_t output[4]{};
+        audio.select(0,2,50,25);
+        auto a=audio.token(0),b=audio.token(2);
+        assert(a && b && a!=b && !audio.token(1) && !audio.token(-1));
+        audio.put(a,left,4);audio.put(b,right,4);
+        assert(audio.take(output,4) && output[0]==21000 && output[1]==-21000 && output[2]==250 && output[3]==-250);
+        audio.put(a,left,4);audio.put(b,right,4);audio.gains(100,100);
+        assert(audio.take(output,4) && output[0]==32767 && output[1]==-32768 && output[2]==0);
+        audio.select(2,0);audio.put(a,left,4);audio.put(b,right,4);
+        assert(!audio.take(output,4));
+        audio.put(audio.token(0),left,4);
+        assert(audio.take(output,4) && output[0]==left[0]);
+        audio.select(-1);assert(!audio.token(0) && !audio.token(2));
+    }
     plz::Mosaic grid;
     assert(!grid.open({argv[1]}));
     assert(grid.open({argv[1],argv[2]}));
@@ -50,6 +67,11 @@ int main(int argc, char** argv){
     grid.shift();assert(((sample(grid,270,840)>>16)&255)>220);
     grid.mute();assert(!plz::previewAudio.token(1));
     grid.mute();grid.lockAudio();assert(plz::previewAudio.token(0));
+    grid.restore(1,0,true,false,1,{90,60,100,100},{1,0,2,3});
+    assert(grid.mixed==1 && grid.audible==0 && grid.gain[1]==60 && grid.order[0]==1);
+    assert(plz::previewAudio.token(0) && plz::previewAudio.token(1));
+    grid.restore(1,0,true,false,3,{120,-70,0,0},{-1,5,2,3});
+    assert(grid.mixed==-1 && grid.gain[0]==100 && !grid.gain[1] && grid.order[0]==1);
     grid.close();
     assert(!grid.active && !grid.visit([](auto...){}));
     assert(!plz::previewAudio.take(stale,512));

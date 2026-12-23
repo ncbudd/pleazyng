@@ -35,7 +35,8 @@
             if(!mosaic.open(resolved,agents,game.live() && game.alongside,partKeys,book))page.hint="Closing previous streams. Try again shortly.";
             else if(book)closeTools();
             else if(!game.live() && restorePending && savedGrid.items==panes){
-                mosaic.restore(savedGrid.focus,savedGrid.audio,savedGrid.pinned,savedGrid.muted);
+                mosaic.restore(savedGrid.focus,savedGrid.audio,savedGrid.pinned,savedGrid.muted,
+                               savedGrid.mixed,savedGrid.gain,savedGrid.order);
             }
             restorePending=false;abandonResolution();return;
         }

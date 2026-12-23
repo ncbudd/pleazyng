@@ -147,6 +147,22 @@ static void networkGrid(const std::string& base){
     }
     assert(privateReads>0 && h.partKeys.empty());
     using namespace evo::PadButtons;
+    h.input(L1);assert(grid.locked && grid.mixed==1 && grid.audible==0);
+    h.input(Right);h.input(L2);assert(grid.gain[1]==90 && grid.gain[0]==100);
+    h.input(L3);assert(grid.order[1]==2 && grid.order[2]==1);
+    h.input(TouchPad);assert(grid.fullscreen);
+    int paints=0;
+    grid.visit([&](int n,const uint32_t* data,int w,int h,int x,int y,int width,int height,
+                   bool focus,bool audio,unsigned,bool){
+        assert(n==1 && data && w==3840 && h==2160 && focus && audio);
+        assert(!x && !y && width==1920 && height==1080);++paints;
+    });
+    assert(paints==1);
+    h.input(Circle);assert(!grid.fullscreen && grid.active);
+    h.input(R2);assert(grid.gain[1]==100);
+    h.input(L1);assert(grid.mixed==-1);
+    h.input(Square);h.input(Left);assert(!grid.locked && grid.focus==2);
+    h.input(Left);assert(grid.focus==0);
     h.input(Triangle);h.input(L3);assert(grid.editing);
     h.input(Up);h.input(Left);h.input(R1);assert(grid.focus==0);
     for(int n=0;n<32;n++)h.input(R1);
@@ -482,10 +498,13 @@ int main(int argc,char** argv){
     assert(workspace.pin("evo://plex/video:0:421","Movie"));
     assert(workspace.pin("evo://jellyfin/a:a4f8","Music"));
     workspace.mosaic.floating=true;workspace.mosaic.corner=3;workspace.mosaic.adjust(1,1,-1);
-    workspace.captureGrid();
+    workspace.mosaic.active=true;workspace.mosaic.locked=true;
+    workspace.mosaic.mixed=1;workspace.mosaic.gain[1]=60;workspace.mosaic.order={1,0,2,3};
+    workspace.captureGrid();workspace.mosaic.close();
     plz::Hub saved;saved.home();
     assert(saved.panes.empty() && !saved.mosaic.active && saved.savedGrid.items==workspace.panes);
     assert(saved.savedGrid.floating && saved.savedGrid.corner==3);
+    assert(saved.savedGrid.mixed==1 && saved.savedGrid.gain[1]==60 && saved.savedGrid.order[0]==1);
     assert(saved.savedGrid.placement.width==workspace.mosaic.placement.width && saved.savedGrid.placement.left>0);
     assert(!saved.restorable("evo://jellyfin/i:abcd?api_key=private"));
     assert(!saved.restorable("https://example.invalid/key"));
