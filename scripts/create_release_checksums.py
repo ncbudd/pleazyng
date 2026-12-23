@@ -17,6 +17,7 @@ from release_sizes import measure_release
 
 
 ASSET_SUFFIXES = (
+    ".ffpfsc",
     ".hap",
     ".vpk",
     ".vpkg",

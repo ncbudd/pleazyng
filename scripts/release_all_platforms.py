@@ -2661,7 +2661,7 @@ def validate_packaging_repair_proof(proof: dict, tag: str, packaging_sha: str, w
 
 
 def verify_append_only_apple_core_baseline(source_proof: dict, receipt: dict,
-                                          baseline: dict, prior: dict[str, str]) -> None:
+                                          baseline: dict, prior: dict[str, str], *, published_tag: str = "") -> None:
     if (source_proof.get("append_apple_only") is not True
             or source_proof.get("reused_release_assets") != ["SHA256SUMS.txt", "pleazyng-macos.dmg"]
             or receipt.get("schema_version") != 2
@@ -2669,7 +2669,7 @@ def verify_append_only_apple_core_baseline(source_proof: dict, receipt: dict,
             or receipt.get("assembly_scope") != "apple-store-append-only"
             or "linux_archive_sha256" in receipt
             or not isinstance(baseline, dict)
-            or missing_assets(set(prior))
+            or missing_assets(set(prior), published_tag=published_tag)
             or baseline.get("asset_count") != len(prior)):
         raise ReleaseError("Apple-only append provenance does not identify a complete preserved core release.")
     digests = {
@@ -2911,7 +2911,7 @@ def verify_packaging_repair_assembly(scratch: Path, tag: str, source_proof: dict
         raise ReleaseError("The original release checksums or platform provenance were not preserved.")
     if source_proof.get("append_apple_only") is True:
         verify_append_only_apple_core_baseline(
-            source_proof, receipt, proof.get("original_core_baseline"), prior)
+            source_proof, receipt, proof.get("original_core_baseline"), prior, published_tag=tag)
     else:
         if receipt.get("append_apple_only") is True:
             raise ReleaseError("Apple-only append receipt cannot qualify a full platform recovery.")
@@ -3183,7 +3183,7 @@ def validate_release_outputs(
     if execution_profile == "hybrid":
         required.add("pleazyng-windows-arm64-portable.zip")
 
-    missing_platforms = missing_assets(assets)
+    missing_platforms = missing_assets(assets, published_tag=tag if release.get("published_at") and release.get("draft") is False else "")
     if missing_platforms:
         raise ReleaseError("Required public platform assets are missing: " + "; ".join(missing_platforms))
 

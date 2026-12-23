@@ -2058,9 +2058,24 @@ for action_pool_job in (
 
 release = job("create-release")
 require(
-    "needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-vega, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]"
+    "needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-vega, build-ps5, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]"
     in release,
     "release dependencies must include the trust gate, all platform builds, and Windows packaging",
+)
+ps5 = job("build-ps5")
+ps5_verify = named_step(release, "Verify native PS5 packages")
+require(
+    "uses: ./.github/workflows/build-ps5.yml" in ps5
+    and "needs: validate-trusted-ref" in ps5
+    and "needs.validate-trusted-ref.outputs.mode == 'release'" in ps5
+    and "needs.validate-trusted-ref.outputs.action == 'build'" in ps5
+    and "needs.validate-trusted-ref.outputs.action == 'release'" in ps5
+    and "name: ps5-native" in named_step(release, "Download native PS5 packages")
+    and 'python3 ps5/release.py verify artifacts/ps5 "$PS5_VERSION" "$PRODUCT_SHA"' in ps5_verify
+    and "needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit" in ps5_verify
+    and "subject-path: artifacts/ps5/*" in named_step(release, "Attest native PS5 packages")
+    and "artifacts/ps5/*" in named_step(release, "Collect release files"),
+    "PS5 release requires the native build, verified matching source, attestation and publication",
 )
 append_only_core_steps = (
     "Restore immutable product source files",
@@ -2072,6 +2087,9 @@ append_only_core_steps = (
     "Download WebOS artifact",
     "Give the WebOS checksum manifest a unique release filename",
     "Download Tizen ARM tester handoff",
+    "Download native PS5 packages",
+    "Verify native PS5 packages",
+    "Attest native PS5 packages",
     "Download Vega packages",
     "Verify Vega release packages",
     "Verify and archive Tizen tester handoff",
@@ -2248,6 +2266,7 @@ require(
     and "needs.validate-trusted-ref.result == 'success'" in release_condition
     and "needs.build-webos.result == 'success'" in release_condition
     and "needs.build-webos.result == 'skipped'" in release_condition
+    and "needs.build-ps5.result == 'success'" in release_condition
     and "needs.build-tizen.result == 'success'" in release_condition
     and "needs.build-tizen.result == 'skipped'" in release_condition
     and "contains(inputs.reuse_repaired_run_id, 'tizen-rebuild')" in release_condition

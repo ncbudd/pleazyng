@@ -28,6 +28,8 @@
     {"pattern":"pleazyng-tizen-arm-tester-handoff.zip","profile":"tizen-handoff","kind":"handoff","maximum_archive_bytes":2097152},
     {"pattern":"*native-sources.tar.gz","profile":"corresponding-native-source","kind":"source"},
     {"pattern":"*-source.tar.gz","profile":"corresponding-source","kind":"source"},
+    {"pattern":"pleazyng-ps5-PPSA99736.ffpfsc","profile":"ps5-image","maximum_archive_bytes":536870912},
+    {"pattern":"pleazyng-ps5-PPSA99736.zip","profile":"ps5-folder","maximum_archive_bytes":536870912},
     {"pattern":"*roku*.zip","profile":"roku-channel","maximum_archive_bytes":8388608},
     {"pattern":"*.hap","profile":"harmony-package","maximum_archive_bytes":268435456},
     {"pattern":"*.vpkg","profile":"vega-package","maximum_archive_bytes":536870912},

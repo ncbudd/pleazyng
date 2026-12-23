@@ -1284,7 +1284,8 @@ void _startNonessentialInitialization(SettingsService settings) {
       return;
     }
     FullscreenStateManager().startMonitoring();
-    if (PlatformDetector.isDesktopOS() && settings.read(SettingsService.startInFullscreen)) {
+    if (PlatformDetector.isPs5Linux ||
+        (PlatformDetector.isDesktopOS() && settings.read(SettingsService.startInFullscreen))) {
       await FullscreenStateManager().enterFullscreen();
     }
   });

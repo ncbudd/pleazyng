@@ -228,6 +228,10 @@ This table is a snapshot of downstream work and its current limits. The linked u
 | webOS TV | [Experimental ARMv7 IPK](https://github.com/snapetech-org/pleazyng/releases/tag/v3.0.61); model/firmware and media playback qualification remain separate from publication. See the [compatibility matrix and port status](docs/maintainers/webos-tv.md). |
 | Samsung Tizen TV | [Experimental ARM tester handoff](https://github.com/snapetech-org/pleazyng/releases/tag/v3.0.61); TV qualification and Tizen 10 remain pending. See the [build guide and rollout plan](docs/maintainers/tizen-tv.md). |
 
+### PS5 homebrew and PS5 Linux
+
+[PS5 builds](https://github.com/snapetech-org/pleazyng/actions/workflows/build-ps5.yml) include a native image and folder ZIP for PS5 and PS5 Pro. The independent client is based on [EVO Player](https://github.com/sainsaji/EVO-PLAYER-PS5). For the full Flutter app under Linux, use the console launcher in the x64 portable bundle. See [downloads, controller shortcuts and qualification status](docs/maintainers/ps5.md). The native port is experimental and has not yet been tested on a physical console.
+
 <details>
 <summary>Install with a package manager</summary>
 

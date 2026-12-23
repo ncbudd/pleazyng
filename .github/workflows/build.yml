@@ -2065,6 +2065,19 @@ jobs:
           overwrite: true
           retention-days: 90
 
+  build-ps5:
+    name: Build native PS5 packages
+    needs: validate-trusted-ref
+    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && needs.validate-trusted-ref.outputs.mode == 'release' && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ps5.yml
+    with:
+      source: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
+      version: ${{ needs.validate-trusted-ref.outputs.version }}
+      release_tag: ${{ needs.validate-trusted-ref.outputs.release_tag }}
+      recovery_source: ${{ inputs.recovery_source_sha }}
+
   build-vega:
     name: Build Amazon Vega OS packages
     needs: validate-trusted-ref
@@ -5455,12 +5468,24 @@ jobs:
         shell: bash
         run: cp assets/pleazyng.png "$BUNDLE_DIR/pleazyng.png"
 
+      - name: Include the PS5 Linux TV launcher
+        if: matrix.arch == 'x64' && matrix.format == 'portable'
+        shell: bash
+        run: |
+          test -x "$BUNDLE_DIR/pleazyng"
+          test -x "$BUNDLE_DIR/pleazyng.sh"
+          install -m755 linux/packaging/pleazyng-ps5.sh "$BUNDLE_DIR/pleazyng-ps5.sh"
+          bash -n "$BUNDLE_DIR/pleazyng-ps5.sh"
+
       - name: Create tarball
         if: matrix.format == 'portable'
         shell: bash
         run: |
           cd "$BUNDLE_DIR"
           tar -I "gzip -9n" -cf "$GITHUB_WORKSPACE/pleazyng-linux-${{ matrix.arch }}.tar.gz" *
+          if [[ "${{ matrix.arch }}" == x64 ]]; then
+            tar -xOzf "$GITHUB_WORKSPACE/pleazyng-linux-x64.tar.gz" pleazyng-ps5.sh | cmp - pleazyng-ps5.sh
+          fi
 
       - name: Build x64 AppImage
         if: ${{ (matrix.arch == 'x64') && (matrix.format == 'portable') }}
@@ -5624,8 +5649,8 @@ jobs:
     steps: *build-linux-steps
 
   create-release:
-    needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-vega, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]
-    if: ${{ always() && (needs.freeze-qualified-source.result == 'success' || (inputs.candidate_ref == '' && inputs.reuse_platform_run_id == '' && needs.freeze-qualified-source.result == 'skipped' && needs.validate-trusted-ref.outputs.qualified_tag_commit != '' && needs.validate-trusted-ref.outputs.qualified_tag_commit == needs.validate-trusted-ref.outputs.release_commit) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped')) && inputs.runner_pool != '' && inputs.action == 'release' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && needs.validate-trusted-ref.outputs.action == 'release' && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.result == 'success' && (needs.build-android.result == 'success' || (inputs.reuse_android_run_id != '' && needs.validate-trusted-ref.outputs.android_source_sha != '' && needs.build-android.result == 'skipped')) && ((inputs.reuse_platform_run_id == '' && needs.build-ios.result == 'success' && needs.build-tvos.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.build-webos.result == 'success' || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && (needs.build-tizen.result == 'success' || (needs.validate-trusted-ref.outputs.include_tizen_build != 'true' && needs.build-tizen.result == 'skipped'))) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && ((inputs.rebuild_ios && needs.build-ios.result == 'success') || (!inputs.rebuild_ios && needs.build-ios.result == 'skipped')) && ((inputs.rebuild_tvos && needs.build-tvos.result == 'success') || (!inputs.rebuild_tvos && needs.build-tvos.result == 'skipped')) && ((inputs.rebuild_macos && needs.build-macos.result == 'success') || (!inputs.rebuild_macos && needs.build-macos.result == 'skipped')) && ((inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (inputs.reuse_repaired_run_id != 'windows-rebuild' && needs.build-windows.result == 'skipped' && ((needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (needs.validate-trusted-ref.outputs.repackage_windows != 'true' && needs.package-windows.result == 'skipped' && needs.windows-chocolatey.result == 'skipped')))) && ((inputs.rebuild_linux && needs.build-linux.result == 'success') || (!inputs.rebuild_linux && needs.build-linux.result == 'skipped')) && (needs.build-webos.result == 'success' || (inputs.reuse_webos_run_id != '' && needs.validate-trusted-ref.outputs.webos_source_sha != '' && needs.build-webos.result == 'skipped') || (inputs.reuse_macos_package_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.build-webos.result == 'skipped') || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && ((contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'success') || (!contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'skipped')))) && (needs.build-macos.result == 'skipped' || needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' || needs.finish-notarization.result == 'success') && needs.assemble-linux-arm64.result == needs.build-linux.result && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-vega, build-ps5, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]
+    if: ${{ always() && (needs.freeze-qualified-source.result == 'success' || (inputs.candidate_ref == '' && inputs.reuse_platform_run_id == '' && needs.freeze-qualified-source.result == 'skipped' && needs.validate-trusted-ref.outputs.qualified_tag_commit != '' && needs.validate-trusted-ref.outputs.qualified_tag_commit == needs.validate-trusted-ref.outputs.release_commit) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped')) && inputs.runner_pool != '' && inputs.action == 'release' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && needs.validate-trusted-ref.outputs.action == 'release' && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.result == 'success' && (needs.build-android.result == 'success' || (inputs.reuse_android_run_id != '' && needs.validate-trusted-ref.outputs.android_source_sha != '' && needs.build-android.result == 'skipped')) && ((inputs.reuse_platform_run_id == '' && needs.build-ios.result == 'success' && needs.build-tvos.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.build-webos.result == 'success' || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && (needs.build-tizen.result == 'success' || (needs.validate-trusted-ref.outputs.include_tizen_build != 'true' && needs.build-tizen.result == 'skipped'))) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && ((inputs.rebuild_ios && needs.build-ios.result == 'success') || (!inputs.rebuild_ios && needs.build-ios.result == 'skipped')) && ((inputs.rebuild_tvos && needs.build-tvos.result == 'success') || (!inputs.rebuild_tvos && needs.build-tvos.result == 'skipped')) && ((inputs.rebuild_macos && needs.build-macos.result == 'success') || (!inputs.rebuild_macos && needs.build-macos.result == 'skipped')) && ((inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (inputs.reuse_repaired_run_id != 'windows-rebuild' && needs.build-windows.result == 'skipped' && ((needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (needs.validate-trusted-ref.outputs.repackage_windows != 'true' && needs.package-windows.result == 'skipped' && needs.windows-chocolatey.result == 'skipped')))) && ((inputs.rebuild_linux && needs.build-linux.result == 'success') || (!inputs.rebuild_linux && needs.build-linux.result == 'skipped')) && (needs.build-webos.result == 'success' || (inputs.reuse_webos_run_id != '' && needs.validate-trusted-ref.outputs.webos_source_sha != '' && needs.build-webos.result == 'skipped') || (inputs.reuse_macos_package_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.build-webos.result == 'skipped') || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && ((contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'success') || (!contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'skipped')))) && (needs.build-macos.result == 'skipped' || needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' || needs.finish-notarization.result == 'success') && needs.build-ps5.result == 'success' && needs.assemble-linux-arm64.result == needs.build-linux.result && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     timeout-minutes: 75
     runs-on: ubuntu-24.04
     permissions:
@@ -5645,6 +5670,7 @@ jobs:
             games-native.lock.json
             pubspec.yaml
             scripts/**
+            ps5/**
             docs/games/MOONLIGHT_SOURCE.md
             assets/licenses/Moonlight_GPL_3.txt
             assets/licenses/Moonlight_NOTICE.txt
@@ -6065,6 +6091,26 @@ jobs:
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         run: test -s artifacts/tizen/pleazyng-tizen-arm-tester-handoff.zip
 
+      - name: Download native PS5 packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ps5-native
+          path: artifacts/ps5
+
+      - name: Verify native PS5 packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        env:
+          PRODUCT_SHA: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
+          PS5_VERSION: ${{ needs.validate-trusted-ref.outputs.version }}
+        run: python3 ps5/release.py verify artifacts/ps5 "$PS5_VERSION" "$PRODUCT_SHA"
+
+      - name: Attest native PS5 packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/ps5/*
+
       - name: Download Vega packages
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -6228,6 +6274,7 @@ jobs:
               echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-x86_64.apk
               echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-provenance.json
             fi
+            echo 'artifacts/ps5/*'
             echo 'artifacts/vega/*'
             echo 'artifacts/linux-x64/*'
             echo 'artifacts/linux-arm64/*'
