@@ -24,6 +24,7 @@ import (
 func TestRokuGameRoundTrip(t *testing.T) {
 	for _, source := range []string{"steam", "moonlight"} {
 		t.Run(source, func(t *testing.T) { rokuGameRoundTrip(t, source, 360) })
+		t.Run(source+"-ps5-avc", func(t *testing.T) { rokuGameRoundTrip(t, source, 0) })
 		t.Run(source+"-ps5", func(t *testing.T) { rokuGameRoundTrip(t, source, 720) })
 	}
 }
@@ -46,7 +47,10 @@ func rokuGameRoundTrip(t *testing.T, source string, size int) {
 		req := httptest.NewRequest(http.MethodPost, p.origin+path, strings.NewReader(json))
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Origin", origin)
-		if size == 720 {
+		if size == 0 {
+			req.Header.Set("X-Pleazyng-Codec", "h264")
+		}
+		if size == 720 || size == 0 {
 			req.Header.Set("X-Pleazyng-Video", "720p")
 		}
 		res := httptest.NewRecorder()
@@ -75,7 +79,10 @@ func rokuGameRoundTrip(t *testing.T, source string, size int) {
 	check(send("/roku/start", strings.Repeat("0", 64), "", "{}"), http.StatusUnauthorized)
 	started := send("/roku/start", key, "", options)
 	check(started, http.StatusOK)
-	var reply struct{ Session string }
+	var reply struct {
+		Session string
+		AVC     bool `json:"h264"`
+	}
 	if json.Unmarshal(started.Body.Bytes(), &reply) != nil || len(reply.Session) != 64 || reply.Session == key {
 		t.Fatal("missing a distinct session key")
 	}
@@ -91,9 +98,30 @@ func rokuGameRoundTrip(t *testing.T, source string, size int) {
 		}
 	}
 	check(frame, http.StatusOK)
-	picture, err := jpeg.Decode(bytes.NewReader(frame.Body.Bytes()))
-	if err != nil || picture.Bounds().Dx() != size || picture.Bounds().Dy() != size {
-		t.Fatalf("invalid FFmpeg JPEG: %v", err)
+	if reply.AVC != (size == 0) {
+		t.Fatal("unexpected game transport")
+	}
+	if reply.AVC {
+		buf := frame.Body.Bytes()
+		if len(buf) < 9 || frame.Header().Get("Content-Type") != "application/octet-stream" {
+			t.Fatal("missing H.264 access unit")
+		}
+		for len(buf) > 0 {
+			if len(buf) < 4 {
+				t.Fatal("truncated unit size")
+			}
+			n := int(binary.LittleEndian.Uint32(buf))
+			buf = buf[4:]
+			if n < 4 || n > len(buf) || !(bytes.HasPrefix(buf, []byte{0, 0, 1}) || bytes.HasPrefix(buf, []byte{0, 0, 0, 1})) {
+				t.Fatal("invalid Annex B access unit")
+			}
+			buf = buf[n:]
+		}
+	} else {
+		picture, err := jpeg.Decode(bytes.NewReader(frame.Body.Bytes()))
+		if err != nil || picture.Bounds().Dx() != size || picture.Bounds().Dy() != size {
+			t.Fatalf("invalid FFmpeg JPEG: %v", err)
+		}
 	}
 	sequence, err := strconv.ParseUint(frame.Header().Get("X-Frame-Sequence"), 10, 64)
 	if err != nil || sequence == 0 {
@@ -383,5 +411,33 @@ func TestRokuCompanionLease(t *testing.T) {
 	p.ServeHTTP(res, remote)
 	if res.Code != http.StatusNoContent || next().Mask != 2048 {
 		t.Fatal("remote control did not resume")
+	}
+}
+
+func TestRokuConsoleWindow(t *testing.T) {
+	s := &rokuSession{ctx: context.Background(), avc: &consoleQueue{}, wake: make(chan struct{})}
+	unit := encoded{}
+	unit.sample.Data = []byte{0, 0, 0, 1, 0x65}
+	for i := uint32(1); i <= consoleFrames; i++ {
+		unit.id = i
+		if err := s.queueAVC(unit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.queueAVC(unit) == nil || s.ackAVC(1) {
+		t.Fatal("accepted overflow or acknowledgement of an unsent unit")
+	}
+	req := httptest.NewRequest(http.MethodPost, "/roku/frame", nil)
+	out := httptest.NewRecorder()
+	s.consoleFrame(out, req, 0)
+	if out.Header().Get("X-Frame-Sequence") != "6" || out.Body.Len() != 6*9 {
+		t.Fatal("invalid H.264 batch")
+	}
+	if s.ackAVC(7) || !s.ackAVC(6) || s.avc.bytes != (consoleFrames-6)*5 {
+		t.Fatal("incorrect acknowledgement window")
+	}
+	s.acked = 6
+	if s.ackAVC(2) || s.queueAVC(unit) != nil {
+		t.Fatal("invalid replay or failed to recycle acknowledged slots")
 	}
 }

@@ -441,7 +441,8 @@ extern "C" bool pleazyng_game_input(uint32_t,int,int,int,int,int,int);''')
     net=app / "addons/src/evo_net.c"
     marker="            if (out_body) {\n                *out_body = body;"
     replace(net,marker,'''            if(private_request && status==200 && header_count==3 && headers[2] &&
-               (!strcmp(headers[2],"X-Pleazyng-Sequence: frame") || !strcmp(headers[2],"X-Pleazyng-Sequence: audio"))){
+               (!strcmp(headers[2],"X-Pleazyng-Sequence: frame") || !strcmp(headers[2],"X-Pleazyng-Sequence: h264") ||
+                !strcmp(headers[2],"X-Pleazyng-Sequence: audio"))){
                 size_t n=0;
                 const char *name=strstr(headers[2],"audio")?"X-Audio-Sequence":"X-Frame-Sequence";
                 const char *v=find_header_val(buf,header_end,name,&n);
@@ -450,7 +451,7 @@ extern "C" bool pleazyng_game_input(uint32_t,int,int,int,int,int,int);''')
                     if(v[j]<'0'||v[j]>'9'){seq=0;break;}
                     seq=seq*10+(v[j]-'0');
                 }
-                if(!seq || body_len>(512u<<10)){free(body);free(buf);return EVO_NET_ERR_HTTP;}
+                if(!seq || body_len>(strstr(headers[2],"h264")?(8u<<20)+4:(512u<<10))){free(body);free(buf);return EVO_NET_ERR_HTTP;}
                 char *packet=realloc(body,body_len+9);
                 if(!packet){free(body);free(buf);return EVO_NET_ERR_MEM;}
                 body=packet;

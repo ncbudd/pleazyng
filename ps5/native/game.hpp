@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // In-player transport for Pleazyng's steam-player gateway. Its existing
 // /roku media endpoints serve both Steam and Moonlight workers.
+    ConsoleVideo gameDecoder;
     struct Game {
         string base,key,lastInput;
         uint64_t frame=0,audio=0;
-        bool stereo=false,analog=false,videoPending=false,audioPending=false,padPending=false;
+        bool avc=false,stereo=false,analog=false,videoPending=false,audioPending=false,padPending=false;
         bool alongside=false,large=true;
         uint32_t lastButtons=0;
         vector<string> input;
@@ -20,12 +21,12 @@
         ++generation;
         poll(End,"end","{}");
         mosaic.close();previewAudio.select(-1);picture.clear();
-        game={};page.hint=message;
+        gameDecoder.close();game={};page.hint=message;
     }
     void poll(Channel kind,const char* op,const string& body){
         string auth="Authorization: Bearer "+game.key;
         const char *headers[]={"X-Pleazyng-Private: 1",auth.c_str(),
-            kind==Sound?"X-Pleazyng-Sequence: audio":"X-Pleazyng-Sequence: frame"};
+            kind==Sound?"X-Pleazyng-Sequence: audio":game.avc?"X-Pleazyng-Sequence: h264":"X-Pleazyng-Sequence: frame"};
         auto *req=new Poll{this,generation,kind};
         auto callback=[](int ok,int status,const char* data,size_t len,void* arg){
             std::unique_ptr<Poll> r(static_cast<Poll*>(arg));
@@ -39,7 +40,7 @@
             bool sound=r->kind==Sound;
             (sound?h.game.audioPending:h.game.videoPending)=false;
             if(status==204)return;
-            if(!data || len<=8 || len>8+(512u<<10)){
+            if(!data || len<=8 || len>8+(!sound && h.game.avc?(8u<<20)+4:(512u<<10))){
                 h.endGame("Invalid media response");return;
             }
             uint64_t seq=0;std::memcpy(&seq,data,8);data+=8;len-=8;
@@ -52,6 +53,11 @@
                 std::array<int16_t,9600> pcm;
                 std::memcpy(pcm.data(),data+44,19200);
                 previewAudio.put(previewAudio.token(h.game.alongside?int(h.panes.size()):0),pcm.data(),pcm.size());
+            }else if(h.game.avc){
+                if(!h.gameDecoder.receive(data,len,seq-after,h.picture,h.pw,h.ph)){
+                    h.endGame("Game decode failed. Choose H.264 up to 1080p on the host.");return;
+                }
+                if(h.mosaic.active)h.mosaic.gameFrame(h.picture.data(),h.pw,h.ph);
             }else{
                 int w=0,height=0,c=0;
                 auto bytes=reinterpret_cast<const stbi_uc*>(data);
@@ -141,13 +147,14 @@
                         string key=str(j.get(),"session");
                         if(!gameKey(key)){page.hint="Invalid game session";return;}
                         game={};game.base=base;game.key=key;game.alongside=alongside;game.large=!alongside;
+                        game.avc=cJSON_IsTrue(prop(j.get(),"h264"));
                         game.stereo=cJSON_IsTrue(prop(j.get(),"audio"));
                         game.analog=cJSON_IsTrue(prop(j.get(),"gamepad"));
                         picture.clear();pw=ph=0;
                         page.hint="Touchpad + Options closes the game";
                         if(alongside){++generation;abandonResolution();busy=true;resolvePane(0);}
                         else previewAudio.select(0);
-                    },true,4096,"X-Pleazyng-Video: 720p");
+                    },true,4096,"X-Pleazyng-Video: 720p",false,true);
             },true);
         });
     }

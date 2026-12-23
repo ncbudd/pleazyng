@@ -4,6 +4,7 @@
 #include "tabs.hpp"
 #include "tv.hpp"
 #include "multiview.hpp"
+#include "console_video.hpp"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -205,12 +206,13 @@ struct Hub {
     }
     using Result=std::function<void(const string&)>;
     struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit; };
-    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false){
+    void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false,bool video=false){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
-        const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str(),extraHeader.c_str()};
+        const char* headers[4]={"X-Pleazyng-Private: 1",credential.c_str(),extraHeader.c_str(),nullptr};
         int count=privateCall?(credential.empty()?1:2):0;
         if(!extraHeader.empty())headers[count++]=extraHeader.c_str();
+        if(video)headers[count++]="X-Pleazyng-Codec: h264";
         auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit};
         busy=true;
         int status=evo_net_request_async(patch?"PATCH":body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),

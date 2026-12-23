@@ -55,9 +55,9 @@ void pleazyng_secret_input(const char*,evo_keyboard_cb callback,void* user){
 }
 static evo_net_cb callback;
 static void* request;
-static std::string url,post,header,range,verb;
+static std::string url,post,header,range,verb,codec;
 int evo_net_request_async(const char* method,const char* path,const char* body,const char** headers,int n,evo_net_cb cb,void* arg){
-    assert(!callback);verb=method;url=path;post=body?body:"";header=n>=2?headers[1]:"";range=n==3?headers[2]:"";
+    assert(!callback);verb=method;url=path;post=body?body:"";header=n>=2?headers[1]:"";range=n>=3?headers[2]:"";codec=n>=4?headers[3]:"";
     if(n)assert(std::string(headers[0])=="X-Pleazyng-Private: 1" && url.find("https://")==0);
     callback=cb;request=arg;return 0;
 }
@@ -340,6 +340,7 @@ int main(int argc,char** argv){
     assert(secret);std::string gateway(64,'b');enter(gateway.c_str());
     assert(url=="https://games.example.net/roku/start" && header=="Authorization: Bearer "+gateway);
     assert(post==R"({"audio":true,"mode":"moonlight"})" && range=="X-Pleazyng-Video: 720p");
+    assert(codec=="X-Pleazyng-Codec: h264");
     auto auth=std::string(64,'c');
     reply(R"({"session":")"+auth+R"(","gamepad":true,"audio":true})");
     assert(h.game.live() && h.game.analog && h.game.stereo);
@@ -360,6 +361,20 @@ int main(int argc,char** argv){
     h.gamePad(PadButtons::TouchPad|PadButtons::Options,128,128,128,128,0,0);
     assert(!h.game.live() && h.picture.empty() && url=="https://games.example.net/roku/end");
     reply("",204);h.back();assert(h.rail());
+    h.home();click("Games");click("Play Steam here");enter("https://games.example.net");enter(gateway.c_str());
+    reply(R"({"session":")"+auth+R"(","h264":true})");
+    h.pumpGame();assert(range=="X-Pleazyng-Sequence: h264");
+    // Same Annex B access unit as the Steam and Moonlight worker fixtures.
+    std::string redUnit="0000000109f0000000016742d00b8c8d4212403c2211a80000000168ce3c800000000165b80004000009fffff8228a000201be38000815c700010be93159393ac56baebaebaeba92baebc0";
+    uint32_t bytes=redUnit.size()/2;
+    std::string unit(reinterpret_cast<const char*>(&bytes),4);
+    for(size_t i=0;i<redUnit.size();i+=2)unit+=char(std::stoi(redUnit.substr(i,2),nullptr,16));
+    auto batch=packet(unit+unit);batch[0]=2;reply(batch);
+    assert(h.game.frame==2 && h.pw==64 && h.ph==64 && h.picture.size()==4096 && (h.picture[0]&255)>230);
+    h.pumpGame();assert(post==R"({"after":2})");
+    auto bad=packet(unit.substr(0,16));bad[0]=3;reply(bad);
+    assert(!h.game.live() && h.picture.empty() && url=="https://games.example.net/roku/end");
+    reply("",204);
     h.home();click("Games");click("Moonlight");assert(client.empty());click("Start streaming client");
     assert(client=="/app0/moonlight.bin");
     click("Games");click("Steam Remote Play");click("Start streaming client");
