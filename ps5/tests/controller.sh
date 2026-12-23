@@ -8,6 +8,10 @@ flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$p
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
 media+=(-larchive -lwebp -DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")
+bash ps5/pdf.sh "$player/../../third_party/wasm3" "$tmp/pdf" ps5/pdf_host.c
+media+=("-I$tmp/pdf" "$tmp/pdf/libreader.a" "-DPLZ_PDF_MODULE=\"$player/assets/pleazyng/pdfium.wasm\"")
+g++ -std=c++17 -pthread ps5/tests/pdf.cpp "${media[@]}" -o "$tmp/pdf-test"
+(cd "$tmp" && ./pdf-test)
 g++ -std=c++17 ps5/tests/comics.cpp "${media[@]}" -o "$tmp/comics"
 (cd "$tmp" && ./comics)
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"

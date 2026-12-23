@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "library.hpp"
+#include "pdf.hpp"
 #include "tabs.hpp"
 #include "tv.hpp"
 #include "multiview.hpp"
@@ -74,6 +75,7 @@ struct Hub {
     string login,session,store="play",server,apiKey;
     vector<string> feeds,panes;
     Archive book;
+    PdfReader pdf;
     vector<string> parts,text;
     int part=0,line=0;
     bool reading=false,large=false,comic=false;
@@ -160,9 +162,11 @@ struct Hub {
         if(mosaic.active){mosaic.close();return;}
         if(toolsOpen){closeTools();return;}
         if(reading){
-            remotePages.clear();zoom=0;illustration=false;
-            if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
-            positions[book.path]={part,line};save();
+            pdf.close();remotePages.clear();zoom=0;illustration=false;
+            if(!parts.empty()){
+                if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
+                positions[book.path]={part,line};save();
+            }
             reading=false;picture.clear();book={};parts.clear();text.clear();return;
         }
         if(history.empty()){visible=false;page={};return;}
@@ -186,6 +190,12 @@ struct Hub {
     void update(){
         if(startPending){
             startPending=false;activateTab(tabIndex(startup));return;
+        }
+        if(pdf.take()){
+            busy=false;loading="Connecting";
+            if(!pdf.success){back();page.hint="Cannot read this PDF page. Check file size or encryption.";return;}
+            parts.resize(pdf.doc->pages);part=pdf.at;
+            picture.swap(pdf.pixels);pdf.pixels.clear();pw=pdf.width;ph=pdf.height;
         }
         pumpGame();searchPage();
         if(evo_keyboard_is_open() || !submit)return;
@@ -392,7 +402,7 @@ struct Hub {
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
-        show(path.substr(path.rfind('/')+1),mixed?"Saved for offline playback":audio?"Music, audiobooks and local episodes":"EPUB, comics and plain text");
+        show(path.substr(path.rfind('/')+1),mixed?"Saved for offline playback":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text");
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,mixed]{folder(path+"/"+name,audio,mixed);});
         for(auto& name:files){
             string full=path+"/"+name;
@@ -405,6 +415,11 @@ struct Hub {
     }
     void readBook(const string& path,const string& title){
         book={};parts.clear();comic=oneOf(extension(path),"|cbz|cb7|cbr|");
+        if(extension(path)=="pdf"){
+            book.path=path;bookName=title;comic=reading=true;
+            auto it=positions.find(path);
+            chapter(it==positions.end()?0:it->second.first);return;
+        }
         if(extension(path)=="txt"){book.path=path;parts={path};}
         else if(book.open(path))parts=comic?book.comic():book.spine();
         if(parts.empty()){book={};page.hint="No readable pages in this book";return;}
@@ -434,6 +449,10 @@ struct Hub {
     }
     void chapter(int index,int at=0){
         illustration=false;panX=.5f;panY=0;
+        if(comic && remotePages.empty() && extension(book.path)=="pdf"){
+            if(!pdf.start(book.path,index)){back();page.hint="Closing previous PDF. Try again shortly.";return;}
+            busy=true;loading="Rendering PDF";line=0;text.clear();picture.clear();return;
+        }
         part=std::clamp(index,0,(int)parts.size()-1);line=0;text.clear();picture.clear();
         if(comic){
             if(!remotePages.empty()){
@@ -525,9 +544,9 @@ struct Hub {
                 add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
                 add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
                 add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
-                add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
+                add("Books","Read EPUB, PDF and text files","",[this]{shelf("Books",false);});
                 add("Comics","Read image archives","CBZ, CB7, CBR",[this]{shelf("Comics",false);});
-                add("Magazines","Read comics and EPUB issues","",[this]{shelf("Magazines",false);});
+                add("Magazines","Read PDF, comics and EPUB issues","",[this]{shelf("Magazines",false);});
             });
             if(id=="requests")add("Requests","Discover titles and send requests to Seerr","icon_list_video",[this]{seerr();});
             if(id=="liveTv")add("Live TV","Channels and playlists","icon_tv",[this]{openSource("iptv");});

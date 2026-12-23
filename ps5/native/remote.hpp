@@ -66,11 +66,12 @@
             else play(file->path,file->title);
         },true,partial?block:64u<<20,range);
     }
-    static bool readable(const string& ext){return oneOf(ext,"|epub|cbz|cb7|cbr|txt|");}
+    static bool readable(const string& ext){return oneOf(ext,"|epub|cbz|cb7|cbr|txt|pdf|");}
     static bool audible(const string& ext){return oneOf(ext,"|m4b|m4a|mp3|flac|aac|opus|ogg|wav|mka|oga|");}
     void acquire(const string& url,const string& name,const string& ext,size_t size=0){
         if(origin(url).empty() || origin(url)!=origin(remoteBase) || (!audible(ext) && !readable(ext)) ||
            size>8ull*1024*1024*1024){page.hint="Unsupported file or address";return;}
+        if(ext=="pdf" && size>PdfDocument::maxFile){page.hint="PDF exceeds 160 MiB";return;}
         auto file=std::make_shared<Transfer>();
         file->url=url;file->title=name;file->ext=ext;file->auth=remoteAuth;file->size=size;
         string root=evo_data_path("Downloads");
@@ -128,6 +129,7 @@
     }
     static string opdsExt(const string& href,const string& mime){
         auto ext=extension(href.substr(0,href.find('?')));
+        if(mime=="application/pdf")ext="pdf";
         if(mime=="application/epub+zip")ext="epub";
         if(mime=="application/vnd.comicbook+zip" || mime=="application/x-cbz")ext="cbz";
         if(mime=="application/vnd.comicbook-rar" || mime=="application/x-cbr")ext="cbr";

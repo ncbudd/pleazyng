@@ -264,7 +264,25 @@ int main(int argc,char** argv){
     h.input(PadButtons::Options);click("Remove bookmark");assert(h.bookmarks.empty());
     click("Go to chapter");enter("2");assert(h.toolsOpen);
     click("Go to chapter");enter("1");assert(!h.toolsOpen);
-    h.back();h.back();
+    h.back();
+    assert(h.opdsExt("item/127","application/pdf")=="pdf");
+    h.acquire("https://library.example.org/feed/item/127","Magazine","pdf");
+    std::ifstream sample("pages.pdf",std::ios::binary);
+    reply(std::string(std::istreambuf_iterator<char>(sample),{}));
+    auto pageReady=[&]{
+        for(int i=0;i<30000 && h.busy;i++){h.update();std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+        assert(h.reading && !h.busy && h.parts.size()==2 && !h.picture.empty());
+    };
+    pageReady();assert(h.part==0);
+    h.input(PadButtons::Right);pageReady();assert(h.part==1);
+    h.input(PadButtons::Triangle);assert(h.zoom==1);
+    h.input(PadButtons::Square);assert(h.markIndex()==0);
+    auto pdfPath=h.book.path;
+    h.input(PadButtons::Circle);assert(!h.reading && !h.pdf.doc);
+    h.readBook(pdfPath,"Magazine");pageReady();assert(h.part==1 && h.markIndex()==0);
+    h.input(PadButtons::Square);h.input(PadButtons::L1);h.input(PadButtons::Circle);
+    assert(!h.reading && !h.busy && h.positions[pdfPath].first==1);
+    h.back();
     click("Jellyfin books");assert(header=="Authorization: MediaBrowser test");
     assert(url.find("/media/Items?UserId=user1")!=std::string::npos);
     reply(R"({"Items":[{"Id":"item1","Name":"Comic","Container":"cbr","MediaSources":[{"Size":25}]}]})");

@@ -2,6 +2,13 @@
   "anvil": {
     "packed_sha256": "b40c63aae4507e5a81145dbacb99c5c2f6dcd02ad1b2cdd880f7333a19f36d09"
   },
+  "pdf": {
+    "engine": "https://github.com/wasm3/wasm3.git",
+    "revision": "28ecb9af6d2040e474a70f7cb7f43666740141fb",
+    "module": "https://github.com/hyzyla/pdfium.git",
+    "module_revision": "93dcb349b15b9e18e6ff42b89ebcf394e9e2752c",
+    "sha256": "beeaf5bbff216d555fecec7cd486072838c4632a2272d31b52ef1fd05008fe7c"
+  },
   "title": "PPSA98637",
   "engine": "https://github.com/sainsaji/EVO-PLAYER-PS5.git",
   "revision": "3d7804bf9cd7b08857f9b75057950193ef70df48",

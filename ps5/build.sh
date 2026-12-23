@@ -7,6 +7,7 @@ version=$1
 out=$(realpath -m "$2")
 sha=$(git rev-parse HEAD)
 field() { python3 -c 'import json,sys; print(json.load(open("ps5/lock.json"))[sys.argv[1]])' "$1"; }
+pdf_field() { python3 -c 'import json,sys; print(json.load(open("ps5/lock.json"))["pdf"][sys.argv[1]])' "$1"; }
 python3 -c 'from ps5.prepare import content_version; import sys; content_version(sys.argv[1])' "$version"
 for tool in docker git curl convert python3 g++; do command -v "$tool" > /dev/null; done
 python3 -B ps5/check_title.py
@@ -38,6 +39,24 @@ cp ps5/unarr.sh "$tree/scripts/pleazyng-unarr.sh"
 for notice in COPYING AUTHORS; do
   cp "$tree/third_party/unarr/$notice" "$tree/projects/evoplayer/assets/licenses/pleazyng/unarr-$notice"
 done
+# Use the same local-only PDFium module in host tests and on console.
+assets="$tree/projects/evoplayer/assets"
+git init -q "$scratch/wasm3"
+git -C "$scratch/wasm3" fetch --depth=1 --no-tags "$(pdf_field engine)" "$(pdf_field revision)"
+[[ $(git -C "$scratch/wasm3" rev-parse FETCH_HEAD) == "$(pdf_field revision)" ]]
+mkdir -p "$tree/third_party/wasm3"
+git -C "$scratch/wasm3" archive FETCH_HEAD -- source LICENSE | tar -x -C "$tree/third_party/wasm3"
+git init -q "$scratch/pdfium"
+git -C "$scratch/pdfium" fetch --depth=1 --no-tags "$(pdf_field module)" "$(pdf_field module_revision)"
+[[ $(git -C "$scratch/pdfium" rev-parse FETCH_HEAD) == "$(pdf_field module_revision)" ]]
+git -C "$scratch/pdfium" show FETCH_HEAD:src/vendor/pdfium.wasm > "$assets/pleazyng/pdfium.wasm"
+echo "$(pdf_field sha256)  $assets/pleazyng/pdfium.wasm" | sha256sum --check -
+for file in LICENSE.md THIRD_PARTY_NOTICES.md; do
+  git -C "$scratch/pdfium" show "FETCH_HEAD:$file" > "$assets/licenses/pleazyng/pdfium-$file"
+done
+cp "$tree/third_party/wasm3/LICENSE" "$assets/licenses/pleazyng/wasm3-LICENSE"
+cp ps5/pdf.sh "$tree/scripts/pleazyng-pdf.sh"
+cp ps5/pdf_host.c "$tree/scripts/pleazyng-pdf-host.c"
 bash ps5/tests/controller.sh "$tree/projects/evoplayer"
 grep -Fxq "ARG PS5_SDK_VERSION=$(field sdk)" "$tree/Dockerfile"
 grep -Fxq "ARG PACBREW_VERSION=$(field pacbrew)" "$tree/Dockerfile"

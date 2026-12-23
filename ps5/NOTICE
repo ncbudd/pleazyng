@@ -26,3 +26,8 @@ PS5 v1.2.0 by jmelovich and contributors are GPL-3.0-or-later. See each
 client's license and third-party notices in this folder. Both clients use
 the packaged player runtime. Their separate sources are in streaming/ in
 the source archive. Component revisions and digests are in components.json.
+
+PDF pages use PDFium from @hyzyla/pdfium in the wasm3 interpreter.
+See pdfium-LICENSE.md, pdfium-THIRD_PARTY_NOTICES.md and wasm3-LICENSE.
+The pinned PDFium module, interpreter sources and host bindings are
+included in the source package. See components.json for revisions.

@@ -19,6 +19,8 @@ PROVENANCE = "pleazyng-ps5-provenance.json"
 FFMPEG = f"third_party/ffmpeg/ffmpeg-{LOCK['ffmpeg']}.tar.xz"
 MOON_SOURCE = LOCK["streaming"]["moonlight"]["source"]
 REQUIRED = {
+    "assets/pleazyng/pdfium.wasm", "assets/licenses/pleazyng/pdfium-LICENSE.md",
+    "assets/licenses/pleazyng/pdfium-THIRD_PARTY_NOTICES.md", "assets/licenses/pleazyng/wasm3-LICENSE",
     "steam.bin", "moonlight.bin", "assets/fonts/inter-regular.huifont",
     "assets/licenses/pleazyng/moonlight/LICENSE", "assets/licenses/pleazyng/steam/LICENSE",
     "assets/licenses/pleazyng/moonlight/THIRD_PARTY_NOTICES.md",
@@ -50,10 +52,13 @@ def source_bundle(tree, target):
     require(digest(tree / FFMPEG) == LOCK["ffmpeg_sha256"], "FFmpeg source mismatch")
     tracked = subprocess.check_output(["git", "-C", tree, "ls-files", "--recurse-submodules", "-z"])
     files = set(tracked.decode().strip("\0").split("\0"))
-    for path in (tree / "third_party/unarr").rglob("*"):
-        require(not path.is_symlink(), "Unexpected comic library symlink")
-        if path.is_file():
-            files.add(path.relative_to(tree).as_posix())
+    for library in ("unarr", "wasm3"):
+        for path in (tree / "third_party" / library).rglob("*"):
+            require(not path.is_symlink(), "Unexpected reader library symlink")
+            if path.is_file():
+                files.add(path.relative_to(tree).as_posix())
+    files.update(["scripts/pleazyng-pdf.sh", "scripts/pleazyng-pdf-host.c",
+                  "projects/evoplayer/assets/pleazyng/pdfium.wasm"])
     files.add("scripts/pleazyng-unarr.sh")
     files.add("projects/evoplayer/assets/pleazyng/anvil-s.bin")
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
@@ -67,7 +72,7 @@ def source_bundle(tree, target):
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
-        for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
+        for pattern in ("*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/anvil-s-540p.onnx", "assets/motion_models/manifest.json",
@@ -82,6 +87,9 @@ def verify_source(path, version):
                 "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
                 "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
                 "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
+                "player/third_party/wasm3/source/m3_core.c", "player/third_party/wasm3/LICENSE",
+                "player/scripts/pleazyng-pdf.sh", "player/scripts/pleazyng-pdf-host.c",
+                "player/projects/evoplayer/assets/pleazyng/pdfium.wasm", "pleazyng/ps5/pdf_host.c",
                 "player/third_party/unarr/rar/rar.c", "player/third_party/unarr/_7z/_7z.c",
                 "player/third_party/unarr/COPYING", "player/scripts/pleazyng-unarr.sh",
                 "streaming/steam-source.tar.gz", "streaming/" + MOON_SOURCE["name"],
@@ -91,7 +99,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
-    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp"):
+    for name in ("hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:
@@ -149,6 +157,9 @@ def verify_folder(path, version):
                 params["applicationDrmType"] == "free" and params["attribute3"] & 0x400000,
                 "PS5 title, base/Pro, or version mismatch")
         require(json.loads(read("assets/licenses/pleazyng/components.json")) == LOCK, "Unexpected player revision")
+        require(hashlib.sha256(read("assets/pleazyng/pdfium.wasm")).hexdigest() == LOCK["pdf"]["sha256"],
+                "Incorrect PDFium module")
+        require(len(read("assets/licenses/pleazyng/pdfium-THIRD_PARTY_NOTICES.md")) > 10000, "Missing PDFium notices")
         require(hashlib.sha256(read("assets/pleazyng/anvil-s.bin")).hexdigest() == LOCK["anvil"]["packed_sha256"],
                 "Incorrect ANVIL-S weights")
         require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")
