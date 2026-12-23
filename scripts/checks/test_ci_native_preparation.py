@@ -73,6 +73,14 @@ class NativePreparationOrderTests(unittest.TestCase):
                              f'Build {platform.title()} native reliability tests')
                 self.assertRegex(build, rf'(?m)^\s+{re.escape(binary[1])} [\\`]\s*$')
 
+    def test_linux_milkrust_jobs_provide_rustup(self):
+        for workflow, lane in (('ci', 'linux-native-test'), ('ci', 'linux-packages'), ('build', 'linux-bundle')):
+            body = job((WORKFLOW.parent / f'{workflow}.yml').read_text(), lane)
+            launcher = step(body, 'Ensure Rust launcher for MilkRust')
+            self.assertIn('if ! command -v rustup', launcher)
+            self.assertIn('apt-get install -y --no-install-recommends rustup', launcher)
+            self.assertLess(body.index(launcher), body.index('Build bundled MilkRust for Linux'))
+
     def test_desktop_runtime_is_ready_before_flutter_and_cmake(self):
         text = WORKFLOW.read_text()
         for job_name, platform, architectures in (

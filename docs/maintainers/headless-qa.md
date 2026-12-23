@@ -319,3 +319,24 @@ sequentially in a checkout: concurrent builds can race on native dependency
 extraction. Select the emulator ABI explicitly for local JVM/APK validation to
 avoid compiling unused ABIs. An initial collision in this pass was repaired by
 serializing the runs; it was not an application test failure.
+
+### Saved game catalog without multicast routing
+
+On Linux with unprivileged user namespaces and cached Flutter dependencies,
+give the test process a dummy interface without a default route. This leaves
+the host network unchanged. Run after a normal Flutter test to warm the build
+and dependency caches.
+
+```bash
+unshare -Urn bash -ec '
+  ip link set lo up
+  ip link add dummy0 type dummy
+  ip addr add 10.1.2.3/32 dev dummy0
+  ip link set dummy0 up
+  flutter test --no-pub -j 1 --dart-define=PLEZY_TIZEN=true test/games/game_catalog_screen_test.dart
+'
+```
+
+The saved catalog should load and retire its details on profile change.
+A multicast failure on UDP port 5353 can produce a debug message. An uncaught
+socket exception or a missing saved game fails the test.

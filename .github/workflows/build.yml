@@ -5145,6 +5145,14 @@ jobs:
           path: ~/.cache/plezyng/dv-tools
           key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-dv-tools-${{ runner.arch }}-${{ hashFiles('tools/dv-engine/offline-runtime.lock.json') }}
 
+      - name: Ensure Rust launcher for MilkRust
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null; then
+            sudo apt-get install -y --no-install-recommends rustup
+          fi
+          rustup --version
+
       - name: Build bundled MilkRust for Linux
         shell: bash
         run: python3 scripts/visualizer/build_runtime.py --platform linux --architectures "${{ matrix.arch }}" --output build/visualizer-native

@@ -810,6 +810,14 @@ jobs:
             libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
+      - name: Ensure Rust launcher for MilkRust
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null; then
+            sudo apt-get install -y --no-install-recommends rustup
+          fi
+          rustup --version
+
       - name: Build bundled MilkRust for Linux
         shell: bash
         run: python3 scripts/visualizer/build_runtime.py --platform linux --architectures "x64" --output build/visualizer-native
@@ -1547,6 +1555,14 @@ jobs:
             echo "::error::the built libmpv does not link libwayland-client, so the video plane cannot work"
             exit 1
           }
+
+      - name: Ensure Rust launcher for MilkRust
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null; then
+            sudo apt-get install -y --no-install-recommends rustup
+          fi
+          rustup --version
 
       - name: Build bundled MilkRust for Linux
         shell: bash
