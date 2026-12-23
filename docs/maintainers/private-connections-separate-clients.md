@@ -25,11 +25,14 @@ path is source-controlled, so those request and playback points can be adapted.
 The missing part is a PS5-compatible userspace WireGuard and tailnet engine.
 
 A minimal Go C-archive probe using the repository's Go 1.27.5 and the pinned
-PS5 toolchain compiled into an archive. Linking the archive into a minimal PS5
+PS5 toolchain compiled into an archive. The archive's `go.o` has a `.tbss`
+section marked with the TLS flag, but linking the archive into a minimal PS5
 program failed in `ld.lld` with `go.o has an STT_TLS symbol but doesn't have an
-SHF_TLS section`. This rules out using the current shared Go engine as a
-drop-in PS5 archive with this toolchain. It does not prove that a separately
-written native engine is impossible. A qualifying implementation still needs
+SHF_TLS section`. The same error occurred with linker section garbage
+collection disabled. This confirms a Go/PS5 TLS ABI link problem under the
+tested toolchain, so the shared Go engine is not a drop-in PS5 archive today.
+It does not prove that a separately written native engine is impossible. A
+qualifying implementation still needs
 the WireGuard, Tailscale/Headscale and Tailcat data paths, protected profile
 storage, URL and redirect confinement, and coverage of API, artwork, manifests,
 byte ranges and native MPV playback before it can be advertised.
