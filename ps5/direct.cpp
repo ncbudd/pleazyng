@@ -4,6 +4,10 @@
 // on the controller/render thread. Only the latest complete frame is shown.
 #include "direct.hpp"
 #include "console_video.hpp"
+#ifdef PLZ_PC_NATIVE
+#include "evo_vdec_native.h"
+extern "C" evo_vdec_native *pleazyng_game_open(const evo_vdec_open_params *);
+#endif
 #include "audio.hpp"
 #include "client.h"
 #include "gs_http.h"
@@ -77,26 +81,102 @@ struct PcStream::Session {
     std::string result="Game session ended";
     Session(PcStream& pc,std::string path,int output,Quality mode)
         :pc(pc),dir(std::move(path)),quality(mode),slot(output),width(mode.height*16/9),height(mode.height){}
-    ~Session(){if(decoder)opus_decoder_destroy(decoder);}
+#ifdef PLZ_PC_NATIVE
+    evo_vdec_native *hardware=nullptr;
+    int64_t accessUnit=0;
+    int waiting=0;
+#endif
+    void releaseVideo(){
+#ifdef PLZ_PC_NATIVE
+        if(hardware)evo_vdec_native_close(hardware);
+        hardware=nullptr;
+#endif
+        pc.nativeVideo=false;
+    }
+    ~Session(){releaseVideo();if(decoder)opus_decoder_destroy(decoder);}
+    bool configureVideo(bool hevc,int w,int h,const uint8_t* extra=nullptr,size_t bytes=0){
+        releaseVideo();
+        if(w<0 || h<0 || w>4096 || h>2160 || !video.configure(hevc,extra,bytes))return false;
+#ifdef PLZ_PC_NATIVE
+        // Both protocols submit Annex B. A configuration record in avcC
+        // or hvcC form is handled by the ready software context instead.
+        if(w<1 || h<1 || ((w|h)&1) || (bytes && extra[0]==1))return true;
+        auto *par=avcodec_parameters_alloc();
+        if(!par)return true;
+        par->codec_type=AVMEDIA_TYPE_VIDEO;par->codec_id=hevc?AV_CODEC_ID_HEVC:AV_CODEC_ID_H264;
+        par->format=AV_PIX_FMT_YUV420P;par->bits_per_raw_sample=8;
+        par->width=w;par->height=h;
+        par->extradata=const_cast<uint8_t*>(extra);par->extradata_size=int(bytes);
+        evo_vdec_open_params params{};
+        params.backend=EVO_VDEC_BACKEND_NATIVE;
+        params.codec_id=par->codec_id;params.width=w;params.height=h;
+        params.extradata=extra;params.extradata_size=int(bytes);params.avctx_params=par;
+        hardware=pleazyng_game_open(&params);
+        par->extradata=nullptr;par->extradata_size=0;
+        avcodec_parameters_free(&par);
+        accessUnit=0;waiting=0;
+#endif
+        return true;
+    }
+#ifdef PLZ_PC_NATIVE
+    int decodeHardware(const uint8_t* data,int size,int& w,int& h){
+        const int64_t pts=accessUnit++*1000000/std::max(1,quality.fps);
+        if(evo_vdec_native_send(hardware,data,size,pts)!=0)return -1;
+        pp_frame surface{};
+        int result=evo_vdec_native_receive(hardware,&surface);
+        if(!result)return ++waiting<=16?0:-1;
+        const bool planar=surface.format==PP_FRAME_YUV420P;
+        if(result!=1 || (!planar && surface.format!=PP_FRAME_NV12) ||
+           !surface.width || surface.width>4096 || !surface.height || surface.height>2160 ||
+           ((surface.width|surface.height)&1))return -1;
+        AVFrame view{};
+        view.width=int(surface.width);view.height=int(surface.height);
+        view.format=planar?AV_PIX_FMT_YUV420P:AV_PIX_FMT_NV12;
+        view.colorspace=AVCOL_SPC_BT709;view.color_range=AVCOL_RANGE_MPEG;
+        for(int c=0;c<(planar?3:2);c++){
+            if(!surface.planes[c] || surface.strides[c]<(view.width>>(c && planar)))return -1;
+            view.data[c]=const_cast<uint8_t*>(surface.planes[c]);view.linesize[c]=surface.strides[c];
+        }
+        waiting=0;
+        return video.convert(&view,pixels,w,h)?1:-1;
+    }
+#endif
     bool cancelled()const{return pc.quit || ended;}
     bool decode(const uint8_t *data,size_t size){
         if(cancelled() || !data || size<4 || size>(8u<<20))return false;
-        uint32_t n=uint32_t(size);
-        batch.resize(n+4);std::memcpy(batch.data(),&n,4);
-        std::memcpy(batch.data()+4,data,n);
+        if(std::memcmp(data,"\0\0\1",3) && std::memcmp(data,"\0\0\0\1",4))return false;
         int w=0,h=0;
-        bool buffered=false;
-        if(!video.receive(batch.data(),batch.size(),1,pixels,w,h,&buffered)){
-            if(++failures>90)ended=true;
-            return false;
+#ifdef PLZ_PC_NATIVE
+        if(hardware){
+            int result=decodeHardware(data,int(size),w,h);
+            if(!result)return true;
+            if(result<0){
+                // Request a fresh keyframe for the software decoder. Keep
+                // the negotiated resolution, codec and frame rate intact.
+                releaseVideo();return false;
+            }
+            pc.nativeVideo=true;
+        }else
+#endif
+        {
+            uint32_t n=uint32_t(size);
+            batch.resize(n+4);std::memcpy(batch.data(),&n,4);
+            std::memcpy(batch.data()+4,data,n);
+            bool buffered=false;
+            if(!video.receive(batch.data(),batch.size(),1,pixels,w,h,&buffered)){
+                if(++failures>90)ended=true;
+                return false;
+            }
+            if(buffered)return true;
         }
-        if(buffered)return true;
         failures=0;
         {
             std::lock_guard<std::mutex> guard(pc.lock);
             pc.image.swap(pixels);pc.width=w;pc.height=h;pc.fresh=true;
         }
-        if(!showing.exchange(true))pc.publish(Playing,"Touchpad + Options closes the game");
+        if(!showing.exchange(true))pc.publish(Playing,pc.hardware()?
+            "PS5 hardware decoding   Touchpad + Options closes the game":
+            "FFmpeg decoding   Touchpad + Options closes the game");
         return true;
     }
     bool beginAudio(){
@@ -237,7 +317,7 @@ struct PcStream::Session {
             auto* s=static_cast<Session*>(ctx);
             if(!s || w<1 || h<1 || w>4096 || h>2160)return -1;
             if(fmt!=VIDEO_FORMAT_H264 && (fmt!=VIDEO_FORMAT_H265 || !s->quality.hevc))return -1;
-            return s->video.configure(fmt==VIDEO_FORMAT_H265)?0:-1;
+            return s->configureVideo(fmt==VIDEO_FORMAT_H265,w,h)?0:-1;
         };
         dr.submitDecodeUnit=moonVideo;
         ar.init=[](int,POPUS_MULTISTREAM_CONFIGURATION cf,void *ctx,int){

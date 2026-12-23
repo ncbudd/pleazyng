@@ -78,7 +78,7 @@ native=$(realpath "$6")
 cxx=${CXX:-c++}
 cxxflags=(-std=c++17 -O2 -fPIC -ffunction-sections -fdata-sections -I"$native" -I"$moon/include" -I"$steam/src" -I"$moon/third_party/opus/include")
 if [[ $4 == ps5 ]]; then
-    cxxflags+=(-fno-stack-protector -fno-plt -fno-exceptions -fno-rtti -I"$7/include")
+    cxxflags+=(-DPLZ_PC_NATIVE -I"$native/../../media/src" -I"$native/../../media/include" -I"$native/../../pp/include" -fno-stack-protector -fno-plt -fno-exceptions -fno-rtti -I"$7/include")
     # Use the same Opus release as the console Moonlight sources.
     cmake -S "$moon/third_party/opus" -B "$out/opus" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER="$(command -v "$cc")" -DCMAKE_AR="$(command -v "$ar")" \

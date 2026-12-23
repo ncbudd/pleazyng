@@ -133,7 +133,7 @@
             if(!cfg || !s || cfg->width>4096 || cfg->height>2160)return -1;
             bool hevc=cfg->codec==IHS_StreamVideoCodecHEVC;
             if(hevc?!s->quality.hevc:cfg->codec!=IHS_StreamVideoCodecH264)return -1;
-            return s->video.configure(hevc,cfg->codecData,cfg->codecDataLen)?0:-1;
+            return s->configureVideo(hevc,cfg->width,cfg->height,cfg->codecData,cfg->codecDataLen)?0:-1;
         };
         videoCallbacks.submit=[](IHS_Session *link,IHS_Buffer *b,IHS_StreamVideoFrameFlag,void *ctx){
             uint16_t id=IHS_SessionLastSubmittedVideoFrameId(link);

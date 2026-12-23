@@ -1,9 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Exercise the session callbacks with the same libraries as the PS5 target.
+#define PLZ_PC_NATIVE
 #include "../direct.cpp"
 #include <cassert>
 #include <sys/socket.h>
 #include <fstream>
+
+// Exercise the PS5-specific direct session with padded decoder surfaces.
+// The hardware entry points are simulated. FFmpeg recovery decodes real AUs.
+struct evo_vdec_native {
+    int opens=0,closes=0,sent=0;
+    bool available=false,broken=false,planar=false,stall=false;
+    std::vector<uint8_t> frame;
+} mock;
+
+extern "C" evo_vdec_native *pleazyng_game_open(const evo_vdec_open_params* args){
+    assert(args->width==3840 && args->height==2160 && args->backend==EVO_VDEC_BACKEND_NATIVE);
+    if(!mock.available)return nullptr;
+    assert(mock.opens==mock.closes);
+    ++mock.opens;mock.sent=0;
+    mock.frame.assign(3904*2160*3/2+64,128);
+    std::fill_n(mock.frame.begin(),3904*2160,235);
+    return &mock;
+}
+extern "C" int evo_vdec_native_send(evo_vdec_native* d,const uint8_t* data,int n,int64_t pts){
+    assert(d==&mock && data && n>=4 && pts==d->sent*1000000LL/60);
+    ++d->sent;return 0;
+}
+extern "C" int evo_vdec_native_receive(evo_vdec_native* d,pp_frame* surface){
+    if(d->stall || d->sent==1)return 0;
+    surface->format=d->planar?PP_FRAME_YUV420P:PP_FRAME_NV12;
+    surface->width=3840;surface->height=2160;
+    surface->planes[0]=d->frame.data();surface->planes[1]=surface->planes[0]+3904*2160;
+    if(d->planar)surface->planes[2]=surface->planes[1]+1952*1080;
+    surface->strides[0]=d->broken?64:3904;
+    surface->strides[1]=surface->strides[2]=d->planar?1952:3904;
+    return 1;
+}
+extern "C" void evo_vdec_native_close(evo_vdec_native* d){
+    assert(d==&mock && mock.opens==mock.closes+1);++mock.closes;
+}
 
 int main(){
     int udp=socket(AF_INET,SOCK_DGRAM,0);
@@ -47,7 +83,8 @@ int main(){
     assert(Pc::Session::newPin(pin) && std::strlen(pin)==4 && std::strspn(pin,"0123456789")==4);
     std::ifstream file("direct.h264",std::ios::binary);
     std::vector<uint8_t> encoded(std::istreambuf_iterator<char>(file),{});
-    assert(!encoded.empty() && client.decode(encoded.data(),encoded.size()));
+    assert(!encoded.empty() && client.configureVideo(false,3840,2160));
+    assert(client.decode(encoded.data(),encoded.size()) && !session.hardware());
     int w=0,h=0;
     std::vector<uint32_t> pixels;
     assert(session.picture(pixels,w,h) && w==3840 && h==2160 && (pixels.at(1000)&255)>235);
@@ -58,6 +95,25 @@ int main(){
     assert(!client.video.configure(true,nullptr,20));
     assert(client.video.configure(true) && client.decode(h265.data(),h265.size()));
     assert(session.picture(pixels,w,h) && w==3840 && h==2160 && (pixels.at(1000)>>16&255)>235);
+    mock.available=true;
+    assert(client.configureVideo(true,3840,2160));
+    assert(client.decode(h265.data(),h265.size()) && !session.hardware() && !session.picture(pixels,w,h));
+    for(bool planar:{false,true}){
+        mock.planar=planar;
+        assert(client.decode(h265.data(),h265.size()) && session.hardware());
+        assert(session.picture(pixels,w,h) && w==3840 && h==2160);
+        assert((pixels.front()&255)>245 && (pixels.back()&255)>245);
+    }
+    mock.broken=true;
+    assert(!client.decode(h265.data(),h265.size()) && !session.hardware() && mock.closes==1);
+    assert(client.decode(h265.data(),h265.size()) && !session.hardware());
+    assert(session.picture(pixels,w,h) && w==3840 && h==2160 && (pixels.at(1000)>>16&255)>235);
+    mock.stall=true;
+    assert(client.configureVideo(false,3840,2160));
+    for(int i=0;i<16;i++)assert(client.decode(encoded.data(),encoded.size()));
+    assert(!client.decode(encoded.data(),encoded.size()) && mock.closes==2);
+    assert(client.decode(encoded.data(),encoded.size()) && session.picture(pixels,w,h));
+    assert(w==3840 && h==2160 && (pixels.at(1000)&255)>235);
     assert(client.beginAudio());
     int error=0;
     auto *opus=opus_encoder_create(48000,2,OPUS_APPLICATION_AUDIO,&error);
@@ -77,5 +133,5 @@ int main(){
     assert(!session.start(".","127.0.0.1",1,0,{}));
     for(int i=0;i<1200 && session.closing();i++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     assert(!session.closing() && session.changed(state.revision,state) && state.phase==Pc::Finished);
-    std::puts("Direct PC host selection, 4K AVC and HEVC decode, Opus stereo, exclusive ownership and connection cleanup passed");
+    std::puts("Direct PC host selection, 4K AVC and HEVC decode, simulated PS5 surface delivery and same-size recovery, Opus stereo, exclusive ownership and connection cleanup passed");
 }

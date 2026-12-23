@@ -55,6 +55,7 @@ private:
     std::thread worker;
     std::atomic<bool> quit{false},done{true};
     std::atomic<int> selected{-1};
+    std::atomic<bool> nativeVideo{false};
     std::vector<uint32_t> image;
     int width=0,height=0;
     bool fresh=false;
@@ -72,6 +73,7 @@ public:
     bool picture(std::vector<uint32_t>& dst,int& w,int& h);
     void input(Pad next);
     void stop();
+    bool hardware()const{return nativeVideo.load();}
     bool closing()const{return !done.load();}
 };
 }

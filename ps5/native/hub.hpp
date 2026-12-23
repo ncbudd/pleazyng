@@ -655,6 +655,8 @@ struct Hub {
             string title=game.large?"Touchpad + Options  Close":
                 "Hold Touchpad    Triangle  Fullscreen    L1 / R1  Pane    Left  Mix    L2 / R2  Volume  "+
                 std::to_string(mosaic.gain[mosaic.focus])+"%";
+            if(game.direct && pw>0 && ph>0)
+                title+="   "+std::to_string(pw)+" × "+std::to_string(ph)+(computer.hardware()?"  Native":"  FFmpeg");
             p.title=title.c_str();
             p.pixels=game.large && !picture.empty()?picture.data():nullptr;
             p.w=game.large?pw:Mosaic::width;p.h=game.large?ph:Mosaic::height;p.loaded=p.pixels!=nullptr;

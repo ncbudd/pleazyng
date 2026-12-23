@@ -660,6 +660,42 @@ void pleazyng_fel_note(int active){
     if(active)atomic_fetch_add(&plz_composed,1);
     else atomic_fetch_add(&plz_compat,1);
 }''')
+    # The game and poster workers can attempt an open together. Serialize
+    # slot changes, including on-demand resize, and keep playback nonblocking
+    # if a different stream is opening. The decode loop never takes this lock.
+    replace(source, "evo_vdec_native *evo_vdec_native_open(const evo_vdec_open_params *p)\n{",
+            """static pthread_mutex_t plz_slots=PTHREAD_MUTEX_INITIALIZER;
+static void plz_close_slot(evo_vdec_native *v);
+static evo_vdec_native *plz_open_slot(const evo_vdec_open_params *p)
+{""")
+    replace(source, '            evo_vdec_native_close(n);\n            return NULL;', '            plz_close_slot(n);\n            return NULL;')
+    replace(source, '        evo_vdec_native_close(n);\n        return NULL;', '        plz_close_slot(n);\n        return NULL;')
+    replace(source,"void evo_vdec_native_close(evo_vdec_native *v)\n{","static void plz_close_slot(evo_vdec_native *v)\n{")
+    replace(source, "#else /* !EVO_APP_MODULE", """evo_vdec_native *evo_vdec_native_open(const evo_vdec_open_params *p)
+{
+    if(pthread_mutex_trylock(&plz_slots))return NULL;
+    evo_vdec_native *v=plz_open_slot(p);
+    pthread_mutex_unlock(&plz_slots);
+    return v;
+}
+void evo_vdec_native_close(evo_vdec_native *v)
+{
+    if(!v)return;
+    pthread_mutex_lock(&plz_slots);
+    plz_close_slot(v);
+    pthread_mutex_unlock(&plz_slots);
+}
+evo_vdec_native *pleazyng_game_open(const evo_vdec_open_params *p)
+{
+    evo_vdec_native *v=evo_vdec_native_open(p);
+    if(v)v->plz_live=1;
+    return v;
+}
+#else /* !EVO_APP_MODULE""")
+    # Direct game hosts send display-ordered low-latency access units. Leave
+    # ordinary movie playback's full reordering window unchanged.
+    replace(source, 'int threshold = v->flushing ? 0 : EVO_VDEC_REORDER_DEPTH;',
+            'int threshold = v->flushing || v->plz_live ? 0 : EVO_VDEC_REORDER_DEPTH;')
     # Keep a separate per-frame metadata object only for the Profile 7 path.
     replace(parser,'int evo_dovi_parse_annexb(evo_dovi_parser *p, const uint8_t *au, int size,\n                          evo_dovi_params *out)',
             '''int pleazyng_parse_metadata(evo_dovi_parser *p,const uint8_t *au,int size,
@@ -680,6 +716,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
     replace(source,'struct dovi_entry {','''struct dovi_entry {
     AVDOVIMetadata *metadata;''')
     replace(source,'struct evo_vdec_native {','''struct evo_vdec_native {
+    int plz_live;
     plz_fel fel;
     AVFrame *display;
     evo_dovi_params reconstructed;''')

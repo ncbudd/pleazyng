@@ -26,7 +26,7 @@ media+=("$tmp/pc/libdirect.a" "$tmp/pc/libmbedtls.a" "$tmp/pc/libmbedx509.a" "$t
 ffmpeg -nostdin -v error -f lavfi -i "color=red:s=3840x2160:r=60" -frames:v 1 -c:v libx264 -preset ultrafast -threads 2 -f h264 "$tmp/direct.h264"
 ffmpeg -nostdin -v error -f lavfi -i "color=blue:s=3840x2160:r=60" -frames:v 1 -c:v libx265 -preset ultrafast \
   -x265-params 'bframes=0:rc-lookahead=0:pools=1:frame-threads=1:log-level=error' -f hevc "$tmp/direct.hevc"
-g++ -std=c++17 -pthread -Ips5/native -I"$moon/src/gamestream" -I"$moon/third_party/moonlight-common-c/src" \
+g++ -std=c++17 -pthread -I"$player/media/src" -I"$player/media/include" -I"$player/pp/include" -Ips5/native -I"$moon/src/gamestream" -I"$moon/third_party/moonlight-common-c/src" \
   -I"$moon/third_party/mbedtls/include" -I"$moon/platform/ps5" -I"$moon/third_party/opus/include" \
   -I"$tmp/pc/ihs/include" -I"$steam/src" '-DMBEDTLS_CONFIG_FILE="mbedtls_ps5_config.h"' \
   ps5/tests/direct.cpp "${media[@]}" -o "$tmp/direct-test"
