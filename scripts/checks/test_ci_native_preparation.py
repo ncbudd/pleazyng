@@ -62,6 +62,22 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertIn('libdrm-dev', dependencies)
         self.assertIn('libwayland-dev', dependencies)
 
+    def test_thread_sanitizer_uses_hosted_runner_and_requires_tunable_aslr(self):
+        workflow = WORKFLOW.read_text()
+        native_job = yaml.safe_load(workflow)['jobs']['linux-native-test']
+        self.assertIn("matrix.sanitizer == 'thread'", native_job['runs-on'])
+        self.assertIn("'ubuntu-24.04'", native_job['runs-on'])
+        self.assertIn("needs.select-runners.outputs.linux_x64 == 'private'", native_job['runs-on'])
+
+        body = job(workflow, 'linux-native-test')
+        entropy = step(body, 'Set ThreadSanitizer-compatible ASLR entropy')
+        self.assertLess(body.index(entropy), body.index('Install Linux native test dependencies'))
+        self.assertLess(body.index(entropy), body.index('Run Linux native reliability tests'))
+        self.assertIn('sysctl -n vm.mmap_rnd_bits', entropy)
+        self.assertIn('sudo -n sysctl -w vm.mmap_rnd_bits=28', entropy)
+        self.assertIn('::error::', entropy)
+        self.assertNotIn('warning::', entropy)
+
     def test_desktop_native_builds_use_the_current_application_target(self):
         workflow = WORKFLOW.read_text()
         for platform in ('linux', 'windows'):
@@ -266,7 +282,7 @@ class NativePreparationOrderTests(unittest.TestCase):
                 self.assertLess(action_steps.index(upload), action_steps.index(cleanup))
 
     def test_flutter_shards_cover_each_test_once_with_deterministic_assignment(self):
-        from ci.flutter_test_shard import partition
+        from scripts.ci.flutter_test_shard import partition
         files = ['test/slow_test.dart', 'test/other_test.dart', 'test/new_test.dart', 'test/fast_test.dart']
         groups = partition(files, {files[0]: 100}, 3)
         self.assertEqual([files[0]], groups[0])

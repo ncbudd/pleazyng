@@ -746,7 +746,7 @@ jobs:
     name: Linux native reliability (${{ matrix.sanitizer }})
     if: ${{ (inputs.action != 'ios-motion' && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (inputs.execution_profile != 'hybrid' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))) && (inputs.runner_pool == 'public' || inputs.runner_pool == 'private' || inputs.runner_pool == 'hybrid') && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
     timeout-minutes: 60
-    runs-on: ${{ needs.select-runners.outputs.linux_x64 == 'private' && fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{2},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-linux-native-test"]}}', github.run_id, strategy.job-index, toJSON('x64'))) || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.sanitizer == 'thread' && 'ubuntu-24.04' || (needs.select-runners.outputs.linux_x64 == 'private' && fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{2},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-linux-native-test"]}}', github.run_id, strategy.job-index, toJSON('x64'))) || 'ubuntu-24.04') }}
     permissions:
       contents: read
     strategy:
@@ -765,6 +765,29 @@ jobs:
         run: |
           echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2
           exit 1
+      # The private JIT container denies writes to vm.mmap_rnd_bits. Run TSan
+      # on a disposable hosted VM and require its supported shadow-memory layout
+      # before spending time on native compilation.
+      - name: Set ThreadSanitizer-compatible ASLR entropy
+        if: matrix.sanitizer == 'thread'
+        shell: bash
+        run: |
+          current_bits="$(sysctl -n vm.mmap_rnd_bits)"
+          if [[ ! "$current_bits" =~ ^[0-9]+$ ]]; then
+            echo "::error::Cannot read vm.mmap_rnd_bits on the ThreadSanitizer runner."
+            exit 1
+          fi
+          if (( current_bits > 28 )); then
+            if ! sudo -n sysctl -w vm.mmap_rnd_bits=28; then
+              echo "::error::Cannot lower vm.mmap_rnd_bits for ThreadSanitizer."
+              exit 1
+            fi
+          fi
+          current_bits="$(sysctl -n vm.mmap_rnd_bits)"
+          if [[ ! "$current_bits" =~ ^[0-9]+$ ]] || (( current_bits > 28 )); then
+            echo "::error::ThreadSanitizer requires vm.mmap_rnd_bits <= 28."
+            exit 1
+          fi
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -860,21 +883,6 @@ jobs:
             video_params_test \
             experimental_render_api_test \
             plane_render_executor_test
-
-      # Older TSan runtimes reject high mmap entropy. Tune it when exposed,
-      # but always execute the tests: unavailable tuning is not qualification.
-      - name: Set ThreadSanitizer-compatible ASLR entropy
-        if: matrix.sanitizer == 'thread'
-        run: |
-          if ! current_bits="$(sysctl -n vm.mmap_rnd_bits)" || [[ ! "$current_bits" =~ ^[0-9]+$ ]]; then
-            echo "::warning::Kernel mmap entropy is unavailable; executing ThreadSanitizer tests without tuning."
-            exit 0
-          fi
-          if [ "$current_bits" -gt 28 ]; then
-            if ! sudo -n sysctl -w vm.mmap_rnd_bits=28; then
-              echo "::warning::Kernel mmap entropy cannot be lowered; ThreadSanitizer tests must still pass."
-            fi
-          fi
 
       - name: Run Linux native reliability tests
         run: |

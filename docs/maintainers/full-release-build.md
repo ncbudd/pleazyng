@@ -738,8 +738,9 @@ commit, creates its immutable `v<version>` tag, and dispatches one complete
 `action=release`, `mode=release` build. Verified native components are reused
 by content key and published digest; a second native or application build is
 not required merely to rename a candidate. All versioned builds require
-Android, Linux x64/ARM64, Windows x64/ARM64, universal macOS, iOS, tvOS, Tizen,
-and webOS. The webOS IPK, its actual app-source provenance, engine provenance,
+PS5 and PS5 Pro, Android, Linux x64/ARM64, Windows x64/ARM64, universal macOS,
+iOS, tvOS, Tizen and webOS. The Linux x64 portable archive also carries the
+PS5 Linux TV launcher. The webOS IPK, its actual app-source provenance, engine provenance,
 compatibility record, and checksums enter the release with the other platforms.
 Device qualification remains descriptive and does not gate inclusion of an
 implemented feature or platform. Apple jobs refresh their SwiftPM mirror after

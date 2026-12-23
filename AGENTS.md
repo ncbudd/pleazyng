@@ -30,6 +30,15 @@ Public pull-request code runs without secrets and with minimal permissions.
 Use GitHub-hosted disposable execution for untrusted code; never widen trusted
 runner-group access to admit it.
 
+## Build scratch and simulator preservation
+
+On `kspld0`, use the mounted NFS/LVM share at
+`/mnt/datapool_lvm_media/.codex-tasks/<task>/` for large release and test
+scratch. Verify the host, mount and available space before writing. Record
+retained output paths and clean task-owned outputs only after their consumers
+exit. Preserve installed iOS simulator runtimes and devices when reclaiming
+space; use task-scoped cleanup or the network share instead.
+
 ## CodeQL — owner directive, 2026-11-21
 
 Keep GitHub CodeQL default setup enabled for this repository. The owner has

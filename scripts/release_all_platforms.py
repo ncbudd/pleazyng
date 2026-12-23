@@ -3183,7 +3183,7 @@ def validate_release_outputs(
     if execution_profile == "hybrid":
         required.add("pleazyng-windows-arm64-portable.zip")
 
-    missing_platforms = missing_assets(assets, published_tag=tag if release.get("published_at") and release.get("draft") is False else "")
+    missing_platforms = missing_assets(assets, published_tag=tag)
     if missing_platforms:
         raise ReleaseError("Required public platform assets are missing: " + "; ".join(missing_platforms))
 

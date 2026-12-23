@@ -49,6 +49,12 @@ class DeliveryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'incomplete release coverage'):
                     delivery.release_version(broken, 'version: 3.0.30+189', 189)
 
+    def test_new_release_requires_ps5_but_legacy_release_does_not(self):
+        release = self.release()
+        release['tag_name'] = 'v3.0.62'
+        with self.assertRaisesRegex(ValueError, 'PS5:'):
+            delivery.release_version(release, 'version: 3.0.62+223', 189)
+
     def test_delivery_is_idempotent_serial_and_retry_throttled_per_track(self):
         now = dt.datetime.now(dt.timezone.utc)
         run = {'display_title': 'action:publish-app-stores:pool:public:tag:v3.0.29:channel:google-play:track:internal:status:completed',

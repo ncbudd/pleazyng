@@ -145,10 +145,16 @@ def adapt(tree, version):
     history.write_text(before + '''static const evo_changelog_item PLEAZYNG_CHANGES[] = {
     { EVO_CL_NEW, "OPEN PLEX, JELLYFIN, EMBY, M3U AND XTREAM FROM HOME" },
     { EVO_CL_NEW, "TRIANGLE SWITCHES BETWEEN SOURCES AND LIBRARY" },
+    { EVO_CL_NEW, "READ EPUB, TEXT, CBZ AND MAGAZINE LIBRARIES" },
+    { EVO_CL_NEW, "PLAY MUSIC AND LOCAL AUDIOBOOKS" },
+    { EVO_CL_NEW, "LISTEN TO PUBLIC RSS AND ATOM PODCASTS" },
+    { EVO_CL_NEW, "USE SEERR AND CHECK PLEAZYNG LIFETIME ACCESS" },
+    { EVO_CL_NEW, "SWITCH AUDIO BETWEEN TWO TO FOUR MULTIVIEW STREAMS" },
+    { EVO_CL_NEW, "LAUNCH MOONLIGHT AND STEAM REMOTE PLAY" },
     { EVO_CL_VERSION, "BASED ON EVO PLAYER 0.14.5. OLDER ENTRIES DESCRIBE THE ENGINE." }
 };
 
-''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 3 },' + after)
+''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 9 },' + after)
     notices = app / "assets/licenses/pleazyng"
     notices.mkdir(parents=True, exist_ok=True)
     for source, name in [(HERE / "NOTICE", "NOTICE"), (ROOT / "LICENSE", "GPL-3.0"),

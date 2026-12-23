@@ -29,7 +29,8 @@ class NixMetadataTests(unittest.TestCase):
         self.raw = ("a" * 64 + "  pleazyng-linux-x64.tar.gz\n" +
                     "b" * 64 + "  pleazyng-linux-arm64.tar.gz\n").encode()
         self.digest = hashlib.sha256(self.raw).hexdigest()
-        names = {p.replace("*", "org.snapetech.pleazyng") for ps in REQUIRED.values() for p in ps}
+        names = {p.replace("*", "org.snapetech.pleazyng")
+                 for platform, patterns in REQUIRED.items() if platform != "PS5" for p in patterns}
         names.add("SHA256SUMS.txt")
         self.metadata = {"id": 1, "tag_name": "v3.0.33", "draft": False, "prerelease": False,
                          "published_at": "2026-11-11T00:00:00Z", "assets": [

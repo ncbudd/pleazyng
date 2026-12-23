@@ -1,8 +1,9 @@
 # Changelog
 
 ## [Unreleased]
-- Add an experimental [native PS5 and PS5 Pro client](docs/maintainers/ps5.md) based on [EVO Player by sainsaji and contributors](https://github.com/sainsaji/EVO-PLAYER-PS5/tree/3d7804bf9cd7b08857f9b75057950193ef70df48). Open Plex, Jellyfin, Emby, M3U or Xtream directly from Home. Triangle switches to the library. Releases include an image, folder ZIP, corresponding source and a build record.
-- Add a native PS5 controller menu with multiview and selected-pane audio, Moonlight and Steam Remote Play clients, Seerr search and requests, subscriptions, local music and audiobooks, EPUB, TXT and CBZ reading, and Pleazyng sign-in and lifetime status.
+- Add an experimental [native PS5 and PS5 Pro client](docs/maintainers/ps5.md), independently adapted from the [EVO Player v0.14.5 release commit](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/3d7804bf9cd7b08857f9b75057950193ef70df48) by [@enigmaticrex](https://github.com/enigmaticrex) in [@sainsaji's project](https://github.com/sainsaji/EVO-PLAYER-PS5). Open Plex, Jellyfin, Emby, M3U or Xtream directly from Home; use Triangle to switch to the library. Releases include an image, folder ZIP, corresponding source and a build record.
+- Add a native PS5 controller menu with multiview and selected-pane audio, Seerr search and requests, public RSS and Atom subscriptions, local music and audiobooks, EPUB, TXT and CBZ reading, and Pleazyng sign-in and lifetime status. Independently package [ProsperoLight 1.000.380 by @BlackBearRevived](https://github.com/BlackBearRevived/ProsperoLight/commit/2264c2279f58a78533b785382e526e35c774e01f) and [Steam Link PS5 v1.2.0 by @jmelovich](https://github.com/jmelovich/Steam-Link-PS5/commit/731424c62377493dfa7fed24c94b69d3247a05fb) as separate game-streaming processes.
+- Run Linux ThreadSanitizer on a compatible hosted runner and fail before compilation if its ASLR entropy cannot be qualified.
 - Package the full Linux app for PS5 as `pleazyng-ps5-linux-x64.tar.xz`. Launch `pleazyng-ps5.sh` for controller navigation and fullscreen TV Home. The console package preserves shared libraries and leaves out four hardware-specific Intel and NVIDIA plugins.
 - Keep the saved game catalog available when a network blocks multicast discovery.
 - Install the Rust launcher on Linux build workers that need it for the bundled music visualizer.

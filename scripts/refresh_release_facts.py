@@ -69,9 +69,10 @@ def update(root: Path, metadata: dict, commit: str, observed: str) -> list[str]:
     readme_path = root / "README.md"
     readme = readme_path.read_text()
     start, end = readme.index("## Download\n"), readme.index("<details>", readme.index("## Download\n"))
+    ps5 = "PS5 and PS5 Pro, " if any(name.startswith("pleazyng-ps5-") for name in names) else ""
     download = f"""## Download
 
-[Pleazyng {tag[1:]} is published]({page}) with Android, Fire TV, Linux x64/ARM64, Windows x64/ARM64, universal macOS, iOS, tvOS, Tizen and webOS packages. See the [recorded GitHub publication evidence]({release['evidence']}) and [all releases](https://github.com/{REPOSITORY}/releases).
+[Pleazyng {tag[1:]} is published]({page}) with {ps5}Android, Fire TV, Linux x64/ARM64, Windows x64/ARM64, universal macOS, iOS, tvOS, Tizen and webOS packages. See the [recorded GitHub publication evidence]({release['evidence']}) and [all releases](https://github.com/{REPOSITORY}/releases).
 
 | Platform | Download |
 | --- | --- |
