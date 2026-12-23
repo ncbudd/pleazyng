@@ -281,6 +281,15 @@ class AndroidSdkTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args.args[0][-2:], ["--install", "ndk;29.0.14206865"])
 
+    def test_android_ci_exports_proxy_to_java_only_on_private_workers(self):
+        source = (MODULE.ROOT / ".github/workflows/ci.yml").read_text()
+        job = source.split("\n  android-test:\n", 1)[1].split("\n  native-format:", 1)[0]
+        proxy = job.index("python3 scripts/prepare_android_sdk.py proxy")
+        self.assertIn("runner.environment == 'self-hosted'", job[:proxy].rsplit("- name:", 1)[1])
+        self.assertLess(proxy, job.index("uses: android-actions/setup-android@"))
+        self.assertLess(proxy, job.index("./gradlew"))
+        self.assertLess(job.index("go-version-file: native/private_network/go.mod"), job.index("./gradlew"))
+
     def test_ci_release_and_games_install_after_android_setup(self):
         for filename in ("ci.yml", "build.yml", "games-native.yml"):
             source = (MODULE.ROOT / ".github/workflows" / filename).read_text()

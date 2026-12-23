@@ -519,6 +519,16 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
+      - name: Configure Java, Gradle and Robolectric for the private runner proxy
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: python3 scripts/prepare_android_sdk.py proxy
+
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
       - name: Verify public runner access to Maven Central mirror
         if: ${{ runner.environment == 'github-hosted' }}
         shell: bash

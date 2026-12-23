@@ -6,7 +6,7 @@
 - Install the Go version required by Private Connections before Linux and Android builds and TV acceptance tests.
 - Keep Flutter inside each Apple job’s verified APFS workspace and install Chromium’s required libraries for reader tests.
 - Document the current Google Play billing sandbox qualification state.
-- Fix Android test builds on private runners by using their network proxy for FFmpeg and Android SDK downloads.
+- Fix Android test builds on private runners by using their network proxy for FFmpeg, Android SDK, Gradle and Robolectric downloads.
 - Allow the MacBook Air to run all three Apple test suites and build unsigned release packages with the matching Xcode SDKs.
 - Select compatible hosted or private hybrid runners from fresh capacity and the reported hosted allowance, keeping native hosted fallback when private capacity is missing or stale.
 - Fix the private connection library build for LG webOS and check that the ARM library ships in the TV package.
