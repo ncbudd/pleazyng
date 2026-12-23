@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Expose provider title pages on PS5 with cast and watch actions, and align native library shelves with Flutter TV spacing.
 - Expand PS5 multiview with audio-only panes, floating layouts, independent sound selection and mute controls, and saved layouts that retain provider references but exclude stream URLs and credentials.
 - Extend the PS5 reader with RAR5 and WebP pages, image-based EPUB chapters, chapter-wide search, bookmarks, zoomed-page navigation, manga controls and explicit Komga progress actions; align the native theme, startup destinations and sidebar with TV navigation.
 - Pair separately tagged Profile 7 enhancement tracks only when stream identity and timestamps match, preserving base-layer fallback on invalid or missing pairs. Real-disc compatibility, sustained frame rate and Dolby Vision HDMI signalling remain unqualified.
