@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import builtins
-import os
-import plistlib
 from contextlib import ExitStack
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -88,31 +86,19 @@ class FlutterSdkCacheTest(unittest.TestCase):
         (workspace / "_temp").symlink_to(local_temp, target_is_directory=True)
         return home, runner / "_work/_temp", local_temp
 
-    def test_pinned_volume_cache_is_limited_to_one_job(self):
-        module = "scripts.cache_macos_flutter_sdk."
-        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
-            volume = Path(directory).resolve()
-            temp = volume / "runs" / ("a" * 32) / "runner/_work/_temp"
+    def test_job_temp_cannot_authorize_an_external_volume_or_the_home_itself(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            home = root / "home"
+            home.mkdir()
+            temp = root / "external" / "runs" / ("a" * 32) / "runner/_work/_temp"
             temp.mkdir(parents=True)
-            stack.enter_context(patch(module + "Path.home", return_value=volume / "home"))
-            stack.enter_context(patch(module + "JIT_VOLUME", volume))
-            stack.enter_context(patch.dict(os.environ, RUNNER_TEMP=str(temp)))
-            pin = stack.enter_context(patch(module + "JIT_PIN"))
-            pin.lstat.return_value = SimpleNamespace(st_mode=0o100440, st_uid=0)
-            pin.read_text.return_value = "pinned"
-            disk = {"MountPoint": str(volume), "FilesystemType": "apfs",
-                    "GlobalPermissionsEnabled": True, "VolumeUUID": "pinned"}
-            stack.enter_context(patch(module + "subprocess.check_output", return_value=plistlib.dumps(disk)))
-            cache = temp / "flutter-sdk"
-            self.assertEqual(_ensure_private_directory(cache), cache)
-            with self.assertRaises(RuntimeError):
-                _ensure_private_directory(volume / "runs" / ("b" * 32) / "flutter-sdk")
-            (cache / ".downloads").symlink_to(temp)
-            with self.assertRaisesRegex(RuntimeError, "symlink"):
-                _ensure_private_directory(cache / ".downloads")
-            pin.read_text.return_value = "another"
-            with self.assertRaisesRegex(RuntimeError, "Unexpected JIT volume"):
-                _ensure_private_directory(cache)
+            selected = require_per_job_cache_root(temp / "flutter-sdk", str(temp))
+            with patch("scripts.cache_macos_flutter_sdk.Path.home", return_value=home):
+                for path in (selected, home):
+                    with self.subTest(path=path), self.assertRaisesRegex(RuntimeError, "home directory"):
+                        _ensure_private_directory(path)
+            self.assertFalse(selected.exists())
 
     def test_runner_work_and_temp_aliases_select_the_physical_job_cache(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

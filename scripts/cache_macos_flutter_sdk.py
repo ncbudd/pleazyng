@@ -12,7 +12,6 @@ import json
 import os
 from pathlib import Path
 import re
-import plistlib
 import shutil
 import stat
 import subprocess
@@ -102,38 +101,6 @@ def _require_regular_or_missing(path: Path) -> None:
         raise RuntimeError(f"unexpected filesystem object in the Flutter cache: {path}")
 
 
-JIT_VOLUME = Path("/Volumes/ghaAir")
-JIT_PIN = Path("/usr/local/libexec/gha-jit-macos/workspace.uuid")
-
-
-def _volume_job_temp() -> Path:
-    """Trust only this worker's per-job temp on its administrator-pinned APFS mount."""
-    temp = Path(os.environ.get("RUNNER_TEMP", ""))
-    runs = JIT_VOLUME / "runs"
-    if not temp.is_relative_to(runs) or temp.resolve() != temp:
-        raise RuntimeError("Flutter cache requires the JIT home or pinned job volume")
-    parts = temp.relative_to(runs).parts
-    if (len(parts) != 4 or not re.fullmatch("[0-9a-f]{32}", parts[0])
-            or parts[1:] != ("runner", "_work", "_temp")):
-        raise RuntimeError("Unexpected JIT job temp path")
-    pin = JIT_PIN.lstat()
-    if not stat.S_ISREG(pin.st_mode) or pin.st_uid or pin.st_mode & 0o022:
-        raise RuntimeError("Unsafe JIT volume pin")
-    info = plistlib.loads(subprocess.check_output(
-        ["/usr/sbin/diskutil", "info", "-plist", str(JIT_VOLUME)], timeout=10))
-    if (info.get("VolumeUUID") != JIT_PIN.read_text().strip()
-            or info.get("MountPoint") != str(JIT_VOLUME)
-            or info.get("FilesystemType") != "apfs"
-            or info.get("GlobalPermissionsEnabled") is not True):
-        raise RuntimeError("Unexpected JIT volume")
-    for directory in (runs, runs / parts[0], temp):
-        entry = directory.stat()
-        if (entry.st_uid != os.getuid() or entry.st_dev != JIT_VOLUME.stat().st_dev
-                or not stat.S_ISDIR(entry.st_mode) or entry.st_mode & 0o022):
-            raise RuntimeError("Unsafe JIT job directory")
-    return temp
-
-
 def _ensure_private_directory(path: Path) -> Path:
     home = Path.home().resolve()
     expanded = path.expanduser()
@@ -141,11 +108,10 @@ def _ensure_private_directory(path: Path) -> Path:
         raise RuntimeError("Flutter cache path must be absolute")
     lexical = Path(os.path.abspath(expanded))
     resolved = lexical.resolve(strict=False)
-    base = home if lexical.is_relative_to(home) else _volume_job_temp()
-    if not lexical.is_relative_to(base) or not resolved.is_relative_to(base) or lexical == base:
-        raise RuntimeError("Flutter cache must stay inside the JIT job directory")
-    cursor = base
-    for part in lexical.relative_to(base).parts:
+    if lexical == home or not lexical.is_relative_to(home) or not resolved.is_relative_to(home):
+        raise RuntimeError("Flutter cache must stay inside the JIT user's home directory")
+    cursor = home
+    for part in lexical.relative_to(home).parts:
         cursor = cursor / part
         if cursor.is_symlink():
             raise RuntimeError(f"refusing a symlink in the Flutter cache path: {cursor}")

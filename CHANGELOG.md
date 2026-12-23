@@ -6,7 +6,7 @@
 - Run browser checks on hosted Ubuntu where Chromium can install its required system libraries.
 - Install Ruby and the archive tools needed to check Apple plugin selection and package contents on Linux runners.
 - Install the Go version required by Private Connections before Linux and Android builds and TV acceptance tests.
-- Keep Flutter inside each Apple job’s verified APFS workspace and install Chromium’s required libraries for reader tests.
+- Keep each private Apple job’s Flutter SDK cache on internal storage and install Chromium’s required libraries for reader tests.
 - Document the current Google Play billing sandbox qualification state.
 - Fix Android test builds on private runners by using their network proxy for FFmpeg, Android SDK, Gradle and Robolectric downloads.
 - Allow the MacBook Air to run all three Apple test suites and build unsigned release packages with the matching Xcode SDKs.
