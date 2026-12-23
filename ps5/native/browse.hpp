@@ -149,7 +149,7 @@
         for(auto &entry:localChoices)if(matchAt(entry.title,q)!=string::npos){
             add(entry.title,entry.started?"Continue":entry.reason,entry.source,
                 [this,ref=entry.ref,title=entry.title]{localOpen(ref,title);},{},nullptr,
-                entry.category=="Listen"?"Audio":"Reading");
+                entry.category=="Listen"?"Audio":entry.category=="Watch"?"Videos":"Reading");
         }
         for(auto &pick:picks)if(matchAt(pick.title,q)!=string::npos && localPickPath(pick.ref).empty())
             add(pick.title,pickSource(pick),"Saved picks",[this,pick]{openPick(pick);},{},nullptr,"Saved picks");

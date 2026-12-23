@@ -9,6 +9,29 @@ typedef struct {
     evo_provider_item_t *items;
 } plz_search;
 
+int pleazyng_plex_album(const char *id,char *base,size_t n,char *auth,size_t cap){
+    if(!id || !*id)return 0;
+    int index=plz_server_for_id(id,strlen(id));
+    if(index<0)return 0;
+    const plex_server_t *s=&plex_servers[index];
+    if(strncmp(s->uri,"https://",8) || !*s->access_token)return 0;
+    int a=snprintf(base,n,"%s",s->uri),b=snprintf(auth,cap,"X-Plex-Token: %s",s->access_token);
+    return a>0 && (size_t)a<n && b>0 && (size_t)b<cap;
+}
+
+// Require permission from the same account and server at resolution time.
+int pleazyng_plex_download(const char *id,const char *url){
+    int index;
+    char key[80];
+    if(!plex_signed_in() || !id || strncmp(id,"video:@",7) ||
+       !plex_parse_media_id(id,"video:",&index,key,sizeof key))return 0;
+    const plex_server_t *server=&plex_servers[index];
+    if(!server->allow_download || strncmp(server->uri,"https://",8))return 0;
+    if(!url)return 1;
+    size_t n=strlen(server->uri);
+    return !strncmp(url,server->uri,n) && !strncmp(url+n,"/library/parts/",15);
+}
+
 static void plz_plex_search_next(plz_search *s);
 
 static void plz_plex_collect(int ok,const evo_provider_item_t *items,int count,int more,void *arg){

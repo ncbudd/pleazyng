@@ -13,19 +13,22 @@
     void syncGallery(){
         using G=plztv::Gallery;
         if(!hasGallery()){gallery={};return;}
-        const int n=int(page.rows.size()),start=(page.pos/G::window)*G::window;
+        int window=page.albumSource.empty()?G::window:8;
+        const int n=int(page.rows.size()),start=(page.pos/window)*window;
         if(galleryGeneration!=generation || gallery.first!=start || gallery.total!=n){
             gallery={};galleryGeneration=generation;
+            gallery.album=!page.albumSource.empty();
             gallery.total=n;gallery.first=start;gallery.title=page.title;
             if(page.browse){
                 if(!page.browse->summary.empty())gallery.title+="   ·   "+page.browse->summary;
                 gallery.kinds=browseKinds(*page.browse);
                 gallery.currentKind=page.browse->kind;
             }
-            for(int i=start;i<std::min(start+G::window,n);i++){
+            for(int i=start;i<std::min(start+window,n);i++){
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
                 card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
+                if(gallery.album)card->icon=row.kind=="Albums"?"icon_folder_tree":"icon_list_video";
                 if(auto v=row.item){
                     card->favorite=v->favorite;card->watched=v->played;
                     if(v->duration>0 && v->resume>0)
@@ -48,6 +51,10 @@
             auto &row=page.rows[gallery.first+slot];
             // One new request per frame. Keep space in the network queue for
             // activation, playback and controller actions.
+            if(gallery.album){
+                if(row.cover.empty())continue;
+                albumPreview(row,card);break;
+            }
             if(artwork(row.cover,card,pendingPosters,row.item && row.item->provider=="plex"))break;
         }
     }
@@ -55,6 +62,7 @@
         using namespace PadButtons;
         using G=plztv::Gallery;
         if(!page.gallery || reading || mosaic.active)return false;
+        if(!page.albumSource.empty() && (keys&Options)){startSlideshow();return true;}
         if(page.browse){
             if(keys&Options){browseMenu();return true;}
             if(keys&TouchPad){search();return true;}
@@ -63,13 +71,14 @@
         if(page.rows.empty())return false;
         if(keys&Triangle){catalogList=!catalogList;save();return true;}
         if(!hasGallery())return false;
+        int columns=page.albumSource.empty()?G::columns:4;
         int &pos=page.pos,last=int(page.rows.size())-1;
         if(keys&Left)pos=std::max(0,pos-1);
         if(keys&Right)pos=std::min(last,pos+1);
-        if((keys&Up) && pos>=G::columns)pos-=G::columns;
-        if((keys&Down) && pos/G::columns<last/G::columns)pos=std::min(last,pos+G::columns);
-        if(keys&L1)pos=std::max(0,pos-G::window);
-        if(keys&R1)pos=std::min(last,pos+G::window);
+        if((keys&Up) && pos>=columns)pos-=columns;
+        if((keys&Down) && pos/columns<last/columns)pos=std::min(last,pos+columns);
+        if(keys&L1)pos=std::max(0,pos-2*columns);
+        if(keys&R1)pos=std::min(last,pos+2*columns);
         if(keys&Cross){Action fn=page.rows[pos].choose;fn();}
         return true;
     }

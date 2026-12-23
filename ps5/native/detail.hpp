@@ -2,7 +2,7 @@
 // Provider-backed TV title pages shared by Search and Explore.
     struct TitleTask {Hub *owner;unsigned version;TitlePtr item;int row;bool watched;};
     template<typename Target>
-    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false){
+    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false,const string& albumAuth={}){
         if(!web(url) || url.compare(0,8,"https://"))return false;
         struct Pending {
             std::weak_ptr<Target> target;
@@ -15,6 +15,10 @@
         const char *headers[]={"X-Pleazyng-Private: 1",auth};
         bool send=plex && evo_plex_art_auth_header(url.c_str(),auth,sizeof auth) &&
                   !std::strpbrk(auth,"\r\n");
+        if(!albumAuth.empty()){
+            if(albumAuth.find_first_of("\r\n")!=string::npos){delete req;return false;}
+            send=true;headers[1]=albumAuth.c_str();
+        }
         int rc=evo_net_request_async_image("GET",url.c_str(),nullptr,headers,send?2:1,
             [](int ok,int status,const char* data,size_t size,void *arg){
                 std::unique_ptr<Pending> request(static_cast<Pending*>(arg));
@@ -125,6 +129,8 @@
                 else page.hint="Already selected or all four panes are in use.";
             });
         }
+        if(!item->folder && !item->live && canDownload(*item))
+            add("Download","Save the original file on this console","",[this,item]{downloadTitle(item);});
         pickAction(item);
         if(src && src->item_action && !item->live){
             for(bool watched:{false,true})if(watched || item->provider!="plex")

@@ -89,7 +89,7 @@ template<class Fn> void visit(xmlNode* node, const Fn& fn) {
         if(n->type==XML_ELEMENT_NODE && fn(n)) visit(n->children,fn);
     }
 }
-struct Episode {string title,url,date;};
+struct Episode {string title,url,date,mime;size_t bytes=0;};
 inline vector<Episode> episodes(const string& src) {
     vector<Episode> out;
     auto doc=xml(src);
@@ -101,8 +101,14 @@ inline vector<Episode> episodes(const string& src) {
         for(auto c=n->children;c;c=c->next) {
             if(tag(c,"title")) e.title=takeXml(xmlNodeGetContent(c));
             if(tag(c,"pubDate") || tag(c,"published")) e.date=takeXml(xmlNodeGetContent(c));
-            if(tag(c,"enclosure") || (tag(c,"content") && attr(c,"type").find("audio/")==0)) e.url=attr(c,"url");
-            if(tag(c,"link") && attr(c,"rel")=="enclosure") e.url=attr(c,"href");
+            bool link=tag(c,"link") && attr(c,"rel")=="enclosure";
+            if(tag(c,"enclosure") || (tag(c,"content") && attr(c,"type").find("audio/")==0) || link){
+                e.url=attr(c,link?"href":"url");e.mime=attr(c,"type");
+                string length=attr(c,"length");
+                e.bytes=0;
+                if(!length.empty() && length.size()<=13 && length.find_first_not_of("0123456789")==string::npos)
+                    for(char c:length)e.bytes=e.bytes*10+(c-'0');
+            }
         }
         if(web(e.url) && !e.title.empty()) out.push_back(e);
         return false;

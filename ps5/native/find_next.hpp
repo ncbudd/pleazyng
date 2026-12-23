@@ -25,7 +25,8 @@
         auto slash=relative.find('/');
         if(slash==string::npos || !managedFolder(relative.substr(0,slash)) ||
            slash+1>=relative.size() || relative[slash+1]=='.' || relative.find('/',slash+1)!=string::npos)return {};
-        if(!audible(extension(relative)) && !readable(extension(relative)))return {};
+        if(!audible(extension(relative)) && !readable(extension(relative)) &&
+           !(relative.substr(0,slash)=="Downloads" && videoFile(extension(relative))))return {};
         string root=evo_data_dir();
         if(root.empty())return {};
         return root+(root.back()=='/'?"":"/")+relative;
@@ -43,7 +44,7 @@
         if(path.empty() || lstat(path.c_str(),&st) || !S_ISREG(st.st_mode)){
             page.hint="This file is no longer available.";return;
         }
-        if(audible(extension(path)))play(path,title);
+        if(audible(extension(path)) || videoFile(extension(path)))play(path,title);
         else readBook(path,title);
     }
     void collectLocal(){
@@ -64,9 +65,10 @@
                 string file=localPickPath(ref);
                 if(lstat(file.c_str(),&st) || !S_ISREG(st.st_mode))continue;
                 bool audio=audible(extension(title));
-                bool started=audio?recent_lookup(file.c_str())>0:positions.count(file)>0;
+                bool video=videoFile(extension(title));
+                bool started=(audio || video)?recent_lookup(file.c_str())>0:positions.count(file)>0;
                 localChoices.push_back({ref,title,started?"Continue where you left off":"In your "+shelf,
-                    audio?"Listen":"Read",shelf,{},nullptr,started,false});
+                    audio?"Listen":video?"Watch":"Read",shelf,{},nullptr,started,false});
                 if(localChoices.size()-start>=256)break;
             }
             closedir(dir);
@@ -160,7 +162,7 @@
                          c.row.cover,t,t->resume>0,t->played});
             }
         }
-        for(string type:{"Read","Listen"}){
+        for(string type:{"Read","Listen","Watch"}){
             groups.emplace_back();
             for(auto &c:localChoices)if(c.category==type)include(c);
         }

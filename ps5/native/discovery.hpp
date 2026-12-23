@@ -40,7 +40,7 @@
                 if(!*item.id || !*item.title)continue;
                 string title=item.title,id=item.id,detail=item.subtitle;
                 if(item.is_folder && item.detail!=2){
-                    h.add(title,detail,name,[&h,title,provider,id]{h.singleCatalog(title,provider,"",id,0);},item.art_url,nullptr,resultType(item));
+                    h.add(title,detail,name,[&h,title,provider,id,detail]{h.openLibrary(title,provider,id,detail);},item.art_url,nullptr,resultType(item));
                     continue;
                 }
                 auto data=toTitle(item,provider,name);

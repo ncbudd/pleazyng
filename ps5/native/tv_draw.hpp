@@ -220,8 +220,10 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     const auto &choice=*g->cards[g->focus-g->first];
     const Color accent=Color::rgb(choice.accent);
     constexpr float right=1920-contentRightInset;
-    constexpr float width=std::min(gridPosterSizeWidth,(right-contentLeft-cardGap*(Gallery::columns-1))/Gallery::columns);
-    constexpr float height=gridPosterSizeHeight;
+    const int columns=g->album?4:Gallery::columns;
+    float width=(right-contentLeft-cardGap*(columns-1))/columns;
+    if(!g->album)width=std::min(gridPosterSizeWidth,width);
+    const float height=g->album?width*10.6f/16.f:gridPosterSizeHeight;
     list.rounded_rect({0,0,1920,1080},0,p.bg_top);
     list.glow({1020,-380,700,435},168,400,accent.with_alpha(.23f));
     ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,97,49,kWhite);
@@ -234,8 +236,8 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     for(int i=0;i<int(g->cards.size());i++){
         const auto &card=*g->cards[i];
         bool focused=g->first+i==g->focus;
-        float x=contentLeft+(width+cardGap)*(i%Gallery::columns);
-        float y=181.f+gridRowPitch*(i/Gallery::columns);
+        float x=contentLeft+(width+cardGap)*(i%columns);
+        float y=181.f+gridRowPitch*(i/columns);
         pleazyngCard(list,ctx,card,x,y,width,height,focused,accent);
     }
     float left=contentLeft;
@@ -249,6 +251,7 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
         left+=w+12;
     }
     const char *help="Cross  Open     Options  Filter & sort     L2 / R2  Type     L1 / R1  Page     Triangle  List     Touchpad  Search     Square  Menu";
+    if(g->album)help="Cross  Open     Options  Slideshow     L1 / R1  Page     Triangle  List     Circle  Back";
     ui::text(list,f.regular,help,contentLeft,1010,21,p.text_faint);
     if(g->hint.find("unavailable")!=std::string::npos)
         ui::text(list,f.semibold,fit(f.semibold,g->hint,20,660),right,976,20,p.text_muted,Align::right);

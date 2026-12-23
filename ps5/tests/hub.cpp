@@ -23,7 +23,20 @@ struct ProviderHostScreen {
     static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
-int pleazyng_jellyfin_books(char* base,size_t,char* auth,size_t,char* user,size_t){
+int pleazyng_plex_album(const char *id,char *base,size_t,char *auth,size_t){
+    if(std::string(id)!="first")return 0;
+    std::strcpy(base,"https://plex.example");std::strcpy(auth,"X-Plex-Token: sample");return 1;
+}
+static bool allowPlex=true;
+int pleazyng_plex_download(const char *id,const char *url){
+    return allowPlex && !std::strcmp(id,"video:@first:42") &&
+        (!url || std::string(url).find("https://plex.example/library/parts/")==0);
+}
+int pleazyng_media_server(int emby,char* base,size_t,char* auth,size_t,char* user,size_t){
+    if(emby){
+        std::strcpy(base,"https://emby.example.org/emby");std::strcpy(user,"user2");
+        std::strcpy(auth,"X-Emby-Token: test");return 1;
+    }
     std::strcpy(base,"https://jelly.example.org/media");std::strcpy(user,"user1");
     std::strcpy(auth,"Authorization: MediaBrowser test");return 1;
 }
@@ -51,7 +64,7 @@ static evo_provider_resolve_cb resolved;
 static void* pending;
 int evo_provider_resolve_chain(const char* provider,const char* item,evo_provider_resolve_cb cb,void* arg){
     assert(std::string(provider)=="plex" || std::string(provider)=="jellyfin");
-    assert(std::string(item).find("v:")==0);
+    assert(std::string(item).find("v:")==0 || std::string(item)=="video:@first:42");
     resolved=cb;pending=arg;return 0;
 }
 RecentFileEntry recent_files[MAX_RECENT_FILES];
@@ -732,7 +745,99 @@ int main(int argc,char** argv){
     click("Podcasts");click("Subscribe");enter("https://example.org/feed");
     assert(header.empty() && post.empty());
     reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item></channel></rss>)");
+    click("Save episodes");click("Test");assert(url=="https://example.org/e.mp3" && header.empty());
+    reply("mp3");assert(h.page.hint=="Saved in Downloads");h.back();
     click("Test");assert(Application::getInstance().played=="https://example.org/e.mp3");h.back();h.back();
+    {
+        h.home();
+        auto film=std::make_shared<plz::TitleItem>();
+        film->title="Feature";film->provider="plex";film->id="video:@first:42";
+        h.titleScreen(film);allowPlex=false;click("Download");
+        assert(!h.busy && !callback);allowPlex=true;click("Download");assert(h.busy);
+        evo_stream_choice_t options[3]{};
+        for(int i=0;i<3;i++){
+            auto &c=options[i];c.width=i?3840:1280;c.height=i?2160:720;c.size_bytes=2097155+i;
+            std::strcpy(c.container,"mkv");std::strcpy(c.headers,"X-Plex-Token: t123\r\n");
+            std::strcpy(c.url,i==0?"https://plex.example/library/parts/low/file":
+                i==1?"https://plex.example/library/parts/hi/file":"https://bad.example/library/parts/evil/file");
+        }
+        resolved(1,options,3,pending);
+        assert(url=="https://plex.example/library/parts/hi/file?download=1" && header=="X-Plex-Token: t123");
+        reply(std::string(2097152,'x'),200);
+        assert(!callback && !h.busy && h.page.hint.find("ignored")!=std::string::npos);
+        click("Download");resolved(1,options,3,pending);h.input(PadButtons::Circle);
+        reply(std::string(2097152,'x'),206);assert(!callback && h.rail());
+        h.titleScreen(film);click("Download");resolved(1,options,3,pending);
+        assert(range=="Range: bytes=0-2097151");reply(std::string(2097152,'x'),206);
+        assert(range=="Range: bytes=2097152-2097155");reply("last",206);
+        assert(h.page.hint=="Saved in Downloads");h.back();
+        for(bool emby:{false,true}){
+            film->provider=emby?"emby":"jellyfin";film->id="i:episode";film->title=emby?"Drama":"Comedy";
+            h.titleScreen(film);click("Download");
+            auto endpoint=emby?"https://emby.example.org/emby":"https://jelly.example.org/media";
+            assert(url==std::string(endpoint)+(emby?"/Users/user2":"/Users/user1")+"/Items/episode?Fields=MediaSources,Path");
+            reply(R"({"Id":"episode","CanDownload":false,"Container":"mkv","Size":1234})");
+            assert(!callback && !h.busy);
+            click("Download");
+            reply(R"({"Id":"episode","Path":"https://invalid.example/evil.mp4","MediaSources":[{"Size":5}]})");
+            assert(url==std::string(endpoint)+"/Items/episode/Download" &&
+                header==(emby?"X-Emby-Token: test":"Authorization: MediaBrowser test"));
+            reply("12345");assert(h.page.hint=="Saved in Downloads");h.back();
+        }
+        h.collectLocal();int films=0;
+        for(auto &c:h.localChoices)if(c.category=="Watch")++films;
+        assert(films==3);
+        click("Downloads");
+        auto prefix=[](auto& r){return r.label.find("Feature - ")==0;};
+        auto it=std::find_if(h.page.rows.begin(),h.page.rows.end(),prefix);
+        assert(it!=h.page.rows.end());auto name=it->label;
+        click(name);std::string file="Downloads/"+name;
+        assert(Application::getInstance().played==file && plz::readSmall(file,3000000)==std::string(2097152,'x')+"last");
+        h.input(PadButtons::Options);click("Cancel");assert(!plz::readSmall(file,3000000).empty());
+        h.input(PadButtons::Options);click("Confirm");
+        assert(plz::readSmall(file,3000000).empty() && std::none_of(h.page.rows.begin(),h.page.rows.end(),prefix));
+        h.back();assert(h.rail());
+    }
+    click("Libraries");click("Photos and home videos");
+    {
+        auto large=plz::readSmall("poster.jpg",6<<20),small=plz::readSmall("play.jpg",6<<20);
+        assert(!large.empty() && !small.empty());
+        std::ofstream("Photos/Photo 10.jpg")<<small;
+        std::ofstream("Photos/Photo 2.jpg")<<large;
+        std::ofstream("Photos/video.mp4")<<"home";
+        click("Console");h.update();
+        assert(h.gallery.album && h.gallery.cards.size()==3 && h.gallery.cards[0]->width>0 &&
+               h.gallery.cards[0]->title=="Photo 2.jpg");
+        h.input(PadButtons::Options);
+        assert(h.photoActive && h.slideshow && h.pw==3840 && h.ph==2160);
+        h.input(PadButtons::Options);assert(h.slideSeconds==10);
+        h.slideAt={};h.update();
+        assert(h.page.pos==1 && h.pw==320 && h.ph==180);
+        h.input(PadButtons::Cross);assert(!h.slideshow);
+        h.input(PadButtons::Right);assert(h.page.pos==0 && h.pw==3840);
+        h.input(PadButtons::Triangle);h.input(PadButtons::Left);
+        assert(h.zoom==1 && h.panX<.5 && h.page.pos==0);
+        h.input(PadButtons::Circle);assert(!h.reading && !h.photoActive && h.page.pos==0);
+        click("video.mp4");assert(Application::getInstance().played=="Photos/video.mp4");h.back();
+        h.openLibrary("Camera","jellyfin","lib:photos:album1","Photos");
+        assert(url.find("https://jelly.example.org/media/Users/user1/Items?ParentId=album1")==0);
+        reply(R"({"TotalRecordCount":3,"Items":[{"Type":"Photo","Id":"one","Name":"Photo A"},{"Type":"Video","Id":"clip","Name":"Clip"},{"Type":"Photo","Id":"../evil","Name":"Bad"}]})");
+        assert(h.page.rows.size()==2);
+        click("Photo A");assert(header=="Authorization: MediaBrowser test" &&
+            url=="https://jelly.example.org/media/Items/one/Images/Primary");
+        reply(large);assert(h.photoActive && h.pw==3840);h.back();
+        click("Clip");assert(h.page.details && h.page.title=="Clip");h.back();h.back();
+        h.openLibrary("Camera","plex","lib:@first:9","Photos");
+        assert(url.find("https://plex.example/library/sections/9/all?")==0 && header=="X-Plex-Token: sample");
+        reply(R"(<MediaContainer><Directory title="Trip" ratingKey="12"/></MediaContainer>)");
+        click("Trip");assert(url.find("/library/metadata/12/children?")!=std::string::npos);
+        reply(R"(<MediaContainer><Photo title="View" ratingKey="23"><Media><Part key="/library/parts/44/still.jpg"/></Media></Photo><Photo title="Foreign" ratingKey="42"><Media><Part key="https://example.invalid/photo"/></Media></Photo></MediaContainer>)");
+        assert(h.page.rows.size()==1);click("View");
+        assert(url=="https://plex.example/library/parts/44/still.jpg" && header=="X-Plex-Token: sample");
+        h.input(PadButtons::Circle);reply(large);
+        assert(!h.photoActive && h.page.title=="Camera");h.back();
+        assert(h.page.title=="Photos and home videos");h.back();
+    }
     click("Books");click("Console");
     std::ofstream file("Books/One.txt");
     for(int i=0;i<80;i++)file<<"Some text\n";

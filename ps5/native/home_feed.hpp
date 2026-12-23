@@ -211,8 +211,8 @@
                 }
             }
             if(item.is_folder && item.detail!=2){
-                addHomeCard(q.band,ref,{title,item.subtitle,q.display,[this,provider,title,id]{
-                    singleCatalog(title,provider,"",id,0);
+                addHomeCard(q.band,ref,{title,item.subtitle,q.display,[this,provider,title,id,detail=string(item.subtitle)]{
+                    openLibrary(title,provider,id,detail);
                 },item.art_url});
             }else{
                 auto media=toTitle(item,provider,q.display);

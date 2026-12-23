@@ -38,6 +38,16 @@ def plex_home(app):
     source=app / "addons/src/provider_plex.c"
     replace(source,"static void plex_sign_out(void) { token[0] = 0;",
             "static void plz_clear_servers(void);\nstatic void plex_sign_out(void) { plz_clear_servers(); token[0] = 0;")
+    data=source.read_text()
+    if data.count('!strcmp(type, "artist") ? "Music" :')!=2:
+        raise ValueError("Check Plex photo library mapping")
+    source.write_text(data.replace('!strcmp(type, "artist") ? "Music" :',
+        '!strcmp(type, "photo") ? "Photos" : !strcmp(type, "artist") ? "Music" :'))
+    replace(source,"    int uri_count;", "    int allow_download;\n    int uri_count;")
+    replace(source,"        server->uri_count = ncand;", """        server->allow_download =
+            cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(resource,"owned")) ||
+            cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(resource,"allowSync"));
+        server->uri_count = ncand;""")
     replace(source,"static int plex_server_count;","static int plex_server_count;\n#include \"pleazyng/plex_identity.h\"")
     replace(source,"    long index = strtol(p, &end, 10);", """    long index;
     if (*p=='@') {
@@ -268,8 +278,8 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
     # Limit authenticated range responses as we read, even if the server
     # ignores Range and returns the entire file with chunked transfer.
     replace(net, "            size_t to_read = cap - total - 1;", """            size_t to_read = cap - total - 1;
-            if (private_request && header_count==3 && headers[2] &&
-                !strncmp(headers[2],"Range: bytes=",13)) {
+            if (private_request && header_count>=2 && headers[header_count-1] &&
+                !strncmp(headers[header_count-1],"Range: bytes=",13)) {
                 const size_t limit=(2u<<20)+131072;
                 if (total>=limit) {
                     free(buf);
@@ -304,10 +314,11 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
     video(app)
     navigation(app)
     gaming(app)
+    replace(app / "addons/src/addon_emby.c", '"Photos (not playable yet)"', '"Photos and home videos"')
     with (app / 'addons/src/addon_emby.c').open('a') as out:
         out.write("""
-int pleazyng_jellyfin_books(char *base,size_t n,char *auth,size_t cap,char *user,size_t uid){
-    ms_client_t *client=ms_client(MS_JELLYFIN);
+int pleazyng_media_server(int emby,char *base,size_t n,char *auth,size_t cap,char *user,size_t uid){
+    ms_client_t *client=ms_client(emby?MS_EMBY:MS_JELLYFIN);
     if(!client || !client->cfg.use_https || !ms_is_signed_in(client))return 0;
     ms_base(client,base,n);
     ms_auth_header(client,1,auth,cap);

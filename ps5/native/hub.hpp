@@ -36,7 +36,9 @@ extern "C" {
 #include "../../stb_image.h"
 
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
-extern "C" int pleazyng_jellyfin_books(char*,size_t,char*,size_t,char*,size_t);
+extern "C" int pleazyng_media_server(int,char*,size_t,char*,size_t,char*,size_t);
+extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
+extern "C" int pleazyng_plex_download(const char*,const char*);
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
@@ -91,6 +93,7 @@ struct Browse {
 };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false;
+    string downloadsDir{},albumSource{},albumBase{};
     std::shared_ptr<Browse> browse=nullptr;
 };
 struct Hub {
@@ -296,7 +299,9 @@ struct Hub {
         if(mosaic.active){mosaic.close();return;}
         if(reading){
             pdf.close();remotePages.clear();zoom=0;illustration=false;
-            if(!parts.empty()){
+            if(photoActive){
+                photoActive=slideshow=false;comic=false;
+            }else if(!parts.empty()){
                 if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
                 positions[book.path]={part,line};save();
             }
@@ -339,7 +344,7 @@ struct Hub {
             parts.resize(pdf.doc->pages);part=pdf.at;
             picture.swap(pdf.pixels);pdf.pixels.clear();pw=pdf.width;ph=pdf.height;
         }
-        updatePc();pumpGame();searchPage();updateGallery();updateHome();updateDeck();
+        updateSlideshow();updatePc();pumpGame();searchPage();updateGallery();updateHome();updateDeck();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -357,7 +362,7 @@ struct Hub {
         }
     }
     using Result=std::function<void(const string&)>;
-    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit; };
+    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged; };
     void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false,bool video=false){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
@@ -365,7 +370,7 @@ struct Hub {
         int count=privateCall?(credential.empty()?1:2):0;
         if(!extraHeader.empty())headers[count++]=extraHeader.c_str();
         if(video)headers[count++]="X-Pleazyng-Codec: h264";
-        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit};
+        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0};
         busy=true;
         int status=evo_net_request_async(patch?"PATCH":body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
             headers,count,
@@ -377,6 +382,9 @@ struct Hub {
                 if(r->account && code==401){
                     h->session.clear();h->login.clear();h->account(false);
                     h->page.hint="Session expired. Please sign in again.";return;
+                }
+                if(r->ranged && code>=200 && code<300 && code!=206){
+                    h->page.hint="The server ignored the requested byte range";return;
                 }
                 if(!ok || code<200 || code>=300 || size>r->limit || (!bytes && size)){
                     h->page.hint=code>0?"Request failed (HTTP "+std::to_string(code)+")":"Could not connect. Check the address and certificate.";
@@ -399,6 +407,8 @@ struct Hub {
 #include "game.hpp"
 #include "direct_menu.hpp"
 #include "remote.hpp"
+#include "download.hpp"
+#include "photos.hpp"
 #include "reader.hpp"
     void refresh(){
         fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
@@ -512,7 +522,14 @@ struct Hub {
             if(subscribe && std::find(feeds.begin(),feeds.end(),url)==feeds.end()){
                 feeds.push_back(url);podcasts(false);save();
             }
-            show("Episodes",url);
+            show("Episodes","Cross plays an episode. Choose Save episodes for offline playback.");
+            if(std::any_of(items.begin(),items.end(),canSaveEpisode)){
+                add("Save episodes","Choose an episode to save in Downloads","",[this,items]{
+                    show("Save episodes","Choose an episode. Circle cancels an active download.");
+                    for(auto &e:items)if(canSaveEpisode(e))
+                        add(e.title,e.date,"Save",[this,e]{saveEpisode(e);});
+                });
+            }
             for(auto& e:items)add(e.title,e.date,"Play",[this,e]{play(e.url,e.title);});
         },false);
     }
@@ -529,7 +546,7 @@ struct Hub {
             add("USB "+std::to_string(i),usb,"",[this,usb,audio]{folder(usb,audio);});
         }
     }
-    void folder(string path,bool audio,bool mixed=false){
+    void folder(string path,bool audio,bool mixed=false,bool remember=true){
         DIR* dir=opendir(path.c_str());
         if(!dir){page.hint="Storage unavailable";return;}
         vector<string> folders,files;
@@ -541,21 +558,22 @@ struct Hub {
             if(S_ISDIR(st.st_mode))folders.push_back(name);
             auto ext=extension(name);
             if(S_ISREG(st.st_mode) && (((mixed || audio) && audible(ext)) ||
-               ((mixed || !audio) && readable(ext))))files.push_back(name);
+               ((mixed || !audio) && readable(ext)) || (mixed && videoFile(ext))))files.push_back(name);
             if(folders.size()+files.size()>=1500)break;
         }
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
-        show(path.substr(path.rfind('/')+1),mixed?"Saved for offline playback":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text");
+        show(path.substr(path.rfind('/')+1),mixed?"Cross opens a file. Options removes a saved copy.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
+        if(mixed)page.downloadsDir=path;
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,mixed]{folder(path+"/"+name,audio,mixed);});
         for(auto& name:files){
             string full=path+"/"+name;
-            bool isAudio=audible(extension(name));
-            bool resume=isAudio?recent_lookup(full.c_str())>0:positions.count(full)>0;
-            add(name,resume?"Continue":"Open",extension(name),[this,full,name,isAudio]{
-                if(isAudio)play(full,name);else readBook(full,name);
-            });
+            bool playable=audible(extension(name)) || videoFile(extension(name));
+            bool resume=playable?recent_lookup(full.c_str())>0:positions.count(full)>0;
+            add(name,resume?"Continue":"Open",extension(name),[this,full,name,playable]{
+                if(playable)play(full,name);else readBook(full,name);
+            },{},nullptr,mixed?"Download":"");
         }
     }
     void readBook(const string& path,const string& title){
@@ -683,6 +701,7 @@ struct Hub {
                 show("Libraries","Choose a library");
                 add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{connectors();});
                 add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
+                add("Photos and home videos","Start a slideshow or play a video","",[this]{photoSources();});
                 add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
                 add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
                 add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
@@ -694,7 +713,7 @@ struct Hub {
             if(id=="liveTv")add("Live TV","Channels and playlists","icon_tv",[this]{openSource("iptv");});
             if(id=="explore")add("Explore","Browse libraries and discover new titles","icon_globe",[this]{explore();});
             if(id=="search")add("Search","All libraries and local files. Options opens recent searches.","icon_keyboard",[this]{search();});
-            if(id=="downloads")add("Downloads","Books and audio saved on this console","icon_download",[this]{
+            if(id=="downloads")add("Downloads","Movies, episodes, books and audio saved on this console","icon_download",[this]{
                 string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
             });
             if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
@@ -737,6 +756,10 @@ struct Hub {
         }
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
+        if(!reading && !mosaic.active && !page.downloadsDir.empty() && (keys&PadButtons::Options) &&
+           size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download"){
+            removeDownload(page.downloadsDir,page.rows[page.pos].label);return true;
+        }
         if(page.queryHistory && (keys&PadButtons::Options) && page.pos<int(recentQueries.size())){
             recentQueries.erase(recentQueries.begin()+page.pos);
             historyMenu(false);return true;
@@ -761,7 +784,7 @@ struct Hub {
                 promote(mosaic.focus);
             }
         }else if(reading && !toolsOpen){
-            readerInput(keys);
+            if(photoActive)photoInput(keys);else readerInput(keys);
         }else if(!page.rows.empty()){
             int count=(int)page.rows.size();
             if(keys&PadButtons::Up)page.pos=(page.pos+count-1)%count;
@@ -786,13 +809,19 @@ struct Hub {
             p.w=game.large?pw:Mosaic::width;p.h=game.large?ph:Mosaic::height;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
-        if(reading && !toolsOpen && markIndex()>=0)where+="   •   Bookmarked";
+        if(reading && !photoActive && !toolsOpen && markIndex()>=0)where+="   •   Bookmarked";
         const bool grid=mosaic.active && !reading;
         if(grid || (reading && !toolsOpen && (comic || illustration) && !busy)){
             evo_rmlui_image_params_t p{};
             string title=grid?gridStatus():bookName+"   /   "+where;
+            if(photoActive)title=bookName+"   /   "+std::to_string(page.pos+1)+" of "+std::to_string(page.rows.size());
             if(illustration && line<int(text.size()))title+="   /   "+text[line];
             if(mosaic.reading)title+="   /   L3  Pane    L2 / R2  Volume  "+std::to_string(mosaic.gain[mosaic.focus])+"%    R3  Mute    Touchpad  Move";
+            else if(photoActive){
+                if(zoom)title+="     D-pad  Pan    L1 / R1  Turn    Triangle  Zoom";
+                else if(slideshow)title+="     Cross  Pause    Options  "+std::to_string(slideSeconds)+"s    Circle  Close";
+                else title+="     Cross  Slideshow    Left / Right  Turn    Triangle  Zoom";
+            }
             else if(!grid)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
             p.title=title.c_str();
             p.pixels=!grid && !picture.empty()?picture.data():nullptr;

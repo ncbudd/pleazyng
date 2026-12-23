@@ -12,7 +12,7 @@ static int calls,finished;
 int evo_net_request_async(const char *method,const char *url,const char *post,const char **headers,
                           int n,evo_net_cb cb,void *user){
     if(strstr(url,"https://plex.tv/api/v2/resources?")){
-        static const char json[]="[{\"name\":\"Office\",\"provides\":\"server\",\"clientIdentifier\":\"first\",\"accessToken\":\"example\",\"connections\":[{\"uri\":\"https://plex.example\"}]}]";
+        static const char json[]="[{\"name\":\"Office\",\"provides\":\"server\",\"clientIdentifier\":\"first\",\"owned\":true,\"accessToken\":\"example\",\"connections\":[{\"uri\":\"https://plex.example\"}]}]";
         cb(1,200,json,sizeof json-1,user);return 0;
     }
     assert(!strcmp(method,"GET") && !post && strstr(url,expected));
@@ -91,4 +91,13 @@ int main(void){
     plz_clear_servers();
     assert(!p->resolve("video:@first:42",choice,NULL));
     assert(finished==10 && calls==11 && plex_server_count==1);
+    assert(pleazyng_plex_download("video:@first:42","https://plex.example/library/parts/13/file"));
+    assert(!pleazyng_plex_download("video:@first:42","https://plex.example.bad/library/parts/13/file"));
+    assert(!pleazyng_plex_download("video:0:42",NULL));
+    char base[512],auth[1536];
+    assert(pleazyng_plex_album("first",base,sizeof base,auth,sizeof auth));
+    assert(!strcmp(base,"https://plex.example") && !strcmp(auth,"X-Plex-Token: example"));
+    assert(!pleazyng_plex_album("other",base,sizeof base,auth,sizeof auth));
+    plex_servers[0].allow_download=0;
+    assert(!pleazyng_plex_download("video:@first:42",NULL));
 }

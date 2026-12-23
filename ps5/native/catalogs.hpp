@@ -78,7 +78,7 @@
     }
     void jellyBooks(int start,string query){
         char base[512]={},auth[1536]={},user[80]={};
-        if(!pleazyng_jellyfin_books(base,sizeof base,auth,sizeof auth,user,sizeof user) ||
+        if(!pleazyng_media_server(0,base,sizeof base,auth,sizeof auth,user,sizeof user) ||
            origin(base).empty() || safeId(user).empty()){
             page.hint="Sign in to Jellyfin over HTTPS in Media servers first";return;
         }

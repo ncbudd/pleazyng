@@ -20,6 +20,7 @@ struct Poster {
 struct Gallery {
     static constexpr int columns=gridColumns,window=2*columns;
     int first=0,total=0,focus=0;
+    bool album=false;
     std::string title,hint,currentKind;
     std::vector<std::string> kinds;
     std::vector<std::shared_ptr<Poster>> cards;
