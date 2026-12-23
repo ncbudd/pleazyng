@@ -432,6 +432,25 @@ restore, tip purchase, or consume completed. The two emulator windows and AVDs
 remain running and visible for the owner to continue the trial after the 2-step
 gate is cleared.
 
+### Visible UI follow-up — 2026-12-22
+
+No Google sign-in was retried after the Pixel 8 2-step challenge. On the
+purchase emulator, Settings → Support Pleazyng showed the active 31-day trial,
+the message that purchases are unavailable until the device is signed in to
+Google Play, and “In-app tips are unavailable right now.” Tapping
+`Restore lifetime purchase` again produced no visible state change. The restore
+emulator remains on the signed-out welcome screen. These are UI and
+availability checks only; no store transaction, purchase verifier result, Play
+consume result, or emulated cross-device restore completed.
+
+The purchase AVD first launched with 2 GiB of configured RAM and repeatedly
+logged Dart out-of-memory errors while Pleazyng remained on its splash screen.
+Restarting this task-owned AVD with 4 GiB of runtime RAM let Pleazyng load.
+Both task-owned AVDs and their keyboard/mouse-enabled mirrors remain visible on
+the Agent GUI VM display `:11`; their scrcpy tunnels use separate ports. No
+Play tester list, group, track, product, Worker setting, secret, or production
+rollout was changed.
+
 The production Worker rollout and secrets were not changed. Cloudflare's
 authenticated API-token list was inspected; it contains no active token named
 `Pleazyng billing sandbox deploy temporary`.
