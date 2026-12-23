@@ -219,6 +219,7 @@ class Mosaic {
     };
     std::array<Feed,4> feeds;
     int count=0;
+    std::vector<uint32_t> composite;
 public:
     // Layout coordinates in the TV interface, independent of image resolution.
     static constexpr int width=1920,height=1080,W=width/2,H=height/2;
@@ -287,13 +288,50 @@ public:
         f.pixelWidth=w;f.pixelHeight=h;++f.version;
         f.present=true;
     }
-    void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;reading=editing=active=false;}
+    void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;reading=editing=active=false;std::vector<uint32_t>().swap(composite);}
     void move(int delta){
         if(!active || !count)return;
         focus=((focus+delta)%count+count)%count;
         if(!locked)sound();
     }
     bool ready(int i)const{return i>=0 && i<count && feeds[i].present.load();}
+    // The alternate UI has a single image widget. If the AGC kit is
+    // unavailable, compose directly at the current display size.
+    const uint32_t* compose(int w,int h){
+        if(!active || w<320 || h<180 || w>4096 || h>2160)return nullptr;
+        composite.assign(size_t(w)*h+16,0xff0b0807u);
+        visit([&](int,const uint32_t* src,int sw,int sh,int x,int y,int bw,int bh,
+                  bool selected,bool audio,unsigned,bool){
+            int left=x*w/width,top=y*h/height;
+            int dw=(x+bw)*w/width-left,dh=(y+bh)*h/height-top;
+            uint32_t* dst=composite.data()+top*w+left;
+            for(int row=0;row<dh;row++)std::fill_n(dst+row*w,dw,0xff000000u);
+            if(src && sw>0 && sh>0){
+                int fw=std::max(1,std::min(dw,dh*sw/sh));
+                int fh=std::max(1,std::min(dh,dw*sh/sw));
+                uint32_t* base=dst+((dh-fh)/2)*w+(dw-fw)/2;
+                if(fw==sw && fh==sh){
+                    for(int row=0;row<fh;row++)std::copy_n(src+row*sw,sw,base+row*w);
+                }else if(auto* ctx=sws_getContext(sw,sh,AV_PIX_FMT_RGBA,fw,fh,AV_PIX_FMT_RGBA,
+                                                 SWS_BICUBIC,nullptr,nullptr,nullptr)){
+                    const uint8_t* from[]={reinterpret_cast<const uint8_t*>(src),nullptr,nullptr,nullptr};
+                    uint8_t* to[]={reinterpret_cast<uint8_t*>(base),nullptr,nullptr,nullptr};
+                    int stride[]={sw*4,0,0,0},pitch[]={w*4,0,0,0};
+                    sws_scale(ctx,from,stride,0,sh,to,pitch);sws_freeContext(ctx);
+                }
+            }
+            uint32_t border=selected?0xfffaf7f5u:0xff262321u;
+            for(int row=0;row<dh;row++){
+                auto line=dst+row*w;
+                if(row<2 || row>=dh-2)std::fill_n(line,dw,border);
+                else{
+                    line[0]=line[1]=line[dw-1]=line[dw-2]=border;
+                    if(audio && row>=dh-7 && row<dh-3)std::fill_n(line+4,dw/5,0xff8cebd2u);
+                }
+            }
+        });
+        return composite.data();
+    }
     // The visitor must upload synchronously. Feed storage remains valid until
     // it returns. No intermediate framebuffer or resampling is required.
     template<class Visitor> bool visit(Visitor paint){

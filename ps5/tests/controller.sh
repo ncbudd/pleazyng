@@ -29,6 +29,7 @@ g++ -std=c++17 -pthread -Ips5/native -I"$moon/src/gamestream" -I"$moon/third_par
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"
+ffmpeg -nostdin -v error -f lavfi -i "color=blue:s=3840x2160:r=1" -frames:v 1 -threads 1 "$tmp/poster.jpg"
 python3 - "$tmp" <<'PYFIX'
 from pathlib import Path
 import sys, zipfile

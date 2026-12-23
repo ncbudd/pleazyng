@@ -2,6 +2,7 @@
 // In-player transport for Pleazyng's steam-player gateway. Its existing
 // /roku media endpoints serve both Steam and Moonlight workers.
     ConsoleVideo gameDecoder;
+    uint32_t gameVersion=0;
     struct Game {
         string base,key,lastInput;
         uint64_t frame=0,audio=0;
@@ -69,6 +70,7 @@
                 if(h.picture.empty()){h.endGame("Game image decode failed");return;}
                 if(h.mosaic.active)h.mosaic.gameFrame(h.picture.data(),w,height);
             }
+            if(!sound)++h.gameVersion;
             after=seq;
         };
         int rc=evo_net_request_async("POST",(game.base+"/roku/"+op).c_str(),body.c_str(),headers,

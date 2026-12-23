@@ -65,6 +65,11 @@ int main(int argc, char** argv){
             assert(px && w==3840 && h==2160 && width==(layout?1920:960) && height==(layout?1080:540));
             assert(std::equal(tile.begin(),tile.end(),px));
         }));
+        if(layout){
+            auto output=hybrid.compose(3840,2160);
+            assert(output && output[1080*3840+1920]==tile[1080*3840+1920]);
+            assert(output[1080*3840+1921]==tile[1080*3840+1921]);
+        }
         hybrid.cycle();
     }
     hybrid.move(-1);assert(hybrid.focus==0);tone(44);

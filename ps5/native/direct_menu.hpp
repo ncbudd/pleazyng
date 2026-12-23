@@ -68,7 +68,10 @@
         }
         if(game.direct && !busy){
             if(game.alongside && !mosaic.active){auto reason=page.hint;endGame(reason);return;}
-            if(computer.picture(picture,pw,ph) && mosaic.active)mosaic.gameFrame(picture.data(),pw,ph);
+            if(computer.picture(picture,pw,ph)){
+                ++gameVersion;
+                if(mosaic.active)mosaic.gameFrame(picture.data(),pw,ph);
+            }
         }
     }
     void directChoices(){

@@ -142,7 +142,7 @@
         });
         if(!figures.empty())add("Chapter illustrations","Open an image at its original resolution",
             std::to_string(figures.size()),[this]{figureList(0);});
-        if(comic || illustration)add("Page direction","Swap Left and Right when viewing illustrated pages",
+        if(comic || illustration || !figures.empty())add("Page direction","Swap Left and Right for the illustrated chapter",
             rtl?"Right to left":"Left to right",[this]{rtl=!rtl;save();openTools();});
         auto key=keyFor(book.path);
         for(auto &m:bookmarks)if(m.key==key && m.part<(int)parts.size()){
@@ -200,11 +200,14 @@
             panY=std::clamp(panY+((keys&Down)?.125f:(keys&Up)?-.125f:0.f),0.f,1.f);
             return;
         }
-        if(keys&(Down|Cross|(image && rtl?Left:Right))){
+        // A chapter with figures must not change direction on each transition
+        // between a text page and an image.
+        bool reverse=rtl && (image || !figures.empty());
+        if(keys&(Down|Cross|(reverse?Left:Right))){
             if(line<lastLine())line=std::min(lastLine(),line+((keys&Down)?1:visibleLines()-1));
             else if(!comic && pastRow<int(text.size()))readRow(pastRow);
             else if(part+1<(int)parts.size())chapter(part+1);
-        }else if(keys&(Up|(image && rtl?Right:Left))){
+        }else if(keys&(Up|(reverse?Right:Left))){
             if(line>firstRow)line=std::max(firstRow,line-((keys&Up)?1:visibleLines()-1));
             else if(!comic && firstRow>0)readRow(firstRow-1);
             else if(part>0)chapter(part-1,60000);

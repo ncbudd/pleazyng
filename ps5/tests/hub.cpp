@@ -254,7 +254,9 @@ int main(int argc,char** argv){
     searchDone(1,&item,1,0,searchArg);
     h.update();assert(h.hasGallery() && h.gallery.cards.size()==1 && h.gallery.cards[0]->progress==.25f);
     assert(url=="https://library.example.org/background");
-    reply(plz::readSmall("play.jpg",512<<10));assert(h.gallery.cards[0]->width==320);
+    reply(plz::readSmall("poster.jpg",512<<10));
+    assert(h.gallery.cards[0]->width==3840 && h.gallery.cards[0]->height==2160);
+    assert(h.gallery.cards[0]->pixels.size()==3840*2160);
     h.input(PadButtons::Triangle);assert(!h.hasGallery());
     {plz::Hub restored;restored.load();assert(restored.catalogList);}
     h.input(PadButtons::Triangle);assert(h.hasGallery());
@@ -464,9 +466,10 @@ int main(int argc,char** argv){
     restored.readBook("./Books/One.txt","One.txt");assert(restored.line==line);restored.back();
     h.readBook("illustrated.epub","Illustrated");
     assert(h.reading && h.text.size()==4 && h.figures.size()==2 && h.pastRow==1 && h.line==0);
-    h.input(PadButtons::Right);
+    assert(h.rtl);h.input(PadButtons::Left);
     assert(h.illustration && h.line==1 && h.pw==320 && h.ph==180);
-    h.input(PadButtons::Right);assert(h.illustration && h.line==2);
+    h.input(PadButtons::Left);assert(h.illustration && h.line==2);
+    h.input(PadButtons::Options);click("Page direction");h.back();assert(!h.rtl);
     h.input(PadButtons::Square);assert(h.markIndex()>=0);
     h.input(PadButtons::Right);assert(!h.illustration && h.line==3 && h.text[h.line]=="End");
     h.input(PadButtons::Left);assert(h.illustration && h.markIndex()>=0);

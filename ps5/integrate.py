@@ -78,13 +78,7 @@ def integrate(app):
                 return EVO_NET_ERR_REDIRECTS;
             }
             size_t loc_len = 0;""")
-    # Expire viewer and live-stream textures once the in-flight GPU frames
-    # retire. Static artwork retains the normal cover-cache lifetime.
-    cache = app / "ui_kit/src/evo_hui_screens.cpp"
-    replace(cache, '"px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)',
-            '(tag == reinterpret_cast<std::uint64_t>(data) || (tag >> 48) == 0xf1ee || (tag >> 48) == 0xf1ef) ? "px:view:%p:%dx%d:%llx:%llx" : "px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)')
-    replace(cache, "++it->second.idle_frames > 120", '''++it->second.idle_frames >
-            (it->first.compare(0, 8, "px:view:") == 0 ? 4 : 120)''')
+    textures(app)
     package = app.parent.parent / "scripts/package-app.sh"
     copy = '    cp -a "$'+'{EVO}/assets" "$'+'{APPDIR}/assets"'
     replace(package, copy, copy + '''
@@ -357,6 +351,32 @@ static atomic_int plz_fel_auto=1;''')
         replace(decoder,start,start+'\n    plz_post_reset(&v->post);')
 
 
+def textures(app):
+    header=app / "ui_kit/include/evo_hui_screens.hpp"
+    cache=app / "ui_kit/src/evo_hui_screens.cpp"
+    kit=app / "ui_kit/src/evo_hui_app.cpp"
+    replace(header,'#define EVO_HUI_SCREENS_HPP', '#define EVO_HUI_SCREENS_HPP\n#include "pleazyng/video_textures.hpp"')
+    replace(header,'    virtual void release_texture(std::uint32_t handle) = 0;', """    virtual void release_texture(std::uint32_t handle) = 0;
+    virtual bool update_video(std::uint32_t,int,int,const std::uint8_t*){return false;}""")
+    replace(header,'    TextureHost &host_;','    TextureHost &host_;\n    plztv::VideoTextures video_;')
+    replace(kit,'    void release_texture(std::uint32_t handle) override', """    bool update_video(std::uint32_t id,int w,int h,const std::uint8_t* rgba) override
+    {
+        return batch_.update_texture(id,0,0,w,h,rgba,w*4);
+    }
+    void release_texture(std::uint32_t handle) override""")
+    replace(cache,'void TextureCache::clear()\n{','void TextureCache::clear()\n{\n    video_.clear(host_);')
+    replace(cache,'void TextureCache::tick()\n{','void TextureCache::tick()\n{\n    video_.tick(host_);')
+    replace(cache,'    /* The cover service decodes',"""    if ((tag >> 48) == 0xf1ee)
+        return video_.upload(host_,data,width,height,tag);
+    /* The cover service decodes""")
+    # Static viewer and gallery pixels use their pointer as a tag. Release
+    # these once their screen is gone, independent of texture dimensions.
+    replace(cache, '"px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)',
+            'tag == reinterpret_cast<std::uint64_t>(data) ? "px:view:%p:%dx%d:%llx:%llx" : "px:%p:%dx%d:%llx:%llx", static_cast<const void *>(data)')
+    replace(cache, "++it->second.idle_frames > 120", """++it->second.idle_frames >
+            (it->first.compare(0, 8, "px:view:") == 0 ? 4 : 120)""")
+
+
 def navigation(app):
     launch=app / 'core/src/screens/LaunchScreen.cpp'
     view=app / 'ui_kit/src/evo_hui_screens.cpp'
@@ -403,9 +423,15 @@ extern "C" int pleazyng_mosaic(bool book,PlzPaint paint,void* ctx){
     });
     return left?-1:1;
 }
-extern "C" bool pleazyng_game_frame(const void* pixels){
+extern "C" const uint32_t* pleazyng_software_grid(int w,int height){
     auto& h=plz::hub();
-    return h.game.live() && h.game.large && pixels && pixels==h.picture.data();
+    if(!h.visible || h.reading || (h.game.live() && h.game.large))return nullptr;
+    return h.mosaic.compose(w,height);
+}
+extern "C" uint64_t pleazyng_game_frame(const void* pixels){
+    auto& h=plz::hub();
+    return h.game.live() && h.game.large && pixels && pixels==h.picture.data()
+        ?(0xf1ee000400000000ULL|h.gameVersion):reinterpret_cast<uint64_t>(pixels);
 }
 extern "C" void pleazyng_viewport(const void *pixels,float *x,float *y,float *w,float *h){
     plz::hub().viewport(pixels,*x,*y,*w,*h);
@@ -422,11 +448,23 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
     return n;
 }
 """)
+    bridge=app / "ui_rml/src/evo_rmlui_bridge.cpp"
+    replace(bridge,'void evo_rmlui_render_image(uint32_t* framebuffer, int width, int height) {',
+            """extern "C" const uint32_t* pleazyng_software_grid(int,int);
+void evo_rmlui_render_image(uint32_t* framebuffer, int width, int height) {""")
+    replace(bridge,'    EvoRmlApp::Instance().RenderImage(framebuffer, width, height);',
+            """    if(auto* pixels=pleazyng_software_grid(width,height)){
+        EvoImageState view;
+        view.title="Multiview";view.loaded=true;view.pixels=pixels;
+        view.w=width;view.h=height;view.dims="Multiview";
+        EvoRmlApp::Instance().UpdateImageState(view);
+    }
+    EvoRmlApp::Instance().RenderImage(framebuffer, width, height);""")
     extra=app / "ui_kit/src/evo_hui_extra.cpp"
     replace(extra, 'void ReaderScreen::set(const evo_rmlui_reader_params_t &p)', """
 using PlzPaint=void(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
 extern "C" int pleazyng_mosaic(bool,PlzPaint,void*);
-extern "C" bool pleazyng_game_frame(const void*);
+extern "C" uint64_t pleazyng_game_frame(const void*);
 struct PlzScene {DrawList& list;const Context& ctx;};
 static void pleazyngPane(void* user,int i,const uint32_t* pixels,int w,int h,int x,int y,
                          int width,int height,bool focus,bool sound,unsigned version,bool ended){
@@ -457,8 +495,7 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
     bool grid=pleazyng_mosaic(false,pleazyngPane,&scene)!=0;
     if (grid || (loaded_ && pixels_ && w_ > 0 && h_ > 0))""")
     replace(extra,'uint32_t tex = ctx.textures.pixels(pixels_, w_, h_, reinterpret_cast<uint64_t>(pixels_));',
-            """uint32_t tex = grid?0:ctx.textures.pixels(pixels_, w_, h_, pleazyng_game_frame(pixels_)
-                          ?0xf1ef000000000000ULL:reinterpret_cast<uint64_t>(pixels_));""")
+            """uint32_t tex = grid?0:ctx.textures.pixels(pixels_, w_, h_, pleazyng_game_frame(pixels_));""")
     replace(extra,'std::string t = title_ + "   " + dim;', 'std::string t = grid ? title_ : title_ + "   " + dim;')
     replace(extra,'    Rect card{lx, 220, 1824.0f - lx, 760};',"""    const int pane=pleazyngCompanion(list,ctx);
     if(pane)lx=pane<0?744.f:40.f;

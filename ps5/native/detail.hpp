@@ -20,17 +20,14 @@
                 auto *bytes=reinterpret_cast<const stbi_uc*>(data);
                 int width=0,height=0,channels;
                 if(!stbi_info_from_memory(bytes,int(size),&width,&height,&channels) ||
-                   width<=0 || height<=0 || uint64_t(width)*height>2400000)return;
+                   width<=0 || height<=0 || uint64_t(width)*height>12000000)return;
                 auto *image=stbi_load_from_memory(bytes,int(size),&width,&height,&channels,4);
                 if(!image)return;
-                // Keep only display-sized thumbnails. Title pages get the
-                // original backdrop without holding onto the catalog pixels.
-                int step=request->counter?std::max(1,(std::max(width,height)+479)/480):1;
-                d->width=std::max(1,width/step);d->height=std::max(1,height/step);
-                d->pixels.resize(size_t(d->width)*d->height);
-                if(step==1)std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
-                else for(int y=0;y<d->height;y++)for(int x=0;x<d->width;x++)
-                    std::memcpy(&d->pixels[size_t(y)*d->width+x],image+4*(size_t(y)*width+x)*step,4);
+                // Keep the provider's original poster. Only visible cards own
+                // image data, and the renderer maps it directly onto the card.
+                d->width=width;d->height=height;
+                d->pixels.resize(size_t(width)*height);
+                std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
                 stbi_image_free(image);
                 d->accent=plztv::accent(d->pixels.data(),d->width,d->height);
             },req);
