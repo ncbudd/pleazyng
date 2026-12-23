@@ -27,7 +27,17 @@ int pleazyng_jellyfin_books(char* base,size_t,char* auth,size_t,char* user,size_
     std::strcpy(base,"https://jelly.example.org/media");std::strcpy(user,"user1");
     std::strcpy(auth,"Authorization: MediaBrowser test");return 1;
 }
+static std::string presentedCode, pairingHint;
+void evo_rmlui_update_list(const evo_rmlui_list_params_t *p){
+    presentedCode=p->empty_title?p->empty_title:"";pairingHint=p->empty_hint?p->empty_hint:"";
+}
+void evo_rmlui_render_list(uint32_t*,int,int){}
+void evo_rmlui_update_reader(const evo_rmlui_reader_params_t*){}
+void evo_rmlui_render_reader(uint32_t*,int,int){}
+void evo_rmlui_update_image(const evo_rmlui_image_params_t*){}
+void evo_rmlui_render_image(uint32_t*,int,int){}
 static evo_provider_t server;
+void evo_provider_set_enabled(const char*,int){}
 static evo_provider_items_cb searchDone;
 static void *searchArg;
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t){return 0;}
@@ -341,6 +351,31 @@ int main(int argc,char** argv){
         assert(kb);kb(value,context);kb=nullptr;h.update();
     };
     server.id="plex";server.name="Plex";server.caps=EVO_PROVIDER_CAP_SEARCH;
+    static int issued=0,polls=0,cancelled=0,linked=0;
+    server.is_configured=[](){return linked;};
+    server.is_signed_in=server.is_configured;
+    server.qc_start=[](evo_provider_qc_code_cb done,void* arg){
+        ++issued;
+        done(issued>1,issued==1?"Unable to request code":issued==2?"C0DE":"PLAY",arg);return 0;
+    };
+    server.qc_cancel=[](){++cancelled;};
+    server.qc_poll=[](evo_provider_qc_cb done,void* arg){
+        linked=++polls==2;done(linked,"",arg);return 0;
+    };
+    h.home();click("Connectors");click("Plex");assert(h.page.hint=="Unable to request code");
+    click("Request a new code");h.render(nullptr,3840,2160);
+    assert(presentedCode=="C0DE" && pairingHint.find("plex.tv/link")!=std::string::npos);
+    h.input(PadButtons::Triangle);h.render(nullptr,3840,2160);
+    assert(presentedCode=="PLAY" && issued==3);
+    h.input(PadButtons::Circle);assert(!h.pairing.provider && h.page.title=="Connectors");
+    click("Plex");h.pairing.expires={};h.update();
+    assert(!h.pairing.provider && h.page.hint.find("expired")!=std::string::npos);
+    click("Request a new code");h.pairing.next={};h.update();
+    assert(polls==1 && h.pairing.code=="PLAY");
+    h.pairing.next={};h.update();
+    assert(polls==2 && !h.pairing.provider && h.page.title=="Connectors" && cancelled>=3);
+    assert(h.page.rows[0].badge=="Connected");h.home();
+    server.qc_start=nullptr;server.qc_poll=nullptr;server.qc_cancel=nullptr;server.is_signed_in=nullptr;
     server.is_configured=[](){return 1;};
     server.search=[](const char* q,int page,evo_provider_items_cb done,void* arg){
         assert(!page && std::string(q)=="series");searchDone=done;searchArg=arg;return 0;

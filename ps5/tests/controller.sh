@@ -34,6 +34,11 @@ g++ -std=c++17 -pthread -I"$player/media/src" -I"$player/media/include" -I"$play
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex.c "$tmp/json.o" -lm -o "$tmp/plex"
 "$tmp/plex"
+gcc -O1 -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections "${flags[@]}" \
+  ps5/tests/connectors.c "$tmp/json.o" "$player/src/evo_error.c" \
+  "$player/addons/src/"{evo_provider_mgr,provider_plex,provider_jellyfin,provider_emby,addon_emby,provider_stremio,evo_stremio_account,provider_nuvio,provider_iptv,provider_xtream,xtream_epg}.c \
+  -lm -pthread -o "$tmp/connectors"
+(cd "$tmp" && ./connectors)
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"
 ffmpeg -nostdin -v error -f lavfi -i "color=blue:s=3840x2160:r=1" -frames:v 1 -threads 1 "$tmp/poster.jpg"

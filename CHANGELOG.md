@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add direct PS5 connector sign-in with four-character Plex codes, code replacement, polling and retry. Prevent cancelled Plex, Jellyfin, Emby and Stremio requests from completing in a later session. Test all seven native providers in the packaged player.
+
 - Resume seekable titles in PS5 Multiview and carry the selected position into the regular player. Prepare frames ahead of presentation, use contiguous full-width texture uploads and drain delayed pictures at the end of a video.
 
 - Evaluate each ANVIL layer once per row on PS5. Preserve full-width 4K corrections while reducing repeated computation and memory use for both desktop models.

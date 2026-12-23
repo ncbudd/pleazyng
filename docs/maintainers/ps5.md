@@ -33,6 +33,14 @@ The phone diagnostics page keeps playback details local. Opening a GitHub draft 
 
 The native client uses the EVO media engine, its FFmpeg fallback and native controller interface. The console and connected display determine the actual decoder, audio route and HDR output. A tone-mapped Dolby Vision stream does not prove native Dolby Vision output or Profile 7 FEL playback.
 
+### Sign in on a TV
+
+Open **Connectors → Plex**. Enter the four characters shown on the TV at [plex.tv/link](https://plex.tv/link) from your signed-in phone or computer. The console checks approval every few seconds. Triangle replaces a code and Circle cancels. A rejected request opens a retry screen. Select Plex again after approval to open the library.
+
+**Jellyfin** accepts a server address including its base path, then offers Quick Connect. Press Square to switch to a password. **Emby** uses the server username and password. For an account without a password, cancel the keyboard and select **Passwordless user**. **Stremio** uses [link.stremio.com](https://link.stremio.com). **Manage sources** provides discovery, editing, sign-out, manual add-ons, playlist files and the legacy provider picker. The Connectors screen also opens the remote book catalogs, Seerr, game pairing and the Pleazyng account.
+
+For hardware verification, start from a signed-out console, request a replacement code, cancel during a poll and open the same connector again. Only the active code may link this installation. Approve it and confirm the intended server appears, persists across restart and disappears after sign-out. Record HTTP status or the visible error only. Never attach a code, session token or an unredacted URL.
+
 ### Controller guide
 
 | Menu item | How to use it |

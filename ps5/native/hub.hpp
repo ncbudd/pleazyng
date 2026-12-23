@@ -107,6 +107,7 @@ struct Hub {
 #include "tv_navigation.hpp"
 #include "home_feed.hpp"
 #include "find_next.hpp"
+#include "connectors.hpp"
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
         add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
@@ -193,6 +194,7 @@ struct Hub {
         if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item)});
     }
     void back(){
+        cancelPairing();
         if(game.live()){endGame("Game closed");abandonResolution();return;}
         if(pcMenu){computer.stop();pcMenu=false;}
         if(page.title=="Remote libraries"){remoteAuth.clear();remoteBase.clear();}
@@ -230,6 +232,7 @@ struct Hub {
         else evo_keyboard_open(title,"",510,capture,this);
     }
     void update(){
+        pollPairing();
         if(refreshHome){
             refreshHome=false;
             if(page.homeFeed && visible)openHome(false);
@@ -576,6 +579,7 @@ struct Hub {
         });
     }
     void home(){
+        cancelPairing();
         libraryLinks.clear();dashboard.reset();refreshHome=false;sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
         // Use the TV rail order. Each generated route has exactly one row.
@@ -583,7 +587,7 @@ struct Hub {
             if(id=="discover")add("Home","Continue watching, favorites and sources","icon_home",[this]{openHome();});
             if(id=="libraries")add("Libraries","Browse media and reading sources","icon_folder_tree",[this]{
                 show("Libraries","Choose a library");
-                add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
+                add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{connectors();});
                 add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
                 add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
                 add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
@@ -604,7 +608,7 @@ struct Hub {
             if(id=="music")add("Music","Albums and songs on this console or USB","icon_speaker",[this]{shelf("Music",true);});
             if(id=="find-next")add("Find your next","Choose something to watch","icon_sparkles",[this]{findNext();});
             if(id=="saved-picks")add("Saved picks","Your list on this console","icon_favorites",[this]{savedPicks();});
-            if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{openSource("");});
+            if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{connectors();});
             if(id=="multiview")add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});
             if(id=="settings"){
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
@@ -624,6 +628,12 @@ struct Hub {
     bool input(uint32_t keys){
         if(game.live())return true;
         if(evo_keyboard_is_open())return true;
+        if(auto p=pairing.provider){
+            if(keys&PadButtons::Circle)back();
+            else if(!busy && (keys&PadButtons::Triangle))startPairing(p,false);
+            else if(!busy && (keys&PadButtons::Square) && p->sign_in)passwordLogin(p,false);
+            return true;
+        }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
         if(railInput(keys) || deckInput(keys))return true;
         if(mosaic.active && !reading && editStack(keys))return true;
@@ -722,6 +732,15 @@ struct Hub {
         p.loading=busy;p.loading_text=loading.c_str();p.is_empty=!p.total_count;
         p.empty_title="No items found";p.empty_hint=page.hint.c_str();
         p.hint_count=2;p.hints[0]={"../icons/btn_cross.png","Select"};p.hints[1]={"../icons/btn_circle.png","Back"};
+        if(pairing.provider && !busy){
+            p.is_empty=1;
+            p.empty_title=pairing.code.empty()?"Requesting code…":pairing.code.c_str();
+            p.empty_hint=page.hint.c_str();p.subtitle="Link this console";
+            p.hints[0]={"../icons/btn_triangle.png","New code"};
+            if(pairing.provider->sign_in){
+                p.hint_count=3;p.hints[2]={"../icons/btn_square.png","Use password"};
+            }
+        }
         if(page.gallery && catalogList && !busy){
             p.hint_count=3;p.hints[2]={"../icons/btn_triangle.png","Poster view"};
         }

@@ -68,7 +68,7 @@
         vector<const evo_provider_t*> servers;
         for(int i=0;i<evo_provider_count();i++){
             auto *p=evo_provider_at(i);
-            if(!p || !p->id || !p->is_configured || !p->is_configured())continue;
+            if(!p || !p->id || !p->is_configured || !p->is_configured() || (p->needs_sign_in && p->needs_sign_in()))continue;
             if(search?((p->caps&EVO_PROVIDER_CAP_SEARCH) && p->search):
                       ((p->caps&EVO_PROVIDER_CAP_CATALOG) && p->list_catalog))
                 servers.push_back(p);
@@ -82,7 +82,7 @@
             add(name,"Browse library","",[this,id,name]{singleCatalog(name,id,"","",0);});
         }
         add("Seerr","Discover, search and request media","",[this]{seerr();});
-        add("Media servers","Add or reconnect a server","",[this]{openSource("");});
+        add("Media servers","Add or reconnect a server","",[this]{connectors();});
     }
     void search(){
         prompt("Search connected media servers and recent items",[this](string q){

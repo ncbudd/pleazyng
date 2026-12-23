@@ -64,7 +64,8 @@ def source_bundle(tree, target):
     files.add("scripts/pleazyng-unarr.sh")
     files.update(f"projects/evoplayer/assets/pleazyng/anvil-{key}.bin" for key in ("s", "m"))
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp", "projects/evoplayer/include/pleazyng/plex_catalog.h",
-                  "projects/evoplayer/include/pleazyng/plex_identity.h"])
+                  "projects/evoplayer/include/pleazyng/plex_identity.h",
+                  "projects/evoplayer/include/pleazyng/plex_pairing.h"])
     for path in (tree / "projects/evoplayer/include/pleazyng").glob("*.hpp"):
         files.add(path.relative_to(tree).as_posix())
     for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
@@ -107,7 +108,7 @@ def verify_source(path, version):
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
-    for name in ("direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "home_feed.hpp", "find_next.hpp", "picks.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
+    for name in ("direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "plex_pairing.h", "connectors.hpp", "home_feed.hpp", "find_next.hpp", "picks.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:
@@ -181,7 +182,8 @@ def verify_folder(path, version):
         binary = read("eboot.bin")
         require(len(binary) > 1_000_000 and binary[:4] == bytes.fromhex("4f153d1d"), "Invalid PS5 executable")
         for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
-                       b"X-Plex-Product: Pleazyng", b"ALL SOURCES", b"Multiview", b"Pleazyng account",
+                       b"X-Plex-Product: Pleazyng", b"strong=false", b"plex.tv/link", b"Request a new code",
+                       b"ALL SOURCES", b"Multiview", b"Pleazyng account",
                        b"/app0/moonlight.bin", b"/app0/steam.bin", b"/roku/start", b"X-Pleazyng-Sequence: frame",
                        b"Connect to Sunshine", b"Connect to Steam", b"Read with Multiview", b"PS5 hardware decoding",
                        b"Profile 7 frames this session", b"NEURAL", b"Remote libraries", b"Add to Multiview", b"CBZ, CB7, CBR",

@@ -134,6 +134,11 @@ def plex_home(app):
 
 def integrate(app):
     plex_home(app)
+    if __package__:
+        from .connectors import wire
+    else:
+        from connectors import wire
+    wire(app, replace)
     # Ask the server for its source image, including the backdrop. The TV
     # renderer fits artwork to its final bounds after decoding it.
     images=app / "addons/src/addon_emby.c"
