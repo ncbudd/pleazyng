@@ -104,9 +104,13 @@ class NativePreparationOrderTests(unittest.TestCase):
 
     def test_android_jvm_tests_provide_rustup_for_milkrust_asset_staging(self):
         body = job(WORKFLOW.read_text(), 'android-test')
-        launcher = step(body, 'Ensure Rust launcher for Android runtime staging')
-        self.assertIn('if ! command -v rustup', launcher)
-        self.assertIn('apt-get install -y --no-install-recommends rustup', launcher)
+        launcher = step(body, 'Install pinned Rust launcher for Android runtime staging')
+        self.assertIn('rustup_version=1.29.3', launcher)
+        self.assertIn('rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55', launcher)
+        self.assertIn('sha256sum --check --status', launcher)
+        self.assertIn('--default-toolchain none', launcher)
+        self.assertIn('>> "$GITHUB_PATH"', launcher)
+        self.assertNotIn('sudo', launcher)
         self.assertIn('rustup --version', launcher)
         self.assertLess(body.index(launcher), body.index('Run Android JVM unit tests'))
 

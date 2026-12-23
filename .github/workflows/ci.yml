@@ -645,14 +645,28 @@ jobs:
           ctest --test-dir build/android-host-tests \
             --output-on-failure --no-tests=error
 
-      - name: Ensure Rust launcher for Android runtime staging
+      - name: Install pinned Rust launcher for Android runtime staging
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v rustup >/dev/null; then
-            sudo apt-get install -y --no-install-recommends rustup
-          fi
-          rustup --version
+          rustup_version=1.29.3
+          rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+          rustup_root="$RUNNER_TEMP/pleazyng-rustup-bootstrap"
+          cargo_home="$rustup_root/cargo"
+          rustup_home="$rustup_root/rustup"
+          installer="$rustup_root/rustup-init"
+          mkdir -p "$cargo_home" "$rustup_home"
+          curl --fail --show-error --silent --location --retry 3 \
+            "https://static.rust-lang.org/rustup/archive/$rustup_version/x86_64-unknown-linux-gnu/rustup-init" \
+            --output "$installer"
+          echo "$rustup_sha256  $installer" | sha256sum --check --status
+          chmod +x "$installer"
+          RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
+            "$installer" -y --no-modify-path --profile minimal \
+              --default-toolchain none --default-host x86_64-unknown-linux-gnu
+          echo "$cargo_home/bin" >> "$GITHUB_PATH"
+          export PATH="$cargo_home/bin:$PATH"
+          RUSTUP_HOME="$rustup_home" rustup --version
 
       - name: Run Android JVM unit tests
         working-directory: android
