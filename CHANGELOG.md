@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Record the current-source billing Worker retest: 23 tests pass, sandbox health returns 204, and production capabilities and tip routes remain closed.
+
 - Use an available PS5 hardware decoder for a seekable UHD AVC or HEVC pane. Recover through FFmpeg from the last playback position on decoder failure. Keep other panes at their source size and report the decoder used.
 
 - Add PS5 library ordering, hidden library access, collapsible servers and reconnection from the navigation menu.

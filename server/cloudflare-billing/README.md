@@ -505,6 +505,17 @@ existing account, sandbox, and rate-limit bindings. Its settings still have no
 404. Workers.dev, logs, and traces are disabled. No Worker, route, binding, or
 secret was changed during the trial.
 
+### Current-source Worker retest — 2026-12-23
+
+On source `97e71865d`, `node --test *.test.mjs` in this directory passed all
+23 tests. Coverage includes sandbox lifetime restore, Play tip verification and
+consumption, Apple Sandbox-only transaction handling, store rollout isolation,
+and fail-closed production routes. The live sandbox `/health` endpoint returned
+204; production capabilities and tip endpoints both returned 404. No Worker,
+route, rollout, or secret was changed for this retest. These automated checks do
+not replace provider-issued transactions; the visible Play results above remain
+the store-side qualification, and Apple server verification remains outstanding.
+
 At the end of this 2026-12-22 trial, the emulated cross-device restore was
 still unqualified: the restore AVD was not signed into Google Play, and the
 same Pleazyng lifetime account was not linked on both devices. This was
