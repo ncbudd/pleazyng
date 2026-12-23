@@ -57,9 +57,9 @@ jobs:
             version=$(python3 scripts/pubspec_version.py pubspec.yaml)
             echo "VERSION=${version%%+*}" >> "$GITHUB_ENV"
           fi
-          if ! pkg-config --exists libxml-2.0 zlib libavformat libavcodec libswscale libavutil || ! command -v ffmpeg >/dev/null; then
+          if ! pkg-config --exists libxml-2.0 zlib libavformat libavcodec libswscale libswresample libavutil || ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -o Acquire::Retries=3
-            sudo apt-get install -y --no-install-recommends libxml2-dev zlib1g-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev ffmpeg
+            sudo apt-get install -y --no-install-recommends libxml2-dev zlib1g-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
           fi
           bash ps5/test.sh
       - name: Prepare the hosted toolchain

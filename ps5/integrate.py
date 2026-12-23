@@ -94,3 +94,12 @@ void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ct
     # with the wrong bytes. Keep the original version and SHA-256 check.
     replace(app.parent.parent / "Dockerfile", "https://zlib.net/fossils/zlib-",
             "https://github.com/madler/zlib/releases/download/v${ZLIB_NATIVE_VERSION}/zlib-")
+    mixer = app / "core/src/services/SoundEffectEngine.cpp"
+    replace(mixer, '#include "evo/services/SoundEffectEngine.hpp"',
+            '#include "evo/services/SoundEffectEngine.hpp"\n#include "pleazyng/audio.hpp"')
+    replace(mixer, "        int effect = m_pendingEffect.exchange(0);", """        int16_t preview[AudioGrain * 2];
+        if (plz::previewAudio.take(preview, AudioGrain * 2)) {
+            if (sceAudioOutOutput(m_audioHandle, preview) < 0) usleep(2000);
+            continue;
+        }
+        int effect = m_pendingEffect.exchange(0);""")

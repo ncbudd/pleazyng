@@ -10,7 +10,27 @@ int main(int argc, char** argv){
     for(int i=0;i<200 && (!grid.ready(0)||!grid.ready(1));i++)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     assert(grid.ready(0) && grid.ready(1));
+    // 4,800 frames at 48 kHz span 100 ms. Count positive crossings
+    // to distinguish the two inputs after stereo conversion and switching.
+    auto tone=[](int expected){
+        int16_t samples[9600]{};
+        bool received=false;
+        for(int i=0;i<200 && !received;++i){
+            received=plz::previewAudio.take(samples,9600);
+            if(!received)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        assert(received);
+        int crossings=0;
+        for(int i=2;i<9600;i+=2)if(samples[i-2]<=0 && samples[i]>0)++crossings;
+        assert(std::abs(crossings-expected)<6);
+    };
+    tone(44);
+    auto old=plz::previewAudio.token(0);
     grid.move(-1);
+    assert(old && !plz::previewAudio.token(0));
+    int16_t stale[512]{};
+    plz::previewAudio.put(old,stale,512);
+    tone(88);
     assert(grid.focus==1);
     auto pixels=grid.draw();
     auto red=pixels[135*960+240],blue=pixels[135*960+720];
@@ -18,4 +38,5 @@ int main(int argc, char** argv){
     assert((blue&255)<32 && ((blue>>16)&255)>220);
     grid.close();
     assert(!grid.active && !grid.draw());
+    assert(!plz::previewAudio.take(stale,512));
 }

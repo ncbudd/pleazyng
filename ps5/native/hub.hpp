@@ -359,7 +359,7 @@ struct Hub {
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
-        show(path.substr(path.rfind('/')+1),audio?"Audio books and local episodes":"EPUB, CBZ and plain text");
+        show(path.substr(path.rfind('/')+1),audio?"Music, audiobooks and local episodes":"EPUB, CBZ and plain text");
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio]{folder(path+"/"+name,audio);});
         for(auto& name:files){
             string full=path+"/"+name;
@@ -398,7 +398,7 @@ struct Hub {
         }
     }
     void paneMenu(bool remember=true){
-        show("Multiview","2 to 4 silent previews. Left or right to select, Cross for fullscreen audio.",remember);
+        show("Multiview","2 to 4 videos. Left or right switches audio. Cross opens fullscreen.",remember);
         if(panes.size()>=2)add("Watch together","Up to 1080p per source","Play",[this]{
             if(!mosaic.open(panes))page.hint="Closing previous streams. Try again shortly.";
         });
@@ -453,6 +453,7 @@ struct Hub {
         add("Game streaming","Moonlight and Steam Remote Play","",[this]{streaming();});
         add("Seerr","Discover movies, search and send requests","",[this]{seerr();});
         add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
+        add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
         add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
         add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
         add("Comics","Read image archives","CBZ",[this]{shelf("Comics",false);});
@@ -498,7 +499,7 @@ struct Hub {
         string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
         if(mosaic.active || (reading && comic)){
             evo_rmlui_image_params_t p{};
-            string title=mosaic.active?"Multiview   /   Cross for audio   /   Circle to return":bookName+"   /   "+where;
+            string title=mosaic.active?"Multiview   /   Left or right for sound   /   Cross for fullscreen":bookName+"   /   "+where;
             p.title=title.c_str();
             p.pixels=mosaic.active?mosaic.draw():(picture.empty()?nullptr:picture.data());
             p.w=mosaic.active?Mosaic::width:pw;p.h=mosaic.active?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;

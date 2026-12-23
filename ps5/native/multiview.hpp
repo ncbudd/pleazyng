@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "audio.hpp"
 #include <atomic>
 #include <array>
 #include <chrono>
@@ -13,9 +14,10 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
+#include <libswresample/swresample.h>
 }
 namespace plz {
-// Independent, silent previews. Fullscreen promotion returns playback to the
+// Independent previews. Fullscreen promotion returns playback to the
 // regular controller, preserving its audio, subtitle and display pipeline.
 class Mosaic {
     using Clock=std::chrono::steady_clock;
@@ -26,6 +28,50 @@ class Mosaic {
         std::mutex lock;
         std::vector<uint32_t> pixels;
         std::string url;
+        int slot=0;
+        struct Sound {
+            AVCodecContext* ctx=nullptr;
+            SwrContext* converter=nullptr;
+            AVFrame* frame=av_frame_alloc();
+            std::vector<int16_t> output;
+            unsigned previous=0;
+            ~Sound(){
+                swr_free(&converter);avcodec_free_context(&ctx);av_frame_free(&frame);
+            }
+            int open(AVFormatContext* format,int video){
+                const AVCodec* decoder=nullptr;
+                int id=av_find_best_stream(format,AVMEDIA_TYPE_AUDIO,-1,video,&decoder,0);
+                if(id<0 || !decoder || !frame)return -1;
+                ctx=avcodec_alloc_context3(decoder);
+                if(!ctx || avcodec_parameters_to_context(ctx,format->streams[id]->codecpar)<0)return -1;
+                ctx->thread_count=1;
+                return avcodec_open2(ctx,decoder,nullptr)<0?-1:id;
+            }
+            void push(const AVPacket* packet,int index){
+                auto key=previewAudio.token(index);
+                if(!key)return;
+                if(previous!=key){
+                    avcodec_flush_buffers(ctx);swr_free(&converter);previous=key;
+                }
+                if(avcodec_send_packet(ctx,packet)<0)return;
+                while(avcodec_receive_frame(ctx,frame)==0){
+                    if(frame->sample_rate<8000 || frame->sample_rate>384000 || frame->ch_layout.nb_channels<1 ||
+                       frame->ch_layout.nb_channels>16 || frame->nb_samples>65536)continue;
+                    if(!converter){
+                        AVChannelLayout stereo=AV_CHANNEL_LAYOUT_STEREO;
+                        if(swr_alloc_set_opts2(&converter,&stereo,AV_SAMPLE_FMT_S16,48000,&frame->ch_layout,
+                            (AVSampleFormat)frame->format,frame->sample_rate,0,nullptr)<0 || swr_init(converter)<0){
+                            swr_free(&converter);return;
+                        }
+                        output.resize(24000);
+                    }
+                    uint8_t* dst=reinterpret_cast<uint8_t*>(output.data());
+                    int made=swr_convert(converter,&dst,(int)output.size()/2,
+                        const_cast<const uint8_t**>(frame->extended_data),frame->nb_samples);
+                    if(made>0)previewAudio.put(key,output.data(),size_t(made)*2);
+                }
+            }
+        };
         std::thread worker;
         static long long now(){
             return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
@@ -62,11 +108,14 @@ class Mosaic {
                 codec->thread_count=1;
                 codec->max_pixels=1920*1088;
                 if(avcodec_open2(codec,decoder,nullptr)<0)return;
+                Sound sound;
+                const int audio=sound.open(fmt,index);
                 long long clockStart=0,last=-1000;
                 std::vector<uint32_t> buf(W*H);
                 while(!stop.load()){
                     expiry=now()+8000;
                     if(av_read_frame(fmt,packet)<0)break;
+                    if(packet->stream_index==audio)sound.push(packet,slot);
                     int ret=packet->stream_index==index ? avcodec_send_packet(codec,packet) : -1;
                     av_packet_unref(packet);
                     if(ret<0)continue;
@@ -116,16 +165,17 @@ public:
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         count=(int)sources.size();focus=0;active=true;next=0;
+        previewAudio.select(0);
         buffer.assign(width*height,0xff181410u);
         for(int i=0;i<count;++i){
             auto& f=feeds[i];
-            f.pixels.clear();f.url=sources[i];f.stop=false;f.present=false;f.done=false;
+            f.pixels.clear();f.url=sources[i];f.slot=i;f.stop=false;f.present=false;f.done=false;
             f.worker=std::thread(&Feed::decode,&f);
         }
         return true;
     }
-    void close(){for(auto& f:feeds)f.stop=true;active=false;buffer.clear();}
-    void move(int delta){focus=(focus+count+delta)%count;next=0;}
+    void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;active=false;buffer.clear();}
+    void move(int delta){focus=(focus+count+delta)%count;previewAudio.select(focus);next=0;}
     bool ready(int i)const{return i>=0 && i<count && feeds[i].present.load();}
     const uint32_t* draw(){
         if(!active)return nullptr;
