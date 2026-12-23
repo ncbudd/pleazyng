@@ -12,7 +12,7 @@ int main(){
     std::vector<uint16_t> plane[3];
     for(int c=0;c<3;c++){
         int pitch=(w>>!!c)+5;
-        plane[c].resize(pitch*(h>>!!c));
+        plane[c].resize(static_cast<size_t>(pitch)*static_cast<size_t>(h>>!!c));
         for(size_t n=0;n<plane[c].size();++n)plane[c][n]=uint16_t((n*719+c*53+n*n*17)%1024);
         f.data[c]=reinterpret_cast<uint8_t*>(plane[c].data());
         f.linesize[c]=pitch*2;

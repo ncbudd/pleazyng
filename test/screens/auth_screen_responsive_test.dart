@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/screens/auth_screen.dart';
+import 'package:plezy/utils/apple_store_profile.dart';
 import 'package:plezy/utils/platform_detector.dart';
 
 void main() {
@@ -60,7 +61,10 @@ void main() {
       expect(find.text(t.auth.connectToMediaBrowser(product: 'Emby')), findsOneWidget);
       expect(find.text(t.auth.connectToDirectPlex), findsOneWidget);
       expect(find.text(t.fileSources.useFiles), findsOneWidget);
-      expect(find.text(t.games.title), PlatformDetector.supportsGameLibrary() ? findsOneWidget : findsNothing);
+      expect(
+        find.text(t.games.title),
+        !appleStoreRestricted && PlatformDetector.supportsGameLibrary() ? findsOneWidget : findsNothing,
+      );
       expect(find.text(t.podcasts.title), findsOneWidget);
       expect(find.text(t.downloads.music), findsOneWidget);
       expect(find.text(t.navigation.liveTv), findsOneWidget);

@@ -71,8 +71,10 @@ class SettingsMutationService {
   /// them. Prefs without an entry are plain stored values.
   static final List<_SettingsEffect> _effects = [
     _SettingsEffect(SettingsService.appLocale, _applyAppLocale, rebuildsRoot: true),
-    _SettingsEffect(SettingsService.formatLocale, _applyAppLocale, rebuildsRoot: true),
-    _SettingsEffect(SettingsService.metadataLocale, _applyAppLocale, rebuildsRoot: true),
+    // Presentation-only locale changes update their listeners without
+    // resetting the current navigation route.
+    _SettingsEffect(SettingsService.formatLocale, _applyAppLocale),
+    _SettingsEffect(SettingsService.metadataLocale, _applyAppLocale),
     _SettingsEffect(SettingsService.showTopShelfContent, (context, settings, checkCurrent) async {
       if (!PlatformDetector.isAppleTV()) return;
       final enabled = settings.read(SettingsService.showTopShelfContent);

@@ -6,6 +6,8 @@
 
 - Open Podcasts from the sidebar before setup. Add individual feeds, import subscriptions in bulk, and combine episodes from RSS and multiple Audiobookshelf servers in one library.
 
+- Keep Settings open when changing number/date formatting or metadata language.
+
 - Show source setup choices at the top of empty reading shelves and preselect the shelf in the connection form.
 
 - Open Ebooks, Audiobooks, Comics, and Magazines from the desktop and TV sidebar before connecting a source, even with Libraries collapsed.
