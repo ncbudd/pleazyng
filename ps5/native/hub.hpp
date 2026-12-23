@@ -24,6 +24,9 @@
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
+extern "C" void pleazyng_fel_set(int);
+extern "C" unsigned pleazyng_fel_count(int);
+
 namespace plz {
 using namespace evo;
 using Action=std::function<void()>;
@@ -71,11 +74,25 @@ struct Hub {
     Mosaic mosaic;
     std::map<string,std::pair<int,int>> positions;
 
+    bool autoFel=true;
+    void playbackSettings(bool remember=true){
+        show("Playback","Changes take effect when opening a video",remember);
+        add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
+            autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
+        });
+        add("Profile 7 frames this session",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
+            std::to_string(pleazyng_fel_count(0))+" base layer","Experimental",[]{
+        });
+        add("Video, audio and subtitles","Motion smoothing, upscaling and playback controls","",[]{
+            if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
+        });
+    }
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
+        cJSON_AddItemToObject(j.get(),"autoFel",cJSON_CreateBool(autoFel));
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
         for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
         for(auto& v:positions){
@@ -99,6 +116,8 @@ struct Hub {
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
         if(data.empty())return;
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+        autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
+        pleazyng_fel_set(autoFel);
         auto saved=str(j.get(),"server");
         if(web(saved) && saved.rfind("https://",0)==0 && saved.find_first_of("?#")==string::npos)server=saved;
         auto* urls=prop(j.get(),"subscriptions");auto* marks=prop(j.get(),"progress");
@@ -463,6 +482,7 @@ struct Hub {
         add("Comics","Read image archives","CBZ",[this]{shelf("Comics",false);});
         add("Magazines","Read issues in CBZ and EPUB","",[this]{shelf("Magazines",false);});
         add("Pleazyng account","Sign in and check lifetime access","",[this]{account();});
+        add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
         add("Settings","Upscaling, smoothing, audio and subtitles","",[]{
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });

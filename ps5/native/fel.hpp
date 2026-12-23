@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// C implementation used by the embedded FFmpeg video decoder. Input is one
+// access unit per packet, with nested HEVC in Dolby's UNSPEC63 NALs.
+#pragma once
+#include <libavcodec/avcodec.h>
+#include <libavutil/dovi_meta.h>
+#include <libswscale/swscale.h>
+#include <math.h>
+#include <string.h>
+
+typedef struct {
+    int enabled, length_bytes, count;
+    AVCodecContext *ctx;
+    AVFrame *queue[16];
+    struct SwsContext *scale;
+    AVFrame *scaled;
+} plz_fel;
+
+static void plz_fel_reset(plz_fel *f,int close){
+    while(f->count)av_frame_free(&f->queue[--f->count]);
+    if(close){
+        avcodec_free_context(&f->ctx);
+        sws_freeContext(f->scale);
+        av_frame_free(&f->scaled);
+        memset(f,0,sizeof(*f));
+    }else if(f->ctx)avcodec_flush_buffers(f->ctx);
+}
+
+static int plz_start(const uint8_t *p,int len,int at){
+    for(int i=at;i<=len-3;i++)
+        if(!p[i] && !p[i+1] && p[i+2]==1)return i;
+    return len;
+}
+
+static AVPacket *plz_el_packet(const uint8_t *p,int size,int bytes){
+    if(!p || size<5 || size>(32<<20) || bytes<0 || bytes>4)return NULL;
+    AVPacket *out=NULL;
+    int off=bytes?0:plz_start(p,size,0),used=0;
+    while(off<size){
+        int first,end;
+        if(bytes){
+            if(size-off<bytes)goto bad;
+            unsigned n=0;
+            for(int j=0;j<bytes;++j)n=(n<<8)|p[off++];
+            if(n>(unsigned)(size-off))goto bad;
+            first=off;end=off+(int)n;
+        }else{
+            first=off+3;end=plz_start(p,size,first);
+        }
+        off=end;
+        if(end-first<2)goto bad;
+        if((p[first]&0xfe)!=126)continue;
+        first+=2;
+        if(end-first<3 || (p[first]&128) || !(p[first+1]&7))goto bad;
+        if(!out){
+            out=av_packet_alloc();
+            if(!out || av_new_packet(out,size+size/4)<0)goto bad;
+        }
+        if(out->size-used-4<end-first)goto bad;
+        memcpy(out->data+used,"\0\0\0\1",4);
+        memcpy(out->data+used+4,p+first,end-first);
+        used+=4+end-first;
+    }
+    if(out)av_shrink_packet(out,used);
+    return out;
+bad:
+    av_packet_free(&out);return NULL;
+}
+
+static void plz_fel_feed(plz_fel *f,const AVPacket *packet){
+    if(!f->enabled)return;
+    AVPacket *el=NULL;
+    if(packet){
+        el=plz_el_packet(packet->data,packet->size,f->length_bytes);
+        if(!el)return;
+        el->pts=packet->pts;el->dts=packet->dts;
+        if(!f->ctx){
+            const AVCodec *hevc=avcodec_find_decoder(AV_CODEC_ID_HEVC);
+            if(!hevc || !(f->ctx=avcodec_alloc_context3(hevc)))goto done;
+            f->ctx->pkt_timebase=(AVRational){1,1000000};
+            f->ctx->thread_count=2;
+            f->ctx->thread_type=FF_THREAD_SLICE;
+            f->ctx->max_pixels=1920*1088;
+            if(avcodec_open2(f->ctx,hevc,NULL)<0){
+                avcodec_free_context(&f->ctx);goto done;
+            }
+        }
+    }
+    if(!f->ctx || avcodec_send_packet(f->ctx,el)<0)goto done;
+    for(;;){
+        AVFrame *a=av_frame_alloc();
+        if(!a || avcodec_receive_frame(f->ctx,a)<0){av_frame_free(&a);break;}
+        if(a->pts==AV_NOPTS_VALUE || a->decode_error_flags || (a->flags&AV_FRAME_FLAG_CORRUPT)){
+            av_frame_free(&a);continue;
+        }
+        if(f->count==16){
+            av_frame_free(&f->queue[0]);
+            memmove(f->queue,f->queue+1,15*sizeof(a));--f->count;
+        }
+        f->queue[f->count++]=a;
+    }
+done:
+    av_packet_free(&el);
+}
+
+static AVFrame *plz_fel_take(plz_fel *f,int64_t pts){
+    AVFrame *a=NULL;
+    int keep=0;
+    for(int i=0;i<f->count;i++){
+        AVFrame *item=f->queue[i];
+        if(item->pts>pts)f->queue[keep++]=item;
+        else if(pts!=AV_NOPTS_VALUE && item->pts==pts && !a)a=item;
+        else av_frame_free(&item);
+    }
+    f->count=keep;
+    return a;
+}
+
+typedef struct {
+    float mapped[1024],residual[1024],denom;
+    int8_t mmr[1024];
+    const AVDOVIReshapingCurve *curve;
+} plz_curve;
+
+static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
+    if(!md)return 0;
+    const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
+    const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
+    if(h->disable_residual_flag || h->bl_bit_depth!=10 || h->el_bit_depth!=10 ||
+       h->coef_log2_denom>32 || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ)return 0;
+    const float unit=1.f/(1ULL<<h->coef_log2_denom);
+    int active=0;
+    for(int c=0;c<3;c++){
+        plz_curve *t=&table[c];
+        const AVDOVIReshapingCurve *cv=t->curve=m->curves+c;
+        const AVDOVINLQParams *n=m->nlq+c;
+        if(cv->num_pivots<2 || cv->num_pivots>9 || n->nlq_offset>1023)return 0;
+        if(n->linear_deadzone_slope || n->linear_deadzone_threshold)active=1;
+        t->denom=unit;
+        for(int j=1;j<cv->num_pivots;j++)
+            if(cv->pivots[j]<=cv->pivots[j-1] || cv->pivots[j]>1023)return 0;
+        int s=0;
+        for(int i=0;i<1024;i++){
+            while(s+2<cv->num_pivots && i>=cv->pivots[s+1])s++;
+            float x=i/1023.f;
+            if(cv->mapping_idc[s]==AV_DOVI_MAPPING_POLYNOMIAL && cv->poly_order[s]<=2){
+                const int64_t *p=cv->poly_coef[s];
+                t->mapped[i]=unit*(p[0]+x*(p[1]+x*(cv->poly_order[s]==2?p[2]:0)));
+                t->mmr[i]=-1;
+            }else if(cv->mapping_idc[s]==AV_DOVI_MAPPING_MMR && cv->mmr_order[s]>=1 && cv->mmr_order[s]<=3){
+                t->mmr[i]=(int8_t)s;
+                t->mapped[i]=cv->mmr_constant[s]*unit;
+            }else return 0;
+            int r=i-(int)n->nlq_offset;
+            float mag=(fabsf((float)r)-.5f)*n->linear_deadzone_slope+n->linear_deadzone_threshold;
+            t->residual[i]=(r==0?0:r<0?-unit:unit)*fminf(mag,(float)n->vdr_in_max);
+        }
+    }
+    return active;
+}
+
+static inline uint16_t plz_sample(const plz_curve *t,int bl,int el,int y,int u,int v){
+    bl&=1023;
+    float result=t->mapped[bl];
+    int piece=t->mmr[bl];
+    if(piece>=0){
+        const AVDOVIReshapingCurve *cv=t->curve;
+        float a=y/1023.f,b=u/1023.f,c=v/1023.f;
+        float basis[]={a,b,c,a*b,a*c,b*c,a*b*c};
+        for(int j=0;j<cv->mmr_order[piece];j++){
+            float dot=0;
+            for(int k=0;k<7;k++){
+                float x=basis[k];
+                dot+=cv->mmr_coef[piece][j][k]*(j==0?x:j==1?x*x:x*x*x);
+            }
+            result+=t->denom*dot;
+        }
+    }
+    float low=t->curve->pivots[0]/1023.f;
+    float high=t->curve->pivots[t->curve->num_pivots-1]/1023.f;
+    result=(result<low?low:result>high?high:result)+t->residual[el&1023];
+    return result<=0?0:result>=1?1023:(uint16_t)(result*1023.f+.5f);
+}
+static inline uint16_t *plz_row(AVFrame *a,int c,int y){
+    return (uint16_t *)(a->data[c]+(ptrdiff_t)y*a->linesize[c]);
+}
+
+static int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md){
+    if(!e || b->format!=AV_PIX_FMT_YUV420P10LE || e->format!=b->format ||
+       (b->width|b->height)&1 || b->width>4096 || b->height>2160 ||
+       b->decode_error_flags || (b->flags&AV_FRAME_FLAG_CORRUPT))return 0;
+    plz_curve *t=av_malloc(sizeof(*t)*3);
+    if(!t || !plz_fel_tables(md,t)){av_free(t);return 0;}
+    int ok=0;
+    if(b->width!=e->width || b->height!=e->height){
+        if(b->width!=e->width*2 || b->height!=e->height*2)goto done;
+        f->scale=sws_getCachedContext(f->scale,e->width,e->height,e->format,
+            b->width,b->height,b->format,SWS_BILINEAR,NULL,NULL,NULL);
+        if(!f->scale)goto done;
+        AVFrame *s=f->scaled;
+        if(!s || b->width!=s->width || b->height!=s->height){
+            av_frame_free(&f->scaled);
+            if(!(s=f->scaled=av_frame_alloc()))goto done;
+            s->width=b->width;s->height=b->height;s->format=b->format;
+            if(av_frame_get_buffer(s,32)<0){av_frame_free(&f->scaled);goto done;}
+        }
+        if(sws_scale(f->scale,(const uint8_t*const*)e->data,e->linesize,0,e->height,s->data,s->linesize)!=b->height)goto done;
+        e=s;
+    }
+    if(av_frame_make_writable(b)<0)goto done;
+    for(int y=0;y<b->height;y+=2){
+        uint16_t *u=plz_row(b,1,y/2),*v=plz_row(b,2,y/2);
+        uint16_t *a=plz_row(b,0,y),*d=plz_row(b,0,y+1);
+        uint16_t *eu=plz_row(e,1,y/2),*ev=plz_row(e,2,y/2);
+        uint16_t *ea=plz_row(e,0,y),*ed=plz_row(e,0,y+1);
+        for(int x=0;x<b->width;x+=2){
+            int i=x/2,p=u[i],q=v[i],l=(a[x]+a[x+1]+d[x]+d[x+1]+2)/4;
+            for(int k=x;k<x+2;k++){
+                a[k]=plz_sample(t,a[k],ea[k],a[k],p,q);
+                d[k]=plz_sample(t,d[k],ed[k],d[k],p,q);
+            }
+            u[i]=plz_sample(t+1,p,eu[i],l,p,q);
+            v[i]=plz_sample(t+2,q,ev[i],l,p,q);
+        }
+    }
+    ok=1;
+done:
+    av_free(t);return ok;
+}

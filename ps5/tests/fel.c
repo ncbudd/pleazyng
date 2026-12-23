@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../native/fel.hpp"
+#include <assert.h>
+#include <stdio.h>
+
+static AVFrame *picture(int width,int level){
+    AVFrame *a=av_frame_alloc();
+    a->format=AV_PIX_FMT_YUV420P10LE;
+    a->width=a->height=width;
+    assert(av_frame_get_buffer(a,32)>=0);
+    for(int c=0;c<3;c++)for(int y=0;y<(width>>!!c);y++)
+        for(int x=0;x<(width>>!!c);x++)plz_row(a,c,y)[x]=level;
+    return a;
+}
+int main(int argc,char **argv){
+    assert(argc==2);
+    FILE *file=fopen(argv[1],"rb");assert(file);
+    uint8_t data[65536],wrapped[131072];
+    int len=fread(data,1,sizeof data,file);fclose(file);
+    assert(len>8 && len<sizeof data);
+    plz_fel f={.enabled=1,.length_bytes=4};
+    int used=0;
+    for(int i=plz_start(data,len,0);i<len;){
+        int first=i+3;
+        i=plz_start(data,len,first);
+        int n=i-first+2;
+        wrapped[used++]=0;wrapped[used++]=0;
+        wrapped[used++]=n>>8;wrapped[used++]=n;
+        wrapped[used++]=126;wrapped[used++]=1;
+        memcpy(wrapped+used,data+first,n-2);used+=n-2;
+    }
+    assert(!plz_el_packet(wrapped,used-1,4));
+    uint8_t annex[]={0,0,0,1,126,1,64,1,16};
+    AVPacket *el=plz_el_packet(annex,sizeof annex,0);
+    assert(el && el->size==7 && el->data[4]==64);av_packet_free(&el);
+    AVPacket p={.data=wrapped,.size=used,.pts=41708,.dts=41708};
+    plz_fel_feed(&f,&p);plz_fel_feed(&f,NULL);
+    assert(!plz_fel_take(&f,41707));
+    AVFrame *e=plz_fel_take(&f,41708);
+    assert(e && e->width==64 && !plz_fel_take(&f,41708));
+    av_frame_free(&e);
+    plz_fel_reset(&f,0);
+    plz_fel_feed(&f,&p);plz_fel_feed(&f,NULL);
+    assert(f.count==1);plz_fel_reset(&f,0);assert(!f.count);
+    AVFrame *b=picture(128,512);e=picture(64,514);
+    AVDOVIMetadata *md=av_dovi_metadata_alloc(NULL);
+    AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
+    h->bl_bit_depth=h->el_bit_depth=10;h->coef_log2_denom=20;
+    AVDOVIDataMapping *m=av_dovi_get_mapping(md);
+    m->nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
+    for(int c=0;c<3;c++){
+        AVDOVIReshapingCurve *cv=m->curves+c;
+        cv->num_pivots=2;cv->pivots[1]=1023;cv->poly_order[0]=1;
+        cv->mapping_idc[0]=AV_DOVI_MAPPING_POLYNOMIAL;
+        cv->poly_coef[0][1]=1<<20;
+        m->nlq[c].nlq_offset=c==0?512:c==1?516:514;
+        m->nlq[c].vdr_in_max=1<<20;
+    }
+    assert(!plz_compose(&f,b,e,NULL) && !plz_compose(&f,b,e,md));
+    for(int c=0;c<3;c++)m->nlq[c].linear_deadzone_slope=2048;
+    h->disable_residual_flag=1;
+    assert(!plz_compose(&f,b,e,md) && plz_row(b,0,0)[0]==512);
+    h->disable_residual_flag=0;
+    m->curves[2].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
+    m->curves[2].mmr_order[0]=1;m->curves[2].mmr_coef[0][0][2]=1<<20;
+    assert(plz_compose(&f,b,e,md));
+    assert(plz_row(b,0,0)[0]==515 && plz_row(b,1,0)[0]==509 && plz_row(b,2,0)[0]==512);
+    av_frame_free(&b);av_frame_free(&e);av_free(md);plz_fel_reset(&f,1);
+}

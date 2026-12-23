@@ -53,6 +53,9 @@ int evo_net_request_async(const char*,const char* path,const char* body,const ch
 static void reply(const std::string& body,int code=200){
     assert(callback);auto fn=callback;callback=nullptr;fn(code<300,code,body.data(),body.size(),request);
 }
+static int felAuto=1;
+extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
+extern "C" unsigned pleazyng_fel_count(int){return 0;}
 int main(){
     using namespace evo;
     plz::Hub h;
@@ -143,6 +146,8 @@ int main(){
     auto state=plz::readSmall("pleazyng-library.json",512*1024);
     for(std::string value:std::vector<std::string>{"example-secret","sample-password-for-test",token})
         assert(state.find(value)==std::string::npos);
+    h.home();click("Playback");assert(h.autoFel);click("Dolby Vision Profile 7");
+    assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
     h.home();click("Game streaming");click("Moonlight");assert(client.empty());click("Start streaming client");
     assert(client=="/app0/moonlight.bin");
     click("Game streaming");click("Steam Remote Play");click("Start streaming client");

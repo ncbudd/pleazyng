@@ -147,3 +147,64 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         if (out_status) *out_status = status;
 
         if (header_end) {""")
+    video(app)
+
+
+def video(app):
+    decoder = app / 'media/src/evo_vdec_ffmpeg.c'
+    replace(decoder, '#include "evo_dovi.h"', '''#include "evo_dovi.h"
+#include "pleazyng/fel.hpp"
+#include <stdatomic.h>
+static atomic_int plz_fel_auto=1;
+static atomic_uint plz_composed, plz_compat;
+void pleazyng_fel_set(int enabled){atomic_store(&plz_fel_auto,enabled);}
+unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):atomic_load(&plz_compat);}''')
+    replace(decoder, "struct evo_vdec {", """struct evo_vdec {
+    plz_fel fel;""")
+    replace(decoder, "    int wanted_native =", """    const AVCodecParameters *pc=p->avctx_params;
+    const int try_fel=atomic_load(&plz_fel_auto) && pc && p->codec_id==AV_CODEC_ID_HEVC &&
+                      evo_dovi_stream_profile(pc)==7;
+    int wanted_native =""")
+    replace(decoder, "    if (p->backend == EVO_VDEC_BACKEND_NATIVE) {",
+            "    if (!try_fel && p->backend == EVO_VDEC_BACKEND_NATIVE) {")
+    replace(decoder, "    ffmpeg_apply_tuning(v->ctx, p);", """    v->fel.enabled=try_fel;
+    if(try_fel && pc->extradata && pc->extradata_size>=23 && pc->extradata[0]==1)
+        v->fel.length_bytes=(pc->extradata[21]&3)+1;
+    ffmpeg_apply_tuning(v->ctx, p);""")
+    replace(decoder, '    /* Drop the borrowed pointer', '''    if(!ret && v->fel.enabled)plz_fel_feed(&v->fel,flush?NULL:v->pkt);
+    /* Drop the borrowed pointer''')
+    replace(decoder, """    if (pp_map_avframe(frame, out, pts_us) == 0) {
+        if (v->dovi_p5) {""", """    int composed=0;
+    if(v->fel.enabled){
+        AVFrame *el=plz_fel_take(&v->fel,pts_us);
+        const AVFrameSideData *sd=av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA);
+        if(el && sd && evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
+            AVBufferRef *metadata=av_buffer_ref(sd->buf);
+            if(metadata){
+                composed=plz_compose(&v->fel,frame,el,(const AVDOVIMetadata *)sd->data);
+                av_buffer_unref(&metadata);
+            }
+        }
+        av_frame_free(&el);
+        if(composed)atomic_fetch_add(&plz_composed,1);
+        else atomic_fetch_add(&plz_compat,1);
+    }
+    if (pp_map_avframe(frame, out, pts_us) == 0) {
+        if(composed){
+            // The CPU already applied the base mapping before adding the EL.
+            // Retain the RPU colour transform and peak, skip a second reshape.
+            for(int c=0;c<3;c++){
+                v->dovi[next_idx].lohi[c][0]=0;
+                v->dovi[next_idx].lohi[c][1]=1;
+                v->dovi[next_idx].lohi[c][2]=0;
+            }
+            out->dovi=&v->dovi[next_idx];
+            out->dovi_size=sizeof(evo_dovi_params);
+            out->color_trc=AVCOL_TRC_SMPTE2084;
+        }else if (v->dovi_p5) {""")
+    replace(decoder, "    if (v->ctx)\n        avcodec_flush_buffers", """    plz_fel_reset(&v->fel,0);
+    if (v->ctx)
+        avcodec_flush_buffers""")
+    replace(decoder, "    if (v->ctx)\n        avcodec_free_context", """    plz_fel_reset(&v->fel,1);
+    if (v->ctx)
+        avcodec_free_context""")
