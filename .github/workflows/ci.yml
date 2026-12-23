@@ -645,6 +645,15 @@ jobs:
           ctest --test-dir build/android-host-tests \
             --output-on-failure --no-tests=error
 
+      - name: Ensure Rust launcher for Android runtime staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null; then
+            sudo apt-get install -y --no-install-recommends rustup
+          fi
+          rustup --version
+
       - name: Run Android JVM unit tests
         working-directory: android
         shell: bash

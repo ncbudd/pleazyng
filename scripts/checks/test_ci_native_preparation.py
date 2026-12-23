@@ -102,6 +102,14 @@ class NativePreparationOrderTests(unittest.TestCase):
             self.assertIn('apt-get install -y --no-install-recommends rustup', launcher)
             self.assertLess(body.index(launcher), body.index('Build bundled MilkRust for Linux'))
 
+    def test_android_jvm_tests_provide_rustup_for_milkrust_asset_staging(self):
+        body = job(WORKFLOW.read_text(), 'android-test')
+        launcher = step(body, 'Ensure Rust launcher for Android runtime staging')
+        self.assertIn('if ! command -v rustup', launcher)
+        self.assertIn('apt-get install -y --no-install-recommends rustup', launcher)
+        self.assertIn('rustup --version', launcher)
+        self.assertLess(body.index(launcher), body.index('Run Android JVM unit tests'))
+
     def test_desktop_runtime_is_ready_before_flutter_and_cmake(self):
         text = WORKFLOW.read_text()
         for job_name, platform, architectures in (
