@@ -107,6 +107,34 @@ def sources(name, info, temp, output, src):
                 tar.add(path, arcname="steam/" + file, recursive=False)
 
 
+def protocol_sources(archive, target, prefixes):
+    # Only the libraries and adapters linked into the native process. Never
+    # extract another project's binaries, paths outside the tree or symlinks.
+    target.mkdir(parents=True)
+    total = 0
+    with tarfile.open(archive, "r|gz") as tar:
+        for member in tar:
+            parts = PurePosixPath(member.name).parts
+            if len(parts) < 2 or not member.isfile():
+                continue
+            if ".." in parts or "/" in parts or "\\" in member.name:
+                raise ValueError("Unsafe protocol source path")
+            path = PurePosixPath(*parts[1:])
+            if not any(path.is_relative_to(prefix) for prefix in prefixes):
+                continue
+            total += member.size
+            if total > 200 * 1024**2:
+                raise ValueError("Invalid protocol source size")
+            dest = target / path
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            with tar.extractfile(member) as stream, dest.open("xb") as out:
+                out.write(stream.read())
+            if member.mode & 0o111:
+                dest.chmod(0o755)
+    if not (target / "third_party").is_dir():
+        raise ValueError("Missing streaming dependencies")
+
+
 def stage(tree):
     output, src = tree / "streaming", tree / "streaming-source"
     output.mkdir()
@@ -115,6 +143,11 @@ def stage(tree):
         for name, info in CLIENTS.items():
             sources(name, info, Path(tmp), output, src)
             extract_client(name, download(info, "app", Path(tmp)), output)
+    protocol_sources(src / CLIENTS["moonlight"]["source"]["name"], tree / "third_party/sunshine",
+                     ("src/gamestream", "src/moonlight_wol.cpp", "include", "platform/ps5",
+                      "third_party/moonlight-common-c", "third_party/mbedtls", "third_party/opus"))
+    protocol_sources(src / "steam-source.tar.gz", tree / "third_party/steam",
+                     ("src", "platform/ps5", "patches/ihslib", "third_party/ihslib", "third_party/protobuf-c"))
     for file in (output / "assets").rglob("*"):
         if file.is_file() and (tree / "projects/evoplayer" / file.relative_to(output)).exists():
             raise ValueError(f"Streaming asset would replace a player asset: {file.name}")

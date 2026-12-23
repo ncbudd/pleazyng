@@ -14,6 +14,16 @@ g++ -std=c++17 -pthread ps5/tests/pdf.cpp "${media[@]}" -o "$tmp/pdf-test"
 (cd "$tmp" && ./pdf-test)
 g++ -std=c++17 ps5/tests/comics.cpp "${media[@]}" -o "$tmp/comics"
 (cd "$tmp" && ./comics)
+moon="$player/../../third_party/sunshine"
+steam="$player/../../third_party/steam"
+bash ps5/direct.sh "$moon" "$steam" "$tmp/pc" host ps5 ps5/native
+media+=("$tmp/pc/libdirect.a" "$tmp/pc/libmbedtls.a" "$tmp/pc/libmbedx509.a" "$tmp/pc/libmbedcrypto.a" -lcrypto -l:libopus.so.0)
+ffmpeg -nostdin -v error -f lavfi -i "color=red:s=1280x720:r=60" -frames:v 1 -c:v libx264 -preset ultrafast -threads 2 -f h264 "$tmp/direct.h264"
+g++ -std=c++17 -pthread -Ips5/native -I"$moon/src/gamestream" -I"$moon/third_party/moonlight-common-c/src" \
+  -I"$moon/third_party/mbedtls/include" -I"$moon/platform/ps5" -I"$moon/third_party/opus/include" \
+  -I"$tmp/pc/ihs/include" -I"$steam/src" '-DMBEDTLS_CONFIG_FILE="mbedtls_ps5_config.h"' \
+  ps5/tests/direct.cpp "${media[@]}" -o "$tmp/direct-test"
+(cd "$tmp" && ./direct-test)
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"

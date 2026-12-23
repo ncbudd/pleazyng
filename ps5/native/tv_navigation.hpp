@@ -37,7 +37,7 @@
     bool railInput(uint32_t keys){
         using namespace PadButtons;
         if(!overlay && !rail()){
-            if(!busy && !game.live() && !sensitive && !reading && !mosaic.active &&
+            if(!busy && !game.live() && !pcMenu && !sensitive && !reading && !mosaic.active &&
                 !destinations.rows.empty() && (keys&Square)){
                 overlay=true;railCursor=section;return true;
             }

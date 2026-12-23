@@ -6,10 +6,10 @@
         string base,key,lastInput;
         uint64_t frame=0,audio=0;
         bool avc=false,stereo=false,analog=false,videoPending=false,audioPending=false,padPending=false;
-        bool alongside=false,large=true;
+        bool alongside=false,large=true,direct=false;
         uint32_t lastButtons=0;
         vector<string> input;
-        bool live()const{return !key.empty();}
+        bool live()const{return direct || !key.empty();}
     } game;
     enum Channel { Video,Sound,Pad,End };
     struct Poll { Hub *hub; unsigned generation; Channel kind; };
@@ -19,7 +19,7 @@
     void endGame(string message){
         if(!game.live())return;
         ++generation;
-        poll(End,"end","{}");
+        if(game.direct)computer.stop();else poll(End,"end","{}");
         mosaic.close();previewAudio.select(-1);picture.clear();
         gameDecoder.close();game={};page.hint=message;
     }
@@ -79,7 +79,7 @@
         }
     }
     void pumpGame(){
-        if(!game.live() || busy)return;
+        if(!game.live() || game.direct || busy)return;
         if(game.alongside && !mosaic.active){endGame("Unable to open the other panes");return;}
         if(!game.videoPending){
             game.videoPending=true;poll(Video,"frame","{\"after\":"+std::to_string(game.frame)+"}");
@@ -113,6 +113,7 @@
             }
             keys=0;lx=ly=rx=ry=128;lt=rt=0;
         }
+        if(game.direct){computer.input({keys,lx,ly,rx,ry,lt,rt});return true;}
         static constexpr uint32_t mapping[]={Cross,Circle,Square,Triangle,0x1,0,Options,L3,R3,L1,R1,Up,Down,Left,Right};
         int mask=0;
         for(int i=0;i<15;i++)if(keys&mapping[i])mask|=1<<i;
