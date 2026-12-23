@@ -61,6 +61,13 @@ int evo_net_request_async(const char* method,const char* path,const char* body,c
     if(n)assert(std::string(headers[0])=="X-Pleazyng-Private: 1" && url.find("https://")==0);
     callback=cb;request=arg;return 0;
 }
+int evo_net_request_async_image(const char* method,const char* path,const char* body,const char** headers,
+                             int n,evo_net_cb cb,void* arg){
+    return evo_net_request_async(method,path,body,headers,n,cb,arg);
+}
+static evo_provider_done_cb flagResponse;
+static void* flagArg;
+static std::string actionName;
 static void reply(const std::string& body,int code=200){
     assert(callback);auto fn=callback;callback=nullptr;fn(code<300,code,body.data(),body.size(),request);
 }
@@ -149,7 +156,30 @@ int main(int argc,char** argv){
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     click("Search");enter("series");assert(h.busy && !h.rail());
     evo_provider_item_t item={};std::strcpy(item.id,"v:42");std::strcpy(item.title,"An episode");
-    searchDone(1,&item,1,0,searchArg);click("An episode");click("Add to Multiview");
+    std::strcpy(item.facts,"2026");std::strcpy(item.cert,"PG");std::strcpy(item.overview,"One episode");
+    std::strcpy(item.backdrop_url,"https://library.example.org/background");
+    item.duration_sec=120;item.resume_pos_sec=30;
+    server.item_action=[](const char *id,const char* name,evo_provider_done_cb done,void *arg){
+        assert(std::string(id)=="v:42");actionName=name;flagResponse=done;flagArg=arg;return 0;
+    };
+    server.panel=[](const char *id,const char *kind,evo_provider_rows_cb done,void *arg){
+        assert(std::string(id)=="v:42" && std::string(kind)=="details");
+        evo_provider_row_t person{};std::strcpy(person.title,"Person");std::strcpy(person.group,"cast");
+        done(1,&person,1,arg);return 0;
+    };
+    searchDone(1,&item,1,0,searchArg);click("An episode");
+    assert(h.page.details && h.page.details->progress==.25f && h.page.details->summary[0]=="One episode");
+    assert(h.page.details->facts.find("PG")!=std::string::npos);
+    reply(plz::readSmall("play.jpg",512<<10));assert(h.page.details->width==320);
+    h.input(PadButtons::Right);assert(h.page.rows[h.page.pos].label=="Play");
+    click("Add favorite");assert(actionName=="fav");flagResponse(1,nullptr,flagArg);
+    assert(h.page.rows[h.page.pos].label=="Remove favorite");
+    click("Mark watched");assert(actionName=="played");flagResponse(0,nullptr,flagArg);
+    assert(h.page.rows[h.page.pos].label=="Mark watched");
+    click("Details and cast");assert(h.page.rows.front().label=="Person");h.back();
+    click("Mark watched");h.back();flagResponse(1,nullptr,flagArg);assert(h.page.title=="Search");
+    click("An episode");reply("bad image");assert(h.page.details->pixels.empty());
+    click("Add to Multiview");
     assert(h.panes.size()==1 && h.panes.front()=="evo://plex/v:42");h.panes.clear();
     h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
     h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(secret);

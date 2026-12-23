@@ -61,8 +61,8 @@ static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int 
     const auto bg=Color::rgb(plztv::canvas);
     list.rounded_rect({0,0,1920,1080},0,bg);
     const float height=plztv::heroArtHeight+108;
-    list.glow({830,100,670,height-205},110,265,glow.with_alpha(.22f));
     if(!tex || aw<=0 || ah<=0){
+        list.glow({830,100,670,height-205},110,265,glow.with_alpha(.22f));
         if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
             list.image(logo,{1320,105,288,288},::hui::gfx::kFullUv,kWhite);
         return;
@@ -75,4 +75,48 @@ static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int 
     list.gradient_rect_h({box.x,0,box.w*.75f,height},0,bg,bg.with_alpha(0));
     list.gradient_rect({0,height*.51f,1920,height*.49f},0,bg.with_alpha(0),bg);
     list.gradient_rect({0,0,1920,138},0,bg.with_alpha(.55f),bg.with_alpha(0));
+}
+
+extern "C" const plztv::Details *pleazyng_details();
+static bool pleazyngTitle(DrawList &list,const Context &ctx){
+    auto d=pleazyng_details();
+    if(!d || d->actions.empty())return false;
+    const auto &f=ctx.fonts;
+    const auto &p=ctx.palette;
+    const Color accent=Color::rgb(d->accent);
+    const float x=plztv::contentLeft;
+    auto tex=d->pixels.empty()?0:ctx.textures.pixels(d->pixels.data(),d->width,d->height,
+        reinterpret_cast<std::uint64_t>(d->pixels.data()));
+    pleazyngBackdrop(list,ctx,tex,d->width,d->height,accent);
+    list.gradient_rect_h({0,0,1350,795},0,p.bg_top.with_alpha(.8f),p.bg_top.with_alpha(0));
+    list.rounded_rect({x,141,44,5},2.5f,accent);
+    ui::text(list,f.semibold,fit(f.semibold,d->status,24,900),x+62,152,24,p.text_muted);
+    float size=plztv::heroTitleSize;
+    while(size>42 && f.display.font->measure(d->title,size)>1010)size-=3;
+    ui::text(list,f.display,fit(f.display,d->title,size,1010),x-3,274,size,kWhite);
+    ui::text(list,f.semibold,fit(f.semibold,d->facts,25,1000),x,333,25,p.text_muted);
+    for(int i=0;i<std::min(5,int(d->summary.size()));++i)
+        ui::text(list,f.regular,fit(f.regular,d->summary[i],25,1010),x,406.f+38*i,25,kWhite.with_alpha(.9f));
+    if(d->progress>0){
+        list.rounded_rect({x,627,504,7},3.5f,kWhite.with_alpha(.17f));
+        list.rounded_rect({x,627,std::max(7.f,504*d->progress),7},3.5f,accent);
+        ui::text(list,f.semibold,std::to_string(int(d->progress*100))+"% watched",x+531,639,22,p.text_muted);
+    }
+    // Keep the selected action and its neighbours visible at both ends.
+    int start=std::clamp(d->focus-2,0,std::max(0,int(d->actions.size())-5));
+    for(int i=start;i<std::min(start+5,int(d->actions.size()));++i){
+        bool focused=i==d->focus;
+        Rect button{x+(i-start)*330,728,310,78};
+        if(focused)list.glow(button,39,28,accent.with_alpha(.4f));
+        list.rounded_rect(button,39,focused?kWhite:kWhite.with_alpha(.10f));
+        ui::text(list,f.semibold,fit(f.semibold,d->actions[i],24,280),button.cx(),button.cy()+9,24,
+                 focused?p.bg_top:kWhite,Align::center);
+    }
+    ui::text(list,f.regular,fit(f.regular,d->caption,23,1100),x,872,23,p.text_muted);
+    ui::text(list,f.semibold,std::to_string(d->focus+1)+" / "+std::to_string(d->actions.size()),
+             x+1540,872,22,p.text_faint);
+    ui::text(list,f.regular,"Left / Right   Actions          Cross   Select          Circle   Back",
+             x,997,21,p.text_faint);
+    pleazyngRail(list,ctx);
+    return true;
 }

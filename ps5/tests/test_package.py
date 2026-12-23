@@ -10,9 +10,18 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import prepare
 import release
+import tv
 
 
 class Package(unittest.TestCase):
+    def test_tv_layout_does_not_take_focus_inset(self):
+        sample = "class NgFocusStyle { this.cardGap = 0, } class NgTokens { const NgTokens({this.cardGap = 12,}); }"
+        self.assertEqual(tv.extract_constructor(sample), "this.cardGap = 12,")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "tv_tokens.hpp"
+            tv.generate(out)
+            self.assertNotIn("cardGap=0.0f", out.read_text())
+
     def test_report_privacy(self):
         script = r"""
 const assert = require("node:assert/strict");

@@ -4,8 +4,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
+#include <string>
 
 namespace plztv {
+struct Details {
+    std::string title,facts,status,caption;
+    std::vector<std::string> summary,actions;
+    std::vector<uint32_t> pixels;
+    unsigned accent=neutralAccent;
+    int width=0,height=0,focus=0;
+    float progress=-1;
+};
 // Match NgAccent.fromRgba. Sample roughly 64 pixels per row so a large
 // backdrop doesn't cost a full image scan at every focus change.
 inline unsigned accent(const uint32_t *art,int w,int h){

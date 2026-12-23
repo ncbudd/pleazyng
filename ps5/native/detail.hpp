@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Provider-backed TV title pages shared by Search and Explore.
+    struct TitleItem {
+        string provider,name,id,title,facts,summary,art;
+        int64_t resume,duration;
+        bool played,favorite,folder,live;
+    };
+    using TitlePtr=std::shared_ptr<TitleItem>;
+    struct TitleTask {Hub *owner;unsigned version;TitlePtr item;int row;bool watched;};
+    void titleArt(const string& url){
+        // Only request selected artwork. A weak reference prevents late
+        // network callbacks from retaining the whole navigation stack.
+        if(!web(url) || url.compare(0,8,"https://"))return;
+        using Pending=std::weak_ptr<plztv::Details>;
+        auto req=new Pending(page.details);
+        const char *headers[]={"X-Pleazyng-Private: 1"};
+        int rc=evo_net_request_async_image("GET",url.c_str(),nullptr,headers,1,
+            [](int ok,int status,const char* data,size_t size,void *arg){
+                std::unique_ptr<Pending> request(static_cast<Pending*>(arg));
+                auto d=request->lock();
+                if(!d || !ok || status!=200 || !data || size>6u<<20)return;
+                auto *bytes=reinterpret_cast<const stbi_uc*>(data);
+                int width=0,height=0,channels;
+                if(!stbi_info_from_memory(bytes,int(size),&width,&height,&channels) ||
+                   width<=0 || height<=0 || uint64_t(width)*height>2400000)return;
+                auto *image=stbi_load_from_memory(bytes,int(size),&width,&height,&channels,4);
+                if(!image)return;
+                d->pixels.resize(size_t(width)*height);
+                std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
+                stbi_image_free(image);
+                d->width=width;d->height=height;
+                d->accent=plztv::accent(d->pixels.data(),width,height);
+            },req);
+        if(rc!=EVO_NET_ASYNC_OK)delete req;
+    }
+    static string flagTitle(const TitleItem& item,bool watched){
+        return watched?(item.played?"Mark unwatched":"Mark watched"):
+                        (item.favorite?"Remove favorite":"Add favorite");
+    }
+    void toggleTitle(const TitlePtr& item,bool watched){
+        auto *p=evo_provider_find(item->provider.c_str());
+        if(!p || !p->item_action)return;
+        auto *req=new TitleTask{this,generation,item,page.pos,watched};
+        const char *action=watched?(item->played?"unplayed":"played"):(item->favorite?"unfav":"fav");
+        busy=true;loading="Updating "+item->name;
+        int rc=p->item_action(item->id.c_str(),action,[](int ok,const char*,void *arg){
+            std::unique_ptr<TitleTask> t(static_cast<TitleTask*>(arg));
+            auto &h=*t->owner;
+            if(!h.visible || t->version!=h.generation)return;
+            h.busy=false;h.loading="Connecting";
+            if(!ok){h.page.hint="The server declined the change";return;}
+            auto &value=t->watched?t->item->played:t->item->favorite;
+            value=!value;
+            h.page.rows[t->row].label=flagTitle(*t->item,t->watched);
+            h.page.hint="Updated on "+t->item->name;
+        },req);
+        if(rc){delete req;busy=false;loading="Connecting";page.hint="Could not update the server";}
+    }
+    void titleInfo(const TitlePtr& item){
+        auto *p=evo_provider_find(item->provider.c_str());
+        if(!p || !p->panel)return;
+        auto *req=new TitleTask{this,generation,item,0,false};
+        busy=true;loading="Loading details";
+        int rc=p->panel(item->id.c_str(),"details",[](int ok,const evo_provider_row_t* rows,int count,void *arg){
+            std::unique_ptr<TitleTask> t(static_cast<TitleTask*>(arg));
+            auto &h=*t->owner;
+            if(!h.visible || h.generation!=t->version)return;
+            h.busy=false;h.loading="Connecting";
+            if(!ok || !rows || count<1){h.page.hint="No more information on this server";return;}
+            h.show("Details and cast",t->item->title);
+            for(int i=0;i<count && i<256;i++){
+                const auto &r=rows[i];
+                string who=r.title,detail=r.detail;
+                if(who.empty())continue;
+                auto *src=evo_provider_find(t->item->provider.c_str());
+                bool actor=string(r.group)=="cast" && src && src->search;
+                auto id=t->item->provider;
+                h.add(who,detail,actor?"Search":"",[&h,actor,id,who,detail]{
+                    if(actor)h.singleCatalog(who,id,who,"",0);
+                    else h.page.hint=detail.empty()?who:detail;
+                });
+            }
+        },req);
+        if(rc){delete req;busy=false;loading="Connecting";page.hint="Could not load details";}
+    }
+    void titleScreen(const TitlePtr& item){
+        auto *src=evo_provider_find(item->provider.c_str());
+        show(item->title,item->name);
+        // Keep only the two nearest backdrops in a chain of related titles.
+        int retained=0;
+        for(auto it=history.rbegin();it!=history.rend();++it)if(it->details && ++retained>1){
+            vector<uint32_t>().swap(it->details->pixels);
+            it->details->width=it->details->height=0;
+        }
+        auto view=std::make_shared<plztv::Details>();
+        page.details=view;
+        view->title=item->title;view->facts=item->facts;
+        view->summary=lines(item->summary,false,74);
+        if(item->duration>0 && item->resume>0)
+            view->progress=std::min(1.f,float(item->resume)/item->duration);
+        titleArt(item->art);
+        if(item->folder){
+            add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
+        }else{
+            string ref="evo://"+item->provider+"/"+item->id;
+            auto launch=[this,ref,item](double start){
+                if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),start))
+                    page.hint="Unable to play this item. Reconnect the source.";
+            };
+            if(item->resume>0)add("Resume","Continue watching","",[launch,item]{launch(item->resume);});
+            add("Play",item->live?"Tune in live":"Start at the beginning","",[launch]{launch(0);});
+            add("Add to Multiview","Watch alongside another source","",[this,ref,item]{
+                if(pin(ref,item->title))paneMenu();
+                else page.hint="Already selected or all four panes are in use.";
+            });
+        }
+        if(src && src->item_action && !item->live){
+            for(bool watched:{false,true})
+                add(flagTitle(*item,watched),"Update on "+item->name,"",[this,item,watched]{toggleTitle(item,watched);});
+        }
+        if(src && src->panel){
+            add("Details and cast","Ratings, genres and credits","",[this,item]{titleInfo(item);});
+            if(src->list_catalog && (item->id.find("i:")==0 || item->id.find("ser:")==0))
+                add("More like this","Browse related titles","",[this,item]{
+                    singleCatalog("More like "+item->title,item->provider,"","sim:"+item->id,0);
+                });
+        }
+        if(view->summary.size()>5)add("Full synopsis","Read the complete description","",[this,item]{
+            show("Synopsis",item->title);
+            for(auto &line:lines(item->summary,false,86))add(line,"","",[]{});
+        });
+    }

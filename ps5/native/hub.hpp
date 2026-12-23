@@ -60,7 +60,7 @@ inline string readSmall(const string& path,size_t max) {
     return data;
 }
 struct Row {string label,detail,badge;Action choose;};
-struct Page {string title,hint;vector<Row> rows;int pos=0;};
+struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;};
 struct Hub {
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
@@ -240,6 +240,7 @@ struct Hub {
 #include "account.hpp"
 #include "providers.hpp"
 #include "catalogs.hpp"
+#include "detail.hpp"
 #include "discovery.hpp"
 #include "game.hpp"
 #include "remote.hpp"
@@ -579,8 +580,8 @@ struct Hub {
             int count=(int)page.rows.size();
             if(keys&PadButtons::Up)page.pos=(page.pos+count-1)%count;
             if(keys&PadButtons::Down)page.pos=(page.pos+1)%count;
-            if(keys&PadButtons::Left)page.pos=std::max(0,page.pos-EVO_RMLUI_LIST_ROWS);
-            if(keys&PadButtons::Right)page.pos=std::min(count-1,page.pos+EVO_RMLUI_LIST_ROWS);
+            if(keys&PadButtons::Left)page.pos=std::max(0,page.pos-(page.details?1:EVO_RMLUI_LIST_ROWS));
+            if(keys&PadButtons::Right)page.pos=std::min(count-1,page.pos+(page.details?1:EVO_RMLUI_LIST_ROWS));
             if(keys&PadButtons::Cross){Action fn=page.rows[page.pos].choose;fn();}
         }
         return true;
@@ -635,6 +636,14 @@ struct Hub {
         p.loading=busy;p.loading_text=loading.c_str();p.is_empty=!p.total_count;
         p.empty_title="No items found";p.empty_hint=page.hint.c_str();
         p.hint_count=2;p.hints[0]={"../icons/btn_cross.png","Select"};p.hints[1]={"../icons/btn_circle.png","Back"};
+        if(page.details && !page.rows.empty()){
+            auto &view=*page.details;
+            view.actions.clear();
+            for(auto& row:page.rows)view.actions.push_back(row.label);
+            view.focus=page.pos;
+            view.status=busy?loading:page.hint;
+            view.caption=page.rows[page.pos].detail;
+        }
         inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
         inList=false;

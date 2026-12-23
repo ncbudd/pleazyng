@@ -6,9 +6,19 @@ ROOT = Path(__file__).resolve().parents[1]
 THEME = ROOT / "lib/ng/tv/theme"
 
 
+def extract_constructor(source):
+    match = re.search(r"const NgTokens\(\{(.*?)\}\)", source, re.DOTALL)
+    if not match:
+        raise ValueError("Missing NgTokens constructor")
+    return match.group(1)
+
+
 def generate(out):
     palette = (THEME / "ng_obsidian.dart").read_text()
     tokens = (THEME / "ng_tokens.dart").read_text()
+    # NgFocusStyle.cardGap is the focus ring inset. Home shelves use the
+    # distinct NgTokens.cardGap from the layout constructor below it.
+    tokens = extract_constructor(tokens)
     navigation = (ROOT / "lib/navigation/navigation_tabs.dart").read_text()
     lines = ["// Generated from NgObsidian, NgTokens and startupSectionTabs.",
              "#pragma once", "namespace plztv {"]

@@ -358,6 +358,10 @@ def navigation(app):
     with launch.open("a") as out:
         out.write("""
 extern "C" bool pleazyng_list_active(){return plz::hub().inList;}
+extern "C" const plztv::Details *pleazyng_details(){
+    auto &h=plz::hub();
+    return h.inList?h.page.details.get():nullptr;
+}
 extern "C" void pleazyng_viewport(const void *pixels,float *x,float *y,float *w,float *h){
     plz::hub().viewport(pixels,*x,*y,*w,*h);
 }
@@ -416,7 +420,7 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
     Palette colors=own?pleazyngPalette(original.palette):original.palette;
     Context ctx{original.fonts,original.textures,colors,original.time};
     const ui::Fonts &fonts = ctx.fonts;""")
-    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
+    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && pleazyngTitle(list,ctx))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
     rows+='\n    if(own)pleazyngRail(list,ctx);'
     view.write_text(source[:start]+rows+source[end:])
 

@@ -27,23 +27,19 @@
                 auto &item=items[i];
                 if(!*item.id || !*item.title)continue;
                 string title=item.title,id=item.id,detail=item.subtitle;
-                bool folder=item.is_folder;
-                double resume=item.resume_pos_sec;
-                h.add(title,detail,name,[&h,title,id,folder,resume,provider,name]{
-                    if(folder){h.singleCatalog(title,provider,"",id,0);return;}
-                    string ref="evo://"+provider+"/"+id;
-                    h.show(title,name);
-                    auto launch=[&h,ref,title](double start){
-                        if(!ProviderHostScreen::launchRecent(ref.c_str(),title.c_str(),start))
-                            h.page.hint="Unable to play this item. Reconnect the source.";
-                    };
-                    if(resume>0)h.add("Resume",title,name,[launch,resume]{launch(resume);});
-                    h.add("Play",title,name,[launch]{launch(0);});
-                    h.add("Add to Multiview",title,name,[&h,ref,title]{
-                        if(h.pin(ref,title))h.paneMenu();
-                        else h.page.hint="Already selected or all four panes are in use.";
-                    });
-                });
+                if(item.is_folder && item.detail!=2){
+                    h.add(title,detail,name,[&h,title,provider,id]{h.singleCatalog(title,provider,"",id,0);});
+                    continue;
+                }
+                string facts=*item.facts?item.facts:item.subtitle;
+                if(*item.rating)facts+="    Rating "+string(item.rating);
+                if(*item.cert)facts+="    "+string(item.cert);
+                string summary=item.overview;
+                if(*item.now_title)summary="Now   "+string(item.now_title)+"\nNext   "+string(item.next_title);
+                auto data=std::make_shared<TitleItem>(TitleItem{provider,name,id,title,facts,summary,
+                    *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
+                    !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live});
+                h.add(title,detail,name,[&h,data]{h.titleScreen(data);});
             }
             if(ok && more && c->page<1000){
                 auto prev=*c;
