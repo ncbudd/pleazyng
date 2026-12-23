@@ -322,6 +322,10 @@ class NativePreparationOrderTests(unittest.TestCase):
         analysis = job(workflow, 'analyze')
         unit = job(workflow, 'test-extras') + job(workflow, 'reader-browser')
         shards = job(workflow, 'test-shards')
+        self.assertGreaterEqual(
+            yaml.safe_load(workflow)['jobs']['test-shards']['timeout-minutes'],
+            150,
+        )
         self.assertNotRegex(analysis, r'flutter test\b|scripts/run_tests\.sh\b')
         self.assertIn('dart run scripts/checks/check_analyzer.dart', step(analysis, 'Analyze code'))
         self.assertEqual(workflow.count('scripts/ci/flutter_test_shard.py'), 1)
