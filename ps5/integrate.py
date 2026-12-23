@@ -33,7 +33,67 @@ def tabs(target):
                       ",".join('"'+name+'"' for name in order)+"};\n")
 
 
+def plex_home(app):
+    """Query Plex home hubs with the existing per-server auth and XML parser."""
+    source=app / "addons/src/provider_plex.c"
+    # The library/identity requests use JSON, but the media and direct-play
+    # parsers in this revision both consume XML. Specify it per request.
+    for tail in ("auth_header,\n        start_header", 'auth_header\n    };\n\n    EVO_LOGI("plex", "playback: resolving'):
+        replace(source,"        PLEX_ACCEPT,\n        "+tail,'        "Accept: application/xml",\n        '+tail)
+    replace(source,'    snprintf(url, sizeof url, "%s%s", server->uri, path);',"""    int length=snprintf(url,sizeof url,"%s%s",server->uri,path);
+    if(length<0 || (size_t)length>=sizeof url){free(ctx);return -1;}""")
+    replace(source,'    char url[1200];\n    int length=snprintf', '    char url[2200];\n    int length=snprintf')
+    replace(source,'static void plex_on_resolve(int ok, int status,',
+            '#include "pleazyng/plex_catalog.h"\nstatic void plex_on_resolve(int ok, int status,')
+    replace(source,'(evo_stream_choice_t *)calloc(1, sizeof *choice);',
+            '(evo_stream_choice_t *)calloc(PLZ_PLEX_EDITIONS, sizeof *choice);')
+    replace(source,'resolved = plex_resolve_xml(body, len,','resolved = plz_plex_editions(body, len,')
+    replace(source,'ctx->cb(resolved, resolved ? choice : NULL,\n                resolved ? 1 : 0, ctx->ud);',
+            'ctx->cb(resolved > 0, resolved ? choice : NULL, resolved, ctx->ud);')
+    replace(source,'.list_catalog = plex_list_catalog,',
+            '.list_catalog = plex_list_catalog, .search = plz_plex_search, .item_action = plz_plex_watch,')
+    replace(source,'.caps = EVO_PROVIDER_CAP_AUTH | EVO_PROVIDER_CAP_CATALOG |',
+            '.caps = EVO_PROVIDER_CAP_AUTH | EVO_PROVIDER_CAP_CATALOG | EVO_PROVIDER_CAP_SEARCH |')
+    replace(source,'        int index = plex_server_index(parent_id);',"""        if (!strncmp(parent_id, "sim:", 4)) {
+            int server;
+            char key[64], path[128];
+            if (!plex_parse_media_id(parent_id+4,"video:",&server,key,sizeof key) &&
+                !plex_parse_media_id(parent_id+4,"show:",&server,key,sizeof key)) return -1;
+            snprintf(path,sizeof path,"/hubs/metadata/%s/related",key);
+            return plex_request_media(server,path,page,cb,ud);
+        }
+        if (!strncmp(parent_id, "plz:", 4)) {
+            static const struct { const char *prefix, *path; } homes[] = {
+                {"plz:resume:", "/hubs?identifier=home.continue&count=24"},
+                {"plz:nextup:", "/hubs?identifier=home.ondeck&count=24"},
+                {"plz:latest:", "/library/recentlyAdded"}
+            };
+            for (size_t i=0; i<sizeof homes/sizeof homes[0]; ++i) {
+                size_t length=strlen(homes[i].prefix);
+                if (strncmp(parent_id, homes[i].prefix, length)) continue;
+                int server=plex_server_index(parent_id+length);
+                if (server < 0 || page) return -1;
+                return plex_request_media(server, homes[i].path, 0, cb, ud);
+            }
+            return -1;
+        }
+        int index = plex_server_index(parent_id);""")
+    replace(source,'        plex_set_media_artwork(it, server_index, thumb, art);',"""        char views[32]={0};
+        plex_xml_attribute(tag + prefix_len, tag_end, "summary", it->overview, sizeof it->overview);
+        plex_xml_attribute(tag + prefix_len, tag_end, "viewCount", views, sizeof views);
+        it->played = strtoll(views,NULL,10)>0;
+        plex_set_media_artwork(it, server_index, thumb, art);""")
+
+
 def integrate(app):
+    plex_home(app)
+    # Ask the server for its source image, including the backdrop. The TV
+    # renderer fits artwork to its final bounds after decoding it.
+    images=app / "addons/src/addon_emby.c"
+    source=images.read_text()
+    source,n=re.subn(r'(/Images/(?:Primary|Backdrop|Thumb|Logo))\?max(?:Height|Width)=\d+(?:&quality=\d+&format=jpg)?',r'\1',source)
+    if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
+    images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
     tabs(app / "include/pleazyng/tabs.hpp")
     if __package__:
@@ -44,7 +104,7 @@ def integrate(app):
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
-    if (!plz::hub().loaded) plz::hub().start();""")
+    plz::hub().returnToHub();""")
     replace(launch, "    StatefulScreen::onExit();", """    plz::hub().leave();
     StatefulScreen::onExit();""")
     replace(launch, "    if (pressed & PadButtons::Triangle) {", """    if (plz::hub().visible) return plz::hub().input(pressed);
@@ -415,6 +475,10 @@ def navigation(app):
     with launch.open("a") as out:
         out.write("""
 extern "C" bool pleazyng_list_active(){return plz::hub().inList;}
+extern "C" const plztv::HomeView *pleazyng_dashboard(){
+    auto &h=plz::hub();
+    return h.inList && h.page.homeFeed && h.dashboard?&h.dashboard->view:nullptr;
+}
 extern "C" const plztv::Gallery *pleazyng_gallery(){
     auto &h=plz::hub();
     return h.inList && h.hasGallery()?&h.gallery:nullptr;
@@ -455,13 +519,18 @@ extern "C" void pleazyng_viewport(const void *pixels,float *x,float *y,float *w,
 }
 extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,const char **icons){
     auto &h=plz::hub();
-    int n=std::min(16,(int)h.destinations.rows.size());
+    int count=h.drawerCount(),n=std::min(16,count);
+    int cursorPos=h.overlay?h.railCursor:h.rail()?h.page.pos:-1;
+    int start=std::clamp(cursorPos-7,0,count-n);
+    *cursor=*selected=-1;
     for(int i=0;i<n;i++){
-        titles[i]=h.destinations.rows[i].label.c_str();
-        icons[i]=h.destinations.rows[i].badge.c_str();
+        int pos=(i==n-1)?count-1:start+i;
+        auto &row=h.drawerRow(pos);
+        titles[i]=row.label.c_str();
+        icons[i]=row.badge.c_str();
+        if(pos==cursorPos)*cursor=i;
+        if(pos==h.drawerPosition(h.section))*selected=i;
     }
-    *cursor=h.overlay?h.railCursor:h.rail()?h.page.pos:-1;
-    *selected=h.section;
     return n;
 }
 """)
@@ -574,7 +643,7 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
     Palette colors=own?pleazyngPalette(original.palette):original.palette;
     Context ctx{original.fonts,original.textures,colors,original.time};
     const ui::Fonts &fonts = ctx.fonts;""")
-    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && (pleazyngTitle(list,ctx) || pleazyngGallery(list,ctx)))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
+    rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && (pleazyngHome(list,ctx) || pleazyngTitle(list,ctx) || pleazyngGallery(list,ctx)))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
     rows+='\n    if(own)pleazyngRail(list,ctx);'
     view.write_text(source[:start]+rows+source[end:])
 

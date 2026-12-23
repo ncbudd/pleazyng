@@ -40,10 +40,10 @@
             auto &card=gallery.cards[slot];
             if(card->requested)continue;
             card->requested=true;
-            auto &url=page.rows[gallery.first+slot].cover;
+            auto &row=page.rows[gallery.first+slot];
             // One new request per frame. Keep space in the network queue for
             // activation, playback and controller actions.
-            if(artwork(url,card,pendingPosters))break;
+            if(artwork(row.cover,card,pendingPosters,row.item && row.item->provider=="plex"))break;
         }
     }
     bool galleryInput(uint32_t keys){

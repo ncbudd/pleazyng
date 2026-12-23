@@ -36,15 +36,27 @@ def generate(out):
                  "focusRingAlpha", "glassBorder"):
         value = extract(palette, rf"double {name} = ([\d.]+);", name)
         lines.append(f"inline constexpr float {name}={float(value)}f;")
-    for name in ("railToggle", "heroCrossfade"):
+    for name in ("railToggle", "heroCrossfade", "focusMove", "rowScroll"):
         ms = extract(tokens, rf"this\.{name} = const Duration\(milliseconds: (\d+)\)", name)
         lines.append(f"inline constexpr float {name}={int(ms)/1000}f;")
     # TV widgets use a 1200-wide logical canvas. The native renderer uses 1920.
     for name in ("contentLeft", "contentRightInset", "railSheetLeft", "railSheetInset", "railSheetRadius",
                  "railOpenWidth", "railRestWidth", "railMarkSize", "railIconSize", "railRowHeight",
-                 "heroTitleSize", "heroArtHeight", "cardGap", "landscapeRadius", "buttonHeight"):
+                 "heroTitleSize", "heroArtHeight", "heroHeight", "gridRowPitch", "posterRadius", "cardGap", "landscapeRadius", "buttonHeight"):
         size = extract(tokens, rf"this\.{name} = ([\d.]+),", name)
         lines.append(f"inline constexpr float {name}={float(size)}f*1.6f;")
+    for name in ("heroInterval", "heroIdle"):
+        seconds = extract(tokens, rf"this\.{name} = const Duration\(seconds: (\d+)\)", name)
+        lines.append(f"inline constexpr int {name}={int(seconds)};")
+    for name in ("gridColumns", "heroCycles"):
+        value = int(extract(tokens, rf"this\.{name} = (\d+),", name))
+        if not 1 <= value <= 20:
+            raise ValueError(f"Invalid TV setting {name}")
+        lines.append(f"inline constexpr int {name}={value};")
+    for name in ("gridPosterSize", "landscapeSize", "posterSize"):
+        for axis, pattern in (("Width", r"([\d.]+), "), ("Height", r"[\d.]+, ([\d.]+)\)")):
+            size = extract(tokens, rf"this\.{name} = const Size\({pattern}", name)
+            lines.append(f"inline constexpr float {name}{axis}={float(size)}f*1.6f;")
     section = extract(navigation, r"const startupSectionTabs = \[([^\]]+)\]", "startupSectionTabs")
     startup = re.findall(r"NavigationTabId\.(\w+)", section)
     if not startup or len(set(startup)) != len(startup):

@@ -8,6 +8,10 @@
 #include "console_video.hpp"
 #include "direct.hpp"
 #include <cerrno>
+#include <chrono>
+#include <ctime>
+#include <set>
+#include <deque>
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -30,6 +34,7 @@ extern "C" {
 #define STBI_MAX_DIMENSIONS 8192
 #include "../../stb_image.h"
 
+extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
 extern "C" int pleazyng_jellyfin_books(char*,size_t,char*,size_t,char*,size_t);
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
@@ -73,7 +78,7 @@ struct Row {
     string cover{};
     TitlePtr item=nullptr;
 };
-struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false;};
+struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;};
 struct Hub {
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
@@ -100,6 +105,7 @@ struct Hub {
     bool autoFel=true;
 #include "picks.hpp"
 #include "tv_navigation.hpp"
+#include "home_feed.hpp"
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
         add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
@@ -120,7 +126,7 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
+        writeHomePrefs(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -151,6 +157,7 @@ struct Hub {
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
+        readHomePrefs(j.get());
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         pcQuality={};
         auto* size=prop(j.get(),"directHeight");
@@ -177,6 +184,7 @@ struct Hub {
         }
     }
     void show(string title,string hint,bool remember=true){
+        if(page.homeFeed && dashboard)dropHomeArt();
         if(remember && !page.rows.empty() && history.size()<40)history.push_back(std::move(page));
         page={title,hint,{},0};++generation;busy=false;
     }
@@ -199,8 +207,9 @@ struct Hub {
             }
             reading=false;picture.clear();book={};parts.clear();text.clear();figures.clear();return;
         }
-        if(history.empty()){visible=false;page={};return;}
+        if(history.empty()){dashboard.reset();visible=false;page={};return;}
         page=std::move(history.back());history.pop_back();
+        if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
     }
     void leave(){
         closeTools();
@@ -219,6 +228,10 @@ struct Hub {
         else evo_keyboard_open(title,"",510,capture,this);
     }
     void update(){
+        if(refreshHome){
+            refreshHome=false;
+            if(page.homeFeed && visible)openHome(false);
+        }
         if(startPending){
             startPending=false;activateTab(tabIndex(startup));return;
         }
@@ -228,7 +241,7 @@ struct Hub {
             parts.resize(pdf.doc->pages);part=pdf.at;
             picture.swap(pdf.pixels);pdf.pixels.clear();pw=pdf.width;ph=pdf.height;
         }
-        updatePc();pumpGame();searchPage();updateGallery();
+        updatePc();pumpGame();searchPage();updateGallery();updateHome();
         if(evo_keyboard_is_open() || !submit)return;
         auto fn=std::move(submit);
         submit=nullptr;
@@ -561,11 +574,11 @@ struct Hub {
         });
     }
     void home(){
-        sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
+        libraryLinks.clear();dashboard.reset();refreshHome=false;sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
         // Use the TV rail order. Each generated route has exactly one row.
         for(string id:pleazyng_tv_tabs){
-            if(id=="discover")add("Home","Continue watching, favorites and sources","icon_home",[this]{back();});
+            if(id=="discover")add("Home","Continue watching, favorites and sources","icon_home",[this]{openHome();});
             if(id=="libraries")add("Libraries","Browse media and reading sources","icon_folder_tree",[this]{
                 show("Libraries","Choose a library");
                 add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
@@ -594,6 +607,7 @@ struct Hub {
             if(id=="settings"){
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
+                    add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});
                     add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
                     add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
                     add("Player settings","Upscaling, display, audio and subtitles","",[]{
@@ -617,7 +631,7 @@ struct Hub {
         }
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
-        if(galleryInput(keys))return true;
+        if(homeInput(keys) || galleryInput(keys))return true;
         if(mosaic.active && !reading){
             if(keys&PadButtons::Triangle)mosaic.cycle();
             if(keys&PadButtons::Square)mosaic.lockAudio();

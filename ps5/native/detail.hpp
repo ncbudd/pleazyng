@@ -2,7 +2,7 @@
 // Provider-backed TV title pages shared by Search and Explore.
     struct TitleTask {Hub *owner;unsigned version;TitlePtr item;int row;bool watched;};
     template<typename Target>
-    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={}){
+    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false){
         if(!web(url) || url.compare(0,8,"https://"))return false;
         struct Pending {
             std::weak_ptr<Target> target;
@@ -11,24 +11,34 @@
         };
         auto req=new Pending{dest,pending};
         if(pending)++*pending;
-        const char *headers[]={"X-Pleazyng-Private: 1"};
-        int rc=evo_net_request_async_image("GET",url.c_str(),nullptr,headers,1,
+        char auth[1200]{};
+        const char *headers[]={"X-Pleazyng-Private: 1",auth};
+        bool send=plex && evo_plex_art_auth_header(url.c_str(),auth,sizeof auth) &&
+                  !std::strpbrk(auth,"\r\n");
+        int rc=evo_net_request_async_image("GET",url.c_str(),nullptr,headers,send?2:1,
             [](int ok,int status,const char* data,size_t size,void *arg){
                 std::unique_ptr<Pending> request(static_cast<Pending*>(arg));
                 auto d=request->target.lock();
                 if(!d || !ok || status!=200 || !data || size>6u<<20)return;
                 auto *bytes=reinterpret_cast<const stbi_uc*>(data);
                 int width=0,height=0,channels;
-                if(!stbi_info_from_memory(bytes,int(size),&width,&height,&channels) ||
-                   width<=0 || height<=0 || uint64_t(width)*height>12000000)return;
-                auto *image=stbi_load_from_memory(bytes,int(size),&width,&height,&channels,4);
-                if(!image)return;
+                bool webp=WebPGetInfo(bytes,size,&width,&height);
+                if(!webp && !stbi_info_from_memory(bytes,int(size),&width,&height,&channels))return;
+                if(width<=0 || height<=0 || uint64_t(width)*height>12000000)return;
+                if(webp){
+                    d->pixels.resize(size_t(width)*height);
+                    if(!WebPDecodeRGBAInto(bytes,size,reinterpret_cast<uint8_t*>(d->pixels.data()),
+                                           d->pixels.size()*4,width*4)){d->pixels.clear();return;}
+                }else{
+                    auto *image=stbi_load_from_memory(bytes,int(size),&width,&height,&channels,4);
+                    if(!image)return;
+                    d->pixels.resize(size_t(width)*height);
+                    std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
+                    stbi_image_free(image);
+                }
                 // Keep the provider's original poster. Only visible cards own
                 // image data, and the renderer maps it directly onto the card.
                 d->width=width;d->height=height;
-                d->pixels.resize(size_t(width)*height);
-                std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
-                stbi_image_free(image);
                 d->accent=plztv::accent(d->pixels.data(),d->width,d->height);
             },req);
         if(rc!=EVO_NET_ASYNC_OK){delete req;return false;}
@@ -99,7 +109,7 @@
         view->summary=lines(item->summary,false,74);
         if(item->duration>0 && item->resume>0)
             view->progress=std::min(1.f,float(item->resume)/item->duration);
-        artwork(item->art,view);
+        artwork(item->art,view,{},item->provider=="plex");
         if(item->folder){
             add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
         }else{
@@ -117,12 +127,12 @@
         }
         pickAction(item);
         if(src && src->item_action && !item->live){
-            for(bool watched:{false,true})
+            for(bool watched:{false,true})if(watched || item->provider!="plex")
                 add(flagTitle(*item,watched),"Update on "+item->name,"",[this,item,watched]{toggleTitle(item,watched);});
         }
         if(src && src->panel){
             add("Details and cast","Ratings, genres and credits","",[this,item]{titleInfo(item);});
-            if(src->list_catalog && (item->id.find("i:")==0 || item->id.find("ser:")==0))
+            if(src->list_catalog && (item->id.find("i:")==0 || item->id.find("ser:")==0 || item->provider=="plex"))
                 add("More like this","Browse related titles","",[this,item]{
                     singleCatalog("More like "+item->title,item->provider,"","sim:"+item->id,0);
                 });

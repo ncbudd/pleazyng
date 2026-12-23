@@ -10,7 +10,7 @@
 
 namespace plztv {
 struct Poster {
-    std::string title,subtitle,provider;
+    std::string title,subtitle,provider,icon;
     std::vector<uint32_t> pixels;
     unsigned accent=neutralAccent;
     int width=0,height=0;
@@ -18,10 +18,28 @@ struct Poster {
     bool requested=false,watched=false,favorite=false;
 };
 struct Gallery {
-    static constexpr int columns=7,window=2*columns;
+    static constexpr int columns=gridColumns,window=2*columns;
     int first=0,total=0,focus=0;
     std::string title,hint;
     std::vector<std::shared_ptr<Poster>> cards;
+};
+struct ShelfView {
+    std::string name;
+    int first=0,cursor=0,count=0;
+    bool landscape=false;
+    std::vector<std::shared_ptr<Poster>> posters;
+};
+struct Spotlight {
+    std::string title,subtitle,source;
+    std::vector<std::string> summary;
+    std::shared_ptr<Poster> art;
+};
+struct HomeView {
+    std::vector<ShelfView> rows;
+    Spotlight hero,previous;
+    std::string clock,notice;
+    float fade=1;
+    bool onHero=false,hiddenFocus=false;
 };
 struct Details {
     std::string title,facts,status,caption;

@@ -26,6 +26,10 @@ int pleazyng_jellyfin_books(char* base,size_t,char* auth,size_t,char* user,size_
 static evo_provider_t server;
 static evo_provider_items_cb searchDone;
 static void *searchArg;
+extern "C" int evo_plex_art_auth_header(const char*,char*,size_t){return 0;}
+static int rowLimit=0;
+int evo_provider_row_limit(){return rowLimit;}
+void evo_provider_set_row_limit(int rows){rowLimit=rows;}
 int evo_provider_count(){return 1;}
 const evo_provider_t *evo_provider_at(int){return &server;}
 const evo_provider_t *evo_provider_find(const char*){return &server;}
@@ -39,6 +43,7 @@ int evo_provider_resolve_chain(const char* provider,const char* item,evo_provide
 RecentFileEntry recent_files[MAX_RECENT_FILES];
 int recent_file_count;
 double recent_lookup(const char*){return 0;}
+int recent_forget(const char*){return 1;}
 const char* evo_data_dir(){return ".";}
 const char* evo_data_path(const char* file){return file;}
 static std::string client;
@@ -199,6 +204,62 @@ static void networkGrid(const std::string& base){
     reader.input(Circle);assert(!reader.mosaic.active && reader.reading);
     reader.input(Circle);assert(!reader.reading);
 }
+static void dashboardChecks(){
+    using namespace evo::PadButtons;
+    struct Queued {std::string parent;int limit;evo_provider_items_cb deliver;void *arg;};
+    static std::vector<Queued> jobs;
+    auto original=server;
+    server.id="jellyfin";server.name="Jellyfin";server.caps=EVO_PROVIDER_CAP_CATALOG;
+    server.list_catalog=[](const char *parent,int page,evo_provider_items_cb cb,void *arg){
+        assert(page==0);jobs.push_back({parent,rowLimit,cb,arg});return 0;
+    };
+    plz::Hub h;
+    rowLimit=37;
+    h.start();h.update();h.update();h.update();
+    assert(jobs.size()==2 && jobs[0].parent=="v:resume" && jobs[0].limit==24 && rowLimit==37);
+    auto answer=[](int i,const evo_provider_item_t *rows,int n){
+        auto job=jobs[i];job.deliver(n>=0,rows,std::max(0,n),0,job.arg);
+    };
+    evo_provider_item_t episodes[2]{};
+    std::strcpy(episodes[0].id,"i:7");std::strcpy(episodes[0].title,"Summit");
+    episodes[0].duration_sec=120;episodes[0].resume_pos_sec=60;
+    std::strcpy(episodes[1].id,"i:8");std::strcpy(episodes[1].title,"Glacier");
+    answer(1,episodes,2);h.update();assert(h.dashboard->view.hero.title=="Summit");
+    auto &d=*h.dashboard;
+    h.updateHome(d.rotated+std::chrono::seconds(plztv::heroInterval+1));
+    assert(d.view.hero.title=="Glacier" && d.view.previous.title=="Summit");
+    h.input(Right);answer(0,episodes,2);h.update();
+    assert(d.view.rows.front().name=="Next Up" && d.view.hero.title=="Glacier");
+    h.input(Up);assert(d.view.rows.front().name=="Continue Watching");
+    assert(d.view.rows.front().posters.front()->progress==.5f);
+    h.input(Up);assert(d.onHero);h.input(Down);assert(!d.onHero);
+    answer(2,nullptr,-1);h.update();assert(jobs.size()==5 && !jobs[4].limit && rowLimit==37);
+    answer(3,nullptr,0);h.input(Left);assert(h.overlay);
+    evo_provider_item_t libs[3]{};
+    for(int i=0;i<3;i++){
+        snprintf(libs[i].id,sizeof libs[i].id,"lib:movies:%d",i);
+        snprintf(libs[i].title,sizeof libs[i].title,"Cinema %d",i);
+        libs[i].is_folder=1;
+    }
+    answer(4,libs,3);h.update();
+    assert(h.libraryLinks.empty());h.input(Right);h.input(Square);
+    assert(h.libraryLinks.size()==3 && h.drawerCount()==int(h.destinations.rows.size())+3);
+    assert(h.drawerRow(h.drawerCount()-1).label=="Settings");
+    h.input(Down);h.input(Down);h.input(Cross);
+    assert(h.page.title=="Cinema 0" && jobs.back().parent=="lib:movies:0");
+    answer(5,episodes,2);h.back();assert(h.page.homeFeed && h.section==h.tabIndex("discover"));
+    h.input(Cross);assert(h.page.details && h.page.title=="Summit");h.back();
+    h.input(L3);assert(h.panes.size()==1 && h.panes[0]=="evo://jellyfin/i:7");h.back();
+    h.input(Options);h.input(Down);h.input(Cross);assert(h.page.title=="Home layout");
+    h.input(Down);h.input(Right);h.input(Cross);
+    {plz::Hub other;other.load();assert(other.homeOrder[1]=="resume" && other.hiddenBands.count("resume"));}
+    h.input(Cross);h.input(Left);h.back();h.back();
+    assert(h.page.homeFeed && d.visible[0]=="resume");
+    h.input(Options);h.input(Cross);assert(jobs.size()==7);
+    h.home();answer(6,episodes,2);
+    assert(!h.dashboard && h.rail());
+    server=original;rowLimit=0;
+}
 int main(int argc,char** argv){
     if(argc==2){networkGrid(argv[1]);return 0;}
     using namespace evo;
@@ -227,7 +288,8 @@ int main(int argc,char** argv){
     assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
-    h.start();h.update();assert(!h.visible);
+    dashboardChecks();
+    h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     h.input(PadButtons::Up);assert(h.page.rows[h.page.pos].label=="Search");
     h.input(PadButtons::Up);assert(h.page.pos==0 && h.page.rows[0].label=="Pleazyng account");
@@ -281,8 +343,12 @@ int main(int argc,char** argv){
     assert(h.page.details->facts.find("PG")!=std::string::npos);
     reply(plz::readSmall("play.jpg",512<<10));assert(h.page.details->width==320);
     h.input(PadButtons::Right);assert(h.page.rows[h.page.pos].label=="Play");
+    server.id="jellyfin";item.backdrop_url[0]=0;
+    auto jelly=plz::Hub::toTitle(item,"jellyfin","Jellyfin");
+    h.titleScreen(jelly);
     click("Add favorite");assert(actionName=="fav");flagResponse(1,nullptr,flagArg);
     assert(h.page.rows[h.page.pos].label=="Remove favorite");
+    h.back();server.id="plex";std::strcpy(item.backdrop_url,"https://library.example.org/background");
     click("Mark watched");assert(actionName=="played");flagResponse(0,nullptr,flagArg);
     assert(h.page.rows[h.page.pos].label=="Mark watched");
     click("Details and cast");assert(h.page.rows.front().label=="Person");h.back();
@@ -291,16 +357,16 @@ int main(int argc,char** argv){
     click("Add to Multiview");
     assert(h.panes.size()==1 && h.panes.front()=="evo://plex/v:42");h.panes.clear();
     h.home();click("Search");enter("series");
-    std::vector<evo_provider_item_t> results(17,item);
+    std::vector<evo_provider_item_t> results(19,item);
     searchDone(1,results.data(),int(results.size()),0,searchArg);
-    h.update();assert(h.gallery.cards.size()==14 && callback);
+    h.update();assert(h.gallery.cards.size()==16 && callback);
     std::weak_ptr<plztv::Poster> stale=h.gallery.cards[0];
-    h.input(PadButtons::Right);h.input(PadButtons::Down);assert(h.page.pos==8);
-    h.input(PadButtons::Down);h.syncGallery();assert(h.gallery.first==14 && h.gallery.focus==15 && stale.expired());
+    h.input(PadButtons::Right);h.input(PadButtons::Down);assert(h.page.pos==9);
+    h.input(PadButtons::Down);h.syncGallery();assert(h.gallery.first==16 && h.gallery.focus==17 && stale.expired());
     reply(plz::readSmall("play.jpg",512<<10));assert(h.gallery.cards[0]->pixels.empty() && !*h.pendingPosters);
-    h.input(PadButtons::Cross);reply("bad image");h.input(PadButtons::Circle);assert(h.page.pos==15);
-    h.input(PadButtons::L1);assert(h.page.pos==1);h.input(PadButtons::R1);assert(h.page.pos==15);
-    h.input(PadButtons::Right);h.input(PadButtons::Right);assert(h.page.pos==16);
+    h.input(PadButtons::Cross);reply("bad image");h.input(PadButtons::Circle);assert(h.page.pos==17);
+    h.input(PadButtons::L1);assert(h.page.pos==1);h.input(PadButtons::R1);assert(h.page.pos==17);
+    h.input(PadButtons::Right);h.input(PadButtons::Right);assert(h.page.pos==18);
     h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
     h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(secret);
     enter("sample-password-for-test");

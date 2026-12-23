@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included by the native Plex provider. Reuse its authenticated requests,
+// catalog ID grammar and XML parser for cross-server search and watch state.
+typedef struct {
+    evo_provider_items_cb done;
+    void *user;
+    int server,count,successful,page,more;
+    char path[1600];
+    evo_provider_item_t *items;
+} plz_search;
+
+static void plz_plex_search_next(plz_search *s);
+
+static void plz_plex_collect(int ok,const evo_provider_item_t *items,int count,int more,void *arg){
+    plz_search *s=arg;
+    if(ok){
+        s->successful++;
+        s->more|=more;
+        for(int i=0;items && i<count && s->count<EVO_PROVIDER_PAGE_MAX;i++){
+            const char *key=items[i].id;
+            if(strncmp(key,"video:",6) && strncmp(key,"show:",5) && strncmp(key,"season:",7))continue;
+            int j=0;
+            for(;j<s->count;j++)if(!strcmp(key,s->items[j].id))break;
+            if(j==s->count)s->items[s->count++]=items[i];
+        }
+    }
+    plz_plex_search_next(s);
+}
+
+static void plz_plex_search_next(plz_search *s){
+    // One outstanding request per search. A slow or offline source cannot
+    // exhaust the image and playback queue.
+    while(plex_signed_in() && s->server<plex_server_count && s->count<EVO_PROVIDER_PAGE_MAX){
+        int i=s->server++;
+        if(!plex_request_media(i,s->path,s->page,plz_plex_collect,s))return;
+    }
+    s->done(s->successful>0,s->items,s->count,s->more && s->count>0,s->user);
+    free(s->items);
+    free(s);
+}
+
+static void plz_plex_discovered(int ok,const evo_provider_item_t *items,int count,int more,void *arg){
+    (void)items;(void)count;(void)more;
+    plz_search *s=arg;
+    if(!ok)s->server=plex_server_count;
+    plz_plex_search_next(s);
+}
+
+static int plz_plex_search(const char *query,int page,evo_provider_items_cb done,void *user){
+    if(!done || !query || !*query || strlen(query)>510 || page<0 || !plex_signed_in())return -1;
+    plz_search *s=calloc(1,sizeof *s);
+    if(!s)return -1;
+    s->items=calloc(EVO_PROVIDER_PAGE_MAX,sizeof *s->items);
+    if(!s->items){free(s);return -1;}
+    s->done=done;s->user=user;s->page=page;
+    char *p=s->path;
+    p+=sprintf(p,"/hubs/search?limit=%d&query=",PLEX_CATALOG_PAGE_SIZE);
+    for(const unsigned char *q=(const unsigned char*)query;*q;++q){
+        if((*q>='a' && *q<='z') || (*q>='A' && *q<='Z') || (*q>='0' && *q<='9') || strchr("-._~",*q))
+            *p++=(char)*q;
+        else p+=sprintf(p,"%%%02X",(unsigned)*q);
+    }
+    *p=0;
+    if(plex_server_count)plz_plex_search_next(s);
+    else if(plex_list_catalog("",0,plz_plex_discovered,s)){
+        free(s->items);free(s);return -1;
+    }
+    return 0;
+}
+
+typedef struct {evo_provider_done_cb done;void *user;} plz_plex_action;
+static void plz_plex_watch_done(int ok,int status,const char *body,size_t length,void *arg){
+    (void)body;(void)length;
+    plz_plex_action *a=arg;
+    int success=ok && status>=200 && status<300;
+    a->done(success,success?"Updated":"Plex declined the change",a->user);
+    free(a);
+}
+static int plz_plex_watch(const char *id,const char *action,evo_provider_done_cb done,void *user){
+    int server;
+    char key[64],url[800],auth[1200];
+    if(!done || !action || !plex_signed_in() ||
+       (strcmp(action,"played") && strcmp(action,"unplayed")) ||
+       (!plex_parse_media_id(id,"video:",&server,key,sizeof key) &&
+        !plex_parse_media_id(id,"show:",&server,key,sizeof key)))return -1;
+    const plex_server_t *host=&plex_servers[server];
+    int n=snprintf(url,sizeof url,"%s/:/%sscrobble?key=%s&identifier=com.plexapp.plugins.library",
+                   host->uri,!strcmp(action,"played")?"":"un",key);
+    if(n<=0 || (size_t)n>=sizeof url)return -1;
+    snprintf(auth,sizeof auth,"X-Plex-Token: %s",host->access_token);
+    const char *headers[]={PLEX_HEADERS,PLEX_PRODUCT,auth};
+    plz_plex_action *a=malloc(sizeof *a);
+    if(!a)return -1;
+    a->done=done;a->user=user;
+    int rc=evo_net_request_async("GET",url,NULL,headers,3,plz_plex_watch_done,a);
+    if(rc)free(a);
+    return rc;
+}
+
+// Plex can return multiple editions in one metadata response. Keep each
+// Media element paired with its own Part and order choices by pixel count.
+#define PLZ_PLEX_EDITIONS 32
+static int plz_plex_editions(const char *body,size_t len,int server,evo_stream_choice_t *out){
+    const char *end=body+len,*p=body;
+    int count=0;
+    while((p=strstr(p,"<Media")) && p+6<end){
+        const char *start=p;
+        p+=6;
+        if(!strchr(" \t\r\n>",*p))continue;
+        const char *close=strchr(p,'>');
+        if(!close || close>=end)break;
+        if(close[-1]=='/')continue;
+        const char *stop=strstr(close,"</Media>");
+        if(!stop || stop>end)break;
+        p=stop+8;
+        evo_stream_choice_t edition;
+        if(!plex_resolve_xml(start,(size_t)(stop-start),server,&edition))continue;
+        if(edition.width<0 || edition.height<0)continue;
+        int64_t area=(int64_t)edition.width*edition.height;
+        int at=count;
+        while(at>0 && area>(int64_t)out[at-1].width*out[at-1].height)at--;
+        if(at==PLZ_PLEX_EDITIONS)continue;
+        if(count<PLZ_PLEX_EDITIONS)count++;
+        memmove(out+at+1,out+at,(size_t)(count-at-1)*sizeof *out);
+        if(area>0)snprintf(edition.label,sizeof edition.label,"%d x %d  %s  %s",
+                           edition.width,edition.height,edition.video_codec,edition.container);
+        out[at]=edition;
+    }
+    return count;
+}

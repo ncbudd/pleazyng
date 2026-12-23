@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included in Hub. Keep provider IDs opaque until a user chooses playback.
+    static TitlePtr toTitle(const evo_provider_item_t& item,const string& provider,const string& name){
+        string title=item.title,id=item.id;
+        string facts=*item.facts?item.facts:item.subtitle;
+        if(*item.rating)facts+="    Rating "+string(item.rating);
+        if(*item.cert)facts+="    "+string(item.cert);
+        string summary=item.overview;
+        if(*item.now_title)summary="Now   "+string(item.now_title)+"\nNext   "+string(item.next_title);
+        return std::make_shared<TitleItem>(TitleItem{provider,name,id,title,facts,summary,
+            *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
+            !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live});
+    }
     struct Catalog {
         Hub *owner;
         unsigned version;
@@ -31,14 +42,7 @@
                     h.add(title,detail,name,[&h,title,provider,id]{h.singleCatalog(title,provider,"",id,0);},item.art_url);
                     continue;
                 }
-                string facts=*item.facts?item.facts:item.subtitle;
-                if(*item.rating)facts+="    Rating "+string(item.rating);
-                if(*item.cert)facts+="    "+string(item.cert);
-                string summary=item.overview;
-                if(*item.now_title)summary="Now   "+string(item.now_title)+"\nNext   "+string(item.next_title);
-                auto data=std::make_shared<TitleItem>(TitleItem{provider,name,id,title,facts,summary,
-                    *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
-                    !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live});
+                auto data=toTitle(item,provider,name);
                 h.add(title,detail,name,[&h,data]{h.titleScreen(data);},*item.art_url?item.art_url:item.backdrop_url,data);
             }
             if(ok && more && c->page<1000){

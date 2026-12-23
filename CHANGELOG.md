@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Bring connected Home shelves, spotlight rotation, library shortcuts and configurable row order to native PS5. Search across Plex servers, open related titles, update watch status and choose among direct-play editions. Request source artwork for Jellyfin and Emby.
+
 - Qualify Google Play lifetime account claim and emulator-to-emulator restore, and repeat no-charge sandbox coverage for all three developer tips.
 - Record that Apple sandbox server verification requires a physical iOS device; local simulator StoreKit tests do not qualify the App Store server round trip.
 - Expose provider title pages on PS5 with cast and watch actions, and align native library shelves with Flutter TV spacing.

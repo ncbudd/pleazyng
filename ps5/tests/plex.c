@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Exercise the actual integrated provider. Only transport and storage are fake.
+#include <assert.h>
+#include "provider_plex.c"
+void evo_provider_item_clear(evo_provider_item_t *it){memset(it,0,sizeof *it);}
+void evo_provider_stream_choice_clear(evo_stream_choice_t *v){memset(v,0,sizeof *v);}
+void evo_provider_set_enabled(const char *id,int enabled){}
+int evo_provider_row_limit(void){return 24;}
+const char *evo_data_path(const char *name){return name;}
+static const char *expected;
+static int calls,finished;
+int evo_net_request_async(const char *method,const char *url,const char *post,const char **headers,
+                          int n,evo_net_cb cb,void *user){
+    assert(!strcmp(method,"GET") && !post && strstr(url,expected));
+    calls++;
+    int xml=0,authorized=0;
+    for(int i=0;i<n;i++){
+        if(!strcmp(headers[i],"Accept: application/xml"))xml=1;
+        if(!strcmp(headers[i],"X-Plex-Token: example"))authorized=1;
+    }
+    assert(authorized);
+    if(strstr(url,":/scrobble") || strstr(url,":/unscrobble")){
+        cb(1,204,"",0,user);return 0;
+    }
+    assert(xml);
+    const char *response=strstr(url,"/library/metadata/42")?
+        "<MediaContainer><Video><Media width=\"1280\" height=\"720\"><Part key=\"/library/parts/12/file\"/></Media>"
+        "<Media width=\"3840\" height=\"2160\" videoCodec=\"hevc\"><Part key=\"/library/parts/13/file\"/></Media>"
+        "</Video></MediaContainer>":
+        "<MediaContainer><Hub><Video type=\"movie\" ratingKey=\"42\" title=\"Summit\" duration=\"40000\" viewOffset=\"10000\""
+        " viewCount=\"1\" summary=\"Snow &amp; ice\" thumb=\"/library/metadata/42/thumb\"/></Hub></MediaContainer>";
+    cb(1,200,response,strlen(response),user);
+    return 0;
+}
+static void items(int ok,const evo_provider_item_t *it,int count,int more,void *arg){
+    assert(ok && count==(arg?2:1) && !more && it->played);
+    assert(!strcmp(it->title,"Summit") && !strcmp(it->overview,"Snow & ice"));
+    assert(!strcmp(it->id,"video:0:42") && it->duration_sec==40 && it->resume_pos_sec==10);
+    if(arg)assert(!strcmp(it[1].id,"video:1:42"));
+    char h[64];
+    assert(evo_plex_art_auth_header(it->art_url,h,sizeof h) && !strcmp(h,"X-Plex-Token: example"));
+    assert(!evo_plex_art_auth_header("https://plex.example.invalid/library/metadata/42/thumb",h,sizeof h));
+    ++finished;
+}
+static void choice(int ok,const evo_stream_choice_t *out,int count,void *arg){
+    assert(ok && count==2 && out->width==3840 && out->height==2160 && out[1].width==1280);
+    assert(strstr(out->url,"/parts/13/file") && strstr(out[1].url,"/parts/12/file"));
+    ++finished;
+}
+static void changed(int ok,const char *msg,void *arg){assert(ok);++finished;}
+int main(void){
+    strcpy(token,"account");
+    plex_server_count=2;
+    for(int i=0;i<2;i++){
+        strcpy(plex_servers[i].access_token,"example");
+        strcpy(plex_servers[i].uri,i?"https://second.example":"https://plex.example");
+        strcpy(plex_servers[i].id,i?"second":"first");
+    }
+    const evo_provider_t *p=&evo_provider_plex;
+    assert(p->caps&EVO_PROVIDER_CAP_SEARCH);
+    expected="/hubs?identifier=home.continue&count=24";
+    assert(!p->list_catalog("plz:resume:srv:first",0,items,NULL));
+    expected="/hubs?identifier=home.ondeck&count=24";
+    assert(!p->list_catalog("plz:nextup:srv:first",0,items,NULL));
+    expected="/library/recentlyAdded";
+    assert(!p->list_catalog("plz:latest:srv:first",0,items,NULL));
+    expected="/hubs/metadata/42/related";
+    assert(!p->list_catalog("sim:video:0:42",0,items,NULL));
+    assert(p->list_catalog("plz:latest:srv:unknown",0,items,NULL)<0);
+    assert(p->list_catalog("sim:video:0:42/extra",0,items,NULL)<0);
+    expected="query=Ice%20%26%20Snow%3F";
+    assert(!p->search("Ice & Snow?",0,items,&calls));
+    expected="/library/metadata/42";
+    assert(!p->resolve("video:0:42",choice,NULL));
+    expected="/:/scrobble?key=42&identifier=com.plexapp.plugins.library";
+    assert(!p->item_action("video:0:42","played",changed,NULL));
+    expected="/:/unscrobble?key=42";
+    assert(!p->item_action("show:0:42","unplayed",changed,NULL));
+    assert(p->item_action("video:0:42&key=99","played",changed,NULL)<0);
+    assert(finished==8 && calls==9);
+}

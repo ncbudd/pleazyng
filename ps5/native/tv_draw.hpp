@@ -57,24 +57,24 @@ static void pleazyngRail(DrawList &list,const Context &ctx){
     }
 }
 
-static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int aw,int ah,Color glow){
-    const auto bg=Color::rgb(plztv::canvas);
+static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int aw,int ah,Color glow,float opacity=1){
+    const auto bg=Color::rgb(plztv::canvas,opacity);
     list.rounded_rect({0,0,1920,1080},0,bg);
     const float height=plztv::heroArtHeight+108;
     if(!tex || aw<=0 || ah<=0){
-        list.glow({830,100,670,height-205},110,265,glow.with_alpha(.22f));
+        list.glow({830,100,670,height-205},110,265,glow.with_alpha(.22f*opacity));
         if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
-            list.image(logo,{1320,105,288,288},::hui::gfx::kFullUv,kWhite);
+            list.image(logo,{1320,105,288,288},::hui::gfx::kFullUv,kWhite.with_alpha(opacity));
         return;
     }
     // Preserve the aspect ratio. Posters use a contained portrait crop.
     float width=aw<ah?height*aw/ah:std::min(1560.f,height*float(aw)/ah);
     const Rect box{(aw<ah?1680.f:1920.f)-width,0,width,height};
     float uvw=std::min(1.f,width*ah/(height*aw));
-    list.image(tex,box,{(1-uvw)*.5f,0,uvw,1},kWhite);
+    list.image(tex,box,{(1-uvw)*.5f,0,uvw,1},kWhite.with_alpha(opacity));
     list.gradient_rect_h({box.x,0,box.w*.75f,height},0,bg,bg.with_alpha(0));
     list.gradient_rect({0,height*.51f,1920,height*.49f},0,bg.with_alpha(0),bg);
-    list.gradient_rect({0,0,1920,138},0,bg.with_alpha(.55f),bg.with_alpha(0));
+    list.gradient_rect({0,0,1920,138},0,bg.with_alpha(.55f*opacity),bg.with_alpha(0));
 }
 
 extern "C" const plztv::Details *pleazyng_details();
@@ -121,6 +121,43 @@ static bool pleazyngTitle(DrawList &list,const Context &ctx){
     return true;
 }
 
+static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &card,
+                         float x,float y,float width,float height,bool focused,Color accent){
+    using namespace plztv;
+    const auto &p=ctx.palette;
+    const auto &f=ctx.fonts;
+    Rect r{x,y,width,height};
+    if(focused){
+        r=r.inset(-.5f*width*(focusScale-1.f));
+        list.glow(r,landscapeRadius,20,accent.with_alpha(.33f));
+    }
+    auto tex=card.pixels.empty()?0:ctx.textures.pixels(card.pixels.data(),card.width,card.height,
+        reinterpret_cast<std::uint64_t>(card.pixels.data()));
+    if(tex){
+        draw_art_fit(list,tex,card.width,card.height,r,landscapeRadius,
+                     kWhite.with_alpha(focused?1.f:restBrightness),p.surface_sel,p.surface);
+    }else{
+        list.gradient_rect(r,landscapeRadius,kWhite.with_alpha(.12f),kWhite.with_alpha(.055f));
+        if(auto icon=ctx.textures.icon(std::string("../icons/")+(card.icon.empty()?"icon_list_video":card.icon)+".png"))
+            list.image(icon,{r.cx()-25,r.cy()-57,50,50},::hui::gfx::kFullUv,p.text_muted);
+        ui::text(list,f.semibold,fit(f.semibold,card.provider,21,width-22),r.cx(),r.cy()+40,
+                 21,p.text_muted,Align::center);
+    }
+    if(card.favorite || card.watched){
+        const char *flag=card.watched?(card.favorite?"Watched   +":"Watched"):"Favorite";
+        float w=f.semibold.font->measure(flag,18)+26;
+        list.rounded_rect({r.x+10,r.y+10,w,36},18,Color::rgb(canvas,.86f));
+        ui::text(list,f.semibold,flag,r.x+23,r.y+34,18,kWhite);
+    }
+    if(card.progress>0){
+        list.rounded_rect({r.x+9,r.y+r.h-17,r.w-18,8},4,Color::rgb(canvas,.75f));
+        list.rounded_rect({r.x+9,r.y+r.h-17,std::max(8.f,(r.w-18)*card.progress),8},4,kWhite);
+    }
+    if(focused)list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
+                   kWhite.with_alpha(0),1.6f*focusRingWidth,kWhite.with_alpha(focusRingAlpha));
+    ui::text(list,f.semibold,fit(f.semibold,card.title,22,width),x,y+height+36,22,focused?kWhite:p.text_muted);
+}
+
 extern "C" const plztv::Gallery *pleazyng_gallery();
 static bool pleazyngGallery(DrawList &list,const Context &ctx){
     using namespace plztv;
@@ -131,8 +168,8 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     const auto &choice=*g->cards[g->focus-g->first];
     const Color accent=Color::rgb(choice.accent);
     constexpr float right=1920-contentRightInset;
-    constexpr float width=(right-contentLeft-cardGap*(Gallery::columns-1))/Gallery::columns;
-    constexpr float height=314;
+    constexpr float width=std::min(gridPosterSizeWidth,(right-contentLeft-cardGap*(Gallery::columns-1))/Gallery::columns);
+    constexpr float height=gridPosterSizeHeight;
     list.rounded_rect({0,0,1920,1080},0,p.bg_top);
     list.glow({1020,-380,700,435},168,400,accent.with_alpha(.23f));
     ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,97,49,kWhite);
@@ -146,42 +183,72 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
         const auto &card=*g->cards[i];
         bool focused=g->first+i==g->focus;
         float x=contentLeft+(width+cardGap)*(i%Gallery::columns);
-        float y=181.f+398.f*(i/Gallery::columns);
-        Rect r{x,y,width,height};
-        if(focused){
-            r=r.inset(-.5f*width*(focusScale-1.f));
-            list.glow(r,landscapeRadius,20,accent.with_alpha(.33f));
-        }
-        auto tex=card.pixels.empty()?0:ctx.textures.pixels(card.pixels.data(),card.width,card.height,
-            reinterpret_cast<std::uint64_t>(card.pixels.data()));
-        if(tex){
-            draw_art_fit(list,tex,card.width,card.height,r,landscapeRadius,
-                         kWhite.with_alpha(focused?1.f:restBrightness),p.surface_sel,p.surface);
-        }else{
-            list.gradient_rect(r,landscapeRadius,kWhite.with_alpha(.12f),kWhite.with_alpha(.055f));
-            if(auto icon=ctx.textures.icon("../icons/icon_list_video.png"))
-                list.image(icon,{r.cx()-25,r.cy()-57,50,50},::hui::gfx::kFullUv,p.text_muted);
-            ui::text(list,f.semibold,fit(f.semibold,card.provider,21,width-22),r.cx(),r.cy()+40,
-                     21,p.text_muted,Align::center);
-        }
-        if(card.favorite || card.watched){
-            const char *flag=card.watched?(card.favorite?"Watched   +":"Watched"):"Favorite";
-            float w=f.semibold.font->measure(flag,18)+26;
-            list.rounded_rect({r.x+10,r.y+10,w,36},18,Color::rgb(canvas,.86f));
-            ui::text(list,f.semibold,flag,r.x+23,r.y+34,18,kWhite);
-        }
-        if(card.progress>0){
-            list.rounded_rect({r.x+9,r.y+r.h-17,r.w-18,8},4,Color::rgb(canvas,.75f));
-            list.rounded_rect({r.x+9,r.y+r.h-17,std::max(8.f,(r.w-18)*card.progress),8},4,kWhite);
-        }
-        if(focused)list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
-                       kWhite.with_alpha(0),1.6f*focusRingWidth,kWhite.with_alpha(focusRingAlpha));
-        ui::text(list,f.semibold,fit(f.semibold,card.title,22,width),x,y+354,22,focused?kWhite:p.text_muted);
+        float y=181.f+gridRowPitch*(i/Gallery::columns);
+        pleazyngCard(list,ctx,card,x,y,width,height,focused,accent);
     }
     const char *help="Cross   Open        Triangle   List view        L1 / R1   Page        Square   Menu        Circle   Back";
     ui::text(list,f.regular,help,contentLeft,1010,21,p.text_faint);
     if(g->hint.find("unavailable")!=std::string::npos)
         ui::text(list,f.semibold,fit(f.semibold,g->hint,20,660),right,1010,20,p.text_muted,Align::right);
+    pleazyngRail(list,ctx);
+    return true;
+}
+
+extern "C" const plztv::HomeView *pleazyng_dashboard();
+static bool pleazyngHome(DrawList &list,const Context &ctx){
+    using namespace plztv;
+    const auto* home=pleazyng_dashboard();
+    if(!home || home->rows.empty())return false;
+    const auto &f=ctx.fonts;
+    const auto &p=ctx.palette;
+    constexpr float x=contentLeft,right=1920-contentRightInset;
+    auto spotlight=[&](const Spotlight &item,float opacity){
+        if(opacity<=0)return;
+        auto *art=item.art.get();
+        auto texture=art && !art->pixels.empty()?ctx.textures.pixels(art->pixels.data(),
+            art->width,art->height,reinterpret_cast<std::uint64_t>(art->pixels.data())):0;
+        auto accent=Color::rgb(art?art->accent:neutralAccent);
+        pleazyngBackdrop(list,ctx,texture,art?art->width:0,art?art->height:0,accent,opacity);
+        list.gradient_rect_h({0,0,1280,heroHeight+25},0,p.bg_top.with_alpha(.64f*opacity),p.bg_top.with_alpha(0));
+        list.rounded_rect({x,72,40,5},2.5f,accent.with_alpha(opacity));
+        ui::text(list,f.semibold,fit(f.semibold,item.source,23,860),x+58,82,23,p.text_muted.with_alpha(opacity));
+        float size=heroTitleSize;
+        while(size>42 && f.display.font->measure(item.title,size)>982)size-=3;
+        ui::text(list,f.display,fit(f.display,item.title,size,982),x-3,173,size,kWhite.with_alpha(opacity));
+        ui::text(list,f.semibold,fit(f.semibold,item.subtitle,23,970),x,222,23,p.text_muted.with_alpha(opacity));
+        for(int i=0;i<std::min(2,int(item.summary.size()));i++)
+            ui::text(list,f.regular,fit(f.regular,item.summary[i],24,930),x,270.f+34*i,24,kWhite.with_alpha(.92f*opacity));
+    };
+    const bool changing=home->fade<1 && !home->previous.title.empty();
+    if(changing)spotlight(home->previous,1);
+    spotlight(home->hero,changing?home->fade:1);
+    bool open=home->onHero && !home->hiddenFocus;
+    Rect btn{x,heroHeight-buttonHeight-8,156,buttonHeight};
+    list.rounded_rect(btn,buttonHeight/2,open?kWhite:kWhite.with_alpha(.13f));
+    ui::text(list,f.semibold,"Open",btn.cx(),btn.cy()+8,23,open?p.bg_top:kWhite,Align::center);
+    ui::text(list,f.regular,"Triangle   Search       Options   Home",x+188,btn.cy()+8,21,p.text_muted);
+    if(!home->clock.empty()){
+        list.rounded_rect({right-112,42,112,54},27,Color::rgb(canvas,.68f));
+        ui::text(list,f.semibold,home->clock,right-56,78,25,kWhite,Align::center);
+    }
+    if(!home->notice.empty())ui::text(list,f.semibold,fit(f.semibold,home->notice,21,640),
+                                      right-135,77,21,kWhite,Align::right);
+    float y=heroHeight+79;
+    for(const auto &row:home->rows){
+        if(row.posters.empty())continue;
+        float width=row.landscape?landscapeSizeWidth:posterSizeWidth;
+        float height=row.landscape?landscapeSizeHeight:posterSizeHeight;
+        ui::text(list,f.semibold,row.name,x,y-26,30,kWhite);
+        ui::text(list,f.semibold,std::to_string(row.cursor+1)+" / "+std::to_string(row.count),
+                 right,y-26,21,p.text_faint,Align::right);
+        for(int i=0;i<int(row.posters.size());i++){
+            const auto &c=*row.posters[i];
+            bool focus=&row==&home->rows.front() && i+row.first==row.cursor && !home->onHero && !home->hiddenFocus;
+            pleazyngCard(list,ctx,c,x+i*(width+cardGap),y,width,height,focus,Color::rgb(c.accent));
+        }
+        y+=height+114;
+    }
+    list.gradient_rect({0,1034,1920,46},0,p.bg_top.with_alpha(0),p.bg_top.with_alpha(.9f));
     pleazyngRail(list,ctx);
     return true;
 }

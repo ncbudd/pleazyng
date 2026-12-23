@@ -37,6 +37,7 @@
         }else if(!keep){
             picks.erase(std::remove_if(picks.begin(),picks.end(),[&](const Pick& p){return p.ref==ref;}),picks.end());
         }
+        if(dashboard)syncHomePicks();
         save();return true;
     }
     void pickAction(const TitlePtr& item){
