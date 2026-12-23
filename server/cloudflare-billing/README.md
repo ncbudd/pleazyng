@@ -126,8 +126,11 @@ user accounts.
   `buy` purchase option active across 174 countries or regions, with prices
   generated from the suggested US base tiers. The Worker rollout remains
   disabled, so product activation alone does not expose a purchase flow.
-- No Apple or Google sandbox transaction has been qualified, and the verifier
-  permissions have not been confirmed. No app release has been made for tips.
+- Apple sandbox purchase and tip qualification remains outstanding. A later
+  visible Google Play sandbox trial qualified the native lifetime purchase and
+  all three consumable tips; see the result below. The app-account claim of the
+  lifetime purchase and a second-device restore remain outstanding. No app
+  release has been made for tips.
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
@@ -400,7 +403,7 @@ Record each sandbox transaction, verifier result, Play consume result, and
 emulator-to-emulator restore separately. Release updated Pleazyng binaries only
 after the sandbox qualification passes.
 
-### Current visible emulator retry — 2026-12-22
+### Initial visible emulator state — 2026-12-22
 
 The current task-owned API 36 Google Play pair is visible on the Agent GUI VM
 display `:11` with working host keyboard input:
@@ -419,20 +422,15 @@ CAD 6.99, and CAD 13.99. The existing `Snape Tech billing sandbox`
 license-testing list is selected with one user; the Pleazyng Alpha testers list
 and Google Groups remain unselected. No Play Console setting was changed.
 
-On the purchase emulator, the normal Google sign-in accepted the account
-password and then required 2-step approval on the account's Pixel 8. The
-offered alternate methods did not complete sign-in. Do not bypass the
-challenge. Resume the normal sign-in flow when the owner is ready to approve
-the Pixel 8 prompt or use an offered backup method. The emulator is not signed
-into Google Play. Pleazyng therefore reports purchases unavailable and tips
-unavailable. The restore emulator has the app installed but no Play account.
-Tapping `Restore lifetime purchase` on the purchase emulator produced no
-visible state change while Play Billing was unavailable. No lifetime purchase,
-restore, tip purchase, or consume completed. The two emulator windows and AVDs
-remain running and visible for the owner to continue the trial after the 2-step
-gate is cleared.
+At this earlier point, the purchase emulator's normal Google sign-in had
+accepted the account password and was waiting for 2-step approval on the
+account's Pixel 8. The owner subsequently approved it and Play sign-in
+completed; this is historical state, not the current qualification result.
+Before that approval, Pleazyng reported purchases and tips unavailable, and
+`Restore lifetime purchase` produced no visible state change. The restore
+emulator did not have a Play account. No store transaction had completed yet.
 
-### Visible UI follow-up — 2026-12-22
+### Pre-qualification UI follow-up — 2026-12-22
 
 No Google sign-in was retried after the Pixel 8 2-step challenge. On the
 purchase emulator, Settings → Support Pleazyng showed the active 31-day trial,
@@ -454,6 +452,40 @@ rollout was changed.
 The production Worker rollout and secrets were not changed. Cloudflare's
 authenticated API-token list was inspected; it contains no active token named
 `Pleazyng billing sandbox deploy temporary`.
+
+### Later visible Google Play sandbox trial — 2026-12-22
+
+The owner-approved Play sign-in completed on the purchase emulator. A fresh
+Pleazyng launch initialized Play Billing with the signed-in account and loaded
+the active products. The installed debug build is still version 3.0.62 (code
+223), from source commit `fa05536aaec869bf3c65cb435c09897394c901f9`. The
+purchase AVD has one Google account; the restore AVD has none.
+
+- **Lifetime unlock:** `pleazyng_lifetime_unlock` loaded at the localized
+  price CAD 4.19. Google Play displayed its “Test card, always approves” order
+  and “Payment successful.” After restarting Pleazyng, Settings → Support
+  Pleazyng displayed “Thanks! You have lifetime access to every Pleazyng
+  feature.” This qualifies the native Play purchase and local store-history
+  refresh. No in-app lifetime account was signed in, so the separate sandbox
+  account claim/import route was not exercised.
+- **Small tip:** `pleazyng_developer_tip_small`, CAD 2.89. The test card
+  completed, and Pleazyng displayed “Thank you for supporting Pleazyng.”
+- **Medium tip:** `pleazyng_developer_tip_medium`, CAD 6.99. The test card
+  completed, and Pleazyng displayed “Thank you for supporting Pleazyng.”
+- **Large tip:** `pleazyng_developer_tip_large`, CAD 13.99. The test card
+  completed, and Pleazyng displayed “Thank you for supporting Pleazyng.”
+
+Each order was explicitly marked by Google Play as a test order with no charge.
+The tip success message follows the isolated Worker returning `verified`; its
+Google verifier consumes an unconsumed Play token before returning success.
+Lifetime access remained visible after all three tips, which grant no access.
+No receipt, purchase token, account header, or request body was recorded.
+
+The emulated cross-device restore remains unqualified: the restore AVD is not
+signed into Google Play, and the same Pleazyng lifetime account was not linked
+on both devices. Apple sandbox transactions remain outstanding. No alpha
+tester list, Google Group, Play track, production rollout, or production
+secret was changed.
 
 ### Rollback
 

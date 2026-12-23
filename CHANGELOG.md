@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Qualify the Google Play billing sandbox with a visible lifetime unlock and verified, consumed small, medium and large tips. Keep the emulator-to-emulator restore pending until the restore device is signed into the Play account.
 - Add an experimental [native PS5 and PS5 Pro client](docs/maintainers/ps5.md) based on [EVO Player by sainsaji and contributors](https://github.com/sainsaji/EVO-PLAYER-PS5/tree/3d7804bf9cd7b08857f9b75057950193ef70df48). Open Plex, Jellyfin, Emby, M3U or Xtream directly from Home. Triangle switches to the library. Releases include an image, folder ZIP, corresponding source and a build record.
 - Launch the full Linux app with controller navigation and fullscreen TV Home using `pleazyng-ps5.sh` in the x64 portable package.
 - Keep the saved game catalog available when a network blocks multicast discovery.
