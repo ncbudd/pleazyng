@@ -16,13 +16,21 @@ def tabs(target):
     file=root / "lib/navigation/navigation_tabs.dart"
     block=file.read_text().split("const allNavigationTabs = [",1)[1].split("];",1)[0]
     ids=re.findall(r"id:\s*NavigationTabId\.(\w+)",block)
+    rail=(root / "lib/ng/tv/shell/ng_rail_entries.dart").read_text()
+    entries=rail.split("final entries = <NgRailEntry>[",1)[1].split("return qualifyDuplicateRailLabels(",1)[0]
+    order=[]
+    for tab,action in re.findall(r"tab\(NavigationTabId\.(\w+)|id:\s*'([a-z-]+)'",entries):
+        if action in ("now-playing","hidden-libraries","reconnect"):continue
+        name=tab or action
+        if name=="settings":order.append("multiview")
+        order.append(name)
     source=(root / "ps5/native/hub.hpp").read_text()
-    supported=re.findall(r'if\(id=="(\w+)"\)\s*(?:add|\{)',source.split("for(string id:pleazyng_tv_tabs){",1)[1])
-    if sorted(ids)!=sorted(supported) or len(set(ids))!=len(ids) or not ids:
-        raise ValueError(f"Missing or obsolete PS5 navigation route: {ids}, {supported}")
-    target.write_text("// Generated from allNavigationTabs\n#pragma once\n"
+    supported=re.findall(r'if\(id=="([a-zA-Z-]+)"\)\s*(?:add|\{)',source.split("for(string id:pleazyng_tv_tabs){",1)[1])
+    if not ids or len(set(ids))!=len(ids) or not set(ids)<=set(order) or sorted(order)!=sorted(supported) or len(order)>16:
+        raise ValueError(f"Check TV rail routes: {order}, {supported}, {ids}")
+    target.write_text("// Generated from allNavigationTabs and buildNgRailEntries\n#pragma once\n"
                       "inline constexpr const char *pleazyng_tv_tabs[]={"+
-                      ",".join('"'+name+'"' for name in ids)+"};\n")
+                      ",".join('"'+name+'"' for name in order)+"};\n")
 
 
 def integrate(app):

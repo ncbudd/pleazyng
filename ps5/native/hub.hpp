@@ -98,6 +98,7 @@ struct Hub {
     std::map<string,std::pair<int,int>> positions;
 
     bool autoFel=true;
+#include "picks.hpp"
 #include "tv_navigation.hpp"
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
@@ -117,7 +118,7 @@ struct Hub {
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         cJSON_AddItemToObject(j.get(),"directFullHd",cJSON_CreateBool(pcFullHd));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        gridWrite(j.get());writeMarks(j.get());
+        gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -152,7 +153,7 @@ struct Hub {
         pcFullHd=cJSON_IsTrue(prop(j.get(),"directFullHd"));
         string host,address=str(j.get(),"sunshine");int port=0;
         if(pcAddress(address,host,port))sunshine=address;
-        gridRead(prop(j.get(),"multiview"));readMarks(j.get());
+        gridRead(prop(j.get(),"multiview"));readMarks(j.get());readPicks(j.get());
         auto preferred=str(j.get(),"startup");
         for(string id:plztv::startup)if(preferred==id)startup=id;
         auto saved=str(j.get(),"server");
@@ -194,6 +195,7 @@ struct Hub {
     }
     void leave(){
         closeTools();
+        if(mosaic.reading)mosaic.close();
         if(game.live() || mosaic.active || reading || sensitive || pcMenu)back();
         abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
@@ -555,9 +557,9 @@ struct Hub {
         });
     }
     void home(){
-        sensitive=overlay=startPending=false;load();visible=true;history.clear();section=0;
+        sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
-        // The order is generated from the same allNavigationTabs as the TV app.
+        // Use the TV rail order. Each generated route has exactly one row.
         for(string id:pleazyng_tv_tabs){
             if(id=="discover")add("Home","Continue watching, favorites and sources","icon_home",[this]{back();});
             if(id=="libraries")add("Libraries","Browse media and reading sources","icon_folder_tree",[this]{
@@ -579,9 +581,13 @@ struct Hub {
                 string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
             });
             if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
+            if(id=="profile")add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
+            if(id=="music")add("Music","Albums and songs on this console or USB","icon_speaker",[this]{shelf("Music",true);});
+            if(id=="find-next")add("Find your next","Choose something to watch","icon_sparkles",[this]{findNext();});
+            if(id=="saved-picks")add("Saved picks","Your list on this console","icon_favorites",[this]{savedPicks();});
+            if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{openSource("");});
+            if(id=="multiview")add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});
             if(id=="settings"){
-                add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});
-                add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
                     add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
@@ -593,7 +599,7 @@ struct Hub {
                 });
             }
         }
-        destinations=page;
+        page.pos=section;destinations=page;
     }
     bool input(uint32_t keys){
         if(game.live())return true;

@@ -78,7 +78,7 @@ def source_bundle(tree, target):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/anvil-s-540p.onnx", "assets/motion_models/manifest.json",
-                     "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
+                     "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
 
 
@@ -88,7 +88,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/assets/pleazyng/anvil-s.bin",
                 "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
                 "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
-                "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
+                "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "pleazyng/lib/ng/tv/shell/ng_rail_entries.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
                 "player/third_party/wasm3/source/m3_core.c", "player/third_party/wasm3/LICENSE",
                 "player/scripts/pleazyng-pdf.sh", "player/scripts/pleazyng-pdf-host.c",
                 "player/projects/evoplayer/assets/pleazyng/pdfium.wasm", "pleazyng/ps5/pdf_host.c",
@@ -103,7 +103,7 @@ def verify_source(path, version):
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
-    for name in ("direct.hpp", "direct_menu.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
+    for name in ("direct.hpp", "direct_menu.hpp", "picks.hpp", "hub.hpp", "library.hpp", "multiview.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:

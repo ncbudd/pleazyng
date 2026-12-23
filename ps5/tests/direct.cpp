@@ -2,9 +2,13 @@
 // Exercise the session callbacks with the same libraries as the PS5 target.
 #include "../direct.cpp"
 #include <cassert>
+#include <sys/socket.h>
 #include <fstream>
 
 int main(){
+    int udp=socket(AF_INET,SOCK_DGRAM,0);
+    assert(udp>=0 && ps5_socket_close(udp)==0);
+    assert(fcntl(udp,F_GETFD)<0 && errno==EBADF);
     using Pc=plz::PcStream;
     Pc session;
     Pc::Session client(session,".",2,true);

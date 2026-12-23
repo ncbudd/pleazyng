@@ -23,6 +23,10 @@ extern "C" {
 #include <sys/stat.h>
 #include <unistd.h>
 
+// Moonlight's Wake-on-LAN helper names its close hook explicitly on
+// FreeBSD. It opens a BSD socket here, just like the rest of EVO.
+extern "C" int ps5_socket_close(int fd){return ::close(fd);}
+
 void plzSteamInput(plz::PcStream::Pad);
 extern "C" int mbedtls_hardware_poll(void*,unsigned char *output,size_t size,size_t *written){
     *written=0;

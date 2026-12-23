@@ -38,10 +38,10 @@ static void pleazyngRail(DrawList &list,const Context &ctx){
     if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
         list.image(logo,{cx-railMarkSize/2,43,railMarkSize,railMarkSize},::hui::gfx::kFullUv,kWhite);
     if(t>.5f)ui::text(list,fonts.semibold,"Pleazyng",136,71,26,light.with_alpha(t*2-1));
-    float pitch=railRowHeight+12.f;
+    float pitch=std::min(railRowHeight+12.f,800.f/std::max(1,n-2));
     for(int i=0;i<n;i++){
         bool focused=open && i==current,active=i==selected;
-        float cy=i<n-2?167.f+pitch*i:1080-76.f-pitch*(n-1-i);
+        float cy=i<n-1?145.f+pitch*i:1004.f;
         if(focused||active){
             const float left=cx-railRowHeight*.5f;
             const float width=railRowHeight+(w+x-left-17.f-railRowHeight)*t;
