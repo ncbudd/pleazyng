@@ -11,6 +11,44 @@ This status supplements [Private Connections implementation and release checks](
 | PS5 | [`evo_net_request_async`](../../ps5/native/hub.hpp), `evo_net_http_get_sync`, and native MPV networking | Not integrated. Current calls use the direct network path and there is no per-server userspace WireGuard, tailnet or Tailcat engine in the client. | Build and qualify a PS5-compatible userspace engine and secure profile store; route sign-in, artwork, manifests, ranges and native playback through it; test fail-closed redirects and route loss. The request helper is part of the source-patched client, so a dedicated adapter can be added there. |
 | Roku | BrightScript `roUrlTransfer` and SceneGraph `Video` | Not integrated. Roku exposes TCP stream sockets to Task nodes, but the app has no private-network engine, and its current HTTP/media clients are not wired to a per-server route. | Establish a store-compatible userspace tunnel and bind both `roUrlTransfer` and SceneGraph playback to it, including secure config storage and fail-closed behavior. Raw sockets alone do not provide WireGuard, Tailscale or Tailcat. |
 
+## Verified separate-client boundaries
+
+These build and API findings were recorded on December 23, 2026. They explain
+why the PS5 and Roku rows remain unavailable; they do not count as qualification.
+
+### PlayStation 5
+
+The pinned PS5 build environment uses EVO-PLAYER-PS5 revision
+`3d7804bf9cd7b08857f9b75057950193ef70df48` and its PS5 SDK v0.42 toolchain.
+The existing app's `evo_net_request_async` is source-patched and its native MPV
+path is source-controlled, so those request and playback points can be adapted.
+The missing part is a PS5-compatible userspace WireGuard and tailnet engine.
+
+A minimal Go C-archive probe using the repository's Go 1.27.5 and the pinned
+PS5 toolchain compiled into an archive. Linking the archive into a minimal PS5
+program failed in `ld.lld` with `go.o has an STT_TLS symbol but doesn't have an
+SHF_TLS section`. This rules out using the current shared Go engine as a
+drop-in PS5 archive with this toolchain. It does not prove that a separately
+written native engine is impossible. A qualifying implementation still needs
+the WireGuard, Tailscale/Headscale and Tailcat data paths, protected profile
+storage, URL and redirect confinement, and coverage of API, artwork, manifests,
+byte ranges and native MPV playback before it can be advertised.
+
+### Roku
+
+Roku's public interfaces provide `roUrlTransfer`, SceneGraph `Video`, TCP and
+UDP sockets, and symmetric encryption. The documented HTTP-transfer and Video
+interfaces do not expose a custom dialer, HTTP proxy setting or app-controlled
+network interface. A Roku implementation would therefore need its own
+store-compatible userspace tunnel and must bind both the HTTP and native-player
+paths to it. Raw sockets and symmetric encryption do not provide WireGuard,
+Tailscale/Headscale or Tailcat by themselves.
+
+No client tunnel engine, request adapter, protected saved profile, or Roku
+route-loss test is present. The required work is implementation, not merely a
+missing device test. Do not label Roku support as implemented until requests
+and native video have been shown to fail closed through the private route.
+
 Vega saves only the selected server, provider config and Tailscale state as an authenticated encrypted record. AsyncStorage receives only ciphertext; account passwords and media-server tokens remain session-only. Selecting a media provider loads the saved private profile into the sign-in form. The SDK's virtual device cannot install this WebView app, so the current host run does not exercise the UI, keystore or playback route.
 
 ## Required common behavior
@@ -28,6 +66,8 @@ Vega saves only the selected server, provider config and Tailscale state as an a
 
 - HarmonyOS documents the VPN vNIC and route model, user authorization prompt, and `trustedApplications` package allowlist in the [VPN Extension guide](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/net-vpnextension/). It requires Pleazyng to implement the tunnel protocol and internal connection itself.
 - Roku documents [`roUrlTransfer`](https://developer.roku.com/dev/docs/ifurltransfer), [`roStreamSocket`](https://developer.roku.com/dev/docs/rostreamsocket), and [SceneGraph restrictions](https://developer.roku.com/dev/docs/brightscript-support). `roStreamSocket` can accept and connect TCP streams from Task nodes, but the current app has no tunnel engine or transport adapter for its HTTP and native player clients.
+- Roku also documents [UDP datagram sockets](https://developer.roku.com/dev/docs/rodatagramsocket) and [AES-GCM support in `roEVPCipher`](https://developer.roku.com/dev/docs/roevpcipher). Those primitives do not provide the userspace tunnel, request binding or playback routing described above.
+- The pinned PS5 build route is recorded in [`ps5/lock.json`](../../ps5/lock.json). The C-archive link probe was run with the built `pleazyng-ps5` toolchain image; it is a toolchain result, not a PS5 device qualification.
 - Vega native module setup follows the SDK's [TurboModule guide](https://developer.amazon.com/docs/vega/2.0/create-turbo-module) and local WebView behavior follows its [WebView overview](https://www.developer.amazon.com/docs/vega/2.0/overview-of-webview).
 
 ## Upstream sources
