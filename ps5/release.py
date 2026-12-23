@@ -44,13 +44,15 @@ def source_bundle(tree, target):
     tracked = subprocess.check_output(["git", "-C", tree, "ls-files", "--recurse-submodules", "-z"])
     files = set(tracked.decode().strip("\0").split("\0"))
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
+    for path in (tree / "projects/evoplayer/include/pleazyng").glob("*.hpp"):
+        files.add(path.relative_to(tree).as_posix())
     for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
         files.add(path.relative_to(tree).as_posix())
     with tarfile.open(target, "w:gz", compresslevel=5) as tar:
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
-        for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp"):
+        for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.sh", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
@@ -64,6 +66,8 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
+    for name in ("hub.hpp", "library.hpp", "multiview.hpp"):
+        required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     ui = False
     with tarfile.open(path, "r|gz") as tar:
         for item in tar:
@@ -122,7 +126,8 @@ def verify_folder(path, version):
         binary = read("eboot.bin")
         require(len(binary) > 1_000_000 and binary[:4] == bytes.fromhex("4f153d1d"), "Invalid PS5 executable")
         for marker in (b"/data/pleazyng", TITLE.encode(), b"snapetech-org/pleazyng/releases/latest", endpoint,
-                       b"X-Plex-Product: Pleazyng", b"ALL SOURCES"):
+                       b"X-Plex-Product: Pleazyng", b"ALL SOURCES", b"Multiview", b"Pleazyng account",
+                       b"/api/v1/auth/me", b"pleazyng-library.json", b"META-INF/container.xml"):
             require(marker in binary, f"Missing native integration {marker!r}")
         for marker in (b"sainsaji/EVO-PLAYER-PS5/releases/latest", b"sainsaji/EVO-PLAYER-PS5/issues/new",
                        b"PPSA99039", b"PPSA99736", b"/data/evoplayer", b"/download0/evoplayer"):

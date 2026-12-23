@@ -90,6 +90,11 @@ def adapt(tree, version):
     subprocess.run(["git", "apply", "--check", HERE / "player.patch"], cwd=tree, check=True)
     subprocess.run(["git", "apply", HERE / "player.patch"], cwd=tree, check=True)
     shutil.copyfile(HERE / "home.hpp", app / "include/pleazyng_home.hpp")
+    if __package__:
+        from .integrate import integrate
+    else:
+        from integrate import integrate
+    integrate(app)
     param.write_text(json.dumps(params, indent=2) + "\n")
     (app / "VERSION").write_text(version + "\n")
     adapt_report(app / "assets/web/log.html")

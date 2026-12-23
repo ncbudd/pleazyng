@@ -1,0 +1,55 @@
+"""Install the Pleazyng controller and library into the pinned player."""
+from pathlib import Path
+import shutil
+
+
+def replace(path, needle, replacement):
+    data = path.read_text()
+    if data.count(needle) != 1:
+        raise ValueError(f"Unsupported {path.name} at {needle}")
+    path.write_text(data.replace(needle, replacement))
+
+
+def integrate(app):
+    shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
+    launch = app / "core/src/screens/LaunchScreen.cpp"
+    replace(launch, "\nnamespace evo {", '\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
+    replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
+    if (!plz::hub().loaded) plz::hub().home();""")
+    replace(launch, "    StatefulScreen::onExit();", """    plz::hub().leave();
+    StatefulScreen::onExit();""")
+    replace(launch, "    if (pressed & PadButtons::Triangle) {", """    if (plz::hub().visible) return plz::hub().input(pressed);
+    if (pressed & PadButtons::Square) {
+        plz::hub().home();
+        return true;
+    }
+    if (pressed & PadButtons::Triangle) {""")
+    replace(launch, "    evo_rmlui_launch_params_t params;", """    if (plz::hub().visible) {
+        plz::hub().render(framebuffer, width, height);
+        return;
+    }
+    evo_rmlui_launch_params_t params;""")
+    replace(launch, "Pick a server below or press Triangle for files and settings",
+            "Square for Pleazyng, Triangle for files and settings")
+    replace(app / "Makefile", "-std=c++17 $(EXTRA_CFLAGS)",
+            "-std=c++17 $(EXTRA_CFLAGS) -I$(PS5_PAYLOAD_SDK)/target/user/homebrew/include/libxml2")
+    # Authenticated calls require a verified, fresh connection, even on a LAN.
+    # Do not share a previously unverified socket or follow a redirect with credentials.
+    net = app / "addons/src/evo_net.c"
+    replace(net, "    int redirect_count = 0;", """    int private_request = 0;
+    for (int i = 0; headers && i < header_count; ++i)
+        if (headers[i] && !strcmp(headers[i], "X-Pleazyng-Private: 1")) private_request = 1;
+    int redirect_count = 0;""")
+    replace(net, "const int ka = keepalive_on();", """if (private_request && !is_https) return EVO_NET_ERR_INVALID_URL;
+        const int ka = !private_request && keepalive_on();""")
+    replace(net, "g_tls_verify && !tls_host_is_local(host)", "g_tls_verify && (private_request || !tls_host_is_local(host))")
+    replace(net, "tls_session_resume(ssl, host, port);", "if (!private_request) tls_session_resume(ssl, host, port);")
+    replace(net, "            size_t loc_len = 0;", """            if (private_request) {
+                free(buf);
+                return EVO_NET_ERR_REDIRECTS;
+            }
+            size_t loc_len = 0;""")
+    # Live frames change ~12 times a second. Release their stale textures promptly.
+    cache = app / "ui_kit/src/evo_hui_screens.cpp"
+    replace(cache, "++it->second.idle_frames > 120", '''++it->second.idle_frames >
+            (it->first.find(":960x540:") != std::string::npos ? 4 : 120)''')

@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "library.hpp"
+#include "multiview.hpp"
+#include "evo_data_path.h"
+#include "evo_keyboard.h"
+#include "evo_net.h"
+#include "cJSON.h"
+#include <dirent.h>
+#include <sys/stat.h>
+#include <cstdlib>
+#include <functional>
+#include <utility>
+#include <limits>
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG
+#define STBI_ONLY_BMP
+#define STBI_MAX_DIMENSIONS 8192
+#include "../../stb_image.h"
+
+extern "C" int sceSystemServiceLoadExec(const char*, const char**);
+
+namespace plz {
+using namespace evo;
+using Action=std::function<void()>;
+using Json=std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
+inline cJSON* prop(cJSON* item,const char* name){
+    return item ? cJSON_GetObjectItemCaseSensitive(item,name) : nullptr;
+}
+inline string str(cJSON* item,const char* name) {
+    auto s=prop(item,name);return s && cJSON_IsString(s) && s->valuestring ? s->valuestring : "";
+}
+inline string asJson(cJSON* obj) {
+    char* raw=cJSON_PrintUnformatted(obj);
+    string result=raw ? raw : "";std::free(raw);return result;
+}
+inline string readSmall(const string& path,size_t max) {
+    Archive::File file(std::fopen(path.c_str(),"rb"),std::fclose);
+    if(!file || std::fseek(file.get(),0,SEEK_END))return {};
+    long n=std::ftell(file.get());
+    if(n<=0 || (size_t)n>max || std::fseek(file.get(),0,SEEK_SET))return {};
+    string data((size_t)n,0);
+    if(std::fread(data.data(),1,data.size(),file.get())!=data.size())return {};
+    return data;
+}
+struct Row {string label,detail,badge;Action choose;};
+struct Page {string title,hint;vector<Row> rows;int pos=0;};
+struct Hub {
+    // Network callbacks run on the main thread. A replaced screen owns none of
+    // the previous screen's callbacks, including a late sign-in response.
+    unsigned generation=0;
+    bool visible=false, busy=false,loaded=false;
+    Page page;
+    vector<Page> history;
+    std::function<void(string)> submit;
+    string login,session,store="play",server,apiKey;
+    vector<string> feeds,panes;
+    Archive book;
+    vector<string> parts,text;
+    int part=0,line=0;
+    bool reading=false,large=false,comic=false;
+    string bookName;
+    vector<uint32_t> picture;
+    int pw=0,ph=0;
+    Mosaic mosaic;
+    std::map<string,std::pair<int,int>> positions;
+
+    void save(){
+        Json j(cJSON_CreateObject(),cJSON_Delete);
+        auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
+        cJSON_AddItemToObject(j.get(),"subscriptions",urls);
+        cJSON_AddItemToObject(j.get(),"progress",marks);
+        cJSON_AddStringToObject(j.get(),"server",server.c_str());
+        for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
+        for(auto& v:positions){
+            auto* mark=cJSON_CreateObject();
+            cJSON_AddStringToObject(mark,"path",v.first.c_str());
+            cJSON_AddNumberToObject(mark,"part",v.second.first);
+            cJSON_AddNumberToObject(mark,"line",v.second.second);
+            cJSON_AddItemToArray(marks,mark);
+        }
+        string path=evo_data_path("pleazyng-library.json"), tmp=path+".tmp", data=asJson(j.get());
+        if(data.empty())return;
+        auto* f=std::fopen(tmp.c_str(),"wb");
+        if(!f){page.hint="Unable to save this library";return;}
+        bool ok=std::fwrite(data.data(),1,data.size(),f)==data.size();
+        ok=std::fclose(f)==0 && ok;
+        if(!ok || std::rename(tmp.c_str(),path.c_str()))page.hint="Changes available for this session only";
+    }
+    void load() {
+        if(loaded)return;
+        loaded=true;
+        auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
+        if(data.empty())return;
+        Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+        auto saved=str(j.get(),"server");
+        if(web(saved) && saved.rfind("https://",0)==0 && saved.find_first_of("?#")==string::npos)server=saved;
+        auto* urls=prop(j.get(),"subscriptions");auto* marks=prop(j.get(),"progress");
+        for(auto* u=urls?urls->child:nullptr;u && feeds.size()<64;u=u->next)
+            if(cJSON_IsString(u) && u->valuestring && web(u->valuestring))feeds.emplace_back(u->valuestring);
+        for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
+            auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
+            if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,8191),std::clamp(l->valueint,0,60000)};
+        }
+    }
+    void show(string title,string hint,bool remember=true){
+        if(remember && !page.rows.empty() && history.size()<40)history.push_back(std::move(page));
+        page={title,hint,{},0};++generation;busy=false;
+    }
+    void add(string label,string detail,string badge,Action choose) {
+        if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose)});
+    }
+    void back(){
+        ++generation;busy=false;submit=nullptr;
+        if(mosaic.active){mosaic.close();return;}
+        if(reading){
+            if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
+            positions[book.path]={part,line};save();
+            reading=false;picture.clear();book={};parts.clear();text.clear();return;
+        }
+        if(history.empty()){visible=false;page={};return;}
+        page=std::move(history.back());history.pop_back();
+    }
+    void leave(){
+        if(mosaic.active || reading)back();
+        ++generation;busy=false;submit=nullptr;
+    }
+    void prompt(const char* title,std::function<void(string)> fn,bool secret=false){
+        submit=std::move(fn);
+        evo_keyboard_open(title,"",secret?256:1024,[](const char* val,void* user){
+            auto h=static_cast<Hub*>(user);
+            auto f=std::move(h->submit);
+            if(h->visible && f && val && *val)f(val);
+        },this);
+        if(secret)evo_keyboard_mark_secret();
+    }
+    void play(const string& url,const string& name){
+        if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
+        Application::getInstance().startPlaybackAsync(url.c_str(),recent_lookup(url.c_str()),name.c_str());
+    }
+    void openSource(const char* id) {
+        if(auto sm=Application::getInstance().getScreenManager()){
+            ProviderHostScreen::setPendingProvider(string("home:")+id);
+            sm->navigateTo(ScreenId::EmbyBrowse);
+        }
+    }
+    using Result=std::function<void(const string&)>;
+    struct Request { Hub* owner; unsigned generation; Result done; };
+    void fetch(string url,string body,string credential,Result done,bool privateCall=true){
+        if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
+           credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
+        const char* headers[]={"X-Pleazyng-Private: 1",credential.c_str()};
+        auto req=new Request{this,generation,std::move(done)};
+        busy=true;
+        int status=evo_net_request_async(body.empty()?"GET":"POST",url.c_str(),body.empty()?nullptr:body.c_str(),
+            headers,privateCall?(credential.empty()?1:2):0,
+            [](int ok,int code,const char* bytes,size_t size,void* data){
+                std::unique_ptr<Request> r(static_cast<Request*>(data));
+                auto h=r->owner;
+                if(!h->visible || r->generation!=h->generation)return;
+                h->busy=false;
+                if(!ok || code<200 || code>=300 || size>4u*1024*1024 || (!bytes && size)){
+                    h->page.hint=code>0?"Request failed (HTTP "+std::to_string(code)+")":"Could not connect. Check the address and certificate.";
+                    return;
+                }
+                r->done(string(bytes?bytes:"",size));
+            },req);
+        if(status!=EVO_NET_ASYNC_OK){delete req;busy=false;page.hint="Connection queue unavailable";}
+    }
+    string endpoint(const string& op)const{
+        return "https://billing.pleazyng.app/account/v1/"+op+"?store="+store;
+    }
+    void account(bool remember=true){
+        show("Pleazyng account",session.empty()?"Use your original purchase store. Sign-in lasts until you quit.":login,remember);
+        if(session.empty()){
+            for(string name:{"play","apple"})add(name=="play"?"Google Play":"Apple App Store","Sign in with your existing Pleazyng account","",[this,name]{
+                store=name;
+                prompt("Pleazyng handle",[this](string user){
+                    prompt("Pleazyng password",[this,user](string pass){
+                        if(pass.size()<14 || pass.size()>256){page.hint="Password must be 14 to 256 bytes";return;}
+                        Json data(cJSON_CreateObject(),cJSON_Delete);
+                        cJSON_AddStringToObject(data.get(),"handle",user.c_str());
+                        cJSON_AddStringToObject(data.get(),"password",pass.c_str());
+                        fetch(endpoint("login"),asJson(data.get()),"",[this](const string& s){
+                            Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
+                            auto token=str(reply.get(),"token");
+                            if(token.size()!=64 || token.find_first_not_of("0123456789abcdef")!=string::npos){
+                                page.hint="Unexpected sign-in reply";return;
+                            }
+                            login=str(reply.get(),"handle");session=token;
+                            account(false);refresh();
+                        });
+                    },true);
+                });
+            });
+        }else{
+            add("Check lifetime access","Refresh purchases and gifts","",[this]{refresh();});
+            add("Sign out","Remove this session","",[this]{
+                string token=std::move(session);session.clear();login.clear();account(false);
+                fetch(endpoint("logout"),"{}","Authorization: Bearer "+token,[this](const string&){page.hint="Signed out";});
+            });
+        }
+    }
+    void refresh(){
+        fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
+            Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
+            auto flag=prop(reply.get(),"owned");
+            page.hint=login+(cJSON_IsTrue(flag)?" / Lifetime access":cJSON_IsFalse(flag)?" / No lifetime purchase found":" / Status unavailable");
+        });
+    }
+    void seerr(bool remember=true){
+        show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);
+        if(apiKey.empty()){
+            if(!server.empty())add("Connect",server,"",[this]{key();});
+            add("Set server","HTTPS address including any base path","",[this]{
+                prompt("Seerr HTTPS address",[this](string base){
+                    while(!base.empty() && base.back()=='/')base.pop_back();
+                    if(!web(base) || base.compare(0,8,"https://") || base.find_first_of("?#")!=string::npos){
+                        page.hint="Enter an HTTPS address without a query";return;
+                    }
+                    server=base;save();seerr(false);key();
+                });
+            });
+            return;
+        }
+        add("Trending","Movies and shows","",[this]{discover("",1);});
+        add("Search","Find a title","",[this]{prompt("Search Seerr",[this](string term){discover(term,1);});});
+        add("Requests","Recent request status","",[this]{
+            api("request?take=50&sort=added","",[this](const string& s){
+                Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
+                show("Requests","Select to look up the title");
+                auto results=prop(reply.get(),"results");
+                for(auto* row=results?results->child:nullptr;row;row=row->next){
+                    auto media=prop(row,"media"),id=prop(media,"tmdbId"),status=prop(row,"status");
+                    auto type=str(media,"mediaType");
+                    if(!cJSON_IsNumber(id) || (type!="movie" && type!="tv"))continue;
+                    auto path=type+"/"+std::to_string(id->valueint);
+                    string state=!status?"Unknown":status->valueint==1?"Pending":status->valueint==2?"Approved":status->valueint==3?"Declined":"Other";
+                    add(path,str(prop(row,"requestedBy"),"displayName"),state,[this,path]{
+                        api(path,"",[this](const string& data){
+                            Json obj(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+                            page.hint=str(obj.get(),"title")+str(obj.get(),"name");
+                        });
+                    });
+                }
+            });
+        });
+        add("Disconnect","Forget the API key","",[this]{apiKey.clear();seerr(false);});
+    }
+    void key(){
+        prompt("Seerr API key",[this](string token){
+            if(token.find_first_of("\r\n \t")!=string::npos){page.hint="Check your API key";return;}
+            fetch(server+"/api/v1/auth/me","","X-Api-Key: "+token,[this,token](const string& s){
+                Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
+                if(!cJSON_IsNumber(prop(reply.get(),"id"))){page.hint="Could not verify Seerr user";return;}
+                apiKey=token;seerr(false);
+            });
+        },true);
+    }
+    void api(const string& path,string body,Result done){
+        if(apiKey.empty()){page.hint="Connect to Seerr first";return;}
+        fetch(server+"/api/v1/"+path,body,"X-Api-Key: "+apiKey,std::move(done));
+    }
+    void discover(string term,int number){
+        string path=term.empty()?"discover/trending?":"search?query="+encode(term)+"&";
+        api(path+"page="+std::to_string(number),"",[this,term,number](const string& s){
+            Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
+            auto results=prop(reply.get(),"results"),pages=prop(reply.get(),"totalPages");
+            if(!cJSON_IsArray(results)){page.hint="Unexpected Seerr response";return;}
+            show(term.empty()?"Trending":term,"Page "+std::to_string(number),number==1);
+            if(number>1)add("Previous page","","",[this,term,number]{discover(term,number-1);});
+            for(auto row=results->child;row;row=row->next){
+                auto id=prop(row,"id");string type=str(row,"mediaType");
+                if(!cJSON_IsNumber(id)||id->valueint<1||(type!="movie"&&type!="tv"))continue;
+                string title=str(row,type=="tv"?"name":"title"),key=std::to_string(id->valueint);
+                auto info=prop(prop(row,"mediaInfo"),"status");
+                bool known=info && info->valueint>=2;
+                add(title,str(row,"overview"),known?"In Seerr":type=="tv"?"TV":"Film",[this,title,type,key,known]{
+                    if(known){page.hint="Already requested or available";return;}
+                    show(title,"Confirm your Seerr request");
+                    add("Cancel","Go back without sending","",[this]{back();});
+                    add(type=="tv"?"Request all seasons":"Request movie",title,"Send",[this,type,key]{
+                        string body="{\"mediaType\":\""+type+"\",\"mediaId\":"+key+(type=="tv"?",\"seasons\":\"all\"}":"}");
+                        api("request",body,[this](const string&){back();page.hint="Request sent to Seerr";});
+                    });
+                });
+            }
+            if(pages && pages->valueint>number)add("Next page","","",[this,term,number]{discover(term,number+1);});
+        });
+    }
+    void podcasts(bool remember=true){
+        show("Podcasts","Public RSS and Atom feeds",remember);
+        add("Subscribe","Add a public HTTPS feed","",[this]{
+            prompt("Public podcast feed URL",[this](string url){
+                if(!web(url) || url.compare(0,8,"https://") || url.find_first_of("?#")!=string::npos || feeds.size()>=64){
+                    page.hint="Use a public HTTPS feed without a query. Maximum 64 feeds.";return;
+                }
+                feed(url,true);
+            });
+        });
+        for(auto url:feeds)add(url,"Open latest episodes","RSS",[this,url]{feed(url,false);});
+        if(!feeds.empty())add("Manage feeds","Select a feed to unsubscribe","",[this]{
+            show("Unsubscribe","Choose a subscription to remove");
+            for(auto url:feeds)add(url,"Remove from library","",[this,url]{
+                feeds.erase(std::remove(feeds.begin(),feeds.end(),url),feeds.end());save();back();podcasts(false);
+            });
+        });
+    }
+    void feed(string url,bool subscribe){
+        fetch(url,"","",[this,url,subscribe](const string& data){
+            auto items=episodes(data);
+            if(items.empty()){page.hint="No playable episodes in this feed";return;}
+            if(subscribe && std::find(feeds.begin(),feeds.end(),url)==feeds.end()){
+                feeds.push_back(url);podcasts(false);save();
+            }
+            show("Episodes",url);
+            for(auto& e:items)add(e.title,e.date,"Play",[this,e]{play(e.url,e.title);});
+        },false);
+    }
+    void shelf(string name,bool audio){
+        show(name,"Browse the console or a USB drive");
+        string base=evo_data_dir();
+        if(base.empty())return;
+        if(base.back()!='/')base+='/';
+        base+=name;
+        mkdir(base.c_str(),0755);
+        add("Console",base,"",[this,base,audio]{folder(base,audio);});
+        for(int i=0;i<4;i++){
+            string usb="/mnt/usb"+std::to_string(i);
+            add("USB "+std::to_string(i),usb,"",[this,usb,audio]{folder(usb,audio);});
+        }
+    }
+    void folder(string path,bool audio){
+        DIR* dir=opendir(path.c_str());
+        if(!dir){page.hint="Storage unavailable";return;}
+        vector<string> folders,files;
+        while(auto ent=readdir(dir)){
+            string name=ent->d_name,full=path+"/"+name;
+            if(name.empty() || name[0]=='.' || full.size()>1023)continue;
+            struct stat st{};
+            if(lstat(full.c_str(),&st))continue;
+            if(S_ISDIR(st.st_mode))folders.push_back(name);
+            if(S_ISREG(st.st_mode) && oneOf(extension(name),audio?
+                "|m4b|m4a|mp3|flac|aac|opus|ogg|wav|mka|oga|":"|epub|txt|cbz|"))files.push_back(name);
+            if(folders.size()+files.size()>=1500)break;
+        }
+        closedir(dir);
+        std::sort(folders.begin(),folders.end(),natural);
+        std::sort(files.begin(),files.end(),natural);
+        show(path.substr(path.rfind('/')+1),audio?"Audio books and local episodes":"EPUB, CBZ and plain text");
+        for(auto& name:folders)add(name,"Folder","",[this,path,name,audio]{folder(path+"/"+name,audio);});
+        for(auto& name:files){
+            string full=path+"/"+name;
+            bool resume=audio?recent_lookup(full.c_str())>0:positions.count(full)>0;
+            add(name,resume?"Continue":"Open",extension(name),[this,full,name,audio]{
+                if(audio)play(full,name);else readBook(full,name);
+            });
+        }
+    }
+    void readBook(const string& path,const string& title){
+        book={};parts.clear();comic=extension(path)=="cbz";
+        if(extension(path)=="txt"){book.path=path;parts={path};}
+        else if(book.open(path))parts=comic?book.comic():book.spine();
+        if(parts.empty()){book={};page.hint="No readable pages in this book";return;}
+        bookName=title;reading=true;
+        auto it=positions.find(path);
+        chapter(it==positions.end()?0:it->second.first,it==positions.end()?0:it->second.second);
+    }
+    int visibleLines()const{return large?15:20;}
+    int lastLine()const{return std::max(0,(int)text.size()-visibleLines());}
+    void chapter(int index,int at=0){
+        part=std::clamp(index,0,(int)parts.size()-1);line=0;text.clear();picture.clear();
+        if(comic){
+            string raw=book.read(parts[part],16u<<20);
+            auto bytes=(const stbi_uc*)raw.data();int comp;
+            if(raw.empty() || !stbi_info_from_memory(bytes,(int)raw.size(),&pw,&ph,&comp) ||
+               pw<=0 || ph<=0 || uint64_t(pw)*ph>12000000)return;
+            auto image=stbi_load_from_memory(bytes,(int)raw.size(),&pw,&ph,&comp,4);
+            if(!image)return;
+            picture.resize(size_t(pw)*ph);
+            std::memcpy(picture.data(),image,picture.size()*4);stbi_image_free(image);
+        }else{
+            bool epub=extension(book.path)=="epub";
+            auto raw=epub?book.read(parts[part]):readSmall(book.path,4u<<20);
+            text=lines(raw,epub,large?72:95);line=std::clamp(at,0,lastLine());
+        }
+    }
+    void paneMenu(bool remember=true){
+        show("Multiview","2 to 4 silent previews. Left or right to select, Cross for fullscreen audio.",remember);
+        if(panes.size()>=2)add("Watch together","Up to 1080p per source","Play",[this]{
+            if(!mosaic.open(panes))page.hint="Closing previous streams. Try again shortly.";
+        });
+        if(panes.size()<4){
+            add("Add stream","Enter a direct video or live playlist address","",[this]{
+                prompt("Video URL",[this](string s){addPane(s);});
+            });
+            add("Pick from recent playback","Direct streams and local videos","",[this]{
+                show("Recent videos","Choose a preview");
+                for(int i=0;i<recent_file_count;++i){
+                    string s=recent_files[i].path;
+                    if(!web(s) && s.find("/mnt/")!=0 && s.find("/data/")!=0)continue;
+                    add(web(s)?"Stream "+std::to_string(i+1):s.substr(s.rfind('/')+1),
+                        pleazyng::origin(s.c_str()),"Add",[this,s]{back();addPane(s);});
+                }
+            });
+        }
+        for(size_t i=0;i<panes.size();++i)add("Pane "+std::to_string(i+1),pleazyng::origin(panes[i].c_str()),"Remove",[this,i]{
+            panes.erase(panes.begin()+i);paneMenu(false);
+        });
+    }
+    void addPane(const string& s){
+        if((!web(s) && s.find("/mnt/")!=0 && s.find("/data/")!=0) || s.size()>=sizeof(recent_files[0].path)){
+            page.hint="Use a direct stream URL under 512 bytes";return;
+        }
+        if(std::find(panes.begin(),panes.end(),s)!=panes.end()){page.hint="Already selected";return;}
+        if(panes.size()<4)panes.push_back(s);
+        paneMenu(false);
+    }
+    void home(){
+        load();visible=true;history.clear();
+        show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
+        add("Continue watching","Recents, favorites, files and servers","Home",[this]{back();});
+        add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
+        add("Live TV","Browse M3U channels","IPTV",[this]{openSource("iptv");});
+        add("Multiview","Watch up to four videos","",[this]{paneMenu();});
+        add("Seerr","Discover movies, search and send requests","",[this]{seerr();});
+        add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
+        add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
+        add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
+        add("Comics","Read image archives","CBZ",[this]{shelf("Comics",false);});
+        add("Magazines","Read issues in CBZ and EPUB","",[this]{shelf("Magazines",false);});
+        add("Pleazyng account","Sign in and check lifetime access","",[this]{account();});
+        add("Settings","Upscaling, smoothing, audio and subtitles","",[]{
+            if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
+        });
+    }
+    bool input(uint32_t keys){
+        if(evo_keyboard_is_open())return true;
+        if(keys & PadButtons::Circle){back();return true;}
+        if(busy)return true;
+        if(mosaic.active){
+            if(keys&(PadButtons::Left|PadButtons::Up))mosaic.move(-1);
+            if(keys&(PadButtons::Right|PadButtons::Down))mosaic.move(1);
+            if(keys&PadButtons::Cross){
+                int i=mosaic.focus;mosaic.close();play(panes[i],"Multiview "+std::to_string(i+1));
+            }
+        }else if(reading){
+            if(keys&PadButtons::L1){if(part>0)chapter(part-1);}
+            else if(keys&PadButtons::R1){if(part+1<(int)parts.size())chapter(part+1);}
+            else if(!comic && (keys&PadButtons::Triangle)){
+                int offset=line*(large?72:95);large=!large;chapter(part,offset/(large?72:95));
+            }else if(keys&(PadButtons::Down|PadButtons::Right|PadButtons::Cross)){
+                if(line<lastLine())line=std::min(lastLine(),line+((keys&PadButtons::Down)?1:visibleLines()-1));
+                else if(part+1<(int)parts.size())chapter(part+1);
+            }else if(keys&(PadButtons::Up|PadButtons::Left)){
+                if(line)line=std::max(0,line-((keys&PadButtons::Up)?1:visibleLines()-1));
+                else if(part>0)chapter(part-1,60000);
+            }
+        }else if(!page.rows.empty()){
+            int count=(int)page.rows.size();
+            if(keys&PadButtons::Up)page.pos=(page.pos+count-1)%count;
+            if(keys&PadButtons::Down)page.pos=(page.pos+1)%count;
+            if(keys&PadButtons::Left)page.pos=std::max(0,page.pos-EVO_RMLUI_LIST_ROWS);
+            if(keys&PadButtons::Right)page.pos=std::min(count-1,page.pos+EVO_RMLUI_LIST_ROWS);
+            if(keys&PadButtons::Cross){Action fn=page.rows[page.pos].choose;fn();}
+        }
+        return true;
+    }
+    void render(uint32_t* fb,int w,int h){
+        string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
+        if(mosaic.active || (reading && comic)){
+            evo_rmlui_image_params_t p{};
+            string title=mosaic.active?"Multiview   /   Cross for audio   /   Circle to return":bookName+"   /   "+where;
+            p.title=title.c_str();
+            p.pixels=mosaic.active?mosaic.draw():(picture.empty()?nullptr:picture.data());
+            p.w=mosaic.active?Mosaic::width:pw;p.h=mosaic.active?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;
+            evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
+        }
+        if(reading){
+            evo_rmlui_reader_params_t p{};
+            p.title=bookName.c_str();p.subtitle=where.c_str();p.badge="READING";p.face=large?1:2;
+            p.line_count=std::min(visibleLines(),(int)text.size()-line);
+            for(int i=0;i<p.line_count;i++)p.lines[i]=text[line+i].c_str();
+            p.progress=(double)line/std::max(1,lastLine());
+            p.visible_frac=std::min(1.,(double)visibleLines()/std::max(1,(int)text.size()));
+            p.footnote="Left / Right  Page     L1 / R1  Chapter     Triangle  Text size     Circle  Save and close";
+            if(text.empty())p.notice="No readable text on this page. R1 skips to the next chapter.";
+            evo_rmlui_update_reader(&p);evo_rmlui_render_reader(fb,w,h);return;
+        }
+        evo_rmlui_list_params_t p{};
+        p.title=page.title.c_str();p.subtitle=page.hint.c_str();p.section=EVO_SECTION_HOME;
+        p.total_count=(int)page.rows.size();p.cursor_index=p.total_count?page.pos:-1;
+        p.row_count=std::min(EVO_RMLUI_LIST_ROWS,p.total_count);
+        int first=std::clamp(page.pos-4,0,p.total_count-p.row_count);
+        for(int i=0;i<p.row_count;i++){
+            auto& src=page.rows[first+i];auto& row=p.rows[i];
+            row.title=src.label.c_str();row.detail=src.detail.c_str();row.badge=src.badge.c_str();
+            row.icon_path="../icons/icon_folder.png";row.progress=-1;row.has_chevron=1;row.is_focused=first+i==page.pos;
+        }
+        p.loading=busy;p.loading_text="Connecting";p.is_empty=!p.total_count;
+        p.empty_title="No items found";p.empty_hint=page.hint.c_str();
+        p.hint_count=2;p.hints[0]={"../icons/btn_cross.png","Select"};p.hints[1]={"../icons/btn_circle.png","Back"};
+        evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
+    }
+};
+inline Hub& hub(){static Hub instance;return instance;}
+}
