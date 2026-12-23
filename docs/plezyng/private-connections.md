@@ -8,7 +8,7 @@ This guide describes the source implementation for [Pleazyng #376](https://githu
 
 Private Connections is integrated into the Flutter app on Android (including Android TV and Fire OS), Linux, Windows, macOS, iPhone/iPad, Apple TV, Samsung Tizen and LG webOS. The exact onboarding tools depend on the device: camera scanning is for supported phones and tablets; a TV can import a configuration or image, or receive setup from a phone. Build and device qualification is tracked separately for each platform in the [maintainer evidence table](../maintainers/private-connections.md).
 
-The independent Vega client has session-only WireGuard, Tailscale/Headscale and Tailcat routes. WireGuard accepts pasted config or a QR image. Vega does not save connection state across restarts yet. The separate PlayStation 5, Roku and HarmonyOS clients do not yet include Private Connections. Their setup and networking remain separate from the Flutter app and Vega; saved profiles never carry between those clients.
+The independent Vega and HarmonyOS clients support WireGuard, Tailscale/Headscale and Tailcat routes. Both accept pasted WireGuard config or a QR image and can pair Tailcat from a one-time phone QR. Vega stores the profile with its app-private keystore; HarmonyOS seals it using HUKS AES-GCM. On a later launch, each client loads its saved server and route details into its sign-in form. Media account credentials are not saved. HarmonyOS still needs SDK and device qualification. PlayStation 5 and Roku still need supported request and native-player route integrations; their setup and networking remain separate from Flutter, Vega and HarmonyOS.
 
 ## What you need
 

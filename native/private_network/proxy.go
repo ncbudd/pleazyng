@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,6 +34,99 @@ func (s *session) startProxy() (int, error) {
 }
 
 func (s *session) proxyRequest(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodConnect {
+		s.proxyConnect(w, r)
+		return
+	}
+	if r.URL.IsAbs() {
+		s.proxyForward(w, r)
+		return
+	}
+	s.proxyReverse(w, r)
+}
+
+// proxyConnect supports platform HTTP clients that can use an app-local HTTP
+// proxy but cannot attach a custom dialer to HTTPS requests. CONNECT is only
+// allowed to this session's configured origin; the TLS stream remains
+// end-to-end between the app client and that origin.
+func (s *session) proxyConnect(w http.ResponseWriter, r *http.Request) {
+	if !strings.EqualFold(r.Host, s.addr) {
+		http.Error(w, "Private proxy destination is not allowed.", http.StatusForbidden)
+		return
+	}
+	remote, err := s.dial(r.Context(), "tcp", s.addr)
+	if err != nil {
+		http.Error(w, "The private media server could not be reached.", http.StatusBadGateway)
+		return
+	}
+	hijacker, ok := w.(http.Hijacker)
+	if !ok {
+		remote.Close()
+		http.Error(w, "Private proxy is unavailable.", http.StatusInternalServerError)
+		return
+	}
+	client, buffer, err := hijacker.Hijack()
+	if err != nil {
+		remote.Close()
+		return
+	}
+	if _, err = buffer.WriteString("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pleazyng\r\n\r\n"); err != nil {
+		client.Close()
+		remote.Close()
+		return
+	}
+	if err = buffer.Flush(); err != nil {
+		client.Close()
+		remote.Close()
+		return
+	}
+	var once sync.Once
+	closeBoth := func() { once.Do(func() { _ = client.Close(); _ = remote.Close() }) }
+	stopSessionClose := context.AfterFunc(s.ctx, closeBoth)
+	stopRequestClose := context.AfterFunc(r.Context(), closeBoth)
+	if buffered := buffer.Reader.Buffered(); buffered > 0 {
+		if _, err = io.CopyN(remote, buffer.Reader, int64(buffered)); err != nil {
+			closeBoth()
+			stopSessionClose()
+			stopRequestClose()
+			return
+		}
+	}
+	finished := make(chan struct{}, 2)
+	go func() {
+		_, _ = io.Copy(remote, client)
+		if half, ok := remote.(interface{ CloseWrite() error }); ok {
+			_ = half.CloseWrite()
+		}
+		finished <- struct{}{}
+	}()
+	go func() {
+		_, _ = io.Copy(client, remote)
+		if half, ok := client.(interface{ CloseWrite() error }); ok {
+			_ = half.CloseWrite()
+		}
+		finished <- struct{}{}
+	}()
+	<-finished
+	closeBoth()
+	<-finished
+	stopSessionClose()
+	stopRequestClose()
+}
+
+// proxyForward handles cleartext requests sent in absolute-form by an HTTP
+// proxy client. The URL must match the configured scheme and exact origin.
+func (s *session) proxyForward(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Scheme != s.scheme || !strings.EqualFold(r.URL.Host, s.addr) {
+		http.Error(w, "Private proxy destination is not allowed.", http.StatusForbidden)
+		return
+	}
+	s.proxyOrigin(w, r, r.URL)
+}
+
+// proxyReverse serves an authenticated fixed-origin URL to players that only
+// accept a direct media URL and cannot use the platform HTTP proxy settings.
+func (s *session) proxyReverse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Authorization, Range, X-Emby-Authorization, X-Emby-Token, X-Plex-Token, X-Plex-Client-Identifier, X-Plex-Product")
@@ -58,6 +153,18 @@ func (s *session) proxyRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := &url.URL{Scheme: s.scheme, Host: s.addr, Path: path, RawQuery: r.URL.RawQuery}
+	s.proxyOrigin(w, r, u)
+}
+
+func (s *session) proxyOrigin(w http.ResponseWriter, r *http.Request, u *url.URL) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
+		http.Error(w, "Unsupported request method.", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.ContentLength > maxProxyRequestBody {
+		http.Error(w, "Invalid request.", http.StatusBadRequest)
+		return
+	}
 	var body io.Reader
 	if r.Body != nil {
 		body = http.MaxBytesReader(w, r.Body, maxProxyRequestBody)

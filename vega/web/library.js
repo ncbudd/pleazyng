@@ -1,4 +1,5 @@
 // Keep credentials in this WebView session. Never display authenticated URLs.
+import { parsePrivateProfile } from "./private-profile.js";
 export const demoServer = "https://demo.jellyfin.org/stable";
 const pageSize = 40;
 
@@ -86,20 +87,38 @@ export async function connect(provider, address, username, password, privateProx
   };
 }
 
-export function setupLibrary(play, clear, privateRequest) {
+export function setupLibrary(play, clear, privateRequest, privateStorage = () => Promise.resolve(null)) {
   const byId = id => document.getElementById(id);
   const providers = byId("providers"), login = byId("login"), library = byId("library");
   const address = byId("server"), user = byId("username"), secret = byId("password");
   const privateConfig = byId("private-config");
   const privateProvider = byId("private-provider"), privateControl = byId("private-control");
+  const privateRemember = byId("private-remember");
   const privateQr = byId("private-qr"), privateAuth = byId("private-auth");
+  const privatePair = byId("private-pair"), privatePairPanel = byId("private-pair-panel");
+  const privatePairImage = byId("private-pair-image");
   const demo = byId("demo"), message = byId("message"), list = byId("videos");
   const previous = byId("previous"), next = byId("next"), submit = byId("signin");
   let provider, session, page, privateToken, privateProxy = "", privateRouteKey = "", privateRouteConfig = "", start = 0;
+  let formSavedProfile = null;
+  let pairingToken = "", pairingGeneration = 0;
+  function stopPairing() {
+    const token = pairingToken;
+    pairingToken = "";
+    pairingGeneration++;
+    privatePairPanel.hidden = true;
+    privatePairImage.removeAttribute("src");
+    privatePair.disabled = false;
+    if (token) privateRequest({op:"cancel",token}).catch(() => {});
+  }
+  const savedProfile = Promise.resolve().then(() => privateStorage({op:"get"})).then(value => {
+    return parsePrivateProfile(value);
+  }).catch(() => null);
   function busy(value) {
     for (const control of [...login.elements, previous, next, byId("logout")]) control.disabled = value;
   }
   function reset() {
+    stopPairing();
     if (session) clear();
     if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
     privateToken = undefined;
@@ -124,6 +143,7 @@ export function setupLibrary(play, clear, privateRequest) {
     privateConfig.hidden = !wg && !cat;
     privateQr.parentElement.hidden = !wg;
     byId("private-control-row").hidden = !tail;
+    privatePair.hidden = !cat;
     privateConfig.placeholder = wg ? "[Interface]\nPrivateKey = …\nAddress = …\nDNS = …\n\n[Peer]\nPublicKey = …\nEndpoint = …\nAllowedIPs = …" : "Enter the listener address supplied by the server owner.";
   };
   privateQr.onchange = async () => {
@@ -149,8 +169,48 @@ export function setupLibrary(play, clear, privateRequest) {
       privateQr.value = "";
     }
   };
+  privatePair.onclick = async () => {
+    stopPairing();
+    const generation = pairingGeneration;
+    privatePair.disabled = true;
+    message.textContent = "Preparing a one-time Tailcat setup code…";
+    try {
+      const started = JSON.parse(await privateRequest({op:"receive"}));
+      if (generation !== pairingGeneration) {
+        if (typeof started.id === "string") privateRequest({op:"cancel",token:started.id}).catch(() => {});
+        return;
+      }
+      if (started.error || typeof started.id !== "string" || typeof started.image !== "string")
+        throw new Error("Could not prepare Tailcat setup.");
+      pairingToken = started.id;
+      privatePairImage.src = "data:image/png;base64," + started.image;
+      privatePairPanel.hidden = false;
+      message.textContent = "Scan the QR code with Pleazyng on your phone.";
+      for (let attempt = 0; attempt < 165 && generation === pairingGeneration; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1100));
+        const received = JSON.parse(await privateRequest({op:"poll",token:started.id}));
+        if (typeof received.address !== "string" || typeof received.config !== "string") continue;
+        pairingToken = "";
+        address.value = received.address;
+        privateProvider.value = "Tailcat";
+        privateConfig.value = received.config;
+        privateProvider.onchange();
+        privatePairPanel.hidden = true;
+        privatePairImage.removeAttribute("src");
+        message.textContent = "Tailcat setup received securely. Sign in to use this private connection.";
+        privateConfig.focus();
+        return;
+      }
+      if (generation === pairingGeneration) message.textContent = "The Tailcat setup code expired. Create a new code to try again.";
+    } catch (error) {
+      if (generation === pairingGeneration)
+        message.textContent = error instanceof Error ? error.message : "Could not pair this device.";
+    } finally {
+      if (generation === pairingGeneration) privatePair.disabled = false;
+    }
+  };
   for (const button of providers.querySelectorAll("button[data-provider]")) {
-    button.onclick = () => {
+    button.onclick = async () => {
       provider = button.dataset.provider;
       providers.hidden = true;
       login.hidden = false;
@@ -160,6 +220,17 @@ export function setupLibrary(play, clear, privateRequest) {
       secret.required = provider === "Plex";
       byId("secret-label").textContent = secret.required ? "Plex access token" : "Password (optional)";
       demo.hidden = provider !== "Jellyfin";
+      const saved = await savedProfile;
+      if (saved) {
+        formSavedProfile = saved;
+        address.value = saved.address;
+        privateProvider.value = saved.provider;
+        privateControl.value = saved.control;
+        privateConfig.value = saved.config;
+        privateRemember.checked = true;
+        privateProvider.onchange();
+        message.textContent = "Saved private connection loaded on this device.";
+      } else formSavedProfile = null;
       (demo.hidden ? address : demo).focus();
     };
   }
@@ -195,6 +266,14 @@ export function setupLibrary(play, clear, privateRequest) {
       (login.hidden ? (list.disabled ? byId("logout") : byId("watch")) : address).focus();
     }
   }
+  async function persistPrivateProfile(profile) {
+    if (!profile) return;
+    if (privateRemember.checked) {
+      const serialized = JSON.stringify(profile);
+      if (serialized.length > 65536) throw new Error("This private connection profile is too large to save securely.");
+      await privateStorage({op:"set",value:serialized});
+    } else await privateStorage({op:"remove"});
+  }
   login.onsubmit = async event => {
     event.preventDefault();
     if (submit.disabled || login.hidden) return;
@@ -202,11 +281,22 @@ export function setupLibrary(play, clear, privateRequest) {
     message.textContent = "Signing in…";
     try {
       let route = "";
+      let profileToRemember;
       if (privateProvider.value !== "" && (privateConfig.value.trim() || privateProvider.value !== "WireGuard")) {
         const server = new URL(address.value.trim());
         if (server.protocol !== "https:" || server.username || server.password || server.search || server.hash)
           throw new Error("Private media servers must use an HTTPS origin.");
         const port = server.port || "443";
+        profileToRemember = {
+          version: 1,
+          provider: privateProvider.value,
+          address: address.value.trim(),
+          control: privateControl.value.trim(),
+          config: privateConfig.value.trim(),
+          state: formSavedProfile?.provider === privateProvider.value && formSavedProfile.address === address.value.trim() &&
+            formSavedProfile.control === privateControl.value.trim() && formSavedProfile.config === privateConfig.value.trim()
+            ? formSavedProfile.state : "",
+        };
         const routeKey = [server.hostname, port, privateProvider.value, privateControl.value.trim()].join("|");
         if (privateToken) {
           if (routeKey !== privateRouteKey || privateConfig.value.trim() !== privateRouteConfig)
@@ -218,6 +308,8 @@ export function setupLibrary(play, clear, privateRequest) {
             message.textContent = "Approve this device, then choose Sign in again.";
             return;
           }
+          if (privateProvider.value === "Tailscale or Headscale" && typeof status.state === "string" && status.state.length <= 50000)
+            profileToRemember.state = status.state;
           route = privateProxy;
         } else {
           const isTail = privateProvider.value === "Tailscale or Headscale";
@@ -226,7 +318,7 @@ export function setupLibrary(play, clear, privateRequest) {
           if (isTail && privateControl.value && !/^https:\/\//i.test(privateControl.value.trim())) throw new Error("Headscale control URLs must use HTTPS.");
           const result = JSON.parse(await privateRequest({
             op:"start", provider:privateProvider.value === "Tailcat" ? "Tailcat" : isTail ? "Tailscale" : "WireGuard",
-            control:privateControl.value.trim(), host:server.hostname, port, scheme:"https", config, proxy:true,
+            control:privateControl.value.trim(), state:profileToRemember.state, host:server.hostname, port, scheme:"https", config, proxy:true,
           }));
           if (result.error || typeof result.proxy !== "string" || typeof result.token !== "string")
             throw new Error("Private connection could not start.");
@@ -234,6 +326,7 @@ export function setupLibrary(play, clear, privateRequest) {
           privateToken = result.token;
           privateRouteKey = routeKey;
           privateRouteConfig = config.trim();
+          await persistPrivateProfile(profileToRemember);
           if (typeof result.authUrl === "string" && /^https:\/\//i.test(result.authUrl) && result.ready !== true) {
             showTailnetApproval(result.authUrl);
             busy(false);
@@ -247,6 +340,14 @@ export function setupLibrary(play, clear, privateRequest) {
         }
       }
       session = await connect(provider, address.value, user.value, secret.value, route);
+      if (profileToRemember && privateToken && privateProvider.value === "Tailscale or Headscale") {
+        const status = JSON.parse(await privateRequest({op:"status",token:privateToken}));
+        if (typeof status.state === "string" && status.state.length <= 50000) profileToRemember.state = status.state;
+      }
+      if (profileToRemember) await persistPrivateProfile(profileToRemember);
+      else if (privateProvider.value === "") {
+        await privateStorage({op:"remove"});
+      }
       privateConfig.value = "";
       privateRouteConfig = "";
       await showVideos(0);

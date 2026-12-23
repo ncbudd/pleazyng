@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net"
 	"strconv"
@@ -12,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/makiuchi-d/gozxing"
+	"github.com/makiuchi-d/gozxing/qrcode"
 	"github.com/tailscale/tailcat"
 	"tailscale.com/types/logger"
 )
@@ -23,6 +30,31 @@ const pairPort = 3760
 
 var pairs sync.Map
 var pairError = errors.New("Could not pair. Check the new code and try again.")
+
+func pairingQR(code string) (string, error) {
+	if len(code) > 4096 {
+		return "", pairError
+	}
+	matrix, err := qrcode.NewQRCodeWriter().Encode(code, gozxing.BarcodeFormat_QR_CODE, 400, 400, nil)
+	if err != nil {
+		return "", pairError
+	}
+	img := image.NewGray(image.Rect(0, 0, matrix.GetWidth(), matrix.GetHeight()))
+	for y := 0; y < matrix.GetHeight(); y++ {
+		for x := 0; x < matrix.GetWidth(); x++ {
+			if matrix.Get(x, y) {
+				img.SetGray(x, y, color.Gray{Y: 0})
+			} else {
+				img.SetGray(x, y, color.Gray{Y: 255})
+			}
+		}
+	}
+	var output bytes.Buffer
+	if png.Encode(&output, img) != nil || output.Len() > 256*1024 {
+		return "", pairError
+	}
+	return base64.StdEncoding.EncodeToString(output.Bytes()), nil
+}
 
 type pairing struct {
 	server  tailcat.Server
@@ -72,7 +104,13 @@ func pair(r request) (result, error) {
 		id := rand.Text()
 		pairs.Store(id, p)
 		time.AfterFunc(3*time.Minute, func() { endPair(id) })
-		return result{"id": id, "code": pairPrefix + string(p.server.TailcatAddr())}, nil
+		code := pairPrefix + string(p.server.TailcatAddr())
+		qr, e := pairingQR(code)
+		if e != nil {
+			endPair(id)
+			return nil, e
+		}
+		return result{"id": id, "code": code, "image": qr}, nil
 	case "cancel":
 		endPair(r.Token)
 		return result{}, nil

@@ -18,7 +18,7 @@
 
 - Bring connected Home shelves, spotlight rotation, library shortcuts and configurable row order to native PS5. Search across Plex servers, open related titles, update watch status and choose among direct-play editions. Request source artwork for Jellyfin and Emby.
 
-- Add session-only WireGuard, Tailscale/Headscale and Tailcat routes to the independent Vega client. WireGuard accepts pasted config or a QR image, and Tailscale can open its HTTPS device-approval link. Media-server sign-in, library and video requests use the loopback tunnel with no public fallback. Saved profiles, Tailcat phone pairing, Vega device qualification, and PS5, Roku and HarmonyOS integrations remain unfinished.
+- Add separate-client Private Connections to Vega and HarmonyOS using the shared Go WireGuard, Tailscale/Headscale and Tailcat engine. Import WireGuard QR images, pair Tailcat from a one-time phone QR, and approve Tailscale over HTTPS. Vega seals profiles with its app-private keystore; HarmonyOS seals them with a HUKS AES-GCM key. Harmony API requests use an exact-origin local CONNECT proxy, and AVPlayer uses a loopback media route. PS5 and Roku still need supported request and native-player routing; Vega device playback and Harmony SDK/device qualification remain open.
 - Qualify Google Play lifetime account claim and emulator-to-emulator restore, and repeat no-charge sandbox coverage for all three developer tips.
 - Record that Apple sandbox server verification requires a physical iOS device; local simulator StoreKit tests do not qualify the App Store server round trip.
 - Expose provider title pages on PS5 with cast and watch actions, and align native library shelves with Flutter TV spacing.

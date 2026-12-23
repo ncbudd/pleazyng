@@ -42,6 +42,18 @@ func TestPairImageAndCamera(t *testing.T) {
 	}
 }
 
+func TestPairingQRRoundTrips(t *testing.T) {
+	code := pairPrefix + "one-use-qr-fixture"
+	imageData, err := pairingQR(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := decode(imageData, 0, 0)
+	if err != nil || result["code"] != code {
+		t.Fatalf("pair QR did not round trip: result=%v err=%v", result, err)
+	}
+}
+
 func TestOneUseSetup(t *testing.T) {
 	p := pairing{pending: make(chan result, 1)}
 	secret := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32))

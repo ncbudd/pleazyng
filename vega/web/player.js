@@ -49,15 +49,9 @@ window.addEventListener("pleazyng-private-result", event => {
   if (error) pending.reject(new Error("Private connection unavailable"));
   else pending.resolve(result);
 });
-function privateRequest(request) {
+function bridgeRequest(type, request) {
   const bridge = globalThis.ReactNativeWebView;
   if (!bridge) return Promise.reject(new Error("Private connections require Pleazyng for Vega"));
-  if (request?.op === "openExternal") {
-    if (typeof request.url !== "string" || !/^https:\/\/[^\s]+$/i.test(request.url))
-      return Promise.reject(new Error("Invalid approval link"));
-    bridge.postMessage(JSON.stringify({type:"openExternal",url:request.url}));
-    return Promise.resolve("opened");
-  }
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -68,9 +62,20 @@ function privateRequest(request) {
       resolve: value => { clearTimeout(timeout); resolve(value); },
       reject: error => { clearTimeout(timeout); reject(error); },
     });
-    bridge.postMessage(JSON.stringify({type:"privateNetwork", id, request}));
+    bridge.postMessage(JSON.stringify({type, id, request}));
   });
 }
+function privateRequest(request) {
+  const bridge = globalThis.ReactNativeWebView;
+  if (request?.op === "openExternal") {
+    if (typeof request.url !== "string" || !/^https:\/\/[^\s]+$/i.test(request.url))
+      return Promise.reject(new Error("Invalid approval link"));
+    bridge?.postMessage(JSON.stringify({type:"openExternal",url:request.url}));
+    return bridge ? Promise.resolve("opened") : Promise.reject(new Error("Private connections require Pleazyng for Vega"));
+  }
+  return bridgeRequest("privateNetwork", request);
+}
+const privateStorage = request => bridgeRequest("privateStore", request);
 
 setupLibrary(playVideo, () => {
   ++openSequence;
@@ -78,7 +83,7 @@ setupLibrary(playVideo, () => {
   video.pause();
   video.removeAttribute("src");
   video.load();
-}, privateRequest);
+}, privateRequest, privateStorage);
 
 async function playVideo(mediaURL) {
   const sequence = ++openSequence;

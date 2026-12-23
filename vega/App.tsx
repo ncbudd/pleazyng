@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {BackHandler, Linking, Pressable, StyleSheet, Text, View} from 'react-native';
 import {WebView} from '@amazon-devices/webview';
+import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 import {
   useHideSplashScreenCallback,
   usePreventHideSplashScreen,
@@ -9,6 +10,8 @@ import {allowGameNavigation, GameInvite, gameInvite} from './gameInvite';
 import {NativeAudio} from './NativeAudio';
 import {StoreSupport} from './StoreSupport';
 import PleazyngPrivateNetwork from '@amazon-devices/pleazyngprivatenetwork';
+
+const PRIVATE_PROFILE_KEY = 'pleazyng.private-connections.v1';
 
 export function App() {
   usePreventHideSplashScreen();
@@ -89,6 +92,39 @@ export function App() {
               }
               if (request?.type === 'privateNetwork' && typeof request.id === 'string' && request.request) {
                 void PleazyngPrivateNetwork.request(JSON.stringify(request.request)).then(
+                  result => {
+                    const detail = JSON.stringify({id: request.id, result});
+                    homeWebView.current?.injectJavaScript(
+                      `window.dispatchEvent(new CustomEvent('pleazyng-private-result',{detail:${detail}}));true;`,
+                    );
+                  },
+                  () => {
+                    const detail = JSON.stringify({id: request.id, error: true});
+                    homeWebView.current?.injectJavaScript(
+                      `window.dispatchEvent(new CustomEvent('pleazyng-private-result',{detail:${detail}}));true;`,
+                    );
+                  },
+                );
+                return;
+              }
+              if (request?.type === 'privateStore' && typeof request.id === 'string' && request.request) {
+                void (async () => {
+                  const operation = request.request.op;
+                  if (operation === 'get') {
+                    const envelope = await AsyncStorage.getItem(PRIVATE_PROFILE_KEY);
+                    return envelope ? await PleazyngPrivateNetwork.open(envelope) : null;
+                  }
+                  if (operation === 'set' && typeof request.request.value === 'string') {
+                    const envelope = await PleazyngPrivateNetwork.seal(request.request.value);
+                    await AsyncStorage.setItem(PRIVATE_PROFILE_KEY, envelope);
+                    return 'saved';
+                  }
+                  if (operation === 'remove') {
+                    await AsyncStorage.removeItem(PRIVATE_PROFILE_KEY);
+                    return 'removed';
+                  }
+                  throw new Error('Unsupported private profile operation.');
+                })().then(
                   result => {
                     const detail = JSON.stringify({id: request.id, result});
                     homeWebView.current?.injectJavaScript(

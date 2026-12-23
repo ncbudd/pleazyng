@@ -52,7 +52,16 @@ text, headers = re.subn(r'(set\(HEADERS\n)', r'\1    kepler/turbo-modules/Pleazy
 marker = 'kepler_add_turbo_module_library(PleazyngPrivateNetwork SHARED ${HEADERS} ${SOURCES})'
 if sources != 1 or headers != 1 or text.count(marker) != 1:
     raise SystemExit('Unexpected Vega TurboModule CMake target')
-path.write_text(text.replace(marker, marker + '\ninclude(pleazyng-private-network.cmake)'))
+idl = '''kepler_add_idl_import_library(
+  pleazyng_private_profile_idl
+  PACKAGES
+  com.amazon.kepler.keystore
+  com.amazon.kepler.security
+  com.amazon.kepler.crypto
+)
+'''
+text = text.replace(marker, idl + marker + '\ninclude(pleazyng-private-network.cmake)\ntarget_link_libraries(PleazyngPrivateNetwork PRIVATE pleazyng_private_profile_idl)')
+path.write_text(text)
 PY
 cp "$store_support" "$work/project/src/StoreSupport.tsx"
 cp "$work/web/web/"{index.html,bundle.js} "$work/project/assets/"
@@ -95,6 +104,7 @@ manifest.write_text(text)
 package = project / 'package.json'
 config = json.loads(package.read_text())
 config['dependencies']['@amazon-devices/react-native-w3cmedia'] = '2.3.5'
+config['dependencies']['@amazon-devices/react-native-async-storage__async-storage'] = '~2.1.9000000001+1.23.1'
 config['dependencies']['@amazon-devices/pleazyngprivatenetwork'] = 'file:modules/pleazyngprivatenetwork'
 if appstore:
     config['dependencies']['@amazon-devices/keplerscript-appstore-iap-lib'] = '2.13.0'
