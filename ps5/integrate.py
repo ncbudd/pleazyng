@@ -148,6 +148,7 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
 
         if (header_end) {""")
     video(app)
+    navigation(app)
 
 
 def video(app):
@@ -208,3 +209,100 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     replace(decoder, "    if (v->ctx)\n        avcodec_free_context", """    plz_fel_reset(&v->fel,1);
     if (v->ctx)
         avcodec_free_context""")
+    motion(app, decoder)
+
+
+def motion(app, decoder):
+    service = app / 'core/src/services/SettingsService.cpp'
+    settings = app / 'core/src/screens/SettingsScreen.cpp'
+    replace(app / "core/include/evo/Common.hpp", "High = 2    // quarter-pel search, full-strength warp",
+            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3")
+    replace(service, 'case MotionSmoothing::High: return "HIGH";',
+            'case MotionSmoothing::High: return "HIGH";\n        case MotionSmoothing::Neural: return "NEURAL";')
+    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 3')
+    replace(service, '#include "evo_vdec.h"', '#include "evo_vdec.h"\nextern "C" void pleazyng_neural_set(int);')
+    replace(service, 'bool SettingsService::saveSettings() {', '''bool SettingsService::saveSettings() {
+    pleazyng_neural_set(m_motionSmoothing==MotionSmoothing::Neural);''')
+    replace(service, '    if (schema < kSettingsSchema) saveSettings();', '''    pleazyng_neural_set(m_motionSmoothing==MotionSmoothing::Neural);
+    if (schema < kSettingsSchema) saveSettings();''')
+    replace(settings, '24 -> 60 FPS ON THE GPU - SOFT EDGES AND HALOES AROUND FAST MOTION',
+            'LOW / HIGH ON GPU. NEURAL ON CPU FOR 20-30 FPS SDR UP TO 1080P. REOPEN VIDEO.')
+    replace(settings, '''"../icons/icon_wind.png", 3, static_cast<int>(settings->getMotionSmoothing()));
+        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 4, static_cast<int>(settings->getMotionSmoothing()));
+        for (int i = 0; i < 4; ++i)''')
+    replace(app / 'core/src/Application.cpp', 'evo_agc_motion_smoothing_set_mode(static_cast<int>(m_settingsService->getMotionSmoothing()));',
+            '''evo_agc_motion_smoothing_set_mode(m_settingsService->getMotionSmoothing()==MotionSmoothing::Neural
+                    ? 0 : static_cast<int>(m_settingsService->getMotionSmoothing()));''')
+    replace(decoder, 'static atomic_int plz_fel_auto=1;', '''#include "pleazyng/motion.hpp"
+static atomic_int plz_neural;
+static atomic_uint plz_generated;
+void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
+unsigned pleazyng_neural_count(void){return atomic_load(&plz_generated);}
+static atomic_int plz_fel_auto=1;''')
+    replace(decoder, '    plz_fel fel;', '    plz_fel fel;\n    plz_motion motion;')
+    replace(decoder, '    if (!try_fel && p->backend', '''    const int neural=atomic_load(&plz_neural) && pc && p->width>0 && p->width<=1920 &&
+        p->height>0 && p->height<=1088 && pc->format==AV_PIX_FMT_YUV420P &&
+        pc->color_trc!=AVCOL_TRC_SMPTE2084 && pc->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
+        !evo_dovi_stream_profile(pc);
+    if (!try_fel && !neural && p->backend''')
+    replace(decoder, '    v->fel.enabled=try_fel;', '    v->motion.enabled=neural;\n    v->fel.enabled=try_fel;')
+    replace(decoder, '    int next_idx = (v->frame_idx + 1)', '''    if(v->motion.queued){
+        v->motion.queued=0;
+        AVFrame *pending=v->frames[v->frame_idx];
+        return pp_map_avframe(pending,out,v->motion.last)==0?1:2;
+    }
+    int next_idx = (v->frame_idx + 1)''')
+    replace(decoder, '    int composed=0;', '''    if(plz_interpolate(&v->motion,frame,pts_us)){
+        AVFrame *middle=v->motion.middle;
+        if(pp_map_avframe(middle,out,middle->pts)==0){
+            v->motion.queued=1;
+            atomic_fetch_add(&plz_generated,1);
+            return 1;
+        }
+    }
+    int composed=0;''')
+    for closing in (0,1):
+        call=f'    plz_fel_reset(&v->fel,{closing});'
+        replace(decoder, call, '    plz_motion_reset(&v->motion);\n'+call)
+
+
+def navigation(app):
+    launch=app / 'core/src/screens/LaunchScreen.cpp'
+    view=app / 'ui_kit/src/evo_hui_screens.cpp'
+    replace(launch, '    if (plz::hub().visible) {\n        plz::hub().render',
+            '    if (plz::hub().visible && !plz::hub().rail()) {\n        plz::hub().render')
+    replace(launch, 'railFocused = sm->isRailFocused();',
+            'railFocused = sm->isRailFocused() || plz::hub().rail();')
+    replace(launch, '                sm->setRailFocused(true);', '                plz::hub().home();')
+    with launch.open('a') as out:
+        out.write("""
+extern "C" int pleazyng_drawer(int *cursor,const char **titles,const char **detail){
+    auto &hub=plz::hub();
+    if(!hub.rail())return 0;
+    auto &page=hub.page;
+    int n=std::min(11,(int)page.rows.size());
+    int start=std::clamp(page.pos-5,0,(int)page.rows.size()-n);
+    for(int i=0;i<n;i++)titles[i]=page.rows[start+i].label.c_str();
+    *cursor=page.pos-start;*detail=page.rows[page.pos].detail.c_str();
+    return n;
+}
+""")
+    replace(view,'#include "evo_hui_screens.hpp"', '''#include "evo_hui_screens.hpp"
+extern "C" int pleazyng_drawer(int*,const char**,const char**);''')
+    marker='\n}\n\n/* -------------------------------------------------------------------- list */'
+    replace(view,marker,'''
+    const char *entries[11], *detail=nullptr;
+    int current=0,n=pleazyng_drawer(&current,entries,&detail);
+    if(n){
+        list.rounded_rect({0,0,1920,1080},0,Color::rgb(0x02060d,0.44f));
+        list.rounded_rect({-24,0,540,1080},24,Color::rgb(0x10141d,0.99f));
+        ui::text(list,fonts.semibold,"PLEAZYNG",68,93,30,p.accent,Align::left,4.f);
+        for(int i=0;i<n;i++){
+            const float y=140.f+69.f*i;
+            if(i==current)list.rounded_rect({46,y,425,60},16,kWhite);
+            ui::text(list,fonts.semibold,fit(fonts.semibold,entries[i],26,358),75,y+39,26,
+                     i==current?kInk:kWhite);
+        }
+        ui::text(list,fonts.regular,fit(fonts.regular,detail,21,401),68,939,21,p.text_muted);
+        ui::text(list,fonts.semibold,"L1  Home       R1  Settings",68,999,20,p.accent);
+    }''' + marker)

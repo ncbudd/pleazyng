@@ -24,6 +24,7 @@
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
+extern "C" unsigned pleazyng_neural_count(void);
 extern "C" void pleazyng_fel_set(int);
 extern "C" unsigned pleazyng_fel_count(int);
 
@@ -83,7 +84,8 @@ struct Hub {
         add("Profile 7 frames this session",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer","Experimental",[]{
         });
-        add("Video, audio and subtitles","Motion smoothing, upscaling and playback controls","",[]{
+        add("Motion smoothing","Open player settings and choose Neural for CPU interpolation",
+            std::to_string(pleazyng_neural_count())+" generated",[]{
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });
     }
@@ -214,6 +216,7 @@ struct Hub {
     }
 #include "account.hpp"
 #include "providers.hpp"
+#include "discovery.hpp"
 #include "remote.hpp"
     void refresh(){
         fetch(endpoint("state"),"","Authorization: Bearer "+session,[this](const string& s){
@@ -465,7 +468,16 @@ struct Hub {
     void home(){
         sensitive=false;load();visible=true;history.clear();
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
-        add("Continue watching","Recents, favorites, files and servers","Home",[this]{back();});
+        add("Home","Continue watching, favorites and sources","",[this]{back();});
+        add("Search","Find media across connected servers","",[this]{search();});
+        add("Explore","Browse libraries and discover new titles","",[this]{explore();});
+        add("Libraries","Browse connected media and reading sources","",[this]{
+            show("Libraries","Choose a library");
+            add("Media servers","Movies, shows and music","",[this]{openSource("");});
+            add("Remote libraries","Komga, OPDS and Audiobookshelf","",[this]{remote();});
+            for(string name:{"Music","Audiobooks","Books","Comics","Magazines"})
+                add(name,"Console or USB","",[this,name]{shelf(name,name=="Music" || name=="Audiobooks");});
+        });
         add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
         add("Live TV","Browse M3U channels","IPTV",[this]{openSource("iptv");});
         add("Multiview","Watch up to four videos","",[this]{paneMenu();});
@@ -491,6 +503,13 @@ struct Hub {
         if(evo_keyboard_is_open())return true;
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
+        if(rail()){
+            if(keys&(PadButtons::Right|PadButtons::Square)){back();return true;}
+            if(keys&PadButtons::Triangle){search();return true;}
+            if(keys&PadButtons::L1)page.pos=0;
+            if(keys&PadButtons::R1)page.pos=(int)page.rows.size()-1;
+            keys&=~PadButtons::Left;
+        }
         if(mosaic.active){
             if(keys&(PadButtons::Left|PadButtons::Up))mosaic.move(-1);
             if(keys&(PadButtons::Right|PadButtons::Down))mosaic.move(1);

@@ -19,6 +19,12 @@ struct Application {
 struct ProviderHostScreen {static bool launchRecent(const char*,const char*,double){return true;}static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
+static evo_provider_t server;
+static evo_provider_items_cb searchDone;
+static void *searchArg;
+int evo_provider_count(){return 1;}
+const evo_provider_t *evo_provider_at(int){return &server;}
+const evo_provider_t *evo_provider_find(const char*){return &server;}
 static evo_provider_resolve_cb resolved;
 static void* pending;
 int evo_provider_resolve_chain(const char* provider,const char* item,evo_provider_resolve_cb cb,void* arg){
@@ -53,6 +59,7 @@ int evo_net_request_async(const char*,const char* path,const char* body,const ch
 static void reply(const std::string& body,int code=200){
     assert(callback);auto fn=callback;callback=nullptr;fn(code<300,code,body.data(),body.size(),request);
 }
+extern "C" unsigned pleazyng_neural_count(){return 0;}
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}
@@ -68,6 +75,17 @@ int main(){
     auto enter=[&](const char* value){
         assert(kb);kb(value,context);kb=nullptr;h.update();
     };
+    server.id="plex";server.name="Plex";server.caps=EVO_PROVIDER_CAP_SEARCH;
+    server.is_configured=[](){return 1;};
+    server.search=[](const char* q,int page,evo_provider_items_cb done,void* arg){
+        assert(!page && std::string(q)=="series");searchDone=done;searchArg=arg;return 0;
+    };
+    h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
+    click("Search");enter("series");assert(h.busy && !h.rail());
+    evo_provider_item_t item={};std::strcpy(item.id,"v:42");std::strcpy(item.title,"An episode");
+    searchDone(1,&item,1,0,searchArg);click("An episode");click("Add to Multiview");
+    assert(h.panes.size()==1 && h.panes.front()=="evo://plex/v:42");h.panes.clear();
+    h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
     h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(secret);
     enter("sample-password-for-test");
     assert(h.busy && url=="https://billing.pleazyng.app/account/v1/login?store=play");
