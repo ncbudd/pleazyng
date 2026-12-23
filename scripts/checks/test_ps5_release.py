@@ -18,7 +18,7 @@ from release_sizes import policy_for, POLICY_PATH
 
 class PS5Release(unittest.TestCase):
     def test_required_ps5_assets_match_checksum_and_size_rules(self):
-        files = {native.IMAGE, native.FOLDER, native.SOURCE, native.PROVENANCE}
+        files = {native.IMAGE, native.FOLDER, native.SOURCE, native.PROVENANCE, "pleazyng-ps5-linux-x64.tar.xz"}
         self.assertEqual(set(release_coverage.REQUIRED["PS5"]), files)
         policy = json.loads(POLICY_PATH.read_text())
         for file in files:
@@ -43,6 +43,17 @@ class PS5Release(unittest.TestCase):
         self.assertEqual(verify["env"]["PS5_VERSION"], job["with"]["version"])
         self.assertIn("append_only != 'true'", verify["if"])
         self.assertIn("artifacts/ps5/*", steps["Collect release files"]["run"])
+
+    def test_linux_variant_retained_in_portable_job_and_release(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())["jobs"]
+        run = "\n".join(s.get("run", "") for s in jobs["linux-format"]["steps"])
+        self.assertIn('package-ps5-linux.py "$BUNDLE_DIR"', run)
+        name = "pleazyng-ps5-linux-x64.tar.xz"
+        for job in ("linux-format", "build-linux"):
+            paths = [s.get("with", {}).get("path", "") for s in jobs[job]["steps"]]
+            self.assertTrue(any(name in value for value in paths))
+        self.assertIn(name, next(s["with"]["subject-path"] for s in jobs["build-linux"]["steps"]
+                                 if "subject-path" in s.get("with", {})))
 
     def test_linux_launch_is_session_only_and_preserves_arguments(self):
         with tempfile.TemporaryDirectory(prefix="ps5 tv ") as tmp:

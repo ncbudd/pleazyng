@@ -1,8 +1,7 @@
 # ng-runner-policy: available-capacity-v1
 name: Validate Pleazyng for PS5 Linux
 
-# Build just the portable Flutter client for console testing. Production uses
-# build.yml's Linux x64 tarball. Never publish a second copy or trigger stores.
+# Build the console variant from the same Linux x64 bundle as production.
 on:
   workflow_dispatch:
   push:
@@ -10,6 +9,7 @@ on:
     paths:
       - '.github/workflows/ps5-linux.yml'
       - 'linux/packaging/pleazyng-ps5.sh'
+      - 'linux/packaging/package-ps5-linux.py'
       - 'test/ps5_linux_test.dart'
 
 permissions:
@@ -110,15 +110,14 @@ jobs:
           test -x "$bundle/pleazyng"
           test -x "$bundle/pleazyng.sh"
           bash -n "$bundle/pleazyng-ps5.sh"
-          (cd "$bundle" && tar -I "gzip -9n" -cf "$GITHUB_WORKSPACE/pleazyng-linux-x64.tar.gz" *)
-          tar -xOzf pleazyng-linux-x64.tar.gz pleazyng-ps5.sh | cmp - linux/packaging/pleazyng-ps5.sh
-          python3 scripts/packaging/release_sizes.py pleazyng-linux-x64.tar.gz --enforce --output ps5-linux-size.json
-          sha256sum pleazyng-linux-x64.tar.gz > SHA256SUMS.txt
+          python3 linux/packaging/package-ps5-linux.py "$bundle"
+          python3 scripts/packaging/release_sizes.py pleazyng-ps5-linux-x64.tar.xz --enforce --output ps5-linux-size.json
+          sha256sum pleazyng-ps5-linux-x64.tar.xz > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ps5-linux
           path: |
-            pleazyng-linux-x64.tar.gz
+            pleazyng-ps5-linux-x64.tar.xz
             SHA256SUMS.txt
             ps5-linux-size.json
           if-no-files-found: error

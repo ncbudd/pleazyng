@@ -35,6 +35,7 @@ ASSET_SUFFIXES = (
     ".rpm",
     ".snap",
     ".tar.gz",
+    ".tar.xz",
     ".tpk",
     ".7z",
     ".zip",

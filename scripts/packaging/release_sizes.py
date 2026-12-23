@@ -13,7 +13,7 @@ else:
 
 POLICY_PATH = Path(__file__).with_name('release_size_policy.json')
 RUNTIME_SUFFIXES = ('.apk', '.aab', '.ipa', '.ipk', '.tpk', '.hap', '.vpk', '.vpkg', '.ffpfsc', '.dmg',
-                    '.zip', '.tar.gz', '.7z', '.deb', '.rpm', '.snap', '.flatpak',
+                    '.zip', '.tar.gz', '.tar.xz', '.7z', '.deb', '.rpm', '.snap', '.flatpak',
                     '.appimage', '.exe', '.msixbundle', '.nupkg', '.zst')
 
 

@@ -21,6 +21,7 @@ REQUIRED = {
     "PS5": (
         "pleazyng-ps5-PPSA98637.ffpfsc", "pleazyng-ps5-PPSA98637.zip",
         "pleazyng-ps5-source.tar.gz", "pleazyng-ps5-provenance.json",
+        "pleazyng-ps5-linux-x64.tar.xz",
     ),
     "Linux x64": ("pleazyng-linux-x64.tar.gz",),
     "Linux ARM64": ("pleazyng-linux-arm64.tar.gz",),

@@ -5476,6 +5476,7 @@ jobs:
           test -x "$BUNDLE_DIR/pleazyng.sh"
           install -m755 linux/packaging/pleazyng-ps5.sh "$BUNDLE_DIR/pleazyng-ps5.sh"
           bash -n "$BUNDLE_DIR/pleazyng-ps5.sh"
+          python3 linux/packaging/package-ps5-linux.py "$BUNDLE_DIR"
 
       - name: Create tarball
         if: matrix.format == 'portable'
@@ -5516,6 +5517,7 @@ jobs:
           name: linux-format-${{ matrix.arch }}-portable
           path: |
             pleazyng-linux-${{ matrix.arch }}.tar.gz
+            pleazyng-ps5-linux-x64.tar.xz
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -5600,12 +5602,14 @@ jobs:
           test -s pleazyng-linux-${{ matrix.arch }}.flatpak
           test -s pleazyng-linux-${{ matrix.arch }}.snap
           test -s pleazyng-linux-${{ matrix.arch }}.tar.gz
+          if [[ "${{ matrix.arch }}" == x64 ]]; then test -s pleazyng-ps5-linux-x64.tar.xz; fi
 
       - name: Attest Linux ${{ matrix.arch }} artifacts
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
             pleazyng-linux-${{ matrix.arch }}.tar.gz
+            pleazyng-ps5-linux-x64.tar.xz
             pleazyng-linux-${{ matrix.arch }}.deb
             pleazyng-linux-${{ matrix.arch }}.rpm
             pleazyng-linux-${{ matrix.arch }}.pkg.tar.zst
@@ -5619,6 +5623,7 @@ jobs:
           name: linux-${{ matrix.arch }}
           path: |
             pleazyng-linux-${{ matrix.arch }}.tar.gz
+            pleazyng-ps5-linux-x64.tar.xz
             pleazyng-linux-${{ matrix.arch }}.deb
             pleazyng-linux-${{ matrix.arch }}.rpm
             pleazyng-linux-${{ matrix.arch }}.pkg.tar.zst
