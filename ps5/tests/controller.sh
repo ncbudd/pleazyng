@@ -19,6 +19,13 @@ for color in red blue yellow green; do
 done
 "$tmp/gpu-alloc" "$tmp"/uhd-{red,blue,yellow,green}.mp4
 "$tmp/gpu-alloc" "$tmp/uhd-red.mp4"
+# Motion, reordered pictures and Main10 exercise the frame-threaded path.
+# Use four separate demuxers, decoders and texture rings.
+ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=s=3840x2160:r=24' -f lavfi -i 'sine=frequency=440:sample_rate=48000' \
+    -t 6 -c:a aac -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 24 \
+    -x265-params 'pools=4:frame-threads=2:log-level=error' "$tmp/moving-main10.mp4"
+printf '%s\n' 'Moving 4K HEVC Main10, four independent decoders'
+"$tmp/gpu-alloc" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4"
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
 media+=(-larchive -lwebp -DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")

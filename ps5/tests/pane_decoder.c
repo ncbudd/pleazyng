@@ -6,31 +6,39 @@
 #include "evo_vdec.h"
 #include "../native/native_video.hpp"
 typedef struct {
+    struct dec_slot *slot;
     AVFrame *display;
     int64_t pts;
     int ready;
 } evo_vdec_native;
-static evo_vdec_native session;
 static pthread_mutex_t plz_slots=PTHREAD_MUTEX_INITIALIZER;
 enum { NAT_CODEC_COUNT=2 };
-static struct {int owned;} g_dec[NAT_CODEC_COUNT];
-static int fail_after=-1;
-static int remaining;
-static int drains,closes;
-static evo_vdec_native* plz_open_slot(const evo_vdec_open_params* p){
+static struct dec_slot {int owned,allocated;} g_dec[NAT_CODEC_COUNT];
+static int fail_after=-1,remaining,drains,closes,extras,deny,hung;
+int evo_vdec_native_hung(void){return hung;}
+static void slot_teardown(struct dec_slot* slot){
+    assert(!slot->owned);
+    if(slot->allocated){--extras;slot->allocated=0;}
+}
+static evo_vdec_native* plz_open_slot(const evo_vdec_open_params* p,struct dec_slot* extra){
     assert(p->backend==EVO_VDEC_BACKEND_NATIVE && p->width==3840 && p->height==2160);
-    assert(!g_dec[0].owned && !g_dec[1].owned);
     if(fail_after<0)return NULL;
-    g_dec[0].owned=1;
-    remaining=fail_after;
-    return &session;
+    struct dec_slot *slot=&g_dec[p->codec_id==AV_CODEC_ID_H264];
+    if(slot->owned){
+        assert(!extra->owned && !extra->allocated);
+        slot=extra;slot->allocated=1;++extras;
+        if(deny)return NULL; // partially allocated queue
+    }
+    evo_vdec_native *v=calloc(1,sizeof *v);assert(v);
+    slot->owned=1;v->slot=slot;remaining=fail_after;
+    return v;
 }
 static void plz_close_slot(evo_vdec_native *v){
-    assert(v==&session && g_dec[0].owned);g_dec[0].owned=0;
-    av_frame_free(&v->display);v->ready=0;closes++;
+    assert(v->slot->owned);v->slot->owned=0;
+    av_frame_free(&v->display);free(v);closes++;
 }
 static int evo_vdec_native_send(evo_vdec_native *v,const uint8_t *data,int size,int64_t pts){
-    assert(v==&session && !v->ready);
+    assert(v->slot->owned && !v->ready);
     if(!size){assert(!data);drains++;return 0;}
     assert(data && size>0 && pts>=0);
     if(!remaining--)return -1;
@@ -49,11 +57,11 @@ static int evo_vdec_native_receive(evo_vdec_native *v,pp_frame *out){
 }
 #include "../native/pane_decoder.h"
 void pane_test_start(int count){
-    assert(!plz_pane_owner && !g_dec[0].owned);
+    assert(!plz_pane_count && !extras && !g_dec[0].owned);
     drains=closes=0;fail_after=count;
 }
 void pane_test_end(int expected_drain){
-    assert(closes==1 && drains==expected_drain && !g_dec[0].owned && !plz_pane_owner);
+    assert(closes==1 && drains==expected_drain && !g_dec[0].owned && !plz_pane_count && !extras);
     fail_after=-1;
 }
 void pane_test_adapter(void){
@@ -63,7 +71,17 @@ void pane_test_adapter(void){
     pane_test_start(1);
     g_dec[1].owned=1;assert(!pleazyng_pane_open(&par));g_dec[1].owned=0;
     void* handle=pleazyng_pane_open(&par);
-    assert(handle && !pleazyng_pane_open(&par));
+    assert(handle);
+    deny=1;assert(!pleazyng_pane_open(&par) && !extras);deny=0;
+    hung=1;assert(!pleazyng_pane_open(&par));hung=0;
+    void *b=pleazyng_pane_open(&par), *c=pleazyng_pane_open(&par), *d=pleazyng_pane_open(&par);
+    assert(b && c && d && extras==3 && !pleazyng_pane_open(&par));
+    pleazyng_pane_close(c);assert(extras==2);
+    par.codec_id=AV_CODEC_ID_H264;
+    c=pleazyng_pane_open(&par);assert(c && g_dec[1].owned && extras==2);
+    pleazyng_pane_close(c);pleazyng_pane_close(b);pleazyng_pane_close(d);
+    assert(!extras && !g_dec[1].owned && closes==4 && plz_pane_count==1);
+    closes=0;
     AVFrame *frame=av_frame_alloc();assert(frame);
     assert(!pleazyng_pane_send(handle,config,sizeof config,12345));
     assert(pleazyng_pane_receive(handle,frame)==1);

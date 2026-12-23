@@ -202,12 +202,18 @@ class Mosaic {
                 auto stream=fmt->streams[index];
                 codec=avcodec_alloc_context3(decoder);
                 if(!codec || avcodec_parameters_to_context(codec,stream->codecpar)<0)return;
-                codec->thread_count=1;
+                // Pipeline adjacent UHD pictures on two frame workers per
+                // software pane. Leave audio, small feeds and nonseekable
+                // live streams at their original latency.
                 codec->max_pixels=4096*2304;
-                if(avcodec_open2(codec,decoder,nullptr)<0)return;
                 Sound sound;
                 const int audio=sound.open(fmt,index);
                 Timeline time(fmt,index,resume);
+                if(time.duration && codec->width>=3000 && codec->height>=1600 &&
+                   (decoder->capabilities&AV_CODEC_CAP_FRAME_THREADS)){
+                    codec->thread_count=2;
+                    codec->thread_type=FF_THREAD_FRAME;
+                }else codec->thread_count=1;
                 // Only seekable files can recover at the preceding keyframe
                 // after a failed native start. Leave live and DVR input alone.
 #ifdef PLZ_NATIVE_PANE
@@ -220,7 +226,9 @@ class Mosaic {
                 int64_t nextMedia=time.skipUntil==AV_NOPTS_VALUE?time.origin:time.skipUntil;
                 int64_t lastAudio=AV_NOPTS_VALUE;
                 int stalled=0;
+                if(!lease.decoder)
 #endif
+                if(avcodec_open2(codec,decoder,nullptr)<0)return;
                 long long clockStart=0;
                 auto rate=av_guess_frame_rate(fmt,stream,nullptr);
                 AVRational cadence=rate.num>0 && rate.den>0?av_inv_q(rate):AVRational{1,30};
@@ -351,7 +359,7 @@ class Mosaic {
                         expiry=now()+8000;
                         if(av_seek_frame(fmt,index,target,AVSEEK_FLAG_BACKWARD)<0)return;
                         time.skipUntil=nextMedia;clockStart=0;
-                        avcodec_flush_buffers(codec);
+                        if(avcodec_open2(codec,decoder,nullptr)<0)return;
                         if(sound.ctx)avcodec_flush_buffers(sound.ctx);
                         if(sound.converter){swr_free(&sound.converter);}
                         continue;
@@ -536,14 +544,19 @@ public:
     // The visitor must upload synchronously. Feed storage remains valid until
     // it returns. No intermediate framebuffer or resampling is required.
     template<class Visitor> bool visit(Visitor paint){
+        return visitChecked([&](auto... args){paint(args...);return true;});
+    }
+    // The GPU visitor may reuse the last image if all four surfaces
+    // are still in flight. A retry must not acknowledge the new picture.
+    template<class Visitor> bool visitChecked(Visitor paint){
         if(!active)return false;
         auto show=[&](int i,int x,int y,int w,int h){
             auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
-            paint(i,f.pixels.empty()?nullptr:f.pixels.data(),f.pixelWidth,f.pixelHeight,
+            bool uploaded=paint(i,f.pixels.empty()?nullptr:f.pixels.data(),f.pixelWidth,f.pixelHeight,
                   x,y,w,h,i==focus,!muted && (i==audible || i==mixed) && gain[i]>0,f.version.load(),f.done.load());
             f.lastVisit=Feed::now();
             if(f.priming && !--f.priming)f.visited.notify_one();
-            if(f.viewed!=f.version){
+            if(uploaded && f.viewed!=f.version){
                 ++f.submitted;
                 f.viewed=f.version.load();
                 f.visited.notify_one();

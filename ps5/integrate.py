@@ -558,6 +558,11 @@ def textures(app):
     replace(header,'#define EVO_HUI_SCREENS_HPP', '#define EVO_HUI_SCREENS_HPP\n#include "pleazyng/video_textures.hpp"')
     replace(header,'    virtual void release_texture(std::uint32_t handle) = 0;', """    virtual void release_texture(std::uint32_t handle) = 0;
     virtual bool update_video(std::uint32_t,int,int,const std::uint8_t*){return false;}""")
+    signature = '    std::uint32_t pixels(const std::uint32_t *data, int width, int height, std::uint64_t tag = 0);'
+    replace(header,signature,signature+"""
+    bool current_video(std::uint32_t id,std::uint64_t tag,int w,int h) const {
+        return video_.current(id,tag,w,h);
+    }""")
     replace(header,'    TextureHost &host_;','    TextureHost &host_;\n    plztv::VideoTextures video_;')
     replace(kit,'    void release_texture(std::uint32_t handle) override', """    bool update_video(std::uint32_t id,int w,int h,const std::uint8_t* rgba) override
     {
@@ -610,20 +615,20 @@ extern "C" const plztv::Details *pleazyng_details(){
     auto &h=plz::hub();
     return h.inList?h.page.details.get():nullptr;
 }
-using PlzPaint=void(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
+using PlzPaint=bool(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
 extern "C" int pleazyng_mosaic(bool book,PlzPaint paint,void* ctx){
     auto& h=plz::hub();
     int left=0;
     if(!h.visible || !h.mosaic.active)return 0;
     if(book){if(!h.bookPane(left))return 0;}
     else if(h.reading || (h.game.live() && h.game.large))return 0;
-    h.mosaic.visit([&](int i,const uint32_t* p,int w,int h,int x,int y,int width,int height,
+    h.mosaic.visitChecked([&](int i,const uint32_t* p,int w,int h,int x,int y,int width,int height,
                        bool focus,bool audio,unsigned version,bool ended){
         if(book){
             x=(left?40:1208)+x*672/1920;y=351+y*378/1080;
             width=width*672/1920;height=height*378/1080;
         }
-        paint(ctx,i,p,w,h,x,y,width,height,focus,audio,version,ended);
+        return paint(ctx,i,p,w,h,x,y,width,height,focus,audio,version,ended);
     });
     return left?-1:1;
 }
@@ -671,21 +676,23 @@ void evo_rmlui_render_image(uint32_t* framebuffer, int width, int height) {""")
     EvoRmlApp::Instance().RenderImage(framebuffer, width, height);""")
     extra=app / "ui_kit/src/evo_hui_extra.cpp"
     replace(extra, 'void ReaderScreen::set(const evo_rmlui_reader_params_t &p)', """
-using PlzPaint=void(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
+using PlzPaint=bool(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
 extern "C" int pleazyng_mosaic(bool,PlzPaint,void*);
 extern "C" uint64_t pleazyng_game_frame(const void*);
 struct PlzScene {DrawList& list;const Context& ctx;};
-static void pleazyngPane(void* user,int i,const uint32_t* pixels,int w,int h,int x,int y,
+static bool pleazyngPane(void* user,int i,const uint32_t* pixels,int w,int h,int x,int y,
                          int width,int height,bool focus,bool sound,unsigned version,bool ended){
     auto& scene=*static_cast<PlzScene*>(user);
     auto& list=scene.list;
     Rect box{float(x),float(y),float(width),float(height)};
     auto border=focus?kWhite:Color::rgb(0x262321);
     list.rounded_rect(box,0,ended && !pixels?Color::rgb(0x683329):kBlack);
+    bool submitted=false;
     if(pixels && w>0 && h>0){
         // The version identifies a new picture even for small regions of change.
         uint64_t tag=0xf1ee000000000000ULL|(uint64_t(i)<<32)|version;
         auto tex=scene.ctx.textures.pixels(pixels,w,h,tag);
+        submitted=scene.ctx.textures.current_video(tex,tag,w,h);
         float scale=std::min(box.w/w,box.h/h);
         Rect fit{box.cx()-w*scale*.5f,box.y+(box.h-h*scale)*.5f,w*scale,h*scale};
         if(tex)list.image(tex,fit,::hui::gfx::kFullUv,kWhite);
@@ -693,6 +700,7 @@ static void pleazyngPane(void* user,int i,const uint32_t* pixels,int w,int h,int
     for(float dy:{0.f,box.h-3})list.rounded_rect({box.x,box.y+dy,box.w,3},0,border);
     for(float dx:{0.f,box.w-3})list.rounded_rect({box.x+dx,box.y,3,box.h},0,border);
     if(sound)list.rounded_rect({box.x+10,box.y+box.h-14,box.w/5,8},2,Color::rgb(0xd2eb8c));
+    return submitted;
 }
 static int pleazyngCompanion(DrawList& list,const Context& ctx){
     PlzScene scene{list,ctx};
@@ -852,14 +860,26 @@ void pleazyng_fel_note(int active){
     if(active)atomic_fetch_add(&plz_composed,1);
     else atomic_fetch_add(&plz_compat,1);
 }''')
-    # The game and poster workers can attempt an open together. Serialize
-    # slot changes, including on-demand resize, and keep playback nonblocking
-    # if a different stream is opening. The decode loop never takes this lock.
+    # Keep the original slot for a single player. Grid workers may acquire
+    # independent decoder memory for matching codecs. Never reset a running
+    # decoder to make room for another stream.
     replace(source, "evo_vdec_native *evo_vdec_native_open(const evo_vdec_open_params *p)\n{",
             """static pthread_mutex_t plz_slots=PTHREAD_MUTEX_INITIALIZER;
 static void plz_close_slot(evo_vdec_native *v);
-static evo_vdec_native *plz_open_slot(const evo_vdec_open_params *p)
+static evo_vdec_native *plz_open_slot(const evo_vdec_open_params *p,struct dec_slot *extra)
 {""")
+    replace(source, "    if (slot->owned) {", """    if (slot->owned && extra) {
+        slot = extra;
+    } else if (slot->owned) {""")
+    # A temporary slot starts empty. Admit only if the full coded picture
+    # fits. The caller owns cleanup, including a partially constructed slot.
+    marker = "    if (((uint32_t)w > slot->max_w || (uint32_t)h > slot->max_h) &&"
+    replace(source, marker, """    if (slot == extra) {
+        const char *stage = "?";
+        if ((uint32_t)w > cap_w || (uint32_t)h > cap_h ||
+            slot_bringup(slot, d, w, h, &stage) != 0) return NULL;
+        slot->ready = 1;
+    } else """ + marker.lstrip())
     replace(source, '            evo_vdec_native_close(n);\n            return NULL;', '            plz_close_slot(n);\n            return NULL;')
     replace(source, '        evo_vdec_native_close(n);\n        return NULL;', '        plz_close_slot(n);\n        return NULL;')
     replace(source,"void evo_vdec_native_close(evo_vdec_native *v)\n{","static void plz_close_slot(evo_vdec_native *v)\n{")
@@ -867,7 +887,7 @@ static evo_vdec_native *plz_open_slot(const evo_vdec_open_params *p)
 evo_vdec_native *evo_vdec_native_open(const evo_vdec_open_params *p)
 {
     if(pthread_mutex_trylock(&plz_slots))return NULL;
-    evo_vdec_native *v=plz_pane_owner?NULL:plz_open_slot(p);
+    evo_vdec_native *v=plz_pane_count?NULL:plz_open_slot(p,NULL);
     pthread_mutex_unlock(&plz_slots);
     return v;
 }

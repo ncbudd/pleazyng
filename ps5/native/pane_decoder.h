@@ -1,30 +1,62 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included in the native decoder translation unit after the regular open,
 // send, receive and close functions. Preserve normal movie reordering.
-static evo_vdec_native *plz_pane_owner;
+// The native backend tracks one watchdog call at a time. Serialize only
+// its open/send/close operations. Reordering, FEL, colour conversion and
+// display run independently on the owning worker. Each extra slot has
+// its own queue, bitstream filter, DPB and output surfaces.
+#include <libavutil/time.h>
+enum { PLZ_PANES=4 };
+static struct {
+    struct dec_slot extra;
+    evo_vdec_native *owner;
+} plz_panes[PLZ_PANES];
+static int plz_pane_count;
+
+static int plz_pane_lock(void){
+    // A device stall must not trap other feeds behind a stuck driver.
+    for(int i=0;i<2000;i++){
+        if(!pthread_mutex_trylock(&plz_slots))return 1;
+        if(evo_vdec_native_hung())break;
+        av_usleep(1000);
+    }
+    return 0;
+}
 
 void *pleazyng_pane_open(AVCodecParameters *par){
     if(!par || (par->codec_id!=AV_CODEC_ID_HEVC && par->codec_id!=AV_CODEC_ID_H264) ||
        par->width<3000 || par->width>4096 || par->height<1600 || par->height>2160 ||
        ((par->width|par->height)&1) || par->extradata_size<=0 || !par->extradata)return NULL;
-    // The resident decoder watchdog tracks a single call. Do not contend
-    // with a game or another hardware decoder. Other panes keep FFmpeg.
-    if(pthread_mutex_trylock(&plz_slots))return NULL;
-    for(int i=0;i<NAT_CODEC_COUNT;i++)if(g_dec[i].owned){
+    if(!plz_pane_lock())return NULL;
+    // An already active game, movie or poster owns the native path.
+    if(!plz_pane_count)for(int i=0;i<NAT_CODEC_COUNT;i++)if(g_dec[i].owned){
+        pthread_mutex_unlock(&plz_slots);
+        return NULL;
+    }
+    int index=0;
+    while(index<PLZ_PANES && plz_panes[index].owner)++index;
+    if(index==PLZ_PANES || evo_vdec_native_hung()){
         pthread_mutex_unlock(&plz_slots);
         return NULL;
     }
     evo_vdec_open_params p={.backend=EVO_VDEC_BACKEND_NATIVE,.codec_id=par->codec_id,
         .width=par->width,.height=par->height,.avctx_params=par,.extradata=par->extradata,
         .extradata_size=par->extradata_size};
-    evo_vdec_native *v=plz_open_slot(&p);
-    plz_pane_owner=v;
+    struct dec_slot *extra=&plz_panes[index].extra;
+    evo_vdec_native *v=plz_open_slot(&p,extra);
+    if(v){
+        plz_panes[index].owner=v;
+        ++plz_pane_count;
+    }else if(!evo_vdec_native_hung())slot_teardown(extra);
     pthread_mutex_unlock(&plz_slots);
     return v;
 }
 
 int pleazyng_pane_send(void *handle,const uint8_t *data,int size,int64_t pts){
-    return evo_vdec_native_send(handle,data,size,pts);
+    if(!handle || !plz_pane_lock())return -1;
+    int rc=evo_vdec_native_hung()?-1:evo_vdec_native_send(handle,data,size,pts);
+    pthread_mutex_unlock(&plz_slots);
+    return rc;
 }
 
 // Borrow only until the next call. Main10 is low-aligned NV12, not P010.
@@ -60,10 +92,15 @@ int pleazyng_pane_receive(void *handle,AVFrame *frame){
 
 void pleazyng_pane_close(void *handle){
     if(!handle)return;
-    pthread_mutex_lock(&plz_slots);
-    if(handle==plz_pane_owner){
-        plz_close_slot(plz_pane_owner);
-        plz_pane_owner=NULL;
+    while(!plz_pane_lock())if(evo_vdec_native_hung())return;
+    for(int i=0;i<PLZ_PANES;i++)if(handle==plz_panes[i].owner){
+        if(!evo_vdec_native_hung()){
+            plz_close_slot(plz_panes[i].owner);
+            slot_teardown(&plz_panes[i].extra);
+            plz_panes[i].owner=NULL;
+            --plz_pane_count;
+        }
+        break;
     }
     pthread_mutex_unlock(&plz_slots);
 }

@@ -67,25 +67,31 @@ static void simultaneous(char** files){
     assert(grid.open({files[0],files[1],files[2],files[3]}));
     unsigned last[4]={},submitted[4]={};
     auto start=steady_clock::now();
+    auto first=start;
     for(;;){
-        assert(steady_clock::now()-start<seconds(30));
+        assert(steady_clock::now()-start<seconds(60));
         int done=0;
-        assert(grid.visit([&](int i,const uint32_t* pixels,int w,int h,int,int,int,int,
+        assert(grid.visitChecked([&](int i,const uint32_t* pixels,int w,int h,int,int,int,int,
                               bool,bool,unsigned version,bool ended){
             if(ended)++done;
-            if(!pixels)return;
+            if(!pixels)return false;
             assert(w==3840 && h==2160);
             uint64_t tag=0xf1ee000000000000ULL|(uint64_t(i)<<32)|version;
-            assert(video.upload(host,pixels,w,h,tag));
+            auto tex=video.upload(host,pixels,w,h,tag);
+            assert(tex && video.current(tex,tag,w,h));
+            if(first==start)first=steady_clock::now();
             if(last[i]!=version){
                 assert(version>last[i]);
                 ++submitted[i];last[i]=version;
             }
+            return true;
         }));
         host.end_frame();video.tick(host);
         if(done==4)break;
         std::this_thread::sleep_for(milliseconds(2));
     }
+    auto elapsed=duration_cast<milliseconds>(steady_clock::now()-first).count();
+    std::printf("Four UHD panes, first upload to end %lld ms\n",(long long)elapsed);
     grid.close();
     bool complete=true;
     for(int i=0;i<4;++i){

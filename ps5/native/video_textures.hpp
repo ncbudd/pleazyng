@@ -18,6 +18,13 @@ class VideoTextures {
         ring=Ring{};
     }
 public:
+    bool current(uint32_t handle,uint64_t tag,int w,int h)const{
+        unsigned i=(tag>>32)&0xffffu;
+        if(!handle || i>=5)return false;
+        const Ring &ring=streams[i];
+        const Surface &s=ring.slot[ring.current];
+        return s.handle==handle && s.version==uint32_t(tag) && s.w==w && s.h==h;
+    }
     template<class Host> void clear(Host& host){
         for(auto& ring:streams)release(host,ring);
     }
