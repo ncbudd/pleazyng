@@ -84,13 +84,16 @@
     void remote(){
         remoteAuth.clear();remoteBase.clear();
         show("Remote libraries","HTTPS servers. Credentials stay in this session.");
-        for(string kind:{"Komga","Audiobookshelf","OPDS","OPDS with token"}){
+        add("Jellyfin books","Use your signed-in Jellyfin server","",[this]{jellyBooks(0,"");});
+        for(string kind:{"Komga","Audiobookshelf","BookOrbit","OPDS","OPDS with token"}){
             add(kind,kind=="Komga"?"Books, manga and comics":kind=="Audiobookshelf"?"Books, audio and podcast episodes":"Browse a book catalog","",[this,kind]{
                 prompt("HTTPS server or catalog URL",[this,kind](string base){
                     if(origin(base).empty() || base.find_first_of("?#")!=string::npos){
                         page.hint="Enter a valid HTTPS address without query parameters";return;
                     }
                     if(kind.find("OPDS")!=0)while(base.back()=='/')base.pop_back();
+                    remoteAuth.clear();remoteBase.clear();
+                    if(kind=="BookOrbit"){orbitLogin(base);return;}
                     auto start=[this,kind,base](string key){
                         if(key.find_first_of("\r\n")!=string::npos)return;
                         remoteBase=base;
@@ -106,9 +109,21 @@
         }
         add("Disconnect","Clear library address and key","",[this]{remoteBase.clear();remoteAuth.clear();back();});
     }
+    static string opdsExt(const string& href,const string& mime){
+        auto ext=extension(href.substr(0,href.find('?')));
+        if(mime=="application/epub+zip")ext="epub";
+        if(mime=="application/vnd.comicbook+zip" || mime=="application/x-cbz")ext="cbz";
+        if(mime=="application/vnd.comicbook-rar" || mime=="application/x-cbr")ext="cbr";
+        if(mime=="application/x-cb7")ext="cb7";
+        if(mime=="text/plain")ext="txt";
+        return ext;
+    }
     void opds(const string& url){
         if(origin(url).empty() || origin(url)!=origin(remoteBase))return;
         fetch(url,"",remoteAuth,[this,url](const string& raw){
+            if(raw.find_first_not_of(" \t\r\n")==raw.find('{') && raw.find('{')!=string::npos){
+                opdsJson(url,raw);return;
+            }
             auto doc=xml(raw);
             auto root=doc?xmlDocGetRootElement(doc.get()):nullptr;
             if(!tag(root,"feed")){page.hint="This address did not return an OPDS Atom catalog";return;}
@@ -131,12 +146,7 @@
                         add(title,author,"Shelf",[this,href]{opds(href);});continue;
                     }
                     if(rel.find("/acquisition")==string::npos || rel.find("/buy")!=string::npos || rel.find("/borrow")!=string::npos)continue;
-                    auto ext=extension(href.substr(0,href.find('?')));
-                    if(mime=="application/epub+zip")ext="epub";
-                    if(mime=="application/vnd.comicbook+zip" || mime=="application/x-cbz")ext="cbz";
-                    if(mime=="application/vnd.comicbook-rar" || mime=="application/x-cbr")ext="cbr";
-                    if(mime=="application/x-cb7")ext="cb7";
-                    if(mime=="text/plain")ext="txt";
+                    auto ext=opdsExt(href,mime);
                     if(!readable(ext) && !audible(ext))continue;
                     auto size=std::strtoull(attr(node,"length").c_str(),nullptr,10);
                     add(title,author,ext,[this,href,title,ext,size]{acquire(href,title,ext,size);});

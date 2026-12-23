@@ -19,6 +19,7 @@ on:
     branches: [main]
     paths:
       - 'ps5/**'
+      - 'lib/navigation/navigation_tabs.dart'
       - '.github/workflows/build-ps5.yml'
 
 permissions:
@@ -40,6 +41,7 @@ jobs:
           sparse-checkout: |
             ps5
             assets/branding
+            lib/navigation
             scripts
       - name: Check for append-only recovery
         id: mode

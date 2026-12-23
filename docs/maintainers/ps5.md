@@ -27,7 +27,7 @@ The phone diagnostics page keeps playback details local. Opening a GitHub draft 
 
 ### First play
 
-1. Select **Continue watching** to open Home or **Media servers** to open the source picker. Select Plex, Jellyfin or Emby. Complete the service's pairing or sign-in flow. The **Live TV** and **Xtream** tiles open their own setup screens.
+1. Select **Home** to continue watching or **Libraries → Media servers** to open the source picker. Select Plex, Jellyfin or Emby. Complete the service's pairing or sign-in flow. The **Live TV** and **Xtream** tiles open their own setup screens.
 2. Press **Square** on Home to reopen the Pleazyng menu. Press **Triangle** on Home to switch between the server shortcuts and the library, including file browsing, saved items and settings. **All Sources** opens the complete provider picker.
 3. Use the D-pad to move, Cross to select and Circle to go back. Play a title, select a subtitle or audio track and stop. Choose the title on Home to resume. Options on a recent item removes it from the local list.
 
@@ -39,16 +39,16 @@ The native client uses the EVO media engine, its FFmpeg fallback and native cont
 | --- | --- |
 | Home | Right or Circle closes the sidebar to show the hero, recent titles and sources. Left from the first tile or Square reopens it. L1 jumps to Home and R1 to Settings in the sidebar. |
 | Search and Explore | Triangle in the sidebar searches recent titles and configured providers that support search. Select a result to play, resume, browse a folder or add a pane. Explore opens catalog roots or Seerr. |
-| Remote libraries | Enter an HTTPS address and the server key for Komga or Audiobookshelf, or open an OPDS catalog with an optional bearer token. Read Komga pages on demand. Compatible audio and book downloads appear in Downloads. |
+| Libraries → Remote libraries | Open Jellyfin books through the signed-in HTTPS media server, or enter BookOrbit credentials for the current session. Enter an HTTPS address and the server key for Komga or Audiobookshelf, or open an OPDS Atom or OPDS 2 JSON catalog with an optional bearer token. Read Komga pages on demand. Compatible audio and book downloads appear in Downloads. |
 | Multiview | Press L3 on a provider video or channel to pin it. Choose two to four provider items, direct video URLs, recent streams or local files. Select **Watch together**. Left and Right switch the highlighted pane and its sound. Cross opens that source through the main player. Circle closes the grid. |
-| Game streaming | Choose **Play Moonlight here** or **Play Steam here** for an embedded session through the Pleazyng gateway. With one to three saved panes, choose the corresponding **with Multiview** row. The direct clients use a separate process and handle pairing themselves. |
-| Seerr | Enter the HTTPS base address, including any subpath, and your server API key. Use Trending or Search. Select a title, then confirm the movie or all seasons. Requests lists recent status changes. |
+| Games | Choose **Play Moonlight here** or **Play Steam here** for an embedded session through the Pleazyng gateway. With one to three saved panes, choose the corresponding **with Multiview** row. The direct clients use a separate process and handle pairing themselves. |
+| Requests | Enter the HTTPS base address, including any subpath, and your server API key. Use Trending or Search. Select a title, then confirm the movie or all seasons. Requests lists recent status changes. |
 | Podcasts | Subscribe to a public HTTPS RSS or Atom feed without query parameters. Reopen it to refresh episodes. Remove a subscription through **Manage feeds**. |
 | Music and Audiobooks | Open the matching console folder or a USB drive, then choose an audio file. Recent playback supplies the resume position. |
 | Books, Comics and Magazines | Open EPUB, TXT, CBZ, CBR or CB7 from the matching console folder or USB. Left and Right page through a book, Up and Down scroll text, L1 and R1 change chapters or comic pages and Triangle changes text size. Circle saves your position. |
 | Pleazyng account | Select Apple App Store or Google Play. Register, sign in, recover access, check lifetime access, pair a gift, change your password, replace the recovery code, revoke sessions or confirm account deletion. Make purchases through the store. |
-| Playback | Profile 7 uses automatic enhancement by default. Change it here and reopen the video. This page shows reconstructed and fallback frame counts and generated motion frames for the current app session. |
-| Settings | Open the player's video, display, track, subtitle and audio options. Verify upscaling and motion smoothing on the intended console and display. |
+| Settings → Playback | Profile 7 uses automatic enhancement by default. Change it here and reopen the video. This page shows reconstructed and fallback frame counts and generated motion frames for the current app session. |
+| Settings → Player settings | Open the player's video, display, track, subtitle and audio options. Verify upscaling and motion smoothing on the intended console and display. |
 
 The console folders are `Music`, `Audiobooks`, `Books`, `Comics` and `Magazines` under the currently displayed storage root. Open a shelf once to create its local folder. The reader uses the EPUB spine for text, sorts comic pages numerically and reads JPEG, PNG and BMP images. It skips encrypted entries. The native unarr decoder supports RAR4 and 7z. RAR5, encrypted archives and large solid blocks are outside this path. Use the Linux edition for PDF and unsupported providers.
 
@@ -58,7 +58,7 @@ The Pleazyng session and Seerr key are held in memory. A game client switch drop
 
 ### Native and Linux scope
 
-The native interface and decoder use the console renderer and EVO engine. The Linux edition runs the Flutter interface, libmpv and desktop media tools. Test the two editions separately.
+The native build reads the TV tab order from `lib/navigation/navigation_tabs.dart`. Multiview and account shortcuts precede Settings. The renderer and media engine are console-specific. The Linux edition runs the Flutter interface, libmpv and desktop media tools. Test the two editions separately.
 
 The native Main10 and FFmpeg software paths both accept single-track HEVC packets with type 63 enhancement NAL units. Each pairs decoded frames by timestamp, maps the base layer using polynomial or MMR metadata, applies the linear dead-zone residual and passes 10-bit PQ data to the player. Missing, corrupt or incompatible frames use the base layer. Separate enhancement tracks, real-time throughput and Dolby Vision HDMI signalling remain unqualified.
 
@@ -103,7 +103,7 @@ Record the package SHA-256, console model, firmware, launcher, display and recei
 | Streams | Validate 1080p AVC, 4K HEVC Main 10, HDR10, unsupported codec fallback, seek, A/V sync, subtitles and track changes. Record the actual output. |
 | TV and network | Test M3U, Xtream, guide loading, channel changes, dropped connections, local storage and network shares. |
 | Multiview | Switch between independent feeds with distinguishable sound, close during connection, reopen and promote a pane to fullscreen. Check audio sync and memory. |
-| Game streaming | Test each client from both ZIP and image installations. Pair, stream video and audio, use the controller, quit and relaunch Pleazyng. Confirm the single title and its data remain intact. |
+| Games | Test each client from both ZIP and image installations. Pair, stream video and audio, use the controller, quit and relaunch Pleazyng. Confirm the single title and its data remain intact. |
 | Books and audio | Navigate a multi-chapter EPUB, large CBZ and TXT book, save on exit, relaunch, resume an M4B and play a podcast episode. |
 | Account and Seerr | Verify keyboard privacy, sign-in, access status and sign-out. Cancel and then confirm one test request. Confirm bad credentials and redirects are refused. |
 | Updates | Check cancelled and damaged downloads preserve the old image. Confirm a valid update retains settings. |

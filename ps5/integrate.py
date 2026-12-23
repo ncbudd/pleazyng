@@ -1,6 +1,7 @@
 """Install the Pleazyng controller and library into the pinned player."""
 from pathlib import Path
 import shutil
+import re
 
 
 def replace(path, needle, replacement):
@@ -10,8 +11,23 @@ def replace(path, needle, replacement):
     path.write_text(data.replace(needle, replacement))
 
 
+def tabs(target):
+    root=Path(__file__).resolve().parents[1]
+    file=root / "lib/navigation/navigation_tabs.dart"
+    block=file.read_text().split("const allNavigationTabs = [",1)[1].split("];",1)[0]
+    ids=re.findall(r"id:\s*NavigationTabId\.(\w+)",block)
+    source=(root / "ps5/native/hub.hpp").read_text()
+    supported=re.findall(r'if\(id=="(\w+)"\)\s*(?:add|\{)',source.split("for(string id:pleazyng_tv_tabs){",1)[1])
+    if sorted(ids)!=sorted(supported) or len(set(ids))!=len(ids) or not ids:
+        raise ValueError(f"Missing or obsolete PS5 navigation route: {ids}, {supported}")
+    target.write_text("// Generated from allNavigationTabs\n#pragma once\n"
+                      "inline constexpr const char *pleazyng_tv_tabs[]={"+
+                      ",".join('"'+name+'"' for name in ids)+"};\n")
+
+
 def integrate(app):
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
+    tabs(app / "include/pleazyng/tabs.hpp")
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
@@ -150,6 +166,17 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
     video(app)
     navigation(app)
     gaming(app)
+    with (app / 'addons/src/addon_emby.c').open('a') as out:
+        out.write("""
+int pleazyng_jellyfin_books(char *base,size_t n,char *auth,size_t cap,char *user,size_t uid){
+    ms_client_t *client=ms_client(MS_JELLYFIN);
+    if(!client || !client->cfg.use_https || !ms_is_signed_in(client))return 0;
+    ms_base(client,base,n);
+    ms_auth_header(client,1,auth,cap);
+    snprintf(user,uid,"%s",client->cfg.user_id);
+    return 1;
+}
+""")
     replace(package, '    WANT="${TFLAGS[*]} ${APP_DEFS}"', '''    CC="$TCC" AR="$AR" bash "$REPO_ROOT/scripts/pleazyng-unarr.sh" "$REPO_ROOT/third_party/unarr" "$BUILD/unarr"
     ARCHIVE_GROUP+=("$BUILD/unarr/libunarr.a")
     WANT="${TFLAGS[*]} ${APP_DEFS} -I$BUILD/unarr"''')
@@ -279,23 +306,26 @@ def navigation(app):
     replace(launch, '                sm->setRailFocused(true);', '                plz::hub().home();')
     with launch.open('a') as out:
         out.write("""
-extern "C" int pleazyng_drawer(int *cursor,const char **titles,const char **detail){
+extern "C" int pleazyng_drawer(int *cursor,const char **titles,const char **icons,const char **detail){
     auto &hub=plz::hub();
     if(!hub.rail())return 0;
     auto &page=hub.page;
     int n=std::min(11,(int)page.rows.size());
     int start=std::clamp(page.pos-5,0,(int)page.rows.size()-n);
-    for(int i=0;i<n;i++)titles[i]=page.rows[start+i].label.c_str();
+    for(int i=0;i<n;i++){
+        titles[i]=page.rows[start+i].label.c_str();
+        icons[i]=page.rows[start+i].badge.c_str();
+    }
     *cursor=page.pos-start;*detail=page.rows[page.pos].detail.c_str();
     return n;
 }
 """)
     replace(view,'#include "evo_hui_screens.hpp"', '''#include "evo_hui_screens.hpp"
-extern "C" int pleazyng_drawer(int*,const char**,const char**);''')
+extern "C" int pleazyng_drawer(int*,const char**,const char**,const char**);''')
     marker='\n}\n\n/* -------------------------------------------------------------------- list */'
     replace(view,marker,'''
-    const char *entries[11], *detail=nullptr;
-    int current=0,n=pleazyng_drawer(&current,entries,&detail);
+    const char *entries[11], *icons[11], *detail=nullptr;
+    int current=0,n=pleazyng_drawer(&current,entries,icons,&detail);
     if(n){
         list.rounded_rect({0,0,1920,1080},0,Color::rgb(0x02060d,0.44f));
         list.rounded_rect({-24,0,540,1080},24,Color::rgb(0x10141d,0.99f));
@@ -303,7 +333,9 @@ extern "C" int pleazyng_drawer(int*,const char**,const char**);''')
         for(int i=0;i<n;i++){
             const float y=140.f+69.f*i;
             if(i==current)list.rounded_rect({46,y,425,60},16,kWhite);
-            ui::text(list,fonts.semibold,fit(fonts.semibold,entries[i],26,358),75,y+39,26,
+            if(auto icon=ctx.textures.icon(std::string("../icons/")+icons[i]+".png"))
+                list.image(icon,{73,y+14,32,32},::hui::gfx::kFullUv,i==current?kInk:p.accent);
+            ui::text(list,fonts.semibold,fit(fonts.semibold,entries[i],26,312),129,y+39,26,
                      i==current?kInk:kWhite);
         }
         ui::text(list,fonts.regular,fit(fonts.regular,detail,21,401),68,939,21,p.text_muted);

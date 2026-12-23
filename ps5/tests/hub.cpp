@@ -19,6 +19,10 @@ struct Application {
 struct ProviderHostScreen {static bool launchRecent(const char*,const char*,double){return true;}static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
+int pleazyng_jellyfin_books(char* base,size_t,char* auth,size_t,char* user,size_t){
+    std::strcpy(base,"https://jelly.example.org/media");std::strcpy(user,"user1");
+    std::strcpy(auth,"Authorization: MediaBrowser test");return 1;
+}
 static evo_provider_t server;
 static evo_provider_items_cb searchDone;
 static void *searchArg;
@@ -114,7 +118,7 @@ int main(){
     evo_stream_choice_t unsafe{};std::strcpy(unsafe.url,"https://example.org/video");
     std::strcpy(unsafe.headers,"Authorization: Bearer test");
     resolved(1,&unsafe,1,pending);assert(!h.busy && !h.mosaic.active);h.back();
-    click("Seerr");click("Set server");enter("http://bad");assert(!kb && !callback);
+    click("Requests");click("Set server");enter("http://bad");assert(!kb && !callback);
     click("Set server");enter("https://example.org/base/");assert(secret);
     enter("example-secret");assert(header=="X-Api-Key: example-secret");reply("{\"id\":1}");
     click("Search");enter("a & b");assert(url.find("a%20%26%20b")!=std::string::npos);
@@ -124,11 +128,28 @@ int main(){
     assert(url=="https://example.org/base/api/v1/request" && post==R"({"mediaType":"tv","mediaId":51,"seasons":"all"})");
     reply("{}",201);h.back();click("Trending");h.back();reply("{}");
     assert(!h.busy && h.page.title=="PLEAZYNG");
-    click("Remote libraries");click("OPDS");enter("https://library.example.org/feed/");
+    click("Libraries");click("Remote libraries");click("OPDS");enter("https://library.example.org/feed/");
     assert(h.relative("https://books.test/a","//example.org/key").empty());
     reply(R"(<feed><entry><title>Local</title><link rel="http://opds-spec.org/acquisition" href="local.txt" type="text/plain"/></entry><entry><title>Other</title><link rel="http://opds-spec.org/acquisition" href="https://example.org/key.txt"/></entry></feed>)");
     assert(h.page.rows.size()==1);click("Local");assert(url=="https://library.example.org/feed/local.txt");
     reply("example book");assert(h.reading && h.text.front()=="example book");h.back();h.back();
+    click("Jellyfin books");assert(header=="Authorization: MediaBrowser test");
+    assert(url.find("/media/Items?UserId=user1")!=std::string::npos);
+    reply(R"({"Items":[{"Id":"item1","Name":"Comic","Container":"cbr","MediaSources":[{"Size":25}]}]})");
+    click("Comic");assert(url=="https://jelly.example.org/media/Items/item1/Download");reply("short");
+    h.back();click("BookOrbit");enter("https://books.example.org");enter("tester");assert(secret);enter("orbit-pass");
+    assert(url=="https://books.example.org/api/v1/auth/login" && header.empty());
+    reply(R"({"accessToken":"orbit-token"})");assert(url.find("/api/v1/books/query")!=std::string::npos);
+    assert(header=="Authorization: Bearer orbit-token");
+    reply(R"({"items":[{"id":1,"title":"Novel"}],"total":1})");click("Novel");
+    reply(R"({"files":[{"id":8,"format":"mp3","role":"primary","filename":"Listen.mp3","sizeBytes":3}]})");
+    click("Listen.mp3");assert(url.find("/audiobooks/1/manifest")!=std::string::npos);
+    reply(R"({"assets":[{"fileId":8,"assetId":"aud_00000000-0000-0000-0000-000000000000"}]})");
+    assert(url.find("/assets/aud_")!=std::string::npos);reply("mp3");
+    h.back();h.back();click("OPDS with token");enter("https://catalog.example.org/");enter("catalog-token");
+    reply(R"({"navigation":[{"title":"Bad","href":"https://evil.example.org/"}],"publications":[{"metadata":{"title":"Novel"},"links":[{"href":"/acquire","type":"text/plain","rel":["http://opds-spec.org/acquisition/open-access"]}]}]})");
+    assert(h.page.rows.size()==1);click("Novel");assert(url=="https://catalog.example.org/acquire");
+    reply("OPDS 2 reading");assert(h.reading && h.text.front()=="OPDS 2 reading");h.back();h.back();
     click("Komga");enter("https://komga.example.org");enter("reader-key");assert(header=="X-API-Key: reader-key");
     reply(R"({"content":[{"id":"bk2","name":"Book","media":{"pagesCount":2}}]})");
     click("Book");assert(url.find("/books/bk2/pages/0?")!=std::string::npos);
@@ -162,11 +183,11 @@ int main(){
     plz::Hub restored;restored.home();assert(restored.feeds.size()==1);
     restored.readBook("./Books/One.txt","One.txt");assert(restored.line==line);restored.back();
     auto state=plz::readSmall("pleazyng-library.json",512*1024);
-    for(std::string value:std::vector<std::string>{"example-secret","sample-password-for-test",token})
+    for(std::string value:std::vector<std::string>{"example-secret","sample-password-for-test","orbit-pass","orbit-token","catalog-token",token})
         assert(state.find(value)==std::string::npos);
-    h.home();click("Playback");assert(h.autoFel);click("Dolby Vision Profile 7");
+    h.home();click("Settings");click("Playback");assert(h.autoFel);click("Dolby Vision Profile 7");
     assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
-    h.home();click("Game streaming");click("Play Moonlight here");enter("https://games.example.net");
+    h.home();click("Games");click("Play Moonlight here");enter("https://games.example.net");
     assert(secret);std::string gateway(64,'b');enter(gateway.c_str());
     assert(url=="https://games.example.net/roku/start" && header=="Authorization: Bearer "+gateway);
     assert(post==R"({"audio":true,"mode":"moonlight"})");
@@ -190,8 +211,8 @@ int main(){
     h.gamePad(PadButtons::TouchPad|PadButtons::Options,128,128,128,128,0,0);
     assert(!h.game.live() && h.picture.empty() && url=="https://games.example.net/roku/end");
     reply("",204);h.back();assert(h.rail());
-    h.home();click("Game streaming");click("Moonlight");assert(client.empty());click("Start streaming client");
+    h.home();click("Games");click("Moonlight");assert(client.empty());click("Start streaming client");
     assert(client=="/app0/moonlight.bin");
-    click("Game streaming");click("Steam Remote Play");click("Start streaming client");
+    click("Games");click("Steam Remote Play");click("Start streaming client");
     assert(client=="/app0/steam.bin");
 }

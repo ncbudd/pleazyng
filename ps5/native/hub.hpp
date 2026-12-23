@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "library.hpp"
+#include "tabs.hpp"
 #include "multiview.hpp"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
@@ -21,6 +22,7 @@
 #define STBI_MAX_DIMENSIONS 8192
 #include "../../stb_image.h"
 
+extern "C" int pleazyng_jellyfin_books(char*,size_t,char*,size_t,char*,size_t);
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
@@ -140,6 +142,7 @@ struct Hub {
     }
     void back(){
         if(game.live()){endGame("Game closed");abandonResolution();return;}
+        if(page.title=="Remote libraries"){remoteAuth.clear();remoteBase.clear();}
         sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
         if(mosaic.active){mosaic.close();return;}
@@ -218,6 +221,7 @@ struct Hub {
     }
 #include "account.hpp"
 #include "providers.hpp"
+#include "catalogs.hpp"
 #include "discovery.hpp"
 #include "game.hpp"
 #include "remote.hpp"
@@ -473,36 +477,41 @@ struct Hub {
     void home(){
         sensitive=false;load();visible=true;history.clear();
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
-        add("Home","Continue watching, favorites and sources","",[this]{back();});
-        add("Search","Find media across connected servers","",[this]{search();});
-        add("Explore","Browse libraries and discover new titles","",[this]{explore();});
-        add("Libraries","Browse connected media and reading sources","",[this]{
-            show("Libraries","Choose a library");
-            add("Media servers","Movies, shows and music","",[this]{openSource("");});
-            add("Remote libraries","Komga, OPDS and Audiobookshelf","",[this]{remote();});
-            for(string name:{"Music","Audiobooks","Books","Comics","Magazines"})
-                add(name,"Console or USB","",[this,name]{shelf(name,name=="Music" || name=="Audiobooks");});
-        });
-        add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
-        add("Live TV","Browse M3U channels","IPTV",[this]{openSource("iptv");});
-        add("Multiview","Watch up to four videos","",[this]{paneMenu();});
-        add("Game streaming","Moonlight and Steam Remote Play","",[this]{streaming();});
-        add("Seerr","Discover movies, search and send requests","",[this]{seerr();});
-        add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
-        add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
-        add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
-        add("Remote libraries","Komga, OPDS and Audiobookshelf","",[this]{remote();});
-        add("Downloads","Books and audio saved on this console","",[this]{
-            string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
-        });
-        add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
-        add("Comics","Read image archives","CBZ, CB7, CBR",[this]{shelf("Comics",false);});
-        add("Magazines","Read comics and EPUB issues","",[this]{shelf("Magazines",false);});
-        add("Pleazyng account","Sign in and check lifetime access","",[this]{account();});
-        add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
-        add("Settings","Upscaling, smoothing, audio and subtitles","",[]{
-            if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
-        });
+        // The order is generated from the same allNavigationTabs as the TV app.
+        for(string id:pleazyng_tv_tabs){
+            if(id=="discover")add("Home","Continue watching, favorites and sources","icon_home",[this]{back();});
+            if(id=="libraries")add("Libraries","Browse media and reading sources","icon_folder_tree",[this]{
+                show("Libraries","Choose a library");
+                add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{openSource("");});
+                add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
+                add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
+                add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
+                add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
+                add("Books","Read EPUB and text files","",[this]{shelf("Books",false);});
+                add("Comics","Read image archives","CBZ, CB7, CBR",[this]{shelf("Comics",false);});
+                add("Magazines","Read comics and EPUB issues","",[this]{shelf("Magazines",false);});
+            });
+            if(id=="requests")add("Requests","Discover titles and send requests to Seerr","icon_list_video",[this]{seerr();});
+            if(id=="liveTv")add("Live TV","Channels and playlists","icon_tv",[this]{openSource("iptv");});
+            if(id=="explore")add("Explore","Browse libraries and discover new titles","icon_globe",[this]{explore();});
+            if(id=="search")add("Search","Find media across connected servers","icon_keyboard",[this]{search();});
+            if(id=="downloads")add("Downloads","Books and audio saved on this console","icon_download",[this]{
+                string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
+            });
+            if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
+            if(id=="settings"){
+                add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});
+                add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
+                add("Settings","Playback, display, audio and account","icon_settings",[this]{
+                    show("Settings","Choose an area");
+                    add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
+                    add("Player settings","Upscaling, display, audio and subtitles","",[]{
+                        if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
+                    });
+                    add("Pleazyng account","Account and lifetime access","",[this]{account();});
+                });
+            }
+        }
     }
     bool input(uint32_t keys){
         if(game.live())return true;
@@ -513,7 +522,8 @@ struct Hub {
             if(keys&(PadButtons::Right|PadButtons::Square)){back();return true;}
             if(keys&PadButtons::Triangle){search();return true;}
             if(keys&PadButtons::L1)page.pos=0;
-            if(keys&PadButtons::R1)page.pos=(int)page.rows.size()-1;
+            if(keys&PadButtons::R1)for(size_t i=0;i<page.rows.size();++i)
+                if(page.rows[i].label=="Settings")page.pos=(int)i;
             keys&=~PadButtons::Left;
         }
         if(mosaic.active){
