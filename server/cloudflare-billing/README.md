@@ -130,6 +130,14 @@ user accounts.
   Google Play sandbox trials qualified the native lifetime purchase, all three
   consumable tips, the app-account claim, and the emulated cross-device restore;
   see the dated results below. No app release has been made for tips.
+- Apple’s App Store sandbox cannot be signed into from an iOS Simulator. The
+  simulator’s Xcode StoreKit Test environment uses local test transactions and
+  does not qualify the App Store server and sandbox Worker round trip. Apple
+  sandbox qualification therefore needs a development-signed app on a physical
+  iOS device, as described in [Apple’s sandbox setup](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
+  and [StoreKit testing guidance](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox).
+  The visible Agent VM used for the Google trial is Linux and has no Xcode;
+  no Apple sandbox transaction was run there.
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
