@@ -4,6 +4,12 @@ Use **Private connections** when the person who runs your media server gives you
 
 This guide describes the source implementation for [Pleazyng #376](https://github.com/snapetech-org/pleazyng/issues/376). Check the [platform and testing notes](../maintainers/private-connections.md) before planning a rollout. A source change does not update an installed app.
 
+## Where it works
+
+Private Connections is integrated into the Flutter app on Android (including Android TV and Fire OS), Linux, Windows, macOS, iPhone/iPad, Apple TV, Samsung Tizen and LG webOS. The exact onboarding tools depend on the device: camera scanning is for supported phones and tablets; a TV can import a configuration or image, or receive setup from a phone. Build and device qualification is tracked separately for each platform in the [maintainer evidence table](../maintainers/private-connections.md).
+
+Pleazyng's separate PlayStation 5, Roku, Vega OS and HarmonyOS clients do not currently include this feature. Their networking code is independent of the Flutter app, so an imported configuration in another Pleazyng build does not carry over.
+
 ## What you need
 
 Ask for the full **server address** including the port and any path. For example, `http://10.44.0.1:8096` points at Jellyfin on a private network. Ask separately for your normal media sign-in. The private connection gets you to the server. Your media account determines what you can watch.
