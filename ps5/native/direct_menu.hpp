@@ -2,7 +2,8 @@
 // Included in Hub. PC pairing never enters page history or the library JSON.
     PcStream computer;
     unsigned pcRevision=0;
-    bool pcMenu=false,pcAlongside=false,pcFullHd=false;
+    bool pcMenu=false,pcAlongside=false,legacyGateway=false;
+    PcStream::Quality pcQuality;
     string sunshine;
     static bool pcAddress(const string& value,string& host,int& port){
         size_t split=value.find(':');
@@ -27,7 +28,7 @@
         if((mkdir(dir.c_str(),0700) && errno!=EEXIST) || stat(dir.c_str(),&st) || !S_ISDIR(st.st_mode)){
             page.hint="Cannot open the game pairing directory";return;
         }
-        if(!computer.start(dir,host,port,together?int(panes.size()):0,pcFullHd)){
+        if(!computer.start(dir,host,port,together?int(panes.size()):0,pcQuality)){
             page.hint="Previous connection is still closing. Try again shortly.";return;
         }
         pcMenu=true;pcAlongside=together;pcRevision=0;
@@ -87,7 +88,18 @@
             add("Steam and Multiview","Choose a PC on this network","Direct",[this]{connectPc("",true);});
         }
         if(!sunshine.empty())add("Change Sunshine host",sunshine,"",edit);
-        add("Direct stream quality","H.264 video and stereo sound",pcFullHd?"1080p":"720p",[this]{
-            int index=page.pos;pcFullHd=!pcFullHd;save();streaming(false);page.pos=index;
+        auto refresh=[this]{
+            int index=page.pos;save();streaming(false);page.pos=index;
+        };
+        add("Direct stream quality","Request this size from Steam or Sunshine",std::to_string(pcQuality.height)+"p",[this,refresh]{
+            int& h=pcQuality.height;
+            h=h==2160?1440:h==1440?1080:h==1080?720:2160;refresh();
         });
+        add("Frame rate","Requested rate, limited by the host and display",std::to_string(pcQuality.fps)+" fps",[this,refresh]{
+            int& fps=pcQuality.fps;fps=fps==60?120:fps==120?30:60;refresh();
+        });
+        add("Legacy gateway fallback","Allow lower-resolution JPEG on old servers",legacyGateway?"Allowed":"Off",
+            [this,refresh]{legacyGateway=!legacyGateway;refresh();});
+        add("Video codec","Stereo Opus   /   "+std::to_string(pcQuality.bitrate()/1000)+" Mbps",
+            pcQuality.hevc?"HEVC or AVC":"AVC",[this,refresh]{pcQuality.hevc=!pcQuality.hevc;refresh();});
     }

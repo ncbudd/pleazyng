@@ -14,13 +14,20 @@ class ConsoleVideo {
     AVPacket *packet=nullptr;
     AVFrame *decoded=nullptr,*latest=nullptr;
     SwsContext *scale=nullptr;
-    bool open(){
-        auto codec=avcodec_find_decoder(AV_CODEC_ID_H264);
+    bool open(bool hevc,const uint8_t* config,size_t bytes){
+        if(bytes>65536 || (bytes && !config))return false;
+        auto codec=avcodec_find_decoder(hevc?AV_CODEC_ID_HEVC:AV_CODEC_ID_H264);
         if(!codec || !(ctx=avcodec_alloc_context3(codec)))return false;
         ctx->thread_count=3;
         ctx->thread_type=FF_THREAD_SLICE;
         ctx->flags|=AV_CODEC_FLAG_LOW_DELAY;
-        ctx->max_pixels=1920*1088;
+        ctx->max_pixels=4096*2304; // allow coded HEVC block padding
+        if(bytes){
+            ctx->extradata=static_cast<uint8_t*>(av_mallocz(bytes+AV_INPUT_BUFFER_PADDING_SIZE));
+            if(!ctx->extradata)return false;
+            std::memcpy(ctx->extradata,config,bytes);
+            ctx->extradata_size=int(bytes);
+        }
         packet=av_packet_alloc();decoded=av_frame_alloc();latest=av_frame_alloc();
         return packet && decoded && latest && avcodec_open2(ctx,codec,nullptr)>=0;
     }
@@ -33,12 +40,18 @@ public:
         av_frame_free(&latest);av_frame_free(&decoded);av_packet_free(&packet);
         avcodec_free_context(&ctx);sws_freeContext(scale);scale=nullptr;
     }
+    bool configure(bool hevc,const uint8_t* config=nullptr,size_t bytes=0){
+        close();
+        if(open(hevc,config,bytes))return true;
+        close();return false;
+    }
     // A batch carries one to six consecutive, little-endian length-prefixed
     // Annex B access units. Decode every reference and convert only the newest
     // picture. On error the owning session closes before sending another ACK.
-    bool receive(const char *raw,size_t size,uint64_t count,std::vector<uint32_t>& pixels,int& w,int& h){
+    bool receive(const char *raw,size_t size,uint64_t count,std::vector<uint32_t>& pixels,int& w,int& h,bool* buffered=nullptr){
+        if(buffered)*buffered=false;
         if(!raw || count<1 || count>6 || size>(8u<<20)+4)return false;
-        if(!ctx && !open()){close();return false;}
+        if(!ctx && !configure(false))return false;
         av_frame_unref(latest);
         for(uint64_t i=0;i<count;i++){
             if(size<4)return false;
@@ -49,17 +62,27 @@ public:
             int rc=avcodec_send_packet(ctx,packet);av_packet_unref(packet);
             if(rc<0)return false;
             while((rc=avcodec_receive_frame(ctx,decoded))==0){
-                if(decoded->width<1 || decoded->height<1 || decoded->width>1920 || decoded->height>1088 ||
+                if(decoded->width<1 || decoded->height<1 || decoded->width>4096 || decoded->height>2160 ||
                    decoded->decode_error_flags || (decoded->flags&AV_FRAME_FLAG_CORRUPT))return false;
                 av_frame_unref(latest);av_frame_move_ref(latest,decoded);
             }
             if(rc!=AVERROR(EAGAIN))return false;
         }
-        if(size || !latest->data[0])return false;
+        if(size)return false;
+        if(!latest->data[0]){
+            // A direct decoder can retain its first picture for reordering.
+            // A gateway poll must still produce a picture before its ACK.
+            if(buffered)*buffered=true;
+            return buffered!=nullptr;
+        }
         w=latest->width;h=latest->height;
         scale=sws_getCachedContext(scale,w,h,AVPixelFormat(latest->format),w,h,AV_PIX_FMT_RGBA,
-                                   SWS_FAST_BILINEAR,nullptr,nullptr,nullptr);
+                                   SWS_BICUBIC,nullptr,nullptr,nullptr);
         if(!scale)return false;
+        int matrix=latest->colorspace==AVCOL_SPC_BT709?SWS_CS_ITU709:
+                   latest->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:SWS_CS_DEFAULT;
+        const int *coeff=sws_getCoefficients(matrix);
+        sws_setColorspaceDetails(scale,coeff,latest->color_range==AVCOL_RANGE_JPEG,coeff,1,0,1<<16,1<<16);
         pixels.resize(size_t(w)*h+16);
         uint8_t *planes[]={reinterpret_cast<uint8_t*>(pixels.data()),nullptr,nullptr,nullptr};
         int strides[]={w*4,0,0,0};

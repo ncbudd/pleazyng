@@ -99,8 +99,8 @@ public:
         if(!get("FPDF_LoadPage",page,doc,index) || !page ||
            !get("FPDF_GetPageWidthF",width,page) || !get("FPDF_GetPageHeightF",height,page) ||
            !std::isfinite(width) || !std::isfinite(height) || width<1 || height<1)return false;
-        const double scale=1920./std::max(width,height);
-        w=std::clamp(int(width*scale+.5),1,1920);h=std::clamp(int(height*scale+.5),1,1920);
+        const double scale=3840./std::max(width,height);
+        w=std::clamp(int(width*scale+.5),1,3840);h=std::clamp(int(height*scale+.5),1,3840);
         // FPDF_ANNOT | FPDF_REVERSE_BYTE_ORDER. The viewer consumes RGBA.
         if(!get("FPDFBitmap_Create",bitmap,w,h,0) || !bitmap ||
            !invoke("FPDFBitmap_FillRect",bitmap,0,0,w,h,0xffffffffu) ||

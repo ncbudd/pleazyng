@@ -136,10 +136,9 @@
         }
     }
     bool bookLeft=false;
-    const uint32_t *bookPane(int& left){
+    bool bookPane(int& left)const{
         left=bookLeft;
-        if(!visible || !reading || busy || toolsOpen || !mosaic.reading)return nullptr;
-        return mosaic.draw();
+        return visible && reading && !busy && !toolsOpen && mosaic.active && mosaic.reading;
     }
     void readerInput(uint32_t keys){
         using namespace PadButtons;

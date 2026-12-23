@@ -21,8 +21,31 @@ public:
     struct Pad {
         uint32_t keys=0;
         int lx=128,ly=128,rx=128,ry=128,lt=0,rt=0;
+        struct Touch {uint16_t x=0,y=0;uint8_t id=0;};
+        Touch touches[2]{};
+        unsigned count=0;
+        float acceleration[3]{},gyro[3]{};
         bool operator==(const Pad& b)const{
             return keys==b.keys && lx==b.lx && ly==b.ly && rx==b.rx && ry==b.ry && lt==b.lt && rt==b.rt;
+        }
+    };
+    // Protocol callbacks run on worker threads. The pad-owning thread
+    // drains the latest requested state once per input sample.
+    struct Feedback {
+        std::atomic<int> motors{-1},light{-1},sensors{-1};
+        void reset(){motors=0;light=0x1000000;sensors=0;}
+    };
+    static Feedback& feedback();
+    struct Quality {
+        int height=2160,fps=60;
+        bool hevc=true;
+        bool valid()const{
+            return (height==720 || height==1080 || height==1440 || height==2160) &&
+                   (fps==30 || fps==60 || fps==120);
+        }
+        int bitrate()const{
+            int rate=height==2160?80000:height==1440?40000:height==1080?20000:10000;
+            return fps==120?rate*3/2:fps==30?rate*2/3:rate;
         }
     };
     struct Session;
@@ -43,7 +66,7 @@ public:
     PcStream& operator=(const PcStream&)=delete;
     ~PcStream();
     // Empty host selects Steam discovery. Sunshine is always an explicit host.
-    bool start(std::string directory,std::string host,int port,int audioSlot,bool fullHd);
+    bool start(std::string directory,std::string host,int port,int audioSlot,Quality quality);
     bool changed(unsigned version,State& value);
     void choose(int id){selected=id;}
     bool picture(std::vector<uint32_t>& dst,int& w,int& h);

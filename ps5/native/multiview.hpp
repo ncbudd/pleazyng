@@ -22,12 +22,11 @@ namespace plz {
 // regular controller, preserving its audio, subtitle and display pipeline.
 class Mosaic {
     using Clock=std::chrono::steady_clock;
-    static constexpr int W=480,H=270;
     struct Feed {
         std::atomic<bool> stop{false}, done{false}, present{false};
         std::atomic<long long> expiry{0};
         std::atomic<unsigned> version{0};
-        unsigned drawn=0;
+        int pixelWidth=0,pixelHeight=0;
         std::mutex lock;
         std::vector<uint32_t> pixels;
         std::string url,agent;
@@ -38,7 +37,6 @@ class Mosaic {
             SwrContext* converter=nullptr;
             AVFrame* frame=av_frame_alloc();
             std::vector<int16_t> output;
-            unsigned previous=0;
             int level=0;
             ~Sound(){
                 swr_free(&converter);avcodec_free_context(&ctx);av_frame_free(&frame);
@@ -54,13 +52,11 @@ class Mosaic {
             }
             void push(const AVPacket* packet,int index){
                 auto key=previewAudio.token(index);
-                if(!key)return;
-                if(previous!=key){
-                    avcodec_flush_buffers(ctx);swr_free(&converter);previous=key;
-                }
+                // Keep overlap and prediction history warm for every track.
+                // Only the selected generation may publish samples.
                 if(avcodec_send_packet(ctx,packet)<0)return;
                 while(avcodec_receive_frame(ctx,frame)==0){
-                    if(frame->sample_rate<8000 || frame->sample_rate>384000 || frame->ch_layout.nb_channels<1 ||
+                    if(!key || frame->sample_rate<8000 || frame->sample_rate>384000 || frame->ch_layout.nb_channels<1 ||
                        frame->ch_layout.nb_channels>16 || frame->nb_samples>65536)continue;
                     if(!converter){
                         AVChannelLayout stereo=AV_CHANNEL_LAYOUT_STEREO;
@@ -131,6 +127,7 @@ class Mosaic {
                     AVStream *s=fmt->streams[track];
                     long long start=0,last=-1000;
                     int64_t fallback=0;
+                    constexpr int W=960,H=540; // synthetic audio waveform only
                     std::vector<uint32_t> cover(W*H,0xff17110eu);
                     while(!stop.load()){
                         expiry=now()+8000;
@@ -152,7 +149,7 @@ class Mosaic {
                                     std::fill_n(row+W-4,4,ink);
                                 }
                                 std::lock_guard<std::mutex> guard(lock);
-                                pixels=cover;present=true;last=now();++version;
+                                pixels=cover;pixelWidth=W;pixelHeight=H;present=true;last=now();++version;
                             }
                         }
                         av_packet_unref(packet);
@@ -163,15 +160,15 @@ class Mosaic {
                 codec=avcodec_alloc_context3(decoder);
                 if(!codec || avcodec_parameters_to_context(codec,stream->codecpar)<0)return;
                 codec->thread_count=1;
-                codec->max_pixels=1920*1088;
+                codec->max_pixels=4096*2304;
                 if(avcodec_open2(codec,decoder,nullptr)<0)return;
                 Sound sound;
                 const int audio=sound.open(fmt,index);
-                long long clockStart=0,last=-1000;
+                long long clockStart=0;
                 auto rate=av_guess_frame_rate(fmt,stream,nullptr);
                 AVRational cadence=rate.num>0 && rate.den>0?av_inv_q(rate):AVRational{1,30};
                 int64_t fallback=0;
-                std::vector<uint32_t> buf(W*H);
+                std::vector<uint32_t> buf;
                 while(!stop.load()){
                     expiry=now()+8000;
                     if(av_read_frame(fmt,packet)<0)break;
@@ -180,7 +177,7 @@ class Mosaic {
                     av_packet_unref(packet);
                     if(ret<0)continue;
                     while(!stop.load() && avcodec_receive_frame(codec,frame)==0){
-                        if(frame->width<1 || frame->height<1 || frame->width>1920 || frame->height>1088)return;
+                        if(frame->width<1 || frame->height<1 || frame->width>4096 || frame->height>2160)return;
                         auto stamp=frame->best_effort_timestamp;
                         int64_t ms=stamp==AV_NOPTS_VALUE?fallback:av_rescale_q(stamp,stream->time_base,AVRational{1,1000});
                         if(ms< -864000000000LL || ms>864000000000LL)ms=fallback;
@@ -189,19 +186,25 @@ class Mosaic {
                         while(!stop.load() && now()<clockStart+ms)std::this_thread::sleep_for(std::chrono::milliseconds(2));
                         // Follow the source cadence. Drop stale pictures while catching
                         // up instead of throttling every feed to a fixed preview rate.
-                        if(stop.load() || now()-last<10 || now()-clockStart-ms>90){av_frame_unref(frame);continue;}
-                        int w=std::max(1,std::min(W,H*frame->width/frame->height));
-                        int h=std::max(1,std::min(H,W*frame->height/frame->width));
-                        scaler=sws_getCachedContext(scaler,frame->width,frame->height,(AVPixelFormat)frame->format,
-                                w,h,AV_PIX_FMT_RGBA,SWS_FAST_BILINEAR,nullptr,nullptr,nullptr);
+                        if(stop.load() || now()-clockStart-ms>90){av_frame_unref(frame);continue;}
+                        // Convert pixel format only. The renderer maps this texture
+                        // straight to its final rectangle, including floating panes.
+                        int w=frame->width,h=frame->height;
+                        scaler=sws_getCachedContext(scaler,w,h,(AVPixelFormat)frame->format,
+                                w,h,AV_PIX_FMT_RGBA,SWS_BICUBIC,nullptr,nullptr,nullptr);
                         if(!scaler)return;
-                        std::fill(buf.begin(),buf.end(),0xff000000u);
-                        uint8_t* dest[]={reinterpret_cast<uint8_t*>(buf.data()+(H-h)/2*W+(W-w)/2),nullptr,nullptr,nullptr};
-                        int pitch[]={W*4,0,0,0};
-                        if(sws_scale(scaler,frame->data,frame->linesize,0,frame->height,dest,pitch)>0){
+                        int matrix=frame->colorspace==AVCOL_SPC_BT709?SWS_CS_ITU709:
+                            frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
+                            frame->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720?SWS_CS_ITU709:SWS_CS_DEFAULT;
+                        const int *coeff=sws_getCoefficients(matrix);
+                        sws_setColorspaceDetails(scaler,coeff,frame->color_range==AVCOL_RANGE_JPEG,
+                                                 coeff,1,0,1<<16,1<<16);
+                        buf.resize(size_t(w)*h+16);
+                        uint8_t* dest[]={reinterpret_cast<uint8_t*>(buf.data()),nullptr,nullptr,nullptr};
+                        int pitch[]={w*4,0,0,0};
+                        if(sws_scale(scaler,frame->data,frame->linesize,0,h,dest,pitch)==h){
                             std::lock_guard<std::mutex> guard(lock);
-                            pixels.swap(buf);present=true;last=now();++version;
-                            if(buf.empty())buf.resize(W*H);
+                            pixels.swap(buf);pixelWidth=w;pixelHeight=h;present=true;++version;
                         }
                         av_frame_unref(frame);
                     }
@@ -215,11 +218,10 @@ class Mosaic {
         ~Feed(){stop=true;if(worker.joinable())worker.join();}
     };
     std::array<Feed,4> feeds;
-    std::vector<uint32_t> buffer;
-    bool painted=false;
     int count=0;
 public:
-    static constexpr int width=W*2,height=H*2;
+    // Layout coordinates in the TV interface, independent of image resolution.
+    static constexpr int width=1920,height=1080,W=width/2,H=height/2;
     int focus=0,audible=0;
     bool floating=false,locked=false,muted=false;
     int corner=0;
@@ -230,28 +232,26 @@ public:
     struct Stack {int x,y,w,h;};
     Stack stack()const{
         const int n=std::max(1,count-1);
-        int limit=std::min(width/2,((height-24-6*(n-1))/n)*16/9);
-        int w=placement.width>0?std::clamp(int(placement.width*width+.5f),width/5,limit):n==1?320:256;
-        int h=w*9/16,total=n*h+(n-1)*6;
-        if(placement.width<=0)return {corner&1?12:width-w-12,corner&2?12:height-total-12,w,h};
+        int limit=std::min(width/2,((height-48-12*(n-1))/n)*16/9);
+        int w=placement.width>0?std::clamp(int(placement.width*width+.5f),width/5,limit):n==1?640:512;
+        int h=w*9/16,total=n*h+(n-1)*12;
+        if(placement.width<=0)return {corner&1?24:width-w-24,corner&2?24:height-total-24,w,h};
         return {std::clamp(int(placement.left*width+.5f),0,width-w),
                 std::clamp(int(placement.top*height+.5f),0,height-total),w,h};
     }
     void adjust(int dx,int dy,int scale){
         auto box=stack();
-        placement={float(box.x+dx*24)/width,float(box.y+dy*14)/height,float(box.w+scale*16)/width};
+        placement={float(box.x+dx*48)/width,float(box.y+dy*28)/height,float(box.w+scale*32)/width};
         box=stack();placement={float(box.x)/width,float(box.y)/height,float(box.w)/width};
-        painted=false;
     }
     void sound(){
         if(!locked)audible=focus;
         if(active)previewAudio.select(muted?-1:audible);
-        painted=false;
     }
     void lockAudio(){locked=!locked;audible=focus;muted=false;sound();}
     void mute(){muted=!muted;sound();}
-    void cycle(){floating=!floating;editing=false;painted=false;}
-    void shift(){corner=(corner+1)%4;placement={};painted=false;}
+    void cycle(){floating=!floating;editing=false;}
+    void shift(){corner=(corner+1)%4;placement={};}
     void restore(int cursor,int audio,bool pin,bool silent){
         if(!active)return;
         focus=std::clamp(cursor,0,count-1);
@@ -268,9 +268,8 @@ public:
            sources.size()+game+book<2 || sources.size()+game+book>4)return false;
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
-        reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;painted=false;
+        reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
         locked=muted=false;sound();
-        buffer.assign(width*height,0xff181410u);
         if(game){feeds[count-1].pixels.clear();feeds[count-1].present=false;}
         for(int i=0;i<(int)sources.size();++i){
             auto& f=feeds[i];
@@ -281,61 +280,44 @@ public:
         return true;
     }
     void gameFrame(const uint32_t* src,int w,int h){
-        if(!active || !src || w<=0 || h<=0)return;
+        if(!active || !src || w<=0 || h<=0 || w>4096 || h>2160)return;
         auto& f=feeds[count-1];
         std::lock_guard<std::mutex> guard(f.lock);
-        f.pixels.resize(W*H);
-        for(int y=0;y<H;y++)for(int x=0;x<W;x++)f.pixels[y*W+x]=src[(y*h/H)*w+x*w/W];
-        f.present=true;painted=false;
+        f.pixels.assign(src,src+size_t(w)*h);
+        f.pixelWidth=w;f.pixelHeight=h;++f.version;
+        f.present=true;
     }
-    void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;reading=editing=active=false;buffer.clear();}
+    void close(){if(active)previewAudio.select(-1);for(auto& f:feeds)f.stop=true;reading=editing=active=false;}
     void move(int delta){
         if(!active || !count)return;
         focus=((focus+delta)%count+count)%count;
         if(!locked)sound();
-        painted=false;
     }
     bool ready(int i)const{return i>=0 && i<count && feeds[i].present.load();}
-    const uint32_t* draw(){
-        if(!active)return nullptr;
-        if(painted && std::none_of(feeds.begin(),feeds.begin()+count,
-            [](const Feed& f){return f.drawn!=f.version.load();}))return buffer.data();
-        painted=true;
-        // Both layouts use the same decoder threads. Swapping the primary
-        // pane, moving a floating stack or changing audio never restarts them.
-        std::fill(buffer.begin(),buffer.end(),0xff0b0807u);
-        auto paint=[&](int i,int x0,int y0,int w,int h){
+    // The visitor must upload synchronously. Feed storage remains valid until
+    // it returns. No intermediate framebuffer or resampling is required.
+    template<class Visitor> bool visit(Visitor paint){
+        if(!active)return false;
+        auto show=[&](int i,int x,int y,int w,int h){
             auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
-            f.drawn=f.version.load();
-            const uint32_t border=i==focus?0xfffaf7f5u:0xff262321u;
-            for(int y=0;y<h;++y){
-                auto row=buffer.data()+(y0+y)*width+x0;
-                if(f.pixels.empty())std::fill_n(row,w,f.done?0xff293368u:0xff271507u);
-                else{
-                    const auto from=f.pixels.data()+y*H/h*W;
-                    if(w==W)std::copy_n(from,W,row);
-                    else for(int x=0;x<w;x++)row[x]=from[x*W/w];
-                }
-                if(y<2 || y>=h-2)std::fill_n(row,w,border);
-                else {std::fill_n(row,2,border);std::fill_n(row+w-2,2,border);}
-                if(!muted && i==audible && y>=h-8 && y<h-3)std::fill_n(row+6,w/5,0xff8cebd2u);
-            }
+            paint(i,f.pixels.empty()?nullptr:f.pixels.data(),f.pixelWidth,f.pixelHeight,
+                  x,y,w,h,i==focus,!muted && i==audible,f.version.load(),f.done.load());
         };
         if(count==1 || floating){
-            paint(focus,0,0,width,height);
+            show(focus,0,0,width,height);
             auto box=stack();
             for(int i=0;i<count;i++)if(i!=focus){
-                paint(i,box.x,box.y,box.w,box.h);
-                box.y+=box.h+6;
+                show(i,box.x,box.y,box.w,box.h);
+                box.y+=box.h+12;
             }
         }else{
             for(int i=0;i<count;i++){
                 int x=count==3 && i==2?W/2:(i%2)*W;
                 int y=count==2?H/2:(i/2)*H;
-                paint(i,x,y,W,H);
+                show(i,x,y,W,H);
             }
         }
-        return buffer.data();
+        return true;
     }
 };
 }

@@ -32,27 +32,41 @@ int main(int argc, char** argv){
     plz::previewAudio.put(old,stale,512);
     tone(88);
     assert(grid.focus==1);
-    auto pixels=grid.draw();
-    auto red=pixels[270*960+240],blue=pixels[270*960+720];
+    auto sample=[](plz::Mosaic& panes,int x,int y){
+        uint32_t result=0;
+        assert(panes.visit([&](int,const uint32_t* data,int w,int h,int l,int t,int fw,int fh,auto...){
+            if(data && x>=l && y>=t && x<l+fw && y<t+fh)result=data[w*(h/2)+w/2];
+        }));
+        return result;
+    };
+    auto red=sample(grid,480,540),blue=sample(grid,1440,540);
     assert((red&255)>220 && ((red>>16)&255)<32);
     assert((blue&255)<32 && ((blue>>16)&255)>220);
     grid.lockAudio();grid.move(1);
     assert(grid.focus==0 && grid.audible==1 && plz::previewAudio.token(1));
     tone(88);
     grid.cycle();assert(grid.floating);
-    auto pip=grid.draw();
-    assert((pip[270*960+360]&255)>220 && ((pip[420*960+800]>>16)&255)>220);
-    grid.shift();assert(((grid.draw()[420*960+135]>>16)&255)>220);
+    assert((sample(grid,720,540)&255)>220 && ((sample(grid,1600,840)>>16)&255)>220);
+    grid.shift();assert(((sample(grid,270,840)>>16)&255)>220);
     grid.mute();assert(!plz::previewAudio.token(1));
     grid.mute();grid.lockAudio();assert(plz::previewAudio.token(0));
     grid.close();
-    assert(!grid.active && !grid.draw());
+    assert(!grid.active && !grid.visit([](auto...){}));
     assert(!plz::previewAudio.take(stale,512));
     plz::Mosaic hybrid;
     assert(hybrid.open({argv[1]}, {}, true));
-    uint32_t tile[]={0xff005522,0xff335577,0xff557711,0xff882211};
-    hybrid.gameFrame(tile,2,2);
-    assert(hybrid.focus==1 && hybrid.ready(1) && hybrid.draw()[(135+40)*960+520]==tile[0]);
+    std::vector<uint32_t> tile(3840*2160);
+    for(size_t i=0;i<tile.size();++i)tile[i]=0xff000000u|i;
+    hybrid.gameFrame(tile.data(),3840,2160);
+    assert(hybrid.focus==1 && hybrid.ready(1));
+    for(int layout=0;layout<2;layout++){
+        assert(hybrid.visit([&](int i,const uint32_t* px,int w,int h,int,int,int width,int height,auto...){
+            if(i!=1)return;
+            assert(px && w==3840 && h==2160 && width==(layout?1920:960) && height==(layout?1080:540));
+            assert(std::equal(tile.begin(),tile.end(),px));
+        }));
+        hybrid.cycle();
+    }
     hybrid.move(-1);assert(hybrid.focus==0);tone(44);
     hybrid.close();
     plz::Mosaic audio;
@@ -67,7 +81,7 @@ int main(int argc, char** argv){
     unsigned changes=0,last=0;
     const auto start=std::chrono::steady_clock::now();
     while(std::chrono::steady_clock::now()-start<std::chrono::milliseconds(1100)){
-        auto pixel=reader.draw()[270*960+480];
+        auto pixel=sample(reader,960,540);
         if(last!=pixel){++changes;last=pixel;}
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }

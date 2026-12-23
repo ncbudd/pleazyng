@@ -36,8 +36,8 @@ int main(){
         assert(reader.start("pages.pdf",index));
         assert(!reader.start("pages.pdf",0));
         assert(wait() && reader.success && reader.doc->pages==2);
-        assert(reader.width==1920 && reader.height==1280 && reader.at==(index>0));
-        assert(reader.pixels.at(960+640*1920)==(index>0?0xffff0000u:0xff0000ffu));
+        assert(reader.width==3840 && reader.height==2560 && reader.at==(index>0));
+        assert(reader.pixels.at(1920+1280*3840)==(index>0?0xffff0000u:0xff0000ffu));
         assert(std::any_of(reader.pixels.begin(),reader.pixels.end(),[](uint32_t px){return px==0xff000000u;}));
     }
     assert(reader.start("pages.pdf",1));

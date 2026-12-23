@@ -91,7 +91,7 @@ static void plz_fel_feed(plz_fel *f,const AVPacket *packet){
             f->ctx->pkt_timebase=(AVRational){1,1000000};
             f->ctx->thread_count=2;
             f->ctx->thread_type=FF_THREAD_SLICE;
-            f->ctx->max_pixels=1920*1088;
+            f->ctx->max_pixels=4096*2304;
             if(avcodec_open2(f->ctx,hevc,NULL)<0){
                 avcodec_free_context(&f->ctx);goto done;
             }

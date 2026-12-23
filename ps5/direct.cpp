@@ -16,6 +16,7 @@ extern "C" {
 }
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -64,6 +65,7 @@ struct Identity {
 struct PcStream::Session {
     PcStream& pc;
     std::string dir;
+    Quality quality;
     int slot,width,height;
     ConsoleVideo video;
     std::vector<uint32_t> pixels;
@@ -73,8 +75,8 @@ struct PcStream::Session {
     std::atomic<bool> showing{false};
     std::atomic<int> failures{0};
     std::string result="Game session ended";
-    Session(PcStream& pc,std::string path,int output,bool hd)
-        :pc(pc),dir(std::move(path)),slot(output),width(hd?1920:1280),height(hd?1080:720){}
+    Session(PcStream& pc,std::string path,int output,Quality mode)
+        :pc(pc),dir(std::move(path)),quality(mode),slot(output),width(mode.height*16/9),height(mode.height){}
     ~Session(){if(decoder)opus_decoder_destroy(decoder);}
     bool cancelled()const{return pc.quit || ended;}
     bool decode(const uint8_t *data,size_t size){
@@ -83,10 +85,12 @@ struct PcStream::Session {
         batch.resize(n+4);std::memcpy(batch.data(),&n,4);
         std::memcpy(batch.data()+4,data,n);
         int w=0,h=0;
-        if(!video.receive(batch.data(),batch.size(),1,pixels,w,h)){
+        bool buffered=false;
+        if(!video.receive(batch.data(),batch.size(),1,pixels,w,h,&buffered)){
             if(++failures>90)ended=true;
             return false;
         }
+        if(buffered)return true;
         failures=0;
         {
             std::lock_guard<std::mutex> guard(pc.lock);
@@ -119,11 +123,58 @@ struct PcStream::Session {
         }
         return payload.size()==size_t(unit->fullLength) && s->decode(payload.data(),payload.size())?DR_OK:DR_NEED_IDR;
     }
+    std::atomic<unsigned> rate[2]{{0},{0}};
+    Clock::time_point nextSample[2]{};
+    static void feedbackCallbacks(CONNECTION_LISTENER_CALLBACKS& cl){
+        cl.rumble=[](uint16_t id,uint16_t low,uint16_t high){
+            if(!id)feedback().motors=(low&0xff00)|(high>>8);
+        };
+        cl.setControllerLED=[](uint16_t id,uint8_t r,uint8_t g,uint8_t b){
+            if(!id)feedback().light=(r<<16)|(g<<8)|b;
+        };
+        cl.setMotionEventState=[](uint16_t id,uint8_t type,uint16_t hz){
+            auto *s=owner.load();
+            if(!s || id || (type!=LI_MOTION_TYPE_ACCEL && type!=LI_MOTION_TYPE_GYRO))return;
+            s->rate[type==LI_MOTION_TYPE_GYRO]=std::min<unsigned>(hz,250);
+            feedback().sensors=s->rate[0] || s->rate[1];
+        };
+    }
+    template<class Send> static void touchEvents(const Pad& prev,const Pad& p,Send send){
+        auto find=[](const Pad& state,int id)->const Pad::Touch*{
+            for(unsigned i=0;i<state.count && i<2;i++)if(state.touches[i].id==id)return &state.touches[i];
+            return nullptr;
+        };
+        for(unsigned i=0;i<prev.count && i<2;i++)
+            if(!find(p,prev.touches[i].id))send(LI_TOUCH_EVENT_UP,prev.touches[i]);
+        for(unsigned i=0;i<p.count && i<2;i++){
+            auto& point=p.touches[i];
+            auto old=find(prev,point.id);
+            if(!old || old->x!=point.x || old->y!=point.y)
+                send(old?LI_TOUCH_EVENT_MOVE:LI_TOUCH_EVENT_DOWN,point);
+        }
+    }
+    void moonSurface(const Pad& previous,const Pad& current){
+        touchEvents(previous,current,[](int event,const Pad::Touch& point){
+            LiSendControllerTouchEvent(0,event,point.id,std::min(1.f,point.x/1919.f),
+                                       std::min(1.f,point.y/1079.f),event==LI_TOUCH_EVENT_UP?0.f:1.f);
+        });
+        auto now=Clock::now();
+        for(int i=0;i<2;i++){
+            auto hz=rate[i].load();
+            if(!hz || now<nextSample[i])continue;
+            const float *v=i?current.gyro:current.acceleration;
+            float scale=i?57.2957795f:9.80665f;
+            if(std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]))
+                LiSendControllerMotionEvent(0,i?LI_MOTION_TYPE_GYRO:LI_MOTION_TYPE_ACCEL,
+                    v[0]*scale,v[1]*scale,v[2]*scale);
+            nextSample[i]=now+std::chrono::microseconds(1000000/hz);
+        }
+    }
     static void moonPad(const Pad& p){
         // ScePad -> GameStream. Both triggers retain their entire 8-bit range.
         constexpr int flags[]={BACK_FLAG,LS_CLK_FLAG,RS_CLK_FLAG,PLAY_FLAG,UP_FLAG,RIGHT_FLAG,DOWN_FLAG,
             LEFT_FLAG,0,0,LB_FLAG,RB_FLAG,Y_FLAG,B_FLAG,A_FLAG,X_FLAG};
-        int mask=0;
+        int mask=(p.keys&0x100000)?TOUCHPAD_FLAG:0;
         for(int bit=0;bit<16;++bit)if(p.keys&(1u<<bit))mask|=flags[bit];
         auto axis=[](int v){return std::abs(v-128)<8?0:std::clamp((v-128)*258,-32767,32767);};
         LiSendMultiControllerEvent(0,1,mask,p.lt,p.rt,axis(p.lx),-axis(p.ly),axis(p.rx),-axis(p.ry));
@@ -168,11 +219,11 @@ struct PcStream::Session {
         if(server.current_game>0 && server.current_game!=id)return "Another app is running. Resume it or close it on the PC.";
         STREAM_CONFIGURATION config{};
         LiInitializeStreamConfiguration(&config);
-        config.width=width;config.height=height;config.fps=60;config.packetSize=1024;
-        config.bitrate=height==1080?20000:10000;
+        config.width=width;config.height=height;config.fps=quality.fps;config.packetSize=1024;
+        config.bitrate=quality.bitrate();
         config.streamingRemotely=STREAM_CFG_AUTO;
         config.audioConfiguration=AUDIO_CONFIGURATION_STEREO;
-        config.supportedVideoFormats=VIDEO_FORMAT_H264;
+        config.supportedVideoFormats=VIDEO_FORMAT_H264|(quality.hevc?VIDEO_FORMAT_H265:0);
         config.colorSpace=COLORSPACE_REC_709;config.colorRange=COLOR_RANGE_LIMITED;
         config.encryptionFlags=ENCFLG_ALL;
         gs_host_options_t optionsForHost{};
@@ -182,25 +233,34 @@ struct PcStream::Session {
         AUDIO_RENDERER_CALLBACKS ar{};
         CONNECTION_LISTENER_CALLBACKS cl{};
         LiInitializeVideoCallbacks(&dr);LiInitializeAudioCallbacks(&ar);LiInitializeConnectionCallbacks(&cl);
-        dr.setup=[](int fmt,int w,int h,int,void*,int){return fmt==VIDEO_FORMAT_H264 && w>0 && h>0 && w<=1920 && h<=1088?0:-1;};
+        dr.setup=[](int fmt,int w,int h,int,void* ctx,int){
+            auto* s=static_cast<Session*>(ctx);
+            if(!s || w<1 || h<1 || w>4096 || h>2160)return -1;
+            if(fmt!=VIDEO_FORMAT_H264 && (fmt!=VIDEO_FORMAT_H265 || !s->quality.hevc))return -1;
+            return s->video.configure(fmt==VIDEO_FORMAT_H265)?0:-1;
+        };
         dr.submitDecodeUnit=moonVideo;
         ar.init=[](int,POPUS_MULTISTREAM_CONFIGURATION cf,void *ctx,int){
             return cf && cf->channelCount==2 && cf->sampleRate==48000 && static_cast<Session*>(ctx)->beginAudio()?0:-1;
         };
         ar.decodeAndPlaySample=[](char *data,int n){if(auto *s=owner.load())s->audio(reinterpret_cast<uint8_t*>(data),n);};
+        feedbackCallbacks(cl);
         cl.connectionTerminated=[](int){if(auto *s=owner.load())s->ended=true;};
         if(cancelled() || LiStartConnection(&server.server_info,&config,&cl,&dr,&ar,this,0,this,0))
             return "Moonlight could not establish the stream";
         auto deadline=Clock::now()+20s;
+        LiSendControllerArrivalEvent(0,1,LI_CTYPE_PS,0xf3ff|TOUCHPAD_FLAG,
+            LI_CCAP_ANALOG_TRIGGERS|LI_CCAP_RUMBLE|LI_CCAP_TOUCHPAD|LI_CCAP_ACCEL|LI_CCAP_GYRO|LI_CCAP_RGB_LED);
         Pad previous;
         while(!cancelled() && (showing || Clock::now()<deadline)){
             Pad current;
             {std::lock_guard<std::mutex> guard(pc.lock);current=pc.pad;}
-            if(!(previous==current)){moonPad(current);previous=current;}
+            if(!(previous==current))moonPad(current);
+            moonSurface(previous,current);previous=current;
             std::this_thread::sleep_for(4ms);
         }
         LiStopConnection();
-        return showing?"Moonlight disconnected":"No playable H.264 picture from the PC";
+        return showing?"Moonlight disconnected":"No playable H.264 or HEVC picture from the PC";
     }
     static bool newPin(char (&pin)[5]){
         unsigned v=0;
@@ -221,18 +281,19 @@ PcStream::~PcStream(){
     stop();
     if(worker.joinable())worker.join();
 }
-bool PcStream::start(std::string directory,std::string host,int port,int slot,bool fullHd){
-    if(!done || slot<0 || slot>3 || directory.empty() || directory.size()>170 ||
+bool PcStream::start(std::string directory,std::string host,int port,int slot,Quality quality){
+    if(!quality.valid() || !done || slot<0 || slot>3 || directory.empty() || directory.size()>170 ||
         (!host.empty() && (host.size()>=128 || port<1 || port>65530 ||
           host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=std::string::npos)))return false;
     if(worker.joinable())worker.join();
-    auto run=std::make_unique<Session>(*this,directory,slot,fullHd);
+    auto run=std::make_unique<Session>(*this,directory,slot,quality);
     Session *none=nullptr;
     if(!owner.compare_exchange_strong(none,run.get()))return false;
     done=false;quit=false;selected=-1;fresh=false;pad={};
     publish(Waiting,host.empty()?"Searching for Steam PCs":"Connecting to Sunshine");
     worker=std::thread([this,run=std::move(run),host,port]()mutable{
         auto result=host.empty()?run->steam():run->moonlight(host,port);
+        feedback().reset();
         owner=nullptr;
         run.reset();
         publish(Finished,quit?"Game closed":result);

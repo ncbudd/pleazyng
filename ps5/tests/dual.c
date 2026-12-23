@@ -21,6 +21,12 @@ int main(int argc,char **argv){
     *dv=(AVDOVIDecoderConfigurationRecord){.dv_profile=7,.dv_version_major=1,.el_present_flag=1,.rpu_present_flag=1};
     dv->bl_present_flag=1;assert(plz_find_el(ctx,0,1)==-1);dv->bl_present_flag=0;
     assert(plz_find_el(ctx,0,1)==1 && plz_dv_config(ctx->streams[0]->codecpar)->bl_present_flag);
+    int w=ec->width,h=ec->height;
+    ec->width=ctx->streams[0]->codecpar->width;
+    ec->height=ctx->streams[0]->codecpar->height;
+    assert(plz_find_el(ctx,0,0)==1);
+    ec->height=h;assert(plz_find_el(ctx,0,0)==-1);
+    ec->width=w;
     plz_dual d;
     plz_dual_begin(&d,ctx,0,0);assert(d.enhance<0);
     plz_dual_begin(&d,ctx,0,1);assert(d.enhance==1 && d.prefix==4);

@@ -100,13 +100,15 @@ static void networkGrid(const std::string& base){
     h.watch();
     for(int i=0;i<4;i++){
         assert(h.busy && resolved);
-        evo_stream_choice_t choices[3]{};
+        evo_stream_choice_t choices[4]{};
         std::strcpy(choices[0].url,"https://invalid.invalid/secret");
         std::strcpy(choices[0].headers,"Authorization: Bearer private");
-        std::strcpy(choices[1].url,"https://invalid.invalid/4k");
-        choices[1].width=3840;choices[1].height=2160;
-        auto& pick=choices[2];
-        pick.width=1920;pick.height=1080;pick.fallback=i%2;
+        std::strcpy(choices[1].url,"https://invalid.invalid/oversize");
+        choices[1].width=8192;choices[1].height=4320;
+        std::strcpy(choices[2].url,"https://invalid.invalid/lower");
+        choices[2].width=1280;choices[2].height=720;choices[2].fallback=i%2;
+        auto& pick=choices[3];
+        pick.width=i==1?3840:1920;pick.height=i==1?2160:1080;pick.fallback=i%2;
         std::snprintf(pick.url,sizeof pick.url,"%s/%d.mp4",base.c_str(),i);
         std::snprintf(pick.headers,sizeof pick.headers,"User-Agent: pane-%d",i);
         if(i==0){
@@ -115,7 +117,7 @@ static void networkGrid(const std::string& base){
             std::ifstream file("direct.mp4",std::ios::binary|std::ios::ate);
             pick.size_bytes=file.tellg();assert(pick.size_bytes>0);
         }
-        auto fn=resolved;resolved=nullptr;fn(1,choices,3,pending);
+        auto fn=resolved;resolved=nullptr;fn(1,choices,4,pending);
     }
     auto& grid=h.mosaic;
     assert(grid.active && !h.busy);
@@ -131,7 +133,14 @@ static void networkGrid(const std::string& base){
         int crossings=0;
         for(int k=2;k<9600;k+=2)if(samples[k-2]<=0 && samples[k]>0)crossings++;
         assert(std::abs(crossings-33*(i+1))<6);
-        unsigned pixel=grid.draw()[(i/2*270+135)*960+i%2*480+240];
+        unsigned pixel=0;
+        assert(grid.visit([&](int n,const uint32_t* data,int w,int h,int x,int y,int width,int height,
+                              bool focus,bool audio,unsigned,bool){
+            if(n!=i)return;
+            assert(focus && audio && data && x==n%2*960 && y==n/2*540 && width==960 && height==540);
+            assert(w==(i==1?3840:1920) && h==(i==1?2160:1080));
+            pixel=data[w*(h/2)+w/2];
+        }));
         for(int k=0;k<3;k++)assert(std::abs(int((pixel>>(8*k))&255)-int((rgb[i]>>(8*k))&255))<10);
         h.input(evo::PadButtons::Right);
         assert(!plz::previewAudio.token(i));
@@ -142,8 +151,8 @@ static void networkGrid(const std::string& base){
     h.input(Up);h.input(Left);h.input(R1);assert(grid.focus==0);
     for(int n=0;n<32;n++)h.input(R1);
     auto box=grid.stack();
-    assert(box.x>=0 && box.y>=0 && box.x+box.w<=960 && box.y+3*box.h+12<=540);
-    assert(grid.draw());h.input(Cross);assert(!grid.editing && grid.active);
+    assert(box.x>=0 && box.y>=0 && box.x+box.w<=1920 && box.y+3*box.h+24<=1080);
+    assert(grid.visit([](auto...){ }));h.input(Cross);assert(!grid.editing && grid.active);
     h.back();assert(!grid.active);
 
     plz::Hub reader;reader.home();
@@ -163,7 +172,10 @@ static void networkGrid(const std::string& base){
     assert(reader.mosaic.reading && !reader.toolsOpen && reader.reading);
     for(int n=0;n<300 && !reader.mosaic.ready(0);n++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     int left=0;
-    assert(reader.mosaic.ready(0) && (reader.bookPane(left)[270*960+480]&255)>230 && !left);
+    assert(reader.mosaic.ready(0) && reader.bookPane(left) && !left);
+    assert(reader.mosaic.visit([](int,const uint32_t* data,int w,int h,auto...){
+        assert(data && (data[(h/2)*w+w/2]&255)>230);
+    }));
     reader.input(TouchPad);assert(reader.bookPane(left) && left);
     reader.input(R3);assert(reader.mosaic.muted);
     reader.input(Options);assert(reader.toolsOpen && !reader.bookPane(left));
@@ -477,17 +489,27 @@ int main(int argc,char** argv){
     assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
     h.home();click("Games");click("Connect to Sunshine");enter("https://host.invalid/?token=x");
     assert(!h.pcMenu && h.sunshine.empty());
-    click("Direct stream quality");assert(h.pcFullHd);
-    {plz::Hub restored;restored.load();assert(restored.pcFullHd);}
+    assert(h.pcQuality.height==2160 && h.pcQuality.fps==60 && h.pcQuality.hevc);
+    click("Direct stream quality");assert(h.pcQuality.height==1440);
+    click("Frame rate");click("Video codec");
+    {plz::Hub restored;restored.load();
+        assert(restored.pcQuality.height==1440 && restored.pcQuality.fps==120 && !restored.pcQuality.hevc);}
+    for(int height:{1080,720,2160}){click("Direct stream quality");assert(h.pcQuality.height==height);}
+    click("Frame rate");click("Frame rate");click("Video codec");
     click("Connect to Sunshine");enter("127.0.0.1:1");
     assert(h.pcMenu && h.page.title=="Moonlight" && !h.game.live());
     h.input(PadButtons::Circle);assert(!h.pcMenu && h.page.title=="Game streaming");
     h.home();click("Games");click("Play Moonlight here");enter("https://games.example.net");
     assert(secret);std::string gateway(64,'b');enter(gateway.c_str());
     assert(url=="https://games.example.net/roku/start" && header=="Authorization: Bearer "+gateway);
-    assert(post==R"({"audio":true,"mode":"moonlight"})" && range=="X-Pleazyng-Video: 720p");
+    assert(post==R"({"audio":true,"mode":"moonlight"})" && range=="X-Pleazyng-Video: source");
     assert(codec=="X-Pleazyng-Codec: h264");
     auto auth=std::string(64,'c');
+    reply(R"({"session":")"+auth+R"(","gamepad":true,"audio":true})");
+    assert(!h.game.live() && url=="https://games.example.net/roku/end");
+    reply("",204);click("Legacy gateway fallback");assert(h.legacyGateway);
+    click("Play Moonlight here");enter("https://games.example.net");enter(gateway.c_str());
+    assert(range=="X-Pleazyng-Video: 720p");
     reply(R"({"session":")"+auth+R"(","gamepad":true,"audio":true})");
     assert(h.game.live() && h.game.analog && h.game.stereo);
     h.pumpGame();assert(range=="X-Pleazyng-Sequence: frame" && header=="Authorization: Bearer "+auth);

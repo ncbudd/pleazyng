@@ -28,10 +28,10 @@ def run(binary):
             video = Path(tmp) / f'{i}.mp4'
             subprocess.run([
                 'ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
-                f'color={color}:s=1920x1080:r=24', '-f', 'lavfi', '-i',
+                f'color={color}:s={"3840x2160" if i == 1 else "1920x1080"}:r=24', '-f', 'lavfi', '-i',
                 f'sine=frequency={330*(i+1)}:sample_rate=44100',
                 '-t', '6', '-c:a', 'aac', '-c:v', 'libx264', '-preset', 'ultrafast',
-                '-pix_fmt', 'yuv420p', '-threads', '2', '-movflags', '+faststart', video,
+                '-pix_fmt', 'yuv420p', '-colorspace', 'smpte170m', '-threads', '2', '-movflags', '+faststart', video,
             ], check=True)
             server.feeds['/' + video.name] = (f'pane-{i}', video.read_bytes())
         (Path(tmp) / 'direct.mp4').write_bytes(server.feeds['/0.mp4'][1])

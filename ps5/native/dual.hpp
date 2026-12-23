@@ -19,7 +19,8 @@ static const AVDOVIDecoderConfigurationRecord *plz_dv_config(const AVCodecParame
 static int plz_find_el(AVFormatContext *fmt,int video,int attach){
     if(!fmt || video<0 || (unsigned)video>=fmt->nb_streams || fmt->nb_programs>1)return -1;
     AVCodecParameters *bl=fmt->streams[video]->codecpar;
-    if(bl->codec_id!=AV_CODEC_ID_HEVC || bl->width<2 || bl->height<2)return -1;
+    if(bl->codec_id!=AV_CODEC_ID_HEVC || bl->width<2 || bl->height<2 ||
+       ((bl->width|bl->height)&1) || bl->width>4096 || bl->height>2160)return -1;
     const AVDOVIDecoderConfigurationRecord *bc=plz_dv_config(bl);
     if(bc && (bc->dv_profile!=7 || !bc->bl_present_flag))return -1;
     int index=-1;
@@ -31,7 +32,10 @@ static int plz_find_el(AVFormatContext *fmt,int video,int attach){
         const AVDOVIDecoderConfigurationRecord *ec=plz_dv_config(p);
         if(index!=-1 || !ec || ec->dv_profile!=7 || !ec->el_present_flag ||
            ec->bl_present_flag || !ec->rpu_present_flag ||
-           p->width!=bl->width/2 || p->height!=bl->height/2 || p->width>1920 || p->height>1088)return -1;
+           ((p->width|p->height)&1))return -1;
+        int full=p->width==bl->width && p->height==bl->height;
+        int half=p->width==bl->width/2 && p->height==bl->height/2;
+        if(!full && !half)return -1;
         index=(int)i;
     }
     if(index<0)return -1;

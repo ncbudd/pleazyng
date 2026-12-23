@@ -119,17 +119,21 @@
         IHS_StreamSessionCallbacks status{};
         status.configuring=[](IHS_Session*,IHS_SessionConfig *cfg,void *ctx){
             auto &s=*static_cast<Session*>(ctx);
-            cfg->enableAudio=true;cfg->enableHevc=false;
-            cfg->maxBitrateKbps=s.height==1080?20000:10000;
+            cfg->enableAudio=true;cfg->enableHevc=s.quality.hevc;
+            cfg->maxBitrateKbps=s.quality.bitrate();
             cfg->maxResolutionX=cfg->displayWidth=s.width;
             cfg->maxResolutionY=cfg->displayHeight=s.height;
-            cfg->refreshRateNum=60;cfg->refreshRateDen=1;
+            cfg->refreshRateNum=s.quality.fps;cfg->refreshRateDen=1;
         };
         status.connected=[](IHS_Session *link,void*){IHS_SessionHIDNotifyDeviceChange(link);};
         status.disconnected=[](IHS_Session*,void *ctx){static_cast<Session*>(ctx)->ended=true;};
         IHS_StreamVideoCallbacks videoCallbacks{};
-        videoCallbacks.start=[](IHS_Session*,const IHS_StreamVideoConfig *cfg,void*){
-            return cfg && cfg->codec==IHS_StreamVideoCodecH264?0:-1;
+        videoCallbacks.start=[](IHS_Session*,const IHS_StreamVideoConfig *cfg,void* ctx){
+            auto* s=static_cast<Session*>(ctx);
+            if(!cfg || !s || cfg->width>4096 || cfg->height>2160)return -1;
+            bool hevc=cfg->codec==IHS_StreamVideoCodecHEVC;
+            if(hevc?!s->quality.hevc:cfg->codec!=IHS_StreamVideoCodecH264)return -1;
+            return s->video.configure(hevc,cfg->codecData,cfg->codecDataLen)?0:-1;
         };
         videoCallbacks.submit=[](IHS_Session *link,IHS_Buffer *b,IHS_StreamVideoFrameFlag,void *ctx){
             uint16_t id=IHS_SessionLastSubmittedVideoFrameId(link);
@@ -166,5 +170,5 @@
             IHS_SessionThreadedJoin(link);
         }
         IHS_SessionDestroy(link);
-        return showing?"Steam disconnected":"Steam did not send playable H.264 video";
+        return showing?"Steam disconnected":"Steam did not send playable H.264 or HEVC video";
     }

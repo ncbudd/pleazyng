@@ -55,14 +55,14 @@
                 previewAudio.put(previewAudio.token(h.game.alongside?int(h.panes.size()):0),pcm.data(),pcm.size());
             }else if(h.game.avc){
                 if(!h.gameDecoder.receive(data,len,seq-after,h.picture,h.pw,h.ph)){
-                    h.endGame("Game decode failed. Choose H.264 up to 1080p on the host.");return;
+                    h.endGame("Game decode failed. Choose H.264 up to 4K on the host.");return;
                 }
                 if(h.mosaic.active)h.mosaic.gameFrame(h.picture.data(),h.pw,h.ph);
             }else{
                 int w=0,height=0,c=0;
                 auto bytes=reinterpret_cast<const stbi_uc*>(data);
                 if(bytes[0]!=0xff || !stbi_info_from_memory(bytes,(int)len,&w,&height,&c) ||
-                   w>1920 || height>1088 || w<1 || height<1){
+                   w>4096 || height>2160 || w<1 || height<1){
                     h.endGame("Invalid game frame");return;
                 }
                 h.picture.clear();h.drawPage(string(data,len));
@@ -92,11 +92,11 @@
             game.padPending=true;poll(Pad,"input",state);
         }
     }
-    bool gamePad(uint32_t keys,int lx,int ly,int rx,int ry,int lt,int rt){
+    bool gamePad(uint32_t keys,int lx,int ly,int rx,int ry,int lt,int rt,const PcStream::Pad* extra=nullptr){
         using namespace PadButtons;
         if(!visible || !game.live())return false;
         uint32_t pressed=keys & ~game.lastButtons;game.lastButtons=keys;
-        if(keys&TouchPad){
+        if((keys&TouchPad) && (!game.direct || (keys&Options) || game.alongside)){
             if(keys&Options){endGame("Game closed");abandonResolution();return true;}
             if(mosaic.active){
                 if(pressed&Triangle){
@@ -111,9 +111,13 @@
                     if(pressed&Down)mosaic.mute();
                 }
             }
-            keys=0;lx=ly=rx=ry=128;lt=rt=0;
+            keys=0;lx=ly=rx=ry=128;lt=rt=0;extra=nullptr;
         }
-        if(game.direct){computer.input({keys,lx,ly,rx,ry,lt,rt});return true;}
+        if(game.direct){
+            PcStream::Pad pad=extra?*extra:PcStream::Pad{};
+            pad.keys=keys;pad.lx=lx;pad.ly=ly;pad.rx=rx;pad.ry=ry;pad.lt=lt;pad.rt=rt;
+            computer.input(pad);return true;
+        }
         static constexpr uint32_t mapping[]={Cross,Circle,Square,Triangle,0x1,0,Options,L3,R3,L1,R1,Up,Down,Left,Right};
         int mask=0;
         for(int i=0;i<15;i++)if(keys&mapping[i])mask|=1<<i;
@@ -149,13 +153,17 @@
                         if(!gameKey(key)){page.hint="Invalid game session";return;}
                         game={};game.base=base;game.key=key;game.alongside=alongside;game.large=!alongside;
                         game.avc=cJSON_IsTrue(prop(j.get(),"h264"));
+                        if(!game.avc && !legacyGateway){
+                            endGame("Gateway lacks source video. Update the gateway or enable legacy JPEG in Games.");
+                            return;
+                        }
                         game.stereo=cJSON_IsTrue(prop(j.get(),"audio"));
                         game.analog=cJSON_IsTrue(prop(j.get(),"gamepad"));
                         picture.clear();pw=ph=0;
                         page.hint="Touchpad + Options closes the game";
                         if(alongside){++generation;abandonResolution();busy=true;resolvePane(0);}
                         else previewAudio.select(0);
-                    },true,4096,"X-Pleazyng-Video: 720p",false,true);
+                    },true,4096,legacyGateway?"X-Pleazyng-Video: 720p":"X-Pleazyng-Video: source",false,true);
             },true);
         });
     }

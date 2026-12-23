@@ -50,26 +50,35 @@
                 std::unique_ptr<PendingPane> req(static_cast<PendingPane*>(arg));
                 auto& h=*req->owner;
                 if(!h.visible || !h.busy || req->version!=h.generation || req->index!=h.resolved.size())return;
-                // Prefer a direct playable rendition within the preview budget,
-                // then an eligible server fallback. Never forward bearer headers
-                // to an untrusted redirect or to a nested playlist.
-                if(ok && choices)for(int pass=0;pass<2;++pass)for(int i=0;i<count;++i){
-                    auto& c=choices[i];
-                    if(!!c.fallback!=pass || c.needs_resolver || c.width>1920 || c.height>1088 || !web(c.url))continue;
-                    string agent=c.headers;
-                    PartAccess access;
-                    if(agent.compare(0,14,"X-Plex-Token: ")==0){
-                        string provider,item;
-                        if(!splitSource(h.panes[req->index],provider,item) ||
-                           !access.bind(provider,c.url,agent,c.size_bytes,evo_net_http_get_sync))continue;
-                        agent.clear();
-                    }else if(!agent.empty()){
-                        if(agent.compare(0,12,"User-Agent: "))continue;
-                        agent.erase(0,12);
-                        if(agent.size()>=2 && agent.substr(agent.size()-2)=="\r\n")agent.resize(agent.size()-2);
-                        if(agent.find_first_of("\r\n")!=string::npos)continue;
+                // Prefer the highest resolution compatible direct rendition,
+                // preserving provider order for ties. Only use a fallback if
+                // there is no usable direct stream. Never forward bearer headers.
+                if(ok && choices)for(int pass=0;pass<2;++pass){
+                    int best=-1;
+                    string selected,selectedAgent;
+                    PartAccess key;
+                    for(int i=0;i<count;++i){
+                        auto& c=choices[i];
+                        if(!!c.fallback!=pass || c.needs_resolver || c.width>4096 || c.height>2160 ||
+                           c.width<0 || c.height<0 || !web(c.url) || c.width*c.height<=best)continue;
+                        string agent=c.headers;
+                        PartAccess access;
+                        if(agent.compare(0,14,"X-Plex-Token: ")==0){
+                            string provider,item;
+                            if(!splitSource(h.panes[req->index],provider,item) ||
+                               !access.bind(provider,c.url,agent,c.size_bytes,evo_net_http_get_sync))continue;
+                            agent.clear();
+                        }else if(!agent.empty()){
+                            if(agent.compare(0,12,"User-Agent: "))continue;
+                            agent.erase(0,12);
+                            if(agent.size()>=2 && agent.substr(agent.size()-2)=="\r\n")agent.resize(agent.size()-2);
+                            if(agent.find_first_of("\r\n")!=string::npos)continue;
+                        }
+                        best=c.width*c.height;selected=c.url;selectedAgent=std::move(agent);key=std::move(access);
                     }
-                    h.resolved.emplace_back(c.url);h.agents.push_back(agent);h.partKeys.push_back(std::move(access));
+                    if(best<0)continue;
+                    h.resolved.push_back(std::move(selected));h.agents.push_back(std::move(selectedAgent));
+                    h.partKeys.push_back(std::move(key));
                     h.resolvePane(req->index+1);return;
                 }
                 h.abandonResolution();

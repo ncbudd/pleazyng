@@ -116,7 +116,9 @@ struct Hub {
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
-        cJSON_AddItemToObject(j.get(),"directFullHd",cJSON_CreateBool(pcFullHd));
+        cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
+        cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
+        cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
         gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
@@ -150,7 +152,14 @@ struct Hub {
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
-        pcFullHd=cJSON_IsTrue(prop(j.get(),"directFullHd"));
+        pcQuality={};
+        auto* size=prop(j.get(),"directHeight");
+        auto* rate=prop(j.get(),"directFps");
+        if(cJSON_IsNumber(size))pcQuality.height=size->valueint;
+        else if(auto* legacy=prop(j.get(),"directFullHd"))pcQuality.height=cJSON_IsTrue(legacy)?1080:720;
+        if(cJSON_IsNumber(rate))pcQuality.fps=rate->valueint;
+        pcQuality.hevc=!cJSON_IsFalse(prop(j.get(),"directHevc"));
+        if(!pcQuality.valid())pcQuality={};
         string host,address=str(j.get(),"sunshine");int port=0;
         if(pcAddress(address,host,port))sunshine=address;
         gridRead(prop(j.get(),"multiview"));readMarks(j.get());readPicks(j.get());
@@ -501,7 +510,7 @@ struct Hub {
     }
     void paneMenu(bool remember=true){
         show("Multiview","2 to 4 sources. Triangle changes layout. Square pins audio. R3 mutes. Options saves and closes.",remember);
-        if(panes.size()>=2)add("Watch together","Up to 1080p per source","Play",[this]{
+        if(panes.size()>=2)add("Watch together","Original streams up to 4K","Play",[this]{
             watch();
         });
         gridActions();
@@ -641,7 +650,7 @@ struct Hub {
         if(game.live() && !busy && (game.large || mosaic.active)){
             evo_rmlui_image_params_t p{};
             p.title=game.large?"Touchpad + Options  Close":"Touchpad + Triangle  Fullscreen    L1 / R1 with Touchpad  Audio";
-            p.pixels=game.large?(picture.empty()?nullptr:picture.data()):mosaic.draw();
+            p.pixels=game.large && !picture.empty()?picture.data():nullptr;
             p.w=game.large?pw:Mosaic::width;p.h=game.large?ph:Mosaic::height;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }
@@ -653,7 +662,7 @@ struct Hub {
             if(mosaic.reading)title+="   /   L3  Audio     R3  Mute     Touchpad  Move     Circle  Stop panes";
             else if(!grid)title+=zoom?"   /   D-pad  Pan     L1 / R1  Turn     Triangle  Zoom":"   /   Triangle  Zoom     Options  Reading menu";
             p.title=title.c_str();
-            p.pixels=grid?mosaic.draw():(picture.empty()?nullptr:picture.data());
+            p.pixels=!grid && !picture.empty()?picture.data():nullptr;
             p.w=grid?Mosaic::width:pw;p.h=grid?Mosaic::height:ph;p.loaded=p.pixels!=nullptr;
             evo_rmlui_update_image(&p);evo_rmlui_render_image(fb,w,h);return;
         }

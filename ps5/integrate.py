@@ -386,8 +386,26 @@ extern "C" const plztv::Details *pleazyng_details(){
     auto &h=plz::hub();
     return h.inList?h.page.details.get():nullptr;
 }
-extern "C" const uint32_t *pleazyng_book_pane(int *left){
-    return plz::hub().bookPane(*left);
+using PlzPaint=void(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
+extern "C" int pleazyng_mosaic(bool book,PlzPaint paint,void* ctx){
+    auto& h=plz::hub();
+    int left=0;
+    if(!h.visible || !h.mosaic.active)return 0;
+    if(book){if(!h.bookPane(left))return 0;}
+    else if(h.reading || (h.game.live() && h.game.large))return 0;
+    h.mosaic.visit([&](int i,const uint32_t* p,int w,int h,int x,int y,int width,int height,
+                       bool focus,bool audio,unsigned version,bool ended){
+        if(book){
+            x=(left?40:1208)+x*672/1920;y=351+y*378/1080;
+            width=width*672/1920;height=height*378/1080;
+        }
+        paint(ctx,i,p,w,h,x,y,width,height,focus,audio,version,ended);
+    });
+    return left?-1:1;
+}
+extern "C" bool pleazyng_game_frame(const void* pixels){
+    auto& h=plz::hub();
+    return h.game.live() && h.game.large && pixels && pixels==h.picture.data();
 }
 extern "C" void pleazyng_viewport(const void *pixels,float *x,float *y,float *w,float *h){
     plz::hub().viewport(pixels,*x,*y,*w,*h);
@@ -406,19 +424,51 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
 """)
     extra=app / "ui_kit/src/evo_hui_extra.cpp"
     replace(extra, 'void ReaderScreen::set(const evo_rmlui_reader_params_t &p)', """
-extern "C" const uint32_t *pleazyng_book_pane(int*);
+using PlzPaint=void(*)(void*,int,const uint32_t*,int,int,int,int,int,int,bool,bool,unsigned,bool);
+extern "C" int pleazyng_mosaic(bool,PlzPaint,void*);
+extern "C" bool pleazyng_game_frame(const void*);
+struct PlzScene {DrawList& list;const Context& ctx;};
+static void pleazyngPane(void* user,int i,const uint32_t* pixels,int w,int h,int x,int y,
+                         int width,int height,bool focus,bool sound,unsigned version,bool ended){
+    auto& scene=*static_cast<PlzScene*>(user);
+    auto& list=scene.list;
+    Rect box{float(x),float(y),float(width),float(height)};
+    auto border=focus?kWhite:Color::rgb(0x262321);
+    list.rounded_rect(box,0,ended && !pixels?Color::rgb(0x683329):kBlack);
+    if(pixels && w>0 && h>0){
+        // The version identifies a new picture even for small regions of change.
+        uint64_t tag=0xf1ee000000000000ULL|(uint64_t(i)<<32)|version;
+        auto tex=scene.ctx.textures.pixels(pixels,w,h,tag);
+        float scale=std::min(box.w/w,box.h/h);
+        Rect fit{box.cx()-w*scale*.5f,box.y+(box.h-h*scale)*.5f,w*scale,h*scale};
+        if(tex)list.image(tex,fit,::hui::gfx::kFullUv,kWhite);
+    }
+    for(float dy:{0.f,box.h-3})list.rounded_rect({box.x,box.y+dy,box.w,3},0,border);
+    for(float dx:{0.f,box.w-3})list.rounded_rect({box.x+dx,box.y,3,box.h},0,border);
+    if(sound)list.rounded_rect({box.x+10,box.y+box.h-14,box.w/5,8},2,Color::rgb(0xd2eb8c));
+}
 static int pleazyngCompanion(DrawList& list,const Context& ctx){
-    int left=0;
-    auto *pixels=pleazyng_book_pane(&left);
-    if(!pixels)return 0;
-    auto tex=ctx.textures.pixels(pixels,960,540,reinterpret_cast<uint64_t>(pixels));
-    Rect box{left?40.f:1208.f,351,672,378};
-    list.rounded_rect(box.inset(-4),5,kWhite.with_alpha(.22f));
-    if(tex)list.image(tex,box,::hui::gfx::kFullUv,kWhite);
-    return left?-1:1;
+    PlzScene scene{list,ctx};
+    return pleazyng_mosaic(true,pleazyngPane,&scene);
 }
 
 void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
+    replace(extra, '    if (loaded_ && pixels_ && w_ > 0 && h_ > 0)', """    PlzScene scene{list,ctx};
+    bool grid=pleazyng_mosaic(false,pleazyngPane,&scene)!=0;
+    if (grid || (loaded_ && pixels_ && w_ > 0 && h_ > 0))""")
+    replace(extra,'uint32_t tex = ctx.textures.pixels(pixels_, w_, h_, reinterpret_cast<uint64_t>(pixels_));',
+            """uint32_t tex = grid?0:ctx.textures.pixels(pixels_, w_, h_, pleazyng_game_frame(pixels_)
+                          ?0xf1ef000000000000ULL:reinterpret_cast<uint64_t>(pixels_));""")
+    replace(extra,'std::string t = title_ + "   " + dim;', 'std::string t = grid ? title_ : title_ + "   " + dim;')
+    # Short-lived texture keys for video. Release after the GPU's in-flight
+    # buffers have retired, independently of source size and layout.
+    replace(view,'std::snprintf(key, sizeof(key), "px:%p:%dx%d:%llx:%llx",',
+            """bool streaming=(tag>>48)==0xf1ee || (tag>>48)==0xf1ef;
+    std::snprintf(key, sizeof(key), streaming?"mv:%p:%dx%d:%llx:%llx":"px:%p:%dx%d:%llx:%llx",""")
+    replace(view, """if (it->first.compare(0, 3, "px:") == 0 && ++it->second.idle_frames >
+            (it->first.find(":960x540:") != std::string::npos ? 4 : 120))""",
+            """bool video=it->first.compare(0,3,"mv:")==0;
+        if ((video || it->first.compare(0,3,"px:")==0) && ++it->second.idle_frames > (video?4:120))""")
     replace(extra,'    Rect card{lx, 220, 1824.0f - lx, 760};',"""    const int pane=pleazyngCompanion(list,ctx);
     if(pane)lx=pane<0?744.f:40.f;
     Rect card{lx, 220, pane?1136.f:1824.0f-lx, 760};""")
@@ -488,15 +538,46 @@ def gaming(app):
     launch=app / "core/src/screens/LaunchScreen.cpp"
     with launch.open("a") as out:
         out.write("""
-extern "C" bool pleazyng_game_input(uint32_t buttons,int lx,int ly,int rx,int ry,int lt,int rt){
-    return plz::hub().gamePad(buttons,lx,ly,rx,ry,lt,rt);
+extern "C" bool pleazyng_game_input(const plz::PcStream::Pad* p){
+    return plz::hub().gamePad(p->keys,p->lx,p->ly,p->rx,p->ry,p->lt,p->rt,p);
 }
 """)
     application=app / "core/src/Application.cpp"
     replace(application,'#include "evo/Application.hpp"','''#include "evo/Application.hpp"
-extern "C" bool pleazyng_game_input(uint32_t,int,int,int,int,int,int);''')
-    replace(application,'            if (evo_browser_bps5_owns_pad()) {','''            if (pleazyng_game_input(padData.buttons,padData.leftStick.x,padData.leftStick.y,
-                    padData.rightStick.x,padData.rightStick.y,padData.analogButtons.l2,padData.analogButtons.r2)) {
+#include "pleazyng/direct.hpp"
+extern "C" bool pleazyng_game_input(const plz::PcStream::Pad*);
+extern "C" int scePadSetVibrationMode(int,int);
+extern "C" int scePadSetVibration(int,const void*);
+extern "C" int scePadSetLightBar(int,const void*);
+extern "C" int scePadResetLightBar(int);
+extern "C" int scePadSetMotionSensorState(int,bool);
+static void pleazyng_feedback(int handle){
+    if(handle<0)return;
+    auto& f=plz::PcStream::feedback();
+    int motors=f.motors.exchange(-1),rgb=f.light.exchange(-1),motion=f.sensors.exchange(-1);
+    if(motors>=0){
+        const uint8_t values[]={uint8_t(motors>>8),uint8_t(motors)};
+        scePadSetVibrationMode(handle,2);
+        scePadSetVibration(handle,values);
+    }
+    if(rgb==0x1000000)scePadResetLightBar(handle);
+    else if(rgb>=0){
+        const uint8_t values[]={uint8_t(rgb>>16),uint8_t(rgb>>8),uint8_t(rgb),255};
+        scePadSetLightBar(handle,values);
+    }
+    if(motion>=0)scePadSetMotionSensorState(handle,motion!=0);
+}''')
+    replace(application,'            if (evo_browser_bps5_owns_pad()) {','''            pleazyng_feedback(m_padHandle);
+            plz::PcStream::Pad streamPad{padData.buttons,padData.leftStick.x,padData.leftStick.y,
+                padData.rightStick.x,padData.rightStick.y,padData.analogButtons.l2,padData.analogButtons.r2};
+            streamPad.count=std::min<unsigned>(2,padData.touchData.touchNum);
+            for(unsigned i=0;i<streamPad.count;i++){
+                auto& t=padData.touchData.touch[i];
+                streamPad.touches[i]={t.x,t.y,t.id};
+            }
+            std::memcpy(streamPad.gyro,padData.angularVelocity,sizeof(streamPad.gyro));
+            std::memcpy(streamPad.acceleration,padData.acceleration,sizeof(streamPad.acceleration));
+            if (pleazyng_game_input(&streamPad)) {
                 pressed=held=released=0;
             } else if (evo_browser_bps5_owns_pad()) {''')
     # Only game polls opt in. Preserve the gateway's media sequence in the
