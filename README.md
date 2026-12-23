@@ -230,7 +230,7 @@ This table is a snapshot of downstream work and its current limits. The linked u
 
 ### PS5 homebrew and PS5 Linux
 
-[PS5 builds](https://github.com/snapetech-org/pleazyng/actions/workflows/build-ps5.yml) include a native image and folder ZIP for PS5 and PS5 Pro. The independent client is based on [EVO Player](https://github.com/sainsaji/EVO-PLAYER-PS5). For the full Flutter app under Linux, use the console launcher in the x64 portable bundle. See [downloads, controller shortcuts and qualification status](docs/maintainers/ps5.md). The native port is experimental and has not yet been tested on a physical console.
+[PS5 builds](https://github.com/snapetech-org/pleazyng/actions/workflows/build-ps5.yml) include a native image and folder ZIP for PS5 and PS5 Pro. The independent client is based on [EVO Player](https://github.com/sainsaji/EVO-PLAYER-PS5). The controller menu includes library playback, multiview, Seerr, podcasts, music, audiobooks, reading, account sign-in and bundled game streaming clients. For the Flutter interface and desktop processing tools on PS5 Linux, extract `pleazyng-ps5-linux-x64.tar.xz` and run `./pleazyng-ps5.sh`. See [downloads, controller shortcuts and qualification status](docs/maintainers/ps5.md). The native port is experimental and has not yet been tested on a physical console.
 
 <details>
 <summary>Install with a package manager</summary>

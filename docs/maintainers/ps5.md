@@ -1,6 +1,6 @@
 # Pleazyng on PS5
 
-Choose **PS5 homebrew** to launch directly on the console. Choose **PS5 Linux** if you already use Linux on the console and want Pleazyng's full Flutter interface, Linux plug-ins and account support. Neither route requires a separate Pleazyng server.
+Choose **PS5 homebrew** to launch directly on the console. Choose **PS5 Linux** if you already use Linux on the console and want Pleazyng's full Flutter interface, desktop plug-ins and processing tools. Neither route requires a separate Pleazyng server.
 
 ## Native homebrew
 
@@ -15,9 +15,9 @@ Get the **ps5-native** artifact from a successful [PS5 workflow](https://github.
 | File | Use |
 | --- | --- |
 | `pleazyng-ps5-PPSA98637.ffpfsc` | For an image-capable launcher. Use the installed name `PPSA98637.ffpfsc` in the launcher's homebrew folder. |
-| `pleazyng-ps5-PPSA98637.zip` | For a folder launcher. Extract the included `PPSA98637` directory alongside other homebrew titles. Keep `eboot.bin`, `sce_module`, `sce_sys` and `assets` together. |
+| `pleazyng-ps5-PPSA98637.zip` | For a folder launcher. Extract the included `PPSA98637` directory alongside other homebrew titles. Keep the entire folder together, including `eboot.bin`, `moonlight.bin`, `steam.bin`, `sce_module`, `sce_sys` and `assets`. |
 | `pleazyng-ps5-provenance.json` | Version, Pleazyng commit, pinned components, file hashes and build qualification. |
-| `pleazyng-ps5-source.tar.gz` | Modified player sources, UI sources, FFmpeg archive, notices, configuration and build instructions. |
+| `pleazyng-ps5-source.tar.gz` | Modified player, streaming client and UI sources, FFmpeg archive, notices, configuration and build instructions. You can skip this download when installing. |
 
 Install **one** of the two formats. The game-category tile is called Pleazyng. Folder installations update by replacing the app folder when the player is closed. An image installation with the canonical name in a supported launcher directory can check GitHub for newer published Pleazyng releases. Review and accept the update before replacement. A workflow artifact alone is invisible to that updater.
 
@@ -27,30 +27,44 @@ The phone diagnostics page keeps playback details local. Opening a GitHub draft 
 
 ### First play
 
-1. Select Plex, Jellyfin or Emby from Home. Complete the service's pairing or sign-in flow. The **Live TV** and **Xtream** tiles open their own setup screens.
-2. Press **Triangle** on Home to switch between the server shortcuts and the library, including file browsing, saved items and settings. **All Sources** opens the complete provider picker.
+1. Select **Continue watching** to open Home or **Media servers** to open the source picker. Select Plex, Jellyfin or Emby. Complete the service's pairing or sign-in flow. The **Live TV** and **Xtream** tiles open their own setup screens.
+2. Press **Square** on Home to reopen the Pleazyng menu. Press **Triangle** on Home to switch between the server shortcuts and the library, including file browsing, saved items and settings. **All Sources** opens the complete provider picker.
 3. Use the D-pad to move, Cross to select and Circle to go back. Play a title, select a subtitle or audio track and stop. Choose the title on Home to resume. Options on a recent item removes it from the local list.
 
 The native client uses the EVO media engine, its FFmpeg fallback and native controller interface. The console and connected display determine the actual decoder, audio route and HDR output. A tone-mapped Dolby Vision stream does not prove native Dolby Vision output or Profile 7 FEL playback.
 
-### Feature boundaries
+### Controller guide
 
-| Area | Native PS5 | PS5 Linux |
-| --- | --- | --- |
-| Films and TV | Plex, Jellyfin, Emby, recent items, subtitles, audio tracks, network and local files | Existing Pleazyng players and server integrations |
-| Live TV | M3U and Xtream provider flows | Existing Linux Live TV features |
-| Books, dedicated music and podcast libraries, Seerr, account entitlements, Moonlight and multiview | No Flutter feature parity claim. These workflows use the Linux edition. | Full Linux client, subject to provider and device support |
-| Settings and sign-in | Own data directory and provider sessions | Ordinary Linux profile and credentials |
+| Menu item | How to use it |
+| --- | --- |
+| Multiview | Choose two to four direct video URLs or recent direct streams and files. Select **Watch together**. Left and Right switch the highlighted pane and its sound. Cross opens that source through the main player. Circle closes the grid. |
+| Game streaming | Select Moonlight or Steam Remote Play, confirm the switch, then pair with your host in the client. Relaunch Pleazyng to return. |
+| Seerr | Enter the HTTPS base address, including any subpath, and your server API key. Use Trending or Search. Select a title, then confirm the movie or all seasons. Requests lists recent status changes. |
+| Podcasts | Subscribe to a public HTTPS RSS or Atom feed without query parameters. Reopen it to refresh episodes. Remove a subscription through **Manage feeds**. |
+| Music and Audiobooks | Open the matching console folder or a USB drive, then choose an audio file. Recent playback supplies the resume position. |
+| Books, Comics and Magazines | Open EPUB, TXT or CBZ from the matching console folder or USB. Left and Right page through a book, Up and Down scroll text, L1 and R1 change chapters or comic pages and Triangle changes text size. Circle saves your position. |
+| Pleazyng account | Select the original store, then enter your existing account handle and password. Check lifetime access or sign out. Purchases and account recovery remain in the store clients. |
+| Settings | Open the player's video, display, track, subtitle and audio options. Verify upscaling and motion smoothing on the intended console and display. |
+
+The console folders are `Music`, `Audiobooks`, `Books`, `Comics` and `Magazines` under the currently displayed storage root. Open a shelf once to create its local folder. The reader uses the EPUB spine for text, sorts CBZ pages numerically and reads JPEG, PNG and BMP images. It skips encrypted entries. Use the full Linux edition for PDF, CBR, CB7 and provider-backed reading.
+
+Multiview uses software decoding, one decoder thread per pane, up to 1920 × 1088 input per feed and 480 × 270 previews. It mixes one selected stereo source at 48 kHz. Use direct playback addresses. Provider links requiring a new login or additional headers cannot be resolved in a preview. The main player retains its own decode and display path. Four simultaneous streams and audio sync need console measurements.
+
+The Pleazyng session and Seerr key are held in memory. A game client switch drops them. Use **Sign out** before switching to revoke a Pleazyng session on the server. Authenticated requests require a trusted certificate and refuse redirects. The library file stores the Seerr address, public subscriptions, file paths and reader positions. Existing player history may contain playback links. Use public addresses for subscriptions and direct streams.
+
+### Native and Linux scope
+
+Native uses a controller menu on the EVO engine. The Linux edition runs the Flutter interface, libmpv, the desktop media processing tools and existing library integrations. The native controls cover a subset of the desktop workflows. In particular, native reading is local, account access is for sign-in and entitlement checks, and game clients run in separate processes. Native Profile 7 FEL processing, desktop neural tools and feature parity with Flutter have not been verified.
 
 ## PS5 Linux
 
-For pre-release testing, [the Linux validation workflow](https://github.com/snapetech-org/pleazyng/actions/workflows/ps5-linux.yml) builds the portable x64 client and runs the layout checks in separate desktop and console sessions. Extract the outer `ps5-linux` workflow ZIP and check the tarball against `SHA256SUMS.txt`. The console archive excludes the Intel GPU and NPU plugins and NVIDIA-specific GStreamer components. CPU inference, WebGPU, software video and the full Linux media tools stay available. Packaging compares every retained file with the desktop build.
+For pre-release testing, [the Linux validation workflow](https://github.com/snapetech-org/pleazyng/actions/workflows/ps5-linux.yml) builds the portable x64 client and runs the layout checks in separate desktop and console sessions. Extract the outer `ps5-linux` workflow ZIP and check the tarball against `SHA256SUMS.txt`. The console archive excludes the Intel GPU and NPU plugins and NVIDIA-specific GStreamer components. CPU inference, WebGPU, software video and the full Linux media tools stay available. Packaging compares every retained file with the desktop build and preserves shared libraries as hard links. The regular desktop x64 tarball stays unchanged.
 
 Extract `pleazyng-ps5-linux-x64.tar.xz`. Start `./pleazyng-ps5.sh` in that folder from your graphical Linux session. It selects the TV home layout and fullscreen for that launch while retaining Linux rendering and gamepad handling. The normal `./pleazyng.sh` entry point keeps the user's desktop preferences. No additional runtime download is required. This tarball runs inside Linux, outside the PS5 home screen.
 
 ## Building and verification
 
-Use Linux x86-64 with Docker, Git, Python 3.11 or newer, Node.js 20 or newer, g++, curl and ImageMagick. Use a clean checkout. Run from the repository root.
+Use Linux x86-64 with Docker, Git, Python 3.11 or newer, Node.js 20 or newer, g++, curl, ImageMagick, pkg-config, FFmpeg and development headers for zlib, libxml2, libavcodec, libavformat, libavutil, libswresample and libswscale. Use a clean checkout. Run from the repository root.
 
 ```sh
 bash ps5/test.sh
@@ -61,7 +75,7 @@ python3 ps5/release.py verify ps5/build "${version%%+*}" "$(git rev-parse HEAD)"
 
 The standalone workflow runs for native source changes on main and supports manual dispatch. It builds with read-only repository permission. The full release workflow uses the validated product commit and version. It downloads this run's packages, rechecks the build record and required content, attests each output and includes the files in the global checksum and size manifests. A failed or absent native build blocks fresh publication. Apple-only append operations leave an existing published release intact.
 
-The source distribution includes the prepared player tree. To rebuild directly in that tree on a Linux host matching the container's default user ID, use its Dockerfile and the same FFmpeg and app-module commands as `pleazyng/ps5/build.sh`. Network access is needed for the pinned toolchain dependencies. The player tree is already patched. Reapplying the patch is unnecessary.
+The source distribution includes the prepared player tree. From the extracted source root, run `python3 -B pleazyng/ps5/streaming.py player` to stage the exact client releases. Use the prepared player's Dockerfile and the same FFmpeg and app-module commands as `pleazyng/ps5/build.sh` on a Linux host matching the container's user ID. Network access is needed for pinned dependencies. The source archives for both streaming clients are in `streaming/`. The player tree is already patched. Reapplying the patch is unnecessary.
 
 ### Console acceptance
 
@@ -74,9 +88,15 @@ Record the package SHA-256, console model, firmware, launcher, display and recei
 | Library | Each shortcut opens the correct setup or server. Triangle switches both ways. Resume, removal, next episode and server progress agree. |
 | Streams | Validate 1080p AVC, 4K HEVC Main 10, HDR10, unsupported codec fallback, seek, A/V sync, subtitles and track changes. Record the actual output. |
 | TV and network | Test M3U, Xtream, guide loading, channel changes, dropped connections, local storage and network shares. |
+| Multiview | Switch between independent feeds with distinguishable sound, close during connection, reopen and promote a pane to fullscreen. Check audio sync and memory. |
+| Game streaming | Test each client from both ZIP and image installations. Pair, stream video and audio, use the controller, quit and relaunch Pleazyng. Confirm the single title and its data remain intact. |
+| Books and audio | Navigate a multi-chapter EPUB, large CBZ and TXT book, save on exit, relaunch, resume an M4B and play a podcast episode. |
+| Account and Seerr | Verify keyboard privacy, sign-in, access status and sign-out. Cancel and then confirm one test request. Confirm bad credentials and redirects are refused. |
 | Updates | Check cancelled and damaged downloads preserve the old image. Confirm a valid update retains settings. |
 | Linux | Test TV focus and fullscreen, controller mapping, HDMI audio and actual libmpv hardware decoding. Confirm a later desktop launch retains existing preferences. |
 
 ## Source and credits
 
 Pleazyng's native PS5 edition adapts [EVO Player v0.14.5 by sainsaji and contributors](https://github.com/sainsaji/EVO-PLAYER-PS5/tree/3d7804bf9cd7b08857f9b75057950193ef70df48), based on [ProsperoPlayer by KINGDKAK](https://github.com/KINGDKAK/ProsperoPlayer). [PS5 Homebrew UI](https://github.com/sainsaji/ps5-homebrew-ui/tree/47f4b9868c33264716b2e92922b0d2c9d0f2ab0f) provides UI components. See [the lock file](../../ps5/lock.json), [changes](../../ps5/player.patch) and [notice](../../ps5/NOTICE). This is an independent GPL-3.0-or-later homebrew project.
+
+The build downloads [ProsperoLight 1.000.380](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.380) and [Steam Link PS5 v1.2.0](https://github.com/jmelovich/Steam-Link-PS5/releases/tag/v1.2.0). It validates the original archives and copies the game clients into the Pleazyng title. The original client tile metadata, installer utilities, test pattern and second copies of the runtime are excluded. Both use the player's runtime. ProsperoLight's original runtime uses a different SDK version marker. The launch paths and runtime compatibility require console testing. See the clients' license and third-party notices under `assets/licenses/pleazyng`.
