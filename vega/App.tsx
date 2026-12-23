@@ -8,6 +8,7 @@ import {
 import {allowGameNavigation, GameInvite, gameInvite} from './gameInvite';
 import {NativeAudio} from './NativeAudio';
 import {StoreSupport} from './StoreSupport';
+import PleazyngPrivateNetwork from '@amazon-devices/pleazyngprivatenetwork';
 
 export function App() {
   usePreventHideSplashScreen();
@@ -15,6 +16,7 @@ export function App() {
   const [invite, setInvite] = useState<GameInvite>();
   const [audio, setAudio] = useState(false);
   const positions = useRef(new Map<string, number>());
+  const homeWebView = useRef<WebView>(null);
   const [error, setError] = useState('');
   function exitGame() {
     setInvite(undefined);
@@ -60,6 +62,7 @@ export function App() {
       ) : (
         <WebView
           key="home"
+          ref={homeWebView}
           style={styles.screen}
           source={{uri: 'file:///pkg/assets/index.html'}}
           javaScriptEnabled
@@ -73,6 +76,28 @@ export function App() {
           onShouldStartLoadWithRequest={request => request.url === 'file:///pkg/assets/index.html'}
           onMessage={event => {
             const message = event.nativeEvent.data;
+            try {
+              const request = JSON.parse(message);
+              if (request?.type === 'privateNetwork' && typeof request.id === 'string' && request.request) {
+                void PleazyngPrivateNetwork.request(JSON.stringify(request.request)).then(
+                  result => {
+                    const detail = JSON.stringify({id: request.id, result});
+                    homeWebView.current?.injectJavaScript(
+                      `window.dispatchEvent(new CustomEvent('pleazyng-private-result',{detail:${detail}}));true;`,
+                    );
+                  },
+                  () => {
+                    const detail = JSON.stringify({id: request.id, error: true});
+                    homeWebView.current?.injectJavaScript(
+                      `window.dispatchEvent(new CustomEvent('pleazyng-private-result',{detail:${detail}}));true;`,
+                    );
+                  },
+                );
+                return;
+              }
+            } catch {
+              // Existing audio and invitation messages are intentionally plain text.
+            }
             if (message === 'nativeAudio') {
               setError('');
               setAudio(true);

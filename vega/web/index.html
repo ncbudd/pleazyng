@@ -107,6 +107,11 @@
         <label><span>Server URL</span><input type="url" id="server" required placeholder="https://" /></label>
         <label id="user-row"><span>Username</span><input id="username" autocapitalize="none" /></label>
         <label><span id="secret-label"></span><input id="password" type="password" /></label>
+        <details>
+          <summary>Private connection (WireGuard)</summary>
+          <label><span>WireGuard client config</span><textarea id="private-config" rows="7" autocomplete="off" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = …&#10;DNS = …&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = …&#10;AllowedIPs = …"></textarea></label>
+          <small>Used only while Pleazyng is open. The server and playback requests use this route with no direct fallback.</small>
+        </details>
         <div class="actions">
           <button id="signin">Sign in</button>
           <button type="button" id="cancel">Cancel</button>

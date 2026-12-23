@@ -2,11 +2,21 @@
 export const demoServer = "https://demo.jellyfin.org/stable";
 const pageSize = 40;
 
-export async function connect(provider, address, username, password) {
+export async function connect(provider, address, username, password, privateProxy = "") {
   const url = new URL(address.trim());
   if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href))
     throw new Error("Invalid server");
-  const base = url.href.replace(/\/+$/, "");
+  let base = url.href.replace(/\/+$/, "");
+  if (privateProxy) {
+    const route = new URL(privateProxy);
+    if (route.protocol !== "http:" || route.hostname !== "127.0.0.1" ||
+        route.username || route.password || route.search || route.hash ||
+        !/^\/[A-Za-z0-9_-]{20,80}\/$/.test(route.pathname))
+      throw new Error("Invalid private route");
+    // Every API and media request uses this loopback capability. There is no
+    // direct-network fallback if the native tunnel stops or rejects a request.
+    base = route.href.replace(/\/$/, "");
+  }
   const plex = provider === "Plex";
   const device = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
   const headers = { Accept: "application/json" };
@@ -76,18 +86,21 @@ export async function connect(provider, address, username, password) {
   };
 }
 
-export function setupLibrary(play, clear) {
+export function setupLibrary(play, clear, privateRequest) {
   const byId = id => document.getElementById(id);
   const providers = byId("providers"), login = byId("login"), library = byId("library");
   const address = byId("server"), user = byId("username"), secret = byId("password");
+  const privateConfig = byId("private-config");
   const demo = byId("demo"), message = byId("message"), list = byId("videos");
   const previous = byId("previous"), next = byId("next"), submit = byId("signin");
-  let provider, session, page, start = 0;
+  let provider, session, page, privateToken, start = 0;
   function busy(value) {
     for (const control of [...login.elements, previous, next, byId("logout")]) control.disabled = value;
   }
   function reset() {
     if (session) clear();
+    if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
+    privateToken = undefined;
     session?.logout();
     session = page = undefined;
     list.replaceChildren();
@@ -149,9 +162,26 @@ export function setupLibrary(play, clear) {
     busy(true);
     message.textContent = "Signing in…";
     try {
-      session = await connect(provider, address.value, user.value, secret.value);
+      let route = "";
+      if (privateConfig.value.trim()) {
+        const server = new URL(address.value.trim());
+        if (server.protocol !== "https:" || server.username || server.password || server.search || server.hash)
+          throw new Error("Private media servers must use an HTTPS origin.");
+        const port = server.port || "443";
+        const result = JSON.parse(await privateRequest({
+          op:"start", host:server.hostname, port, scheme:"https", config:privateConfig.value, proxy:true,
+        }));
+        if (result.error || typeof result.proxy !== "string" || typeof result.token !== "string")
+          throw new Error("Private connection could not start.");
+        route = result.proxy;
+        privateToken = result.token;
+        privateConfig.value = "";
+      }
+      session = await connect(provider, address.value, user.value, secret.value, route);
       await showVideos(0);
     } catch {
+      if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
+      privateToken = undefined;
       busy(false);
       message.textContent = "Sign-in failed. Check the HTTPS server address and credentials.";
       address.focus();

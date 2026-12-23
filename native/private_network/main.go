@@ -17,8 +17,10 @@ import (
 	_ "image/png"
 	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +34,10 @@ import (
 
 type session struct {
 	host, addr, token string
+	scheme            string
 	listener          net.Listener
+	proxyListener     net.Listener
+	proxyServer       *http.Server
 	dial              func(context.Context, string, string) (net.Conn, error)
 	stop              func()
 	store             vaultStore
@@ -44,8 +49,9 @@ type session struct {
 var sessions sync.Map
 
 type request struct {
-	Op, Host, Port, Config, Token, State, Image, Dir, Address, Name, Control, Provider string
-	Width, Height                                                                      int
+	Op, Host, Port, Config, Token, State, Image, Dir, Address, Name, Control, Provider, Scheme string
+	Width, Height                                                                              int
+	Proxy                                                                                      bool
 }
 type result map[string]any
 
@@ -53,6 +59,12 @@ func (s *session) close() {
 	s.cancel()
 	if s.listener != nil {
 		s.listener.Close()
+	}
+	if s.proxyServer != nil {
+		s.proxyServer.Close()
+	}
+	if s.proxyListener != nil {
+		s.proxyListener.Close()
 	}
 	if s.stop != nil {
 		s.stop()
@@ -176,7 +188,14 @@ func run(r request) (result, error) {
 		if _, e := netip.ParseAddrPort(net.JoinHostPort("127.0.0.1", r.Port)); e != nil || r.Host == "" {
 			return nil, errors.New("Check the server address.")
 		}
-		s := &session{host: r.Host, addr: net.JoinHostPort(r.Host, r.Port), token: rand.Text()}
+		scheme := r.Scheme
+		if scheme == "" {
+			scheme = "https"
+		}
+		if scheme != "http" && scheme != "https" {
+			return nil, errors.New("Check the server address.")
+		}
+		s := &session{host: r.Host, addr: net.JoinHostPort(r.Host, r.Port), token: rand.Text(), scheme: scheme}
 		s.ctx, s.cancel = context.WithCancel(context.Background())
 		var e error
 		if r.Provider == "Tailcat" {
@@ -197,7 +216,17 @@ func run(r request) (result, error) {
 		}
 		sessions.Store(s.token, s)
 		go s.serve()
-		return result{"token": s.token, "port": s.listener.Addr().(*net.TCPAddr).Port}, nil
+		out := result{"token": s.token, "port": s.listener.Addr().(*net.TCPAddr).Port}
+		if r.Proxy {
+			proxyPort, err := s.startProxy()
+			if err != nil {
+				sessions.Delete(s.token)
+				s.close()
+				return nil, errors.New("Local media route unavailable.")
+			}
+			out["proxy"] = "http://127.0.0.1:" + strconv.Itoa(proxyPort) + "/" + s.token + "/"
+		}
+		return out, nil
 	case "stop":
 		if v, ok := sessions.LoadAndDelete(r.Token); ok {
 			v.(*session).close()

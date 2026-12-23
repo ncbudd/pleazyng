@@ -177,11 +177,23 @@ import sys
 import zipfile
 if Path(sys.argv[0]).name == 'vega':
     project = Path(sys.argv[sys.argv.index('--outputDir') + 1])
-    (project / 'src').mkdir(parents=True)
-    (project / 'assets').mkdir()
-    (project / 'manifest.toml').write_text('title = "Fixture"\\nversion = "0.0.1"\\nbuild-number = 1\\n[[components.interactive]]\\nid = "org.snapetech.fixture.main"\\ncategories = ["com.amazon.category.main"]\\n')
-    (project / 'package.json').write_text(json.dumps({'dependencies': {}}))
-    (project / 'babel.config.js').write_text('module.exports = {};\\n')
+    template = sys.argv[sys.argv.index('--template') + 1]
+    if template == 'basic-turbo-module':
+        (project / 'src').mkdir(parents=True)
+        (project / 'kepler/turbo-modules').mkdir(parents=True)
+        (project / 'dist').mkdir()
+        (project / 'package.json').write_text(json.dumps({'dependencies': {}, 'scripts': {}}))
+        (project / 'react-native.config.js').write_text('module.exports = {};\\n')
+        (project / 'CMakeLists.txt').write_text(
+            'set(HEADERS\\n  template.h\\n)\\n'
+            'set(SOURCES\\n  template.cpp\\n)\\n'
+            'kepler_add_turbo_module_library(PleazyngPrivateNetwork SHARED ${HEADERS} ${SOURCES})\\n')
+    else:
+        (project / 'src').mkdir(parents=True)
+        (project / 'assets').mkdir()
+        (project / 'manifest.toml').write_text('title = "Fixture"\\nversion = "0.0.1"\\nbuild-number = 1\\n[[components.interactive]]\\nid = "org.snapetech.fixture.main"\\ncategories = ["com.amazon.category.main"]\\n')
+        (project / 'package.json').write_text(json.dumps({'dependencies': {}}))
+        (project / 'babel.config.js').write_text('module.exports = {};\\n')
 elif sys.argv[1:] == ['ci']:
     dependency = Path('node_modules/mediabunny')
     dependency.mkdir(parents=True)
