@@ -110,6 +110,7 @@ jobs:
           test -x "$bundle/pleazyng"
           test -x "$bundle/pleazyng.sh"
           bash -n "$bundle/pleazyng-ps5.sh"
+          python3 -B linux/packaging/test_ps5_linux_package.py
           python3 linux/packaging/package-ps5-linux.py "$bundle"
           python3 scripts/packaging/release_sizes.py pleazyng-ps5-linux-x64.tar.xz --enforce --output ps5-linux-size.json
           sha256sum pleazyng-ps5-linux-x64.tar.xz > SHA256SUMS.txt

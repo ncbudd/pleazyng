@@ -54,8 +54,17 @@ def verify(root, archive):
             name = item.name.removeprefix("./")
             if name not in expected or name in seen:
                 raise ValueError("Unexpected member: " + name)
-            seen.add(name)
             path = root / name
+            if item.islnk():
+                # Only accept a hard link to a previously verified regular file
+                # with the very same device and inode in the desktop bundle.
+                target = item.linkname.removeprefix("./")
+                if (target not in seen or path.is_symlink() or (root / target).is_symlink()
+                        or not path.samefile(root / target)):
+                    raise ValueError("Unexpected hard link: " + name)
+                seen.add(name)
+                continue
+            seen.add(name)
             if path.is_symlink():
                 if not item.issym() or item.linkname != os.readlink(path):
                     raise ValueError("Changed link: " + name)
@@ -87,7 +96,7 @@ def package(root, target):
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         output = Path(tmp) / NAME
         subprocess.run(["tar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
-                        "--hard-dereference", *["--exclude=./" + p for p in sorted(OMIT)],
+                        *["--exclude=./" + p for p in sorted(OMIT)],
                         "-C", root, "-I", "xz -T2 --x86 --lzma2=preset=6", "-cf", output, "."], check=True)
         verify(root, output)
         output.replace(target)
