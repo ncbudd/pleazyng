@@ -14,6 +14,23 @@ import tv
 
 
 class Package(unittest.TestCase):
+    def test_player_headers_include_all_native_and_generated_headers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            include = tree / "projects/evoplayer/include/pleazyng"
+            include.mkdir(parents=True)
+            names = {p.name for p in (release.HERE / "native").iterdir() if p.suffix in {".h", ".hpp"}}
+            self.assertIn("pane_decoder.h", names)
+            names.update({"anvil_graph.hpp", "tv_tokens.hpp", "tabs.hpp", "future.h"})
+            for name in names | {"unrelated.o", ".env"}:
+                (include / name).write_text("fixture")
+            self.assertEqual(set(release.player_headers(tree)), {
+                f"projects/evoplayer/include/pleazyng/{name}" for name in names
+            })
+            (include / "link.h").symlink_to("unrelated.o")
+            with self.assertRaises(ValueError):
+                list(release.player_headers(tree))
+
     def test_tv_layout_does_not_take_focus_inset(self):
         sample = "class NgFocusStyle { this.cardGap = 0, } class NgTokens { const NgTokens({this.cardGap = 12,}); }"
         self.assertEqual(tv.extract_constructor(sample), "this.cardGap = 12,")

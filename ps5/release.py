@@ -46,6 +46,15 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def player_headers(tree):
+    include = tree / "projects/evoplayer/include/pleazyng"
+    for header in sorted(include.iterdir()):
+        if header.suffix not in {".h", ".hpp"}:
+            continue
+        require(header.is_file() and not header.is_symlink(), f"Invalid player header {header.name}")
+        yield header.relative_to(tree).as_posix()
+
+
 def source_bundle(tree, target):
     # Only tracked upstream files, the explicit downstream additions and the
     # exact FFmpeg source. Never archive a checkout's .git, .env or build state.
@@ -63,11 +72,8 @@ def source_bundle(tree, target):
         files.add("scripts/pleazyng-direct/" + file)
     files.add("scripts/pleazyng-unarr.sh")
     files.update(f"projects/evoplayer/assets/pleazyng/anvil-{key}.bin" for key in ("s", "m"))
-    files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp", "projects/evoplayer/include/pleazyng/plex_catalog.h",
-                  "projects/evoplayer/include/pleazyng/plex_identity.h",
-                  "projects/evoplayer/include/pleazyng/plex_pairing.h"])
-    for path in (tree / "projects/evoplayer/include/pleazyng").glob("*.hpp"):
-        files.add(path.relative_to(tree).as_posix())
+    files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
+    files.update(player_headers(tree))
     for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
         files.add(path.relative_to(tree).as_posix())
     with tarfile.open(target, "w:gz", compresslevel=5) as tar:
@@ -231,6 +237,7 @@ if __name__ == "__main__":
     content_version(args.version)
     if args.action == "source":
         source_bundle(args.tree, args.directory / SOURCE)
+        verify_source(args.directory / SOURCE, args.version)
     elif args.action == "collect":
         collect(args.tree, args.directory, args.version, args.commit)
     else:
