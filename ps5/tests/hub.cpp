@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The player headers, feed parser, cJSON, reader and controller code are real.
+// Simulate the OS, a single queued HTTP response and the keyboard close order.
+#include <cassert>
+#include <fstream>
+#include "evo/Common.hpp"
+#include "evo_nav.h"
+#include "evo_recent.h"
+#include "evo_rmlui_bridge.h"
+#include "pleazyng_home.hpp"
+namespace evo {
+struct Application {
+    static Application& getInstance(){static Application app;return app;}
+    Application* getScreenManager(){return this;}
+    void navigateTo(ScreenId){}
+    std::string played;
+    bool startPlaybackAsync(const std::string& path,double,const std::string&){played=path;return true;}
+};
+struct ProviderHostScreen {static void setPendingProvider(const std::string&){}};
+}
+#include "pleazyng/hub.hpp"
+RecentFileEntry recent_files[MAX_RECENT_FILES];
+int recent_file_count;
+double recent_lookup(const char*){return 0;}
+const char* evo_data_dir(){return ".";}
+const char* evo_data_path(const char* file){return file;}
+static std::string client;
+extern "C" int sceSystemServiceLoadExec(const char* path,const char**){client=path;return -1;}
+static evo_keyboard_cb kb;
+static void* context;
+static bool secret;
+int evo_keyboard_is_open(){return kb!=nullptr;}
+void evo_keyboard_open(const char*,const char*,int,evo_keyboard_cb callback,void* user){
+    assert(!kb);kb=callback;context=user;secret=false;
+}
+void pleazyng_secret_input(const char*,evo_keyboard_cb callback,void* user){
+    assert(!kb);kb=callback;context=user;secret=true;
+}
+static evo_net_cb callback;
+static void* request;
+static std::string url,post,header;
+int evo_net_request_async(const char*,const char* path,const char* body,const char** headers,int n,evo_net_cb cb,void* arg){
+    assert(!callback);url=path;post=body?body:"";header=n==2?headers[1]:"";
+    if(n)assert(std::string(headers[0])=="X-Pleazyng-Private: 1" && url.find("https://")==0);
+    callback=cb;request=arg;return 0;
+}
+static void reply(const std::string& body,int code=200){
+    assert(callback);auto fn=callback;callback=nullptr;fn(code<300,code,body.data(),body.size(),request);
+}
+int main(){
+    using namespace evo;
+    plz::Hub h;
+    auto click=[&](std::string name){
+        auto& rows=h.page.rows;
+        auto it=std::find_if(rows.begin(),rows.end(),[&](auto& row){return row.label==name;});
+        assert(it!=rows.end());
+        h.page.pos=int(it-rows.begin());h.input(PadButtons::Cross);
+    };
+    auto enter=[&](const char* value){
+        assert(kb);kb(value,context);kb=nullptr;h.update();
+    };
+    h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(secret);
+    enter("sample-password-for-test");
+    assert(h.busy && url=="https://billing.pleazyng.app/account/v1/login?store=play");
+    assert(post.find("sample-password-for-test")!=std::string::npos);
+    std::string token(64,'a');
+    reply("{\"handle\":\"tester\",\"token\":\""+token+"\"}");
+    assert(header=="Authorization: Bearer "+token && url.find("/state?store=play")!=std::string::npos);
+    reply("{\"owned\":true}");
+    assert(h.page.hint.find("Lifetime")!=std::string::npos);
+    click("Sign out");assert(h.session.empty());reply("{}");h.back();
+    click("Seerr");click("Set server");enter("http://bad");assert(!kb && !callback);
+    click("Set server");enter("https://example.org/base/");assert(secret);
+    enter("example-secret");assert(header=="X-Api-Key: example-secret");reply("{\"id\":1}");
+    click("Search");enter("a & b");assert(url.find("a%20%26%20b")!=std::string::npos);
+    reply(R"({"results":[{"id":51,"mediaType":"tv","name":"Sample show"}]})");
+    click("Sample show");assert(!callback);click("Cancel");assert(!callback);
+    click("Sample show");click("Request all seasons");
+    assert(url=="https://example.org/base/api/v1/request" && post==R"({"mediaType":"tv","mediaId":51,"seasons":"all"})");
+    reply("{}",201);h.back();click("Trending");h.back();reply("{}");
+    assert(!h.busy && h.page.title=="PLEAZYNG");
+    click("Podcasts");click("Subscribe");enter("https://example.org/feed");
+    assert(header.empty() && post.empty());
+    reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item></channel></rss>)");
+    click("Test");assert(Application::getInstance().played=="https://example.org/e.mp3");h.back();h.back();
+    click("Books");click("Console");
+    std::ofstream file("Books/One.txt");
+    for(int i=0;i<80;i++)file<<"Some text\n";
+    file.close();h.back();click("Console");click("One.txt");assert(h.reading);
+    h.input(PadButtons::Right);int line=h.line;assert(line>0);h.back();
+    plz::Hub restored;restored.home();assert(restored.feeds.size()==1);
+    restored.readBook("./Books/One.txt","One.txt");assert(restored.line==line);restored.back();
+    auto state=plz::readSmall("pleazyng-library.json",512*1024);
+    for(std::string value:std::vector<std::string>{"example-secret","sample-password-for-test",token})
+        assert(state.find(value)==std::string::npos);
+    h.home();click("Game streaming");click("Moonlight");assert(client.empty());click("Start streaming client");
+    assert(client=="/app0/moonlight.bin");
+    click("Game streaming");click("Steam Remote Play");click("Start streaming client");
+    assert(client=="/app0/steam.bin");
+}

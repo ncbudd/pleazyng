@@ -20,6 +20,7 @@
 #define STBI_MAX_DIMENSIONS 8192
 #include "../../stb_image.h"
 
+extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
 namespace plz {
@@ -55,6 +56,7 @@ struct Hub {
     Page page;
     vector<Page> history;
     std::function<void(string)> submit;
+    string submitted;
     string login,session,store="play",server,apiKey;
     vector<string> feeds,panes;
     Archive book;
@@ -99,7 +101,8 @@ struct Hub {
         if(web(saved) && saved.rfind("https://",0)==0 && saved.find_first_of("?#")==string::npos)server=saved;
         auto* urls=prop(j.get(),"subscriptions");auto* marks=prop(j.get(),"progress");
         for(auto* u=urls?urls->child:nullptr;u && feeds.size()<64;u=u->next)
-            if(cJSON_IsString(u) && u->valuestring && web(u->valuestring))feeds.emplace_back(u->valuestring);
+            if(cJSON_IsString(u) && u->valuestring && web(u->valuestring) &&
+               !std::strncmp(u->valuestring,"https://",8) && !std::strpbrk(u->valuestring,"?#"))feeds.emplace_back(u->valuestring);
         for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
             auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
             if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,8191),std::clamp(l->valueint,0,60000)};
@@ -113,7 +116,7 @@ struct Hub {
         if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose)});
     }
     void back(){
-        ++generation;busy=false;submit=nullptr;
+        ++generation;busy=false;submit=nullptr;submitted.clear();
         if(mosaic.active){mosaic.close();return;}
         if(reading){
             if(positions.size()>=256 && !positions.count(book.path))positions.erase(positions.begin());
@@ -125,16 +128,23 @@ struct Hub {
     }
     void leave(){
         if(mosaic.active || reading)back();
-        ++generation;busy=false;submit=nullptr;
+        ++generation;busy=false;submit=nullptr;submitted.clear();
     }
     void prompt(const char* title,std::function<void(string)> fn,bool secret=false){
         submit=std::move(fn);
-        evo_keyboard_open(title,"",secret?256:1024,[](const char* val,void* user){
+        auto capture=[](const char* val,void* user){
             auto h=static_cast<Hub*>(user);
-            auto f=std::move(h->submit);
-            if(h->visible && f && val && *val)f(val);
-        },this);
-        if(secret)evo_keyboard_mark_secret();
+            if(h->visible && h->submit && val)h->submitted=val;
+        };
+        if(secret)pleazyng_secret_input(title,capture,this);
+        else evo_keyboard_open(title,"",510,capture,this);
+    }
+    void update(){
+        if(evo_keyboard_is_open() || !submit)return;
+        auto fn=std::move(submit);
+        submit=nullptr;
+        auto value=std::exchange(submitted,string{});
+        if(!value.empty())fn(std::move(value));
     }
     void play(const string& url,const string& name){
         if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
@@ -496,7 +506,7 @@ struct Hub {
         }
         if(reading){
             evo_rmlui_reader_params_t p{};
-            p.title=bookName.c_str();p.subtitle=where.c_str();p.badge="READING";p.face=large?1:2;
+            p.title=bookName.c_str();p.subtitle=where.c_str();p.badge="READING";p.face=large?2:0;
             p.line_count=std::min(visibleLines(),(int)text.size()-line);
             for(int i=0;i<p.line_count;i++)p.lines[i]=text[line+i].c_str();
             p.progress=(double)line/std::max(1,lastLine());

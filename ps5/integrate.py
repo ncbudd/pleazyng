@@ -61,3 +61,36 @@ def integrate(app):
         cmp "$REPO_ROOT/streaming/$client.bin" "$APPDIR/$client.bin"
         "$TOOL" self --inspect --file "$APPDIR/$client.bin" | grep "integrity: valid"
     done''')
+    # The IME closes *after* it invokes its callback. Start a follow-up prompt
+    # from the next screen update so the closing dialog cannot dismiss it.
+    replace(launch, "    m_launchFsm.update(deltaMs);", """    m_launchFsm.update(deltaMs);
+    if (plz::hub().visible) plz::hub().update();""")
+    keyboard = app / "ui/src/evo_keyboard.c"
+    replace(keyboard, "static int                  g_open_number;", """static int g_pleazyng_secret;
+static int                  g_open_number;""")
+    replace(keyboard, "    if (!g_kb.number) kb_setup_phone();", """    g_kb.secret = g_pleazyng_secret;
+    if (!g_kb.number && !g_pleazyng_secret) kb_setup_phone();""")
+    replace(keyboard, "if (g_kb_type == EVO_KEYBOARD_TYPE_NATIVE &&",
+            "if (!g_pleazyng_secret && g_kb_type == EVO_KEYBOARD_TYPE_NATIVE &&")
+    replace(keyboard, "    p.text        = g_kb.buffer;", """    static char mask[KB_MAX_BUF];
+    if (g_kb.secret) {
+        size_t length = strlen(g_kb.buffer);
+        memset(mask, '*', length);
+        mask[length] = 0;
+    }
+    p.text = g_kb.secret ? mask : g_kb.buffer;""")
+    replace(keyboard, "    const int was_number = g_kb.number;", """    if (g_kb.secret) memset(g_kb.buffer, 0, sizeof g_kb.buffer);
+    const int was_number = g_kb.number;""")
+    with keyboard.open("a") as out:
+        out.write("""
+void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ctx)
+{
+    g_pleazyng_secret = 1;
+    evo_keyboard_open(title, "", 256, callback, ctx);
+    g_pleazyng_secret = 0;
+}
+""")
+    # The fossils mirror has occasionally returned a successful response
+    # with the wrong bytes. Keep the original version and SHA-256 check.
+    replace(app.parent.parent / "Dockerfile", "https://zlib.net/fossils/zlib-",
+            "https://github.com/madler/zlib/releases/download/v${ZLIB_NATIVE_VERSION}/zlib-")

@@ -22,6 +22,7 @@ git -C "$tree" checkout -q --detach FETCH_HEAD
 [[ $(git -C "$tree" config -f .gitmodules --get submodule.third_party/ps5-homebrew-ui.url) == "$(field ui)" ]]
 git -C "$tree" submodule update --init --depth=1 -- third_party/ps5-homebrew-ui
 python3 ps5/prepare.py "$tree" "$version"
+bash ps5/tests/controller.sh "$tree/projects/evoplayer"
 grep -Fxq "ARG PS5_SDK_VERSION=$(field sdk)" "$tree/Dockerfile"
 grep -Fxq "ARG PACBREW_VERSION=$(field pacbrew)" "$tree/Dockerfile"
 grep -Fq "$(field mkpfs)" "$tree/scripts/setup-pfs-tool.sh"
