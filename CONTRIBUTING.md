@@ -30,12 +30,17 @@ AI-assisted pull requests must state in the PR description which model(s) were u
 
 ### Code Quality Checks
 
-`CI - Sanity Checks` is manually dispatched from GitHub Actions and uses the
-hybrid profile on public GitHub-hosted runners. Dispatch with
-`runner_pool=public`; there is no private-pool selector for compatible CI
-jobs. CI does not trigger automatically for pushes or pull requests. PR
-descriptions should report focused validation; after changes merge to `main`,
-dispatch CI against that exact SHA before a release build.
+`CI - Sanity Checks` is manually dispatched from GitHub Actions and does not
+run automatically on regular pushes or pull requests. Its default
+`runner_pool=hybrid` selects fresh compatible hosted or admitted private JIT
+capacity per platform; `public` and `private` explicitly constrain routing.
+Private capacity remains limited to trusted main-branch dispatches and the
+workflow's runner admission checks. Keep untrusted pull-request jobs on hosted
+runners with minimal permissions and no secrets. PR descriptions should report
+focused validation; after changes merge to `main`, dispatch CI against that
+exact SHA before a release build. See
+[`docs/maintainers/runner-capacity.md`](docs/maintainers/runner-capacity.md)
+for selection and capacity rules.
 
 1. **Code Formatting**: Ensures code follows Dart and native formatting standards
    - Run locally: `scripts/format_dart.sh` to format Dart files
