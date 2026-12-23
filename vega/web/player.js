@@ -52,6 +52,12 @@ window.addEventListener("pleazyng-private-result", event => {
 function privateRequest(request) {
   const bridge = globalThis.ReactNativeWebView;
   if (!bridge) return Promise.reject(new Error("Private connections require Pleazyng for Vega"));
+  if (request?.op === "openExternal") {
+    if (typeof request.url !== "string" || !/^https:\/\/[^\s]+$/i.test(request.url))
+      return Promise.reject(new Error("Invalid approval link"));
+    bridge.postMessage(JSON.stringify({type:"openExternal",url:request.url}));
+    return Promise.resolve("opened");
+  }
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {

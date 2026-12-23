@@ -13,7 +13,9 @@ namespace PleazyngPrivateNetworkTurboModule {
 using com::amazon::kepler::turbomodule::Promise;
 
 Promise PleazyngPrivateNetwork::request(std::string json) {
-  if (json.size() > 256 * 1024) {
+  const bool qr = json.rfind("{\"op\":\"qr\",", 0) == 0;
+  const std::size_t limit = qr ? 17 * 1024 * 1024 : 256 * 1024;
+  if (json.size() > limit) {
     return Promise([](std::shared_ptr<Promise> promise) {
       promise->reject("Private connection request is too large.");
     });

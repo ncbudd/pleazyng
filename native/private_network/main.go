@@ -217,6 +217,16 @@ func run(r request) (result, error) {
 		sessions.Store(s.token, s)
 		go s.serve()
 		out := result{"token": s.token, "port": s.listener.Addr().(*net.TCPAddr).Port}
+		if s.ts != nil {
+			ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
+			if client, err := s.ts.LocalClient(); err == nil {
+				if status, err := client.Status(ctx); err == nil {
+					out["authUrl"] = status.AuthURL
+					out["ready"] = status.BackendState == "Running"
+				}
+			}
+			cancel()
+		}
 		if r.Proxy {
 			proxyPort, err := s.startProxy()
 			if err != nil {

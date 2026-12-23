@@ -91,9 +91,11 @@ export function setupLibrary(play, clear, privateRequest) {
   const providers = byId("providers"), login = byId("login"), library = byId("library");
   const address = byId("server"), user = byId("username"), secret = byId("password");
   const privateConfig = byId("private-config");
+  const privateProvider = byId("private-provider"), privateControl = byId("private-control");
+  const privateQr = byId("private-qr"), privateAuth = byId("private-auth");
   const demo = byId("demo"), message = byId("message"), list = byId("videos");
   const previous = byId("previous"), next = byId("next"), submit = byId("signin");
-  let provider, session, page, privateToken, start = 0;
+  let provider, session, page, privateToken, privateProxy = "", privateRouteKey = "", privateRouteConfig = "", start = 0;
   function busy(value) {
     for (const control of [...login.elements, previous, next, byId("logout")]) control.disabled = value;
   }
@@ -101,15 +103,52 @@ export function setupLibrary(play, clear, privateRequest) {
     if (session) clear();
     if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
     privateToken = undefined;
+    privateProxy = "";
+    privateRouteKey = "";
+    privateRouteConfig = "";
     session?.logout();
     session = page = undefined;
     list.replaceChildren();
     login.reset();
+    privateAuth.hidden = true;
     login.hidden = library.hidden = true;
     providers.hidden = false;
     message.textContent = "";
     providers.querySelector("button").focus();
   }
+  privateProvider.onchange = () => {
+    const wg = privateProvider.value === "WireGuard";
+    const tail = privateProvider.value === "Tailscale or Headscale";
+    const cat = privateProvider.value === "Tailcat";
+    byId("private-config-label").textContent = wg ? "WireGuard client config" : cat ? "Tailcat listener address" : "No config needed";
+    privateConfig.hidden = !wg && !cat;
+    privateQr.parentElement.hidden = !wg;
+    byId("private-control-row").hidden = !tail;
+    privateConfig.placeholder = wg ? "[Interface]\nPrivateKey = …\nAddress = …\nDNS = …\n\n[Peer]\nPublicKey = …\nEndpoint = …\nAllowedIPs = …" : "Enter the listener address supplied by the server owner.";
+  };
+  privateQr.onchange = async () => {
+    const file = privateQr.files?.[0];
+    if (!file) return;
+    if (file.size > 11 * 1024 * 1024) { message.textContent = "Choose a QR image smaller than 11 MB."; privateQr.value = ""; return; }
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const result = JSON.parse(await privateRequest({op:"qr",image:data}));
+      if (typeof result.config !== "string") throw new Error("This QR is not a WireGuard client configuration.");
+      privateConfig.value = result.config;
+      privateProvider.value = "WireGuard";
+      privateProvider.onchange();
+      message.textContent = "WireGuard QR imported. Check the server address, then sign in.";
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : "Could not read that QR image.";
+    } finally {
+      privateQr.value = "";
+    }
+  };
   for (const button of providers.querySelectorAll("button[data-provider]")) {
     button.onclick = () => {
       provider = button.dataset.provider;
@@ -163,25 +202,59 @@ export function setupLibrary(play, clear, privateRequest) {
     message.textContent = "Signing in…";
     try {
       let route = "";
-      if (privateConfig.value.trim()) {
+      if (privateProvider.value !== "" && (privateConfig.value.trim() || privateProvider.value !== "WireGuard")) {
         const server = new URL(address.value.trim());
         if (server.protocol !== "https:" || server.username || server.password || server.search || server.hash)
           throw new Error("Private media servers must use an HTTPS origin.");
         const port = server.port || "443";
-        const result = JSON.parse(await privateRequest({
-          op:"start", host:server.hostname, port, scheme:"https", config:privateConfig.value, proxy:true,
-        }));
-        if (result.error || typeof result.proxy !== "string" || typeof result.token !== "string")
-          throw new Error("Private connection could not start.");
-        route = result.proxy;
-        privateToken = result.token;
-        privateConfig.value = "";
+        const routeKey = [server.hostname, port, privateProvider.value, privateControl.value.trim()].join("|");
+        if (privateToken) {
+          if (routeKey !== privateRouteKey || privateConfig.value.trim() !== privateRouteConfig)
+            throw new Error("Cancel this sign-in before changing the private server or provider.");
+          const status = JSON.parse(await privateRequest({op:"status",token:privateToken}));
+          if (status.ready !== true) {
+            if (typeof status.url === "string" && /^https:\/\//i.test(status.url)) showTailnetApproval(status.url);
+            busy(false);
+            message.textContent = "Approve this device, then choose Sign in again.";
+            return;
+          }
+          route = privateProxy;
+        } else {
+          const isTail = privateProvider.value === "Tailscale or Headscale";
+          const config = privateProvider.value === "Tailcat" ? privateConfig.value.trim() : privateConfig.value;
+          if (privateProvider.value === "Tailcat" && !config.startsWith("tc")) throw new Error("Enter the Tailcat listener address from your server owner.");
+          if (isTail && privateControl.value && !/^https:\/\//i.test(privateControl.value.trim())) throw new Error("Headscale control URLs must use HTTPS.");
+          const result = JSON.parse(await privateRequest({
+            op:"start", provider:privateProvider.value === "Tailcat" ? "Tailcat" : isTail ? "Tailscale" : "WireGuard",
+            control:privateControl.value.trim(), host:server.hostname, port, scheme:"https", config, proxy:true,
+          }));
+          if (result.error || typeof result.proxy !== "string" || typeof result.token !== "string")
+            throw new Error("Private connection could not start.");
+          route = privateProxy = result.proxy;
+          privateToken = result.token;
+          privateRouteKey = routeKey;
+          privateRouteConfig = config.trim();
+          if (typeof result.authUrl === "string" && /^https:\/\//i.test(result.authUrl) && result.ready !== true) {
+            showTailnetApproval(result.authUrl);
+            busy(false);
+            message.textContent = "Approve this device, then choose Sign in again.";
+            return;
+          }
+          privateAuth.hidden = true;
+        }
+        if (privateProvider.value === "Tailscale or Headscale") {
+          message.textContent = "Tailscale connection ready.";
+        }
       }
       session = await connect(provider, address.value, user.value, secret.value, route);
+      privateConfig.value = "";
+      privateRouteConfig = "";
       await showVideos(0);
     } catch {
       if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
       privateToken = undefined;
+      privateProxy = privateRouteKey = "";
+      privateRouteConfig = "";
       busy(false);
       message.textContent = "Sign-in failed. Check the HTTPS server address and credentials.";
       address.focus();
@@ -189,6 +262,10 @@ export function setupLibrary(play, clear, privateRequest) {
       secret.value = "";
     }
   };
+  function showTailnetApproval(url) {
+    privateAuth.hidden = false;
+    privateAuth.onclick = event => { event.preventDefault(); privateRequest({op:"openExternal",url}); };
+  }
   previous.onclick = () => showVideos(start - pageSize);
   next.onclick = () => showVideos(start + pageSize);
   byId("cancel").onclick = byId("logout").onclick = reset;
