@@ -161,6 +161,8 @@ def adapt(tree, version):
                          (app / "NOTICE", "EVO-NOTICE"), (tree / "COPYRIGHT.md", "EVO-COPYRIGHT.md"),
                          (HERE / "lock.json", "components.json")]:
         shutil.copyfile(source, notices / name)
+    for name in ("libarchive.txt", "libwebp.txt"):
+        shutil.copyfile(HERE / "licenses" / name, notices / name)
     for source in (tree / "third_party/ps5-homebrew-ui").glob("LICENSE*"):
         if source.is_file():
             shutil.copyfile(source, notices / ("UI-" + source.name))

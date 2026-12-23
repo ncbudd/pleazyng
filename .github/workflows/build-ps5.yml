@@ -60,9 +60,9 @@ jobs:
             version=$(python3 scripts/pubspec_version.py pubspec.yaml)
             echo "VERSION=${version%%+*}" >> "$GITHUB_ENV"
           fi
-          if ! pkg-config --exists libxml-2.0 zlib libavformat libavcodec libswscale libswresample libavutil || ! command -v ffmpeg >/dev/null; then
+          if ! pkg-config --exists libarchive libwebp libxml-2.0 zlib libavformat libavcodec libswscale libswresample libavutil || ! command -v ffmpeg >/dev/null; then
             sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
-            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends libxml2-dev zlib1g-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends libarchive-dev libwebp-dev libxml2-dev zlib1g-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
           fi
           bash ps5/test.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5

@@ -396,6 +396,15 @@ struct Hub {
     int lastLine()const{return std::max(0,(int)text.size()-visibleLines());}
     void drawPage(const string& raw){
             auto bytes=(const stbi_uc*)raw.data();int comp;
+            if(raw.size()>=12 && !std::memcmp(bytes,"RIFF",4) && !std::memcmp(bytes+8,"WEBP",4)){
+                int width=0,height=0;
+                if(!WebPGetInfo(bytes,raw.size(),&width,&height) || width<=0 || height<=0 ||
+                   width>8192 || height>8192 || uint64_t(width)*height>12000000)return;
+                picture.resize(size_t(width)*height);
+                if(!WebPDecodeRGBAInto(bytes,raw.size(),reinterpret_cast<uint8_t*>(picture.data()),
+                                       picture.size()*4,width*4)){picture.clear();return;}
+                pw=width;ph=height;return;
+            }
             if(raw.empty() || !stbi_info_from_memory(bytes,(int)raw.size(),&pw,&ph,&comp) ||
                pw<=0 || ph<=0 || uint64_t(pw)*ph>12000000)return;
             auto image=stbi_load_from_memory(bytes,(int)raw.size(),&pw,&ph,&comp,4);

@@ -181,7 +181,7 @@ int pleazyng_jellyfin_books(char *base,size_t n,char *auth,size_t cap,char *user
 }
 """)
     replace(package, '    WANT="${TFLAGS[*]} ${APP_DEFS}"', '''    CC="$TCC" AR="$AR" bash "$REPO_ROOT/scripts/pleazyng-unarr.sh" "$REPO_ROOT/third_party/unarr" "$BUILD/unarr"
-    ARCHIVE_GROUP+=("$BUILD/unarr/libunarr.a")
+    ARCHIVE_GROUP+=("$BUILD/unarr/libunarr.a" "$HB/lib/libarchive.a" "$HB/lib/libwebp.a" "$HB/lib/libsharpyuv.a")
     WANT="${TFLAGS[*]} ${APP_DEFS} -I$BUILD/unarr"''')
 
 

@@ -7,7 +7,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
-media+=(-DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")
+media+=(-larchive -lwebp -DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")
 g++ -std=c++17 ps5/tests/comics.cpp "${media[@]}" -o "$tmp/comics"
 (cd "$tmp" && ./comics)
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"

@@ -28,6 +28,7 @@ REQUIRED = {
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
     "assets/web/log.html",
     "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",
+    "assets/licenses/pleazyng/libarchive.txt", "assets/licenses/pleazyng/libwebp.txt",
     "assets/licenses/pleazyng/EVO-NOTICE", "assets/licenses/pleazyng/components.json",
 }
 
@@ -64,7 +65,7 @@ def source_bundle(tree, target):
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
-        for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "native/*.hpp"):
+        for pattern in ("*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.cpp", "tests/*.c", "tests/*.sh", "licenses/*.txt", "native/*.hpp"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("lib/navigation/navigation_tabs.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):

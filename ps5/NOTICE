@@ -10,6 +10,8 @@ application identity and packaging. See the versioned source and build scripts
 beside the binary at https://github.com/snapetech-org/pleazyng/releases.
 No affiliation with Sony or endorsement by the upstream authors.
 
+The comic reader uses libarchive 3.7.4 for RAR5 and libwebp 1.4.0 for WebP,
+as provided by the PS5 toolchain. See libarchive.txt and libwebp.txt.
 The comic reader links unarr 1.2.2 by the unarr contributors (LGPLv3).
 Pleazyng caps 7z SDK allocations at 128 MiB each. See unarr-AUTHORS and unarr-COPYING. The corresponding source package includes
 the decoder, build inputs and scripts to rebuild the app with a modified copy.

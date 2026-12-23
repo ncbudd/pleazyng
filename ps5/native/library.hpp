@@ -12,6 +12,9 @@
 #include <zlib.h>
 #if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
 #include <unarr.h>
+#include <archive.h>
+#include <archive_entry.h>
+#include <webp/decode.h>
 #endif
 #include <libxml/parser.h>
 #include <libxml/HTMLparser.h>
@@ -120,6 +123,57 @@ struct Archive {
                ("/"+s+"/").find("/../")==string::npos;
     }
 #if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
+    // RAR5 is a streaming format. Retain only the validated entry number,
+    // rechecking the name, size and stream checksum when a page is selected.
+    // No archive member is ever extracted into the filesystem.
+    struct Rar5 {
+        std::unique_ptr<struct archive,decltype(&archive_read_free)> reader{archive_read_new(),archive_read_free};
+        File input;
+        explicit Rar5(const string& filename):input(std::fopen(filename.c_str(),"rb"),std::fclose){
+            if(!reader || !input || archive_read_support_format_rar5(reader.get())!=ARCHIVE_OK ||
+               archive_read_open_FILE(reader.get(),input.get())!=ARCHIVE_OK)reader.reset();
+        }
+        ~Rar5(){reader.reset();}
+        static bool acceptable(archive_entry *e){
+            auto n=archive_entry_pathname(e);
+            return n && std::strlen(n)<=1024 && safe(n) && archive_entry_filetype(e)==AE_IFREG &&
+                !archive_entry_hardlink(e) && !archive_entry_symlink(e) && !archive_entry_is_encrypted(e) &&
+                archive_entry_size_is_set(e) && archive_entry_size(e)>0 && archive_entry_size(e)<=(16<<20);
+        }
+    };
+    bool indexRar5(){
+        Rar5 file(path);
+        auto *a=file.reader.get();if(!a)return false;
+        std::map<string,Entry> items;
+        archive_entry *e=nullptr;
+        for(unsigned i=0;i<=8192;i++){
+            int rc=archive_read_next_header(a,&e);
+            if(rc==ARCHIVE_EOF){entries.swap(items);return !entries.empty();}
+            if(rc!=ARCHIVE_OK || i==8192)return false;
+            if(Rar5::acceptable(e))items.emplace(archive_entry_pathname(e),Entry{i,0,uint32_t(archive_entry_size(e)),0,100});
+            if(archive_read_data_skip(a)!=ARCHIVE_OK)return false;
+        }
+        return false;
+    }
+    string readRar5(const string& name,const Entry& expected)const{
+        Rar5 file(path);
+        auto *a=file.reader.get();if(!a)return {};
+        archive_entry *e=nullptr;
+        for(unsigned i=0;i<=expected.offset;i++){
+            if(archive_read_next_header(a,&e)!=ARCHIVE_OK)return {};
+            if(i<expected.offset && archive_read_data_skip(a)!=ARCHIVE_OK)return {};
+        }
+        if(!Rar5::acceptable(e) || archive_entry_size(e)!=expected.size || name!=archive_entry_pathname(e))return {};
+        string data(expected.size,'\0');size_t read=0;
+        while(read<data.size()){
+            auto n=archive_read_data(a,data.data()+read,data.size()-read);
+            if(n<=0)return {};
+            read+=(size_t)n;
+        }
+        char last;
+        if(archive_read_data(a,&last,1)!=0)return {};
+        return data;
+    }
     struct Compressed {
         std::unique_ptr<ar_stream,decltype(&ar_close)> file;
         std::unique_ptr<ar_archive,decltype(&ar_close_archive)> archive;
@@ -159,7 +213,13 @@ struct Archive {
         long len=std::ftell(f.get());
         if(len<22 || len>2147483647L) return false;
 #if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
-        if(oneOf(extension(file),"|cb7|cbr|"))return indexComic();
+        if(extension(file)=="cbr"){
+            unsigned char sig[8];
+            if(std::fseek(f.get(),0,SEEK_SET) || std::fread(sig,1,8,f.get())!=8)return false;
+            if(!std::memcmp(sig,"Rar!\x1a\x07\x01\x00",8))return indexRar5();
+            return indexComic();
+        }
+        if(extension(file)=="cb7")return indexComic();
 #endif
         string tail(std::min(len,65557L),'\0');
         if(std::fseek(f.get(),len-(long)tail.size(),SEEK_SET) ||
@@ -188,6 +248,7 @@ struct Archive {
         const Entry& e=it->second;
         if(!e.size || e.size>cap)return {};
 #if defined(EVO_TARGET_PS5) || defined(PLZ_UNARR_TEST)
+        if(e.method==100)return readRar5(name,e);
         if(e.method==99)return extractComic(name,e);
 #endif
         if(e.packed>cap || !e.packed) return {};
@@ -213,7 +274,7 @@ struct Archive {
     }
     vector<string> comic() const {
         vector<string> pages;
-        for(auto& e:entries) if(oneOf(extension(e.first),"|jpeg|jpg|png|bmp|") &&
+        for(auto& e:entries) if(oneOf(extension(e.first),"|jpeg|jpg|png|bmp|webp|") &&
             e.first.find("__MACOSX/")==string::npos) pages.push_back(e.first);
         std::sort(pages.begin(),pages.end(),natural);
         return pages;

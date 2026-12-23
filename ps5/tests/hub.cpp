@@ -260,6 +260,12 @@ int main(int argc,char** argv){
     auto state=plz::readSmall("pleazyng-library.json",512*1024);
     for(std::string value:std::vector<std::string>{"example-secret","sample-password-for-test","orbit-pass","orbit-token","catalog-token",token})
         assert(state.find(value)==std::string::npos);
+    const std::string webp="524946461e000000574542505650384c110000002f024000000750ac8634bcff8188e87f0000";
+    std::string pageBytes;
+    for(size_t i=0;i<webp.size();i+=2)pageBytes+=char(std::stoi(webp.substr(i,2),nullptr,16));
+    h.drawPage(pageBytes);
+    assert(h.pw==3 && h.ph==2 && h.picture.size()==6 && h.picture.front()==0xffe15821);
+    h.picture.clear();h.drawPage(pageBytes.substr(0,23));assert(h.picture.empty());
     h.home();click("Settings");click("Playback");assert(h.autoFel);click("Dolby Vision Profile 7");
     assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
     h.home();click("Games");click("Play Moonlight here");enter("https://games.example.net");
