@@ -154,7 +154,7 @@ def integrate(app):
         from tv import generate
     generate(app / "include/pleazyng/tv_tokens.hpp")
     launch = app / "core/src/screens/LaunchScreen.cpp"
-    replace(launch, "\nnamespace evo {", '\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
+    replace(launch, "\nnamespace evo {", '\n#define PLZ_NATIVE_PANE\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
     plz::hub().returnToHub();""")
     replace(launch, "    StatefulScreen::onExit();", """    plz::hub().leave();
@@ -863,10 +863,11 @@ static evo_vdec_native *plz_open_slot(const evo_vdec_open_params *p)
     replace(source, '            evo_vdec_native_close(n);\n            return NULL;', '            plz_close_slot(n);\n            return NULL;')
     replace(source, '        evo_vdec_native_close(n);\n        return NULL;', '        plz_close_slot(n);\n        return NULL;')
     replace(source,"void evo_vdec_native_close(evo_vdec_native *v)\n{","static void plz_close_slot(evo_vdec_native *v)\n{")
-    replace(source, "#else /* !EVO_APP_MODULE", """evo_vdec_native *evo_vdec_native_open(const evo_vdec_open_params *p)
+    replace(source, "#else /* !EVO_APP_MODULE", """#include "pleazyng/pane_decoder.h"
+evo_vdec_native *evo_vdec_native_open(const evo_vdec_open_params *p)
 {
     if(pthread_mutex_trylock(&plz_slots))return NULL;
-    evo_vdec_native *v=plz_open_slot(p);
+    evo_vdec_native *v=plz_pane_owner?NULL:plz_open_slot(p);
     pthread_mutex_unlock(&plz_slots);
     return v;
 }

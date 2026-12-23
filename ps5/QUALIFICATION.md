@@ -1,0 +1,24 @@
+# Pleazyng on PS5 and PS5 Pro
+
+Record the commit, app version, console model, firmware, controller, display and refresh setting for each hardware run. Keep the build identifier PPSA98637. A successful build proves archive integrity. It cannot establish playback speed, HDMI signalling or successful account approval on a console.
+
+## Account and library checks
+
+1. On a clean profile, open Connectors and select Plex. Enter the four characters shown on the console at [plex.tv/link](https://plex.tv/link). Confirm that the intended Plex account and its servers load. Relaunch and check the same library.
+2. Repeat after sign-out. Cancel with Circle while a request is pending. Request a replacement with Triangle. Approving an old code must leave the new session untouched. Test a disconnected console and retry after restoring the connection.
+3. Test Jellyfin Quick Connect and password authentication separately. Test Emby using a password, and passwordless sign-in only on an account configured for that. Check failed credentials, server base paths, restart and sign-out.
+4. Link Stremio through its code screen. Load a Nuvio manifest, an M3U source and an Xtream account separately. For each source, verify the catalog and start an item. Verify that a rejected Xtream account is reported.
+5. On Home, use Options and open Library layout. Move a library with Left or Right, hide it with Cross and reopen the drawer with Square. Expand hidden libraries and confirm that the item remains reachable. Expand and collapse two different servers, restart, then check the order. Disconnect one server and retry from Reconnect libraries.
+
+Never attach a pairing code, password, token, playlist URL or account file to an issue.
+
+## Playback measurements
+
+Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
+
+- Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. The current renderer has SDR and HDR10 scanout modes.
+- With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S and ANVIL-M separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.
+- Start four independent 3840 × 2160 titles, first AVC, then HEVC Main10, then mixed providers. Use a known input frame count. Record the per-pane decoder, resolution and submitted and decoded counts. Compare both with the source and verify wall time, actual display cadence and audio sync. Keep all four panes visible during the count. An intentionally hidden pane continues decoding without being submitted.
+- In a separate run, switch audio, mix, reorder, promote, exit and reconnect. Check playback position after promotion, including recovery from a decoder failure. Verify that a game session and a promoted movie can regain the decoder when the grid closes.
+
+The packaging test in `ps5/tests/controller.sh` uses four six-second 4K/24 AVC clips with distinct colours and a changing marker. It exercises FFmpeg and the texture upload code with simulated device calls. Set `PLEAZYNG_REQUIRE_NO_DROPS=1` to fail this host test on any missed submission. The slot tests simulate Main10 surfaces, a busy decoder, startup failure, failure during playback and end-of-stream drain. Neither test measures HDMI flips.

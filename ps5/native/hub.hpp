@@ -135,7 +135,8 @@ struct Hub {
             auto s=mosaic.stats(i);
             if(!s.decoded)continue;
             found=true;
-            add("Multiview pane "+std::to_string(i+1),std::to_string(s.submitted)+" sent to renderer  /  "+
+            string decoder=s.recovered?"Reverted to FFmpeg":s.nativeFrames?"PS5 decoder":"FFmpeg";
+            add("Multiview pane "+std::to_string(i+1),decoder+"  ·  "+std::to_string(s.submitted)+" submitted  /  "+
                 std::to_string(s.decoded)+" decoded",std::to_string(s.width)+" x "+std::to_string(s.height),refresh);
         }
         if(!found)add("Multiview","No video panes measured this session","",refresh);

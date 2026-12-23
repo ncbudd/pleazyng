@@ -17,6 +17,12 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
 #include <libswresample/swresample.h>
+#ifdef PLZ_NATIVE_PANE
+void *pleazyng_pane_open(AVCodecParameters*);
+int pleazyng_pane_send(void*,const uint8_t*,int,int64_t);
+int pleazyng_pane_receive(void*,AVFrame*);
+void pleazyng_pane_close(void*);
+#endif
 }
 namespace plz {
 // Independent previews. Fullscreen promotion returns playback to the
@@ -29,7 +35,8 @@ class Mosaic {
         std::atomic<unsigned> version{0};
         std::condition_variable visited;
         unsigned viewed=0,submitted=0;
-        std::atomic<unsigned> decoded{0};
+        std::atomic<unsigned> decoded{0},nativeFrames{0};
+        std::atomic<bool> recovered{false};
         int priming=0;
         long long lastVisit=0;
         double resume=0;
@@ -201,12 +208,26 @@ class Mosaic {
                 Sound sound;
                 const int audio=sound.open(fmt,index);
                 Timeline time(fmt,index,resume);
+                // Only seekable files can recover at the preceding keyframe
+                // after a failed native start. Leave live and DVR input alone.
+#ifdef PLZ_NATIVE_PANE
+                struct Lease {
+                    void *decoder=nullptr;
+                    void release(){if(decoder)pleazyng_pane_close(decoder);decoder=nullptr;}
+                    ~Lease(){release();}
+                } lease;
+                if(time.duration && !stop.load())lease.decoder=pleazyng_pane_open(stream->codecpar);
+                int64_t nextMedia=time.skipUntil==AV_NOPTS_VALUE?time.origin:time.skipUntil;
+                int64_t lastAudio=AV_NOPTS_VALUE;
+                int stalled=0;
+#endif
                 long long clockStart=0;
                 auto rate=av_guess_frame_rate(fmt,stream,nullptr);
                 AVRational cadence=rate.num>0 && rate.den>0?av_inv_q(rate):AVRational{1,30};
                 int64_t fallback=0;
                 int lastMatrix=-1,lastRange=-1,lastFormat=-1,lastWidth=0,lastHeight=0;
                 std::vector<uint32_t> buf;
+                long long lastPublication=0;
                 while(!stop.load()){
                     expiry=now()+8000;
                     int status=av_read_frame(fmt,packet);
@@ -216,14 +237,40 @@ class Mosaic {
                     if(status<0 && !drain)break;
                     if(!drain && packet->stream_index==audio){
                         auto stamp=packet->pts==AV_NOPTS_VALUE?packet->dts:packet->pts;
-                        if(stamp==AV_NOPTS_VALUE || !time.preroll(av_rescale_q(stamp,fmt->streams[audio]->time_base,AVRational{1,1000})))
-                            sound.push(packet,slot);
+                        auto at=stamp==AV_NOPTS_VALUE?stamp:av_rescale_q(stamp,fmt->streams[audio]->time_base,AVRational{1,1000});
+                        bool deliver=!time.preroll(at);
+#ifdef PLZ_NATIVE_PANE
+                        if(at!=AV_NOPTS_VALUE){
+                            if(recovered && at<=lastAudio)deliver=false;
+                            if(deliver)lastAudio=at;
+                        }
+#endif
+                        if(deliver)sound.push(packet,slot);
                     }
-                    int ret=drain?avcodec_send_packet(codec,nullptr):
-                        packet->stream_index==index?avcodec_send_packet(codec,packet):-1;
+                    if(!drain && packet->stream_index!=index){av_packet_unref(packet);continue;}
+                    int ret=0;
+#ifdef PLZ_NATIVE_PANE
+                    if(lease.decoder){
+                        int64_t pts=drain || packet->pts==AV_NOPTS_VALUE?AV_NOPTS_VALUE:
+                            av_rescale_q(packet->pts,stream->time_base,AVRational{1,1000000});
+                        if(!drain && (pts==AV_NOPTS_VALUE || !packet->size || ++stalled>64))ret=-1;
+                        else ret=pleazyng_pane_send(lease.decoder,drain?nullptr:packet->data,drain?0:packet->size,pts);
+                    }else
+#endif
+                        ret=avcodec_send_packet(codec,drain?nullptr:packet);
                     av_packet_unref(packet);
-                    if(ret<0){if(drain)break;continue;}
-                    while(!stop.load() && avcodec_receive_frame(codec,frame)==0){
+                    while(!stop.load() && ret==0){
+#ifdef PLZ_NATIVE_PANE
+                        if(lease.decoder){
+                            int r=pleazyng_pane_receive(lease.decoder,frame);
+                            if(r!=1){if(r<0 || (drain && !nativeFrames))ret=-1;break;}
+                            stalled=0;
+                            frame->best_effort_timestamp=av_rescale_q(frame->pts,AVRational{1,1000000},stream->time_base);
+                            frame->colorspace=stream->codecpar->color_space;
+                            frame->color_range=stream->codecpar->color_range;
+                        }else
+#endif
+                        if(avcodec_receive_frame(codec,frame)!=0)break;
                         if(frame->width<1 || frame->height<1 || frame->width>4096 || frame->height>2160)return;
                         auto stamp=frame->best_effort_timestamp;
                         int64_t ms=stamp==AV_NOPTS_VALUE?fallback:av_rescale_q(stamp,stream->time_base,AVRational{1,1000});
@@ -233,10 +280,16 @@ class Mosaic {
                         // Decode keyframe dependencies, but never display preroll.
                         if(stamp!=AV_NOPTS_VALUE && time.preroll(ms+interval-1)){av_frame_unref(frame);continue;}
                         time.skipUntil=AV_NOPTS_VALUE;
+#ifdef PLZ_NATIVE_PANE
+                        if(lease.decoder){++nativeFrames;nextMedia=ms+interval;}
+#endif
                         ++decoded;
                         auto delta=clockStart+ms-now();
                         bool discontinuity=!clockStart || delta>1200 || delta< -1500;
-                        if(stop.load() || (!discontinuity && delta< (time.duration?-200:-90))){av_frame_unref(frame);continue;}
+                        // If a CPU-bound decoder never catches up, do not
+                        // discard an entire GOP without refreshing the pane.
+                        bool late=!discontinuity && delta<(time.duration?-200:-90);
+                        if(stop.load() || (late && now()-lastPublication<2*interval)){av_frame_unref(frame);continue;}
                         // Convert pixel format only. The renderer maps this texture
                         // straight to its final rectangle, including floating panes.
                         int w=frame->width,h=frame->height;
@@ -274,6 +327,7 @@ class Mosaic {
                             }
                             if(stop.load())break;
                             pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;
+                            lastPublication=now();
                             // Prepare the four in-flight display surfaces before starting
                             // a UHD file clock. Never hold live feeds for an offscreen pane.
                             if(time.duration && decoded==1 && w*h>=3840*2160){
@@ -288,6 +342,21 @@ class Mosaic {
                         }
                         av_frame_unref(frame);
                     }
+#ifdef PLZ_NATIVE_PANE
+                    if(lease.decoder && ret!=0 && !stop){
+                        av_frame_unref(frame);
+                        lease.release();
+                        recovered=true;
+                        auto target=av_rescale_q(nextMedia,AVRational{1,1000},stream->time_base);
+                        expiry=now()+8000;
+                        if(av_seek_frame(fmt,index,target,AVSEEK_FLAG_BACKWARD)<0)return;
+                        time.skipUntil=nextMedia;clockStart=0;
+                        avcodec_flush_buffers(codec);
+                        if(sound.ctx)avcodec_flush_buffers(sound.ctx);
+                        if(sound.converter){swr_free(&sound.converter);}
+                        continue;
+                    }
+#endif
                     if(drain)break;
                 }
             };
@@ -378,7 +447,7 @@ public:
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         for(auto& f:feeds){
             f.viewed=f.version.load();f.lastVisit=0;f.priming=0;
-            f.submitted=0;f.decoded=0;f.pixelWidth=f.pixelHeight=0;
+            f.submitted=0;f.decoded=0;f.nativeFrames=0;f.recovered=false;f.pixelWidth=f.pixelHeight=0;
         }
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
         gain.fill(100);order={0,1,2,3};mixed=-1;
@@ -410,11 +479,11 @@ public:
         }
         reading=editing=active=false;std::vector<uint32_t>().swap(composite);
     }
-    struct Stats {int width,height;unsigned decoded,submitted;};
+    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;};
     Stats stats(int i){
         if(i<0 || i>=count)return {};
         auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
-        return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted};
+        return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted,f.nativeFrames.load(),f.recovered.load()};
     }
     void move(int delta){
         if(!active || !count)return;

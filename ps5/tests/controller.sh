@@ -5,10 +5,12 @@ player=$(realpath "$1")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
-g++ -std=c++20 -O2 -pthread -ffunction-sections -fdata-sections -Wl,--gc-sections \
+gcc -std=c11 -O2 -pthread -I"$player/media/include" -I"$player/pp/include" -I"$player/include" \
+    -c ps5/tests/pane_decoder.c "${media[@]}" -o "$tmp/pane.o"
+g++ -std=c++20 -O2 -pthread -DPLZ_NATIVE_PANE -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I"$player/../../third_party/ps5-homebrew-ui/src" -I"$player/ui_kit/include" \
     -I"$player/media/include" -I"$player/include" -I"$player/pp/include" \
-    ps5/tests/gpu_alloc.cpp "$player/ui_kit/src/hui_agc_batch.cpp" "${media[@]}" -o "$tmp/gpu-alloc"
+    ps5/tests/gpu_alloc.cpp "$tmp/pane.o" "$player/ui_kit/src/hui_agc_batch.cpp" "${media[@]}" -o "$tmp/gpu-alloc"
 "$tmp/gpu-alloc"
 for color in red blue yellow green; do
   ffmpeg -nostdin -v error -f lavfi -i "color=$color:s=3840x2160:r=24" -f lavfi -i "sine=frequency=440:sample_rate=48000" \
@@ -16,6 +18,7 @@ for color in red blue yellow green; do
     -c:a aac -c:v libx264 -preset ultrafast -threads 2 -pix_fmt yuv420p "$tmp/uhd-$color.mp4"
 done
 "$tmp/gpu-alloc" "$tmp"/uhd-{red,blue,yellow,green}.mp4
+"$tmp/gpu-alloc" "$tmp/uhd-red.mp4"
 flags=("-I$player/core/include" "-I$player/include" "-I$player/ui/include" "-I$player/ui_rml/include" "-I$player/addons/include")
 bash ps5/unarr.sh "$player/../../third_party/unarr" "$tmp/unarr"
 media+=(-larchive -lwebp -DPLZ_UNARR_TEST "-I$tmp/unarr" "$tmp/unarr/libunarr.a")

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use an available PS5 hardware decoder for a seekable UHD AVC or HEVC pane. Recover through FFmpeg from the last playback position on decoder failure. Keep other panes at their source size and report the decoder used.
+
 - Add PS5 library ordering, hidden library access, collapsible servers and reconnection from the navigation menu.
 - Prepare full-size Multiview surfaces before starting seekable UHD video and pace independent uploads. Report decoded and submitted pictures for each pane, ANVIL processing time, scanout mode and VideoOut status in Playback diagnostics.
 - Distribute full-resolution ANVIL rows across available workers and run a four-stream 4K playback and upload check during PS5 packaging.

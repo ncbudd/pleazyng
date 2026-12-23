@@ -104,7 +104,39 @@ static void simultaneous(char** files){
     std::fflush(stdout);
     if(std::getenv("PLEAZYNG_REQUIRE_NO_DROPS"))assert(complete);
 }
+#ifdef PLZ_NATIVE_PANE
+extern "C" void pane_test_start(int);
+extern "C" void pane_test_end(int);
+extern "C" void pane_test_adapter(void);
+static void hardwareRecovery(const char *file){
+    using namespace std::chrono;
+    pane_test_adapter();
+    for(int failAfter:{0,3,200}){
+        pane_test_start(failAfter);
+        plz::Mosaic grid;
+        assert(grid.open({file},{},false,{},true));
+        auto start=steady_clock::now();
+        bool ended=false;
+        while(!ended){
+            assert(steady_clock::now()-start<seconds(30));
+            grid.visit([&](int,const uint32_t *frame,int w,int h,int,int,int,int,bool,bool,unsigned,bool done){
+                if(frame)assert(w==3840 && h==2160);
+                if(done){assert(frame);ended=true;}
+            });
+            std::this_thread::sleep_for(milliseconds(3));
+        }
+        auto s=grid.stats(0);
+        assert(s.decoded==144 && s.nativeFrames==unsigned(std::min(144,failAfter)));
+        assert(s.recovered==(failAfter<144) && grid.position(0)>5.8);
+        grid.close();
+        pane_test_end(failAfter>=144);
+    }
+}
+#endif
 int main(int argc,char** argv){
+#ifdef PLZ_NATIVE_PANE
+    if(argc==2){hardwareRecovery(argv[1]);return 0;}
+#endif
     if(argc==5){simultaneous(argv+1);return 0;}
     assert(argc==1);
     Display host;
