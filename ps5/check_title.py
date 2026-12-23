@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import tempfile
 
 from prepare import PROJECT, TITLE
 
@@ -45,8 +46,22 @@ def check_store(title, data):
     return len(ids)
 
 
+def catalog_snapshot(directory, repository):
+    # Git's public smart HTTP transport avoids shared anonymous REST quotas.
+    # Inspect just the tracked tree. Never check out or run catalog code.
+    def git(*args):
+        return subprocess.check_output(["git", "-C", directory, *args], timeout=90)
+
+    git("init", "-q")
+    git("fetch", "--depth=1", "--no-tags", "--filter=blob:none", repository, "refs/heads/main")
+    sha = git("rev-parse", "FETCH_HEAD").decode().strip()
+    paths = git("ls-tree", "-r", "--name-only", "-z", sha, "--", "apps/").decode().split("\0")
+    return {"sha": sha, "truncated": False, "tree": [{"type": "blob", "path": path} for path in paths if path]}
+
+
 def main():
-    tree = json.loads(fetch(f"https://api.github.com/repos/{CATALOG}/git/trees/main?recursive=1"))
+    with tempfile.TemporaryDirectory() as temp:
+        tree = catalog_snapshot(temp, f"https://github.com/{CATALOG}.git")
 
     def record(path):
         return json.loads(fetch(f"https://raw.githubusercontent.com/{CATALOG}/{tree['sha']}/{path}"))

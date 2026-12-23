@@ -2,9 +2,11 @@ from pathlib import Path
 import json
 import sys
 import unittest
+import subprocess
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from check_title import PROJECT, TITLE, check_catalog, check_store
+from check_title import PROJECT, TITLE, catalog_snapshot, check_catalog, check_store
 
 
 class TitleCheck(unittest.TestCase):
@@ -12,6 +14,21 @@ class TitleCheck(unittest.TestCase):
         self.tree = {"sha": "1" * 40, "truncated": False,
                      "tree": [{"type": "blob", "path": f"apps/PPSA{i:05}.json"} for i in range(210)]}
         self.own = {"titleid": TITLE, "source_repo": "https://" + PROJECT}
+
+    def test_snapshot_reads_only_tracked_catalog(self):
+        with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as mirror:
+            def git(*args):
+                subprocess.run(["git", "-C", repo, *args], check=True)
+            git("init", "-qb", "main")
+            folder = Path(repo, "apps")
+            folder.mkdir()
+            (folder / "PPSA98637.json").write_text("{}")
+            git("add", "apps")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Catalog")
+            (folder / "untracked.json").write_text("{}")
+            tree = catalog_snapshot(mirror, repo)
+            self.assertEqual(tree["tree"], [{"type": "blob", "path": "apps/PPSA98637.json"}])
+            self.assertFalse(Path(mirror, "apps").exists())
 
     def test_exclusive_and_own_listing(self):
         self.assertEqual(check_catalog(TITLE, self.tree, None), 210)
