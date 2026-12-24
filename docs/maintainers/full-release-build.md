@@ -1134,22 +1134,29 @@ When the required hosted Apple job was canceled before runner assignment and
 the root release was then canceled to preserve fail-fast behavior, the frozen
 candidate can be rebuilt as one new full matrix with
 `--retry-runner-acquisition-of SOURCE_RUN`. Pass the exact source with
-`--source-commit`, retain the same `--version`, and use an explicit fresh Apple
-route such as `--tvos-runner-pool hosted --ios-runner-pool hosted
---macos-runner-pool hosted` when hosted capacity was selected. The controller
+`--source-commit` and retain the same `--version`. Select Apple routes from a
+fresh capacity receipt; after a confirmed hosted-acquisition failure, pin all
+Apple lanes to an available private route with `--tvos-runner-pool private
+--ios-runner-pool private --apple-arm-runner-pool private`. The controller
 checks the candidate tag against the source SHA, confirms the source run is a
 trusted main dispatch with an unacquired `xcode-27` Apple job, and requires
 GitHub's hosted-runner acquisition failure annotation on that job. It also
 requires the release assembly to have remained skipped or unstarted. The proof
-covers macOS, iOS, and tvOS native reliability jobs and Apple package jobs; a
-queued job that only became unassigned because the root was canceled does not
-qualify. A canceled root may contain jobs stopped by that cancellation; the
-only accepted failed aggregate is the Unit Tests summary whose test shards
-were canceled with the root. Any other failed platform job blocks this retry.
-The new run carries
+covers macOS, iOS, and tvOS native reliability jobs and Apple package jobs. A
+queued job that only became unassigned because the root was canceled never
+counts as the acquisition failure. The verifier accepts such unstarted,
+runnerless entries only after a separate job has the exact GitHub acquisition
+annotation. If any other Apple gate was incomplete, recovery rebuilds the full
+matrix from the frozen candidate so no canceled qualification is skipped; a
+tvOS-only rebuild is allowed only when every other Apple gate succeeded or was
+skipped. The only accepted failed aggregate is the Unit Tests summary whose
+test shards were canceled with the root. Any other failed platform job blocks
+this retry. The new run carries
 `:runner-retry-of:SOURCE_RUN`, rebuilds the complete matrix from the frozen
-candidate, and does not reuse partial packages. If this retry fails, stop and
-diagnose it before starting another run.
+candidate, and does not reuse partial packages. A narrow tvOS-only repair may
+reuse successful sibling outputs only when the verifier proves every other
+Apple gate succeeded or was skipped. If either retry fails, stop and diagnose
+it before starting another run.
 
 
 Before iOS compilation, signed releases validate the Runner App Store profile and

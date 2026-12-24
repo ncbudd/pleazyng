@@ -2225,13 +2225,15 @@ def ensure_release(
             "macos_runner_pool": macos_runner_pool,
             "ios_runner_pool": "private",
         }
-        if acquisition_proof.get("apple_job_name") != "Build tvOS developer package (arm64)":
+        if (acquisition_proof.get("apple_job_name") != "Build tvOS developer package (arm64)"
+                or acquisition_proof.get("requires_full_matrix_retry")):
             if not candidate_ref:
                 raise ReleaseError(
                     "An Apple qualification or package runner-acquisition retry requires the exact frozen candidate."
                 )
-            # A failed native reliability job must run again with the rest of
-            # the matrix; reusing its source run would preserve a missing gate.
+            # Rerun all platforms when another Apple gate was incomplete in
+            # the canceled root. Reusing its partial output would preserve a
+            # missing native qualification or package gate.
             common["macos_runner_pool"] = "private"
             return ensure_release(
                 tag, commit_sha, **common,

@@ -136,6 +136,12 @@ def verify_unacquired_hosted_apple_run(run_id, expected_sha, version, *, action=
     unrelated = []
     release_assemblies = []
     unacquired_apple_ids = {job.get("id") for job in annotated_apple_jobs}
+    requires_full_matrix_retry = len(annotated_apple_jobs) > 1 or any(
+        job.get("id") not in unacquired_apple_ids
+        and not (job.get("status") == "completed"
+                 and job.get("conclusion") in {"success", "skipped"})
+        for job in apple_jobs
+    )
     cancelled_unit_shards = any(
         isinstance(job.get("name"), str)
         and job["name"].startswith("Release CI / Flutter unit and widget tests (")
@@ -158,6 +164,16 @@ def verify_unacquired_hosted_apple_run(run_id, expected_sha, version, *, action=
             continue
         if (job.get("name") in APPLE_JOBS and run.get("conclusion") == "cancelled"
                 and job.get("status") == "completed" and job.get("conclusion") == "cancelled"):
+            continue
+        if (run.get("conclusion") == "cancelled"
+                and job.get("status") in {"queued", "pending", "requested", "waiting"}
+                and job.get("conclusion") in (None, "")
+                and job.get("runner_id") in (None, 0)
+                and job.get("runner_name") in (None, "")
+                and isinstance(job.get("steps"), list) and not job["steps"]):
+            # A canceled root can leave never-started jobs in queued/pending
+            # state. A full retry rebuilds them; they are not runner-failure
+            # evidence and can never trigger recovery by themselves.
             continue
         if (run.get("conclusion") == "cancelled" and job.get("status") == "completed"
                 and job.get("conclusion") == "cancelled"):
@@ -190,6 +206,7 @@ def verify_unacquired_hosted_apple_run(run_id, expected_sha, version, *, action=
         "labels": annotated_apple_jobs[0]["labels"],
         "runner_id": annotated_apple_jobs[0].get("runner_id"),
         "unacquired_apple_job_ids": [job.get("id") for job in annotated_apple_jobs],
+        "requires_full_matrix_retry": requires_full_matrix_retry,
         "steps": 0,
     }
 

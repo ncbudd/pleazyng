@@ -955,6 +955,30 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         self.assertEqual(fields["reuse_platform_run_id"], "47")
         self.assertEqual(fields["reuse_webos_run_id"], "47")
 
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run", return_value={
+        "run_id": 47,
+        "apple_job_name": "Build tvOS developer package (arm64)",
+        "requires_full_matrix_retry": True,
+    })
+    @patch("release_all_platforms.matching_run", return_value={
+        "databaseId": 47,
+        "status": "completed",
+        "conclusion": "cancelled",
+        "jobs": [{
+            "name": "Build tvOS developer package (arm64)",
+            "status": "completed",
+            "conclusion": "cancelled",
+        }],
+    })
+    def test_incomplete_apple_matrix_cannot_use_tvos_only_recovery(
+        self, _matching, _verify_apple,
+    ) -> None:
+        with self.assertRaisesRegex(ReleaseError, "exact frozen candidate"):
+            ensure_release(
+                "v3.0.36", "c" * 40, include_webos_release=True,
+                allow_private_apple_retry=True,
+            )
+
     @patch("release_all_platforms.gh_json", return_value={"commit": {"sha": "d" * 40}})
     @patch("release_all_platforms.ensure_frozen_release_source")
     @patch("release_all_platforms.ensure_remote_main_sha")

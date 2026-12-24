@@ -69,6 +69,7 @@ class HostedAppleRunnerAcquisitionTests(unittest.TestCase):
         proof = self.verify()
         self.assertEqual(proof["apple_job_id"], 52)
         self.assertEqual(proof["runner_id"], 0)
+        self.assertFalse(proof["requires_full_matrix_retry"])
         self.assertEqual(proof["steps"], 0)
 
     def test_rejects_an_assigned_runner(self):
@@ -161,6 +162,28 @@ class HostedAppleRunnerAcquisitionTests(unittest.TestCase):
         self.assertEqual(proof["source_sha"], "a" * 40)
         self.assertEqual(proof["apple_job_id"], 54)
         self.assertEqual(proof["apple_job_name"], "Release CI / Apple native reliability (tvOS)")
+        self.assertTrue(proof["requires_full_matrix_retry"])
+
+    def test_canceled_root_may_leave_unstarted_apple_jobs_queued_and_requires_full_retry(self):
+        self.run.update({
+            "conclusion": "cancelled",
+            "display_title": "action:release:pool:hybrid:tag:v3.0.0",
+        })
+        self.jobs["jobs"].extend([
+            {"id": 54, "name": "build-macos", "status": "queued", "conclusion": None,
+             "labels": ["xcode-27"], "runner_id": 0, "runner_name": "", "steps": []},
+            {"id": 55, "name": "build-ios", "status": "pending", "conclusion": None,
+             "labels": ["xcode-27"], "runner_id": None, "runner_name": None, "steps": []},
+            {"id": 56, "name": "Release CI / Apple native reliability (macOS)",
+             "status": "pending", "conclusion": None, "labels": ["xcode-27"],
+             "runner_id": None, "runner_name": None, "steps": []},
+        ])
+        self.jobs["total_count"] = len(self.jobs["jobs"])
+
+        proof = self.verify(candidate_ref=f"v3.0.0-candidate.{'a' * 40}")
+
+        self.assertEqual(proof["apple_job_name"], "Build tvOS developer package (arm64)")
+        self.assertTrue(proof["requires_full_matrix_retry"])
 
     def test_candidate_version_and_source_are_bound_before_retry(self):
         with self.assertRaisesRegex(RunnerAcquisitionError, "candidate and source SHA disagree"):
