@@ -42,7 +42,7 @@ class ToolbarScrim extends StatelessWidget {
         colors: [
           overlayColor.withValues(alpha: filled ? 1 : 0.7),
           overlayColor.withValues(alpha: filled ? 1 : 0.5),
-          overlayColor.withValues(alpha: filled ? 0.96 : 0.3),
+          overlayColor.withValues(alpha: filled ? 1 : 0.3),
           overlayColor.withValues(alpha: 0),
         ],
         stops: filled ? const [0.0, 0.5, 0.84, 1.0] : const [0.0, 0.3, 0.6, 1.0],

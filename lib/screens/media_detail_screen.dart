@@ -4009,7 +4009,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                         // text and buttons scroll under them and were readable through the old light fade.
                         colors: [
                           theme.scaffoldBackgroundColor,
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.96),
+                          theme.scaffoldBackgroundColor,
                           theme.scaffoldBackgroundColor.withValues(alpha: 0),
                         ],
                         stops: const [0.0, 0.72, 1.0],
