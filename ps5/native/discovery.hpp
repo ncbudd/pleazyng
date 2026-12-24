@@ -9,7 +9,8 @@
         if(*item.now_title)summary="Now   "+string(item.now_title)+"\nNext   "+string(item.next_title);
         return std::make_shared<TitleItem>(TitleItem{provider,name,id,title,facts,summary,
             *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
-            !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live});
+            !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live,!!item.plz_movie,
+            item.plz_series,item.plz_year,item.plz_season1-1,item.plz_episode1-1});
     }
     struct Catalog {
         Hub *owner;

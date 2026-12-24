@@ -41,7 +41,7 @@ int evo_net_request_async(const char *method,const char *url,const char *post,co
 }
 static void items(int ok,const evo_provider_item_t *it,int count,int more,void *arg){
     assert(ok && count==(arg?2:1) && !more && it->played);
-    assert(!strcmp(it->title,"Summit") && !strcmp(it->overview,"Snow & ice"));
+    assert(it->plz_movie && !strcmp(it->title,"Summit") && !strcmp(it->overview,"Snow & ice"));
     assert(!strcmp(it->id,"video:@first:42") && it->duration_sec==40 && it->resume_pos_sec==10);
     if(arg)assert(!strcmp(it[1].id,"video:@second:42"));
     char h[64];
@@ -105,6 +105,12 @@ int main(void){
     assert(pleazyng_plex_album("first",base,sizeof base,auth,sizeof auth));
     assert(!strcmp(base,"https://plex.example") && !strcmp(auth,"X-Plex-Token: example"));
     assert(!pleazyng_plex_album("other",base,sizeof base,auth,sizeof auth));
+    const char *ep="<Video type=\"episode\" grandparentTitle=\"City Limits\" title=\"Opening night\" "
+        "ratingKey=\"67\" duration=\"1800000\" index=\"3\" parentIndex=\"0\"/>";
+    evo_provider_item_t special;
+    assert(plex_parse_xml_media(ep,strlen(ep),0,&special,1)==1);
+    assert(!special.plz_movie && !strcmp(special.plz_series,"City Limits") &&
+        special.plz_season1==1 && special.plz_episode1==4);
     const char *album="<MediaContainer><Track title=\"One\" grandparentTitle=\"Artist\" parentTitle=\"Album\""
         " duration=\"153000\" ratingKey=\"777\"/><TrackList ratingKey=\"125\" title=\"Ignore\"/></MediaContainer>";
     evo_provider_item_t songs[2];

@@ -91,6 +91,13 @@ static void rendition(int ok,const evo_stream_choice_t *ch,int n,void *arg){
     }else assert(!ok && !n);
     ++tested_sources;
 }
+static void room_titles(int ok,const evo_provider_item_t *items,int n,int more,void *done){
+    assert(ok && n==3 && items[0].plz_movie && items[0].plz_year==2010);
+    assert(!items[1].plz_movie && !strcmp(items[1].plz_series,"Series") &&
+           items[1].plz_season1==1 && items[1].plz_episode1==3);
+    assert(!items[2].plz_season1 && !items[2].plz_episode1);
+    *(int*)done=1;
+}
 static void media(void){
     const evo_provider_t *jf=evo_provider_find("jellyfin"),*em=evo_provider_find("emby");
     assert(jf && em && jf->qc_cancel && em->qc_cancel);
@@ -121,6 +128,12 @@ static void media(void){
         assert(!p->sign_in("user","sample",finish,NULL));
         reply(200,"{\"AccessToken\":\"session\",\"User\":{\"Id\":\"1\"}}");assert(result && p->is_signed_in());
         assert(!p->init() && p->is_signed_in());
+        int checked=0;
+        assert(!p->list_catalog("v:resume",0,room_titles,&checked));
+        reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"One\",\"Type\":\"Movie\",\"ProductionYear\":2010},"
+            "{\"Id\":\"8\",\"Name\":\"Two\",\"Type\":\"Episode\",\"SeriesName\":\"Series\",\"ParentIndexNumber\":0,\"IndexNumber\":2},"
+            "{\"Id\":\"9\",\"Name\":\"Three\",\"Type\":\"Episode\",\"IndexNumber\":-1}]}");
+        assert(checked);
         assert(!p->resolve("i:24",rendition,NULL));
         reply(200,"{\"MediaSources\":[{\"Id\":\"source\",\"MediaStreams\":[{\"Type\":\"Video\",\"Width\":3840,\"Height\":2160}]}]}");
         assert(!p->resolve("tv:239",rendition,&tested_sources));

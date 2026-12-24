@@ -81,9 +81,22 @@ gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -DEVO_NET_C
   "$player/addons/src/evo_net.c" "$player/src/evo_error.c" "$tmp/json.o" -lpthread -lssl -lcrypto -lm -o "$tmp/https/transport"
 fixture=$(realpath ps5/tests/transport.py)
 (cd "$tmp/https" && python3 "$fixture")
-if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 ]]; then
-  gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex_live.c "$tmp/json.o" -lcurl -lm -o "$tmp/plex-live"
-  (cd "$tmp" && ./plex-live)
+if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 || ${PLEAZYNG_LIVE_PLEX:-0} == native ]]; then
+  mkdir "$tmp/live"
+  transport=(-lcurl)
+  if [[ $PLEAZYNG_LIVE_PLEX == native ]]; then
+    cp "$player/assets/certs/cacert.pem" "$tmp/live/cacert.pem"
+    transport=(-DPLZ_LIVE_NATIVE -DEVO_NET_CA_BUNDLE='"cacert.pem"' "$player/addons/src/evo_net.c"
+      "$player/src/evo_error.c" -lpthread -lssl -lcrypto)
+  fi
+  gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$player/addons/src" "${flags[@]}" \
+    ps5/tests/plex_live.c "$tmp/json.o" "${transport[@]}" -lm -o "$tmp/live/plex-live"
+  # Keep transport debug output, PINs and client identifiers out of build logs.
+  (cd "$tmp/live" && ./plex-live >/dev/null 2>&1) || {
+    echo "Anonymous Plex check failed using $PLEAZYNG_LIVE_PLEX transport" >&2
+    exit 1
+  }
+  echo "Plex issued a four-character PIN, poll pending, pairing cancelled locally."
 fi
 gcc -O1 -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections "${flags[@]}" \
   ps5/tests/connectors.c "$tmp/json.o" "$player/src/evo_error.c" \

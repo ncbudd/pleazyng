@@ -24,6 +24,18 @@ static void partyClient(std::string url){
         Source& getSource(){return source;}
     } p;
     Hub h;h.home();
+    evo_provider_item_t special{};
+    std::strcpy(special.title,"(E03) Opening night");
+    std::strcpy(special.plz_series,"City Limits");
+    special.plz_season1=1;special.plz_episode1=4;special.duration_sec=1800;
+    auto episode=h.toTitle(special,"plex","Library");
+    auto data=Party::descriptor(*episode);
+    assert(str(data.get(),"kind")=="episode" && str(data.get(),"title")=="Opening night" &&
+           Party::number(data.get(),"season")==0 && Party::number(data.get(),"episode")==3 &&
+           str(prop(data.get(),"series"),"title")=="City Limits");
+    episode->series="https://private.example/";
+    data=Party::descriptor(*episode);
+    assert(str(data.get(),"kind")=="video" && !prop(data.get(),"series"));
     auto click=[&](std::string label){
         auto &rows=h.page.rows;
         auto it=std::find_if(rows.begin(),rows.end(),[&](auto &r){return r.label==label;});
@@ -45,6 +57,7 @@ static void partyClient(std::string url){
     click("Lock room");until([&]{return s.room.locked;});
     auto title=std::make_shared<TitleItem>();
     title->provider="jellyfin";title->id="i:private";title->title="Movie";title->duration=1800;
+    title->movie=true;title->year=2024;
     h.titleScreen(title);click("Share with room");
     until([&]{return s.selected && s.room.epoch==1;});
     assert(evo::ProviderHostScreen::promoted=="evo://jellyfin/i:private");
@@ -65,6 +78,10 @@ static void partyClient(std::string url){
     click("Join room");enter("abc-234");enter("Guest");
     until([&]{return s.state==Party::Online;});
     assert(!s.selected && s.room.media=="Movie");
+    assert(s.room.year==2024 && s.description()=="Movie (2024)");
+    auto remake=std::make_shared<TitleItem>(*title);remake->year=1997;
+    h.titleScreen(remake);click("Use this copy");
+    assert(h.page.title=="Different title" && !s.selected);click("Cancel");h.back();
     h.titleScreen(title);click("Use this copy");
     p.source.item_id="i:private";p.position=0;
     until([&]{return s.bound && p.paused;});

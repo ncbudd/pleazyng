@@ -79,7 +79,7 @@ def run(sock, operation):
                     epoch=0 if hosting else 1, phase='idle' if hosting else 'paused',
                     positionMs=0 if hosting else 73000, atMs=clock(), rate=1.0, control='host',
                     locked=False, waitingOn=[], participants=guests)
-        media = dict(kind='video', title='Movie', durationMs=1800000)
+        media = dict(kind='movie', year=2024, title='Movie', durationMs=1800000)
         joined = json.dumps(dict(type='joined', code='ABC234', you=dict(peerId='self', token='a' * 43),
                                  serverTime=clock(), room=room, media=None if hosting else media)).encode()
         # Fragment across TLS records and interleave a control frame.

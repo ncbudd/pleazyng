@@ -66,7 +66,7 @@
             add("Room   "+r.code.substr(0,3)+"-"+r.code.substr(3),std::to_string(r.peers.size())+" participants   ·   "+
                 std::to_string(std::max<int64_t>(0,party.latency))+" ms",r.host?"Host":"Guest",[this]{partyMenu(false);});
             if(!r.media.empty()){
-                add("Find this title",r.media,"",[this]{runSearch(party.room.series.empty()?party.room.media:party.room.series);});
+                add("Find this title",party.description(),"",[this]{runSearch(party.room.series.empty()?party.room.media:party.room.series);});
                 if(party.permitted())add(r.phase=="paused"?"Play room":"Pause room",r.phase,"",[this]{
                     party.control(party.room.phase=="paused"?"play":"pause");
                 });
@@ -114,22 +114,25 @@
         auto code=party.room.code;
         if(party.room.duration){
             auto diff=item->duration*1000-party.room.duration;
-            add("Use this copy",party.room.media,std::abs(diff)>1500?"Different duration":"Matched",[this,item,epoch,code,diff]{
+            bool conflict=party.different(*item);
+            add("Use this copy",party.description(),conflict?"Different title":std::abs(diff)>1500?"Different duration":"Matched",
+                [this,item,epoch,code,diff,conflict]{
                 auto open=[this,item,epoch,code]{
                     if(party.room.epoch==epoch && party.room.code==code)openPartyCopy(item);
                     else page.hint="The room changed. Choose a copy again.";
                 };
-                if(std::abs(diff)>1500)confirmed("Different duration","Your copy differs by "+std::to_string(diff)+" ms. Play it anyway?",open);
+                if(conflict || std::abs(diff)>1500){
+                    string why=conflict?"The room selected "+party.description()+". ":"";
+                    if(std::abs(diff)>1500)why+="Your copy differs by "+std::to_string(diff)+" ms. ";
+                    confirmed(conflict?"Different title":"Different duration",why+"Play this copy anyway?",open);
+                }
                 else open();
             });
         }
-        if(party.room.host)add("Share with room","Share the title and duration, then play your own copy","",[this,item,code]{
+        if(party.room.host)add("Share with room","Share title, catalog details and duration. Play your own copy.","",[this,item,code]{
             if(party.state!=Party::Online || !party.room.host || party.room.code!=code)return;
-            auto m=Party::message("setMedia");auto media=cJSON_CreateObject();
-            cJSON_AddStringToObject(media,"kind","video");
-            cJSON_AddStringToObject(media,"title",item->title.c_str());
-            cJSON_AddNumberToObject(media,"durationMs",item->duration*1000);
-            cJSON_AddItemToObject(m.get(),"media",media);cJSON_AddNumberToObject(m.get(),"positionMs",0);
+            auto m=Party::message("setMedia");
+            cJSON_AddItemToObject(m.get(),"media",Party::descriptor(*item).release());cJSON_AddNumberToObject(m.get(),"positionMs",0);
             party.pending=item;partyPage=generation;party.send(m);page.hint="Waiting for the room to confirm…";
         });
     }

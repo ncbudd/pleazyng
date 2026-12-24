@@ -80,6 +80,9 @@ struct TitleItem {
     string provider,name,id,title,facts,summary,art;
     int64_t resume,duration;
     bool played,favorite,folder,live;
+    bool movie=false;
+    string series{};
+    int year=0,season=-1,episode=-1;
 };
 using TitlePtr=std::shared_ptr<TitleItem>;
 #include "party.hpp"

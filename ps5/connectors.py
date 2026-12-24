@@ -61,6 +61,40 @@ static char   g_code[16];''')
     sa.write_text(data[:pos]+link+data[end:])
 
     ms = addons / "addon_emby.c"
+    # Retain the catalogue fields independently of translated subtitles and
+    # display prefixes. The all-zero provider struct means "unknown", so
+    # encode episode/season as n+1 to preserve actual series specials.
+    replace(app / "addons/include/evo_provider.h", "} evo_provider_item_t;", """
+    char plz_series[192];
+    int plz_movie,plz_year,plz_season1,plz_episode1;
+} evo_provider_item_t;""")
+    replace(plex, '        /* PLEX_EPISODE_TITLE_PREFIX:', """
+        if(!directory && !strcmp(type,"movie")){
+            it->plz_movie=1;
+            if(strlen(year)==4 && strspn(year,"0123456789")==4)it->plz_year=atoi(year);
+        }else if(!directory && !strcmp(type,"episode")){
+            char season[32]={0};
+            plex_xml_attribute(tag+prefix_len,tag_end,"grandparentTitle",it->plz_series,sizeof it->plz_series);
+            plex_xml_attribute(tag+prefix_len,tag_end,"parentIndex",season,sizeof season);
+            if(*season && strlen(season)<=5 && !season[strspn(season,"0123456789")])
+                it->plz_season1=1+atoi(season);
+            if(*episode_index && strlen(episode_index)<=5 && !episode_index[strspn(episode_index,"0123456789")])
+                it->plz_episode1=1+atoi(episode_index);
+        }
+        /* PLEX_EPISODE_TITLE_PREFIX:""")
+    replace(ms, '    it->duration_sec = runtime;', """
+    if(!strcmp(type,"Movie")){
+        it->plz_movie=1;
+        if(year>0 && year<=9999)it->plz_year=year;
+    }else if(!strcmp(type,"Episode")){
+        snprintf(it->plz_series,sizeof it->plz_series,"%s",jstr(o,"SeriesName"));
+        const cJSON *s=cJSON_GetObjectItem(o,"ParentIndexNumber"), *e=cJSON_GetObjectItem(o,"IndexNumber");
+        if(cJSON_IsNumber(s) && s->valueint>=0 && s->valueint<=99999 && s->valueint==s->valuedouble)
+            it->plz_season1=1+s->valueint;
+        if(cJSON_IsNumber(e) && e->valueint>=0 && e->valueint<=99999 && e->valueint==e->valuedouble)
+            it->plz_episode1=1+e->valueint;
+    }
+    it->duration_sec = runtime;""")
     jf = addons / "provider_jellyfin.c"
     # Preserve the server's source dimensions. Never request a 1080p rendition
     # for a UHD source or label a server-generated variant as a measured size.

@@ -6,7 +6,8 @@ struct Party {
     static constexpr Millis maximum=604800000;
     struct Peer {string id,name,state;bool host=false;};
     struct Room {
-        string code,phase,control,media,series;
+        string code,phase,control,media,series,kind;
+        int year=-1,season=-1,episode=-1;
         Millis rev=0,epoch=-1,position=0,at=0,duration=0;
         double rate=1;
         vector<Peer> peers;
@@ -90,6 +91,55 @@ struct Party {
         auto n=Millis(v->valuedouble);
         return double(n)==v->valuedouble?n:-1;
     }
+    static bool canShareSeries(const TitleItem& item){
+        return !item.movie && validText(item.series,512) && item.series.find("://")==string::npos;
+    }
+    static string roomTitle(const TitleItem& item){
+        if(item.provider=="plex" && item.episode>=0 && canShareSeries(item)){
+            string prefix=string("(E")+(item.episode<10?"0":"")+std::to_string(item.episode)+") ";
+            if(item.title.size()>prefix.size() && item.title.rfind(prefix,0)==0)
+                return item.title.substr(prefix.size());
+        }
+        return item.title;
+    }
+    // Share only descriptive catalogue information. Never send private
+    // server, library, item or file identifiers to a relay.
+    static Json descriptor(const TitleItem& item){
+        Json media(cJSON_CreateObject(),cJSON_Delete);
+        bool episode=canShareSeries(item);
+        cJSON_AddStringToObject(media.get(),"kind",item.movie?"movie":episode?"episode":"video");
+        cJSON_AddStringToObject(media.get(),"title",roomTitle(item).c_str());
+        if(item.movie && item.year>0)cJSON_AddNumberToObject(media.get(),"year",item.year);
+        if(episode){
+            auto series=cJSON_CreateObject();
+            cJSON_AddStringToObject(series,"title",item.series.c_str());
+            cJSON_AddItemToObject(media.get(),"series",series);
+            if(item.season>=0)cJSON_AddNumberToObject(media.get(),"season",item.season);
+            if(item.episode>=0)cJSON_AddNumberToObject(media.get(),"episode",item.episode);
+        }
+        cJSON_AddNumberToObject(media.get(),"durationMs",item.duration*1000);
+        return media;
+    }
+    string description()const{
+        string text=room.series;
+        if(room.season>=0)text+=" S"+std::to_string(room.season);
+        if(room.episode>=0)text+=" E"+std::to_string(room.episode);
+        if(!text.empty())text+=" · ";
+        return text+room.media+(room.year>0?" ("+std::to_string(room.year)+")":"");
+    }
+    bool different(const TitleItem& item)const{
+        auto same=[](const string& a,const string& b){
+            return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),
+                [](unsigned char x,unsigned char y){return std::tolower(x)==std::tolower(y);});
+        };
+        if(!same(roomTitle(item),room.media))return true;
+        if(item.movie && room.kind=="episode")return true;
+        if(canShareSeries(item) && room.kind=="movie")return true;
+        return (item.year>0 && room.year>0 && item.year!=room.year) ||
+            (item.season>=0 && room.season>=0 && item.season!=room.season) ||
+            (item.episode>=0 && room.episode>=0 && item.episode!=room.episode) ||
+            (canShareSeries(item) && !room.series.empty() && !same(item.series,room.series));
+    }
     static bool identifier(const string& s,size_t max=16){
         return s.size() && s.size()<=max &&
             s.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==string::npos;
@@ -170,14 +220,24 @@ struct Party {
             auto media=prop(j,"media");
             if(cJSON_IsObject(media)){
                 next.duration=number(media,"durationMs",maximum);next.media=str(media,"title");
-                next.series=str(prop(media,"series"),"title");
+                next.series=str(prop(media,"series"),"title");next.kind=str(media,"kind");
+                if(next.kind!="movie" && next.kind!="episode" && next.kind!="video")return false;
+                if(next.kind=="episode" && next.series.empty())return false;
+                next.year=int(number(media,"year",9999));
+                next.season=int(number(media,"season",99999));next.episode=int(number(media,"episode",99999));
                 if(next.duration<1 || !validText(next.media,512) || (!next.series.empty() && !validText(next.series,512)))return false;
             }else if(!cJSON_IsNull(media))return false;
-        }else{next.media=room.media;next.series=room.series;next.duration=room.duration;}
+        }else{
+            next.media=room.media;next.series=room.series;next.duration=room.duration;next.kind=room.kind;
+            next.year=room.year;next.season=room.season;next.episode=room.episode;
+        }
         if((next.phase=="idle")!=next.media.empty())return false;
         if(changed){
             offset=0;bound=false;selected.reset();lastSeek=0;lastPosition=-1;
-            if(pending && pending->title==next.media && pending->duration*1000==next.duration)
+            if(pending && roomTitle(*pending)==next.media && pending->duration*1000==next.duration &&
+                (!canShareSeries(*pending) || (pending->series==next.series &&
+                    pending->season==next.season && pending->episode==next.episode)) &&
+                (!pending->movie || (next.kind=="movie" && (pending->year<=0 || pending->year==next.year))))
                 selected=pending;
             pending.reset();
         }
@@ -285,7 +345,7 @@ struct Party {
         else{
             auto match=cJSON_CreateObject();
             Millis delta=duration-room.duration;
-            cJSON_AddStringToObject(match,"state",duration?(std::abs(delta)<=1500?"matched":"mismatched"):
+            cJSON_AddStringToObject(match,"state",duration?(std::abs(delta)<=1500 && selected && !different(*selected)?"matched":"mismatched"):
                 selected?"searching":"unavailable");
             if(duration)cJSON_AddNumberToObject(match,"deltaMs",delta);
             cJSON_AddItemToObject(m.get(),"match",match);
