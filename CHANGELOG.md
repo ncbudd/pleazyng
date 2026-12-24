@@ -26,6 +26,7 @@
 - Pass 62 focused supporter UI and service tests for lifetime offers, restore, tip gating and Apple trial disclosure; keep these separate from live App Store sandbox qualification.
 - Route Android billing sandbox compilation and packaging through the capacity-selected local JIT runner, and fail closed when private capacity is unavailable.
 - Record the successful 2026-12-24 KSPLD0 local JIT Play AAB build and clarify that its release-mode artifact does not qualify sandbox purchases.
+- Record the created Apple sandbox tester and the unavailable private Mac capacity; keep live Apple StoreKit qualification outstanding.
 - Bound the Play billing qualification bundle to arm64 and x64 so its AOT compilers fit the local JIT memory envelope.
 - Bootstrap the pinned Rust launcher for Android MilkRust staging and align sandbox native ABIs with the arm64/x64 qualification bundle.
 

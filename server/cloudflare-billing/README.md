@@ -601,6 +601,33 @@ host, so this run did not exercise sandbox purchases. The AAB was not uploaded
 to Google Play or a test track, and no Worker or rollout setting changed. The
 2026-12-23 emulator results above remain the Google Play sandbox qualification.
 
+### Apple sandbox tester prepared — 2026-12-24
+
+Created one Sandbox Apple Account in App Store Connect and confirmed it appears
+after reloading Test Accounts. It uses the Canada storefront and the email
+alias `keithsnapetech+pleazyng-sandbox@gmail.com`. Its generated password is
+saved in Proton Pass as `Pleazyng Apple Sandbox Tester`; keep the password out
+of this repository. This is a sandbox account, not a TestFlight tester. No
+alpha group, TestFlight group, production Apple account, product, route, Worker
+secret, or rollout setting was changed.
+
+The MacBook Air's existing `Pleazyng Billing iPhone 18 Pro Max` simulator
+(iOS 27.0, UDID `10FBB72E-197C-452D-BFD5-A7C8E411A58D`) is booted, but still
+has the older v3.0.61/code 222 app. No current debug build was installed and
+no Apple StoreKit Sandbox purchase was attempted. The fresh repository runner
+capacity receipt from `2026-12-24T03:42:14Z` marked `macos_arm64` not ready
+with zero available slots. A direct read-only check found 16 GiB free on the
+MacBook's APFS volume; the private iOS local-Xcode lane requires 40 GiB free
+there. The NFS workspace has 1.4 TiB free but does not satisfy that APFS gate,
+so no private Apple job was dispatched.
+
+Next, build and install a development-signed iOS Simulator debug app with
+`BILLING_SANDBOX=true` and the temporary test pass from Proton Pass when a
+compatible Apple runner is admitted. Sign in with the Sandbox Apple Account
+and test lifetime purchase and restore plus all three developer tips against
+the isolated Worker. Keep the production Worker rollout closed. Do not use
+KSPLS0 as runner capacity; its documented memory faults can corrupt writes.
+
 ### Rollback
 
 Remove `"tips"` from the affected store's rollout array and redeploy the
