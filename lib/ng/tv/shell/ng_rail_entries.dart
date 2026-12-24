@@ -81,7 +81,6 @@ class NgRailVocabulary {
     required this.profileLabel,
     required this.profileIcon,
     this.libraryType,
-    this.sourceQualifier,
   });
 
   final IconData Function(MediaLibrary library) libraryIcon;
@@ -89,9 +88,6 @@ class NgRailVocabulary {
   /// The section type's word (Movies, TV Shows, Music) that tells two same-named libraries of one server apart.
   /// Null: the kind's own name.
   final String Function(MediaLibrary library)? libraryType;
-
-  /// What tells a file shelf apart from a page or library of the same name ("Files and books").
-  final String? sourceQualifier;
   final String music;
   final IconData musicIcon;
   final String findNext;
@@ -110,7 +106,8 @@ class NgRailVocabulary {
 /// shows appear; offline adds Reconnect after the profile.
 ///
 /// With [moreLabel] the rail stays short: the file and book shelves, Podcasts, Saved picks, Games and Connectors
-/// sit behind one More row after Downloads, listed under it while [showMore] is set.
+/// sit behind one More row after Downloads, listed under it while [showMore] is set. A page behind the collapsed
+/// row lights the row itself ([currentNgRailEntryId]).
 List<NgRailEntry> buildNgRailEntries({
   required List<NavigationTab> visibleTabs,
   required List<MediaLibrary> libraries,
@@ -282,7 +279,6 @@ List<NgRailEntry> buildNgRailEntries({
     libraries: [...libraries, ...hiddenLibraries],
     groups: groups,
     typeOf: words.libraryType,
-    sourceQualifier: words.sourceQualifier,
   );
 }
 
@@ -295,7 +291,6 @@ List<NgRailEntry> qualifyDuplicateRailLabels(
   required List<MediaLibrary> libraries,
   List<NgLibraryGroup> groups = const [],
   String Function(MediaLibrary library)? typeOf,
-  String? sourceQualifier,
 }) {
   String norm(String label) => label.trim().toLowerCase();
   final byKey = {for (final lib in libraries) lib.globalKey: lib, for (final g in groups) g.key: g.primary};
@@ -314,10 +309,6 @@ List<NgRailEntry> qualifyDuplicateRailLabels(
     final servers = {for (final lib in libs) lib.serverName ?? lib.serverId ?? ''};
     for (final e in dupes) {
       final lib = byKey[e.libraryKey];
-      // A file shelf named like a page or a library (Music beside the Music page) says where it comes from.
-      if (lib == null && sourceQualifier != null && (e.libraryKey?.startsWith('source:') ?? false)) {
-        relabel[e.id] = '${e.label} · $sourceQualifier';
-      }
       if (lib == null) continue;
       final server = (lib.serverName ?? '').trim();
       // Different servers, or a page entry with the same name: the server. One server: the section type.
@@ -369,6 +360,19 @@ String? currentNgRailEntryId(
   String? libraryKey,
   String? Function(String libraryKey)? groupKeyOf,
 }) {
+  // A page behind the collapsed More row lights that row, as a library lights the collapsed Libraries header.
+  final behindMore =
+      tab == NavigationTabId.games ||
+      (tab == NavigationTabId.libraries && (libraryKey?.startsWith('source:') ?? false));
+  if (behindMore && entries.any((e) => e.action == NgRailAction.more)) {
+    for (final entry in entries) {
+      final own = tab == NavigationTabId.libraries
+          ? entry.action == NgRailAction.library && entry.libraryKey == libraryKey
+          : entry.action == NgRailAction.tab && entry.tab == tab;
+      if (own) return entry.id;
+    }
+    return 'more';
+  }
   if (tab == NavigationTabId.libraries) {
     for (final entry in entries) {
       if (entry.action == NgRailAction.library && entry.libraryKey == libraryKey) return entry.id;

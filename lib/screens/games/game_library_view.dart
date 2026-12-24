@@ -159,6 +159,8 @@ class _GameLibraryViewState extends State<GameLibraryView> {
       named(t.games.connections, Symbols.devices_rounded, enabled ? widget.onConnections : null),
       Builder(
         builder: (context) => named(t.common.options, Symbols.more_horiz_rounded, () async {
+          // The sheet takes focus; without this the page is left with none when it closes.
+          final from = FocusManager.instance.primaryFocus;
           final pick = await showAdaptiveAppMenu<VoidCallback>(
             context,
             focusFirstItem: true,
@@ -176,7 +178,11 @@ class _GameLibraryViewState extends State<GameLibraryView> {
               AppMenuItem(value: widget.onHelp, label: t.games.help, icon: Symbols.help_outline_rounded),
             ],
           );
-          pick?.call();
+          if (pick == null) {
+            if (from != null && from.context != null && from.canRequestFocus) from.requestFocus();
+            return;
+          }
+          pick();
         }),
       ),
     ];

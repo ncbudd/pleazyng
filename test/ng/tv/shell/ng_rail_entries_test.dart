@@ -501,28 +501,28 @@ void qualifierTests() {
       expect(ids.toSet(), build(more: null).map((e) => e.id).toSet()..add('more'));
     });
 
+    test('a page behind the collapsed More row lights the row; open, it lights its own entry', () {
+      String? current(List<NgRailEntry> entries, NavigationTabId tab, [String? key]) =>
+          currentNgRailEntryId(entries, tab: tab, libraryKey: key);
+      expect(current(build(), NavigationTabId.games), 'more');
+      expect(current(build(), NavigationTabId.libraries, 'source:ebooks'), 'more');
+      expect(current(build(open: true), NavigationTabId.games), 'tab:games');
+      expect(current(build(open: true), NavigationTabId.libraries, 'source:ebooks'), 'source:ebooks');
+      expect(current(build(), NavigationTabId.libraries, 's1:m1'), 'library:s1:m1');
+      expect(current(build(), NavigationTabId.downloads), 'tab:downloads');
+    });
+
     test('without a More label the rail lists every entry as before', () {
       final ids = build(more: null).map((e) => e.id).toList();
       expect(ids, isNot(contains('more')));
       expect(ids, containsAll(inside));
     });
 
-    test('a file shelf named like the Music page says where it comes from', () {
-      final entries = qualifyDuplicateRailLabels(
-        [
-          const NgRailEntry(id: 'music', action: NgRailAction.music, label: 'Music', icon: Icons.music_note),
-          const NgRailEntry(
-            id: 'source:music',
-            action: NgRailAction.library,
-            label: 'Music',
-            icon: Icons.folder,
-            libraryKey: 'source:music',
-          ),
-        ],
-        libraries: const [],
-        sourceQualifier: 'Files and books',
-      );
-      expect(entries.map((e) => e.label), ['Music', 'Music · Files and books']);
+    test('a file shelf named like the Music page keeps its name: it sits under Files and books', () {
+      final labels = build(open: true).map((e) => e.label).toList();
+      expect(labels.where((label) => label == 'Music'), hasLength(1), reason: 'the Music page');
+      expect(labels, contains('music'), reason: 'the shelf, as the test names it');
+      expect(labels.where((label) => label.contains('·')), isEmpty);
     });
   });
 

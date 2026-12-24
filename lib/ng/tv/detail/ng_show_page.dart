@@ -584,7 +584,7 @@ class _NgShowPageState extends State<NgShowPage> {
         if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
       ].join(NgCaptions.separator),
       userRating: item.userRating,
-      onPage: {if (_c.trailer != null) 'play_trailer'},
+      onPage: {if (_c.trailer != null) 'play_trailer', ...NgTitleShortcuts.onPage},
     );
   }
 

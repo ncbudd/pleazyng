@@ -975,7 +975,7 @@ class NgTvShellState extends State<NgTvShell>
         );
       case NgRailAction.more:
         final settings = SettingsService.instance;
-        unawaited(settings.write(NgPrefs.railMoreExpandedPref, !_railMoreShown));
+        unawaited(settings.write(NgPrefs.railMoreExpandedPref, !NgPrefs.railMoreExpanded));
       case NgRailAction.librariesHeader:
         final settings = SettingsService.instance;
         unawaited(
@@ -993,16 +993,19 @@ class NgTvShellState extends State<NgTvShell>
   }
 
   void _onRailOpenChanged(bool open) {
+    final changed = _railOpen != open;
     _railOpen = open;
     updateTvBackPassthrough();
+    // The strip at rest never lists what More holds, the open list does: the entries change with the rail.
+    if (changed && mounted && NgPrefs.railMoreExpanded) setState(() {});
   }
 
-  /// The More row lists its entries: the viewer opened it, or the page in front is one of them (its entry then
-  /// carries the current-page mark).
-  bool get _railMoreShown =>
-      NgPrefs.railMoreExpanded ||
-      _currentTab == NavigationTabId.games ||
-      (_currentTab == NavigationTabId.libraries && (_selectedLibraryGlobalKey?.startsWith('source:') ?? false));
+  /// The More row lists its entries while the viewer has it open and the list is on screen. The icon strip at rest
+  /// stays short either way; a page behind More then lights the More icon.
+  bool get _railMoreShown {
+    if (!NgPrefs.railMoreExpanded) return false;
+    return _railOpen || (SettingsService.instanceOrNull?.read(SettingsService.alwaysKeepSidebarOpen) ?? false);
+  }
 
   List<NgRailEntry> _railEntries(BuildContext context) {
     final libraries = context.watch<LibrariesProvider>().libraries;
@@ -1090,7 +1093,6 @@ class NgTvShellState extends State<NgTvShell>
         nowPlayingIcon: Symbols.graphic_eq_rounded,
         reconnect: t.common.reconnect,
         reconnectIcon: Symbols.refresh_rounded,
-        sourceQualifier: t.fileSources.title,
         profileLabel: context.select<ActiveProfileProvider, String?>((p) => p.active?.displayName) ?? t.ng.profile,
         profileIcon: Symbols.account_circle_rounded,
       ),

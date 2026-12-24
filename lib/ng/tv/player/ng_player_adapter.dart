@@ -68,6 +68,7 @@ import 'ng_player_osd.dart';
 import 'ng_player_more.dart';
 import 'ng_version_quality.dart';
 import 'ng_player_panels.dart';
+import '../kit/ng_transient.dart' show NgRaisesToasts;
 
 /// Adapts [PlexVideoControls] for the TV [NgPlayerOsd] hook when eligible, or returns `null` to keep
 /// [defaultControls].
@@ -462,7 +463,7 @@ class NgPlayerControlsHost extends StatefulWidget {
   State<NgPlayerControlsHost> createState() => _NgPlayerControlsHostState();
 }
 
-class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> {
+class _NgPlayerControlsHostState extends State<NgPlayerControlsHost> with NgRaisesToasts {
   static const Duration _positionPublishInterval = Duration(milliseconds: 250);
 
   late final ValueNotifier<NgPlayerState> _state;

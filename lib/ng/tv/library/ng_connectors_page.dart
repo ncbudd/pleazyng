@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
@@ -6,7 +8,6 @@ import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_capsule.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
-import '../kit/ng_overlays.dart' show NgKeepVisible;
 import '../kit/ng_pressable.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_sources_page.dart';
@@ -48,35 +49,33 @@ class _Connectors extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(_side, 28, _side, 32),
                 children: [
                   for (final (i, group) in page.groups.indexed)
-                    NgKeepVisible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (i == 0) Text(page.title, style: ngSourcesTitle(tokens)),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 18, bottom: 10),
-                            child: Text(group.title, style: ngShelfTitle(tokens)),
-                          ),
-                          LayoutBuilder(
-                            builder: (context, box) {
-                              const gap = 12.0;
-                              final columns = (box.maxWidth / 340).floor().clamp(1, 4);
-                              final width = (box.maxWidth - gap * (columns - 1)) / columns;
-                              return Wrap(
-                                spacing: gap,
-                                runSpacing: gap,
-                                children: [
-                                  for (final (j, tile) in group.tiles.indexed)
-                                    SizedBox(
-                                      width: width,
-                                      child: _ConnectorTile(tile: tile, autofocus: i == 0 && j == 0),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                        ],
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (i == 0) Text(page.title, style: ngSourcesTitle(tokens)),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 18, bottom: 10),
+                          child: Text(group.title, style: ngShelfTitle(tokens)),
+                        ),
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            const gap = 12.0;
+                            final columns = (box.maxWidth / 340).floor().clamp(1, 4);
+                            final width = (box.maxWidth - gap * (columns - 1)) / columns;
+                            return Wrap(
+                              spacing: gap,
+                              runSpacing: gap,
+                              children: [
+                                for (final (j, tile) in group.tiles.indexed)
+                                  SizedBox(
+                                    width: width,
+                                    child: _ConnectorTile(tile: tile, autofocus: i == 0 && j == 0),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
                     ),
                 ],
               ),
@@ -101,6 +100,13 @@ class _ConnectorTile extends StatelessWidget {
       autofocus: autofocus,
       enabled: usable,
       focusableWhenDisabled: true,
+      // A group can be taller than the screen: the tile with focus is brought to the middle, so neither it nor the
+      // row after it sits cut off at the edge.
+      onFocusChange: (focused) {
+        if (focused) {
+          unawaited(Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 160)));
+        }
+      },
       onPressed: tile.onOpen,
       semanticLabel: [tile.title, ?status, tile.caption].join(', '),
       builder: (context, state) {

@@ -88,8 +88,6 @@ class NgLibraryNextUp extends ChangeNotifier {
   }
 }
 
-/// The unwatched episodes of a library's Continue Watching hubs, one per show.
-@visibleForTesting
 /// A Next Up row too short to fill its row (under [min] cards) joins the Continue Watching row of the same server:
 /// its episodes follow the titles in progress, instead of standing as a nearly empty row of their own. A longer
 /// Next Up row, and a Home without Continue Watching, stay as the viewer ordered them.
@@ -112,6 +110,8 @@ List<HomeRow> ngFoldShortNextUp(List<HomeRow> rows, {int min = 4}) {
   ];
 }
 
+/// The unwatched episodes of a library's Continue Watching hubs, one per show.
+@visibleForTesting
 List<MediaItem> ngLibraryNextUpEpisodes(List<MediaHub> hubs) {
   final seen = <String>{};
   return [

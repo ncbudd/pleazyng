@@ -5,6 +5,8 @@ import '../../../screens/iptv/iptv_vod_screen.dart';
 import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/discover_provider.dart';
+import '../../../providers/libraries_provider.dart';
+import '../../../providers/multi_server_provider.dart';
 import '../../../sources/source_controller.dart';
 import 'ng_search_history.dart';
 import 'dart:async';
@@ -17,7 +19,9 @@ import '../../../widgets/app_icon.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../widgets/system_clock.dart';
 import '../../../media/catalog_item_ref.dart';
+import '../../../media/media_hub.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_kind.dart';
 import '../../../media/media_person.dart';
 import '../../../mixins/refreshable.dart';
 import '../../../navigation/main_screen_scope.dart';
@@ -25,6 +29,7 @@ import '../../../utils/media_navigation_helper.dart';
 import '../../../widgets/catalog_context_menu.dart';
 import '../../core/home/home_row.dart';
 import '../../core/home/home_row_builders.dart';
+import '../../core/library/ng_library_data.dart';
 import '../../core/search/global_search.dart';
 import '../../core/titles/title_group.dart';
 import '../home/ng_captions.dart';
@@ -36,6 +41,7 @@ import '../focus/ng_focus_scope.dart';
 import '../home/ng_home_cards.dart';
 import '../library/ng_library_actions.dart';
 import '../library/ng_library_grid.dart';
+import '../library/ng_library_screen.dart' show NgLibraryTabCache;
 import '../theme/ng_obsidian.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_frost.dart';
@@ -83,6 +89,7 @@ class NgGlobalSearchScreen extends StatefulWidget {
     this.onOpenPerson,
     this.onCatalogMenu,
     this.artworkForPerson,
+    this.newestMovies,
     this.showClock = true,
     this.debounce = const Duration(milliseconds: 500),
   });
@@ -106,6 +113,10 @@ class NgGlobalSearchScreen extends StatefulWidget {
 
   /// Replaces a person's network photo (tests).
   final Widget? Function(MediaPerson person)? artworkForPerson;
+
+  /// The newest movies for the page before anything is typed, asked once when Home's hubs list none; by default
+  /// the movie libraries' own Recently added rows.
+  final Future<List<MediaItem>> Function()? newestMovies;
 
   /// Whether the clock shows at the top right (tests turn it off so goldens do not move with the time).
   final bool showClock;
@@ -147,6 +158,10 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   /// The newest movies, offered before anything is typed so the page beside the keyboard is not empty.
   static const int maxStartCards = 12;
   List<MediaItem> _started = const [];
+
+  /// The same from the movie libraries' own pages, for a profile whose Home hubs list no new movies.
+  List<MediaItem> _startedFromLibraries = const [];
+  bool _startAsked = false;
   final ScrollController _startRow = ScrollController();
 
   String get text => _text;
@@ -166,10 +181,13 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       final query = _text;
       _search.resetScope();
       if (query.isNotEmpty) _search.setQuery(query);
+      _startedFromLibraries = const [];
+      _startAsked = false;
     }
     _scope = scope;
     final hubs = context.watch<DiscoverProvider?>()?.hubs;
-    _started = hubs == null ? const [] : buildJustAddedMovies(hubs, max: maxStartCards);
+    final fromHome = hubs == null ? const <MediaItem>[] : buildJustAddedMovies(hubs, max: maxStartCards);
+    _started = fromHome.isNotEmpty ? fromHome : _startedFromLibraries;
     if (!_stepsRegistered) {
       _stepsRegistered = true;
       _registerBackSteps();
@@ -325,7 +343,14 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   // ---- Shell ----
 
   /// The page's first focus: the keyboard (key 'a' at first, then the key used last).
-  void focusFirst() => _focusKeyboard();
+  void focusFirst() {
+    _focusKeyboard();
+    // The page is in front: with nothing from Home to offer, ask the movie libraries once.
+    if (_started.isEmpty && !_startAsked && !_search.hasQuery) {
+      _startAsked = true;
+      unawaited(_loadStartFromLibraries());
+    }
+  }
 
   @override
   void focusActiveTabIfReady() => focusFirst();
@@ -1036,7 +1061,47 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     return NgFocusRegion(regionKey: NgGlobalSearchKeys.results, child: child);
   }
 
-  /// Nothing typed yet, and Home knows the newest movies.
+  Future<void> _loadStartFromLibraries() async {
+    final scope = _scope;
+    List<MediaItem> found;
+    try {
+      found = await (widget.newestMovies ?? _newestFromLibraries)();
+    } catch (_) {
+      // best-effort: the start row is an extra.
+      return;
+    }
+    if (!mounted || scope != _scope || found.isEmpty) return;
+    if (found.length > maxStartCards) found = found.sublist(0, maxStartCards);
+    setState(() {
+      _startedFromLibraries = found;
+      if (_started.isEmpty) _started = found;
+    });
+  }
+
+  /// The newest movies as the movie libraries' pages list them (their Recently added row), from those pages'
+  /// cache when warm. At most two libraries, the order the rail lists them.
+  Future<List<MediaItem>> _newestFromLibraries() async {
+    final servers = context.read<MultiServerProvider?>();
+    final libraries = context.read<LibrariesProvider?>()?.libraries;
+    if (servers == null || libraries == null) return const [];
+    final hidden = context.read<HiddenLibrariesProvider?>()?.hiddenLibraryKeys ?? const <String>{};
+    final movies = libraries
+        .where((library) => library.kind == MediaKind.movie && !hidden.contains(library.globalKey))
+        .take(2)
+        .toList();
+    final data = AppLibraryData(servers);
+    final hubs = <MediaHub>[];
+    for (final library in movies) {
+      try {
+        hubs.addAll(await NgLibraryTabCache.hubsForLibrary(data, library));
+      } catch (_) {
+        // one library failing leaves the other.
+      }
+    }
+    return buildJustAddedMovies(hubs, max: maxStartCards);
+  }
+
+  /// Nothing typed yet, and the newest movies are known.
   bool get _showsStart => !_search.hasQuery && _search.total == 0 && _started.isNotEmpty;
 
   bool _onStartKey(int index, NgCardKey key) {

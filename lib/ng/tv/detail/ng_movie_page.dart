@@ -803,7 +803,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       copies: copies,
       versionPicks: ngVersionPicks(_c.options, _start()),
       userRating: item.userRating,
-      onPage: {if (_c.trailer != null) 'play_trailer', 'watch', 'unwatch'},
+      onPage: {if (_c.trailer != null) 'play_trailer', 'watch', 'unwatch', ...NgTitleShortcuts.onPage},
     );
   }
 
