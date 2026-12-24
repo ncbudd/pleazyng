@@ -133,6 +133,15 @@ extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}
+static int liveEdidRead=PLZ_EDID_UNAVAILABLE;
+extern "C" int pleazyng_read_videoout_edid(uint8_t* reply){
+    if(liveEdidRead==PLZ_EDID_READ){
+        auto edid=fixture::standard();
+        reply[0]=2;
+        std::copy(edid.begin(),edid.end(),reply+1);
+    }
+    return liveEdidRead;
+}
 static plz_dv_report dvReport{};
 extern "C" void pleazyng_dv_request(){dvReport.state=PLZ_DV_ARMED;}
 extern "C" plz_dv_report pleazyng_dv_status(){return dvReport;}
@@ -459,7 +468,10 @@ int main(int argc,char** argv){
         assert(view.page.rows[3].badge=="Packed" && view.page.rows[0].detail=="HDR10");
         auto capture=fixture::standard();
         std::ofstream("hdmi-edid.bin",std::ios::binary).write(reinterpret_cast<char*>(capture.data()),capture.size());
+        liveEdidRead=PLZ_EDID_READ;
         view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[view.page.rows.size()-3].label=="Connected HDMI display");
+        assert(view.page.rows[view.page.rows.size()-3].badge=="VIC 93 97");
         assert(view.page.rows[view.page.rows.size()-2].badge=="VIC 93 97");
         view.session="SECRET_TOKEN";view.server="https://private/";
         view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
@@ -471,16 +483,21 @@ int main(int argc,char** argv){
         assert(plz::prop(anvil,"aborted")->valueint==1);
         assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
         assert(plz::prop(saved.get(),"dvCarrierPackets")->valueint==2);
+        assert(plz::prop(saved.get(),"dvEdidLiveRead")->valueint==PLZ_EDID_READ);
+        assert(plz::prop(saved.get(),"dvEdidLive")->valueint==int(plzdv::SinkStatus::Standard));
         auto signals=plz::prop(saved.get(),"dvInfoFrames");
         assert(cJSON_GetArraySize(signals)==2);
         auto frame=cJSON_GetArrayItem(signals,0);
         assert(cJSON_GetArraySize(plz::prop(frame,"vendor"))==31);
         assert(cJSON_GetArraySize(plz::prop(frame,"avi"))==17);
         std::remove("hdmi-edid.bin");
+        liveEdidRead=PLZ_EDID_READ_FAILED;
         view.page.pos=0;displayMode=2;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[0].detail=="SDR  /  HDR10 unavailable");
         assert(view.page.rows[1].detail=="HDR  /  3840 x 2160"); // SDR scanout, system HDR
+        assert(view.page.rows[view.page.rows.size()-2].detail=="VideoOut could not read the connected display");
         view.back();assert(view.page.title=="Playback");displayMode=0;
+        liveEdidRead=PLZ_EDID_UNAVAILABLE;
     }
     using namespace evo;
     plz::Hub h;

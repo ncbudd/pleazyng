@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Read connected HDMI display capabilities from PS5 Playback diagnostics when VideoOut provides the live EDID.
+
 - Show the release year beneath titles in PS5 library and search grids when the provider supplies it.
 
 - Require GitHub's hosted-runner failure annotation before recovering a frozen release, accept unstarted jobs left queued by root cancellation only as retry work, and rerun the full matrix whenever another Apple qualification gate was incomplete.

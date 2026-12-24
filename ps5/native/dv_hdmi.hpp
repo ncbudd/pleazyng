@@ -85,6 +85,14 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
     return sink;
 }
 
+// VideoOut prefixes the EDID with a block count. Ignore only bytes after
+// those blocks. The base header, extension count and checksums still apply.
+inline Sink parseVideoOutEdid(const uint8_t* reply,size_t bytes){
+    if(!reply || bytes<1 || !reply[0] || reply[0]>4 || size_t(reply[0])*128>bytes-1)
+        return {SinkStatus::Invalid};
+    return parseEdid(reply+1,size_t(reply[0])*128);
+}
+
 // A driver must apply both frames with the corresponding unmodified raster,
 // no static HDR InfoFrame, dithering, UI composition or colour conversion.
 struct HdmiFrames {

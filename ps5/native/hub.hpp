@@ -193,18 +193,34 @@ struct Hub {
             }
         }
         if(!found)add("Multiview","No video panes measured this session","",refresh);
+        int read=0;
+        auto live=liveSink(read);
+        auto liveModes=carrierModes(live,dv);
+        add("Connected HDMI display",read==PLZ_EDID_UNAVAILABLE?"Live EDID query unavailable":
+            read==PLZ_EDID_READ_FAILED?"VideoOut could not read the connected display":
+            plzdv::sinkDescription(live.status),
+            liveModes.empty()?"Diagnostic":("VIC"+liveModes),refresh);
         auto sink=capturedSink();
         if(sink.status!=plzdv::SinkStatus::Unknown){
-            string modes;
-            if(dv.state==PLZ_DV_PACKED){
-                for(unsigned vic:{16,31,32,33,34,93,94,95,96,97})
-                    if(plzdv::signal(sink,vic,dv.width,dv.height))modes+=" "+std::to_string(vic);
-            }
+            string modes=carrierModes(sink,dv);
             add("Saved HDMI display data",plzdv::sinkDescription(sink.status),
                 modes.empty()?"Capture only":"VIC"+modes,refresh);
         }
         add("Save measurements","Write local playback counters without account details, URLs or titles","JSON",
             [this]{exportPlayback();});
+    }
+    static string carrierModes(const plzdv::Sink& sink,const plz_dv_report& dv){
+        string modes;
+        if(dv.state==PLZ_DV_PACKED)
+            for(unsigned vic:{16,31,32,33,34,93,94,95,96,97})
+                if(plzdv::signal(sink,vic,dv.width,dv.height))modes+=" "+std::to_string(vic);
+        return modes;
+    }
+    static plzdv::Sink liveSink(int& read){
+        std::array<uint8_t,PLZ_VIDEOOUT_EDID_BYTES> reply{};
+        read=pleazyng_read_videoout_edid(reply.data());
+        if(read!=PLZ_EDID_READ)return {};
+        return plzdv::parseVideoOutEdid(reply.data(),reply.size());
     }
     // A saved EDID is for offline diagnosis only. Never use a capture as
     // authority to enable an output mode on a connected display.
@@ -227,6 +243,10 @@ struct Hub {
         number(root.get(),"dvCarrierPackets",dv.packets);
         auto sink=capturedSink();
         number(root.get(),"dvEdidCapture",int(sink.status));
+        int read=0;
+        auto live=liveSink(read);
+        number(root.get(),"dvEdidLiveRead",read);
+        number(root.get(),"dvEdidLive",int(live.status));
         if(dv.state==PLZ_DV_PACKED && sink.status==plzdv::SinkStatus::Standard){
             auto* packets=cJSON_CreateArray();
             if(packets)cJSON_AddItemToObject(root.get(),"dvInfoFrames",packets);

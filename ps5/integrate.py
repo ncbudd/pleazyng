@@ -509,7 +509,38 @@ def motion(app, decoder):
     # Keep scanout format separate from VideoOut status. The system can
     # convert SDR to HDR, and a mode request is applied on a later flip.
     runtime=app / 'media/src/evo_agc_runtime.c'
-    replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''// UI thread only. Retain the last reading after the player closes.
+    replace(runtime, '#include "evo_dovi.h"', '#include "evo_dovi.h"\n#include "pleazyng/dv_output.h"')
+    replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''int sceKernelDlsym(int module, const char *name, void **result);
+int sceKernelLoadStartModule(const char *name, size_t argc, const void *argv,
+                             unsigned int flags, void *opt, int *res);
+
+// Diagnostics only. Resolve the optional export without opening another
+// VideoOut port. An unavailable or denied read leaves playback alone.
+int pleazyng_read_videoout_edid(uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]){
+    typedef int (*read_edid_fn)(void *, size_t);
+    static int looked_up;
+    static read_edid_fn read_edid;
+    if(!looked_up){
+        int res=0;
+        int mod=sceKernelLoadStartModule("libSceVideoOut.sprx",0,NULL,0,NULL,&res);
+        if(mod<=0)
+            mod=sceKernelLoadStartModule("/system/common/lib/libSceVideoOut.sprx",0,NULL,0,NULL,&res);
+        if(mod>0){
+            void *symbol=NULL;
+            if(sceKernelDlsym(mod,"sceVideoOutGetHdmiRawEdid_",&symbol)!=0 || !symbol){
+                symbol=NULL;
+                if(sceKernelDlsym(mod,"+sXvR1JH9Aw",&symbol)!=0)symbol=NULL;
+            }
+            read_edid=(read_edid_fn)symbol;
+        }
+        looked_up=1;
+    }
+    memset(reply,0,PLZ_VIDEOOUT_EDID_BYTES);
+    if(!read_edid)return PLZ_EDID_UNAVAILABLE;
+    return read_edid(reply,PLZ_VIDEOOUT_EDID_BYTES)==0?PLZ_EDID_READ:PLZ_EDID_READ_FAILED;
+}
+
+// UI thread only. Retain the last reading after the player closes.
 static int plz_scanout,plz_range,plz_width,plz_height;
 static int64_t plz_recheck;
 void pleazyng_observe_display(int trc,int automatic){

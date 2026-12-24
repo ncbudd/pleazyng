@@ -76,6 +76,19 @@ int main(){
         assert(!placed.scanout(read(),93));
     }
 
+    {
+        std::array<uint8_t,PLZ_VIDEOOUT_EDID_BYTES> reply{};
+        reply[0]=2;
+        std::copy(edid.begin(),edid.end(),reply.begin()+1);
+        assert(parseVideoOutEdid(reply.data(),reply.size()).allows(93));
+        assert(parseVideoOutEdid(reply.data(),256).status==SinkStatus::Invalid);
+        reply[1]=9; // Nonstandard base header is never used for mode selection.
+        assert(parseVideoOutEdid(reply.data(),reply.size()).status==SinkStatus::Invalid);
+        reply[1]=0;reply[0]=1;
+        assert(parseVideoOutEdid(reply.data(),reply.size()).status==SinkStatus::Invalid);
+        reply[0]=5;
+        assert(parseVideoOutEdid(reply.data(),reply.size()).status==SinkStatus::Invalid);
+    }
     const auto sink=read();
     assert(sink.status==SinkStatus::Standard && sink.allows(93) && sink.allows(97) && sink.allows(16));
     assert(!tx.frames(sink,16) && !tx.frames(sink,94));
