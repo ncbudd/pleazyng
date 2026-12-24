@@ -6,7 +6,9 @@ import '../../games/game_artwork.dart';
 import '../../games/game_models.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../i18n/strings.g.dart';
+import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/app_menu.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import 'game_card.dart';
 import 'game_presentation.dart';
@@ -145,6 +147,41 @@ class _GameLibraryViewState extends State<GameLibraryView> {
     widget.onSearchChanged?.call('');
   });
 
+  /// The TV layout's header: two named buttons instead of a row of bare icons. Connections stays one press away;
+  /// the web players, the stream settings and the help open from Options, each under its own name.
+  List<Widget> _tvActions(bool enabled) {
+    Widget named(String label, IconData icon, VoidCallback? onPressed) => FocusableButton(
+      autoScroll: false,
+      onPressed: onPressed,
+      child: TextButton.icon(onPressed: onPressed, icon: AppIcon(icon), label: Text(label)),
+    );
+    return [
+      named(t.games.connections, Symbols.devices_rounded, enabled ? widget.onConnections : null),
+      Builder(
+        builder: (context) => named(t.common.options, Symbols.more_horiz_rounded, () async {
+          final pick = await showAdaptiveAppMenu<VoidCallback>(
+            context,
+            focusFirstItem: true,
+            anchorRect: switch (context.findRenderObject()) {
+              final RenderBox box when box.hasSize => box.localToGlobal(Offset.zero) & box.size,
+              _ => Rect.zero,
+            },
+            entries: [
+              if (widget.onMoonlightWeb case final open? when enabled)
+                AppMenuItem(value: open, label: t.games.moonlightWeb, icon: Symbols.cast_connected_rounded),
+              if (widget.onSteamWeb case final open? when enabled)
+                AppMenuItem(value: open, label: t.games.steamWebPlayer, icon: Symbols.sports_esports_rounded),
+              if (widget.canStream && enabled)
+                AppMenuItem(value: widget.onSettings, label: t.games.streamSettings, icon: Symbols.tune_rounded),
+              AppMenuItem(value: widget.onHelp, label: t.games.help, icon: Symbols.help_outline_rounded),
+            ],
+          );
+          pick?.call();
+        }),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.library;
@@ -184,56 +221,58 @@ class _GameLibraryViewState extends State<GameLibraryView> {
       title: Text(t.games.title),
       automaticallyImplyLeading: false,
       focusableAppBarActions: true,
-      actions: [
-        if (widget.onMoonlightWeb != null)
-          FocusableButton(
-            autoScroll: false,
-            onPressed: enabled ? widget.onMoonlightWeb : null,
-            child: IconButton(
-              tooltip: t.games.moonlightWeb,
-              icon: const AppIcon(Symbols.cast_connected_rounded),
-              onPressed: enabled ? widget.onMoonlightWeb : null,
-            ),
-          ),
-        if (widget.onSteamWeb != null)
-          FocusableButton(
-            autoScroll: false,
-            onPressed: enabled ? widget.onSteamWeb : null,
-            child: IconButton(
-              tooltip: t.games.steamWebPlayer,
-              icon: const AppIcon(Symbols.sports_esports_rounded),
-              onPressed: enabled ? widget.onSteamWeb : null,
-            ),
-          ),
-        FocusableButton(
-          autoScroll: false,
-          onPressed: enabled ? widget.onConnections : null,
-          child: IconButton(
-            tooltip: t.games.connections,
-            icon: const AppIcon(Symbols.devices_rounded),
-            onPressed: enabled ? widget.onConnections : null,
-          ),
-        ),
-        if (widget.canStream)
-          FocusableButton(
-            autoScroll: false,
-            onPressed: enabled ? widget.onSettings : null,
-            child: IconButton(
-              tooltip: t.games.streamSettings,
-              icon: const AppIcon(Symbols.tune_rounded),
-              onPressed: enabled ? widget.onSettings : null,
-            ),
-          ),
-        FocusableButton(
-          autoScroll: false,
-          onPressed: widget.onHelp,
-          child: IconButton(
-            tooltip: t.games.help,
-            icon: const AppIcon(Symbols.help_outline_rounded),
-            onPressed: widget.onHelp,
-          ),
-        ),
-      ],
+      actions: PlatformDetector.usesTvHomeLayout()
+          ? _tvActions(enabled)
+          : [
+              if (widget.onMoonlightWeb != null)
+                FocusableButton(
+                  autoScroll: false,
+                  onPressed: enabled ? widget.onMoonlightWeb : null,
+                  child: IconButton(
+                    tooltip: t.games.moonlightWeb,
+                    icon: const AppIcon(Symbols.cast_connected_rounded),
+                    onPressed: enabled ? widget.onMoonlightWeb : null,
+                  ),
+                ),
+              if (widget.onSteamWeb != null)
+                FocusableButton(
+                  autoScroll: false,
+                  onPressed: enabled ? widget.onSteamWeb : null,
+                  child: IconButton(
+                    tooltip: t.games.steamWebPlayer,
+                    icon: const AppIcon(Symbols.sports_esports_rounded),
+                    onPressed: enabled ? widget.onSteamWeb : null,
+                  ),
+                ),
+              FocusableButton(
+                autoScroll: false,
+                onPressed: enabled ? widget.onConnections : null,
+                child: IconButton(
+                  tooltip: t.games.connections,
+                  icon: const AppIcon(Symbols.devices_rounded),
+                  onPressed: enabled ? widget.onConnections : null,
+                ),
+              ),
+              if (widget.canStream)
+                FocusableButton(
+                  autoScroll: false,
+                  onPressed: enabled ? widget.onSettings : null,
+                  child: IconButton(
+                    tooltip: t.games.streamSettings,
+                    icon: const AppIcon(Symbols.tune_rounded),
+                    onPressed: enabled ? widget.onSettings : null,
+                  ),
+                ),
+              FocusableButton(
+                autoScroll: false,
+                onPressed: widget.onHelp,
+                child: IconButton(
+                  tooltip: t.games.help,
+                  icon: const AppIcon(Symbols.help_outline_rounded),
+                  onPressed: widget.onHelp,
+                ),
+              ),
+            ],
       slivers: [
         if (widget.loading || widget.busy)
           SliverToBoxAdapter(

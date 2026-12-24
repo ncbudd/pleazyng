@@ -4,6 +4,7 @@ import '../../../screens/sources/source_detail_screen.dart';
 import '../../../screens/iptv/iptv_vod_screen.dart';
 import '../../../providers/hidden_libraries_provider.dart';
 import '../../../providers/catalog_sources_provider.dart';
+import '../../../providers/discover_provider.dart';
 import '../../../sources/source_controller.dart';
 import 'ng_search_history.dart';
 import 'dart:async';
@@ -23,6 +24,7 @@ import '../../../navigation/main_screen_scope.dart';
 import '../../../utils/media_navigation_helper.dart';
 import '../../../widgets/catalog_context_menu.dart';
 import '../../core/home/home_row.dart';
+import '../../core/home/home_row_builders.dart';
 import '../../core/search/global_search.dart';
 import '../../core/titles/title_group.dart';
 import '../home/ng_captions.dart';
@@ -57,6 +59,9 @@ abstract final class NgGlobalSearchKeys {
   static final NgFocusKey results = root.child('results');
   static NgFocusKey result(NgSearchKind kind, int index) => results.child('${kind.name}-$index');
   static final NgFocusKey request = results.child('request');
+
+  /// A card of the row shown before anything is typed.
+  static NgFocusKey start(int index) => results.child('start-$index');
 }
 
 /// The global search (S2 search-global.png): the same left panel as the scoped search ("Search everything", the
@@ -139,6 +144,11 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
   /// The chosen tab; null is "All".
   NgSearchKind? _tab;
 
+  /// The newest movies, offered before anything is typed so the page beside the keyboard is not empty.
+  static const int maxStartCards = 12;
+  List<MediaItem> _started = const [];
+  final ScrollController _startRow = ScrollController();
+
   String get text => _text;
   NgGlobalSearch get search => _search;
   NgSearchKind? get tab => _tab;
@@ -158,6 +168,8 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       if (query.isNotEmpty) _search.setQuery(query);
     }
     _scope = scope;
+    final hubs = context.watch<DiscoverProvider?>()?.hubs;
+    _started = hubs == null ? const [] : buildJustAddedMovies(hubs, max: maxStartCards);
     if (!_stepsRegistered) {
       _stepsRegistered = true;
       _registerBackSteps();
@@ -181,6 +193,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       ..dispose();
     _page.dispose();
     _grid.dispose();
+    _startRow.dispose();
     for (final controller in _rows.values) {
       controller.dispose();
     }
@@ -565,6 +578,10 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
 
   /// The first result of the current tab; false when there is nothing to focus.
   bool _focusResultsStart() {
+    if (_showsStart) {
+      _focus?.focus(NgGlobalSearchKeys.start(0));
+      return true;
+    }
     final tab = _tab;
     if (tab != null && tab.rowOnly && _search.count(tab) > 0) {
       _focus?.focus(NgGlobalSearchKeys.result(tab, 0));
@@ -1007,7 +1024,9 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
               : null);
     final tab = _tab;
     final Widget child;
-    if (total == 0) {
+    if (_showsStart) {
+      child = _start(tokens, t.ng.typeToSearch);
+    } else if (total == 0) {
       child = message == null ? _loading(tokens) : _empty(tokens, message);
     } else if (tab == null || tab.rowOnly) {
       child = _allBody(tokens);
@@ -1016,6 +1035,106 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
     }
     return NgFocusRegion(regionKey: NgGlobalSearchKeys.results, child: child);
   }
+
+  /// Nothing typed yet, and Home knows the newest movies.
+  bool get _showsStart => !_search.hasQuery && _search.total == 0 && _started.isNotEmpty;
+
+  bool _onStartKey(int index, NgCardKey key) {
+    switch (key) {
+      case NgCardKey.left:
+        if (index == 0) {
+          _focusKeyboard();
+        } else {
+          _focus?.focus(NgGlobalSearchKeys.start(index - 1));
+        }
+        return true;
+      case NgCardKey.right:
+        if (index + 1 < _started.length) _focus?.focus(NgGlobalSearchKeys.start(index + 1));
+        return true;
+      case NgCardKey.up:
+      case NgCardKey.down:
+        return true;
+      case NgCardKey.select:
+        widget.actions.open(context, _started[index]);
+        return true;
+      case NgCardKey.play:
+      case NgCardKey.menu:
+        return false;
+    }
+  }
+
+  void _revealStart(int index) {
+    if (!_startRow.hasClients) return;
+    final tokens = NgTokens.of(context);
+    final left = index * (tokens.posterSize.width + tokens.cardGap);
+    final right = left + tokens.posterSize.width + tokens.contentRightInset;
+    final position = _startRow.position;
+    var target = position.pixels;
+    if (right > target + position.viewportDimension) target = right - position.viewportDimension;
+    if (left < target) target = left;
+    _animate(_startRow, target, tokens.rowScroll);
+  }
+
+  /// Before the first letter: the hint, and a row of the newest movies to open straight away.
+  Widget _start(NgTokens tokens, String message) => ClipRect(
+    clipper: const _NgResultsClip(),
+    child: Column(
+      key: const ValueKey('ng-search-start'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(message, key: const ValueKey('ng-search-message'), style: tokens.body),
+        ),
+        const SizedBox(height: 22),
+        SizedBox(
+          height: _headerHeight,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Text(t.ng.justAddedMovies, maxLines: 1, style: tokens.rowTitle),
+          ),
+        ),
+        SizedBox(
+          height: tokens.posterSize.height + _captionRoom,
+          child: NgDimRow(
+            child: NgLookAhead(
+              child: SingleChildScrollView(
+                controller: _startRow,
+                scrollDirection: Axis.horizontal,
+                physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
+                clipBehavior: Clip.none,
+                padding: EdgeInsets.only(left: NgObsidian.leadInset, right: tokens.contentRightInset),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (i, item) in _started.indexed) ...[
+                      if (i > 0) SizedBox(width: tokens.cardGap),
+                      widget.actions.decorate(
+                        context,
+                        item,
+                        NgHomeCard(
+                          key: ValueKey('ng-search-start-${item.globalKey}'),
+                          item: item,
+                          shape: HomeCardShape.poster,
+                          size: tokens.posterSize,
+                          focusKey: NgGlobalSearchKeys.start(i),
+                          captionAlways: true,
+                          alignCaptionEnd: false,
+                          artwork: widget.actions.artworkFor(item),
+                          onKey: (key) => _onStartKey(i, key),
+                          onFocused: () => _revealStart(i),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   /// st-09-search-none.png, as far as the global search has it: the message and, with requests, the request tile.
   Widget _empty(NgTokens tokens, String message) => Stack(

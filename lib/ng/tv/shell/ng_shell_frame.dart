@@ -264,6 +264,7 @@ class NgShellFrameState extends State<NgShellFrame> {
         return;
       case NgRailAction.reconnect:
       case NgRailAction.hiddenLibraries:
+      case NgRailAction.more:
         widget.onChoose(entry);
         return;
       case NgRailAction.tab:

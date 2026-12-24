@@ -463,6 +463,69 @@ void main() {
 
 /// Shield pass a59 item 7: two rail entries with one name get a qualifier.
 void qualifierTests() {
+  group('the More group', () {
+    NgRailEntry shelf(String name) =>
+        NgRailEntry(id: 'source:$name', action: NgRailAction.library, label: name, libraryKey: 'source:$name');
+    List<NgRailEntry> build({String? more = 'More', bool open = false}) => buildNgRailEntries(
+      visibleTabs: NavigationTab.getVisibleTabs(isOffline: false, hasGames: true),
+      libraries: [_library(id: 'm1', title: 'Movies', kind: MediaKind.movie)],
+      groupByServer: false,
+      isOffline: false,
+      hasNowPlaying: false,
+      words: _testVocabulary(),
+      sources: [shelf('files'), shelf('music')],
+      publicationEntries: [shelf('ebooks')],
+      connectorsLabel: 'Connectors',
+      savedPicksLabel: 'Saved picks',
+      moreLabel: more,
+      showMore: open,
+    );
+    const inside = ['source:files', 'source:music', 'source:ebooks', 'saved-picks', 'tab:games', 'connectors'];
+
+    test('closed, the rail keeps the everyday entries and one More row after Downloads', () {
+      final ids = build().map((e) => e.id).toList();
+      for (final id in inside) {
+        expect(ids, isNot(contains(id)), reason: id);
+      }
+      expect(ids.indexOf('more'), ids.indexOf('tab:downloads') + 1);
+      expect(ids.last, 'tab:settings');
+      final row = build().firstWhere((e) => e.id == 'more');
+      expect(row.label, 'More');
+      expect(row.action, NgRailAction.more);
+    });
+
+    test('open, everything it holds is listed under it, and nothing is lost', () {
+      final ids = build(open: true).map((e) => e.id).toList();
+      final at = ids.indexOf('more');
+      expect(ids.sublist(at + 1, at + 1 + inside.length).toSet(), inside.toSet());
+      expect(ids.toSet(), build(more: null).map((e) => e.id).toSet()..add('more'));
+    });
+
+    test('without a More label the rail lists every entry as before', () {
+      final ids = build(more: null).map((e) => e.id).toList();
+      expect(ids, isNot(contains('more')));
+      expect(ids, containsAll(inside));
+    });
+
+    test('a file shelf named like the Music page says where it comes from', () {
+      final entries = qualifyDuplicateRailLabels(
+        [
+          const NgRailEntry(id: 'music', action: NgRailAction.music, label: 'Music', icon: Icons.music_note),
+          const NgRailEntry(
+            id: 'source:music',
+            action: NgRailAction.library,
+            label: 'Music',
+            icon: Icons.folder,
+            libraryKey: 'source:music',
+          ),
+        ],
+        libraries: const [],
+        sourceQualifier: 'Files and books',
+      );
+      expect(entries.map((e) => e.label), ['Music', 'Music · Files and books']);
+    });
+  });
+
   group('duplicate rail names', () {
     List<NgRailEntry> build(List<MediaLibrary> libs) => buildNgRailEntries(
       visibleTabs: NavigationTab.getVisibleTabs(

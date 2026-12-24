@@ -1377,7 +1377,14 @@ class SettingsService extends BaseSharedPreferencesService {
   /// Sidebar Libraries section expansion. Persisted so a collapsed section
   /// stays collapsed across launches instead of springing back open (#1896).
   static const librariesSectionExpanded = BoolPref('libraries_section_expanded', defaultValue: true);
-  static const showUnwatchedCount = BoolPref('show_unwatched_count', defaultValue: true);
+
+  /// Off on the TV layout until the viewer turns it on: its posters carry no count by design.
+  static bool _tvAwareUnwatchedCountDefault() => !PlatformDetector.usesTvHomeLayout();
+  static const showUnwatchedCount = BoolPref(
+    'show_unwatched_count',
+    defaultValue: true,
+    defaultValueProvider: _tvAwareUnwatchedCountDefault,
+  );
 
   /// The corner checkmark on watched posters/thumbnails (#1998). Progress bars
   /// and unwatched counts are unaffected.

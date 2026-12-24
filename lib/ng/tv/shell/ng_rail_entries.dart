@@ -16,6 +16,9 @@ enum NgRailAction {
   savedPicks,
   connectors,
   librariesHeader,
+
+  /// The expander row of the less-used destinations.
+  more,
   nowPlaying,
   reconnect,
   profile,
@@ -78,6 +81,7 @@ class NgRailVocabulary {
     required this.profileLabel,
     required this.profileIcon,
     this.libraryType,
+    this.sourceQualifier,
   });
 
   final IconData Function(MediaLibrary library) libraryIcon;
@@ -85,6 +89,9 @@ class NgRailVocabulary {
   /// The section type's word (Movies, TV Shows, Music) that tells two same-named libraries of one server apart.
   /// Null: the kind's own name.
   final String Function(MediaLibrary library)? libraryType;
+
+  /// What tells a file shelf apart from a page or library of the same name ("Files and books").
+  final String? sourceQualifier;
   final String music;
   final IconData musicIcon;
   final String findNext;
@@ -101,6 +108,9 @@ class NgRailVocabulary {
 /// them (server headers when several servers are grouped; hidden libraries behind one expander row), Music, Live
 /// TV, Explore, Find your next, Requests, Games, Downloads; Settings pinned at the bottom. Only tabs the shell
 /// shows appear; offline adds Reconnect after the profile.
+///
+/// With [moreLabel] the rail stays short: the file and book shelves, Podcasts, Saved picks, Games and Connectors
+/// sit behind one More row after Downloads, listed under it while [showMore] is set.
 List<NgRailEntry> buildNgRailEntries({
   required List<NavigationTab> visibleTabs,
   required List<MediaLibrary> libraries,
@@ -119,6 +129,8 @@ List<NgRailEntry> buildNgRailEntries({
   List<NgRailEntry> publicationEntries = const [],
   String? connectorsLabel,
   String? savedPicksLabel,
+  String? moreLabel,
+  bool showMore = false,
   List<NgLibraryGroup> groups = const [],
 }) {
   // Copy libraries of one title set show as one entry (the group, at its primary's place); the others go.
@@ -196,7 +208,7 @@ List<NgRailEntry> buildNgRailEntries({
       } else {
         entries.addAll(libraries.where((lib) => !folded.contains(lib.globalKey)).map(libraryEntry));
       }
-      entries.addAll(sources);
+      if (moreLabel == null) entries.addAll(sources);
       // Hidden libraries stay reachable (parity 2.07): one expander row, the libraries under it when open.
       if (hiddenLibraries.isNotEmpty && hiddenLibrariesLabel != null) {
         entries.add(
@@ -212,6 +224,33 @@ List<NgRailEntry> buildNgRailEntries({
     }
   }
   final online = !isOffline;
+  final savedPicks = online && visible.contains(NavigationTabId.discover) && savedPicksLabel != null
+      ? NgRailEntry(
+          id: 'saved-picks',
+          action: NgRailAction.savedPicks,
+          label: savedPicksLabel,
+          icon: Symbols.bookmarks_rounded,
+        )
+      : null;
+  final connectors = connectorsLabel == null
+      ? null
+      : NgRailEntry(
+          id: 'connectors',
+          action: NgRailAction.connectors,
+          label: connectorsLabel,
+          icon: Symbols.grid_view_rounded,
+        );
+  final hasLibraries = visible.contains(NavigationTabId.libraries);
+  // What the More row holds, most used first.
+  final more = moreLabel == null
+      ? const <NgRailEntry>[]
+      : [
+          if (hasLibraries) ...sources,
+          if (hasLibraries) ...publicationEntries,
+          ?savedPicks,
+          if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
+          ?connectors,
+        ];
   entries.addAll([
     if (online && (expanded || librariesLabel == null || !visible.contains(NavigationTabId.libraries)))
       NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
@@ -219,24 +258,23 @@ List<NgRailEntry> buildNgRailEntries({
     if (visible.contains(NavigationTabId.explore)) tab(NavigationTabId.explore),
     if (online && visible.contains(NavigationTabId.discover))
       NgRailEntry(id: 'find-next', action: NgRailAction.findNext, label: words.findNext, icon: words.findNextIcon),
-    if (online && visible.contains(NavigationTabId.discover) && savedPicksLabel != null)
-      NgRailEntry(
-        id: 'saved-picks',
-        action: NgRailAction.savedPicks,
-        label: savedPicksLabel,
-        icon: Symbols.bookmarks_rounded,
-      ),
+    if (moreLabel == null) ?savedPicks,
     if (visible.contains(NavigationTabId.requests)) tab(NavigationTabId.requests),
-    if (connectorsLabel != null)
-      NgRailEntry(
-        id: 'connectors',
-        action: NgRailAction.connectors,
-        label: connectorsLabel,
-        icon: Symbols.grid_view_rounded,
-      ),
-    if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
-    if (visible.contains(NavigationTabId.libraries)) ...publicationEntries,
+    if (moreLabel == null) ...[
+      ?connectors,
+      if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
+      if (hasLibraries) ...publicationEntries,
+    ],
     if (visible.contains(NavigationTabId.downloads)) tab(NavigationTabId.downloads),
+    if (moreLabel != null && more.isNotEmpty) ...[
+      NgRailEntry(
+        id: 'more',
+        action: NgRailAction.more,
+        label: moreLabel,
+        icon: showMore ? Symbols.expand_more_rounded : Symbols.more_horiz_rounded,
+      ),
+      if (showMore) ...more,
+    ],
     if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
   ]);
   return qualifyDuplicateRailLabels(
@@ -244,6 +282,7 @@ List<NgRailEntry> buildNgRailEntries({
     libraries: [...libraries, ...hiddenLibraries],
     groups: groups,
     typeOf: words.libraryType,
+    sourceQualifier: words.sourceQualifier,
   );
 }
 
@@ -256,6 +295,7 @@ List<NgRailEntry> qualifyDuplicateRailLabels(
   required List<MediaLibrary> libraries,
   List<NgLibraryGroup> groups = const [],
   String Function(MediaLibrary library)? typeOf,
+  String? sourceQualifier,
 }) {
   String norm(String label) => label.trim().toLowerCase();
   final byKey = {for (final lib in libraries) lib.globalKey: lib, for (final g in groups) g.key: g.primary};
@@ -274,6 +314,10 @@ List<NgRailEntry> qualifyDuplicateRailLabels(
     final servers = {for (final lib in libs) lib.serverName ?? lib.serverId ?? ''};
     for (final e in dupes) {
       final lib = byKey[e.libraryKey];
+      // A file shelf named like a page or a library (Music beside the Music page) says where it comes from.
+      if (lib == null && sourceQualifier != null && (e.libraryKey?.startsWith('source:') ?? false)) {
+        relabel[e.id] = '${e.label} · $sourceQualifier';
+      }
       if (lib == null) continue;
       final server = (lib.serverName ?? '').trim();
       // Different servers, or a page entry with the same name: the server. One server: the section type.

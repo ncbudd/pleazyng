@@ -90,6 +90,28 @@ class NgLibraryNextUp extends ChangeNotifier {
 
 /// The unwatched episodes of a library's Continue Watching hubs, one per show.
 @visibleForTesting
+/// A Next Up row too short to fill its row (under [min] cards) joins the Continue Watching row of the same server:
+/// its episodes follow the titles in progress, instead of standing as a nearly empty row of their own. A longer
+/// Next Up row, and a Home without Continue Watching, stay as the viewer ordered them.
+List<HomeRow> ngFoldShortNextUp(List<HomeRow> rows, {int min = 4}) {
+  final up = rows.indexWhere((r) => r.kind == HomeRowKind.keepWatching && r.nextUp && r.items.length < min);
+  if (up < 0) return rows;
+  final short = rows[up];
+  final into = rows.indexWhere(
+    (r) =>
+        r.kind == HomeRowKind.keepWatching && !r.nextUp && r.shape == short.shape && r.serverName == short.serverName,
+  );
+  if (into < 0) return rows;
+  final have = {for (final item in rows[into].items) item.globalKey};
+  return [
+    for (final (i, row) in rows.indexed)
+      if (i == into)
+        row.copyWith(items: [...row.items, ...short.items.where((item) => !have.contains(item.globalKey))])
+      else if (i != up)
+        row,
+  ];
+}
+
 List<MediaItem> ngLibraryNextUpEpisodes(List<MediaHub> hubs) {
   final seen = <String>{};
   return [
@@ -517,7 +539,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
     }
     _spotlight = picks;
     final posterMode = settings?.read(SettingsService.episodePosterMode) ?? EpisodePosterMode.episodeThumbnail;
-    final base = <HomeRow>[];
+    final shown = <HomeRow>[];
     for (var row in model.rows) {
       if (row.kind == HomeRowKind.keepWatching) {
         final items = row.items.where((item) => item.hasActiveProgress ? continuing : nextUp).toList();
@@ -527,8 +549,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
       if (posterMode != EpisodePosterMode.episodeThumbnail && row.items.any((item) => item.kind == MediaKind.episode)) {
         row = row.copyWith(shape: HomeCardShape.poster);
       }
-      base.add(row);
+      shown.add(row);
     }
+    final base = ngFoldShortNextUp(shown);
     if (_feed.configured) {
       final reserved = {
         for (final row in base)

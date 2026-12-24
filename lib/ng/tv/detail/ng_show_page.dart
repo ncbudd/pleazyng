@@ -773,11 +773,7 @@ class _NgShowPageState extends State<NgShowPage> {
                   ),
                   const SizedBox(width: ngDetailPillGap),
                 ],
-                NgTitleShortcuts(
-                  item: _c.item,
-                  height: NgShowLayout.mainRow,
-                  bonus: widget.extras?.previews.isNotEmpty == true ? () => widget.extras!.browse(context) : null,
-                ),
+                NgTitleShortcuts(item: _c.item, height: NgShowLayout.mainRow),
                 Builder(
                   builder: (pillContext) => NgPill(
                     label: s.more,

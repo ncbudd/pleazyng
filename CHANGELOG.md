@@ -22,6 +22,12 @@
 - Restore TV back navigation for auto-download and onboarding pages, keep profile providers in TV side drawers, and refresh Stremio catalogs when add-ons change.
 - Skip unchanged locale effects during bulk settings updates and disable Open Media actions until an address is entered.
 - Serve private proxy responses with fixed media types, `nosniff`, and a sandbox content policy, and expose diagnostic logs as `nosniff` octet-stream attachments.
+- Keep the TV sidebar short: file and book shelves, Podcasts, Saved picks, Games and Connectors open from one More row that remembers whether it is open. The closed sidebar now returns to the current page's icon, and a file shelf named like the Music page says where it comes from.
+- On the TV Podcasts page, Left from the first card opens the sidebar, and an empty page offers Discover, Add feed, Audiobookshelf and Import OPML as named tiles.
+- Trim the TV movie and show pages to Play, Trailer, Shuffle and More; Download, Watchlist, Add to, Request and Extras stay in More. Unwatched counts on posters are off by default on TV, with a switch in Settings > Appearance. A Next Up row of fewer than four cards joins Continue Watching.
+- Show the newest movies beside the TV search keyboard before anything is typed, and slide a long title under the highlighted poster so look-alike names can be told apart.
+- Give Connectors and the Explore title page the TV design, name the Games header buttons, and fix small player labels (chapter names, subtitle formats, the next-episode switch on films).
+- On phones and tablets, fill the Home and title-page toolbar once the page scrolls under it, hide the carousel arrows without a mouse, and start on the dark theme.
 
 - Add more sources or import files from populated reading shelves. Scan new connections and refresh compatible sources across the shelf while keeping cached publications available.
 

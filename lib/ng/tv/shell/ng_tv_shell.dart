@@ -17,6 +17,7 @@ import '../../core/library/ng_copy_watch_sync.dart';
 import '../../core/library/ng_browse_model.dart';
 import '../../core/library/ng_library_data.dart';
 import '../../core/library/ng_library_prefs.dart';
+import '../../core/prefs/ng_prefs.dart';
 import '../../core/titles/library_roles.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../debug/ng_preview.dart';
@@ -242,6 +243,7 @@ class NgTvShellState extends State<NgTvShell>
         railSettings.listenable(SettingsService.librariesSectionExpanded),
         railSettings.listenable(SettingsService.groupLibrariesByServer),
         railSettings.listenable(SettingsService.hideEmptyLibraries),
+        railSettings.listenable(NgPrefs.railMoreExpandedPref),
       ])..addListener(_rebuildRail);
     }
     _showExploreTabListenable = SettingsService.instanceOrNull?.listenable(SettingsService.showExploreTab);
@@ -971,6 +973,9 @@ class NgTvShellState extends State<NgTvShell>
             context,
           ).push<void>(MaterialPageRoute(builder: (_) => const NgFindNextScreen(openSavedPicksOnStart: true))),
         );
+      case NgRailAction.more:
+        final settings = SettingsService.instance;
+        unawaited(settings.write(NgPrefs.railMoreExpandedPref, !_railMoreShown));
       case NgRailAction.librariesHeader:
         final settings = SettingsService.instance;
         unawaited(
@@ -991,6 +996,13 @@ class NgTvShellState extends State<NgTvShell>
     _railOpen = open;
     updateTvBackPassthrough();
   }
+
+  /// The More row lists its entries: the viewer opened it, or the page in front is one of them (its entry then
+  /// carries the current-page mark).
+  bool get _railMoreShown =>
+      NgPrefs.railMoreExpanded ||
+      _currentTab == NavigationTabId.games ||
+      (_currentTab == NavigationTabId.libraries && (_selectedLibraryGlobalKey?.startsWith('source:') ?? false));
 
   List<NgRailEntry> _railEntries(BuildContext context) {
     final libraries = context.watch<LibrariesProvider>().libraries;
@@ -1024,6 +1036,8 @@ class NgTvShellState extends State<NgTvShell>
       collapsedServers: _collapsedServers,
       connectorsLabel: t.connectorBrowser.title,
       savedPicksLabel: t.discover.findNext.saved,
+      moreLabel: t.ng.more,
+      showMore: _railMoreShown,
       sources: [
         if (sources?.blocked != true) ...[
           NgRailEntry(
@@ -1076,6 +1090,7 @@ class NgTvShellState extends State<NgTvShell>
         nowPlayingIcon: Symbols.graphic_eq_rounded,
         reconnect: t.common.reconnect,
         reconnectIcon: Symbols.refresh_rounded,
+        sourceQualifier: t.fileSources.title,
         profileLabel: context.select<ActiveProfileProvider, String?>((p) => p.active?.displayName) ?? t.ng.profile,
         profileIcon: Symbols.account_circle_rounded,
       ),
