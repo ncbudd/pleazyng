@@ -365,6 +365,10 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertIn("node-version: '22'", node)
         self.assertLess(analysis.index(node), analysis.index('Verify workflow and script guards'))
 
+    def test_roku_private_connection_package_test_runs_in_guard_suite(self):
+        guard_suite = (ROOT / 'scripts/ci_guard_checks.sh').read_text()
+        self.assertIn('python3 -B roku/tests/test_private_connection_package.py', guard_suite)
+
     def test_reader_installs_chromium_system_libraries(self):
         reader = job(WORKFLOW.read_text(), 'reader-browser')
         install = step(reader, 'Install reader browser dependencies')
