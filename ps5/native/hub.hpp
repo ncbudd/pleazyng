@@ -14,6 +14,7 @@
 #include <set>
 #include <deque>
 #include <openssl/sha.h>
+#include "party_socket.hpp"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -80,6 +81,7 @@ struct TitleItem {
     bool played,favorite,folder,live;
 };
 using TitlePtr=std::shared_ptr<TitleItem>;
+#include "party.hpp"
 struct Row {
     string label,detail,badge;Action choose;
     string cover{};
@@ -94,7 +96,7 @@ struct Browse {
     bool errors=false;
 };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
-    bool queryHistory=false;
+    bool queryHistory=false,partyMenu=false;
     string downloadsDir{},albumSource{},albumBase{};
     std::shared_ptr<Browse> browse=nullptr;
 };
@@ -334,6 +336,7 @@ struct Hub {
     }
     void update(){
         pollPairing();
+        if(party.dirty && page.partyMenu && !submit && !evo_keyboard_is_open())partyMenu(false);
         if(refreshHome){
             refreshHome=false;
             if(page.homeFeed && visible)openHome(false);
@@ -417,6 +420,7 @@ struct Hub {
 #include "remote.hpp"
 #include "download.hpp"
 #include "auto_download.hpp"
+#include "party_menu.hpp"
 #include "live.hpp"
 #include "photos.hpp"
 #include "reader.hpp"
@@ -652,6 +656,7 @@ struct Hub {
             watch();
         });
         gridActions();
+        add("Watch Together","Sync playback with a room","",[this]{partyMenu();});
         if(!panes.empty() && panes.size()<4)add("Game streaming","Play beside these videos","",[this]{streaming();});
         if(panes.size()<4){
             add("Add stream","Enter a direct video or live playlist address","",[this]{
@@ -713,6 +718,7 @@ struct Hub {
             if(id=="libraries")add("Libraries","Browse media and reading sources","icon_folder_tree",[this]{
                 show("Libraries","Choose a library");
                 add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{connectors();});
+                add("Watch Together","Create or join a room","",[this]{partyMenu();});
                 add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
                 add("Photos and home videos","Start a slideshow or play a video","",[this]{photoSources();});
                 add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});

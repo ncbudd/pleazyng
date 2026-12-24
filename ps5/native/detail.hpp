@@ -132,6 +132,7 @@
         }
         if(!item->folder && !item->live && canDownload(*item))
             add("Download","Save the original file on this console","",[this,item]{downloadTitle(item);});
+        partyAction(item);
         pickAction(item);
         if(src && src->item_action && !item->live){
             for(bool watched:{false,true})if(watched || item->provider!="plex")

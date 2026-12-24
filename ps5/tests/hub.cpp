@@ -385,7 +385,9 @@ static void dashboardChecks(){
     assert(!h.dashboard && h.rail());
     server=original;rowLimit=0;
 }
+#include "party.cpp"
 int main(int argc,char** argv){
+    if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
     if(argc==2){networkGrid(argv[1]);return 0;}
     {
         plz::Hub view;

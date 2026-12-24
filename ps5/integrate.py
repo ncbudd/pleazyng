@@ -475,8 +475,23 @@ int evo_agc_runtime_hdr_output_active(void)
 {''')
     application=app / 'core/src/Application.cpp'
     replace(app / 'core/src/screens/LaunchScreen.cpp','#include "pleazyng/hub.hpp"','''#include "pleazyng/hub.hpp"
-extern "C" void pleazyng_background(){plz::hub().syncTick();}
-extern "C" void pleazyng_stop_background(){plz::hub().cancelDownloads();}''')
+extern "C" void pleazyng_background(){
+    auto &h=plz::hub();h.syncTick();
+    auto &app=evo::Application::getInstance();
+    h.partyTick(app.getPlaybackController(),app.isPlaybackStarting());
+}
+extern "C" bool pleazyng_room_input(evo::IPlaybackController *player,double target){
+    return plz::hub().partyInput(player,target);
+}
+extern "C" void pleazyng_stop_background(){
+    auto &h=plz::hub();h.cancelDownloads();h.party.leave();h.party.socket.shutdown();
+}''')
+    controller=app / 'core/src/services/PlaybackController.cpp'
+    replace(controller,'#include "evo/services/PlaybackController.hpp"','''#include "evo/services/PlaybackController.hpp"
+extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
+    replace(controller,'    setPaused(!isPaused());','    if(!pleazyng_room_input(this,-1))setPaused(!isPaused());')
+    replace(controller,'    pb_scrub_hold = 0;\n    seekTo(target);',
+            '    pb_scrub_hold = 0;\n    if(!pleazyng_room_input(this,target))seekTo(target);\n    else pp_playback_resume(&g_pp_pb);')
     replace(application,'        evo_net_poll();','        evo_net_poll();\n        pleazyng_background();')
     replace(application,'    m_shutdownDone = true;', '    m_shutdownDone = true;\n    pleazyng_stop_background();')
     replace(application,'#include "evo/Application.hpp"','''#include "evo/Application.hpp"

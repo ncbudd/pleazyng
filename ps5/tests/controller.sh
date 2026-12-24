@@ -90,7 +90,14 @@ gcc -O1 -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections "${flag
   "$player/addons/src/"{evo_provider_mgr,provider_plex,provider_jellyfin,provider_emby,addon_emby,provider_stremio,evo_stremio_account,provider_nuvio,provider_iptv,provider_xtream,xtream_epg}.c \
   -lm -pthread -o "$tmp/connectors"
 (cd "$tmp" && ./connectors)
-g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
+# Keep the real TLS and bounded socket entry points. Hub fixtures supply
+# synthetic responses for all unrelated player HTTP calls.
+gcc -std=gnu11 -ffunction-sections -fdata-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
+    -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" -c "$player/addons/src/evo_net.c" -o "$tmp/room-net.o"
+objcopy -G evo_net_connect_list -G evo_net_get_ssl_ctx "$tmp/room-net.o"
+g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "$tmp/room-net.o" -Wl,--gc-sections -lssl "${flags[@]}" "${media[@]}" -o "$tmp/controller"
+room_fixture=$(realpath ps5/tests/party.py)
+(cd "$tmp/https" && python3 "$room_fixture" "$tmp/controller")
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"
 ffmpeg -nostdin -v error -f lavfi -i "color=blue:s=3840x2160:r=1" -frames:v 1 -threads 1 "$tmp/poster.jpg"
 python3 - "$tmp" <<'PYFIX'
