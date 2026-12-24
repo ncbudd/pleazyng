@@ -85,6 +85,26 @@ Vega saves only the selected server, provider config and Tailscale state as an a
 7. Qualify API, image, HLS/DASH manifest, subtitle, range, WebSocket where used, and native-player requests. A working login alone is not acceptance.
 8. Qualify the packaged app on each target architecture and supported device class. Keep host unit tests, native builds, emulator runs and physical-device results clearly distinguished.
 
+## Current headless verification
+
+On Pleazyng source `afaeedc62175e765cca9cd7852a0fa367afad71d` (2026-12-24),
+the shared route and the independent clients passed these headless checks:
+
+| Coverage | Result | What it exercises |
+| --- | --- | --- |
+| Shared Go engine | `go vet -tags=ts_omit_logtail ./...` and `go test -count=1 -tags=ts_omit_logtail ./...` passed | WireGuard parsing and routing, Tailcat pairing, tailnet state, proxy origin policy, paired-client gateways, storage and lifecycle tests. |
+| Real private playback | `PLEAZYNG_TEST_PRIVATE_PLAYBACK=1 go test -count=1 -timeout=150s -tags=ts_omit_logtail -run TestFlutterPrivatePlayback .` passed | Two in-process WireGuard peers, an HTTP server reachable only through the peer, authenticated server discovery, HLS rewriting and an authenticated byte-range segment request. |
+| Flutter clients | 92 tests passed across `test/private_network_test.dart`, `test/utils/happy_eyeballs_test.dart`, `test/utils/failover_http_client_test.dart`, `test/utils/media_server_http_client_redirects_test.dart` and `test/mpv/webos_media_proxy_test.dart` | Encrypted profile restore, fail-closed route selection, redirects, transport cancellation, failover behavior and native-player playlist/range handling. |
+| Vega OS client | `npm test --prefix vega`: 31 tests passed | Private profile validation, encrypted-profile restore and API/library/playback requests without direct fallback. |
+| Roku client | `roku/tests/test_private_connection_package.py`: 1 test passed | Required pairing adapter, QR generator, crypto support and notices are present in the built package. |
+
+These checks ran on Linux x64. They do not replace the per-platform package,
+architecture, emulator or physical-device evidence in the table above. The
+HarmonyOS SDK is absent from the current build environment, so its app and
+native adapter could not be compiled here. Physical Roku and PS5 pairing,
+retail Tizen and Vega storage/playback, and Apple package qualification remain
+separate checks; their current limits are recorded in the client rows.
+
 ## Platform references
 
 - HarmonyOS documents the VPN vNIC and route model, user authorization prompt, and `trustedApplications` package allowlist in the [VPN Extension guide](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/net-vpnextension/). It requires Pleazyng to implement the tunnel protocol and internal connection itself.
