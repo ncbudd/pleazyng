@@ -1813,8 +1813,8 @@ type logResponseWriter struct {
 }
 
 func (w *logResponseWriter) Write(p []byte) (int, error) {
-	// codeql[go/reflected-xss]: This endpoint sets an octet-stream attachment
-	// disposition and nosniff before serving uploaded diagnostic logs verbatim.
+	// This endpoint serves diagnostic logs as a nosniff octet-stream attachment.
+	// codeql[go/reflected-xss]
 	n, err := w.ResponseWriter.Write(p)
 	if err != nil {
 		w.writeErr = err

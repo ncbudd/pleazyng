@@ -10,7 +10,7 @@
 - Align the interactive codec-track waits with the 90-second startup budget for slow HLS transcodes.
 - Restore TV back navigation for auto-download and onboarding pages, keep profile providers in TV side drawers, and refresh Stremio catalogs when add-ons change.
 - Skip unchanged locale effects during bulk settings updates and disable Open Media actions until an address is entered.
-- Add `nosniff` and a sandbox content policy to private media proxy responses; keep diagnostic log downloads on the standard content-serving path.
+- Serve private proxy responses with fixed media types, `nosniff`, and a sandbox content policy, and expose diagnostic logs as `nosniff` octet-stream attachments.
 
 - Add more sources or import files from populated reading shelves. Scan new connections and refresh compatible sources across the shelf while keeping cached publications available.
 
