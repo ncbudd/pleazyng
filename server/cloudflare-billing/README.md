@@ -624,12 +624,25 @@ local-Xcode lane requires 40 GiB free there. The NFS workspace has 1.4 TiB
 free but does not satisfy that APFS gate, so no private Apple job was
 dispatched.
 
-Next, build and install a development-signed iOS Simulator debug app with
-`BILLING_SANDBOX=true` and the temporary test pass from Proton Pass when a
-compatible Apple runner is admitted. Sign in with the Sandbox Apple Account
-and test lifetime purchase and restore plus all three developer tips against
-the isolated Worker. Keep the production Worker rollout closed. Do not use
-KSPLS0 as runner capacity; its documented memory faults can corrupt writes.
+Next, build one development-signed iOS Simulator debug app with
+`BILLING_SANDBOX=true` and the temporary test pass from Proton Pass when the
+Apple billing workflow is admitted by the restricted private runner group.
+The workflow is not yet in that allowlist; [Packer PR #104](https://github.com/snapetech-org/packer/pull/104)
+tracks the admission change. Use two iPhone simulators on the same iOS runtime
+and install that exact build on both. After the first purchase attempt on each
+simulator, sign both into the same Sandbox Apple Account under Settings →
+Developer. No TestFlight build, alpha testers, or tester group is part of this
+qualification.
+
+On simulator A, purchase the lifetime unlock once and verify that StoreKit and
+the isolated Worker accept the transaction. On simulator B, run Restore
+Purchases and confirm the lifetime unlock returns from the same sandbox store
+account. Then purchase the small, medium, and large developer tips and confirm
+each distinct consumable transaction reaches the isolated Worker as verified;
+tips must not change lifetime access. Retain both simulator IDs, the build
+receipt, and redacted transaction-verification evidence. Keep the production
+Worker rollout closed. Do not use KSPLS0 as runner capacity; its documented
+memory faults can corrupt writes.
 
 The billing simulator now uses a dedicated NFS-backed build workflow. It
 places sources, the Flutter cache, temporary files, and Xcode DerivedData on

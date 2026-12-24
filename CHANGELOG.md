@@ -33,6 +33,7 @@
 - Record the successful 2026-12-24 KSPLD0 local JIT Play AAB build and clarify that its release-mode artifact does not qualify sandbox purchases.
 - Record the Apple sandbox tester and latest zero-slot private runner receipt; keep live Apple StoreKit qualification outstanding until compatible Mac capacity is available.
 - Build the Apple billing simulator candidate with sources, Flutter cache, temporary files, and Xcode DerivedData on kspld0 NFS, reducing the local APFS floor to 4 GiB.
+- Specify the two-simulator Apple sandbox lifetime restore and three-tip qualification flow without TestFlight or tester groups.
 - Bound the Play billing qualification bundle to arm64 and x64 so its AOT compilers fit the local JIT memory envelope.
 - Bootstrap the pinned Rust launcher for Android MilkRust staging and align sandbox native ABIs with the arm64/x64 qualification bundle.
 
