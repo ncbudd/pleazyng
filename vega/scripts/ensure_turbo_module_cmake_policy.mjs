@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const policyFloor = { major: 3, minor: 16 };
+const policyFloor = { major: 3, minor: 17 };
 
 function isBelowFloor(version) {
   const [major, minor] = version.split('.').map(Number);
@@ -18,7 +18,7 @@ export function ensureTurboModuleCmakePolicy(source) {
     if (/cmake_minimum_required\s*\(/i.test(source)) {
       throw new Error('Generated Vega TurboModule CMake version declaration has an unsupported format.');
     }
-    return `cmake_minimum_required(VERSION 3.16)\n${source}`;
+    return `cmake_minimum_required(VERSION 3.17)\n${source}`;
   }
 
   const [declaration] = declarations;
@@ -28,7 +28,7 @@ export function ensureTurboModuleCmakePolicy(source) {
   }
   if (!isBelowFloor(parsed[1])) return source;
 
-  const replacement = declaration[0].replace(parsed[1], '3.16');
+  const replacement = declaration[0].replace(parsed[1], '3.17');
   return source.replace(declaration[0], replacement);
 }
 

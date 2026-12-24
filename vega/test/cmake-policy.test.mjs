@@ -3,15 +3,15 @@ import test from 'node:test';
 
 import { ensureTurboModuleCmakePolicy } from '../scripts/ensure_turbo_module_cmake_policy.mjs';
 
-test('raises an older generated CMake minimum to the Vega SDK policy floor', () => {
-  const source = 'cmake_minimum_required(VERSION 3.13)\nproject(private_network)\n';
+test('raises CMake 3.16 to the floor required by the Vega SDK policies', () => {
+  const source = 'cmake_minimum_required(VERSION 3.16)\nproject(private_network)\n';
   assert.equal(
     ensureTurboModuleCmakePolicy(source),
-    'cmake_minimum_required(VERSION 3.16)\nproject(private_network)\n',
+    'cmake_minimum_required(VERSION 3.17)\nproject(private_network)\n',
   );
 });
 
-test('keeps a generated CMake minimum that already enables CMP0095', () => {
+test('keeps a generated CMake minimum that already satisfies the Vega SDK policies', () => {
   const source = 'cmake_minimum_required(VERSION 3.20)\nproject(private_network)\n';
   assert.equal(ensureTurboModuleCmakePolicy(source), source);
 });
@@ -20,7 +20,7 @@ test('adds the required CMake minimum when the SDK template omits it', () => {
   const source = 'project(private_network)\n';
   assert.equal(
     ensureTurboModuleCmakePolicy(source),
-    'cmake_minimum_required(VERSION 3.16)\nproject(private_network)\n',
+    'cmake_minimum_required(VERSION 3.17)\nproject(private_network)\n',
   );
 });
 
