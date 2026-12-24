@@ -163,7 +163,7 @@ struct Hub {
         if(dv.state==PLZ_DV_NO_MEMORY)result="Insufficient memory for a full-size carrier";
         if(dv.state==PLZ_DV_NO_PAIR)result="Could not reconstruct both layers";
         if(dv.state==PLZ_DV_PACKED)result=std::to_string(dv.width)+" x "+std::to_string(dv.height)+
-            "  /  12-bit source  /  "+std::to_string(dv.packets)+" metadata packets";
+            "  /  12-bit carrier  /  "+std::to_string(dv.packets)+" metadata packets";
         add("Test Dolby Vision carrier",result,dv.state==PLZ_DV_PACKED?"Packed":"Test",
             [refresh]{pleazyng_dv_request();refresh();});
         add("Dolby Vision HDMI","VideoOut has no Standard DV signalling control. Playback stays in "+mode,

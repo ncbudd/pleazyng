@@ -30,6 +30,8 @@ printf '%s\n' 'Moving 4K HEVC Main10, four independent decoders'
 "$tmp/gpu-alloc" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4"
 printf '%s\n' 'Mixed 4K AVC and HEVC Main10, four independent decoders'
 "$tmp/gpu-alloc" "$tmp/uhd-red.mp4" "$tmp/moving-main10.mp4" "$tmp/uhd-blue.mp4" "$tmp/moving-main10.mp4"
+printf '%s\n' 'Four recorded UHD panes, one temporarily blocked upload'
+"$tmp/gpu-alloc" "$tmp/uhd-red.mp4" "$tmp/moving-main10.mp4" "$tmp/uhd-blue.mp4" "$tmp/moving-main10.mp4" 1 stall
 # Optional longer stress run with four different encodes, tones and files.
 if [[ ${PLEAZYNG_UHD_CYCLES:-1} != 1 ]]; then
   cycles=$PLEAZYNG_UHD_CYCLES

@@ -627,6 +627,25 @@ int main(int argc,char** argv){
             list.input(PadButtons::Up);assert(list.page.pos==31-cols);
             list.input(PadButtons::R1);assert(list.page.pos==31+cols);
         }
+        list.page.browse=std::make_shared<plz::Browse>();
+        const int columns=list.gallery.grid.columns;
+        list.page.pos=columns-2;
+        list.input(PadButtons::Right);
+        assert(list.page.pos==columns-1 && list.gallery.letter<0);
+        list.input(PadButtons::Right);
+        assert(list.page.pos==columns-1 && list.gallery.letters.at(list.gallery.letter)=='A');
+        list.input(PadButtons::Left);
+        assert(list.page.pos==columns-1 && list.gallery.letter<0);
+        list.page.pos=49;
+        list.input(PadButtons::Right);
+        assert(list.page.pos==49 && list.gallery.letters.at(list.gallery.letter)=='Z');
+        list.input(PadButtons::Cross);
+        assert(list.page.pos==31 && list.gallery.letter<0);
+        list.page.pos=columns;
+        list.input(PadButtons::Left);
+        assert(list.overlay && list.page.pos==columns);
+        list.input(PadButtons::Right);
+        assert(!list.overlay && list.page.pos==columns);
     }
     auto candidate=std::make_shared<plz::TitleItem>();
     candidate->title="Remember me";candidate->id="video:0:512";candidate->provider="plex";candidate->name="Plex";
@@ -687,7 +706,7 @@ int main(int argc,char** argv){
     reply(plz::readSmall("play.jpg",512<<10));assert(h.gallery.cards[0]->pixels.empty() && !*h.pendingPosters);
     h.input(PadButtons::Cross);reply("bad image");h.input(PadButtons::Circle);assert(h.page.pos==17);
     h.input(PadButtons::L1);assert(h.page.pos==1);h.input(PadButtons::R1);assert(h.page.pos==17);
-    h.input(PadButtons::Right);h.input(PadButtons::Right);assert(h.page.pos==18);
+    h.input(PadButtons::Right);h.input(PadButtons::Right);assert(h.page.pos==18 && h.gallery.letter<0);
     // Local books and provider results share one page. Keep the same
     // title selected across sorts, even if names collide across sources.
     h.home();h.runSearch("  series ");assert(h.busy);

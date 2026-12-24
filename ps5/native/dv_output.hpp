@@ -170,13 +170,36 @@ public:
         discard();
         if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
            words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
-        auto batch=PrepareStandardDvPackets(m,presented,false,w,h);
+        const int rasterHeight=w==3840?2160:w==1920 && h<1080?1080:h;
+        const int top=(rasterHeight-h)/2;
+        StandardDvMetadata placed;
+        const auto *metadata=&m;
+        if(rasterHeight!=h){
+            auto area=m.active_area.value_or(std::array<uint16_t,4>{});
+            if(area[0]+area[1]>=w || area[2]+area[3]>=h)return PLZ_DV_UNSUPPORTED_METADATA;
+            area[2]+=top;
+            area[3]+=rasterHeight-h-top;
+            placed=m;
+            placed.active_area=area;
+            metadata=&placed;
+        }
+        auto batch=PrepareStandardDvPackets(*metadata,presented,false,w,rasterHeight);
         if(!batch)return PLZ_DV_UNSUPPORTED_METADATA;
         const size_t pixels=size_t(w)*h;
-        Buffer dest(static_cast<uint32_t*>(std::malloc(pixels*4)),std::free);
+        Buffer dest(static_cast<uint32_t*>(std::malloc(size_t(w)*rasterHeight*4)),std::free);
         if(!dest)return PLZ_DV_NO_MEMORY;
-        // Expand chroma a row at a time. No second full-size 4:4:4 allocation.
-        for(int y=0;y<h;y++){
+        // Place full-width cropped pictures without scaling, keeping metadata
+        // parity across the black bars and the original 12-bit samples.
+        const unsigned black=m.space==StandardDvColorSpace::kIpt?0:256;
+        for(int row=0;row<rasterHeight;row++){
+            const int y=row-top;
+            const size_t first=size_t(row)*w;
+            if(y<0 || y>=h){
+                for(int x=0;x<w;x++)dest.get()[first+x]=CarrierPixel(*batch,first+x,black,2048);
+                continue;
+            }
+            // Chroma phase stays relative to the decoded picture, even
+            // when placement starts on an odd output row.
             auto luma=yuv+size_t(y)*w;
             int neighbor=std::clamp(y/2+(y%2?1:-1),0,h/2-1);
             auto cb=yuv+pixels;
@@ -185,14 +208,14 @@ public:
                 auto plane=cb+(x%2)*(pixels/4);
                 unsigned hi=plane[offset+x/2],lo=plane[other+x/2],value=luma[x];
                 if((hi|lo|value)>4095)return PLZ_DV_INVALID_FRAME;
-                const size_t i=size_t(y)*w+x;
+                const size_t i=first+x;
                 dest.get()[i]=CarrierPixel(*batch,i,value,(3*hi+lo+2)/4);
             }
         }
         // A repeated PTS after seek or retry must not alias an old flip.
         if(++serial==0)++serial;
         ticket=serial;
-        width=w;height=h;pts=time;raster=std::move(dest);pending=std::move(batch);
+        width=w;height=rasterHeight;pts=time;raster=std::move(dest);pending=std::move(batch);
         return PLZ_DV_PACKED;
     }
 };
@@ -239,5 +262,5 @@ extern "C" void pleazyng_dv_finish(const void *raw,const uint16_t *yuv,int w,int
     int state=tx.prepare(m,yuv,size_t(w)*h*3/2,w,h,time);
     if(state!=PLZ_DV_PACKED){report.store(state);return;}
     if(!verify(tx)){report.store(PLZ_DV_INVALID_FRAME);return;}
-    report.store(PLZ_DV_PACKED|(uint64_t(w)<<8)|(uint64_t(h)<<24)|(uint64_t(tx.pending->count)<<40));
+    report.store(PLZ_DV_PACKED|(uint64_t(tx.width)<<8)|(uint64_t(tx.height)<<24)|(uint64_t(tx.pending->count)<<40));
 }

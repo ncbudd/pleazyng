@@ -39,7 +39,7 @@ class Mosaic {
         std::atomic<unsigned> decoded{0},nativeFrames{0};
         std::atomic<bool> recovered{false};
         int priming=0;
-        long long lastVisit=0,lastUpload=0,longestGap=0,firstUpload=0;
+        long long lastVisit=0,publishedAt=0,lastUpload=0,longestGap=0,firstUpload=0;
         int64_t timestamp=0,firstSource=0,lastSource=0;
         double resume=0;
         std::atomic<int64_t> positionMs{-1};
@@ -107,7 +107,7 @@ class Mosaic {
                 previewAudio.put(next.audioKey,next.audio.data(),next.audio.size());
                 next.audio.clear();
             }
-            --queued;head=(head+1)%depth;present=true;++version;visited.notify_one();
+            --queued;head=(head+1)%depth;publishedAt=now();present=true;++version;visited.notify_one();
         }
         // At EOF and before an immediate publication, release every queued
         // picture in order. For normal lookahead only free one queue slot.
@@ -116,8 +116,12 @@ class Mosaic {
                 auto& next=at(0);
                 auto t=now();
                 long long delay=next.due-t;
-                if(delay<=0 && viewed!=version)
-                    delay=std::min(lastVisit+160,next.due+1500)-t;
+                if(delay<=0 && viewed!=version){
+                    // The retirement budget starts when the current picture
+                    // became visible. An overdue media timestamp must not
+                    // let the decoder replace it before the next upload.
+                    delay=std::min(lastVisit+160,publishedAt+1500)-t;
+                }
                 if(delay<=0){publishNext();continue;}
                 visited.wait_for(guard,std::chrono::milliseconds(delay));
             }
@@ -394,11 +398,14 @@ class Mosaic {
                             if(discontinuity)clockStart=now()-ms+offset;
                             const long long due=clockStart+ms;
                             std::unique_lock<std::mutex> guard(lock);
-                            bool ahead=preserve && !discontinuity && w*h>=3840*2160 && interval<=50 &&
-                                       now()-lastVisit<160 && due>now();
-                            drainNext(guard,ahead?depth-1:0);
+                            // A due picture can still use the queue. Waiting for each
+                            // upload on the decoder thread costs another compositor
+                            // tick per picture when the pane is catching up.
+                            const bool buffered=preserve && !discontinuity && w*h>=3840*2160 &&
+                                                interval<=50 && now()-lastVisit<160;
+                            drainNext(guard,buffered?depth-1:0);
                             if(stop.load())break;
-                            if(ahead){
+                            if(buffered){
                                 auto& next=at(queued++);
                                 next.due=due;next.stamp=ms;next.elapsed=time.elapsed(ms);
                                 next.w=w;next.h=h;next.pixels.swap(buf);
@@ -424,7 +431,7 @@ class Mosaic {
                             }
                             if(stop.load())break;
                             timestamp=ms;pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;
-                            lastPublication=now();
+                            lastPublication=publishedAt=now();
                             // Prepare the four in-flight display surfaces before starting
                             // a UHD file clock. Never hold live feeds for an offscreen pane.
                             if(time.duration && decoded==1 && w*h>=3840*2160){

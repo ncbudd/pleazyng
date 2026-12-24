@@ -48,6 +48,34 @@ int main(){
 #endif
     auto edid=fixture::standard();
     auto read=[&]{return parseEdid(edid.data(),edid.size());};
+    {
+        constexpr int cropped=1606;
+        constexpr int pad=(h-cropped)/2;
+        std::vector<uint16_t> picture(w*cropped*3/2, 2048);
+        std::fill_n(picture.begin(), w*cropped, 1400);
+        // Different first chroma rows expose phase errors for odd padding.
+        std::fill_n(picture.begin()+w*cropped, w/2, 1600);
+        Transport placed;
+        assert(placed.prepare(m,picture.data(),picture.size(),w,cropped,0)==PLZ_DV_PACKED);
+        assert(placed.width==w && placed.height==h && verify(placed));
+        auto active=m;
+        active.active_area=std::array<uint16_t,4>{0,0,12+pad,12+h-cropped-pad};
+        auto expected=PrepareStandardDvPackets(active,{},false,w,h);
+        assert(expected && expected->packets==placed.pending->packets);
+        assert(placed.scanout(read(),93));
+        auto yAt=[&](int row){
+            auto word=placed.raster.get()[size_t(row)*w];
+            return ((word>>4)&0xff0)|(word&15);
+        };
+        assert(yAt(0)==256 && yAt(pad-1)==256 && yAt(pad)==1400);
+        assert(yAt(pad+cropped-1)==1400 && yAt(pad+cropped)==256 && yAt(h-1)==256);
+        auto chroma=placed.raster.get()[size_t(pad)*w];
+        assert((((chroma>>12)&0xff0)|((chroma>>4)&15))==1600);
+        active.active_area=std::array<uint16_t,4>{0,0,cropped,0};
+        assert(placed.prepare(active,picture.data(),picture.size(),w,cropped,0)==PLZ_DV_UNSUPPORTED_METADATA);
+        assert(!placed.scanout(read(),93));
+    }
+
     const auto sink=read();
     assert(sink.status==SinkStatus::Standard && sink.allows(93) && sink.allows(97) && sink.allows(16));
     assert(!tx.frames(sink,16) && !tx.frames(sink,94));

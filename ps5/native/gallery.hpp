@@ -43,14 +43,17 @@
     bool letterInput(uint32_t keys){
         using namespace PadButtons;
         if(!hasGallery() || overlay || !page.albumSource.empty())return false;
-        if(!(keys&R3) && gallery.letter<0)return false;
+        int columns=plztv::GridLayout(appearance.scale()).columns;
+        const bool atRightEdge=page.browse && page.browse->query.empty() && (keys&Right) &&
+            (page.pos%columns==columns-1 || page.pos==int(page.rows.size())-1);
+        if(!(keys&R3) && !atRightEdge && gallery.letter<0)return false;
         syncGallery();
         auto& list=gallery.letters;
         if(list.empty())return false;
         int& index=gallery.letter;
         int n=int(list.size());
         if(index<0){
-            if(!(keys&R3))return false;
+            if(!(keys&R3) && !atRightEdge)return false;
             auto pos=list.find(heading(page.rows[page.pos].label));
             index=pos==string::npos?0:int(pos);
         }else if(keys&(Circle|Left|R3))index=-1;
@@ -146,6 +149,10 @@
         if(!hasGallery())return false;
         int columns=plztv::GridLayout(appearance.scale(),!page.albumSource.empty()).columns;
         int &pos=page.pos,last=int(page.rows.size())-1;
+        if(page.browse && page.browse->query.empty() && (keys&Left) && pos%columns==0){
+            openDrawer();
+            return true;
+        }
         if(keys&Left)pos=std::max(0,pos-1);
         if(keys&Right)pos=std::min(last,pos+1);
         if((keys&Up) && pos>=columns)pos-=columns;

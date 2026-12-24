@@ -58,7 +58,7 @@ struct Display : evo::hui_agc::AgcBatch {
 };
 // Four independent video/AAC decoders and actual RGBA uploads. This counts
 // unique pictures sent to the renderer, not HDMI flips or physical scanout.
-static void simultaneous(char** files,int cycles){
+static void simultaneous(char** files,int cycles,bool stallUpload){
     using namespace std::chrono;
     Display host;
     assert(host.init());
@@ -68,16 +68,27 @@ static void simultaneous(char** files,int cycles){
     unsigned last[4]={},submitted[4]={},gapFrame[4]={};
     auto start=steady_clock::now();
     auto first=start;
-    steady_clock::time_point begin[4]={},end[4]={};
+    steady_clock::time_point begin[4]={},end[4]={},stallUntil{};
     long long gap[4]={};
     for(;;){
-        assert(steady_clock::now()-start<seconds(60+6*cycles));
+        if(steady_clock::now()-start>=seconds(60+6*cycles)){
+            for(int i=0;i<4;++i){
+                auto s=grid.stats(i);
+                std::fprintf(stderr,"Timed out on pane %d: %u submitted, %u decoded, %u expected; longest gap %lld ms\n",
+                             i+1,s.submitted,s.decoded,144u*cycles,s.longestGap);
+            }
+            std::abort();
+        }
         int done=0;
         assert(grid.visitChecked([&](int i,const uint32_t* pixels,int w,int h,int,int,int,int,
                               bool,bool,unsigned version,bool ended){
             if(ended)++done;
             if(!pixels)return false;
             assert(w==3840 && h==2160);
+            if(stallUpload && i==0 && submitted[0]>=4){
+                if(stallUntil==steady_clock::time_point{})stallUntil=steady_clock::now()+milliseconds(1020);
+                if(steady_clock::now()<stallUntil)return false;
+            }
             uint64_t tag=0xf1ee000000000000ULL|(uint64_t(i)<<32)|version;
             auto tex=video.upload(host,pixels,w,h,tag);
             assert(tex && video.current(tex,tag,w,h));
@@ -137,8 +148,10 @@ static void simultaneous(char** files,int cycles){
     host.release();
     assert(dedicated.empty() && pool.empty() && !used);
     std::fflush(stdout);
+    if(stallUpload)assert(submitted[0]==144u*cycles && gap[0]>=980000);
     if(std::getenv("PLEAZYNG_REQUIRE_NO_DROPS"))assert(complete);
-    if(std::getenv("PLEAZYNG_REQUIRE_REALTIME"))assert(complete && onTime);
+    // A deliberately blocked compositor qualifies recovery and order only.
+    if(!stallUpload && std::getenv("PLEAZYNG_REQUIRE_REALTIME"))assert(complete && onTime);
 }
 #ifdef PLZ_NATIVE_PANE
 extern "C" void pane_test_start(int);
@@ -173,10 +186,12 @@ int main(int argc,char** argv){
 #ifdef PLZ_NATIVE_PANE
     if(argc==2){hardwareRecovery(argv[1]);return 0;}
 #endif
-    if(argc==5 || argc==6){
-        int cycles=argc==6?std::atoi(argv[5]):1;
+    if(argc>=5 && argc<=7){
+        int cycles=argc>=6?std::atoi(argv[5]):1;
+        const bool stallUpload=argc==7;
         assert(cycles>=1 && cycles<=100);
-        simultaneous(argv+1,cycles);return 0;
+        assert(!stallUpload || std::string(argv[6])=="stall");
+        simultaneous(argv+1,cycles,stallUpload);return 0;
     }
     assert(argc==1);
     Display host;
