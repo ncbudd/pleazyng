@@ -474,7 +474,14 @@ int pleazyng_last_display(int *range,int *width,int *height){
 int evo_agc_runtime_hdr_output_active(void)
 {''')
     application=app / 'core/src/Application.cpp'
+    replace(app / 'core/src/screens/LaunchScreen.cpp','#include "pleazyng/hub.hpp"','''#include "pleazyng/hub.hpp"
+extern "C" void pleazyng_background(){plz::hub().syncTick();}
+extern "C" void pleazyng_stop_background(){plz::hub().cancelDownloads();}''')
+    replace(application,'        evo_net_poll();','        evo_net_poll();\n        pleazyng_background();')
+    replace(application,'    m_shutdownDone = true;', '    m_shutdownDone = true;\n    pleazyng_stop_background();')
     replace(application,'#include "evo/Application.hpp"','''#include "evo/Application.hpp"
+extern "C" void pleazyng_background();
+extern "C" void pleazyng_stop_background();
 extern "C" void pleazyng_observe_display(int,int);''')
     replace(application,'        }\n\n        /*\n         * 120 Hz, Playback only.','''            pleazyng_observe_display(isPlayer && trc>0?trc:0,setting_on);
         }

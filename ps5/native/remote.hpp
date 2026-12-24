@@ -59,10 +59,11 @@
             file->pos+=data.size();
             if(file->pos<file->size){receive(file);return;}
             bool closed=std::fclose(file->fd)==0;file->fd=nullptr;
-            if(!closed || std::rename(file->temp.c_str(),file->path.c_str())){
+            struct stat old{};
+            if(!closed || (!file->openAfter && !lstat(file->path.c_str(),&old)) || std::rename(file->temp.c_str(),file->path.c_str())){
                 page.hint="Unable to finish the download";return;
             }
-            file->temp.clear();page.hint="Saved in Downloads";
+            file->temp.clear();delivered=Delivery::Saved;page.hint="Saved in Downloads";
             if(!file->openAfter)return;
             if(readable(file->ext))readBook(file->path,file->title);
             else play(file->path,file->title);
@@ -88,9 +89,10 @@
         if(lstat(root.c_str(),&st) || !S_ISDIR(st.st_mode)){page.hint="Downloads unavailable";return;}
         file->path=root+"/"+filename(name,url,ext);
         if(!openAfter && !lstat(file->path.c_str(),&st)){
+            if(S_ISREG(st.st_mode) && (!size || uint64_t(st.st_size)==size))delivered=Delivery::Present;
             page.hint="Already saved. Remove this copy in Downloads to download again.";return;
         }
-        file->temp=file->path+"."+std::to_string(std::time(nullptr))+"."+std::to_string(++generation)+".part";
+        file->temp=file->path+(transferAllowed?".queue.":".manual.")+std::to_string(std::time(nullptr))+"."+std::to_string(++generation)+".part";
         file->fd=std::fopen(file->temp.c_str(),"wbx");
         if(!file->fd){file->temp.clear();page.hint="Cannot create download";return;}
         receive(file);

@@ -63,6 +63,7 @@
         auto *p=evo_provider_find(id.c_str());
         if(!p){page.hint="Server is unavailable";return;}
         show(title,"Browsing "+id);page.gallery=true;page.browse=std::make_shared<Browse>();page.browse->query=query;looking=1;errors=0;busy=true;
+        if(query.empty()){page.browse->provider=id;page.browse->parent=parent;}
         catalog(p,query,parent,number);
     }
     vector<const evo_provider_t*> connected(bool search){

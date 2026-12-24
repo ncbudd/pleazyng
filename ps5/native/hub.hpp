@@ -13,6 +13,7 @@
 #include <ctime>
 #include <set>
 #include <deque>
+#include <openssl/sha.h>
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -88,7 +89,7 @@ struct Row {
 };
 struct Browse {
     vector<Row> original;
-    string kind,source,state,term,query,notice,summary;
+    string kind,source,state,term,query,notice,summary,provider,parent;
     int sort=0;
     bool errors=false;
 };
@@ -224,7 +225,7 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
+        writeRules(j.get());writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -276,6 +277,7 @@ struct Hub {
         for(auto* u=urls?urls->child:nullptr;u && feeds.size()<64;u=u->next)
             if(cJSON_IsString(u) && u->valuestring && web(u->valuestring) &&
                !std::strncmp(u->valuestring,"https://",8) && !std::strpbrk(u->valuestring,"?#"))feeds.emplace_back(u->valuestring);
+        readRules(j.get());
         for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
             auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
             if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,9999),std::clamp(l->valueint,0,60000)};
@@ -384,6 +386,7 @@ struct Hub {
                 auto h=r->owner;
                 if(!h->visible || r->generation!=h->generation)return;
                 h->busy=false;h->loading="Connecting";
+                if(h->transferAllowed && !h->transferAllowed())return;
                 if(r->account && code==401){
                     h->session.clear();h->login.clear();h->account(false);
                     h->page.hint="Session expired. Please sign in again.";return;
@@ -413,6 +416,7 @@ struct Hub {
 #include "direct_menu.hpp"
 #include "remote.hpp"
 #include "download.hpp"
+#include "auto_download.hpp"
 #include "live.hpp"
 #include "photos.hpp"
 #include "reader.hpp"
@@ -517,7 +521,7 @@ struct Hub {
         if(!feeds.empty())add("Manage feeds","Select a feed to unsubscribe","",[this]{
             show("Unsubscribe","Choose a subscription to remove");
             for(auto url:feeds)add(url,"Remove from library","",[this,url]{
-                feeds.erase(std::remove(feeds.begin(),feeds.end(),url),feeds.end());save();back();podcasts(false);
+                feeds.erase(std::remove(feeds.begin(),feeds.end(),url),feeds.end());removeRule("rss/"+url);save();back();podcasts(false);
             });
         });
     }
@@ -530,6 +534,7 @@ struct Hub {
             }
             show("Episodes","Cross plays an episode. Choose Save episodes for offline playback.");
             if(std::any_of(items.begin(),items.end(),canSaveEpisode)){
+                autoAction("rss",url,url);
                 add("Save episodes","Choose an episode to save in Downloads","",[this,items]{
                     show("Save episodes","Choose an episode. Circle cancels an active download.");
                     for(auto &e:items)if(canSaveEpisode(e))
@@ -572,6 +577,8 @@ struct Hub {
         std::sort(files.begin(),files.end(),natural);
         show(path.substr(path.rfind('/')+1),mixed?"Cross opens a file. Options removes a saved copy.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
         if(mixed)page.downloadsDir=path;
+        if(mixed && path==evo_data_path("Downloads"))
+            add("Automatic downloads","Manage rules and check for new episodes","",[this]{downloadRules();});
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,mixed]{folder(path+"/"+name,audio,mixed);});
         for(auto& name:files){
             string full=path+"/"+name;

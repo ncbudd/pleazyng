@@ -33,12 +33,13 @@ int pleazyng_plex_download(const char *id,const char *url){
     return allowPlex && !std::strcmp(id,"video:@first:42") &&
         (!url || std::string(url).find("https://plex.example/library/parts/")==0);
 }
+static bool switchedAccount=false;
 int pleazyng_media_server(int emby,char* base,size_t,char* auth,size_t,char* user,size_t){
     if(emby){
         std::strcpy(base,"https://emby.example.org/emby");std::strcpy(user,"user2");
         std::strcpy(auth,"X-Emby-Token: test");return 1;
     }
-    std::strcpy(base,"https://jelly.example.org/media");std::strcpy(user,"user1");
+    std::strcpy(base,"https://jelly.example.org/media");std::strcpy(user,switchedAccount?"other":"user1");
     std::strcpy(auth,"Authorization: MediaBrowser test");return 1;
 }
 static std::string presentedCode, pairingHint;
@@ -799,7 +800,54 @@ int main(int argc,char** argv){
     reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item></channel></rss>)");
     click("Save episodes");click("Test");assert(url=="https://example.org/e.mp3" && header.empty());
     reply("mp3");assert(h.page.hint=="Saved in Downloads");h.back();
+    click("Automatic downloads");click("Latest 3");
+    h.syncTick();assert(!h.busy && url=="https://example.org/feed");
+    reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item>
+      <item><title>New</title><enclosure url="https://example.org/new.mp3"/></item></channel></rss>)");
+    h.syncTick();h.syncTick();assert(callback && url=="https://example.org/new.mp3" && header.empty());
+    reply("new");h.syncTick();
+    assert(!h.downloads.active && h.downloads.existing==1 && h.downloads.saved==1 && !h.downloads.errors);
+    h.startDownloads();h.syncTick();h.cancelDownloads();reply("late");h.syncTick();assert(!callback);
+    {plz::Hub restored;restored.load();assert(restored.downloads.rules.size()==1 && restored.downloads.rules.front().count==3);}
+    h.downloadRules();click("https://example.org/feed");click("Pause rule");click("Run now");h.syncTick();
+    assert(!h.downloads.active && !callback);
+    click("https://example.org/feed");click("Remove rule");assert(h.downloads.rules.empty());h.back();
     click("Test");assert(Application::getInstance().played=="https://example.org/e.mp3");h.back();h.back();
+    {
+        auto old=server;
+        server.list_catalog=[](const char *folder,int page,evo_provider_items_cb done,void *arg){
+            evo_provider_item_t items[2]{};
+            std::strcpy(items[0].title,"Weekly");std::strcpy(items[1].title,"Duplicate");
+            if(std::string(folder)=="ser:one"){
+                items[0].is_folder=1;std::strcpy(items[0].id,"sea:one:2");
+                done(1,items,1,0,arg);
+            }else{
+                assert(std::string(folder)=="sea:one:2");
+                if(!page){
+                    items[0].played=1;std::strcpy(items[0].id,"i:seen");done(1,items,1,1,arg);
+                }else{
+                    assert(page==1);
+                    for(auto &item:items)std::strcpy(item.id,"i:current");
+                    done(1,items,2,0,arg);
+                }
+            }
+            return 0;
+        };
+        assert(plz::Hub::plexScope("plz:resume:srv:first")=="first");
+        assert(plz::Hub::ruleFolder("plex","show:@first:42") && !plz::Hub::ruleFolder("plex","show:0:42"));
+        auto series=std::make_shared<plz::TitleItem>();
+        series->provider="jellyfin";series->id="ser:one";series->title="Show";series->folder=true;
+        h.titleScreen(series);click("Automatic downloads");click("Next 3 unwatched");h.back();
+        for(int n=0;n<4;++n)h.syncTick();
+        assert(url.find("/Users/user1/Items/current?")!=std::string::npos);
+        reply(R"({"Id":"current","Container":"mkv","Size":5})");
+        assert(url.find("/Items/current/Download")!=std::string::npos);reply("video");h.syncTick();
+        assert(!h.downloads.active && h.downloads.saved==1 && h.downloads.errors==0);
+        switchedAccount=true;h.startDownloads();h.syncTick();h.syncTick();
+        assert(!h.downloads.active && h.downloads.errors==1 && !callback);switchedAccount=false;
+        h.removeRule("jellyfin/ser:one");server=old;
+        assert(!std::remove(("Downloads/"+h.filename("Weekly",url,"mkv")).c_str()));
+    }
     {
         h.home();
         auto film=std::make_shared<plz::TitleItem>();

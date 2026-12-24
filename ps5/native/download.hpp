@@ -73,6 +73,7 @@
                 auto &h=*task->hub;
                 if(!h.visible || !h.busy || task->generation!=h.generation)return;
                 h.busy=false;h.loading="Connecting";
+                if(h.transferAllowed && !h.transferAllowed())return;
                 const evo_stream_choice_t *best=nullptr;
                 PartAccess key;
                 if(ok && options)for(int i=0;i<count;i++){

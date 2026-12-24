@@ -116,6 +116,7 @@
         artwork(item->art,view,{},item->provider=="plex");
         if(item->folder){
             add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
+            autoAction(item->provider,item->id,item->title);
         }else{
             string ref="evo://"+item->provider+"/"+item->id;
             auto launch=[this,ref,item](double start){

@@ -94,7 +94,11 @@
     void browseMenu(){
         auto b=page.browse;
         if(!b || history.size()>=40)return;
+        string folderTitle=page.title;
         show("Sort and filter","Applies to the loaded results. L2 and R2 switch media types.");
+        if(b->provider=="plex" && b->parent.rfind("srv:",0)==0)
+            autoAction("plex","plz:resume:"+b->parent,"Continue watching on "+folderTitle);
+        else autoAction(b->provider,b->parent,folderTitle);
         auto done=[this,b]{back();if(page.browse==b)applyBrowse();};
         add("New search","Search connected servers, local files and recent items","",[this]{back();search();});
         if(!recentQueries.empty())add("Recent searches","Repeat or remove a search","",[this]{back();historyMenu();});
