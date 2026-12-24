@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Keep native Caldera private-LAN connections on the selected peer when an app-level HTTP proxy is configured.
 - Avoid calling setState during Wi-Fi transfer cleanup when the screen is being disposed.
 - Allow slow server-side HLS transcodes 90 seconds to produce their first segment.
 - Read podcast policies from persisted subscriptions during source-list refreshes and accept RSS catalogs up to a bounded 24 MiB.
