@@ -585,6 +585,22 @@ No receipt, purchase token, account header, account name, or request body was
 recorded. The platform-qualified result is for Google Play's test sandbox;
 Apple sandbox transactions remain outstanding.
 
+### KSPLD0 JIT Play bundle — 2026-12-24
+
+GitHub Actions run [51481511908](https://github.com/snapetech-org/pleazyng/actions/runs/51481511908)
+completed successfully on the KSPLD0 local JIT runner from source
+`c773eec2e25963839f5e79bfe2958817959449b9`. The retained `android-variant-play`
+artifact contains `pleazyng-android-play.aab` (SHA-256
+`f28244c7d9b388dc89e7083b95390ce61b0305563d1e69db7bf4cf0c1442e3d6`). The
+build, Play DEX optimization, and package-size checks passed; the bundle
+contains all three developer-tip product IDs.
+
+Despite the workflow mode name `play-billing-sandbox`, this artifact is a
+release AAB. Release builds ignore `BILLING_SANDBOX` and use the production
+host, so this run did not exercise sandbox purchases. The AAB was not uploaded
+to Google Play or a test track, and no Worker or rollout setting changed. The
+2026-12-23 emulator results above remain the Google Play sandbox qualification.
+
 ### Rollback
 
 Remove `"tips"` from the affected store's rollout array and redeploy the

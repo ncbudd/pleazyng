@@ -25,6 +25,7 @@
 - Record the current-source billing Worker retest: 23 tests pass, sandbox health returns 204, and production capabilities and tip routes remain closed.
 - Pass 62 focused supporter UI and service tests for lifetime offers, restore, tip gating and Apple trial disclosure; keep these separate from live App Store sandbox qualification.
 - Route Android billing sandbox compilation and packaging through the capacity-selected local JIT runner, and fail closed when private capacity is unavailable.
+- Record the successful 2026-12-24 KSPLD0 local JIT Play AAB build and clarify that its release-mode artifact does not qualify sandbox purchases.
 - Bound the Play billing qualification bundle to arm64 and x64 so its AOT compilers fit the local JIT memory envelope.
 - Bootstrap the pinned Rust launcher for Android MilkRust staging and align sandbox native ABIs with the arm64/x64 qualification bundle.
 
@@ -105,7 +106,7 @@
 - Show Jellyfin and Emby separately alongside Plex on TV, Roku and HarmonyOS. Vega now supports server sign-in, the public Jellyfin demo and direct video playback from a library.
 - Let Vega's remote Back key reach the native exit action from the home WebView.
 - Gate native developer tips on the matching Cloudflare store capability, load products when enabled, and verify and consume Play tips without granting lifetime access. Enable lifetime purchases and tips in the isolated billing sandbox while preserving explicit disables and the closed production rollout; cover lifetime restore across separate account sessions.
-- Keep Android Play sandbox qualification on visible keyboard-enabled emulators; retain the physical-device passkey QR and Console account-chooser limits, pass all 23 Worker tests, and confirm sandbox health (204) with production capabilities closed (404). Record the visible Settings → Support Pleazyng result (trial active, Play purchase and tip actions unavailable without a Play sign-in), the 2 GiB AVD out-of-memory and 4 GiB retry, and the still-pending store purchase and restore evidence. Leave tester lists, groups, tracks and production rollout unchanged.
+- Qualify Play lifetime unlock, sandbox account claim, cross-device restore, and all three consumable tips with no-charge orders on visible emulators. Keep Apple App Store sandbox transactions outstanding; leave alpha tester groups, tracks and production rollout unchanged.
 
 ## [3.0.55] - 2026-12-04
 
