@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Build a private, development-signed iOS Simulator billing sandbox app."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import plistlib
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+WORKER = "https://pleazyng-billing-test.snape.tech/account/v1/capabilities?store=apple"
+NFS_SOURCE = "kspld0.tail.snape.local:/mnt/disks/gamespool0/pleazyng-native-build-20261027"
+
+
+class BuildError(RuntimeError):
+    pass
+
+
+def read_billing_defines(path: Path, *, owner_uid: int | None = None) -> dict[str, object]:
+    """Read only a private, task-owned file with the expected sandbox values."""
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise BuildError("The staged sandbox define file is unavailable.") from error
+    if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600:
+        raise BuildError("The staged sandbox define file must be a regular mode-0600 file.")
+    if owner_uid is not None and info.st_uid != owner_uid:
+        raise BuildError("The staged sandbox define file is not owned by the JIT service user.")
+    if info.st_size > 512:
+        raise BuildError("The staged sandbox define file is unexpectedly large.")
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise BuildError("The staged sandbox define file is not valid UTF-8 JSON.") from error
+    if (not isinstance(values, dict) or set(values) != {"BILLING_SANDBOX", "BILLING_TEST_PASS"}
+            or values.get("BILLING_SANDBOX") is not True
+            or not isinstance(values.get("BILLING_TEST_PASS"), str)
+            or re.fullmatch(r"[a-f0-9]{64}", values["BILLING_TEST_PASS"]) is None):
+        raise BuildError("The staged sandbox define file does not match the required billing format.")
+    return values
+
+
+def _mount_source(mounts: str, mountpoint: str) -> str | None:
+    for line in mounts.splitlines():
+        if f" on {mountpoint} (nfs," in line:
+            return line.split(" on ", 1)[0]
+    return None
+
+
+def preflight_nfs(root: Path) -> None:
+    if not sys.platform.startswith("darwin"):
+        raise BuildError("The Apple billing sandbox build must run on the Mac JIT host.")
+    try:
+        mounts = subprocess.check_output(["/sbin/mount"], text=True, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise BuildError("Could not inspect the Apple NFS workspace mount.") from error
+    source = _mount_source(mounts, "/Volumes/p")
+    if source != NFS_SOURCE:
+        raise BuildError("The Apple billing workspace is not on the verified kspld0 NFS export.")
+    if not root.is_dir() or root.is_symlink():
+        raise BuildError("The staged billing task root is missing or redirected.")
+    if stat.S_IMODE(root.stat().st_mode) != 0o700:
+        raise BuildError("The staged billing task root must be mode 0700.")
+    if root.stat().st_uid != os.geteuid():
+        raise BuildError("The staged billing task root is not owned by the JIT service user.")
+    root_real = root.resolve()
+    if not root_real.is_relative_to(Path("/Volumes/p/runs")):
+        raise BuildError("The staged billing task root escaped the NFS run-scratch directory.")
+    local_free = shutil.disk_usage("/").free
+    nfs_free = shutil.disk_usage(root).free
+    gib = 1024 ** 3
+    if local_free < 12 * gib:
+        raise BuildError("The Mac needs at least 12 GiB local APFS free for Flutter and Xcode temporary files.")
+    if nfs_free < 40 * gib:
+        raise BuildError("The kspld0 NFS workspace needs at least 40 GiB free for this build.")
+
+
+def verify_sandbox_pass(test_pass: str) -> dict[str, object]:
+    request = urllib.request.Request(WORKER, headers={"X-Billing-Test": test_pass})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read())
+    except (OSError, urllib.error.URLError, json.JSONDecodeError) as error:
+        raise BuildError("The isolated billing Worker did not accept the staged sandbox pass.") from error
+    if not isinstance(result, dict) or result.get("available") is not True \
+            or result.get("nativePurchases") is not True or result.get("nativeTips") is not True:
+        raise BuildError("The isolated billing Worker did not report Apple purchases and tips as available.")
+    return result
+
+
+def run_to_private_log(command: list[str], log_path: Path, *, cwd: Path, env: dict[str, str]) -> None:
+    log_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    old_umask = os.umask(0o077)
+    try:
+        with log_path.open("xb") as log:
+            os.chmod(log_path, 0o600)
+            result = subprocess.run(command, cwd=cwd, env=env, stdout=log,
+                                    stderr=subprocess.STDOUT, check=False)
+    finally:
+        os.umask(old_umask)
+    if result.returncode:
+        raise BuildError(f"A protected build command failed; see the private log {log_path}.")
+
+
+def signature_details(app: Path) -> tuple[str, str]:
+    result = subprocess.run(["/usr/bin/codesign", "-dv", "--verbose=4", str(app)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            text=True, check=False)
+    if result.returncode:
+        raise BuildError("The simulator app does not have a valid development signature.")
+    values = dict(line.split("=", 1) for line in result.stderr.splitlines() if "=" in line)
+    team = values.get("TeamIdentifier", "")
+    authorities = [value for key, value in values.items() if key == "Authority"]
+    authority = next((value for value in authorities if value.startswith("Apple Development:")), "")
+    if not team or not authority:
+        raise BuildError("The simulator app is not signed by an Apple Development identity.")
+    return team, authority
+
+
+def build(workspace: Path, scratch_root: Path, input_root: Path) -> Path:
+    preflight_nfs(input_root)
+    defines_path = input_root / "billing-defines.json"
+    values = read_billing_defines(defines_path, owner_uid=os.geteuid())
+    worker_capabilities = verify_sandbox_pass(str(values["BILLING_TEST_PASS"]))
+
+    team_id = os.environ.get("APPLE_TEAM_ID", "")
+    issuer_id = os.environ.get("APPLE_API_ISSUER_ID", "")
+    key_id = os.environ.get("APPLE_API_KEY_ID", "")
+    private_key = os.environ.get("APPLE_API_PRIVATE_KEY", "")
+    if not re.fullmatch(r"[A-Z0-9]{10}", team_id):
+        raise BuildError("The Apple development team ID is missing or malformed.")
+    if not issuer_id or not key_id or not private_key.startswith("-----BEGIN PRIVATE KEY-----"):
+        raise BuildError("The existing App Store Connect signing credentials are incomplete.")
+
+    output_root = input_root / "signed-simulator-app"
+    if output_root.exists() or output_root.is_symlink():
+        raise BuildError("The signed simulator output path already exists.")
+    output_root.mkdir(mode=0o700)
+    derived_data = scratch_root / "billing-simulator-derived-data"
+    auth_key = scratch_root / f"AuthKey_{key_id}.p8"
+    log_flutter = output_root / "flutter-build.log"
+    log_xcode = output_root / "xcodebuild.log"
+    old_umask = os.umask(0o077)
+    try:
+        with auth_key.open("x", encoding="utf-8") as stream:
+            stream.write(private_key)
+        os.chmod(auth_key, 0o600)
+    finally:
+        os.umask(old_umask)
+    os.environ.pop("APPLE_API_PRIVATE_KEY", None)
+    private_key = ""
+    environment = os.environ.copy()
+    environment["DEVELOPMENT_TEAM"] = team_id
+    environment["CODE_SIGN_STYLE"] = "Automatic"
+    environment["CODE_SIGNING_ALLOWED"] = "YES"
+    environment["CODE_SIGN_IDENTITY"] = "Apple Development"
+    environment["PLEAZYNG_APPLE_SOURCE_ROOT"] = str(workspace)
+
+    try:
+        run_to_private_log([
+            "flutter", "build", "ios", "--debug", "--simulator", "--no-codesign", "--no-pub",
+            "--dart-define=SUPPORTER_MODE=iap", "--dart-define=ENABLE_UPDATE_CHECK=false",
+            f"--dart-define-from-file={defines_path}",
+        ], log_flutter, cwd=workspace, env=environment)
+        workspace_file = workspace / "ios/Runner.xcworkspace"
+        result_bundle = scratch_root / "billing-simulator-signing.xcresult"
+        run_to_private_log([
+            "/usr/bin/xcodebuild", "-workspace", str(workspace_file), "-scheme", "Runner",
+            "-configuration", "Debug", "-sdk", "iphonesimulator",
+            "-destination", "generic/platform=iOS Simulator",
+            "-derivedDataPath", str(derived_data), "-resultBundlePath", str(result_bundle),
+            "-allowProvisioningUpdates", "-authenticationKeyPath", str(auth_key),
+            "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer_id,
+            "CODE_SIGNING_ALLOWED=YES", "CODE_SIGNING_REQUIRED=YES",
+            "CODE_SIGN_STYLE=Automatic", f"DEVELOPMENT_TEAM={team_id}",
+            "CODE_SIGN_IDENTITY=Apple Development",
+        ], log_xcode, cwd=workspace, env=environment)
+    finally:
+        try:
+            auth_key.unlink()
+        except FileNotFoundError:
+            pass
+        environment.pop("APPLE_API_PRIVATE_KEY", None)
+        values["BILLING_TEST_PASS"] = ""
+
+    app = derived_data / "Build/Products/Debug-iphonesimulator/Pleazyng.app"
+    if not app.is_dir() or app.is_symlink():
+        raise BuildError("Xcode completed without producing the Pleazyng Simulator app bundle.")
+    with (app / "Info.plist").open("rb") as stream:
+        info = plistlib.load(stream)
+    if info.get("CFBundleIdentifier") != "org.snapetech.pleazyng":
+        raise BuildError("The signed simulator bundle has an unexpected identifier.")
+    team, authority = signature_details(app)
+    if team != team_id:
+        raise BuildError("The simulator app signature belongs to a different Apple development team.")
+    try:
+        subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError as error:
+        raise BuildError("The signed simulator app failed nested code-signature verification.") from error
+
+    preserved = output_root / "Pleazyng.app"
+    subprocess.run(["/usr/bin/ditto", str(app), str(preserved)], check=True)
+    signed_team, signed_authority = signature_details(preserved)
+    receipt = {
+        "source_sha": os.environ.get("GITHUB_SHA", ""),
+        "workflow_run_id": os.environ.get("GITHUB_RUN_ID", ""),
+        "bundle_id": info["CFBundleIdentifier"],
+        "version": info.get("CFBundleShortVersionString", ""),
+        "build": info.get("CFBundleVersion", ""),
+        "team_id": signed_team,
+        "signing_authority": signed_authority,
+        "sandbox_worker": "pleazyng-billing-test.snape.tech",
+        "worker_capabilities": {
+            "available": worker_capabilities["available"],
+            "nativePurchases": worker_capabilities["nativePurchases"],
+            "nativeTips": worker_capabilities["nativeTips"],
+        },
+        "defines_file": "retained locally at billing-defines.json until trial cleanup",
+        "artifact_upload": False,
+    }
+    receipt_path = output_root / "build-receipt.json"
+    receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    os.chmod(receipt_path, 0o600)
+    return preserved
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", type=Path, required=True)
+    parser.add_argument("--scratch-root", type=Path, required=True)
+    parser.add_argument("--input-root", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        app = build(args.workspace.resolve(), args.scratch_root.resolve(), args.input_root)
+    except BuildError as error:
+        print(f"Apple billing sandbox build stopped: {error}", file=sys.stderr)
+        return 1
+    print(f"Apple billing sandbox app built and signed: {app}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

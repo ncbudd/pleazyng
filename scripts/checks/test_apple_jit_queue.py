@@ -65,6 +65,35 @@ def private_release_ci():
 
 
 class AppleQueueTests(unittest.TestCase):
+    def test_apple_billing_sandbox_job_is_admitted_only_for_trusted_main_dispatch(self):
+        sha = "a" * 40
+        run = {
+            "id": 42,
+            "status": "queued",
+            "event": "workflow_dispatch",
+            "head_branch": "main",
+            "head_repository": {"full_name": queue.REPOSITORY},
+            "repository": {"full_name": queue.REPOSITORY},
+            "actor": {"login": "snapetech"},
+            "head_sha": sha,
+            "run_attempt": 1,
+            "path": ".github/workflows/apple-billing-sandbox.yml",
+        }
+        job = {
+            "id": 123,
+            "run_id": 42,
+            "run_attempt": 1,
+            "head_sha": sha,
+            "name": "Apple billing sandbox simulator build",
+            "status": "queued",
+            "labels": ["self-hosted", "private-apple", "macOS", "ARM64",
+                       "gha-42-apple-billing-sandbox"],
+        }
+        self.assertTrue(queue.is_apple_job(job, "42", run))
+        self.assertFalse(queue.is_apple_job(job, "43", run))
+        self.assertFalse(queue.is_apple_job(job, "42", {**run, "actor": {"login": "other"}}))
+        self.assertFalse(queue.is_apple_job(job, "42", {**run, "event": "pull_request"}))
+
     def test_trusted_main_store_signing_preflight_is_admitted(self):
         run = failed_release()
         job = {

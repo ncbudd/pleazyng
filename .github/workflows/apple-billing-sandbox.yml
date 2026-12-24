@@ -1,0 +1,86 @@
+name: Pleazyng Apple Billing Sandbox
+run-name: apple-billing-sandbox:${{ github.run_id }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Apple billing sandbox simulator build
+    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main'
+    runs-on:
+      group: private-apple-builds
+      labels:
+        - self-hosted
+        - macOS
+        - ARM64
+        - private-apple
+        - gha-${{ github.run_id }}-apple-billing-sandbox
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    env:
+      BILLING_INPUT_ROOT: /Volumes/p/runs/pleazyng-billing-${{ github.run_id }}-${{ github.run_attempt }}
+      BILLING_DART_DEFINES: /Volumes/p/runs/pleazyng-billing-${{ github.run_id }}-${{ github.run_attempt }}/billing-defines.json
+      PUB_CACHE: ${{ runner.temp }}/pleazyng-pub-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Load pinned Flutter SDK
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+
+      - name: Set up Go for native plugins
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
+      - name: Set up pinned Flutter and verify the Apple toolchain
+        uses: ./.github/actions/setup-flutter-apple
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          require-duo-sdk: 'false'
+
+      - name: Prepare private NFS workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prepare_apple_jit_scratch.sh ios-billing 40 nfs-derived-data
+          python3 scripts/copy_apple_jit_sources.py \
+            "$GITHUB_WORKSPACE" "$PLEZYNG_APPLE_WORKSPACE" "$GITHUB_SHA"
+          bash scripts/clean_appledouble_sidecars.sh "$PLEZYNG_APPLE_WORKSPACE"
+          echo "PLEAZYNG_APPLE_SOURCE_ROOT=$PLEZYNG_APPLE_WORKSPACE" >> "$GITHUB_ENV"
+
+      - name: Install locked Flutter and Apple dependencies
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PLEZYNG_APPLE_WORKSPACE"
+          flutter pub get --enforce-lockfile --no-example
+          python3 scripts/prepare_native_downloads.py --sqlite-platform ios
+          python3 scripts/games/prepare_steam.py
+          scripts/refresh_apple_spm.sh ios
+
+      - name: Build signed sandbox simulator app
+        working-directory: ${{ github.workspace }}
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          python3 "$PLEZYNG_APPLE_WORKSPACE/scripts/stores/build_apple_billing_sandbox_simulator.py" \
+            --workspace "$PLEZYNG_APPLE_WORKSPACE" \
+            --scratch-root "$PLEZYNG_APPLE_TASK_ROOT" \
+            --input-root "$BILLING_INPUT_ROOT"
+
+      - name: Clean successful build scratch
+        if: success()
+        shell: bash
+        run: bash scripts/cleanup_apple_jit_scratch.sh ios-billing

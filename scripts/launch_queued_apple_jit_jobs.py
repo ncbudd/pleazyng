@@ -20,6 +20,7 @@ RUNNER_GROUP_ID = os.environ.get("APPLE_JIT_RUNNER_GROUP_ID", "8")
 APPLE_LABELS = {"private-apple", "macOS", "ARM64"}
 BUILD_WORKFLOW = ".github/workflows/build.yml"
 MAC_STORE_WORKFLOW = ".github/workflows/macos-app-store-signed.yml"
+APPLE_BILLING_SANDBOX_WORKFLOW = ".github/workflows/apple-billing-sandbox.yml"
 APPLE_CI_JOBS = {
     "Release CI / Apple native reliability (iOS)": "apple-native-test-ios",
     "Release CI / Apple native reliability (macOS)": "apple-native-test-macos",
@@ -35,6 +36,7 @@ PRIVATE_APPLE_JOBS = {
         "build-macos": "build-macos",
     },
     MAC_STORE_WORKFLOW: {"Build and upload signed Mac App Store package": "build-upload"},
+    APPLE_BILLING_SANDBOX_WORKFLOW: {"Apple billing sandbox simulator build": "apple-billing-sandbox"},
 }
 POLL_SECONDS = 15
 MAX_LAUNCH_ATTEMPTS = 3
