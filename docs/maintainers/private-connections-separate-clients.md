@@ -1,15 +1,16 @@
 # Private Connections: separate-client status
 
-This status supplements [Private Connections implementation and release checks](private-connections.md). The Flutter integration does not automatically cover the native PS5, Roku, Vega OS or HarmonyOS clients. Each has a separate network stack and must be implemented and qualified in that client before the feature can be called complete across clients. The repository's browser capability is a web streaming gateway, not a standalone Pleazyng media client, so it has no Private Connections UI or route adapter.
+This status supplements [Private Connections implementation and release checks](private-connections.md). The Flutter integration does not automatically cover native PS5, Roku, Vega OS or HarmonyOS clients. Tizen shares the Flutter client and route, but its embedder, native library and package path need their own checks. The repository's browser capability is a web streaming gateway, not a standalone Pleazyng media client, so it has no Private Connections UI or route adapter.
 
 ## Current scope
 
 | Client | Current path | Private route status | Remaining work |
 | --- | --- | --- | --- |
+| Samsung Tizen | Flutter client and Samsung Flutter embedder; separately built Tizen native library and TPK | Shared Flutter Private Connections screen and route. ARM tester package run `51527895589` built source `2d916889654949455056440f01cd11c417c2ec28`; inspection verified package identity, ARM architecture, bundled `lib/libpleazyng_network.so` and matching TPK checksum. No Tizen workflow, network or package inputs changed after that build. | The package is development-signed and explicitly marked not hardware-qualified. Samsung TV retail signing, install, protected profile restore, route and playback need device validation. |
 | Vega OS | React Native screen with a local WebView | WireGuard, Tailscale/Headscale and Tailcat use the shared Go engine through a loopback-only fixed-origin proxy. The user can paste/import WireGuard, pair Tailcat from a phone QR, open HTTPS Tailscale approval, and save a profile encrypted with a nonexportable key from Vega's app-private keystore. Tailscale state is included in that encrypted profile. Current source `e7c4e63088732e201aa5c8e21c8f4ea9527b7d3d` produced aarch64, armv7 and x86_64 VPKGs in candidate run `51523523384`; all checksums and GitHub SLSA attestations verified. | Qualify the keystore and restored authentication on retail hardware; cover all media request types and device behavior. The headless virtual device boots, but its system image lacks the required WebView module and rejects app installation before launch. |
 | HarmonyOS | ArkTS `http` requests and native AVPlayer, with a separate N-API module linked to the shared Go engine | Implemented for media-server connections. WireGuard paste and QR import, Tailscale/Headscale approval, and Tailcat one-time phone pairing start the Go route. NetworkKit API calls use an app-local proxy restricted to the configured HTTP or HTTPS origin; AVPlayer receives a loopback-only media URL that preserves range requests. Profiles and tailnet state are sealed with a nonexportable AES-GCM key from HUKS; account passwords remain session-only. | Build with the Harmony SDK and qualify HUKS, profile restore, HTTP/CONNECT routing, all media request types, reconnect and native playback on supported hardware. No Harmony SDK is installed in the current build environment. |
-| PS5 | [`evo_net.c`](../../ps5/integrate.py), the Pleazyng controller UI and MPV's shared request path | Implemented as a paired phone route. Scan the PS5 QR from Private Connections on a phone, compare the short code on both screens, and select an active WireGuard, Tailscale/Headscale or Tailcat route. The console encrypts the exact-server gateway profile with AES-GCM in title-private data. The shared HTTP/media hook applies the paired CA and bearer, rejects redirects, and blocks a damaged saved profile. | Host-side pairing, persistence, route and failure tests are added. PS5 SDK package compilation and console playback qualification remain open. The phone must stay online with Pleazyng and that private route active. |
-| Roku | BrightScript `roUrlTransfer`, SceneGraph `Video`, and a one-use `PrivatePairTask` listener | Implemented as a paired phone route. The Roku shows a QR and short confirmation code; scan it in Private Connections, compare the code, and select a saved active route. Roku stores the gateway record with device-scoped `roDeviceCrypto`. API requests and native video map the exact saved server origin to the authenticated HTTPS gateway, including its CA file. | BrightScript headless compilation and package-content checks are added. Store-channel and physical Roku playback qualification remain open. The phone must stay online with Pleazyng and that private route active. |
+| PS5 | [`evo_net.c`](../../ps5/integrate.py), the Pleazyng controller UI and MPV's shared request path | Implemented as a paired phone route. Scan the PS5 QR from Private Connections on a phone, compare the short code on both screens, and select an active WireGuard, Tailscale/Headscale or Tailcat route. The console encrypts the exact-server gateway profile with AES-GCM in title-private data. The shared HTTP/media hook applies the paired CA and bearer, rejects redirects, and blocks a damaged saved profile. PS5 SDK package run `51512590811` succeeded at source `df2f2fd72ef82601cbb50e6936b2f0d05b5db4b8`; PS5 inputs are unchanged through this docs head. | The shared Go tunnel cannot link under the pinned PS5 TLS ABI, so the phone remains the tunnel endpoint. Physical-console pairing and playback remain open. The phone must stay online with Pleazyng and the private route active. |
+| Roku | BrightScript `roUrlTransfer`, SceneGraph `Video`, and a one-use `PrivatePairTask` listener | Implemented as a paired phone route. The Roku shows a QR and short confirmation code; scan it in Private Connections, compare the code, and select a saved active route. Roku stores the gateway record with device-scoped `roDeviceCrypto`. API requests and native video map the exact saved server origin to the authenticated HTTPS gateway, including its CA file. The package-content test is in `scripts/ci_guard_checks.sh`; BrighterScript 0.73.10 parsed, validated and transpiled all 16 source/component files, and `roku.tests.test_private_connection_package` passed. | Store-channel and physical Roku playback and route-loss qualification remain open. The phone must stay online with Pleazyng and that private route active. |
 | Web browser | No standalone Pleazyng media client exists in this repository. The product catalog's browser entry refers to the web streaming gateway. | No Private Connections UI or route adapter is claimed. The gateway is not a web client and does not inherit the Flutter or phone-paired integrations. |
 
 ## Verified separate-client boundaries
@@ -40,8 +41,25 @@ requests, artwork, byte ranges and native MPV requests. Pairing is one-use,
 uses the phone gateway's authenticated encrypted envelope, and stores only the
 gateway profile. This does not provide an independent console VPN. Host tests
 cover pairing, encrypted persistence, exact-origin mapping and fail-closed
-damaged profiles. The pinned PS5 build and actual console playback still need
-qualification.
+damaged profiles. PS5 package run `51512590811` completed successfully at source
+`df2f2fd72ef82601cbb50e6936b2f0d05b5db4b8`; the PS5 source and build inputs
+listed above have not changed since that package build. This qualifies the
+pinned SDK build and staged package only. Actual console pairing and playback
+remain open.
+
+### Samsung Tizen
+
+Tizen uses the Flutter Private Connections UI and shared Go tunnel through a
+separately cross-built `libpleazyng_network.so`. The package lane has its own
+Samsung embedder, toolchain, native staging and TPK inspection. Public runner
+run `51527895589` completed the ARM tester build from source
+`2d916889654949455056440f01cd11c417c2ec28`. The downloaded TPK checksum
+matched its manifest, and `package.py inspect` confirmed the app identity,
+ARM architecture and bundled network library. The Tizen workflow, networking
+source and package adapter are unchanged through this docs head. This is a
+development-signed, non-hardware-qualified package; Samsung retail signing,
+installation, secure profile restoration and private playback on a TV remain
+to be tested.
 
 ### Roku
 
@@ -49,9 +67,10 @@ Roku's public interfaces provide Task-scoped TCP sockets, device-scoped crypto,
 and SceneGraph fields for request headers and certificate files. The
 implementation uses those documented pieces for a short-lived pairing listener
 and routes exact-origin API and video requests through the phone gateway. Raw
-sockets do not implement WireGuard or Tailscale on Roku. BrightScript
-compilation and package inspection are headless evidence; Roku store behavior,
-native playback and physical route-loss behavior remain unqualified.
+sockets do not implement WireGuard or Tailscale on Roku. BrighterScript 0.73.10
+parsed, validated and transpiled all 16 files; the package-content unit test is
+wired into the repository guard suite and passed. Roku store behavior, native
+playback and physical route-loss behavior remain unqualified.
 
 Vega saves only the selected server, provider config and Tailscale state as an authenticated encrypted record. AsyncStorage receives only ciphertext; account passwords and media-server tokens remain session-only. Selecting a media provider loads the saved private profile into the sign-in form. The SDK's virtual device cannot install this WebView app, so the current host run does not exercise the UI, keystore or playback route.
 
