@@ -65,7 +65,7 @@ static void simultaneous(char** files,int cycles){
     plztv::VideoTextures video;
     plz::Mosaic grid;
     assert(grid.open({files[0],files[1],files[2],files[3]}));
-    unsigned last[4]={},submitted[4]={};
+    unsigned last[4]={},submitted[4]={},gapFrame[4]={};
     auto start=steady_clock::now();
     auto first=start;
     steady_clock::time_point begin[4]={},end[4]={};
@@ -87,7 +87,10 @@ static void simultaneous(char** files,int cycles){
                 auto now=steady_clock::now();
                 // Exclude initial allocation and the shared pre-roll barrier.
                 if(submitted[i]==1)begin[i]=now;
-                if(submitted[i]>1)gap[i]=std::max<long long>(gap[i],duration_cast<microseconds>(now-end[i]).count());
+                if(submitted[i]>1){
+                    auto elapsed=duration_cast<microseconds>(now-end[i]).count();
+                    if(elapsed>gap[i]){gap[i]=elapsed;gapFrame[i]=version;}
+                }
                 end[i]=now;
                 ++submitted[i];last[i]=version;
             }
@@ -110,8 +113,8 @@ static void simultaneous(char** files,int cycles){
         assert(last[i]==s.decoded);
         std::printf("Multiview UHD pane %d: %u / %u unique pictures submitted, %u missed\n",
                     i+1,s.submitted,s.decoded,s.decoded-s.submitted);
-        std::printf("Pane %d: second to final picture %.1f ms, longest gap %.1f ms\n",i+1,
-                    duration<double,std::milli>(end[i]-begin[i]).count(),gap[i]/1000.);
+        std::printf("Pane %d: second to final picture %.1f ms, longest gap %.1f ms at picture %u\n",i+1,
+                    duration<double,std::milli>(end[i]-begin[i]).count(),gap[i]/1000.,gapFrame[i]);
         if(s.submitted>2)assert(s.span>0 && s.longestGap>0 && s.span>=s.longestGap);
         complete&=s.submitted==s.decoded;
         // Count buffered frames independently from presentation cadence.

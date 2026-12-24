@@ -467,9 +467,18 @@ class Mosaic {
             };
             run();
             {
+                // Deallocating four UHD surfaces per pane can hold the
+                // allocator for several frame intervals. Let the renderer
+                // take the last picture before retiring the queue outside
+                // its lock. Hidden or stopped panes cannot block teardown.
+                std::array<Next,depth> retired;
                 std::unique_lock<std::mutex> guard(lock);
                 drainNext(guard);
-                upcoming={};head=queued=0;
+                if(keepPictures && viewed!=version && now()-lastVisit<160)
+                    visited.wait_for(guard,std::chrono::milliseconds(160),
+                                     [&]{return stop || viewed==version;});
+                retired.swap(upcoming);head=queued=0;
+                guard.unlock();
             }
             av_dict_free(&options);av_frame_free(&frame);av_packet_free(&packet);
             sws_freeContext(scaler);avcodec_free_context(&codec);avformat_close_input(&fmt);
