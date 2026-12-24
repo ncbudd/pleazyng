@@ -86,6 +86,7 @@
 - Select compatible hosted or private hybrid runners from fresh capacity and the reported hosted allowance, keeping native hosted fallback when private capacity is missing or stale.
 - Fix the private connection library build for LG webOS and check that the ARM library ships in the TV package.
 - Serialize hosted Apple qualification, compatibility checks and packages through one per-run Xcode queue.
+- Route Rosetta containment and the Intel macOS release check through the available hosted Apple Silicon `xcode-27` runner.
 - Give the Podcasts page the TV design: covers for what you are listening to, new episodes and your subscriptions, with filters and full episode lists.
 - Add a source on TV in two steps: choose where your files are, then fill in a short form with the rarely used settings folded away. The SMB domain is now saved.
 - Label the Podcasts filter "All" instead of "All books", and keep the startup diagnostics when Android starts the app only for its background music service.

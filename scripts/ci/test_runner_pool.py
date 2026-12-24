@@ -166,7 +166,7 @@ class RunnerPoolTests(unittest.TestCase):
                             if 'uses' in caller and 'name' in caller:
                                 self.assertFalse(job['name'].startswith(caller['name'] + ' / '))
                         self.assertIn("outputs.intel_rosetta == 'private'", job['runs-on'])
-                        self.assertIn("|| 'macos-26'", job['runs-on'])
+                        self.assertIn("|| 'xcode-27'", job['runs-on'])
                         self.assertIn("github.actor == 'snapetech'", job['runs-on'])
                         self.assertIn('capture-candidate', dependencies)
                         self.assertEqual(job['permissions'], {'contents': 'read'})

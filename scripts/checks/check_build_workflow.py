@@ -1477,6 +1477,14 @@ captured_ci = job("release-ci")
 freeze_source = job("freeze-qualified-source")
 capture_request = job("capture-candidate")
 trusted_gate = job("validate-trusted-ref")
+candidate_intel = job("candidate-intel")
+native_isolation = (ROOT / ".github/workflows/native-emulator-isolation.yml").read_text(encoding="utf-8")
+require(
+    "|| 'xcode-27' }}" in candidate_intel
+    and "|| 'macos-26' }}" not in candidate_intel
+    and "[\"ubuntu-24.04\",\"windows-2025\",\"xcode-27\"]" in native_isolation,
+    "Rosetta containment must use the available hosted Apple Silicon class",
+)
 require(
     "uses: ./.github/workflows/ci.yml" in captured_ci
     and "name: Release CI" in captured_ci

@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.separate_intel_check && '["ubuntu-24.04","windows-2025"]' || '["ubuntu-24.04","windows-2025","macos-26"]') }}
+        os: ${{ fromJSON(inputs.separate_intel_check && '["ubuntu-24.04","windows-2025"]' || '["ubuntu-24.04","windows-2025","xcode-27"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
