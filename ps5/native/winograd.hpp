@@ -2,6 +2,16 @@
 // Full float32 Winograd F(2,3). A 4x4 input tile produces all four output
 // samples, without subsampling, pruning or changing any trained weight.
 enum {PLZ_TILES=6,PLZ_MAX_FEATURES=96,PLZ_PATCH=PLZ_TILES*16*PLZ_MAX_FEATURES};
+static int plz_size_add(size_t a,size_t b,size_t *out){
+    if(b>SIZE_MAX-a)return 0;
+    *out=a+b;
+    return 1;
+}
+static int plz_size_mul(size_t a,size_t b,size_t *out){
+    if(a && b>SIZE_MAX/a)return 0;
+    *out=a*b;
+    return 1;
+}
 // The direct kernel is faster on the first 16-channel stage. Use tile
 // transforms only where enough channels share each transform.
 static int plz_tiled(const plz_layer *l){
@@ -13,11 +23,20 @@ static void plz_winograd_weights(plz_anvil *a){
     size_t words=0;
     for(int n=0;n<s->count;n++){
         const plz_layer *l=&s->layers[n];
-        if(plz_tiled(l))
-            words+=16*l->ic*l->oc;
+        if(plz_tiled(l)){
+            size_t layer_words;
+            if(!plz_size_mul(16,(size_t)l->ic,&layer_words) ||
+               !plz_size_mul(layer_words,(size_t)l->oc,&layer_words) ||
+               !plz_size_add(words,layer_words,&words))return;
+        }
     }
     if(!words)return;
-    float *buf=av_malloc((words+2*PLZ_PATCH*8)*sizeof(float));
+    size_t scratch_words,total_words,bytes;
+    if(!plz_size_mul(2,PLZ_PATCH,&scratch_words) ||
+       !plz_size_mul(scratch_words,8,&scratch_words) ||
+       !plz_size_add(words,scratch_words,&total_words) ||
+       !plz_size_mul(total_words,sizeof(float),&bytes))return;
+    float *buf=av_malloc(bytes);
     if(!buf)return;
     a->transforms=buf;a->scratch=buf+words;
     for(int n=0;n<s->count;n++){

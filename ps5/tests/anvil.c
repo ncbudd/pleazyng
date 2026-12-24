@@ -13,6 +13,14 @@ static const struct {double total;float sample[10];} reference[]={
     {617105.1161972822, {-0.02557934, 0.07258146, 0.01510522, -0.07751032, 0.11876026, 0.13185181, -0.04434382, 0.10767335, 0.20476957, -0.02013627}},
 };
 
+static void checked_size_math(void){
+    size_t out;
+    assert(plz_size_mul(16,96,&out) && out==1536);
+    assert(plz_size_add(SIZE_MAX-5,5,&out) && out==SIZE_MAX);
+    assert(!plz_size_add(SIZE_MAX,1,&out));
+    assert(!plz_size_mul(SIZE_MAX,2,&out));
+}
+
 // Independently verify each read against the live producer rows at every
 // supported height. Catch premature ring reuse even on hosts without AVX2.
 static void schedule(const plz_spec *spec){
@@ -75,6 +83,7 @@ static void check(plz_anvil *a,int w,int h,int which){
 }
 int main(int argc,char **argv){
     assert(argc==3);
+    checked_size_math();
     schedule(&plz_s);schedule(&plz_m);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     if((av_get_cpu_flags()&required)!=required){
