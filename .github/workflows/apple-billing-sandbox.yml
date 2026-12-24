@@ -51,6 +51,9 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/prepare_apple_jit_scratch.sh ios-billing 40 nfs-derived-data
+          mkdir -m 700 "$BILLING_INPUT_ROOT/tmp" "$BILLING_INPUT_ROOT/pub-cache"
+          printf 'TMPDIR=%s/tmp\nTMP=%s/tmp\nTEMP=%s/tmp\n' \
+            "$BILLING_INPUT_ROOT" "$BILLING_INPUT_ROOT" "$BILLING_INPUT_ROOT" >> "$GITHUB_ENV"
           python3 scripts/copy_apple_jit_sources.py \
             "$GITHUB_WORKSPACE" "$PLEZYNG_APPLE_WORKSPACE" "$GITHUB_SHA"
           bash scripts/clean_appledouble_sidecars.sh "$PLEZYNG_APPLE_WORKSPACE"

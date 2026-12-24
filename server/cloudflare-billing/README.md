@@ -631,6 +631,13 @@ and test lifetime purchase and restore plus all three developer tips against
 the isolated Worker. Keep the production Worker rollout closed. Do not use
 KSPLS0 as runner capacity; its documented memory faults can corrupt writes.
 
+The billing simulator now uses a dedicated NFS-backed build workflow. It
+places sources, the Flutter cache, temporary files, and Xcode DerivedData on
+the kspld0 export and requires 40 GiB free there. It accepts 4 GiB local APFS
+for the already-installed macOS and Xcode toolchain, so the measured 16 GiB
+local and 1.4 TiB NFS capacity qualify for this route. This does not change
+the space requirements of the other local-Xcode workflows.
+
 ### Rollback
 
 Remove `"tips"` from the affected store's rollout array and redeploy the

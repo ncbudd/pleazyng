@@ -19,6 +19,8 @@ from pathlib import Path
 
 WORKER = "https://pleazyng-billing-test.snape.tech/account/v1/capabilities?store=apple"
 NFS_SOURCE = "kspld0.tail.snape.local:/mnt/disks/gamespool0/pleazyng-native-build-20261027"
+MIN_LOCAL_APFS_FREE_GIB = 4
+MIN_NFS_FREE_GIB = 40
 
 
 class BuildError(RuntimeError):
@@ -56,6 +58,20 @@ def _mount_source(mounts: str, mountpoint: str) -> str | None:
     return None
 
 
+def validate_disk_capacity(local_free: int, nfs_free: int) -> None:
+    gib = 1024 ** 3
+    if local_free < MIN_LOCAL_APFS_FREE_GIB * gib:
+        raise BuildError(
+            f"The NFS-backed Apple build still needs {MIN_LOCAL_APFS_FREE_GIB} GiB local APFS free "
+            "for the active macOS and Xcode toolchain."
+        )
+    if nfs_free < MIN_NFS_FREE_GIB * gib:
+        raise BuildError(
+            f"The kspld0 NFS workspace needs at least {MIN_NFS_FREE_GIB} GiB free "
+            "for sources, caches, temporary files, and Xcode build data."
+        )
+
+
 def preflight_nfs(root: Path) -> None:
     if not sys.platform.startswith("darwin"):
         raise BuildError("The Apple billing sandbox build must run on the Mac JIT host.")
@@ -77,11 +93,7 @@ def preflight_nfs(root: Path) -> None:
         raise BuildError("The staged billing task root escaped the NFS run-scratch directory.")
     local_free = shutil.disk_usage("/").free
     nfs_free = shutil.disk_usage(root).free
-    gib = 1024 ** 3
-    if local_free < 12 * gib:
-        raise BuildError("The Mac needs at least 12 GiB local APFS free for Flutter and Xcode temporary files.")
-    if nfs_free < 40 * gib:
-        raise BuildError("The kspld0 NFS workspace needs at least 40 GiB free for this build.")
+    validate_disk_capacity(local_free, nfs_free)
 
 
 def verify_sandbox_pass(test_pass: str) -> dict[str, object]:

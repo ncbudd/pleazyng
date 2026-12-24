@@ -16,6 +16,18 @@ spec.loader.exec_module(build)
 
 
 class BillingSandboxInputTests(unittest.TestCase):
+    def test_nfs_backed_build_accepts_less_than_twelve_gib_local_apfs(self):
+        gib = 1024 ** 3
+        build.validate_disk_capacity(8 * gib, 40 * gib)
+
+    def test_nfs_backed_build_keeps_local_toolchain_floor(self):
+        with self.assertRaisesRegex(build.BuildError, "4 GiB local APFS"):
+            build.validate_disk_capacity(4 * 1024 ** 3 - 1, 40 * 1024 ** 3)
+
+    def test_nfs_backed_build_requires_its_full_workspace_reserve(self):
+        with self.assertRaisesRegex(build.BuildError, "40 GiB free"):
+            build.validate_disk_capacity(16 * 1024 ** 3, 40 * 1024 ** 3 - 1)
+
     def write_defines(self, root: Path, content: str, mode: int = 0o600) -> Path:
         path = root / "billing-defines.json"
         path.write_text(content, encoding="utf-8")
