@@ -778,7 +778,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
             ),
         )
 
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run")
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run")
     @patch("release_all_platforms.matching_candidate_build")
     def test_failed_candidate_requires_a_fresh_capacity_selection(self, matching_candidate, verify) -> None:
         matching_candidate.return_value = {"databaseId": 124, "status": "completed", "conclusion": "failure"}
@@ -787,7 +787,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
             ensure_candidate_build("3.0.0", "b" * 40)
         verify.assert_not_called()
 
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run")
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run")
     @patch("release_all_platforms.dispatch")
     @patch("release_all_platforms.matching_candidate_build", return_value={
         "databaseId": 124, "status": "completed", "conclusion": "failure",
@@ -801,7 +801,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         dispatch.assert_not_called()
         verify.assert_not_called()
 
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run")
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run")
     @patch("release_all_platforms.dispatch")
     @patch("release_all_platforms.matching_candidate_build")
     @patch("release_all_platforms.active_run")
@@ -827,7 +827,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         dispatch.assert_not_called()
         verify.assert_not_called()
 
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run")
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run")
     @patch("release_all_platforms.gh_json", return_value={
         "databaseId": 43826939425,
         "status": "completed",
@@ -860,7 +860,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         )
         verify.assert_not_called()
 
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run")
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run")
     @patch("release_all_platforms.matching_run", return_value={
         "databaseId": 43826939426,
         "status": "completed",
@@ -883,8 +883,8 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
 
         verify.assert_not_called()
 
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run",
-           side_effect=RunnerAcquisitionError("tvOS was not proven canceled before hosted runner acquisition"))
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run",
+           side_effect=RunnerAcquisitionError("Apple was not proven canceled before hosted runner acquisition"))
     @patch("release_all_platforms.matching_run")
     def test_permitted_retry_still_requires_exact_unassigned_tvos_evidence(
         self, matching_run, verify,
@@ -902,7 +902,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
 
         with self.assertRaisesRegex(
             ReleaseError,
-            r"build-macos \(timed_out\).*does not prove a tvOS runner-acquisition cancellation.*no private recovery was started",
+            r"build-macos \(timed_out\).*does not prove an Apple hosted runner-acquisition cancellation.*no private recovery was started",
         ):
             ensure_release(
                 "v3.0.36", "c" * 40, include_webos_release=True,
@@ -918,7 +918,9 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         "databaseId": 48, "status": "completed", "conclusion": "success",
     })
     @patch("release_all_platforms.verify_platform_recovery", return_value={"source_run_id": 47})
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run", return_value={"run_id": 47})
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run", return_value={
+        "run_id": 47, "apple_job_name": "Build tvOS developer package (arm64)",
+    })
     @patch("release_all_platforms.matching_run")
     def test_private_recovery_requires_policy_and_verified_unassigned_tvos(
         self, matching_run, verify_tvos, verify_recovery, dispatch, _ensure_main,
@@ -960,7 +962,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         "databaseId": 49, "status": "queued", "conclusion": None,
     })
     @patch("release_all_platforms.matching_run", return_value=None)
-    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run", return_value={"run_id": 47})
+    @patch("release_all_platforms.verify_unacquired_hosted_apple_run", return_value={"run_id": 47})
     def test_full_hosted_retry_rebuilds_from_exact_candidate_with_unique_identity(
         self, verify_tvos, _matching, dispatch, _ensure_main, verify_candidate, _gh_json,
     ) -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for narrow hosted tvOS allocation recovery evidence."""
+"""Regression tests for narrow hosted Apple allocation recovery evidence."""
 
 import sys
 import unittest
@@ -12,11 +12,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from verify_tvos_runner_acquisition import (  # noqa: E402
     RunnerAcquisitionError,
+    verify_unacquired_hosted_apple_run,
     verify_unacquired_hosted_tvos_run,
 )
 
 
-class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
+class HostedAppleRunnerAcquisitionTests(unittest.TestCase):
     def setUp(self):
         self.run = {
             "id": 42,
@@ -36,20 +37,37 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
                 {"id": 51, "name": "Validate release request", "status": "completed", "conclusion": "success"},
                 {"id": 52, "name": "Build tvOS developer package (arm64)",
                  "status": "completed", "conclusion": "cancelled", "labels": ["macos-26"],
-                 "runner_id": 0, "runner_name": "", "steps": []},
+                 "runner_id": 0, "runner_name": "", "steps": [],
+                 "check_run_url": "https://api.github.com/repos/snapetech-org/pleazyng/check-runs/52"},
                 {"id": 53, "name": "create-release", "status": "completed", "conclusion": "skipped"},
             ],
         }
+        self.annotations = {
+            52: [{
+                "annotation_level": "failure",
+                "message": "The job was not acquired by Runner of type hosted even after multiple attempts",
+            }],
+        }
 
-    def verify(self, **kwargs):
-        with patch("verify_tvos_runner_acquisition.gh_api", side_effect=[self.run, self.jobs]):
-            return verify_unacquired_hosted_tvos_run(
-                42, "a" * 40, "3.0.0", action="release", **kwargs
+    def verify(self, action="release", **kwargs):
+        with patch("verify_tvos_runner_acquisition.gh_api", side_effect=self.api_for_test()):
+            return verify_unacquired_hosted_apple_run(
+                42, "a" * 40, "3.0.0", action=action, **kwargs
             )
+
+    def api_for_test(self):
+        def api(path):
+            if path.endswith("/actions/runs/42"):
+                return self.run
+            if "/check-runs/" in path:
+                check_run_id = int(path.split("/check-runs/", 1)[1].split("/", 1)[0])
+                return self.annotations.get(check_run_id, [])
+            return self.jobs
+        return api
 
     def test_accepts_only_confirmed_no_runner_cancellation(self):
         proof = self.verify()
-        self.assertEqual(proof["tvos_job_id"], 52)
+        self.assertEqual(proof["apple_job_id"], 52)
         self.assertEqual(proof["runner_id"], 0)
         self.assertEqual(proof["steps"], 0)
 
@@ -68,6 +86,39 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
         self.jobs["jobs"][1]["labels"] = ["xcode-27"]
         self.assertEqual(self.verify()["labels"], ["xcode-27"])
 
+    def test_accepts_annotated_unacquired_macos_native_reliability_job(self):
+        job = self.jobs["jobs"][1]
+        job.update({
+            "id": 54,
+            "name": "Release CI / Apple native reliability (macOS)",
+            "labels": ["xcode-27"],
+            "check_run_url": "https://api.github.com/repos/snapetech-org/pleazyng/check-runs/54",
+        })
+        self.annotations[54] = list(self.annotations[52])
+
+        proof = self.verify()
+
+        self.assertEqual(proof["apple_job_id"], 54)
+        self.assertEqual(proof["apple_job_name"], "Release CI / Apple native reliability (macOS)")
+        self.assertEqual(proof["unacquired_apple_job_ids"], [54])
+
+    def test_legacy_tvos_helper_keeps_its_narrow_job_scope(self):
+        job = self.jobs["jobs"][1]
+        job.update({
+            "id": 54,
+            "name": "Release CI / Apple native reliability (macOS)",
+            "check_run_url": "https://api.github.com/repos/snapetech-org/pleazyng/check-runs/54",
+        })
+        self.annotations[54] = list(self.annotations[52])
+        with patch("verify_tvos_runner_acquisition.gh_api", side_effect=self.api_for_test()):
+            with self.assertRaisesRegex(RunnerAcquisitionError, "tvOS was not proven"):
+                verify_unacquired_hosted_tvos_run(42, "a" * 40, "3.0.0", action="release")
+
+    def test_rejects_unassigned_job_without_hosted_acquisition_annotation(self):
+        self.annotations[52] = []
+        with self.assertRaisesRegex(RunnerAcquisitionError, "did not annotate hosted runner-acquisition failure"):
+            self.verify()
+
     def test_rejects_other_failed_jobs(self):
         self.jobs["jobs"][0]["conclusion"] = "failure"
         with self.assertRaisesRegex(RunnerAcquisitionError, "other incomplete or failed jobs"):
@@ -80,10 +131,7 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
 
     def test_candidate_retry_requires_candidate_title(self):
         self.run["display_title"] = "action:build:pool:private:mode:release:version:3.0.0"
-        with patch("verify_tvos_runner_acquisition.gh_api", side_effect=[self.run, self.jobs]):
-            proof = verify_unacquired_hosted_tvos_run(
-                42, "a" * 40, "3.0.0", action="build"
-            )
+        proof = self.verify(action="build")
         self.assertEqual(proof["action"], "build")
 
     def test_frozen_candidate_recovery_accepts_hybrid_root_and_operator_cancelled_matrix(self):
@@ -94,7 +142,8 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
         self.jobs["jobs"].extend([
             {"id": 54, "name": "Release CI / Apple native reliability (tvOS)",
              "status": "completed", "conclusion": "cancelled", "labels": ["macos-26"],
-             "runner_id": 0, "runner_name": "", "steps": []},
+             "runner_id": 0, "runner_name": "", "steps": [],
+             "check_run_url": "https://api.github.com/repos/snapetech-org/pleazyng/check-runs/54"},
             {"id": 56, "name": "Release CI / Flutter unit and widget tests (1/3)",
              "status": "completed", "conclusion": "cancelled", "steps": []},
             {"id": 55, "name": "Release CI / Unit Tests", "status": "completed",
@@ -104,13 +153,14 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
                   "conclusion": "failure"},
              ]},
         ])
+        self.annotations[54] = list(self.annotations[52])
         self.jobs["total_count"] = len(self.jobs["jobs"])
 
         proof = self.verify(candidate_ref=f"v3.0.0-candidate.{'a' * 40}")
 
         self.assertEqual(proof["source_sha"], "a" * 40)
-        self.assertEqual(proof["tvos_job_id"], 54)
-        self.assertEqual(proof["tvos_job_name"], "Release CI / Apple native reliability (tvOS)")
+        self.assertEqual(proof["apple_job_id"], 54)
+        self.assertEqual(proof["apple_job_name"], "Release CI / Apple native reliability (tvOS)")
 
     def test_candidate_version_and_source_are_bound_before_retry(self):
         with self.assertRaisesRegex(RunnerAcquisitionError, "candidate and source SHA disagree"):

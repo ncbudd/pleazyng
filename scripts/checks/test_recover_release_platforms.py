@@ -2813,7 +2813,7 @@ class ControllerTests(unittest.TestCase):
             )
 
     @patch.object(controller, "verify_platform_recovery")
-    @patch.object(controller, "verify_unacquired_hosted_tvos_run", return_value={"run_id": 77})
+    @patch.object(controller, "verify_unacquired_hosted_apple_run", return_value={"run_id": 77})
     @patch.object(controller, "matching_run")
     @patch.object(controller, "ensure_remote_main_sha")
     @patch.object(controller, "dispatch", return_value={

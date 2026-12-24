@@ -76,7 +76,7 @@ on:
         required: false
         default: false
       rebuild_tvos:
-        description: Build tvOS during verified recovery or a hosted runner-acquisition retry
+        description: Build tvOS during verified recovery or mark a full Apple runner-acquisition retry
         type: boolean
         required: false
         default: false
@@ -521,6 +521,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -833,7 +834,7 @@ jobs:
             echo "private_apple_signing_unavailable=$PRIVATE_APPLE_SIGNING_UNAVAILABLE"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Verify hosted tvOS runner-acquisition retry source
+      - name: Verify hosted Apple runner-acquisition retry source
         if: ${{ inputs.reuse_platform_run_id == '' && inputs.rebuild_tvos && inputs.reuse_repaired_run_id != '' }}
         env:
           GH_TOKEN: ${{ github.token }}

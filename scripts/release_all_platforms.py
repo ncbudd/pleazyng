@@ -37,7 +37,7 @@ from pathlib import Path
 import launch_queued_apple_jit_jobs as apple_queue
 import recover_hosted_capacity as hosted_capacity
 from release_job_inventory import inventory as release_inventory
-from verify_tvos_runner_acquisition import RunnerAcquisitionError, verify_unacquired_hosted_tvos_run
+from verify_tvos_runner_acquisition import RunnerAcquisitionError, verify_unacquired_hosted_apple_run
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1686,7 +1686,7 @@ def ensure_candidate_build(
             )
         else:
             try:
-                verify_unacquired_hosted_tvos_run(
+                verify_unacquired_hosted_apple_run(
                     source["databaseId"], commit_sha, version, action="build"
                 )
             except RunnerAcquisitionError as error:
@@ -1697,7 +1697,7 @@ def ensure_candidate_build(
                 ) from error
             retry_of = source["databaseId"]
             print(
-                f"GitHub canceled tvOS before assigning a runner in candidate run {retry_of}; "
+                f"GitHub canceled an Apple job before assigning a runner in candidate run {retry_of}; "
                 "retrying the exact source with the private Apple JIT route.", flush=True
             )
 
@@ -1734,7 +1734,7 @@ def ensure_candidate_build(
                     f"{existing.get('conclusion')}; refusing to tag an unvalidated commit."
                 )
             try:
-                verify_unacquired_hosted_tvos_run(
+                verify_unacquired_hosted_apple_run(
                     source["databaseId"], commit_sha, version, action="build"
                 )
             except RunnerAcquisitionError as error:
@@ -1745,7 +1745,7 @@ def ensure_candidate_build(
                 ) from error
             retry_of = source["databaseId"]
             print(
-                f"GitHub canceled tvOS before assigning a runner in candidate run {retry_of}; "
+                f"GitHub canceled an Apple job before assigning a runner in candidate run {retry_of}; "
                 "retrying the exact source with the private Apple JIT route.", flush=True
             )
             tvos_runner_pool = "private"
@@ -1791,7 +1791,7 @@ def ensure_candidate_build(
         )
     if retry_of is not None:
         raise ReleaseError(
-            f"Private tvOS retry {result.get('databaseId')} concluded "
+            f"Private Apple retry {result.get('databaseId')} concluded "
             f"{result.get('conclusion')}; inspect its runner and build evidence."
         )
     if not allow_private_apple_retry:
@@ -1801,13 +1801,13 @@ def ensure_candidate_build(
             "Refresh capacity and dispatch a separate recovery from the selected runner class."
         )
     try:
-        verify_unacquired_hosted_tvos_run(
+        verify_unacquired_hosted_apple_run(
             result["databaseId"], commit_sha, version, action="build"
         )
     except RunnerAcquisitionError as error:
         raise ReleaseError(
             f"Release-mode candidate run {result.get('databaseId')} concluded "
-            f"{result.get('conclusion')}; it was not a verified hosted tvOS runner-acquisition "
+            f"{result.get('conclusion')}; it was not a verified hosted Apple runner-acquisition "
             f"failure ({error})."
         ) from error
     return ensure_candidate_build(
@@ -2103,7 +2103,7 @@ def ensure_release(
         if not candidate_ref:
             raise ReleaseError("A full runner-acquisition retry requires the exact frozen release candidate.")
         try:
-            verify_unacquired_hosted_tvos_run(
+            verify_unacquired_hosted_apple_run(
                 runner_acquisition_retry_of, commit_sha, tag.removeprefix("v"),
                 action="release", candidate_ref=candidate_ref,
             )
@@ -2189,7 +2189,7 @@ def ensure_release(
         detail = ", ".join(failed_jobs) if failed_jobs else "no completed failing jobs were reported"
         return f"Release build run {run_id or 'unknown'} concluded {conclusion}; failed job(s): {detail}"
 
-    def retry_after_unassigned_tvos(failed_run: dict) -> dict:
+    def retry_after_unassigned_apple(failed_run: dict) -> dict:
         failure = failed_run_summary(failed_run)
         if not allow_private_apple_retry:
             raise ReleaseError(
@@ -2199,17 +2199,17 @@ def ensure_release(
             )
         source_run_id = failed_run.get("databaseId")
         try:
-            verify_unacquired_hosted_tvos_run(
+            acquisition_proof = verify_unacquired_hosted_apple_run(
                 source_run_id, commit_sha, tag.removeprefix("v"), action="release"
             )
         except RunnerAcquisitionError as error:
             raise ReleaseError(
-                f"{failure}. GitHub evidence does not prove a tvOS runner-acquisition "
+                f"{failure}. GitHub evidence does not prove an Apple hosted runner-acquisition "
                 f"cancellation ({error}); no private recovery was started."
             ) from error
         print(
-            f"GitHub canceled tvOS before assigning a runner in release run {source_run_id}; "
-            "starting a private Apple recovery from verified platform outputs.", flush=True
+            f"GitHub canceled an Apple job before assigning a runner in release run {source_run_id}; "
+            "starting a fresh Apple recovery from the frozen source.", flush=True
         )
         common = {
             "include_webos_release": include_webos_release,
@@ -2225,9 +2225,14 @@ def ensure_release(
             "macos_runner_pool": macos_runner_pool,
             "ios_runner_pool": "private",
         }
-        if include_apple_store_build:
-            # The signed Apple recovery gate requires a frozen packaging approval.
-            # Rebuild all platforms in the retry instead of reusing unsigned checkpoints.
+        if acquisition_proof.get("apple_job_name") != "Build tvOS developer package (arm64)":
+            if not candidate_ref:
+                raise ReleaseError(
+                    "An Apple qualification or package runner-acquisition retry requires the exact frozen candidate."
+                )
+            # A failed native reliability job must run again with the rest of
+            # the matrix; reusing its source run would preserve a missing gate.
+            common["macos_runner_pool"] = "private"
             return ensure_release(
                 tag, commit_sha, **common,
                 runner_acquisition_retry_of=int(source_run_id),
@@ -2246,7 +2251,7 @@ def ensure_release(
             and existing.get("conclusion") != "success"
             and not repair and not reuse_platform_run_id
             and runner_acquisition_retry_of is None):
-        return retry_after_unassigned_tvos(existing)
+        return retry_after_unassigned_apple(existing)
 
     if reuse_platform_run_id:
         if execution_profile != "hybrid" or (include_apple_store_build and not (repair or rebuild_tizen)):
@@ -2437,7 +2442,7 @@ def ensure_release(
                                     allow_failure=True)
             if (existing.get("conclusion") != "success" and not repair
                     and not reuse_platform_run_id and runner_acquisition_retry_of is None):
-                return retry_after_unassigned_tvos(existing)
+                return retry_after_unassigned_apple(existing)
             if existing.get("conclusion") != "success":
                 raise ReleaseError(
                     f"Release build run {existing['databaseId']} concluded "
@@ -2564,7 +2569,7 @@ def ensure_release(
         **({"allow_failure": True} if allow_failure else {}),
     )
     if allow_failure and result.get("conclusion") != "success":
-        return retry_after_unassigned_tvos(result)
+        return retry_after_unassigned_apple(result)
     if repair and not start_only:
         required_steps = []
         if include_apple_store_build:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that a trusted hosted tvOS job was canceled before runner acquisition."""
+"""Verify that a trusted hosted Apple job was canceled before runner acquisition."""
 
 import argparse
 import json
@@ -8,10 +8,22 @@ import subprocess
 
 
 REPOSITORY = "snapetech-org/pleazyng"
+APPLE_JOBS = {
+    "Build tvOS developer package (arm64)",
+    "build-macos",
+    "build-ios",
+    "Release CI / Apple native reliability (macOS)",
+    "Release CI / Apple native reliability (iOS)",
+    "Release CI / Apple native reliability (tvOS)",
+}
 TVOS_JOBS = {
     "Build tvOS developer package (arm64)",
     "Release CI / Apple native reliability (tvOS)",
 }
+HOSTED_APPLE_LABELS = {"macos-26", "macos-26-intel", "xcode-27"}
+HOSTED_ACQUISITION_ANNOTATION = (
+    "The job was not acquired by Runner of type hosted even after multiple attempts"
+)
 
 
 class RunnerAcquisitionError(RuntimeError):
@@ -28,9 +40,9 @@ def gh_api(path):
         raise RunnerAcquisitionError("GitHub returned invalid runner-acquisition evidence") from error
 
 
-def verify_unacquired_hosted_tvos_run(run_id, expected_sha, version, *, action="release",
-                                     candidate_ref=None,
-                                     repository=REPOSITORY):
+def verify_unacquired_hosted_apple_run(run_id, expected_sha, version, *, action="release",
+                                      candidate_ref=None,
+                                      repository=REPOSITORY):
     """Return immutable failure evidence, or reject a run that could have built on a runner."""
     if (repository != REPOSITORY or not str(run_id).isdigit()
             or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(version))
@@ -76,24 +88,54 @@ def verify_unacquired_hosted_tvos_run(run_id, expected_sha, version, *, action="
             or any(not isinstance(job, dict) for job in jobs)):
         raise RunnerAcquisitionError("Source run job inventory is incomplete")
 
-    tvos_jobs = [job for job in jobs if job.get("name") in TVOS_JOBS]
-    unacquired_tvos_jobs = [
-        job for job in tvos_jobs
+    apple_jobs = [job for job in jobs if job.get("name") in APPLE_JOBS]
+    unacquired_apple_jobs = [
+        job for job in apple_jobs
         if (job.get("status") == "completed" and job.get("conclusion") == "cancelled"
             and isinstance(job.get("labels"), list)
-            and bool({"macos-26", "xcode-27"}.intersection(job["labels"]))
+            and bool(HOSTED_APPLE_LABELS.intersection(job["labels"]))
             and job.get("runner_id") in (None, 0) and job.get("runner_name") in (None, "")
             and isinstance(job.get("steps"), list) and not job["steps"])
     ]
-    if not unacquired_tvos_jobs:
-        raise RunnerAcquisitionError("tvOS was not proven canceled before hosted runner acquisition")
-    unacquired_tvos_jobs.sort(
+    if not unacquired_apple_jobs:
+        raise RunnerAcquisitionError("Apple was not proven canceled before hosted runner acquisition")
+
+    # A root cancellation also leaves queued Apple jobs with no runner and no
+    # steps. Accept only jobs GitHub independently annotated as unable to
+    # acquire a hosted runner, so the retry cannot be triggered by a manual
+    # cancellation of an untouched queue entry.
+    annotated_apple_jobs = []
+    for job in unacquired_apple_jobs:
+        check_run_url = job.get("check_run_url")
+        check_run_match = re.fullmatch(
+            rf"https://api\.github\.com/repos/{re.escape(repository)}/check-runs/([0-9]+)",
+            str(check_run_url or ""),
+        )
+        if check_run_match is None:
+            continue
+        annotations = gh_api(
+            f"repos/{repository}/check-runs/{check_run_match.group(1)}/annotations?per_page=100"
+        )
+        if not isinstance(annotations, list):
+            continue
+        if any(
+            isinstance(annotation, dict)
+            and annotation.get("annotation_level") == "failure"
+            and annotation.get("message") == HOSTED_ACQUISITION_ANNOTATION
+            for annotation in annotations
+        ):
+            annotated_apple_jobs.append(job)
+    if not annotated_apple_jobs:
+        raise RunnerAcquisitionError(
+            "Apple runner was unassigned, but GitHub did not annotate hosted runner-acquisition failure"
+        )
+    annotated_apple_jobs.sort(
         key=lambda job: job.get("name") != "Release CI / Apple native reliability (tvOS)"
     )
 
     unrelated = []
     release_assemblies = []
-    unacquired_tvos_ids = {job.get("id") for job in unacquired_tvos_jobs}
+    unacquired_apple_ids = {job.get("id") for job in annotated_apple_jobs}
     cancelled_unit_shards = any(
         isinstance(job.get("name"), str)
         and job["name"].startswith("Release CI / Flutter unit and widget tests (")
@@ -111,10 +153,10 @@ def verify_unacquired_hosted_tvos_run(run_id, expected_sha, version, *, action="
                 continue
             unrelated.append("create-release started before retry")
             continue
-        if job.get("id") in unacquired_tvos_ids or (job.get("status") == "completed"
+        if job.get("id") in unacquired_apple_ids or (job.get("status") == "completed"
                                                      and job.get("conclusion") in {"success", "skipped"}):
             continue
-        if (job.get("name") in TVOS_JOBS and run.get("conclusion") == "cancelled"
+        if (job.get("name") in APPLE_JOBS and run.get("conclusion") == "cancelled"
                 and job.get("status") == "completed" and job.get("conclusion") == "cancelled"):
             continue
         if (run.get("conclusion") == "cancelled" and job.get("status") == "completed"
@@ -143,13 +185,21 @@ def verify_unacquired_hosted_tvos_run(run_id, expected_sha, version, *, action="
         "source_sha": expected_sha,
         "version": version,
         "action": action,
-        "tvos_job_id": unacquired_tvos_jobs[0]["id"],
-        "tvos_job_name": unacquired_tvos_jobs[0]["name"],
-        "labels": unacquired_tvos_jobs[0]["labels"],
-        "runner_id": unacquired_tvos_jobs[0].get("runner_id"),
-        "unacquired_tvos_job_ids": [job.get("id") for job in unacquired_tvos_jobs],
+        "apple_job_id": annotated_apple_jobs[0]["id"],
+        "apple_job_name": annotated_apple_jobs[0]["name"],
+        "labels": annotated_apple_jobs[0]["labels"],
+        "runner_id": annotated_apple_jobs[0].get("runner_id"),
+        "unacquired_apple_job_ids": [job.get("id") for job in annotated_apple_jobs],
         "steps": 0,
     }
+
+
+def verify_unacquired_hosted_tvos_run(run_id, expected_sha, version, **kwargs):
+    """Backward-compatible tvOS-only acquisition proof."""
+    proof = verify_unacquired_hosted_apple_run(run_id, expected_sha, version, **kwargs)
+    if proof["apple_job_name"] not in TVOS_JOBS:
+        raise RunnerAcquisitionError("tvOS was not proven canceled before hosted runner acquisition")
+    return proof
 
 
 def main():
@@ -160,7 +210,7 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--action", choices=("build", "release"), default="release")
     args = parser.parse_args()
-    proof = verify_unacquired_hosted_tvos_run(
+    proof = verify_unacquired_hosted_apple_run(
         args.run_id, args.source_sha, args.version, action=args.action,
         candidate_ref=args.candidate_ref,
     )

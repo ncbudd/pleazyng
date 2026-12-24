@@ -203,15 +203,17 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn("inputs.action == 'release' && inputs.mode == 'release'", run_name)
         self.assertIn("inputs.candidate_ref != '' && format('action:release:pool:{0}:tag:v{1}:runner-retry-of:{2}'", run_name)
         validate = yaml.safe_load(workflow)['jobs']['validate-trusted-ref']
+        self.assertEqual(validate['permissions'].get('checks'), 'read')
         request = next(step['run'] for step in validate['steps']
                        if step.get('name') == 'Resolve release request')
         self.assertIn('retry-after:[1-9][0-9]*', request)
         self.assertIn('Recovery retry identity requires a valid failed run', request)
         self.assertIn('Hosted full-release retry requires the exact frozen candidate', request)
         verify = next(step for step in validate['steps']
-                      if step.get('name') == 'Verify hosted tvOS runner-acquisition retry source')
+                      if step.get('name') == 'Verify hosted Apple runner-acquisition retry source')
         self.assertEqual(verify['env']['CANDIDATE_REF'], '${{ inputs.candidate_ref }}')
         self.assertIn('--candidate-ref "$CANDIDATE_REF"', verify['run'])
+        self.assertIn('verify_tvos_runner_acquisition.py', verify['run'])
 
     def test_macos_signing_handles_empty_optional_flag_arrays_under_nounset(self):
         workflow = yaml.safe_load(self._workflow())
