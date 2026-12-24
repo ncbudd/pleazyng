@@ -75,8 +75,13 @@ The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit p
 The compute shader in `ps5/shaders/anvil.comp` runs both complete packed
 graphs. It supports the padded 3 × 3 convolutions, stride-two downsampling,
 2 × 2 transpose convolutions, residual adds, ReLU and the final 1 × 1
-projection. The GPU harness retains each intermediate through its final
-consumer, including the long skips. The shader tiles input and weights in
+projection. The shared GPU planner assigns aligned
+ranges in one feature arena and retains each tensor through its last
+convolution or skip consumer. The harness reuploads the fixture before each
+timed run because a later layer can reuse the input range. At 3840 × 2160,
+the arena uses 1,518.75 MiB for either model, matching the peak simultaneously
+live tensor size at 256-byte alignment. This excludes weights, driver
+overhead and playback buffers. The shader tiles input and weights in
 workgroup memory and uses float32 accumulation. Stride-one convolutions
 reuse one input span for all three horizontal taps. Transpose convolutions
 share input loads between neighboring output pixels.

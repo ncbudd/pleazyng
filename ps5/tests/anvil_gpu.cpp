@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "../native/anvil_spec.h"
+#include "../native/anvil_gpu_layout.hpp"
 #include "anvil_graph.hpp"
 #include "anvil_reference.h"
 
@@ -86,73 +86,32 @@ static GLuint compile(const char *path){
     return program;
 }
 
-struct Tensor {
-    int w,h,channels,slot=0;
-    int blocks()const{return (channels+3)/4;}
-    size_t bytes()const{return size_t(w)*h*blocks()*4*sizeof(float);}
-};
-struct Slot {size_t bytes;int tensor;GLuint buffer=0;};
-
-static std::vector<Slot> plan(const plz_spec &spec,std::vector<Tensor> &tensors){
-    const int width=tensors.front().w,height=tensors.front().h;
-    std::vector<int> last(spec.count+1);
-    for(int i=0;i<spec.count;i++){
-        const auto &layer=spec.layers[i];
-        require(layer.ic==tensors[layer.src].channels && layer.dst==i+1,"Invalid packed layer shape");
-        require(layer.k==1 ? layer.oc==3 :
-                (layer.k==2 || layer.k==3) && layer.oc%16==0 && layer.weights%4==0,
-                "Unsupported packed layer layout");
-        last[layer.src]=i+1;
-        if(layer.skip>=0)last[layer.skip]=i+1;
-        tensors.push_back({width/layer.w,height/layer.h,layer.oc});
-    }
-    // Keep the uploaded fixture for repeated, independently timed runs.
-    last[0]=spec.count+1;
-    std::vector<Slot> slots{{tensors.front().bytes(),0}};
-    for(int i=1;i<=spec.count;i++){
-        const auto bytes=tensors[i].bytes();
-        int chosen=-1;
-        for(int s=0;s<int(slots.size());s++){
-            if(last[slots[s].tensor]>=i)continue;
-            if(chosen<0 || std::max(bytes,slots[s].bytes)-slots[s].bytes <
-                           std::max(bytes,slots[chosen].bytes)-slots[chosen].bytes)
-                chosen=s;
-        }
-        if(chosen<0){
-            chosen=slots.size();
-            slots.push_back({bytes,i});
-        }else{
-            slots[chosen].bytes=std::max(bytes,slots[chosen].bytes);
-            slots[chosen].tensor=i;
-        }
-        tensors[i].slot=chosen;
-    }
-    return slots;
-}
-
 static int reflect(int x,int n){return x<n?x:2*n-2-x;}
 
 static void check(GLuint program,const plz_spec &spec,GLuint weights,int w,int h,int ref,char model){
     const int pw=(w+15)&~15,ph=(h+15)&~15;
-    std::vector<Tensor> tensors{{pw,ph,6}};
-    auto slots=plan(spec,tensors);
+    GLint alignment=0;
     GLint64 limit=0;
+    glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT,&alignment);
     glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&limit);
-    for(auto &slot:slots){
-        require(slot.bytes<=size_t(limit),"GPU storage buffer limit is too small for this graph");
-        glGenBuffers(1,&slot.buffer);
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER,slot.buffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER,slot.bytes,nullptr,GL_DYNAMIC_COPY);
-    }
-    require(glGetError()==GL_NO_ERROR,"Cannot allocate ANVIL feature buffers");
-    {
-        std::vector<float> input(size_t(pw)*ph*8);
-        for(int y=0;y<ph;y++)for(int x=0;x<pw;x++){
-            const int sample=(reflect(y,h)*w+reflect(x,w))*6;
-            for(int c=0;c<6;c++)input[(size_t(y)*pw+x)*8+c]=((sample+c)*27%251)/250.f;
-        }
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER,slots.front().buffer);
-        glBufferSubData(GL_SHADER_STORAGE_BUFFER,0,input.size()*sizeof(float),input.data());
+    require(alignment>0 && limit>0,"GPU buffer requirements unavailable");
+    const auto layout=plzanvil::Layout::plan(spec,pw,ph,std::max(16,alignment));
+    require(layout.bytes>0,"Cannot plan ANVIL feature buffers");
+    const auto& tensors=layout.tensors;
+    for(int i=0;i<=spec.count;i++)
+        require(tensors[i].bytes()<=size_t(limit),"GPU storage binding limit is too small for this graph");
+    GLuint arena=0;
+    glGenBuffers(1,&arena);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+    glBufferData(GL_SHADER_STORAGE_BUFFER,layout.bytes,nullptr,GL_DYNAMIC_COPY);
+    require(glGetError()==GL_NO_ERROR,"Cannot allocate the ANVIL feature arena");
+    const auto bind=[arena](GLuint index,const plzanvil::Tensor& tensor){
+        glBindBufferRange(GL_SHADER_STORAGE_BUFFER,index,arena,tensor.offset,tensor.bytes());
+    };
+    std::vector<float> input(tensors[0].bytes()/sizeof(float));
+    for(int y=0;y<ph;y++)for(int x=0;x<pw;x++){
+        const int sample=(reflect(y,h)*w+reflect(x,w))*6;
+        for(int c=0;c<6;c++)input[(size_t(y)*pw+x)*8+c]=((sample+c)*27%251)/250.f;
     }
 
     const GLint inputShape=glGetUniformLocation(program,"inputShape");
@@ -166,19 +125,21 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,int w,int h
     std::vector<GLuint> timestamps(profile?spec.count+1:0);
     if(profile)glGenQueries(timestamps.size(),timestamps.data());
     for(int repetition=0;repetition<2;repetition++){
+        // Earlier inference may have reused this input range.
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
         glFinish();
         glBeginQuery(GL_TIME_ELAPSED,query);
         for(int i=0;i<spec.count;i++){
-            const auto &layer=spec.layers[i];
-            const auto &src=tensors[layer.src],&dst=tensors[layer.dst];
-            glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,slots[src.slot].buffer);
-            glBindBufferBase(GL_SHADER_STORAGE_BUFFER,2,slots[tensors[layer.skip<0?layer.src:layer.skip].slot].buffer);
-            glBindBufferBase(GL_SHADER_STORAGE_BUFFER,3,slots[dst.slot].buffer);
-            glUniform4i(inputShape,src.w,src.h,src.channels,src.blocks());
-            glUniform4i(outputShape,dst.w,dst.h,dst.channels,dst.blocks());
-            glUniform4i(layerAttrs,layer.k,layer.stride,layer.weights,(layer.skip>=0?1:0)|(layer.relu?2:0));
+            const auto pass=layout.dispatch(spec.layers[i]);
+            bind(0,tensors[pass.tensors[0]]);
+            bind(2,tensors[pass.tensors[1]]);
+            bind(3,tensors[pass.tensors[2]]);
+            glUniform4iv(inputShape,1,pass.params[0].data());
+            glUniform4iv(outputShape,1,pass.params[1].data());
+            glUniform4iv(layerAttrs,1,pass.params[2].data());
             if(profile && repetition==1)glQueryCounter(timestamps[i],GL_TIMESTAMP);
-            glDispatchCompute((dst.w+63)/64,dst.h,(dst.channels+15)/16);
+            glDispatchCompute(pass.groups[0],pass.groups[1],pass.groups[2]);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
         }
         glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -202,10 +163,10 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,int w,int h
         }
         glDeleteQueries(timestamps.size(),timestamps.data());
     }
-    const auto &output=tensors.back();
+    const auto &output=tensors[spec.count];
     std::vector<float> result(output.bytes()/sizeof(float));
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER,slots[output.slot].buffer);
-    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,0,output.bytes(),result.data());
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),result.data());
     require(glGetError()==GL_NO_ERROR,"ANVIL GPU readback failed");
     double total=0;
     const int count=w*h*3,step=count/10+1;
@@ -221,7 +182,8 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,int w,int h
     }
     require(std::abs(total-reference[ref].total)<count*.000001,"GPU output sum differs from the ONNX reference");
     std::printf("ANVIL-%c %dx%d GPU reference OK, %.2f ms for the graph\n",model,w,h,elapsed/1e6);
-    for(auto &slot:slots)glDeleteBuffers(1,&slot.buffer);
+    std::printf("ANVIL-%c %dx%d feature arena %.2f MiB\n",model,w,h,layout.bytes/1048576.);
+    glDeleteBuffers(1,&arena);
 }
 
 int main(int argc,char **argv){
