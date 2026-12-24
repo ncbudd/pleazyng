@@ -132,6 +132,9 @@ extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
 extern "C" unsigned pleazyng_fel_count(int){return 0;}
+static plz_dv_report dvReport{};
+extern "C" void pleazyng_dv_request(){dvReport.state=PLZ_DV_ARMED;}
+extern "C" plz_dv_report pleazyng_dv_status(){return dvReport;}
 // Resolve four independent provider references, including a server fallback.
 // Separate colors and tones. One protected Direct Play file and three HTTP feeds.
 static void networkGrid(const std::string& base){
@@ -442,11 +445,17 @@ int main(int argc,char** argv){
     {
         plz::Hub view;
         view.home();view.playbackSettings();view.input(evo::PadButtons::Cross);
-        assert(view.page.rows[0].detail=="No video observed" && view.page.rows[3].label=="ANVIL");
+        assert(view.page.rows[0].detail=="No video observed" && view.page.rows[5].label=="ANVIL");
         displayMode=1;view.input(evo::PadButtons::Cross);
-        assert(view.page.rows[0].detail=="HDR10" && view.page.rows[3].badge=="Late");
-        assert(view.page.rows[3].label=="ANVIL-M  3840 x 2160");
-        assert(view.page.rows[4].badge=="1 late of 3");
+        assert(view.page.rows[0].detail=="HDR10" && view.page.rows[5].badge=="Late");
+        assert(view.page.rows[5].label=="ANVIL-M  3840 x 2160");
+        assert(view.page.rows[6].badge=="1 late of 3");
+        assert(view.page.rows[3].label=="Test Dolby Vision carrier");
+        view.page.pos=3;view.input(evo::PadButtons::Cross);
+        assert(dvReport.state==PLZ_DV_ARMED && view.page.rows[4].badge=="Unavailable");
+        dvReport={PLZ_DV_PACKED,3840,2160,2};
+        view.page.pos=0;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[3].badge=="Packed" && view.page.rows[0].detail=="HDR10");
         view.session="SECRET_TOKEN";view.server="https://private/";
         view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
         auto raw=plz::readSmall("pleazyng-playback.json",4096);
@@ -454,6 +463,7 @@ int main(int argc,char** argv){
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
         assert(plz::prop(plz::prop(saved.get(),"anvil"),"late")->valueint==1);
         assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
+        assert(plz::prop(saved.get(),"dvCarrierPackets")->valueint==2);
         view.page.pos=0;displayMode=2;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[0].detail=="SDR  /  HDR10 unavailable");
         assert(view.page.rows[1].detail=="HDR  /  3840 x 2160"); // SDR scanout, system HDR

@@ -49,3 +49,13 @@ The packaging test in `ps5/tests/controller.sh` uses four six-second 4K/24 AVC c
 
 
 For seekable UHD AVC and HEVC titles, each pane tries to claim a resident decoder or allocate an independent queue at the coded dimensions. The driver can deny these requests. Check the decoder and frame counts for **each** pane after closing the grid. A software pane uses three HEVC or two AVC frame workers where supported. The AGC renderer acknowledges a submission only when its current texture matches that pane, picture version and dimensions. A busy ring retaining an old texture does not increment the count.
+
+### Profile 7 carrier verification
+
+In Playback diagnostics choose **Test Dolby Vision carrier**, then open a Profile 7 FEL title with automatic reconstruction enabled. The next timestamp-matched pair builds a full-size 12-bit opponent image before the separate 10-bit compatibility conversion. It packs the picture and the corresponding authored display metadata in memory, reads all three copies of the metadata bits back and releases the temporary buffers. This one-frame test can pause playback briefly. It never saves a picture.
+
+The measurements export includes `dvCarrierState` (0 idle, 1 armed, 2 working, 3 allocation failure, 4 reconstruction failure, 5 unsupported metadata, 6 invalid frame, 7 packed), `dvCarrierWidth`, `dvCarrierHeight`, and `dvCarrierPackets`. The transport rejects missing L1 data, an unsupported signal description and extensions that cannot be reproduced exactly, including variable-length L8 trims on unmodified FFmpeg 7.1.1. A rejected test does not turn off normal FEL processing.
+
+**Packed** confirms only the in-memory carrier. The PS5 SDK in this build exposes no documented Standard DV vendor InfoFrame control. The player must not send packed opponent data through generic HDR10 or SDR scanout. Only an actual compatible output driver and a verified HDMI signal at the sink could establish native Dolby Vision output.
+
+For a full checkout the optional `PLZ_COMPARE_LINUX` test in `ps5/tests/dv_output.cpp` also links `linux/runner/mpv/standard_dv_carrier.cc` and compares every packed word against the Linux implementation.

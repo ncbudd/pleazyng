@@ -117,5 +117,38 @@ int main(int argc,char **argv){
     b=picture(960,512);e=picture(480,514);
     assert(plz_compose(&f,b,e,md));
     assert(plz_row(b,0,959)[959]==515 && plz_row(b,2,479)[479]==512);
+    av_frame_free(&b);av_frame_free(&e);
+    b=picture(128,512);e=picture(64,514);
+    m->nlq[0].linear_deadzone_slope=200;
+    uint16_t *full=av_malloc(128*128*3);
+    assert(full && plz_compose_planes(&f,b,e,md,full));
+    // The authored residual changes the 12-bit picture even when it cannot
+    // move the 10-bit compatibility code by a single step.
+    assert(plz_row(b,0,0)[0]==512 && full[0]==2051 && full[128*128-1]==2051);
+    av_free(full);
+    e->pts=12345;
+    pleazyng_dv_request();
+    assert(!plz_compose_timed(&f,b,e,md,12346) && pleazyng_dv_status().state==PLZ_DV_ARMED);
+    e->flags|=AV_FRAME_FLAG_CORRUPT;
+    assert(!plz_compose(&f,b,e,md));
+    e->flags&=~AV_FRAME_FLAG_CORRUPT;
+    assert(plz_compose_timed(&f,b,e,md,12345));
+    assert(pleazyng_dv_status().state==PLZ_DV_UNSUPPORTED_METADATA);
+#if LIBAVUTIL_VERSION_MAJOR >= 59
+    h->vdr_bit_depth=12;
+    AVDOVIColorMetadata *color=av_dovi_get_color(md);
+    color->signal_bit_depth=12;color->signal_eotf=UINT16_MAX;color->signal_full_range_flag=1;
+    color->source_max_pq=3079;
+    for(int i=0;i<9;i++){
+        color->ycc_to_rgb_matrix[i]=color->rgb_to_lms_matrix[i]=(AVRational){!(i%4),1};
+        if(i<3)color->ycc_to_rgb_offset[i]=(AVRational){1,i?2:16};
+    }
+    md->num_ext_blocks=1;
+    AVDOVIDmData *l1=av_dovi_get_ext(md,0);
+    l1->level=1;l1->l1=(AVDOVIDmLevel1){50,2999,1200};
+    pleazyng_dv_request();assert(plz_compose_timed(&f,b,e,md,12345));
+    assert(pleazyng_dv_status().state==PLZ_DV_PACKED && pleazyng_dv_status().packets==1);
+    puts("FEL + authored FFmpeg metadata to 12-bit Standard DV carrier passed");
+#endif
     av_frame_free(&b);av_frame_free(&e);av_free(md);plz_fel_reset(&f,1);
 }

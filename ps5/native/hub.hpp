@@ -2,6 +2,7 @@
 #pragma once
 #include "library.hpp"
 #include "playback_stats.h"
+#include "dv_output.h"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "tv.hpp"
@@ -145,7 +146,21 @@ struct Hub {
         if(w>0 && h>0)screen+="  /  "+std::to_string(w)+" x "+std::to_string(h);
         add("Display status",screen,"VideoOut",refresh);
         add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
-            std::to_string(pleazyng_fel_count(0))+" base layer. Native Dolby HDMI output is unavailable.","FEL",refresh);
+            std::to_string(pleazyng_fel_count(0))+" base layer.","FEL",refresh);
+        auto dv=pleazyng_dv_status();
+        string result="Use the next Profile 7 FEL frame. No pixels are saved.";
+        if(dv.state==PLZ_DV_ARMED)result="Waiting for a matching Profile 7 frame and enhancement layer";
+        if(dv.state==PLZ_DV_PROCESSING)result="Packing the current frame";
+        if(dv.state==PLZ_DV_UNSUPPORTED_METADATA)result="Unsupported or incomplete display metadata";
+        if(dv.state==PLZ_DV_INVALID_FRAME)result="Invalid picture or time stamp";
+        if(dv.state==PLZ_DV_NO_MEMORY)result="Insufficient memory for a full-size carrier";
+        if(dv.state==PLZ_DV_NO_PAIR)result="Could not reconstruct both layers";
+        if(dv.state==PLZ_DV_PACKED)result=std::to_string(dv.width)+" x "+std::to_string(dv.height)+
+            "  /  12-bit source  /  "+std::to_string(dv.packets)+" metadata packets";
+        add("Test Dolby Vision carrier",result,dv.state==PLZ_DV_PACKED?"Packed":"Test",
+            [refresh]{pleazyng_dv_request();refresh();});
+        add("Dolby Vision HDMI","VideoOut has no Standard DV signalling control. Playback stays in "+mode,
+            "Unavailable",refresh);
         plz_anvil_stats sample{};
         if(pleazyng_anvil_sample(&sample)){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
@@ -179,6 +194,10 @@ struct Hub {
         int range=0,w=0,h=0;
         int display=pleazyng_last_display(&range,&w,&h);
         number(root.get(),"schema",1);
+        auto dv=pleazyng_dv_status();
+        number(root.get(),"dvCarrierState",dv.state);
+        number(root.get(),"dvCarrierWidth",dv.width);number(root.get(),"dvCarrierHeight",dv.height);
+        number(root.get(),"dvCarrierPackets",dv.packets);
         number(root.get(),"playerMode",display);number(root.get(),"videoOutRange",range);
         number(root.get(),"displayWidth",w);number(root.get(),"displayHeight",h);
         number(root.get(),"felReconstructed",pleazyng_fel_count(1));number(root.get(),"felBase",pleazyng_fel_count(0));

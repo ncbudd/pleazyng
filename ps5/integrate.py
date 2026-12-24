@@ -415,7 +415,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
         if(el && sd && evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
             AVBufferRef *metadata=av_buffer_ref(sd->buf);
             if(metadata){
-                composed=plz_compose(&v->fel,frame,el,(const AVDOVIMetadata *)sd->data);
+                composed=plz_compose_timed(&v->fel,frame,el,(const AVDOVIMetadata *)sd->data,pts_us);
                 av_buffer_unref(&metadata);
             }
         }
@@ -496,6 +496,7 @@ int evo_agc_runtime_hdr_output_active(void)
 {''')
     application=app / 'core/src/Application.cpp'
     replace(app / 'core/src/screens/LaunchScreen.cpp','#include "pleazyng/hub.hpp"','''#include "pleazyng/hub.hpp"
+#include "pleazyng/dv_output.hpp"
 extern "C" void pleazyng_background(){
     auto &h=plz::hub();h.syncTick();
     auto &app=evo::Application::getInstance();
@@ -1018,7 +1019,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
             if(!e->valid || e->pts!=best->pts || !e->metadata)continue;
             evo_dovi_params *p=&v->reconstructed;
             if(evo_dovi_params_from_av(e->metadata,p)==0 &&
-               plz_copy_main10(&v->display,out) && plz_compose(&v->fel,v->display,el,e->metadata)){
+               plz_copy_main10(&v->display,out) && plz_compose_timed(&v->fel,v->display,el,e->metadata,best->pts)){
                 for(int i=0;i<3;i++){
                     p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
                     out->planes[i]=v->display->data[i];

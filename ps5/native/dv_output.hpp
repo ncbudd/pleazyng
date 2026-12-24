@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "dv_output.h"
+#include "dv_carrier.hpp"
+#include <atomic>
+#include <cstdlib>
+#include <memory>
+extern "C" {
+#include <libavutil/dovi_meta.h>
+#include <libavutil/version.h>
+}
+
+namespace plzdv {
+inline bool coefficient(AVRational value,int scale,int16_t &word){
+    const int64_t n=int64_t(value.num)*scale;
+    if(value.den<=0 || n%value.den || n/value.den<INT16_MIN || n/value.den>INT16_MAX)return false;
+    word=int16_t(n/value.den);
+    return true;
+}
+
+// Read the authored frame metadata, not the later HDR10 shader parameters.
+// The pinned 7.1 FFmpeg exposes DM blocks. Older host test headers do not.
+inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m){
+#if LIBAVUTIL_VERSION_MAJOR >= 59
+    if(!md || md->num_ext_blocks<1 || md->num_ext_blocks>AV_DOVI_MAX_EXT_BLOCKS ||
+       md->ext_block_size<sizeof(AVDOVIDmData))return false;
+    auto h=av_dovi_get_header(md);
+    auto c=av_dovi_get_color(md);
+    if(h->vdr_bit_depth!=12 || h->disable_residual_flag || h->bl_bit_depth!=10 || h->el_bit_depth!=10 ||
+       c->signal_bit_depth!=12 || c->signal_full_range_flag!=1 || c->signal_chroma_format ||
+       c->signal_color_space || c->signal_eotf!=UINT16_MAX || c->signal_eotf_param0 ||
+       c->signal_eotf_param1 || c->signal_eotf_param2)return false;
+    for(int i=0;i<3;i++){
+        auto off=c->ycc_to_rgb_offset[i];
+        if(off.den<=0 || int64_t(off.num)*(i?2:16)!=off.den)return false;
+    }
+    m={};
+    for(int i=0;i<9;i++)
+        if(!coefficient(c->ycc_to_rgb_matrix[i],8192,m.opponent_to_rgb_q13[i]) ||
+           !coefficient(c->rgb_to_lms_matrix[i],16384,m.rgb_to_lms_q14[i]))return false;
+    m.source_min_pq=c->source_min_pq;m.source_max_pq=c->source_max_pq;
+    m.source_diagonal=c->source_diagonal;m.scene_refresh=c->scene_refresh_flag;
+    bool brightness=false;
+    for(int i=0;i<md->num_ext_blocks;i++){
+        auto b=av_dovi_get_ext(md,i);
+        pleazyng_standard_dv_block block{};
+        block.level=b->level;
+        auto byte=[&](uint8_t n){block.data[block.length++]=n;};
+        auto word=[&](uint16_t n){byte(n>>8);byte(n&255);};
+        switch(b->level){
+        case 1:
+            if(brightness)return false;
+            m.level1={b->l1.min_pq,b->l1.max_pq,b->l1.avg_pq};brightness=true;continue;
+        case 2:
+            m.level2.push_back({b->l2.target_max_pq,b->l2.trim_slope,b->l2.trim_offset,b->l2.trim_power,
+                 b->l2.trim_chroma_weight,b->l2.trim_saturation_gain,uint16_t(b->l2.ms_weight)});
+            continue;
+        case 3:word(b->l3.min_pq_offset);word(b->l3.max_pq_offset);word(b->l3.avg_pq_offset);break;
+        case 4:word(b->l4.anchor_pq);word(b->l4.anchor_power);break;
+        case 5:
+            if(m.active_area)return false;
+            m.active_area=std::array<uint16_t,4>{b->l5.left_offset,b->l5.right_offset,
+                                               b->l5.top_offset,b->l5.bottom_offset};
+            continue;
+        case 6:continue; // Static HDR10 compatibility data.
+        case 9:
+            if(b->l9.source_primary_index==255)return false;
+            byte(b->l9.source_primary_index);break;
+        case 10:
+            if(b->l10.target_primary_index==255)return false;
+            byte(b->l10.target_display_index);word(b->l10.target_max_pq);
+            word(b->l10.target_min_pq);byte(b->l10.target_primary_index);break;
+        case 11:
+            if(b->l11.sharpness || b->l11.noise_reduction || b->l11.mpeg_noise_reduction ||
+               b->l11.frame_rate_conversion || b->l11.brightness || b->l11.color)return false;
+            byte(b->l11.content_type);byte((b->l11.whitepoint<<4)|(b->l11.reference_mode_flag<<3));
+            byte(0);byte(0);break;
+        case 254:byte(b->l254.dm_mode);byte(b->l254.dm_version_index);break;
+        // FFmpeg 7.1 does not retain the encoded length of optional L8 fields.
+        // Never infer it from zero-valued trims or silently discard a level.
+        default:return false;
+        }
+        m.extended_blocks.push_back(block);
+    }
+    return brightness;
+#else
+    (void)md;(void)m;
+    return false;
+#endif
+}
+
+using Buffer=std::unique_ptr<uint32_t,decltype(&std::free)>;
+struct Transport {
+    StandardDvPacketState presented;
+    std::optional<StandardDvPacketBatch> pending;
+    int64_t pts=INT64_MIN;
+    Buffer raster{nullptr,std::free};
+    int width=0,height=0;
+    void discard(){
+        raster.reset();pending.reset();pts=INT64_MIN;width=height=0;
+    }
+    void reset(){discard();presented={};}
+    // Input planes are 12-bit reconstruction *before* compatibility quantization.
+    // The first plane is full size. Each chroma row maps to two luma rows,
+    // with a co-sited horizontal pair and vertically centred chroma.
+    int prepare(const StandardDvMetadata& m,const uint16_t *yuv,size_t words,int w,int h,int64_t time){
+        discard();
+        if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
+           words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
+        auto batch=PrepareStandardDvPackets(m,presented,false,w,h);
+        if(!batch)return PLZ_DV_UNSUPPORTED_METADATA;
+        const size_t pixels=size_t(w)*h;
+        Buffer dest(static_cast<uint32_t*>(std::malloc(pixels*4)),std::free);
+        if(!dest)return PLZ_DV_NO_MEMORY;
+        // Expand chroma a row at a time. No second full-size 4:4:4 allocation.
+        for(int y=0;y<h;y++){
+            auto luma=yuv+size_t(y)*w;
+            int neighbor=std::clamp(y/2+(y%2?1:-1),0,h/2-1);
+            auto cb=yuv+pixels;
+            const auto offset=(y/2)*(w/2),other=neighbor*(w/2);
+            for(int x=0;x<w;x++){
+                auto plane=cb+(x%2)*(pixels/4);
+                unsigned hi=plane[offset+x/2],lo=plane[other+x/2],value=luma[x];
+                if((hi|lo|value)>4095)return PLZ_DV_INVALID_FRAME;
+                const size_t i=size_t(y)*w+x;
+                dest.get()[i]=CarrierPixel(*batch,i,value,(3*hi+lo+2)/4);
+            }
+        }
+        width=w;height=h;pts=time;raster=std::move(dest);pending=std::move(batch);
+        return PLZ_DV_PACKED;
+    }
+};
+} // namespace plzdv
+
+// A decoder thread owns each request. Report a completed raster only after
+// extracting and comparing all three repetitions of every metadata bit.
+// A packed raster is never sent to a generic RGB or HDR10 framebuffer.
+namespace plzdv {
+static std::atomic<uint64_t> report{PLZ_DV_IDLE};
+inline bool verify(const Transport& tx){
+    if(!tx.raster || !tx.pending || !tx.pending->count)return false;
+    for(size_t n=0;n<tx.pending->count;n++){
+        const auto &packet=tx.pending->packets[n];
+        for(unsigned j=0;j<StandardDvPacketBatch::kPixelsPerPacket;j++){
+            unsigned word=tx.raster.get()[n*StandardDvPacketBatch::kPixelsPerPacket+j];
+            unsigned y=((word>>4)&0xff0)|(word&15),chroma=((word>>12)&0xff0)|((word>>4)&15);
+            unsigned bit=j%(8*packet.size());
+            if(unsigned(__builtin_parity(y^chroma))!=((packet[bit/8]>>(7-bit%8))&1u))return false;
+        }
+    }
+    return true;
+}
+}
+extern "C" void pleazyng_dv_request(){
+    auto prior=plzdv::report.load();
+    while(prior!=PLZ_DV_PROCESSING && !plzdv::report.compare_exchange_weak(prior,PLZ_DV_ARMED)){}
+}
+extern "C" int pleazyng_dv_claim(){
+    uint64_t armed=PLZ_DV_ARMED;
+    return plzdv::report.compare_exchange_strong(armed,PLZ_DV_PROCESSING);
+}
+extern "C" plz_dv_report pleazyng_dv_status(){
+    auto value=plzdv::report.load();
+    return {int(value&255),int((value>>8)&65535),int((value>>24)&65535),int((value>>40)&255)};
+}
+extern "C" void pleazyng_dv_finish(const void *raw,const uint16_t *yuv,int w,int h,int64_t time){
+    using namespace plzdv;
+    StandardDvMetadata m;
+    if(!raw){report.store(PLZ_DV_NO_PAIR);return;}
+    if(!yuv){report.store(PLZ_DV_NO_MEMORY);return;}
+    if(!authored(static_cast<const AVDOVIMetadata*>(raw),m)){report.store(PLZ_DV_UNSUPPORTED_METADATA);return;}
+    Transport tx;
+    int state=tx.prepare(m,yuv,size_t(w)*h*3/2,w,h,time);
+    if(state!=PLZ_DV_PACKED){report.store(state);return;}
+    if(!verify(tx)){report.store(PLZ_DV_INVALID_FRAME);return;}
+    report.store(PLZ_DV_PACKED|(uint64_t(w)<<8)|(uint64_t(h)<<24)|(uint64_t(tx.pending->count)<<40));
+}

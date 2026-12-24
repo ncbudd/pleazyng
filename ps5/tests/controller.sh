@@ -137,7 +137,10 @@ ffmpeg -nostdin -v error -f lavfi -i "color=white:s=160x90:r=24,fade=in:0:48,dra
 "$tmp/multiview" "$tmp/red.mp4" "$tmp/blue.mp4" "$tmp/music.m4a" "$tmp/moving.mp4"
 ffmpeg -nostdin -v error -f lavfi -i "color=gray:s=64x64:r=24" -frames:v 1 -c:v libx265 \
   -x265-params 'pools=1:frame-threads=1:log-level=error' -f hevc "$tmp/el.hevc"
-gcc -O2 -std=c11 -I"$player/pp/include" ps5/tests/fel.c "${media[@]}" -lm -o "$tmp/fel"
+g++ -std=c++17 -O2 ps5/tests/dv_output.cpp "${media[@]}" -o "$tmp/dv-output"
+"$tmp/dv-output"
+g++ -std=c++17 -O2 -c ps5/tests/dv_transport.cpp "${media[@]}" -o "$tmp/dv-transport.o"
+gcc -O2 -std=c11 -I"$player/pp/include" ps5/tests/fel.c "$tmp/dv-transport.o" "${media[@]}" -lstdc++ -lm -o "$tmp/fel"
 "$tmp/fel" "$tmp/el.hevc"
 gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/anvil.c "${media[@]}" -lm -o "$tmp/anvil"
 "$tmp/anvil" "$player/assets/pleazyng/anvil-s.bin" "$player/assets/pleazyng/anvil-m.bin"

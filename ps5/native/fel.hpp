@@ -17,6 +17,7 @@ typedef struct {
     AVFrame *b,*e;
     void *tables;
     int fast;
+    uint16_t *opponent;
 } plz_job;
 
 
@@ -176,7 +177,7 @@ static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
     return active;
 }
 
-static inline uint16_t plz_sample(const plz_curve *t,int bl,int el,int y,int u,int v){
+static inline float plz_unquantized(const plz_curve *t,int bl,int el,int y,int u,int v){
     bl&=1023;
     float result=t->mapped[bl];
     int piece=t->mmr[bl];
@@ -196,7 +197,15 @@ static inline uint16_t plz_sample(const plz_curve *t,int bl,int el,int y,int u,i
     float low=t->curve->pivots[0]/1023.f;
     float high=t->curve->pivots[t->curve->num_pivots-1]/1023.f;
     result=(result<low?low:result>high?high:result)+t->residual[el&1023];
-    return result<=0?0:result>=1?1023:(uint16_t)(result*1023.f+.5f);
+    return result<=0?0:result>=1?1:result;
+}
+static inline uint16_t plz_sample(const plz_curve *t,int bl,int el,int y,int u,int v){
+    return (uint16_t)(plz_unquantized(t,bl,el,y,u,v)*1023.f+.5f);
+}
+static inline uint16_t plz_both(const plz_curve *t,int bl,int el,int y,int u,int v,uint16_t *full){
+    float x=plz_unquantized(t,bl,el,y,u,v);
+    *full=(uint16_t)(x*4095.f+.5f);
+    return (uint16_t)(x*1023.f+.5f);
 }
 static inline uint16_t *plz_row(AVFrame *a,int c,int y){
     return (uint16_t *)(a->data[c]+(ptrdiff_t)y*a->linesize[c]);
@@ -281,6 +290,21 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             ea=plz_row(e,0,y);ed=plz_row(e,0,y+1);
         }
         int x=0;
+        if(j->opponent){
+            const int pixels=b->width*b->height;
+            uint16_t *first=j->opponent+y*b->width,*second=first+b->width;
+            uint16_t *cb=j->opponent+pixels+(y/2)*(b->width/2),*cr=cb+pixels/4;
+            for(;x<b->width;x+=2){
+                int i=x/2,p=u[i],q=v[i],l=(a[x]+a[x+1]+d[x]+d[x+1]+2)/4;
+                for(int k=x;k<x+2;k++){
+                    a[k]=plz_both(t,a[k],ea[k],a[k],p,q,first+k);
+                    d[k]=plz_both(t,d[k],ed[k],d[k],p,q,second+k);
+                }
+                u[i]=plz_both(t+1,p,eu[i],l,p,q,cb+i);
+                v[i]=plz_both(t+2,q,ev[i],l,p,q,cr+i);
+            }
+            continue;
+        }
         if(j->fast)for(;x+8<=b->width;x+=8){
             const int i=x/2;
             __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
@@ -305,10 +329,17 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     }
 }
 
-static int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md){
-    if(!e || b->width<=0 || b->height<=0 || b->format!=AV_PIX_FMT_YUV420P10LE || e->format!=b->format ||
+static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent){
+    if(!b || !e || e->width<=0 || e->height<=0 || e->width>4096 || e->height>2160 ||
+       e->decode_error_flags || (e->flags&AV_FRAME_FLAG_CORRUPT) ||
+       b->width<=0 || b->height<=0 || b->format!=AV_PIX_FMT_YUV420P10LE || e->format!=b->format ||
        (b->width|b->height)&1 || b->width>4096 || b->height>2160 ||
        b->decode_error_flags || (b->flags&AV_FRAME_FLAG_CORRUPT))return 0;
+    for(int i=0;i<3;i++){
+        if(!b->data[i] || !e->data[i] || b->linesize[i]<2*(b->width>>!!i) ||
+           e->linesize[i]<2*(e->width>>!!i) ||
+           (((uintptr_t)b->data[i]|(uintptr_t)e->data[i]|b->linesize[i]|e->linesize[i])&1))return 0;
+    }
     plz_curve *t=av_malloc(sizeof(*t)*3);
     if(!t || !plz_fel_tables(md,t)){av_free(t);return 0;}
     int ok=0;
@@ -325,11 +356,27 @@ static int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md
     if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1.f,fmaxf(0.f,t->mapped[k]));
     if(!f->workers && b->width>=960)
         avpriv_slicethread_create(&f->workers,&f->job,plz_rows,NULL,4);
-    f->job=(plz_job){b,e,t,fast};
+    f->job=(plz_job){b,e,t,fast,opponent};
     if(f->workers)avpriv_slicethread_execute(f->workers,12,0);
     else plz_rows(&f->job,0,0,1,1);
     f->job=(plz_job){0};
     ok=1;
 done:
     av_free(t);return ok;
+}
+
+static inline int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md){
+    return plz_compose_planes(f,b,e,md,NULL);
+}
+
+#include "dv_output.h"
+static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,int64_t pts){
+    if(!b || !e || pts==AV_NOPTS_VALUE || e->pts!=pts || b->width<2 || b->width>4096 ||
+       b->height<2 || b->height>2160)return 0;
+    if(!pleazyng_dv_claim())return plz_compose(f,b,e,md);
+    uint16_t *full=av_malloc((size_t)b->width*b->height*3);
+    int composed=plz_compose_planes(f,b,e,md,full);
+    pleazyng_dv_finish(composed?md:NULL,full,b->width,b->height,pts);
+    av_free(full);
+    return composed;
 }
