@@ -65,6 +65,15 @@ def private_release_ci():
 
 
 class AppleQueueTests(unittest.TestCase):
+    def test_apple_billing_workflow_keeps_flutter_cache_on_nfs(self):
+        workflow = (ROOT / ".github/workflows/apple-billing-sandbox.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "PUB_CACHE: /Volumes/p/runs/pleazyng-billing-${{ github.run_id }}-"
+            "${{ github.run_attempt }}/pub-cache",
+            workflow,
+        )
+        self.assertNotIn("${{ runner.temp }}", workflow)
+
     def test_apple_billing_sandbox_job_is_admitted_only_for_trusted_main_dispatch(self):
         sha = "a" * 40
         run = {
