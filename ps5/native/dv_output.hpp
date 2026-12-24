@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <memory>
+#include <new>
 extern "C" {
 #include <libavutil/dovi_meta.h>
 #include <libavutil/version.h>
@@ -124,7 +125,7 @@ inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m){
 using Buffer=std::unique_ptr<uint32_t,decltype(&std::free)>;
 struct Scanout {
     HdmiFrames infoframes;
-    const uint32_t *raster;
+    std::shared_ptr<const uint32_t> raster;
     int width,height;
     int64_t pts;
     uint64_t ticket;
@@ -137,7 +138,7 @@ public:
     StandardDvPacketState presented;
     std::optional<StandardDvPacketBatch> pending;
     int64_t pts=INT64_MIN;
-    Buffer raster{nullptr,std::free};
+    std::shared_ptr<uint32_t> raster;
     int width=0,height=0;
     void discard(){
         raster.reset();pending.reset();pts=INT64_MIN;width=height=0;ticket=0;
@@ -149,13 +150,12 @@ public:
         if(!pending || !raster)return {};
         return signal(sink,vic,width,height);
     }
-    // Borrowed view for a single flip. Valid until completion,
-    // cancellation, reset, or the next prepare. The backend must stop
-    // using borrowed storage before cancelling or replacing it.
+    // The backend retains this snapshot until it releases the flip.
+    // Cancelling the ticket invalidates completion but leaves its pixels alive.
     std::optional<Scanout> scanout(const Sink& sink,unsigned vic)const{
         auto info=frames(sink,vic);
         if(!info)return {};
-        return Scanout{*info,raster.get(),width,height,pts,ticket};
+        return Scanout{*info,raster,width,height,pts,ticket};
     }
     bool complete(uint64_t completed,bool displayed){
         if(!pending || completed!=ticket)return false;
@@ -212,10 +212,16 @@ public:
                 dest.get()[i]=CarrierPixel(*batch,i,value,(3*hi+lo+2)/4);
             }
         }
+        std::shared_ptr<uint32_t> owned;
+        try {
+            owned=std::move(dest);
+        } catch(const std::bad_alloc&) {
+            return PLZ_DV_NO_MEMORY;
+        }
         // A repeated PTS after seek or retry must not alias an old flip.
         if(++serial==0)++serial;
         ticket=serial;
-        width=w;height=rasterHeight;pts=time;raster=std::move(dest);pending=std::move(batch);
+        width=w;height=rasterHeight;pts=time;raster=std::move(owned);pending=std::move(batch);
         return PLZ_DV_PACKED;
     }
 };
