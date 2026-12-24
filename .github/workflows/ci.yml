@@ -215,6 +215,11 @@ jobs:
           python3 scripts/codegen/generate_platform_locales.py --check
           python3 scripts/codegen/generate_product_capabilities.py --check
 
+      - name: Set up Node for packaging guard tests
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
       - name: Verify workflow and script guards
         run: bash scripts/ci_guard_checks.sh
 

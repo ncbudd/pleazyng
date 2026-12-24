@@ -360,6 +360,10 @@ class NativePreparationOrderTests(unittest.TestCase):
         for package in ('ruby', 'jq', 'patchelf', 'pkg-config', 'zstd', 'openssl'):
             self.assertIn(package, install.split())
         self.assertLess(analysis.index(install), analysis.index('Verify workflow and script guards'))
+        node = step(analysis, 'Set up Node for packaging guard tests')
+        self.assertIn('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', node)
+        self.assertIn("node-version: '22'", node)
+        self.assertLess(analysis.index(node), analysis.index('Verify workflow and script guards'))
 
     def test_reader_installs_chromium_system_libraries(self):
         reader = job(WORKFLOW.read_text(), 'reader-browser')
