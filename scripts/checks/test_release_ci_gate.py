@@ -50,7 +50,10 @@ class AppleRunnerRoutingTests(unittest.TestCase):
             "status": "completed",
             "conclusion": "failure",
             "jobs": [
-                {"name": "Validate release request", "status": "completed", "conclusion": "failure"},
+                {"name": "Select available compatible runners", "status": "completed", "conclusion": "success"},
+                {"name": "Validate release request", "status": "completed", "conclusion": "failure",
+                 "steps": [{"name": "Validate immutable release tag against trusted main",
+                            "status": "completed", "conclusion": "failure"}]},
                 {"name": "build-ios", "status": "completed", "conclusion": "skipped"},
                 {"name": "create-release", "status": "completed", "conclusion": "skipped"},
             ],
@@ -66,6 +69,19 @@ class AppleRunnerRoutingTests(unittest.TestCase):
             ],
         }
         self.assertFalse(failed_release_preflight_without_build(started_build))
+
+        wrong_failure = {
+            **rejected_request,
+            "jobs": [
+                {"name": "Select available compatible runners", "status": "completed", "conclusion": "success"},
+                {"name": "Validate release request", "status": "completed", "conclusion": "failure",
+                 "steps": [{"name": "Resolve release request", "status": "completed",
+                            "conclusion": "failure"}]},
+                {"name": "build-ios", "status": "completed", "conclusion": "skipped"},
+                {"name": "create-release", "status": "completed", "conclusion": "skipped"},
+            ],
+        }
+        self.assertFalse(failed_release_preflight_without_build(wrong_failure))
 
     def test_hosted_apple_sidecar_cleanup_is_allowlisted_by_both_tag_guards(self) -> None:
         paths = {

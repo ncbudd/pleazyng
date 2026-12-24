@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Recover the full frozen release matrix after a hosted Apple job is canceled before runner assignment, carrying the exact failed-run identity through both controller passes with source-bound proof and a distinct retry identity.
+- Recover the full frozen release matrix after a hosted Apple job is canceled before runner assignment, carrying the exact failed-run identity through both controller passes with source-bound proof and a distinct retry identity. Ignore a failed release-tag preflight only when the selector is the sole successful job and every build lane stayed skipped.
 - Restrict Apple source qualification to the workflow-selected commit so manual dispatch cannot supply an arbitrary commit SHA to privileged cached builds.
 - Keep native Caldera private-LAN connections on the selected peer when an app-level HTTP proxy is configured.
 - Set the Vega private-network TurboModule CMake policy floor required by pinned SDK policies CMP0095 and CMP0099.

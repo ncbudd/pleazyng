@@ -255,8 +255,20 @@ def failed_release_preflight_without_build(run: dict) -> bool:
     if len(failures) != 1 or failures[0].get("name") != "Validate release request" \
             or failures[0].get("conclusion") != "failure":
         return False
+    failed_steps = [
+        step for step in failures[0].get("steps", [])
+        if isinstance(step, dict) and step.get("conclusion") == "failure"
+    ]
+    if (len(failed_steps) != 1
+            or failed_steps[0].get("name") != "Validate immutable release tag against trusted main"):
+        return False
+    allowed_successes = {"Select available compatible runners"}
+    successes = [job for job in jobs if job is not failures[0] and job.get("conclusion") == "success"]
+    if (len(successes) > len(allowed_successes)
+            or any(job.get("name") not in allowed_successes for job in successes)):
+        return False
     return all(
-        job is failures[0] or job.get("conclusion") == "skipped"
+        job is failures[0] or job in successes or job.get("conclusion") == "skipped"
         for job in jobs
     )
 
