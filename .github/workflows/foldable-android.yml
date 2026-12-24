@@ -1,5 +1,5 @@
 name: Android foldable qualification
-run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.target || 'all' }}:${{ inputs.source_sha || 'release-apk' }}
+run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.target || 'all' }}:${{ inputs.source_sha || github.sha }}
 on:
   workflow_call:
     inputs:
@@ -55,11 +55,6 @@ on:
           - android-legacy
         required: false
         default: all
-      source_sha:
-        description: Build the full interaction-test APK from this exact source commit; the release APK still runs posture smoke.
-        type: string
-        required: false
-        default: ''
       flow_path:
         description: Optional single .maestro flow path for the Fold or universal Pixel Tablet lane.
         type: string
@@ -311,7 +306,7 @@ jobs:
     name: iOS CocoaPods lock qualification
     uses: ./.github/workflows/ios-podfile-lock-qualification.yml
     with:
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.source_sha || github.sha }}
     permissions:
       contents: read
 
