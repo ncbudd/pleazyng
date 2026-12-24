@@ -21,7 +21,7 @@ extern "C" {
 #ifdef PLZ_NATIVE_PANE
 void *pleazyng_pane_open(AVCodecParameters*);
 int pleazyng_pane_send(void*,const uint8_t*,int,int64_t);
-int pleazyng_pane_receive(void*,AVFrame*);
+int pleazyng_pane_receive(void*,AVFrame*,int);
 void pleazyng_pane_close(void*);
 #endif
 }
@@ -40,6 +40,7 @@ class Mosaic {
         std::atomic<bool> recovered{false};
         int priming=0;
         long long lastVisit=0,lastUpload=0,longestGap=0,firstUpload=0;
+        int64_t timestamp=0,firstSource=0,lastSource=0;
         double resume=0;
         std::atomic<int64_t> positionMs{-1};
         // Seek in stream time, publish in elapsed media time. A negative
@@ -70,9 +71,59 @@ class Mosaic {
         int pixelWidth=0,pixelHeight=0;
         std::mutex lock;
         std::vector<uint32_t> pixels;
+        // A short, bounded queue for visible UHD files. Either the
+        // compositor or the decoder can advance it under lock. The latter
+        // also keeps an off-screen recording moving at its own cadence.
+        struct Next {
+            std::vector<uint32_t> pixels;
+            long long due=0;
+            int64_t stamp=0,elapsed=0;
+            int w=0,h=0;
+            unsigned audioKey=0;
+            std::vector<int16_t> audio;
+        };
+        static constexpr unsigned depth=4;
+        std::array<Next,depth> upcoming;
+        unsigned head=0,queued=0;
+        Next &at(unsigned offset){return upcoming[(head+offset)%depth];}
+        void pushAudio(unsigned key,const int16_t* samples,size_t count){
+            // Reading ahead for upcoming pictures must not advance the
+            // selected audio by that same interval. Keep the original
+            // generation token so a mute or pane switch invalidates it.
+            if(!key || !samples || !count || count>24000)return;
+            std::lock_guard<std::mutex> guard(lock);
+            if(!queued){previewAudio.put(key,samples,count);return;}
+            auto& next=at(queued-1);
+            if(next.audioKey!=key){next.audio.clear();next.audioKey=key;}
+            if(next.audio.size()+count>24000)
+                next.audio.erase(next.audio.begin(),next.audio.begin()+(next.audio.size()+count-24000));
+            next.audio.insert(next.audio.end(),samples,samples+count);
+        }
+        void publishNext(){
+            auto& next=at(0);
+            timestamp=next.stamp;positionMs=next.elapsed;
+            pixelWidth=next.w;pixelHeight=next.h;pixels.swap(next.pixels);
+            if(!next.audio.empty()){
+                previewAudio.put(next.audioKey,next.audio.data(),next.audio.size());
+                next.audio.clear();
+            }
+            --queued;head=(head+1)%depth;present=true;++version;visited.notify_one();
+        }
+        void drainNext(std::unique_lock<std::mutex>& guard,unsigned keep=0){
+            while(queued>keep && !stop){
+                auto& next=at(0);
+                auto t=now();
+                long long delay=next.due-t;
+                if(delay<=0 && viewed!=version)
+                    delay=std::min(lastVisit+160,next.due+1500)-t;
+                if(delay<=0){publishNext();break;}
+                visited.wait_for(guard,std::chrono::milliseconds(delay));
+            }
+        }
         std::string url,agent;
         PartAccess access;
         int slot=0;
+        bool keepPictures=true;
         struct Sound {
             AVCodecContext* ctx=nullptr;
             SwrContext* converter=nullptr;
@@ -91,7 +142,7 @@ class Mosaic {
                 ctx->thread_count=1;
                 return avcodec_open2(ctx,decoder,nullptr)<0?-1:id;
             }
-            void push(const AVPacket* packet,int index){
+            void push(const AVPacket* packet,int index,Feed *ahead=nullptr){
                 auto key=previewAudio.token(index);
                 // Keep overlap and prediction history warm for every track.
                 // Only the selected generation may publish samples.
@@ -114,7 +165,8 @@ class Mosaic {
                         int peak=0;
                         for(int i=0;i<made*2;i+=8)peak=std::max(peak,std::abs(int(output[i])));
                         level=std::max(peak,level*8/10);
-                        previewAudio.put(key,output.data(),size_t(made)*2);
+                        if(ahead)ahead->pushAudio(key,output.data(),size_t(made)*2);
+                        else previewAudio.put(key,output.data(),size_t(made)*2);
                     }
                 }
             }
@@ -227,6 +279,7 @@ class Mosaic {
                 int64_t nextMedia=time.skipUntil==AV_NOPTS_VALUE?time.origin:time.skipUntil;
                 int64_t lastAudio=AV_NOPTS_VALUE;
                 int stalled=0;
+                const int direct10=(av_get_cpu_flags()&AV_CPU_FLAG_AVX2)!=0;
                 if(!lease.decoder)
 #endif
                 if(avcodec_open2(codec,decoder,nullptr)<0)return;
@@ -254,7 +307,7 @@ class Mosaic {
                             if(deliver)lastAudio=at;
                         }
 #endif
-                        if(deliver)sound.push(packet,slot);
+                        if(deliver)sound.push(packet,slot,time.duration && keepPictures?this:nullptr);
                     }
                     if(!drain && packet->stream_index!=index){av_packet_unref(packet);continue;}
                     int ret=0;
@@ -269,10 +322,12 @@ class Mosaic {
                         ret=avcodec_send_packet(codec,drain?nullptr:packet);
                     av_packet_unref(packet);
                     while(!stop.load() && ret==0){
+                        bool semi10=false;
 #ifdef PLZ_NATIVE_PANE
                         if(lease.decoder){
-                            int r=pleazyng_pane_receive(lease.decoder,frame);
-                            if(r!=1){if(r<0 || (drain && !nativeFrames))ret=-1;break;}
+                            int r=pleazyng_pane_receive(lease.decoder,frame,direct10);
+                            semi10=r==2;
+                            if(r!=1 && !semi10){if(r<0 || (drain && !nativeFrames))ret=-1;break;}
                             stalled=0;
                             frame->best_effort_timestamp=av_rescale_q(frame->pts,AVRational{1,1000000},stream->time_base);
                             frame->colorspace=stream->codecpar->color_space;
@@ -298,13 +353,16 @@ class Mosaic {
                         bool discontinuity=!clockStart || delta>1200 || delta< -1500;
                         // A file that was keeping pace can recover from a short
                         // renderer stall. Keep the original presentation clock
-                        // and only the existing two pictures. Persistently slow
+                        // while preserving the next frame. Persistently slow
                         // decoders return to normal catch-up after three seconds.
                         if(discontinuity || delta>=-interval)lastOnTime=ready;
                         const int tolerance=!time.duration?90:ready-lastOnTime<3000?750:200;
                         // If a CPU-bound decoder never catches up, do not
                         // discard an entire GOP without refreshing the pane.
-                        bool late=!discontinuity && delta < -tolerance;
+                        // Seekable recordings can buffer when CPU capacity falls
+                        // behind. Live panes always prioritize the broadcast clock.
+                        const bool preserve=time.duration && keepPictures;
+                        bool late=!preserve && !discontinuity && delta < -tolerance;
                         if(stop.load() || (late && now()-lastPublication<2*interval)){av_frame_unref(frame);continue;}
                         // Convert pixel format only. The renderer maps this texture
                         // straight to its final rectangle, including floating panes.
@@ -314,7 +372,9 @@ class Mosaic {
                             frame->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720?SWS_CS_ITU709:SWS_CS_DEFAULT;
                         int range=frame->color_range==AVCOL_RANGE_JPEG;
                         buf.resize(size_t(w)*h+16);
-                        bool converted=rgba10::render(*frame,buf.data(),matrix,range);
+                        bool converted=semi10?rgba10::renderNative(*frame,buf.data(),matrix,range):
+                                               rgba10::render(*frame,buf.data(),matrix,range);
+                        if(semi10 && !converted){av_frame_unref(frame);ret=-1;break;}
                         if(!converted && (w!=lastWidth || h!=lastHeight || lastFormat!=frame->format || matrix!=lastMatrix || range!=lastRange)){
                             scaler=sws_getCachedContext(scaler,w,h,(AVPixelFormat)frame->format,
                                     w,h,AV_PIX_FMT_RGBA,SWS_BICUBIC,nullptr,nullptr,nullptr);
@@ -331,23 +391,37 @@ class Mosaic {
                             const auto offset=time.duration?slot*std::min<int64_t>(10,interval/4):0;
                             if(discontinuity)clockStart=now()-ms+offset;
                             const long long due=clockStart+ms;
-                            while(!stop.load() && now()<due)std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                            if(stop.load())break;
                             std::unique_lock<std::mutex> guard(lock);
+                            bool ahead=preserve && !discontinuity && w*h>=3840*2160 && interval<=50 &&
+                                       now()-lastVisit<160 && due>now();
+                            drainNext(guard,ahead?depth-1:0);
+                            if(stop.load())break;
+                            if(ahead){
+                                auto& next=at(queued++);
+                                next.due=due;next.stamp=ms;next.elapsed=time.elapsed(ms);
+                                next.w=w;next.h=h;next.pixels.swap(buf);
+                                guard.unlock();
+                                av_frame_unref(frame);
+                                continue;
+                            }
+                            while(!stop && now()<due)
+                                visited.wait_for(guard,std::chrono::milliseconds(std::max(1LL,due-now())));
+                            if(stop.load())break;
                             // Let the compositor finish its current pass before replacing
                             // a picture it has not uploaded yet. Never wait for a hidden
                             // pane, a stalled display, or a discontinuous timeline.
-                            while(time.duration && !discontinuity && !stop && viewed!=version){
+                            const long long retireBy=preserve?now()+1500:due+tolerance;
+                            while(time.duration && (preserve || !discontinuity) && !stop && viewed!=version){
                                 // A visit can fail when all four textures are in
                                 // flight. Retry while the compositor keeps visiting,
                                 // even if the first retirement takes several ticks.
-                                auto grace=std::min(lastVisit+160,due+tolerance)-now();
+                                auto grace=std::min(lastVisit+160,retireBy)-now();
                                 if(grace<=0)break;
                                 visited.wait_for(guard,std::chrono::milliseconds(grace),
                                                  [&]{return stop || viewed==version;});
                             }
                             if(stop.load())break;
-                            pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;
+                            timestamp=ms;pixels.swap(buf);pixelWidth=w;pixelHeight=h;positionMs=time.elapsed(ms);present=true;++version;
                             lastPublication=now();
                             // Prepare the four in-flight display surfaces before starting
                             // a UHD file clock. Never hold live feeds for an offscreen pane.
@@ -355,7 +429,15 @@ class Mosaic {
                                 priming=5;
                                 guard.unlock();
                                 buf.resize(size_t(w)*h+16);
+                                // First-touch the spare buffer before starting playback.
+                                if(preserve && interval<=50){
+                                    for(auto& surface:upcoming){
+                                        if(stop)break;
+                                        surface.pixels.resize(size_t(w)*h+16);
+                                    }
+                                }
                                 guard.lock();
+                                if(stop)break;
                                 visited.wait_for(guard,std::chrono::seconds(4),[&]{return stop || !priming;});
                                 priming=0;
                                 clockStart=now()-ms+offset;
@@ -382,6 +464,11 @@ class Mosaic {
                 }
             };
             run();
+            {
+                std::unique_lock<std::mutex> guard(lock);
+                drainNext(guard);
+                upcoming={};head=queued=0;
+            }
             av_dict_free(&options);av_frame_free(&frame);av_packet_free(&packet);
             sws_freeContext(scaler);avcodec_free_context(&codec);avformat_close_input(&fmt);
             url.clear();agent.clear();access={};done=true;
@@ -396,7 +483,7 @@ public:
     static constexpr int width=1920,height=1080,W=width/2,H=height/2;
     int focus=0,audible=0,mixed=-1;
     std::array<int,4> gain{100,100,100,100},order{0,1,2,3};
-    bool fullscreen=false;
+    bool fullscreen=false,keepPictures=true;
     bool floating=false,locked=false,muted=false;
     int corner=0;
     bool reading=false,editing=false;
@@ -467,7 +554,9 @@ public:
         for(auto& f:feeds) if(f.worker.joinable() && !f.done.load())return false;
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         for(auto& f:feeds){
+            f.keepPictures=keepPictures;
             f.viewed=f.version.load();f.lastVisit=0;f.priming=0;f.lastUpload=f.longestGap=f.firstUpload=0;
+            f.timestamp=f.firstSource=f.lastSource=0;
             f.submitted=0;f.decoded=0;f.nativeFrames=0;f.recovered=false;f.pixelWidth=f.pixelHeight=0;
         }
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
@@ -500,12 +589,12 @@ public:
         }
         reading=editing=active=false;std::vector<uint32_t>().swap(composite);
     }
-    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span;};
+    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span,sourceSpan;};
     Stats stats(int i){
         if(i<0 || i>=count)return {};
         auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
         return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted,f.nativeFrames.load(),f.recovered.load(),
-                f.longestGap,f.lastUpload-f.firstUpload};
+                f.longestGap,f.lastUpload-f.firstUpload,f.lastSource-f.firstSource};
     }
     void move(int delta){
         if(!active || !count)return;
@@ -566,13 +655,15 @@ public:
         if(!active)return false;
         auto show=[&](int i,int x,int y,int w,int h){
             auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
+            if(f.queued && f.at(0).due<=Feed::now() && f.viewed==f.version)f.publishNext();
             bool uploaded=paint(i,f.pixels.empty()?nullptr:f.pixels.data(),f.pixelWidth,f.pixelHeight,
                   x,y,w,h,i==focus,!muted && (i==audible || i==mixed) && gain[i]>0,f.version.load(),f.done.load());
             f.lastVisit=Feed::now();
             if(f.priming && !--f.priming)f.visited.notify_one();
             if(uploaded && f.viewed!=f.version){
                 // Exclude initial texture allocation. Timing starts at picture 2.
-                if(f.submitted==1)f.firstUpload=f.lastUpload=f.lastVisit;
+                if(f.submitted==1){f.firstSource=f.timestamp;f.firstUpload=f.lastUpload=f.lastVisit;}
+                if(f.submitted)f.lastSource=f.timestamp;
                 if(f.submitted>1){
                     f.longestGap=std::max(f.longestGap,f.lastVisit-f.lastUpload);
                     f.lastUpload=f.lastVisit;

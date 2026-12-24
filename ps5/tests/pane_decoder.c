@@ -84,7 +84,12 @@ void pane_test_adapter(void){
     closes=0;
     AVFrame *frame=av_frame_alloc();assert(frame);
     assert(!pleazyng_pane_send(handle,config,sizeof config,12345));
-    assert(pleazyng_pane_receive(handle,frame)==1);
+    assert(pleazyng_pane_receive(handle,frame,1)==2 && !((evo_vdec_native*)handle)->display);
+    assert(frame->format==AV_PIX_FMT_NONE && !frame->data[2] && frame->pts==12345);
+    assert(*(uint16_t*)(frame->data[1]+frame->linesize[1]+2)==503);
+    remaining=1;
+    assert(!pleazyng_pane_send(handle,config,sizeof config,12345));
+    assert(pleazyng_pane_receive(handle,frame,0)==1);
     assert(frame->pts==12345 && frame->format==AV_PIX_FMT_YUV420P10LE);
     assert(*(uint16_t*)(frame->data[0]+frame->linesize[0])==519);
     assert(*(uint16_t*)(frame->data[1]+frame->linesize[1])==500);

@@ -2,6 +2,65 @@
 // The history stack retains the cursor and provider rows, never a full page of
 // bitmaps. A late thumbnail response can only fill its original visible card.
     bool catalogList=false;
+    plztv::Appearance appearance;
+    void appearanceMenu(bool remember=true,int selected=0){
+        show("Appearance","Change the look of Pleazyng on this TV",remember);
+        static constexpr const char *sizes[]={"Compact","Fairly compact","Balanced","Fairly comfortable","Comfortable"};
+        add("Poster size","Adjust the grid in libraries and search",sizes[appearance.density-1],[this]{
+            show("Poster size","Choose a size for this TV");
+            for(int n=1;n<=5;n++){
+                plztv::Appearance option;option.density=n;
+                int columns=plztv::GridLayout(option.scale()).columns;
+                add(sizes[n-1],std::to_string(columns)+" titles per row",n==appearance.density?"Selected":"",[this,n]{
+                    appearance.density=n;save();back();appearanceMenu(false);
+                });
+            }
+            page.pos=appearance.density-1;
+        });
+        auto toggle=[this](const char* title,const char* detail,bool& setting){
+            auto flag=&setting;
+            add(title,detail,setting?"On":"Off",[this,flag]{
+                *flag=!*flag;save();appearanceMenu(false,page.pos);
+            });
+        };
+        toggle("List view","Switch between posters and rows. Triangle also switches while browsing.",catalogList);
+        toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
+        toggle("Reduce motion","Open navigation immediately and skip spotlight transitions",appearance.still);
+        toggle("Show clock","Show the local time on Home",appearance.clock);
+        toggle("Poster badges","Show watched and favorite labels",appearance.badges);
+        add("Restore appearance","Restore the default poster size and visual settings","",[this]{
+            appearance={};catalogList=false;save();appearanceMenu(false);
+        });
+        page.pos=std::clamp(selected,0,int(page.rows.size())-1);
+    }
+    static char heading(const string& title){
+        auto i=title.find_first_not_of(" \t\r\n");
+        if(i==string::npos)return '#';
+        char c=title[i];
+        if(c>='a' && c<='z')return char(c-'a'+'A');
+        return c>='A' && c<='Z'?c:'#';
+    }
+    bool letterInput(uint32_t keys){
+        using namespace PadButtons;
+        if(!hasGallery() || overlay || !page.albumSource.empty())return false;
+        if(!(keys&R3) && gallery.letter<0)return false;
+        syncGallery();
+        auto& list=gallery.letters;
+        if(list.empty())return false;
+        int& index=gallery.letter;
+        int n=int(list.size());
+        if(index<0){
+            if(!(keys&R3))return false;
+            auto pos=list.find(heading(page.rows[page.pos].label));
+            index=pos==string::npos?0:int(pos);
+        }else if(keys&(Circle|Left|R3))index=-1;
+        else if(keys&Up)index=(index+n-1)%n;
+        else if(keys&Down)index=(index+1)%n;
+        else if(keys&Cross){
+            page.pos=gallery.jumps[index];index=-1;syncGallery();
+        }
+        return true;
+    }
     plztv::Gallery gallery;
     unsigned galleryGeneration=0;
     std::shared_ptr<int> pendingPosters=std::make_shared<int>(0);
@@ -11,13 +70,28 @@
                !reading && !mosaic.active && !game.live();
     }
     void syncGallery(){
-        using G=plztv::Gallery;
         if(!hasGallery()){gallery={};return;}
-        int window=page.albumSource.empty()?G::window:8;
+        plztv::GridLayout grid(appearance.scale(),!page.albumSource.empty());
+        int window=2*grid.columns;
         const int n=int(page.rows.size()),start=(page.pos/window)*window;
-        if(galleryGeneration!=generation || gallery.first!=start || gallery.total!=n){
+        if(galleryGeneration!=generation || gallery.first!=start || gallery.total!=n || grid.width!=gallery.grid.width){
             gallery={};galleryGeneration=generation;
-            gallery.album=!page.albumSource.empty();
+            gallery.album=!page.albumSource.empty();gallery.grid=grid;
+            if(!gallery.album && n>grid.columns){
+                std::array<int,27> jump;
+                jump.fill(-1);
+                for(int i=0;i<n;i++){
+                    const auto& row=page.rows[i];
+                    if(row.kind=="Next page" || row.kind=="Previous page")continue;
+                    char ch=heading(row.label);
+                    auto &first=jump[ch=='#'?0:1+ch-'A'];
+                    if(first<0)first=i;
+                }
+                for(int i=0;i<27;i++)if(jump[i]>=0){
+                    gallery.jumps[gallery.letters.size()]=jump[i];
+                    gallery.letters+=i==0?'#':char('A'+i-1);
+                }
+            }
             gallery.total=n;gallery.first=start;gallery.title=page.title;
             if(page.browse){
                 if(!page.browse->summary.empty())gallery.title+="   ·   "+page.browse->summary;
@@ -60,7 +134,6 @@
     }
     bool galleryInput(uint32_t keys){
         using namespace PadButtons;
-        using G=plztv::Gallery;
         if(!page.gallery || reading || mosaic.active)return false;
         if(!page.albumSource.empty() && (keys&Options)){startSlideshow();return true;}
         if(page.browse){
@@ -71,7 +144,7 @@
         if(page.rows.empty())return false;
         if(keys&Triangle){catalogList=!catalogList;save();return true;}
         if(!hasGallery())return false;
-        int columns=page.albumSource.empty()?G::columns:4;
+        int columns=plztv::GridLayout(appearance.scale(),!page.albumSource.empty()).columns;
         int &pos=page.pos,last=int(page.rows.size())-1;
         if(keys&Left)pos=std::max(0,pos-1);
         if(keys&Right)pos=std::min(last,pos+1);

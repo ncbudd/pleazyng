@@ -52,6 +52,13 @@ PLZ_AVX2 inline ChromaPair chroma(const AVFrame& f,int plane,int x,int row){
         _mm256_add_epi16(_mm256_add_epi16(mul(prev,-2765),center),_mm256_add_epi16(mul(next,7885),after))
     };
 }
+// VideoDec2 emits low-aligned U,V pairs. Filter the two adjacent groups
+// before separating U and V, using the same rounding as planar Main10.
+template<bool odd> PLZ_AVX2 inline __m256i splitUV(__m256i a,__m256i b){
+    if(!odd){a=_mm256_slli_epi32(a,16);b=_mm256_slli_epi32(b,16);}
+    auto packed=_mm256_packs_epi32(_mm256_srai_epi32(a,16),_mm256_srai_epi32(b,16));
+    return _mm256_permute4x64_epi64(packed,0xd8);
+}
 PLZ_AVX2 inline __m256i channel(__m256i left,__m256i right,__m256i color){
     // Arrange pairs 0..3,8..11 in left, 4..7,12..15 in right.
     __m256i a=_mm256_add_epi16(left,_mm256_unpacklo_epi16(color,color));
@@ -75,11 +82,18 @@ PLZ_AVX2 inline void line32(const uint8_t *line,int x,__m256i u,__m256i v,uint32
     _mm256_storeu_si256(dst+2,_mm256_permute2x128_si256(p0,p1,0x31));
     _mm256_storeu_si256(dst+3,_mm256_permute2x128_si256(p2,p3,0x31));
 }
-PLZ_AVX2 inline void convert(const AVFrame& f,uint32_t *out,const Matrix& m){
+template<bool semi> PLZ_AVX2 inline void convert(const AVFrame& f,uint32_t *out,const Matrix& m){
     for(int y=0;y<f.height;y+=2){
         auto *line=f.data[0]+int64_t(y)*f.linesize[0];
         for(int x=0;x<f.width;x+=32){
-            const auto u=chroma(f,1,x,y/2),v=chroma(f,2,x,y/2);
+            ChromaPair u,v;
+            if constexpr(semi){
+                const auto a=chroma(f,1,2*x,y/2),b=chroma(f,1,2*x+32,y/2);
+                u={splitUV<false>(a.even,b.even),splitUV<false>(a.odd,b.odd)};
+                v={splitUV<true>(a.even,b.even),splitUV<true>(a.odd,b.odd)};
+            }else{
+                u=chroma(f,1,x,y/2);v=chroma(f,2,x,y/2);
+            }
             line32(line,x,u.even,v.even,out+y*f.width,m);
             line32(line+f.linesize[0],x,u.odd,v.odd,out+(y+1)*f.width,m);
         }
@@ -90,7 +104,14 @@ inline bool render(const AVFrame& f,uint32_t *out,int space,bool full){
     if(f.format!=AV_PIX_FMT_YUV420P10LE || !out || f.width<32 || f.width>4096 || (f.width%32) ||
        f.height<2 || f.height>2160 || (f.height&1) || !(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return false;
     for(int i=0;i<3;i++)if(!f.data[i] || f.linesize[i]<f.width*(i?1:2) || f.linesize[i]>1<<20)return false;
-    convert(f,out,Matrix(space,full));return true;
+    convert<false>(f,out,Matrix(space,full));return true;
+}
+inline bool renderNative(const AVFrame& f,uint32_t *out,int space,bool full){
+    if(!out || f.width<32 || f.width>4096 || f.width%32 || f.height<2 || f.height>2160 ||
+       f.height%2 || !(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return false;
+    for(int c=0;c<2;c++)
+        if(!f.data[c] || f.linesize[c]<f.width*2 || f.linesize[c]>1<<20)return false;
+    convert<true>(f,out,Matrix(space,full));return true;
 }
 }
 }

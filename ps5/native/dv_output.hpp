@@ -2,6 +2,7 @@
 #pragma once
 #include "dv_output.h"
 #include "dv_carrier.hpp"
+#include "dv_hdmi.hpp"
 #include <atomic>
 #include <cstdlib>
 #include <memory>
@@ -47,6 +48,14 @@ inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m){
         block.level=b->level;
         auto byte=[&](uint8_t n){block.data[block.length++]=n;};
         auto word=[&](uint16_t n){byte(n>>8);byte(n&255);};
+        auto primaries=[&](const AVColorPrimariesDesc& p){
+            for(auto xy:{p.prim.r,p.prim.g,p.prim.b,p.wp}){
+                int16_t x,y;
+                if(!coefficient(xy.x,32767,x) || !coefficient(xy.y,32767,y))return false;
+                word(uint16_t(x));word(uint16_t(y));
+            }
+            return true;
+        };
         switch(b->level){
         case 1:
             if(brightness)return false;
@@ -63,20 +72,43 @@ inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m){
                                                b->l5.top_offset,b->l5.bottom_offset};
             continue;
         case 6:continue; // Static HDR10 compatibility data.
+#ifdef PLZ_DOVI_EXT_LENGTH
+        case 8:{
+            // Preserve explicit zero-valued trims, including all-zero vectors.
+            const auto &v=b->l8;
+            int n=b->encoded_length;
+            if(n!=10 && n!=12 && n!=13 && n!=19 && n!=25)return false;
+            byte(v.target_display_index);word(v.trim_slope);word(v.trim_offset);word(v.trim_power);
+            word(v.trim_chroma_weight);word(v.trim_saturation_gain);word(v.ms_weight);
+            if(n>=12)word(v.target_mid_contrast);
+            if(n>=13)word(v.clip_trim);
+            if(n>=19)for(auto value:v.saturation_vector_field)byte(value);
+            if(n>=25)for(auto value:v.hue_vector_field)byte(value);
+            break;
+        }
+#endif
         case 9:
-            if(b->l9.source_primary_index==255)return false;
-            byte(b->l9.source_primary_index);break;
+#ifdef PLZ_DOVI_EXT_LENGTH
+            if(b->encoded_length!=(b->l9.source_primary_index==255?17:1))return false;
+#endif
+            byte(b->l9.source_primary_index);
+            if(b->l9.source_primary_index==255 && !primaries(b->l9.source_display_primaries))return false;
+            break;
         case 10:
-            if(b->l10.target_primary_index==255)return false;
+#ifdef PLZ_DOVI_EXT_LENGTH
+            if(b->encoded_length!=(b->l10.target_primary_index==255?21:5))return false;
+#endif
             byte(b->l10.target_display_index);word(b->l10.target_max_pq);
-            word(b->l10.target_min_pq);byte(b->l10.target_primary_index);break;
+            word(b->l10.target_min_pq);byte(b->l10.target_primary_index);
+            if(b->l10.target_primary_index==255 && !primaries(b->l10.target_display_primaries))return false;
+            break;
         case 11:
             if(b->l11.sharpness || b->l11.noise_reduction || b->l11.mpeg_noise_reduction ||
                b->l11.frame_rate_conversion || b->l11.brightness || b->l11.color)return false;
             byte(b->l11.content_type);byte((b->l11.whitepoint<<4)|(b->l11.reference_mode_flag<<3));
             byte(0);byte(0);break;
         case 254:byte(b->l254.dm_mode);byte(b->l254.dm_version_index);break;
-        // FFmpeg 7.1 does not retain the encoded length of optional L8 fields.
+        // Stock host FFmpeg 7.1 omits the encoded length of optional L8 fields.
         // Never infer it from zero-valued trims or silently discard a level.
         default:return false;
         }
@@ -100,6 +132,18 @@ struct Transport {
         raster.reset();pending.reset();pts=INT64_MIN;width=height=0;
     }
     void reset(){discard();presented={};}
+    // The pending raster and signalling belong to the same flip. A
+    // rejected flip, cancellation or unplug cannot advance metadata IDs.
+    std::optional<HdmiFrames> frames(const Sink& sink,unsigned vic)const{
+        if(!pending || !raster)return {};
+        return signal(sink,vic,width,height);
+    }
+    bool complete(int64_t time,bool displayed){
+        if(!pending || time!=pts)return false;
+        if(displayed)presented=std::move(pending->next_state);
+        discard();
+        return true;
+    }
     // Input planes are 12-bit reconstruction *before* compatibility quantization.
     // The first plane is full size. Each chroma row maps to two luma rows,
     // with a co-sited horizontal pair and vertically centred chroma.

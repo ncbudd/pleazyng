@@ -3,6 +3,7 @@
 #include "library.hpp"
 #include "playback_stats.h"
 #include "dv_output.h"
+#include "dv_hdmi.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "tv.hpp"
@@ -178,12 +179,32 @@ struct Hub {
             string decoder=s.recovered?"Reverted to FFmpeg":s.nativeFrames?"PS5 decoder":"FFmpeg";
             add("Multiview pane "+std::to_string(i+1),decoder+"  ·  "+std::to_string(s.submitted)+" submitted  /  "+
                 std::to_string(s.decoded)+" decoded",std::to_string(s.width)+" x "+std::to_string(s.height),refresh);
-            if(s.submitted>2)add("Pane "+std::to_string(i+1)+" timing",std::to_string(s.span)+
+            if(s.submitted>2 && s.span>0){
+                auto tenths=(10000LL*(s.submitted-2)+s.span/2)/s.span;
+                add("Pane "+std::to_string(i+1)+" timing",std::to_string(tenths/10)+"."+
+                std::to_string(tenths%10)+" fps  /  "+std::to_string(s.span)+
                 " ms from second to last picture",std::to_string(s.longestGap)+" ms max gap",refresh);
+            }
         }
         if(!found)add("Multiview","No video panes measured this session","",refresh);
+        auto sink=capturedSink();
+        if(sink.status!=plzdv::SinkStatus::Unknown){
+            string modes;
+            if(dv.state==PLZ_DV_PACKED){
+                for(unsigned vic:{16,31,32,33,34,93,94,95,96,97})
+                    if(plzdv::signal(sink,vic,dv.width,dv.height))modes+=" "+std::to_string(vic);
+            }
+            add("Saved HDMI display data",plzdv::sinkDescription(sink.status),
+                modes.empty()?"Capture only":"VIC"+modes,refresh);
+        }
         add("Save measurements","Write local playback counters without account details, URLs or titles","JSON",
             [this]{exportPlayback();});
+    }
+    // A saved EDID is for offline diagnosis only. Never use a capture as
+    // authority to enable an output mode on a connected display.
+    static plzdv::Sink capturedSink(){
+        auto data=readSmall(evo_data_path("hdmi-edid.bin"),32768);
+        return plzdv::parseEdid(reinterpret_cast<const uint8_t*>(data.data()),data.size());
     }
     void exportPlayback(){
         Json root(cJSON_CreateObject(),cJSON_Delete);
@@ -198,6 +219,25 @@ struct Hub {
         number(root.get(),"dvCarrierState",dv.state);
         number(root.get(),"dvCarrierWidth",dv.width);number(root.get(),"dvCarrierHeight",dv.height);
         number(root.get(),"dvCarrierPackets",dv.packets);
+        auto sink=capturedSink();
+        number(root.get(),"dvEdidCapture",int(sink.status));
+        if(dv.state==PLZ_DV_PACKED && sink.status==plzdv::SinkStatus::Standard){
+            auto* packets=cJSON_CreateArray();
+            if(packets)cJSON_AddItemToObject(root.get(),"dvInfoFrames",packets);
+            if(packets)for(unsigned vic:{16,31,32,33,34,93,94,95,96,97}){
+                auto bytes=plzdv::signal(sink,vic,dv.width,dv.height);
+                if(!bytes || !bytes->intact())continue;
+                auto* entry=cJSON_CreateObject();
+                if(!entry)break;
+                cJSON_AddItemToArray(packets,entry);number(entry,"vic",vic);
+                auto append=[&](const char* name,const auto& frame){
+                    auto* out=cJSON_CreateArray();
+                    if(out)cJSON_AddItemToObject(entry,name,out);
+                    if(out)for(auto byte:frame)cJSON_AddItemToArray(out,cJSON_CreateNumber(byte));
+                };
+                append("vendor",bytes->vendor);append("avi",bytes->avi);
+            }
+        }
         number(root.get(),"playerMode",display);number(root.get(),"videoOutRange",range);
         number(root.get(),"displayWidth",w);number(root.get(),"displayHeight",h);
         number(root.get(),"felReconstructed",pleazyng_fel_count(1));number(root.get(),"felBase",pleazyng_fel_count(0));
@@ -218,7 +258,7 @@ struct Hub {
             cJSON_AddItemToArray(panes,o);
             number(o,"pane",i+1);number(o,"width",s.width);number(o,"height",s.height);
             number(o,"decoded",s.decoded);number(o,"submitted",s.submitted);number(o,"native",s.nativeFrames);
-            number(o,"recovered",s.recovered);number(o,"longestGapMs",s.longestGap);number(o,"spanMs",s.span);
+            number(o,"recovered",s.recovered);number(o,"longestGapMs",s.longestGap);number(o,"spanMs",s.span);number(o,"sourceSpanMs",s.sourceSpan);
         }
         string path=evo_data_path("pleazyng-playback.json"),tmp=path+".tmp",data=asJson(root.get());
         auto *out=data.empty()?nullptr:std::fopen(tmp.c_str(),"wb");
@@ -235,6 +275,10 @@ struct Hub {
         add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
             autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
         });
+        add("Multiview recordings",mosaic.keepPictures?"Buffer under load to retain frames. Live streams follow broadcast time.":
+            "Catch up to the playback clock by skipping late pictures.",mosaic.keepPictures?"Keep frames":"Catch up",[this]{
+                mosaic.keepPictures=!mosaic.keepPictures;save();playbackSettings(false);
+            });
         add("Profile 7 frames this session",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer","Experimental",[]{
         });
@@ -246,6 +290,11 @@ struct Hub {
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
+        cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
+        cJSON_AddItemToObject(j.get(),"reduceTransparency",cJSON_CreateBool(appearance.solid));
+        cJSON_AddItemToObject(j.get(),"reduceMotion",cJSON_CreateBool(appearance.still));
+        cJSON_AddItemToObject(j.get(),"homeClock",cJSON_CreateBool(appearance.clock));
+        cJSON_AddItemToObject(j.get(),"posterBadges",cJSON_CreateBool(appearance.badges));
         cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
@@ -254,6 +303,7 @@ struct Hub {
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
+        cJSON_AddItemToObject(j.get(),"keepPictures",cJSON_CreateBool(mosaic.keepPictures));
         cJSON_AddItemToObject(j.get(),"autoFel",cJSON_CreateBool(autoFel));
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
         cJSON_AddStringToObject(j.get(),"startup",startup.c_str());
@@ -279,10 +329,18 @@ struct Hub {
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
         if(data.empty())return;
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+        mosaic.keepPictures=!cJSON_IsFalse(prop(j.get(),"keepPictures"));
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
         readHomePrefs(j.get());readDecisions(j.get());
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
+        auto* density=prop(j.get(),"libraryDensity");
+        if(cJSON_IsNumber(density) && density->valueint>=1 && density->valueint<=5)
+            appearance.density=density->valueint;
+        appearance.solid=cJSON_IsTrue(prop(j.get(),"reduceTransparency"));
+        appearance.still=cJSON_IsTrue(prop(j.get(),"reduceMotion"));
+        appearance.clock=!cJSON_IsFalse(prop(j.get(),"homeClock"));
+        appearance.badges=!cJSON_IsFalse(prop(j.get(),"posterBadges"));
         pcQuality={};
         auto* size=prop(j.get(),"directHeight");
         auto* rate=prop(j.get(),"directFps");
@@ -779,6 +837,7 @@ struct Hub {
             if(id=="settings"){
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
+                    add("Appearance","Poster size, navigation, clock and labels","",[this]{appearanceMenu();});
                     add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});
                     add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
                     add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
@@ -801,7 +860,7 @@ struct Hub {
             return true;
         }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
-        if(railInput(keys) || deckInput(keys))return true;
+        if(letterInput(keys) || railInput(keys) || deckInput(keys))return true;
         if(mosaic.active && !reading && editStack(keys))return true;
         if(mosaic.active && !reading && ((keys&PadButtons::TouchPad) ||
            (mosaic.fullscreen && (keys&PadButtons::Circle)))){

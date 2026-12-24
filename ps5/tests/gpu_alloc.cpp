@@ -100,7 +100,7 @@ static void simultaneous(char** files,int cycles){
     auto elapsed=duration_cast<milliseconds>(steady_clock::now()-first).count();
     std::printf("Four UHD panes, first upload to end %lld ms\n",(long long)elapsed);
     grid.close();
-    bool complete=true;
+    bool complete=true,onTime=true;
     for(int i=0;i<4;++i){
         auto s=grid.stats(i);
         assert(s.width==3840 && s.height==2160 && s.decoded==144u*cycles);
@@ -111,6 +111,19 @@ static void simultaneous(char** files,int cycles){
                     duration<double,std::milli>(end[i]-begin[i]).count(),gap[i]/1000.);
         if(s.submitted>2)assert(s.span>0 && s.longestGap>0 && s.span>=s.longestGap);
         complete&=s.submitted==s.decoded;
+        // Count buffered frames independently from presentation cadence.
+        // 24 fps. Allow a single interval of end-to-end timing error.
+        const double interval=1000./24;
+        // Compare to the submitted media timeline. AAC padding at loop
+        // boundaries can accumulate beyond one interval over five minutes.
+        const double target=double(s.sourceSpan);
+        const double nominal=(s.decoded-2)*interval;
+        if(s.submitted==s.decoded)assert(std::abs(target-nominal)<=std::max(1.,nominal*.01));
+        const double span=duration<double,std::milli>(end[i]-begin[i]).count();
+        const bool timely=std::abs(span-target)<=interval && gap[i]/1000.<=interval*2;
+        onTime&=timely;
+        std::printf("Pane %d: %s (target %.1f ms, span error %+.1f ms)\n",
+                    i+1,timely?"in time":"timing miss",target,span-target);
     }
     assert(dedicated.size()==16);
     video.clear(host);
@@ -119,6 +132,7 @@ static void simultaneous(char** files,int cycles){
     assert(dedicated.empty() && pool.empty() && !used);
     std::fflush(stdout);
     if(std::getenv("PLEAZYNG_REQUIRE_NO_DROPS"))assert(complete);
+    if(std::getenv("PLEAZYNG_REQUIRE_REALTIME"))assert(complete && onTime);
 }
 #ifdef PLZ_NATIVE_PANE
 extern "C" void pane_test_start(int);

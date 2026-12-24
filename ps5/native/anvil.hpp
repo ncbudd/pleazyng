@@ -29,7 +29,7 @@ enum {PLZ_STRIP=64,PLZ_STEPS=64};
 typedef struct {int offset,pitch,height,lines;} plz_lines;
 
 typedef struct {
-    float *model,*arena;
+    float *model,*arena,*transforms,*scratch,*win[48];
     const plz_layer *layer;
     AVSliceThread *pool;
     void (*phase)(void*,int,int);
@@ -49,22 +49,32 @@ static inline float *plz_anvil_row(plz_anvil *a,int id,int y){
 
 static void plz_anvil_free(plz_anvil *a){
     if(a->pool)avpriv_slicethread_free(&a->pool);
-    av_free(a->arena);av_free(a->model);*a=(plz_anvil){0};
+    av_free(a->transforms);av_free(a->arena);av_free(a->model);*a=(plz_anvil){0};
 }
+
+#include "winograd.hpp"
 
 // Each worker owns complete rows and accumulates four spatial positions
 // by sixteen output channels. For a transpose convolution each subpixel
 // selects its own 1x1 kernel, since stride and kernel size are both two.
 __attribute__((target("avx2,fma")))
 static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
-    (void)thread;(void)threads;
+    (void)threads;
     plz_anvil *a=arg;
     if(a->phase){a->phase(a->phase_data,job,jobs);return;}
     const plz_layer *l=a->layer;
     int w=l->w,ic=l->ic,oc=l->oc,up=l->k==2;
     int start=a->stop[a->step-1][l->dst],nrows=a->stop[a->step][l->dst]-start;
     const float *bias=a->model+l->weights,*filter=bias+oc;
-    for(int y=start+nrows*job/jobs;y<start+nrows*(job+1)/jobs;y++){
+    int begin=start+nrows*job/jobs,end=start+nrows*(job+1)/jobs;
+    if(a->win[l->dst-1] && !(w&1)){
+        int pairs=nrows/2;
+        for(int i=pairs*job/jobs;i<pairs*(job+1)/jobs;i++)
+            plz_tile_pair(a,l,start+i*2,thread);
+        if(!(nrows&1) || job)return;
+        begin=start+nrows-1;end=begin+1;
+    }
+    for(int y=begin;y<end;y++){
         float *dst=plz_anvil_row(a,l->dst,y)+oc;
         const float *skip=l->skip<0?NULL:plz_anvil_row(a,l->skip,y)+oc;
         if(l->k==1){
@@ -131,6 +141,7 @@ static void plz_anvil_phase(plz_anvil *a,void (*fn)(void*,int,int),void *ctx,int
 }
 
 static int plz_anvil_open(plz_anvil *a,const plz_spec *spec,const char *path){
+    if(!spec || spec->count<=0 || spec->count>48 || !path)return 0;
     if(a->spec==spec)return a->model!=NULL;
     plz_anvil_free(a);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
@@ -143,6 +154,7 @@ static int plz_anvil_open(plz_anvil *a,const plz_spec *spec,const char *path){
     fclose(f);
     if(!ok){av_free(model);return 0;}
     a->model=model;a->spec=spec;
+    plz_winograd_weights(a);
     avpriv_slicethread_create(&a->pool,a,plz_anvil_rows,NULL,8);
     return 1;
 }
@@ -223,10 +235,11 @@ static void plz_anvil_run(plz_anvil *a,int step){
         int n=a->stop[step][i+1]-a->stop[step-1][i+1];
         if(!n)continue;
         a->layer=&a->bound[i];
-        // Queue individual rows on the same eight workers. Workers that
-        // finish early can take another row before the layer barrier. Every
-        // output still sees the original kernel and accumulation order.
-        if(a->pool && n>=4)avpriv_slicethread_execute(a->pool,n,0);
+        // Transformed convolutions use two rows per job and one private
+        // scratch area per worker. The original direct kernel handles an
+        // odd tail, small layers, or a failed scratch allocation.
+        int jobs=a->win[i] && !(a->layer->w&1)?(n+1)/2:n;
+        if(a->pool && jobs>=2)avpriv_slicethread_execute(a->pool,jobs,0);
         else plz_anvil_rows(a,0,0,1,1);
     }
 }

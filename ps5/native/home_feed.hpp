@@ -365,12 +365,13 @@
                 hero.art=std::make_shared<plztv::Poster>();
         }
         if(!view.hero.art && card.image)view.hero.art=card.image;
-        view.fade=std::clamp(std::chrono::duration<float>(now-d.transition).count()/plztv::heroCrossfade,0.f,1.f);
+        view.fade=appearance.still?1.f:std::clamp(std::chrono::duration<float>(now-d.transition).count()/plztv::heroCrossfade,0.f,1.f);
         if(view.fade>=1)view.previous={};
         view.onHero=d.onHero;view.hiddenFocus=overlay;
         view.notice=!d.message.empty()?d.message:d.pending || !d.todo.empty()?"Updating libraries":d.errors?"Some libraries are offline":"";
         std::time_t seconds=std::time(nullptr);std::tm local{};char clock[16]{};
-        if(localtime_r(&seconds,&local) && std::strftime(clock,sizeof clock,"%H:%M",&local))view.clock=clock;
+        view.clock.clear();
+        if(appearance.clock && localtime_r(&seconds,&local) && std::strftime(clock,sizeof clock,"%H:%M",&local))view.clock=clock;
         bool launched=overlay || *pendingPosters>=2;
         auto request=[&](const string& url,std::shared_ptr<plztv::Poster> &target,const HomeCard& src){
             if(launched || target->requested || url.empty())return;

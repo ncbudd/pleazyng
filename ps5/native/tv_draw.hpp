@@ -2,6 +2,7 @@
 // Included in evo::kit, where DrawList, fit(), and the artwork cache live.
 extern "C" int pleazyng_drawer(int*,int*,const char**,const char**);
 extern "C" bool pleazyng_list_active();
+extern "C" const plztv::Appearance *pleazyng_appearance();
 static Palette pleazyngPalette(const Palette& base){
     Palette p=base;
     p.bg_top=p.bg_bottom=Color::rgb(plztv::canvas);
@@ -65,7 +66,7 @@ static void pleazyngRail(DrawList &list,const Context &ctx){
     bool open=current>=0;
     static float last=0,phase=0;
     float dt=std::clamp(ctx.time-last,0.f,.1f);last=ctx.time;
-    phase=std::clamp(phase+(open?dt:-dt)/railToggle,0.f,1.f);
+    phase=pleazyng_appearance()->still?(open?1.f:0.f):std::clamp(phase+(open?dt:-dt)/railToggle,0.f,1.f);
     float t=1-std::pow(1-phase,3.f);
     const float x=railSheetLeft*t,y=railSheetInset*t;
     const float w=railRestWidth+(railOpenWidth-railRestWidth)*t;
@@ -75,7 +76,8 @@ static void pleazyngRail(DrawList &list,const Context &ctx){
     const auto ink=Color::rgb(canvas);
     if(t>0)list.rounded_rect({0,0,1920,1080},0,Color::rgb(0x050608,.58f*t));
     const Rect sheet{x,y,w,1080-2*y};
-    list.gradient_rect_h(sheet,radius,ink.with_alpha(.90f+.06f*t),ink.with_alpha(.48f+.46f*t));
+    if(pleazyng_appearance()->solid)list.rounded_rect(sheet,radius,ink);
+    else list.gradient_rect_h(sheet,radius,ink.with_alpha(.90f+.06f*t),ink.with_alpha(.48f+.46f*t));
     list.bordered_rect(sheet,radius,ink.with_alpha(0),1.5f,light.with_alpha(glassBorder*t));
     const float cx=102.f;
     if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
@@ -238,7 +240,7 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
         ui::text(list,f.semibold,fit(f.semibold,card.provider,21,width-22),r.cx(),r.cy()+40,
                  21,p.text_muted,Align::center);
     }
-    if(card.favorite || card.watched){
+    if(pleazyng_appearance()->badges && (card.favorite || card.watched)){
         const char *flag=card.watched?(card.favorite?"Watched   +":"Watched"):"Favorite";
         float w=f.semibold.font->measure(flag,18)+26;
         list.rounded_rect({r.x+10,r.y+10,w,36},18,Color::rgb(canvas,.86f));
@@ -263,24 +265,32 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     const auto &choice=*g->cards[g->focus-g->first];
     const Color accent=Color::rgb(choice.accent);
     constexpr float right=1920-contentRightInset;
-    const int columns=g->album?4:Gallery::columns;
-    float width=(right-contentLeft-cardGap*(columns-1))/columns;
-    if(!g->album)width=std::min(gridPosterSizeWidth,width);
-    const float height=g->album?width*10.6f/16.f:gridPosterSizeHeight;
+    const auto& grid=g->grid;
+    const int columns=grid.columns;
+    const float width=grid.width,height=grid.height;
     list.rounded_rect({0,0,1920,1080},0,p.bg_top);
     list.glow({1020,-380,700,435},168,400,accent.with_alpha(.23f));
-    ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,97,49,kWhite);
+    ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,grid.top<125?72.f:97.f,49,kWhite);
     ui::text(list,f.semibold,std::to_string(g->focus+1)+" / "+std::to_string(g->total),
-             right,95,24,p.text_muted,Align::right);
+             right,grid.top<125?70.f:95.f,24,p.text_muted,Align::right);
     std::string caption=choice.title;
     if(!choice.subtitle.empty())caption+="     "+choice.subtitle;
     if(!choice.provider.empty())caption+="     "+choice.provider;
-    ui::text(list,f.regular,fit(f.regular,caption,23,right-contentLeft),contentLeft,144,23,p.text_muted);
+    if(grid.top>=174)
+        ui::text(list,f.regular,fit(f.regular,caption,23,right-contentLeft),contentLeft,144,23,p.text_muted);
+    if(!g->letters.empty()){
+        float y=177;
+        for(int i=0;i<int(g->letters.size());i++,y+=26){
+            bool focus=g->letter==i;
+            if(focus)list.rounded_rect({1840,y-20,38,26},13,kWhite);
+            ui::text(list,f.semibold,g->letters.substr(i,1),1859,y,18,focus?p.bg_top:p.text_muted,Align::center);
+        }
+    }
     for(int i=0;i<int(g->cards.size());i++){
         const auto &card=*g->cards[i];
-        bool focused=g->first+i==g->focus;
-        float x=contentLeft+(width+cardGap)*(i%columns);
-        float y=181.f+gridRowPitch*(i/columns);
+        bool focused=g->letter<0 && g->first+i==g->focus;
+        float x=grid.x+(width+grid.gap)*(i%columns);
+        float y=grid.top+grid.pitch*(i/columns);
         pleazyngCard(list,ctx,card,x,y,width,height,focused,accent);
     }
     float left=contentLeft;
@@ -294,8 +304,10 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
         left+=w+12;
     }
     const char *help="Cross  Open     Options  Filter & sort     L2 / R2  Type     L1 / R1  Page     Triangle  List     Touchpad  Search     Square  Menu";
+    if(!g->letters.empty())help="Cross  Open     R3  A–Z     Options  Filter & sort     L2 / R2  Type     L1 / R1  Page     Triangle  List     Touchpad  Search     Square  Menu";
+    if(g->letter>=0)help="Up / Down   Choose letter          Cross   Jump to title          Circle   Cancel";
     if(g->album)help="Cross  Open     Options  Slideshow     L1 / R1  Page     Triangle  List     Circle  Back";
-    ui::text(list,f.regular,help,contentLeft,1010,21,p.text_faint);
+    ui::text(list,f.regular,fit(f.regular,help,21,right-contentLeft),contentLeft,1010,21,p.text_faint);
     if(g->hint.find("unavailable")!=std::string::npos)
         ui::text(list,f.semibold,fit(f.semibold,g->hint,20,660),right,976,20,p.text_muted,Align::right);
     pleazyngRail(list,ctx);
@@ -317,7 +329,8 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
             art->width,art->height,reinterpret_cast<std::uint64_t>(art->pixels.data())):0;
         auto accent=Color::rgb(art?art->accent:neutralAccent);
         pleazyngBackdrop(list,ctx,texture,art?art->width:0,art?art->height:0,accent,opacity);
-        list.gradient_rect_h({0,0,1280,heroHeight+25},0,p.bg_top.with_alpha(.64f*opacity),p.bg_top.with_alpha(0));
+        if(pleazyng_appearance()->solid)list.rounded_rect({0,0,1190,heroHeight+25},0,p.bg_top.with_alpha(opacity));
+        else list.gradient_rect_h({0,0,1280,heroHeight+25},0,p.bg_top.with_alpha(.64f*opacity),p.bg_top.with_alpha(0));
         list.rounded_rect({x,72,40,5},2.5f,accent.with_alpha(opacity));
         ui::text(list,f.semibold,fit(f.semibold,item.source,23,860),x+58,82,23,p.text_muted.with_alpha(opacity));
         float size=heroTitleSize;

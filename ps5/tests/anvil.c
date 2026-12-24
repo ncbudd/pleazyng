@@ -86,6 +86,9 @@ int main(int argc,char **argv){
     for(int i=0;i<2;i++){
         assert(!plz_anvil_open(&a,i?&plz_m:&plz_s,argv[2-i]));
         assert(plz_anvil_open(&a,i?&plz_m:&plz_s,argv[i+1]));
+        assert(a.transforms && a.scratch);
+        for(int j=0;j<a.spec->count;j++)
+            assert((a.win[j]!=NULL)==plz_tiled(&a.spec->layers[j]));
         assert(!plz_anvil_size(&a,102,94));
         check(&a,102,94,i);
         int64_t start=av_gettime_relative();
@@ -98,6 +101,9 @@ int main(int argc,char **argv){
         printf("ANVIL-%c 3840x2160 reference OK in %lld ms\n",i?'M':'S',
                (long long)((av_gettime_relative()-start)/1000));
         if(a.pool)avpriv_slicethread_free(&a.pool);
+        check(&a,102,94,i);
+        // Low memory must leave the original direct convolution usable.
+        memset(a.win,0,sizeof(a.win));
         check(&a,102,94,i);
         plz_anvil_free(&a);
     }

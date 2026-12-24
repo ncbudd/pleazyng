@@ -17,9 +17,15 @@ int main(){
         f.data[c]=reinterpret_cast<uint8_t*>(plane[c].data());
         f.linesize[c]=pitch*2;
     }
-    std::vector<uint32_t> out(w*h+2);
+    std::vector<uint32_t> out(w*h+2),native(w*h+2);
+    std::vector<uint16_t> pairs((w+8)*h/2);
+    for(int y=0;y<h/2;y++)for(int x=0;x<w;x++)
+        pairs[y*(w+8)+x]=plane[1+(x&1)][y*(w/2+5)+x/2];
+    AVFrame nv=f;nv.format=AV_PIX_FMT_NONE;nv.data[1]=reinterpret_cast<uint8_t*>(pairs.data());
+    nv.linesize[1]=(w+8)*2;nv.data[2]=nullptr;nv.linesize[2]=0;
     for(int space:{SWS_CS_ITU709,SWS_CS_ITU601,SWS_CS_BT2020})for(bool full:{false,true}){
         assert(plz::rgba10::render(f,out.data()+1,space,full));
+        assert(plz::rgba10::renderNative(nv,native.data()+1,space,full) && native==out);
         assert(!out.front() && !out.back());
         const auto *m=sws_getCoefficients(space);
         for(int y=0;y<h;++y)for(int x=0;x<w;++x){
@@ -43,13 +49,16 @@ int main(){
         }
     }
     // A single chroma row supplies both edges of a two-line input.
-    f.height=2;
+    f.height=nv.height=2;
+    assert(plz::rgba10::renderNative(nv,native.data()+1,SWS_CS_ITU709,false));
+    nv.linesize[1]=w*2-1;assert(!plz::rgba10::renderNative(nv,native.data()+1,SWS_CS_ITU709,false));
     assert(plz::rgba10::render(f,out.data()+1,SWS_CS_ITU709,false));
     for(int c=1;c<3;c++)for(int row=1;row<h/2;row++)
         std::fill_n(plane[c].begin()+row*(w/2+5),w/2,uint16_t(0));
     std::vector<uint32_t> tiny(w*2+2);
     assert(plz::rgba10::render(f,tiny.data()+1,SWS_CS_ITU709,false));
     assert(!tiny.front() && !tiny.back() && std::equal(tiny.begin()+1,tiny.end()-1,out.begin()+1));
+    assert(std::equal(tiny.begin()+1,tiny.end()-1,native.begin()+1));
     f.height=h;
     f.width=94;
     assert(!plz::rgba10::render(f,out.data(),SWS_CS_ITU709,false));

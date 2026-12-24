@@ -15,7 +15,7 @@ static void recoverUploads(const char* clip){
         movie.visitChecked([&](int,const uint32_t* p,int,int,int,int,int,int,bool,bool,unsigned version,bool done){
             if(!p)return false;
             if(!stalled && version>=5){
-                stalled=true;release=steady_clock::now()+milliseconds(340);
+                stalled=true;release=steady_clock::now()+milliseconds(1020);
             }
             if(steady_clock::now()<release)return false;
             assert(!previous || version==previous || version==previous+1);
@@ -25,7 +25,7 @@ static void recoverUploads(const char* clip){
         std::this_thread::sleep_for(milliseconds(3));
     }
     auto s=movie.stats(0);
-    assert(stalled && s.decoded==48 && s.submitted==s.decoded && s.longestGap>=300);
+    assert(stalled && s.decoded==48 && s.submitted==s.decoded && s.longestGap>=980);
     movie.close();
 }
 int main(int argc, char** argv){

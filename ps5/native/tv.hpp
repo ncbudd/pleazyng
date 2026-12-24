@@ -2,6 +2,7 @@
 #pragma once
 #include "tv_tokens.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <cstdint>
@@ -23,8 +24,44 @@ struct Poster {
     float progress=-1;
     bool requested=false,watched=false,favorite=false;
 };
+// Same five steps as ngScaleOfDensity in ng_library_view.dart. Layout
+// affects only poster geometry and navigation, never playback resolution.
+struct Appearance {
+    int density=3;
+    bool solid=false,still=false,clock=true,badges=true;
+    float scale()const{
+        constexpr float sizes[]={.82f,.91f,1.f,1.1f,1.2f};
+        return sizes[std::clamp(density,1,5)-1];
+    }
+};
+struct GridLayout {
+    int columns;
+    float x,width,height,gap,top,pitch;
+    explicit GridLayout(float scale=1,bool album=false){
+        x=contentLeft;
+        float room=1920-contentRightInset-x;
+        gap=cardGap;
+        if(album){
+            columns=4;width=(room-gap*3)/4;height=width*10.6f/16.f;
+            top=181;pitch=gridRowPitch;
+            return;
+        }
+        x+=leadInset*1.6f;
+        room=1920-64*1.6f-x;
+        width=gridPosterSizeWidth*scale;height=gridPosterSizeHeight*scale;
+        columns=std::max(1,int((room+gap)/(width+gap)));
+        if(columns>1)gap=(room-columns*width)/(columns-1);
+        // Reserve both captions and the bottom type selector. Large
+        // posters use the header's second line for picture space.
+        pitch=gridRowPitch+height-gridPosterSizeHeight;
+        top=std::min(181.f,850.f-pitch-height);
+    }
+};
 struct Gallery {
-    static constexpr int columns=gridColumns,window=2*columns;
+    GridLayout grid{};
+    std::string letters;
+    std::array<int,27> jumps{};
+    int letter=-1;
     int first=0,total=0,focus=0;
     bool album=false;
     std::string title,hint,currentKind;

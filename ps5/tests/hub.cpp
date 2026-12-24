@@ -2,6 +2,7 @@
 // The player headers, feed parser, cJSON, reader and controller code are real.
 // Simulate the OS, a single queued HTTP response and the keyboard close order.
 #include <cassert>
+#include "edid.hpp"
 #include <fstream>
 #include "evo/Common.hpp"
 #include "evo_nav.h"
@@ -456,6 +457,10 @@ int main(int argc,char** argv){
         dvReport={PLZ_DV_PACKED,3840,2160,2};
         view.page.pos=0;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[3].badge=="Packed" && view.page.rows[0].detail=="HDR10");
+        auto capture=fixture::standard();
+        std::ofstream("hdmi-edid.bin",std::ios::binary).write(reinterpret_cast<char*>(capture.data()),capture.size());
+        view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[view.page.rows.size()-2].badge=="VIC 93 97");
         view.session="SECRET_TOKEN";view.server="https://private/";
         view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
         auto raw=plz::readSmall("pleazyng-playback.json",4096);
@@ -464,6 +469,12 @@ int main(int argc,char** argv){
         assert(plz::prop(plz::prop(saved.get(),"anvil"),"late")->valueint==1);
         assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
         assert(plz::prop(saved.get(),"dvCarrierPackets")->valueint==2);
+        auto signals=plz::prop(saved.get(),"dvInfoFrames");
+        assert(cJSON_GetArraySize(signals)==2);
+        auto frame=cJSON_GetArrayItem(signals,0);
+        assert(cJSON_GetArraySize(plz::prop(frame,"vendor"))==31);
+        assert(cJSON_GetArraySize(plz::prop(frame,"avi"))==17);
+        std::remove("hdmi-edid.bin");
         view.page.pos=0;displayMode=2;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[0].detail=="SDR  /  HDR10 unavailable");
         assert(view.page.rows[1].detail=="HDR  /  3840 x 2160"); // SDR scanout, system HDR
@@ -583,13 +594,38 @@ int main(int argc,char** argv){
     assert(!h.overlay && h.page.title=="Libraries" && h.page.pos==at);
     h.input(PadButtons::Square);h.input(PadButtons::R1);h.input(PadButtons::Cross);
     assert(!h.overlay && h.page.title=="Settings");
-    click("Startup section");click("Libraries");
+    click("Appearance");click("Poster size");click("Comfortable");
+    assert(h.page.title=="Appearance" && h.appearance.density==5);
+    click("Reduce motion");click("Reduce transparency");click("Show clock");click("Poster badges");
+    {plz::Hub restored;restored.load();auto a=restored.appearance;
+        assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges);}
+    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still);
+    h.back();click("Startup section");click("Libraries");
     plz::Hub boot;boot.start();boot.update();
     assert(boot.visible && boot.page.title=="Libraries");
     click("Startup section");click("Home");
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
     click("Find your next");click("Saved picks");assert(h.picks.empty());h.back();h.back();
+    {
+        plz::Hub list;list.home();list.show("Series","");list.page.gallery=true;
+        for(int i=0;i<50;i++)list.add(i==0?"#1":i>=31?"zebra":"Alpha","","",[]{});
+        for(int d=1;d<=5;d++){
+            list.appearance.density=d;list.page.pos=0;list.syncGallery();
+            auto& g=list.gallery;
+            int cols=g.grid.columns;
+            assert(cols>=6 && cols<=10 && int(g.cards.size())==2*cols);
+            assert(g.grid.x+cols*g.grid.width+(cols-1)*g.grid.gap<=1818);
+            assert(g.grid.top>98 && g.grid.top+g.grid.pitch+g.grid.height+36<900);
+            assert(g.letters=="#AZ");
+            list.input(PadButtons::R3);list.input(PadButtons::Up);list.input(PadButtons::Circle);
+            assert(g.letter<0 && list.page.pos==0 && list.page.title=="Series");
+            list.input(PadButtons::R3);list.input(PadButtons::Up);list.input(PadButtons::Cross);
+            assert(list.page.pos==31 && g.focus==31 && g.letter<0);
+            list.input(PadButtons::Up);assert(list.page.pos==31-cols);
+            list.input(PadButtons::R1);assert(list.page.pos==31+cols);
+        }
+    }
     auto candidate=std::make_shared<plz::TitleItem>();
     candidate->title="Remember me";candidate->id="video:0:512";candidate->provider="plex";candidate->name="Plex";
     candidate->art="https://library.example.org/poster?key=neverPersist";
@@ -1047,7 +1083,11 @@ int main(int argc,char** argv){
     h.drawPage(pageBytes);
     assert(h.pw==3 && h.ph==2 && h.picture.size()==6 && h.picture.front()==0xffe15821);
     h.picture.clear();h.drawPage(pageBytes.substr(0,23));assert(h.picture.empty());
-    h.home();click("Settings");click("Playback");assert(h.autoFel);click("Dolby Vision Profile 7");
+    h.home();click("Settings");click("Playback");assert(h.autoFel && h.mosaic.keepPictures);
+    click("Multiview recordings");assert(!h.mosaic.keepPictures);
+    {plz::Hub restored;restored.load();assert(!restored.mosaic.keepPictures);}
+    click("Multiview recordings");assert(h.mosaic.keepPictures);
+    click("Dolby Vision Profile 7");
     assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
     h.home();click("Games");click("Connect to Sunshine");enter("https://host.invalid/?token=x");
     assert(!h.pcMenu && h.sunshine.empty());

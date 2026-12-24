@@ -33,7 +33,7 @@ def generate(out):
         color = extract(palette, rf"Color {name} = Color\(0xFF([\da-fA-F]{{6}})\)", name)
         lines.append(f"inline constexpr unsigned {name}=0x{color};")
     for name in ("restBrightness", "focusScale", "focusRingGap", "focusRingWidth",
-                 "focusRingAlpha", "glassBorder"):
+                 "focusRingAlpha", "glassBorder", "leadInset"):
         value = extract(palette, rf"double {name} = ([\d.]+);", name)
         lines.append(f"inline constexpr float {name}={float(value)}f;")
     for name in ("railToggle", "heroCrossfade", "focusMove", "rowScroll"):

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../native/dv_output.hpp"
 #include <cassert>
+#include "edid.hpp"
 #include <cstdio>
 #ifdef PLZ_COMPARE_LINUX
 #include "../../linux/runner/mpv/standard_dv_carrier.h"
@@ -45,6 +46,31 @@ int main(){
     assert(std::equal(prior.begin(),prior.end(),tx.raster.get()));
     puts("Linux and PS5 carriers match for every packed 4K pixel");
 #endif
+    auto edid=fixture::standard();
+    auto read=[&]{return parseEdid(edid.data(),edid.size());};
+    const auto sink=read();
+    assert(sink.status==SinkStatus::Standard && sink.allows(93) && sink.allows(97) && sink.allows(16));
+    assert(!tx.frames(sink,16) && !tx.frames(sink,94));
+    auto frames=tx.frames(sink,93);
+    assert(frames && frames->intact());
+    const uint8_t expected[]={0x81,1,27,0x4b,0x46,0xd0,0,2};
+    assert(std::equal(expected,expected+sizeof(expected),frames->vendor.begin()));
+    assert(frames->avi[7]==93 && frames->avi[6]==8 && frames->avi[3]==0xea);
+    frames->vendor[7]^=1;assert(!frames->intact());
+    assert(!tx.complete(tx.pts+1,true) && tx.pending);
+    assert(tx.complete(tx.pts,false) && tx.presented.payload.empty() && !tx.frames(sink,93));
+    assert(pack()==PLZ_DV_PACKED && tx.complete(tx.pts,true) && !tx.presented.payload.empty());
+    tx.reset();assert(tx.presented.payload.empty() && pack()==PLZ_DV_PACKED);
+    for(size_t n=1;n<edid.size();n++)assert(parseEdid(edid.data(),n).status==SinkStatus::Invalid);
+    edid[146]=1;assert(read().status==SinkStatus::Invalid);
+    fixture::fix(edid);assert(read().status==SinkStatus::LowLatencyOnly && !tx.frames(read(),93));
+    edid=fixture::standard();edid[138]=0;fixture::fix(edid);assert(read().status==SinkStatus::NoFullRange);
+    edid=fixture::standard();edid[144]=0x28;edid[147]=1;fixture::fix(edid);
+    assert(read().allows(93) && !read().allows(97));
+    edid[147]=0;fixture::fix(edid);assert(read().status==SinkStatus::Legacy);
+    edid=fixture::standard();edid[130]--;fixture::fix(edid);assert(read().status==SinkStatus::Invalid);
+    edid=fixture::standard();std::copy_n(edid.begin()+139,12,edid.begin()+151);
+    edid[130]+=12;fixture::fix(edid);assert(read().status==SinkStatus::Invalid);
     tx.raster.get()[4096]^=16;assert(!verify(tx));
     yuv.back()=4096;assert(pack()==PLZ_DV_INVALID_FRAME && !tx.pending && !tx.raster);
     yuv.back()=0;
@@ -79,6 +105,29 @@ int main(){
     auto result=pleazyng_dv_status();
     assert(result.state==PLZ_DV_PACKED && result.width==w && result.height==h && result.packets==1);
     fixture.blocks[2].level=8;assert(!authored(&md,m));
+#ifdef PLZ_DOVI_EXT_LENGTH
+    auto& ext=fixture.blocks[2];
+    ext.l8.target_display_index=23;ext.l8.trim_power=0x456;
+    for(auto sizes:{std::pair<int,int>{10,13},{12,15},{13,17},{19,23},{25,29}}){
+        ext.encoded_length=sizes.first;
+        assert(authored(&md,m));
+        const auto& b=m.extended_blocks.back();
+        assert(b.level==8 && b.length==sizes.second && b.data[0]==23 && b.data[5]==4 && b.data[6]==0x56);
+        assert(pack()==PLZ_DV_PACKED && verify(tx));
+    }
+    ext.encoded_length=11;assert(!authored(&md,m));
+    ext={};ext.level=9;ext.encoded_length=17;ext.l9.source_primary_index=255;
+    auto& prim=ext.l9.source_display_primaries;
+    prim.prim.r={{-20,32767},{14770,32767}};prim.prim.g=prim.prim.b=prim.wp=prim.prim.r;
+    assert(authored(&md,m) && m.extended_blocks.back().length==17);
+    assert(m.extended_blocks.back().data[1]==255 && m.extended_blocks.back().data[2]==236);
+    auto saved=prim;
+    ext={};ext.level=10;ext.encoded_length=21;ext.l10.target_primary_index=255;
+    ext.l10.target_display_primaries=saved;
+    assert(authored(&md,m) && m.extended_blocks.back().length==22);
+    ext.encoded_length=5;assert(!authored(&md,m));
+    ext={};
+#endif
     fixture.blocks[2].level=1;assert(!authored(&md,m));
     fixture.blocks[2].level=254;fixture.head.disable_residual_flag=1;assert(!authored(&md,m));
     puts("FFmpeg display metadata validation and full-size carrier readback passed");

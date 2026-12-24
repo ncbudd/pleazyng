@@ -60,7 +60,7 @@ int pleazyng_pane_send(void *handle,const uint8_t *data,int size,int64_t pts){
 }
 
 // Borrow only until the next call. Main10 is low-aligned NV12, not P010.
-int pleazyng_pane_receive(void *handle,AVFrame *frame){
+int pleazyng_pane_receive(void *handle,AVFrame *frame,int direct10){
     evo_vdec_native *v=handle;
     pp_frame s={0};
     int result=evo_vdec_native_receive(v,&s);
@@ -68,6 +68,17 @@ int pleazyng_pane_receive(void *handle,AVFrame *frame){
     if(!s.width || !s.height || s.width>4096 || s.height>2160 ||
        ((s.width|s.height)&1) || s.pts_us==INT64_MIN)return -1;
     av_frame_unref(frame);
+    // The worker consumes both borrowed planes before the next decoder
+    // call. Do not mark this as P010, which would shift samples by six bits.
+    if(s.format==PP_FRAME_NV12_10 && direct10 && !(s.width%32)){
+        for(int c=0;c<2;c++){
+            if(!s.planes[c] || s.strides[c]<2*(int)s.width || s.strides[c]>(1<<20))return -1;
+            frame->data[c]=(uint8_t*)s.planes[c];frame->linesize[c]=s.strides[c];
+        }
+        frame->format=AV_PIX_FMT_NONE;frame->width=s.width;frame->height=s.height;
+        frame->pts=s.pts_us;frame->color_trc=s.color_trc;
+        return 2;
+    }
     if(s.format==PP_FRAME_NV12_10){
         if(!plz_copy_main10(&v->display,&s))return -1;
         for(int c=0;c<3;c++){

@@ -164,6 +164,11 @@ def plex_home(app):
 
 
 def integrate(app):
+    # Patch only the extracted build tree, keeping the pinned archive intact.
+    script = app.parents[1] / "scripts/build-ffmpeg.sh"
+    anchor = 'need_file "${SRC_DIR}/configure" "FFmpeg source tree looks wrong."'
+    lengths = (Path(__file__).parent / "dv_lengths.py").read_text()
+    replace(script, anchor, anchor + "\npython3 - \"${SRC_DIR}\" <<'PLZ_DM'\n" + lengths + "PLZ_DM\n")
     plex_home(app)
     if __package__:
         from .connectors import wire
@@ -673,6 +678,9 @@ extern "C" bool pleazyng_link_view(plztv::LinkView *view){
 extern "C" const plztv::HomeView *pleazyng_dashboard(){
     auto &h=plz::hub();
     return h.inList && h.page.homeFeed && h.dashboard?&h.dashboard->view:nullptr;
+}
+extern "C" const plztv::Appearance *pleazyng_appearance(){
+    return &plz::hub().appearance;
 }
 extern "C" const plztv::Gallery *pleazyng_gallery(){
     auto &h=plz::hub();
