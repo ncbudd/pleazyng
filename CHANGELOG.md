@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Keep native Caldera private-LAN connections on the selected peer when an app-level HTTP proxy is configured.
+- Set the Vega private-network TurboModule CMake policy floor required by its pinned SDK.
 - Avoid calling setState during Wi-Fi transfer cleanup when the screen is being disposed.
 - Use Pillow's upstream ImageMath overflow fix for the branding build dependency.
 - Allow slow server-side HLS transcodes 90 seconds to produce their first segment.

@@ -33,6 +33,7 @@ vega project generate --template vegaWebview --name "$project_name" \
 cp "$src/"{App.tsx,NativeAudio.tsx,gameInvite.ts} "$work/project/src/"
 vega project generate --template basic-turbo-module --name PleazyngPrivateNetwork \
   --packageId org.snapetech.pleazyng.privatenetwork --outputDir "$work/native"
+node "$src/scripts/ensure_turbo_module_cmake_policy.mjs" "$work/native/CMakeLists.txt"
 mkdir -p "$work/native/src/turbo-modules" "$work/native/kepler/turbo-modules"
 cp "$src/native/PleazyngPrivateNetwork.ts" "$work/native/src/turbo-modules/"
 cp "$src/native/"{PleazyngPrivateNetwork.h,PleazyngPrivateNetwork.cpp} "$work/native/kepler/turbo-modules/"
