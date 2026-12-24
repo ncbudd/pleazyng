@@ -223,62 +223,65 @@ class _GameLibraryViewState extends State<GameLibraryView> {
           }.map((key) => byKey[key]).whereType<LibraryGame>().where(filtered.contains).toList()
         : <LibraryGame>[];
     final enabled = !widget.busy && widget.available;
+    // The TV layout names its header buttons ([_tvActions]); the pointer layouts keep the icon row.
+    final tv = PlatformDetector.usesTvHomeLayout();
     return FocusedScrollScaffold(
       title: Text(t.games.title),
       automaticallyImplyLeading: false,
       focusableAppBarActions: true,
-      actions: PlatformDetector.usesTvHomeLayout()
-          ? _tvActions(enabled)
-          : [
-              if (widget.onMoonlightWeb != null)
-                FocusableButton(
-                  autoScroll: false,
-                  onPressed: enabled ? widget.onMoonlightWeb : null,
-                  child: IconButton(
-                    tooltip: t.games.moonlightWeb,
-                    icon: const AppIcon(Symbols.cast_connected_rounded),
-                    onPressed: enabled ? widget.onMoonlightWeb : null,
-                  ),
-                ),
-              if (widget.onSteamWeb != null)
-                FocusableButton(
-                  autoScroll: false,
-                  onPressed: enabled ? widget.onSteamWeb : null,
-                  child: IconButton(
-                    tooltip: t.games.steamWebPlayer,
-                    icon: const AppIcon(Symbols.sports_esports_rounded),
-                    onPressed: enabled ? widget.onSteamWeb : null,
-                  ),
-                ),
-              FocusableButton(
-                autoScroll: false,
-                onPressed: enabled ? widget.onConnections : null,
-                child: IconButton(
-                  tooltip: t.games.connections,
-                  icon: const AppIcon(Symbols.devices_rounded),
-                  onPressed: enabled ? widget.onConnections : null,
-                ),
-              ),
-              if (widget.canStream)
-                FocusableButton(
-                  autoScroll: false,
-                  onPressed: enabled ? widget.onSettings : null,
-                  child: IconButton(
-                    tooltip: t.games.streamSettings,
-                    icon: const AppIcon(Symbols.tune_rounded),
-                    onPressed: enabled ? widget.onSettings : null,
-                  ),
-                ),
-              FocusableButton(
-                autoScroll: false,
-                onPressed: widget.onHelp,
-                child: IconButton(
-                  tooltip: t.games.help,
-                  icon: const AppIcon(Symbols.help_outline_rounded),
-                  onPressed: widget.onHelp,
-                ),
-              ),
-            ],
+      actions: [
+        if (tv) ..._tvActions(enabled),
+        if (!tv && widget.onMoonlightWeb != null)
+          FocusableButton(
+            autoScroll: false,
+            onPressed: enabled ? widget.onMoonlightWeb : null,
+            child: IconButton(
+              tooltip: t.games.moonlightWeb,
+              icon: const AppIcon(Symbols.cast_connected_rounded),
+              onPressed: enabled ? widget.onMoonlightWeb : null,
+            ),
+          ),
+        if (!tv && widget.onSteamWeb != null)
+          FocusableButton(
+            autoScroll: false,
+            onPressed: enabled ? widget.onSteamWeb : null,
+            child: IconButton(
+              tooltip: t.games.steamWebPlayer,
+              icon: const AppIcon(Symbols.sports_esports_rounded),
+              onPressed: enabled ? widget.onSteamWeb : null,
+            ),
+          ),
+        if (!tv)
+          FocusableButton(
+            autoScroll: false,
+            onPressed: enabled ? widget.onConnections : null,
+            child: IconButton(
+              tooltip: t.games.connections,
+              icon: const AppIcon(Symbols.devices_rounded),
+              onPressed: enabled ? widget.onConnections : null,
+            ),
+          ),
+        if (!tv && widget.canStream)
+          FocusableButton(
+            autoScroll: false,
+            onPressed: enabled ? widget.onSettings : null,
+            child: IconButton(
+              tooltip: t.games.streamSettings,
+              icon: const AppIcon(Symbols.tune_rounded),
+              onPressed: enabled ? widget.onSettings : null,
+            ),
+          ),
+        if (!tv)
+          FocusableButton(
+            autoScroll: false,
+            onPressed: widget.onHelp,
+            child: IconButton(
+              tooltip: t.games.help,
+              icon: const AppIcon(Symbols.help_outline_rounded),
+              onPressed: widget.onHelp,
+            ),
+          ),
+      ],
       slivers: [
         if (widget.loading || widget.busy)
           SliverToBoxAdapter(
