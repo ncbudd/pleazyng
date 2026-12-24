@@ -146,8 +146,10 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/tablet-android-state"
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          printf 'ANDROID_USER_HOME=%s\nANDROID_EMULATOR_HOME=%s\nANDROID_AVD_HOME=%s\n' \
-            "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          export ANDROID_EMULATOR_LIBRARY_DIR="$ANDROID_HOME/emulator/lib64"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_EMULATOR_HOME=%s\nANDROID_AVD_HOME=%s\nANDROID_EMULATOR_LIBRARY_DIR=%s\n' \
+            "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME" \
+            "$ANDROID_EMULATOR_LIBRARY_DIR" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
           printf 'no\n' | avdmanager create avd --force --name pleazyng-fire-tablet-api36 \
             --package "$system_image" --device pixel_tablet \
