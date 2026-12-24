@@ -1130,6 +1130,23 @@ platform artifacts remain bound to the frozen product source SHA, while Apple
 sibling artifacts remain bound to their own workflow source SHA. No platform
 jobs rebuild for this assembly-only repair.
 
+When the required hosted Apple job was canceled before runner assignment and
+the root release was then canceled to preserve fail-fast behavior, the frozen
+candidate can be rebuilt as one new full matrix with
+`--retry-runner-acquisition-of SOURCE_RUN`. Pass the exact source with
+`--source-commit`, retain the same `--version`, and use an explicit fresh Apple
+route such as `--tvos-runner-pool hosted --ios-runner-pool hosted
+--macos-runner-pool hosted` when hosted capacity was selected. The controller
+checks the candidate tag against the source SHA, confirms the source run is a
+trusted main dispatch with an unacquired `xcode-27` tvOS job, and requires the
+release assembly to have remained skipped or unstarted. A canceled root may
+contain jobs stopped by that cancellation; the only accepted failed aggregate
+is the Unit Tests summary whose test shards were canceled with the root. Any
+other failed platform job blocks this retry. The new run carries
+`:runner-retry-of:SOURCE_RUN`, rebuilds the complete matrix from the frozen
+candidate, and does not reuse partial packages. If this retry fails, stop and
+diagnose it before starting another run.
+
 
 Before iOS compilation, signed releases validate the Runner App Store profile and
 prepare a separate `org.snapetech.pleazyng.RommWorker` App Store profile through

@@ -2088,8 +2088,16 @@ def ensure_release(
         if (repair or reuse_platform_run_id or reuse_repaired_run_id is not None
                 or type(runner_acquisition_retry_of) is not int or runner_acquisition_retry_of < 1):
             raise ReleaseError("A full runner-acquisition retry requires one exact failed release run.")
+        if not candidate_ref:
+            raise ReleaseError("A full runner-acquisition retry requires the exact frozen release candidate.")
+        try:
+            verify_unacquired_hosted_tvos_run(
+                runner_acquisition_retry_of, commit_sha, tag.removeprefix("v"),
+                action="release", candidate_ref=candidate_ref,
+            )
+        except RunnerAcquisitionError as error:
+            raise ReleaseError(f"The selected retry source is not a verified unacquired Apple run: {error}") from error
         run_title += f":runner-retry-of:{runner_acquisition_retry_of}"
-        tvos_runner_pool = "private"
     elif not repair and reuse_platform_run_id and rebuild_macos:
         run_title += f":recovery:source:{reuse_platform_run_id}:macos"
     elif not repair and reuse_platform_run_id and reuse_macos_run_id:
@@ -2102,6 +2110,14 @@ def ensure_release(
         raise ReleaseError('Signed TV reuse requires approved Apple packaging recovery without another repair source.')
     if reuse_ios_run_id and (not reuse_tvos_run_id or rebuild_ios or reuse_ios_run_id == reuse_tvos_run_id):
         raise ReleaseError('Signed iOS reuse requires two distinct approved Apple sibling sources.')
+    runner_retry_workflow_sha = commit_sha
+    if runner_acquisition_retry_of is not None:
+        runner_retry_workflow_sha = (
+            workflow_source_sha
+            or gh_json("api", f"repos/{PLEZY_REPO}/branches/main")["commit"]["sha"]
+        )
+        if re.fullmatch(r"[0-9a-f]{40}", runner_retry_workflow_sha) is None:
+            raise ReleaseError("The full runner-acquisition retry has no exact current workflow SHA.")
     existing = None
     if repair:
         if (packaging_source_sha != commit_sha or not reuse_platform_run_id or candidate_ref
@@ -2118,7 +2134,7 @@ def ensure_release(
         existing = matching_run(
             PLEZY_REPO,
             RELEASE_WORKFLOW,
-            commit_sha,
+            runner_retry_workflow_sha,
             ref="main",
             expected_title=(run_title, run_title.replace("pool:hybrid", "pool:private"), run_title.replace("pool:hybrid", "pool:public")),
         )
@@ -2464,7 +2480,7 @@ def ensure_release(
         )
     dispatch_sha = (workflow_source_sha if repair else
                     gh_json("api", f"repos/{PLEZY_REPO}/branches/main")["commit"]["sha"]
-                    if qualification_run else commit_sha)
+                    if qualification_run else runner_retry_workflow_sha)
     ensure_remote_main_sha(dispatch_sha, f"dispatching the {tag} release build")
     fields = {
         "action": "release",
@@ -3662,6 +3678,8 @@ def parse_args() -> argparse.Namespace:
                         help="Rebuild Android from the frozen source when its signed release artifact is incomplete")
     parser.add_argument("--retry-failed-run", type=int,
                         help="Retry with a distinct identity only after verifying the failed run stopped before release assembly")
+    parser.add_argument("--retry-runner-acquisition-of", type=int,
+                        help="Start one full release from the frozen candidate after verifying an Apple job never acquired a hosted runner.")
     parser.add_argument("--reuse-webos-run", type=int, help="Reuse a verified webOS package and wait locally for completed source outputs before assembly")
     parser.add_argument("--reuse-repaired-run", type=str,
                         help="Reuse repaired Linux/Mac outputs by ID, a signed tvOS package as assembly-tvos:<ID>, "
@@ -4156,6 +4174,7 @@ def main() -> int:
             private_apple_signing_unavailable=private_apple_signing_unavailable,
             allow_private_apple_retry=False,
             retry_failed_run=args.retry_failed_run,
+            runner_acquisition_retry_of=args.retry_runner_acquisition_of,
             **({"rebuild_linux": True} if args.rebuild_linux else {}),
             **({"rebuild_webos": True} if args.rebuild_webos else {}),
             **({"rebuild_android": True} if rebuild_failed_android else {}),

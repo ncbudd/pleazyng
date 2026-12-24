@@ -64,6 +64,10 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
         with self.assertRaisesRegex(RunnerAcquisitionError, "not proven canceled"):
             self.verify()
 
+    def test_accepts_current_xcode_27_hosted_label(self):
+        self.jobs["jobs"][1]["labels"] = ["xcode-27"]
+        self.assertEqual(self.verify()["labels"], ["xcode-27"])
+
     def test_rejects_other_failed_jobs(self):
         self.jobs["jobs"][0]["conclusion"] = "failure"
         with self.assertRaisesRegex(RunnerAcquisitionError, "other incomplete or failed jobs"):
@@ -81,6 +85,47 @@ class HostedTvosRunnerAcquisitionTests(unittest.TestCase):
                 42, "a" * 40, "3.0.0", action="build"
             )
         self.assertEqual(proof["action"], "build")
+
+    def test_frozen_candidate_recovery_accepts_hybrid_root_and_operator_cancelled_matrix(self):
+        self.run.update({
+            "conclusion": "cancelled",
+            "display_title": "action:release:pool:hybrid:tag:v3.0.0",
+        })
+        self.jobs["jobs"].extend([
+            {"id": 54, "name": "Release CI / Apple native reliability (tvOS)",
+             "status": "completed", "conclusion": "cancelled", "labels": ["macos-26"],
+             "runner_id": 0, "runner_name": "", "steps": []},
+            {"id": 56, "name": "Release CI / Flutter unit and widget tests (1/3)",
+             "status": "completed", "conclusion": "cancelled", "steps": []},
+            {"id": 55, "name": "Release CI / Unit Tests", "status": "completed",
+             "conclusion": "failure", "steps":[
+                 {"name": "Set up job", "conclusion": "success"},
+                 {"name": "Run test \"$SHARDS\" = success && test \"$EXTRAS\" = success && test \"$BROWSER\" = success",
+                  "conclusion": "failure"},
+             ]},
+        ])
+        self.jobs["total_count"] = len(self.jobs["jobs"])
+
+        proof = self.verify(candidate_ref=f"v3.0.0-candidate.{'a' * 40}")
+
+        self.assertEqual(proof["source_sha"], "a" * 40)
+        self.assertEqual(proof["tvos_job_id"], 54)
+        self.assertEqual(proof["tvos_job_name"], "Release CI / Apple native reliability (tvOS)")
+
+    def test_candidate_version_and_source_are_bound_before_retry(self):
+        with self.assertRaisesRegex(RunnerAcquisitionError, "candidate and source SHA disagree"):
+            self.verify(candidate_ref=f"v3.0.0-candidate.{'b' * 40}")
+
+    def test_canceled_source_with_a_real_platform_failure_is_rejected(self):
+        self.run["conclusion"] = "cancelled"
+        self.jobs["jobs"].append({
+            "id": 54, "name": "Build Windows (x64)", "status": "completed",
+            "conclusion": "failure", "runner_id": 123, "runner_name": "windows-hosted",
+            "steps": [{"name": "Build package", "conclusion": "failure"}],
+        })
+        self.jobs["total_count"] = len(self.jobs["jobs"])
+        with self.assertRaisesRegex(RunnerAcquisitionError, "other incomplete or failed jobs"):
+            self.verify()
 
     def test_accepts_drained_workflow_cancellation_before_release_assembly(self):
         self.run["conclusion"] = "cancelled"

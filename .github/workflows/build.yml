@@ -1,6 +1,6 @@
 # ng-runner-policy: available-capacity-v1
 name: Pleazyng Release
-run-name: ${{ inputs.action == 'release' && inputs.recovery_source_sha != '' && format('action:release:pool:{0}:tag:v{1}:repair:{2}', inputs.runner_pool, inputs.build_version, inputs.recovery_source_sha) || inputs.action == 'release' && inputs.runner_pool == 'hybrid' && inputs.include_webos_build && inputs.reuse_platform_run_id != '' && format('action:release:pool:{0}:tag:v{1}', inputs.runner_pool, inputs.build_version) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && startsWith(inputs.reuse_repaired_run_id, 'qualification:') && contains(inputs.reuse_repaired_run_id, ':tizen-rebuild') && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}{4}{5}{6}', inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_repaired_run_id, inputs.reuse_android_run_id == '' && ':rebuild-android-bundle' || '', inputs.reuse_webos_run_id == '' && ':rebuild-webos' || '', inputs.rebuild_tvos && ':rebuild-tvos' || '') || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.rebuild_tvos && startsWith(inputs.reuse_repaired_run_id, 'qualification:') && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}:rebuild-tvos', inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_repaired_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.reuse_repaired_run_id == format('qualification:{0}', inputs.reuse_platform_run_id) && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}{4}{5}{6}', inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_repaired_run_id, inputs.reuse_android_run_id == '' && ':rebuild-android-bundle' || '', inputs.reuse_webos_run_id == '' && ':rebuild-webos' || '', startsWith(inputs.macos_compilation_job_id, 'retry-after:') && format(':{0}', inputs.macos_compilation_job_id) || '') || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.reuse_macos_package_run_id != '' && !inputs.rebuild_macos && format('action:{0}:pool:{1}:tag:v{2}:assembly:source:{3}:macos:{4}', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_macos_package_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.rebuild_macos && format('action:{0}:pool:{1}:tag:v{2}:recovery:source:{3}:macos', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.rebuild_tvos && format('action:{0}:pool:{1}:tag:v{2}:recovery:source:{3}:tvos', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.recovery_source_sha == '' && inputs.reuse_repaired_run_id == 'tizen-rebuild' && format('action:{0}:pool:{1}:tag:v{2}:recovery:source:{3}:tizen', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id) || inputs.reuse_repaired_run_id != '' && inputs.rebuild_tvos && inputs.action == 'build' && format('action:{0}:pool:{1}:mode:{2}:version:{3}:runner-retry-of:{4}', inputs.action, inputs.runner_pool, inputs.mode, inputs.build_version, inputs.reuse_repaired_run_id) || inputs.action == 'release' && format('action:{0}:pool:{1}:tag:v{2}', inputs.action, inputs.runner_pool, inputs.build_version) || inputs.action == 'build' && (inputs.subtitle_gpu_backend == 'vulkan' || inputs.subtitle_gpu_backend == 'cuda') && format('{0}{1}', format('action:{0}:pool:{1}:mode:{2}:version:{3}', inputs.action, inputs.runner_pool, inputs.mode, inputs.build_version), format(':whisper:{0}', inputs.subtitle_gpu_backend)) || inputs.action == 'build' && inputs.mode == 'release' && inputs.build_version != '' && format('action:{0}:pool:{1}:mode:{2}:version:{3}', inputs.action, inputs.runner_pool, inputs.mode, inputs.build_version) || format('action:{0}:pool:{1}', inputs.action, inputs.runner_pool) }}
+run-name: ${{ inputs.action == 'release' && inputs.recovery_source_sha != '' && format('action:release:pool:{0}:tag:v{1}:repair:{2}', inputs.runner_pool, inputs.build_version, inputs.recovery_source_sha) || inputs.action == 'release' && inputs.runner_pool == 'hybrid' && inputs.include_webos_build && inputs.reuse_platform_run_id != '' && format('action:release:pool:{0}:tag:v{1}', inputs.runner_pool, inputs.build_version) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && startsWith(inputs.reuse_repaired_run_id, 'qualification:') && contains(inputs.reuse_repaired_run_id, ':tizen-rebuild') && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}{4}{5}{6}', inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_repaired_run_id, inputs.reuse_android_run_id == '' && ':rebuild-android-bundle' || '', inputs.reuse_webos_run_id == '' && ':rebuild-webos' || '', inputs.rebuild_tvos && ':rebuild-tvos' || '') || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.rebuild_tvos && startsWith(inputs.reuse_repaired_run_id, 'qualification:') && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}:rebuild-tvos', inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_repaired_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.reuse_repaired_run_id == format('qualification:{0}', inputs.reuse_platform_run_id) && format('action:release:pool:{0}:tag:v{1}:assembly:source:{2}:{3}{4}{5}{6}', inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_repaired_run_id, inputs.reuse_android_run_id == '' && ':rebuild-android-bundle' || '', inputs.reuse_webos_run_id == '' && ':rebuild-webos' || '', startsWith(inputs.macos_compilation_job_id, 'retry-after:') && format(':{0}', inputs.macos_compilation_job_id) || '') || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.reuse_macos_package_run_id != '' && !inputs.rebuild_macos && format('action:{0}:pool:{1}:tag:v{2}:assembly:source:{3}:macos:{4}', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id, inputs.reuse_macos_package_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.rebuild_macos && format('action:{0}:pool:{1}:tag:v{2}:recovery:source:{3}:macos', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.rebuild_tvos && format('action:{0}:pool:{1}:tag:v{2}:recovery:source:{3}:tvos', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id) || inputs.action == 'release' && inputs.reuse_platform_run_id != '' && inputs.recovery_source_sha == '' && inputs.reuse_repaired_run_id == 'tizen-rebuild' && format('action:{0}:pool:{1}:tag:v{2}:recovery:source:{3}:tizen', inputs.action, inputs.runner_pool, inputs.build_version, inputs.reuse_platform_run_id) || inputs.reuse_repaired_run_id != '' && inputs.rebuild_tvos && inputs.action == 'build' && format('action:{0}:pool:{1}:mode:{2}:version:{3}:runner-retry-of:{4}', inputs.action, inputs.runner_pool, inputs.mode, inputs.build_version, inputs.reuse_repaired_run_id) || inputs.action == 'release' && inputs.mode == 'release' && inputs.reuse_platform_run_id == '' && inputs.reuse_repaired_run_id != '' && inputs.rebuild_tvos && inputs.candidate_ref != '' && format('action:release:pool:{0}:tag:v{1}:runner-retry-of:{2}', inputs.runner_pool, inputs.build_version, inputs.reuse_repaired_run_id) || inputs.action == 'release' && format('action:{0}:pool:{1}:tag:v{2}', inputs.action, inputs.runner_pool, inputs.build_version) || inputs.action == 'build' && (inputs.subtitle_gpu_backend == 'vulkan' || inputs.subtitle_gpu_backend == 'cuda') && format('{0}{1}', format('action:{0}:pool:{1}:mode:{2}:version:{3}', inputs.action, inputs.runner_pool, inputs.mode, inputs.build_version), format(':whisper:{0}', inputs.subtitle_gpu_backend)) || inputs.action == 'build' && inputs.mode == 'release' && inputs.build_version != '' && format('action:{0}:pool:{1}:mode:{2}:version:{3}', inputs.action, inputs.runner_pool, inputs.mode, inputs.build_version) || format('action:{0}:pool:{1}', inputs.action, inputs.runner_pool) }}
 
 on:
   workflow_dispatch:
@@ -90,7 +90,7 @@ on:
         required: false
         type: string
       reuse_repaired_run_id:
-        description: Reuse signed Apple siblings, repaired Linux/Mac output, windows-rebuild, ios-developer:ID, qualification:ID, or qualification:ID:assembly:ID for exact candidate recovery
+        description: Reuse signed Apple siblings, repaired Linux/Mac output, windows-rebuild, ios-developer:ID, qualification:ID, or qualification:ID:assembly:ID for exact candidate recovery; a numeric ID can identify a full runner-acquisition retry
         required: false
         type: string
       reuse_platform_run_id:
@@ -588,6 +588,7 @@ jobs:
           EXECUTION_PROFILE_INPUT: ${{ inputs.execution_profile }}
           MODE_INPUT: ${{ inputs.mode }}
           BUILD_VERSION_INPUT: ${{ inputs.build_version }}
+          CANDIDATE_REF_INPUT: ${{ inputs.candidate_ref }}
           TVOS_RUNNER_POOL_INPUT: ${{ inputs.tvos_runner_pool }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -655,9 +656,20 @@ jobs:
             echo "Unsupported Apple package route: $TVOS_RUNNER_POOL_INPUT" >&2
             exit 1
           fi
-          if [[ -n "$RUNNER_ACQUISITION_RETRY_OF" ]] && { [[ ! "$RUNNER_ACQUISITION_RETRY_OF" =~ ^[1-9][0-9]*$ ]] || [[ "$MODE" != "release" || "$TVOS_RUNNER_POOL_INPUT" != "private" || -n "$REUSE_PLATFORMS" || ( "$INCLUDE_APPLE_STORE_BUILD" != "true" && "$PREPARE_HOMEBREW_CASK" != "true" ) ]]; }; then
-            echo "Private Apple runner recovery requires an exact failed run, release mode, and a requested signed Apple deliverable." >&2
-            exit 1
+          if [[ -n "$RUNNER_ACQUISITION_RETRY_OF" ]]; then
+            if [[ ! "$RUNNER_ACQUISITION_RETRY_OF" =~ ^[1-9][0-9]*$ || "$MODE" != "release" || -n "$REUSE_PLATFORMS" ]]; then
+              echo "Runner-acquisition retry requires one exact failed release run without platform reuse." >&2
+              exit 1
+            fi
+            if [[ "$ACTION" == "release" && ( "$TVOS_RUNNER_POOL_INPUT" == "auto" || "$TVOS_RUNNER_POOL_INPUT" == "hosted" ) ]]; then
+              if [[ -z "$CANDIDATE_REF_INPUT" || "$INCLUDE_WEBOS_BUILD_INPUT" != "true" ]]; then
+                echo "Hosted full-release retry requires the exact frozen candidate and complete platform matrix." >&2
+                exit 1
+              fi
+            elif [[ "$TVOS_RUNNER_POOL_INPUT" != "private" || ( "$INCLUDE_APPLE_STORE_BUILD" != "true" && "$PREPARE_HOMEBREW_CASK" != "true" ) ]]; then
+              echo "Private Apple runner recovery requires a requested signed Apple deliverable." >&2
+              exit 1
+            fi
           fi
           if [[ "$EXECUTION_PROFILE" != "hybrid" ]]; then
             echo "Unsupported execution profile: $EXECUTION_PROFILE" >&2
@@ -827,12 +839,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.reuse_repaired_run_id }}
           SOURCE_SHA: ${{ github.sha }}
+          CANDIDATE_REF: ${{ inputs.candidate_ref }}
           VERSION: ${{ inputs.build_version }}
           ACTION: ${{ inputs.action }}
-        run: >-
-          python3 scripts/verify_tvos_runner_acquisition.py
-          --run-id "$SOURCE_RUN" --source-sha "$SOURCE_SHA"
-          --version "$VERSION" --action "$ACTION"
+        run: |
+          if [[ -n "$CANDIDATE_REF" ]]; then
+            python3 scripts/verify_tvos_runner_acquisition.py \
+              --run-id "$SOURCE_RUN" --candidate-ref "$CANDIDATE_REF" \
+              --version "$VERSION" --action "$ACTION"
+          else
+            python3 scripts/verify_tvos_runner_acquisition.py \
+              --run-id "$SOURCE_RUN" --source-sha "$SOURCE_SHA" \
+              --version "$VERSION" --action "$ACTION"
+          fi
 
       - name: Summarize runner execution profile
         env:

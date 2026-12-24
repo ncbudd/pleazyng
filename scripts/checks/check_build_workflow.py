@@ -112,6 +112,12 @@ require(
     "tvOS runner retries must reuse an existing dispatch input within GitHub's input limit",
 )
 require(
+    "inputs.action == 'release' && inputs.mode == 'release'"
+    in text and "runner-retry-of:{2}" in text and "inputs.candidate_ref != ''"
+    in text and "Hosted full-release retry requires the exact frozen candidate" in text,
+    "full runner-acquisition retries must use a unique run title and an exact frozen release candidate",
+)
+require(
     "allow_private_apple_retry: bool = False" in release_driver_text
     and release_driver_text.count("allow_private_apple_retry=False") >= 2
     and "the failed run cannot change runner selection" in release_driver_text

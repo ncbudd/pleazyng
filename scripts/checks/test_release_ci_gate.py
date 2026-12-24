@@ -937,6 +937,44 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         self.assertEqual(fields["reuse_platform_run_id"], "47")
         self.assertEqual(fields["reuse_webos_run_id"], "47")
 
+    @patch("release_all_platforms.gh_json", return_value={"commit": {"sha": "d" * 40}})
+    @patch("release_all_platforms.ensure_frozen_release_source")
+    @patch("release_all_platforms.ensure_remote_main_sha")
+    @patch("release_all_platforms.dispatch", return_value={
+        "databaseId": 49, "status": "queued", "conclusion": None,
+    })
+    @patch("release_all_platforms.matching_run", return_value=None)
+    @patch("release_all_platforms.verify_unacquired_hosted_tvos_run", return_value={"run_id": 47})
+    def test_full_hosted_retry_rebuilds_from_exact_candidate_with_unique_identity(
+        self, verify_tvos, _matching, dispatch, _ensure_main, verify_candidate, _gh_json,
+    ) -> None:
+        source_sha = "c" * 40
+        candidate = f"v3.0.36-candidate.{source_sha}"
+
+        result = ensure_release(
+            "v3.0.36", source_sha, include_webos_release=True,
+            candidate_ref=candidate, tvos_runner_pool="hosted",
+            macos_runner_pool="hosted", ios_runner_pool="hosted",
+            runner_acquisition_retry_of=47, start_only=True,
+        )
+
+        self.assertEqual(result["databaseId"], 49)
+        verify_candidate.assert_called_once_with(candidate, source_sha)
+        verify_tvos.assert_called_once_with(
+            47, source_sha, "3.0.36", action="release", candidate_ref=candidate,
+        )
+        fields = dispatch.call_args.args[3]
+        self.assertEqual(fields["candidate_ref"], candidate)
+        self.assertEqual(fields["tvos_runner_pool"], "hosted")
+        self.assertEqual(fields["reuse_repaired_run_id"], "47")
+        self.assertEqual(fields["rebuild_tvos"], "true")
+        self.assertNotIn("reuse_platform_run_id", fields)
+        self.assertEqual(
+            dispatch.call_args.kwargs["expected_title"],
+            "action:release:pool:hybrid:tag:v3.0.36:runner-retry-of:47",
+        )
+        self.assertEqual(dispatch.call_args.kwargs["expected_sha"], "d" * 40)
+
 
 class ImmutableReleaseTagTests(unittest.TestCase):
     def setUp(self) -> None:
