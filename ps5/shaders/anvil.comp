@@ -57,18 +57,30 @@ int sampleSlot(int pixel) {
     return (pixel % 4) * 17 + pixel / 4;
 }
 
-void upsamplePair(int x, int y, int group, int base, vec4 bias) {
+void upsampleTile(int x, int y, int group, int base, vec4 bias) {
     int inputIndex = ((y / 2) * inputShape.x + x / 2) * inputShape.w;
     int span = inputShape.z * 4;
     int k = base + (y & 1) * 2 * span;
-    vec4 left = bias, right = bias;
-    for (int i = 0; i < inputShape.z; ++i, k += 4) {
-        vec4 value = vec4(inputData[inputIndex + i / 4][i % 4]);
-        left = fma(value, weights[k], left);
-        right = fma(value, weights[k + span], right);
+    bool hasNext = x + 2 < outputShape.x;
+    vec4 a = bias, b = bias, c = bias, d = bias;
+    // Both adjacent source pixels use the same two subpixel kernels.
+    // Transpose layers use complete vec4 input groups.
+    for (int i = 0; i < inputShape.w; ++i, k += 16) {
+        vec4 first = inputData[inputIndex + i];
+        vec4 next = hasNext ? inputData[inputIndex + inputShape.w + i] : vec4(0.0);
+        for (int lane = 0; lane < 4; ++lane) {
+            vec4 left = weights[k + lane * 4];
+            vec4 right = weights[k + span + lane * 4];
+            a = fma(vec4(first[lane]), left, a);
+            b = fma(vec4(first[lane]), right, b);
+            c = fma(vec4(next[lane]), left, c);
+            d = fma(vec4(next[lane]), right, d);
+        }
     }
-    storeOutput(x, y, group, left);
-    storeOutput(x + 1, y, group, right);
+    storeOutput(x, y, group, a);
+    storeOutput(x + 1, y, group, b);
+    storeOutput(x + 2, y, group, c);
+    storeOutput(x + 3, y, group, d);
 }
 
 void main() {
@@ -91,8 +103,8 @@ void main() {
     int filterOffset = (layer.z + outputShape.z) / 4;
     int base = filterOffset + block * layer.x * layer.x * inputShape.z * 4;
     if (layer.x == 2) {
-        for (int p = 0; p < 4 && x + p < outputShape.x; p += 2)
-            upsamplePair(x + p, y, group, base + quad, bias);
+        if (x < outputShape.x)
+            upsampleTile(x, y, group, base + quad, bias);
         return;
     }
 

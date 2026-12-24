@@ -61,7 +61,7 @@ struct Layout {
             }else{
                 if((l.k!=2 && l.k!=3) || l.oc%16 || l.weights%4) return {};
                 if(l.k==2){
-                    if(l.stride!=2 || dst.w!=src.w*2 || dst.h!=src.h*2) return {};
+                    if(l.stride!=2 || l.ic%4 || dst.w!=src.w*2 || dst.h!=src.h*2) return {};
                 }else if((l.stride!=1 && l.stride!=2) || dst.w*l.stride!=src.w || dst.h*l.stride!=src.h){
                     return {};
                 }

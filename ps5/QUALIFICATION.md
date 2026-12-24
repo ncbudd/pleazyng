@@ -84,7 +84,9 @@ live tensor size at 256-byte alignment. This excludes weights, driver
 overhead and playback buffers. The shader tiles input and weights in
 workgroup memory and uses float32 accumulation. Stride-one convolutions
 reuse one input span for all three horizontal taps. Transpose convolutions
-share input loads between neighboring output pixels.
+load each group of four input channels together and reuse weights across
+two adjacent source pixels. All intermediate values and accumulations
+remain float32.
 
 Run `bash ps5/tests/anvil_gpu.sh` on a Linux host with a hardware OpenGL 4.3
 EGL render node and the EGL/GL development headers. Set
