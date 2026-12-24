@@ -96,7 +96,7 @@ struct Row {
     string cover{};
     TitlePtr item=nullptr;
     string kind{};
-    int index=-1;
+    int index=-1,year=0;
 };
 struct Browse {
     vector<Row> original;
@@ -377,8 +377,8 @@ struct Hub {
         if(remember && (!page.rows.empty() || page.browse) && history.size()<40)history.push_back(std::move(page));
         page={title,hint,{},0};++generation;busy=false;
     }
-    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={}) {
-        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind)});
+    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0) {
+        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year});
     }
     void back(){
         cancelPairing();

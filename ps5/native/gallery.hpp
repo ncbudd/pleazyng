@@ -105,6 +105,8 @@
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
                 card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
+                card->year=row.item?row.item->year:row.year;
+                if(card->year<1 || card->year>9999)card->year=0;
                 if(gallery.album)card->icon=row.kind=="Albums"?"icon_folder_tree":"icon_list_video";
                 if(auto v=row.item){
                     card->favorite=v->favorite;card->watched=v->played;

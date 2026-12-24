@@ -43,7 +43,7 @@ def generate(out):
     # TV widgets use a 1200-wide logical canvas. The native renderer uses 1920.
     for name in ("contentLeft", "contentRightInset", "railSheetLeft", "railSheetInset", "railSheetRadius",
                  "railOpenWidth", "railRestWidth", "railMarkSize", "railIconSize", "railRowHeight",
-                 "heroTitleSize", "heroArtHeight", "heroHeight", "gridRowPitch", "posterRadius", "cardGap", "landscapeRadius", "buttonHeight"):
+                 "heroTitleSize", "heroArtHeight", "heroHeight", "gridRowPitch", "captionGap", "posterRadius", "cardGap", "landscapeRadius", "buttonHeight"):
         size = extract(tokens, rf"this\.{name} = ([\d.]+),", name)
         lines.append(f"inline constexpr float {name}={float(size)}f*1.6f;")
     for name in ("heroInterval", "heroIdle"):

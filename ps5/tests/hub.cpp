@@ -611,15 +611,19 @@ int main(int argc,char** argv){
     click("Find your next");click("Saved picks");assert(h.picks.empty());h.back();h.back();
     {
         plz::Hub list;list.home();list.show("Series","");list.page.gallery=true;
-        for(int i=0;i<50;i++)list.add(i==0?"#1":i>=31?"zebra":"Alpha","","",[]{});
+        for(int i=0;i<50;i++)
+            list.add(i==0?"#1":i>=31?"zebra":"Alpha","","",[]{},{},nullptr,"Folders",i==1?1998:0);
         for(int d=1;d<=5;d++){
             list.appearance.density=d;list.page.pos=0;list.syncGallery();
             auto& g=list.gallery;
             int cols=g.grid.columns;
             assert(cols>=6 && cols<=10 && int(g.cards.size())==2*cols);
             assert(g.grid.x+cols*g.grid.width+(cols-1)*g.grid.gap<=1818);
-            assert(g.grid.top>98 && g.grid.top+g.grid.pitch+g.grid.height+36<900);
+            assert(g.grid.top>94 && g.grid.top+g.grid.pitch+g.grid.height+36<900);
+            const auto title=g.grid.captionBaseline(g.grid.top+g.grid.pitch+g.grid.height,true);
+            assert(title+g.grid.titleLine+g.grid.yearLine-g.grid.yearSize<904);
             assert(g.letters=="#AZ");
+            assert(!g.cards[0]->year && g.cards[1]->year==1998);
             list.input(PadButtons::R3);list.input(PadButtons::Up);list.input(PadButtons::Circle);
             assert(g.letter<0 && list.page.pos==0 && list.page.title=="Series");
             list.input(PadButtons::R3);list.input(PadButtons::Up);list.input(PadButtons::Cross);
@@ -660,7 +664,7 @@ int main(int argc,char** argv){
     evo_provider_item_t item={};std::strcpy(item.id,"v:42");std::strcpy(item.title,"An episode");
     std::strcpy(item.facts,"2026");std::strcpy(item.cert,"PG");std::strcpy(item.overview,"One episode");
     std::strcpy(item.backdrop_url,"https://library.example.org/background");
-    item.duration_sec=120;item.resume_pos_sec=30;
+    item.duration_sec=120;item.resume_pos_sec=30;item.plz_year=2026;
     server.item_action=[](const char *id,const char* name,evo_provider_done_cb done,void *arg){
         assert(std::string(id)=="v:42");actionName=name;flagResponse=done;flagArg=arg;return 0;
     };
@@ -671,6 +675,7 @@ int main(int argc,char** argv){
     };
     searchDone(1,&item,1,0,searchArg);
     h.update();assert(h.hasGallery() && h.gallery.cards.size()==1 && h.gallery.cards[0]->progress==.25f);
+    assert(h.gallery.cards[0]->year==2026);
     assert(url=="https://library.example.org/background");
     reply(plz::readSmall("poster.jpg",512<<10));
     assert(h.gallery.cards[0]->width==3840 && h.gallery.cards[0]->height==2160);

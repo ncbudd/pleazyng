@@ -219,7 +219,8 @@ static bool pleazyngTitle(DrawList &list,const Context &ctx){
 }
 
 static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &card,
-                         float x,float y,float width,float height,bool focused,Color accent){
+                         float x,float y,float width,float height,bool focused,Color accent,
+                         const plztv::GridLayout *grid=nullptr){
     using namespace plztv;
     const auto &p=ctx.palette;
     const auto &f=ctx.fonts;
@@ -252,7 +253,16 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
     }
     if(focused)list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
                    kWhite.with_alpha(0),1.6f*focusRingWidth,kWhite.with_alpha(focusRingAlpha));
-    ui::text(list,f.semibold,fit(f.semibold,card.title,22,width),x,y+height+36,22,focused?kWhite:p.text_muted);
+    if(grid){
+        const float baseline=grid->captionBaseline(y+height,focused);
+        ui::text(list,f.semibold,fit(f.semibold,card.title,grid->titleSize,width),x,baseline,
+                 grid->titleSize,focused?kWhite:Color::rgb(textBody));
+        if(card.year)
+            ui::text(list,f.regular,std::to_string(card.year),x,baseline+grid->titleLine,
+                     grid->yearSize,Color::rgb(textQuiet));
+    }else{
+        ui::text(list,f.semibold,fit(f.semibold,card.title,22,width),x,y+height+36,22,focused?kWhite:p.text_muted);
+    }
 }
 
 extern "C" const plztv::Gallery *pleazyng_gallery();
@@ -291,7 +301,7 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
         bool focused=g->letter<0 && g->first+i==g->focus;
         float x=grid.x+(width+grid.gap)*(i%columns);
         float y=grid.top+grid.pitch*(i/columns);
-        pleazyngCard(list,ctx,card,x,y,width,height,focused,accent);
+        pleazyngCard(list,ctx,card,x,y,width,height,focused,accent,g->album?nullptr:&grid);
     }
     float left=contentLeft;
     if(g->kinds.size()>2)for(const auto &kind:g->kinds){

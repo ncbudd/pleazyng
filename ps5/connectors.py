@@ -69,9 +69,9 @@ static char   g_code[16];''')
     int plz_movie,plz_year,plz_season1,plz_episode1;
 } evo_provider_item_t;""")
     replace(plex, '        /* PLEX_EPISODE_TITLE_PREFIX:', """
+        if(strlen(year)==4 && strspn(year,"0123456789")==4)it->plz_year=atoi(year);
         if(!directory && !strcmp(type,"movie")){
             it->plz_movie=1;
-            if(strlen(year)==4 && strspn(year,"0123456789")==4)it->plz_year=atoi(year);
         }else if(!directory && !strcmp(type,"episode")){
             char season[32]={0};
             plex_xml_attribute(tag+prefix_len,tag_end,"grandparentTitle",it->plz_series,sizeof it->plz_series);
@@ -83,9 +83,9 @@ static char   g_code[16];''')
         }
         /* PLEX_EPISODE_TITLE_PREFIX:""")
     replace(ms, '    it->duration_sec = runtime;', """
+    if(year>0 && year<=9999)it->plz_year=year;
     if(!strcmp(type,"Movie")){
         it->plz_movie=1;
-        if(year>0 && year<=9999)it->plz_year=year;
     }else if(!strcmp(type,"Episode")){
         snprintf(it->plz_series,sizeof it->plz_series,"%s",jstr(o,"SeriesName"));
         const cJSON *s=cJSON_GetObjectItem(o,"ParentIndexNumber"), *e=cJSON_GetObjectItem(o,"IndexNumber");
