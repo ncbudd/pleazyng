@@ -138,10 +138,12 @@ user accounts.
 - The visible iOS Simulator was used only to inspect startup on an older
   v3.0.61/code 222 app from source `36d47b1b`; it was not a current tip
   qualification build and no Apple billing transaction was attempted there.
-  The v3.0.63 local StoreKit UI workflow did not start because GitHub assigned
-  no runner (`runner_id: 0` in run `51380134271`). This does not block using
-  Apple’s App Store sandbox on the Simulator; build a current development app
-  with `BILLING_SANDBOX=true` and the temporary test pass described below.
+  The v3.0.63 StoreKitTest UI capture run ended cancelled before any steps
+  (`runner_id: 0` in run `51380134271`). That public-hosted workflow is designed
+  to capture Xcode StoreKitTest UI and screenshots; it does not qualify Apple's
+  App Store sandbox server or the sandbox Worker round trip. Build a current
+  development app with `BILLING_SANDBOX=true` and the temporary test pass
+  described below.
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
@@ -614,12 +616,13 @@ secret, or rollout setting was changed.
 The MacBook Air's existing `Pleazyng Billing iPhone 18 Pro Max` simulator
 (iOS 27.0, UDID `10FBB72E-197C-452D-BFD5-A7C8E411A58D`) is booted, but still
 has the older v3.0.61/code 222 app. No current debug build was installed and
-no Apple StoreKit Sandbox purchase was attempted. The fresh repository runner
-capacity receipt from `2026-12-24T03:42:14Z` marked `macos_arm64` not ready
-with zero available slots. A direct read-only check found 16 GiB free on the
-MacBook's APFS volume; the private iOS local-Xcode lane requires 40 GiB free
-there. The NFS workspace has 1.4 TiB free but does not satisfy that APFS gate,
-so no private Apple job was dispatched.
+no Apple StoreKit Sandbox purchase was attempted. The latest fresh repository
+capacity receipt, observed at `2026-12-24T04:02:48.967614Z`, reports zero
+private slots on all platforms, including `macos_arm64`. A direct read-only
+check found 16 GiB free on the MacBook's APFS volume; the private iOS
+local-Xcode lane requires 40 GiB free there. The NFS workspace has 1.4 TiB
+free but does not satisfy that APFS gate, so no private Apple job was
+dispatched.
 
 Next, build and install a development-signed iOS Simulator debug app with
 `BILLING_SANDBOX=true` and the temporary test pass from Proton Pass when a
