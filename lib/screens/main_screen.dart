@@ -2039,6 +2039,9 @@ class _MainScreenState extends State<MainScreen>
               // this builder reruns on label toggles AND on every
               // MainScreen rebuild (offline bar appearing/disappearing).
               _scheduleNavBarMeasure(rail: false);
+              // While the on-screen keyboard is up the tabs give their room to the page (a search field keeps
+              // its results in view); they return when it closes.
+              if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
               return NavigationBarTheme(
                 data: NavigationBarTheme.of(context).copyWith(height: hideLabels ? 56 : null),
                 child: _buildBottomNavigationBar(context, hideLabels: hideLabels),
