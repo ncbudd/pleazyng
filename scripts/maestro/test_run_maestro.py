@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import run_maestro  # noqa: E402
 import run_maestro_ci  # noqa: E402
+import prepare_maestro_media  # noqa: E402
 
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -34,6 +35,31 @@ def _registered_regression_flows(
             if flow_target.parent == REGRESSION_FLOWS_DIR:
                 registered.add(flow_target.relative_to(ROOT_DIR).as_posix())
     return registered
+
+
+class PrepareMaestroMediaTests(unittest.TestCase):
+    def test_extend_file_repeats_and_atomically_replaces_short_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "Maestro Movie.mp4"
+            path.write_bytes(b"short fixture")
+
+            def write_extended_fixture(command: list[str], *, check: bool) -> None:
+                self.assertTrue(check)
+                Path(command[-1]).write_bytes(b"extended fixture")
+
+            with (
+                patch.object(prepare_maestro_media.shutil, "which", return_value="/usr/bin/ffmpeg"),
+                patch.object(prepare_maestro_media, "_duration", side_effect=[30, 30, 305]),
+                patch.object(prepare_maestro_media.subprocess, "run", side_effect=write_extended_fixture) as run,
+            ):
+                prepare_maestro_media.extend_media_file(path, duration=300)
+
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index("-stream_loop") + 1], "10")
+            self.assertIn("-c", command)
+            self.assertIn("copy", command)
+            self.assertEqual(path.read_bytes(), b"extended fixture")
+            self.assertEqual(list(Path(temporary).iterdir()), [path])
 
 
 class ParseConfigTests(unittest.TestCase):
@@ -71,6 +97,283 @@ class ParseConfigTests(unittest.TestCase):
                     self.assertEqual(app_id, application_id)
                 checked += 1
         self.assertGreater(checked, 0)
+
+    def test_ipad_fresh_install_flow_uses_the_prelaunched_app(self) -> None:
+        flow = (ROOT_DIR / '.maestro/ios/01_auth_ipad.yaml').read_text()
+        self.assertNotIn('launchApp:', flow)
+        self.assertNotIn('clearState:', flow)
+        for step in (
+            'visible: "(?s)^(?:Sign in with Plex|Wait).*"',
+            'assertVisible: "Show QR Code"',
+            'assertVisible: "Connect to Jellyfin"',
+            'tapOn: "Connect to Jellyfin"',
+            'assertVisible: "Find server"',
+        ):
+            self.assertIn(step, flow)
+        self.assertIn('visible: "Add Jellyfin server"', flow)
+        self.assertIn('timeout: 60000', flow)
+
+    def test_playback_settings_flow_opens_advanced_player_controls(self) -> None:
+        flow = (ROOT_DIR / '.maestro/subflows/settings_deep_checks.yaml').read_text()
+        find_advanced = flow.index('- repeat:\n    times: 16')
+        assert_advanced = flow.index('- assertVisible: "(?s)^Advanced.*"', find_advanced)
+        open_advanced = flow.index('- tapOn: "Advanced"', assert_advanced)
+        scroll_player = flow.index(
+            '- scrollUntilVisible:\n    element: "(?s)^Player Backend.*"', open_advanced
+        )
+        assert_player = flow.index('- assertVisible: "(?s)^Player Backend.*"', scroll_player)
+        wait_for_player = flow.index('timeout: 30000', scroll_player)
+        self.assertIn('notVisible: "(?s)^Advanced.*"', flow[find_advanced:assert_advanced])
+        self.assertIn('direction: DOWN', flow[scroll_player:assert_player])
+        self.assertLess(find_advanced, assert_advanced)
+        self.assertLess(assert_advanced, open_advanced)
+        self.assertLess(open_advanced, scroll_player)
+        self.assertLess(scroll_player, assert_player)
+        self.assertLess(scroll_player, wait_for_player)
+        self.assertLess(wait_for_player, assert_player)
+        find_subtitles = flow.index(
+            '- scrollUntilVisible:\n    element: "(?s)^Subtitle Styling.*"', assert_player
+        )
+        find_seek = flow.index(
+            '- scrollUntilVisible:\n    element: "(?s)^Seek & Timing.*"', find_subtitles
+        )
+        self.assertIn('direction: UP', flow[find_subtitles:find_seek])
+        self.assertIn('direction: DOWN', flow[find_seek:])
+
+    def test_codec_sample_reveals_controls_after_pause_and_checks_play_action(self) -> None:
+        flow = (ROOT_DIR / '.maestro/subflows/open_codec_sample.yaml').read_text()
+        play = flow.index('text: "Play"')
+        wait_for_player = flow.index('notVisible: "Overview"')
+        pause = flow.index('visible: "Pause"', wait_for_player)
+        stop = flow.index('text: "Pause"', pause)
+        reveal_controls = flow.index('file: reveal_playback_controls.yaml', stop)
+        confirm_play = flow.index('visible: "Play"', reveal_controls)
+        open_tracks = flow.index('- tapOn:\n    text: "(?s)^.*Audio & Subtitles$"')
+        self.assertLess(play, wait_for_player)
+        self.assertLess(wait_for_player, pause)
+        self.assertLess(pause, stop)
+        self.assertLess(stop, reveal_controls)
+        self.assertLess(reveal_controls, confirm_play)
+        self.assertLess(confirm_play, open_tracks)
+        self.assertLess(reveal_controls, open_tracks)
+        self.assertLess(wait_for_player, open_tracks)
+        self.assertIn("timeout: 60000", flow[pause:stop])
+        self.assertNotIn('visible: "Paused"', flow)
+        self.assertIn('waitToSettleTimeoutMs: 0', flow[play:open_tracks])
+        self.assertIn('waitToSettleTimeoutMs: 0', flow[open_tracks:])
+        self.assertNotIn('- tapOn: "Show playback controls"', flow)
+
+    def test_tv_library_focus_setup_opens_force_tv_mode_from_general_settings(self) -> None:
+        flow = (ROOT_DIR / '.maestro/subflows/onboard_jellyfin_tv.yaml').read_text()
+        general = flow.index('tapOn: "(?s)^General.*"')
+        find_tv_mode = flow.index('element: "(?s)^Force TV mode.*"', general)
+        select_tv_mode = flow.index('tapOn: "(?s)^Force TV mode.*"', find_tv_mode)
+
+        self.assertLess(general, find_tv_mode)
+        self.assertLess(find_tv_mode, select_tv_mode)
+        self.assertIn('direction: DOWN', flow[find_tv_mode:select_tv_mode])
+        self.assertNotIn('tapOn: "(?s)^Appearance.*"', flow)
+
+    def test_fold_source_qa_uses_same_commit_with_maestro_timing(self) -> None:
+        workflow = (ROOT_DIR / '.github/workflows/foldable-android.yml').read_text()
+        self.assertIn('source_sha:', workflow)
+        self.assertIn('ref: ${{ inputs.source_sha || github.sha }}', workflow)
+        self.assertIn('source_sha: ${{ inputs.source_sha }}', workflow)
+        self.assertIn('[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]', workflow)
+        self.assertIn('--dart-define=PLEZY_MAESTRO_E2E=true', workflow)
+        self.assertIn('pleazyng-maestro.apk', workflow)
+        self.assertIn('MAESTRO_APK_PATH:', workflow)
+        self.assertIn('actions: read', workflow)
+        self.assertIn('contents: read', workflow)
+        self.assertIn('adb -s emulator-5554 uninstall org.snapetech.pleazyng', workflow)
+
+    def test_automotive_universal_uses_accelerated_x86_emulator(self) -> None:
+        orchestrator = (ROOT_DIR / '.github/workflows/foldable-android.yml').read_text()
+        workflow = (
+            ROOT_DIR / '.github/workflows/android-automotive-interactive-qa.yml'
+        ).read_text()
+        self.assertIn('automotive-universal', orchestrator)
+        self.assertIn(
+            "variant: ${{ inputs.target == 'automotive-universal'", orchestrator
+        )
+        self.assertIn("include: ${{ fromJSON(inputs.variant == 'universal'", workflow)
+        self.assertNotIn("inputs.variant == matrix.variant", workflow)
+        self.assertIn("'ubuntu-24.04' || 'macos-26'", workflow)
+        self.assertIn('system-images;android-36.1;android-automotive;x86_64', workflow)
+        self.assertIn(
+            'system-images;android-36.1;android-automotive;arm64-v8a', workflow
+        )
+        self.assertIn('test -c /dev/kvm', workflow)
+
+    def test_connector_flow_covers_categories_and_service_settings(self) -> None:
+        flow = (ROOT_DIR / '.maestro/subflows/settings_deep_checks.yaml').read_text()
+        for category, entry, card_title in (
+            ('Files & storage', 'WebDAV', 'WebDAV / Nextcloud'),
+            ('Reading & audio', 'Audiobookshelf', 'Audiobookshelf'),
+            ('Reading & audio', 'Podcasts', 'Podcasts'),
+            ('Tracking & requests', 'Trakt', 'Trakt'),
+            ('Tracking & requests', 'MyAnimeList', 'MyAnimeList'),
+            ('Tracking & requests', 'Seerr', 'Seerr'),
+            ('Games', 'Games', 'Games'),
+            ('Cloud streaming', 'Stremio-compatible add-ons', 'Stremio-compatible add-ons'),
+            ('Servers & live TV', 'Jellyfin', 'Jellyfin'),
+        ):
+            select = flow.index(f'- tapOn: "{category}"')
+            expected = (
+                '(?s)^Connected.*Jellyfin.*'
+                if entry == 'Jellyfin'
+                else f'(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), {card_title}$'
+            )
+            assert_entry = flow.index(f'- assertVisible: "{expected}"', select)
+            self.assertLess(select, assert_entry)
+        self.assertIn('visible: "Connectors"', flow)
+        self.assertIn('tapOn: "Service settings"', flow)
+        self.assertIn('(?s)^User-hosted relay.*', flow)
+        self.assertIn('(?s)^Linked catalog titles.*', flow)
+
+    def test_tv_device_onboarding_accepts_tv_jellyfin_label(self) -> None:
+        flow = (ROOT_DIR / '.maestro/subflows/onboard_jellyfin_tv_device.yaml').read_text()
+        self.assertIn('Connect to Jellyfin|Jellyfin or Emby|Wait', flow)
+        self.assertIn('Connect to Jellyfin|Jellyfin or Emby', flow)
+        chooser = flow.index('visible: "Which kind of server?"')
+        chooser_tap = flow.index('- tapOn: "(?s)^Connect to Jellyfin.*"', chooser)
+        form = flow.index('visible: "Add Jellyfin server"', chooser_tap)
+        self.assertLess(chooser, chooser_tap)
+        self.assertLess(chooser_tap, form)
+        self.assertIn('file: finish_jellyfin_tv_server_form.yaml', flow)
+        self.assertNotIn('tapOn: "Find server"', flow)
+
+        form_flow = (ROOT_DIR / '.maestro/subflows/finish_jellyfin_tv_server_form.yaml').read_text()
+        self.assertEqual(form_flow.count('pressKey: "Remote Dpad Down"'), 5)
+        self.assertEqual(form_flow.count('pressKey: "Remote Dpad Left"'), 2)
+        self.assertEqual(form_flow.count('pressKey: "Remote Dpad Center"'), 4)
+        self.assertEqual(form_flow.count('focused: true'), 8)
+        self.assertNotIn('tapOn: "Allow HTTP"', form_flow)
+        address_input = form_flow.index('- inputText: ${JELLYFIN_URL}')
+        first_next = form_flow.index('- tapOn: "Next field"', address_input)
+        user_key_positions = [form_flow.index(f'- tapOn: "{key}"', first_next) for key in 'maestro']
+        user_assertion = form_flow.index(r'(?s)^User name\\nUser name\\nmaestro$', first_next)
+        second_next = form_flow.index('- tapOn: "Next field"', user_assertion)
+        password_key_positions = [form_flow.index(f'- tapOn: "{key}"', second_next) for key in 'maestro']
+        password_done = form_flow.index('- tapOn: "Done"', password_key_positions[-1])
+        address_assertion = form_flow.index('- assertVisible:', password_done)
+        connect = form_flow.index('- tapOn: "(?s)^Connect.*"')
+        self.assertLess(address_input, first_next)
+        self.assertEqual(user_key_positions, sorted(user_key_positions))
+        self.assertLess(user_key_positions[-1], user_assertion)
+        self.assertEqual(password_key_positions, sorted(password_key_positions))
+        self.assertLess(user_assertion, second_next)
+        self.assertLess(password_key_positions[-1], password_done)
+        self.assertLess(password_done, connect)
+        self.assertLess(address_assertion, connect)
+        self.assertIn('assertVisible: "(?s)^Server address\\\\nServer address\\\\n${JELLYFIN_URL}$"', form_flow[address_assertion:connect])
+        quick_connect = form_flow.index('visible: "Waiting for you to approve this TV"')
+        password_fallback = form_flow.index('text: "(?s)^Use a password instead.*"', quick_connect)
+        connect_focus = form_flow.index('text: "(?s)^Connect.*"', password_fallback)
+        retry_sign_in = form_flow.index('- pressKey: "Remote Dpad Center"', connect_focus)
+        password_path = form_flow[password_fallback:retry_sign_in]
+        self.assertEqual(password_path.count('focused: true'), 6)
+        self.assertIn('pressKey: "Remote Dpad Left"', password_path)
+        self.assertEqual(password_path.count('pressKey: "Remote Dpad Down"'), 3)
+        self.assertLess(
+            password_path.index('text: "(?s)^Use Quick Connect.*"'),
+            password_path.index('text: "(?s)^Connect.*"'),
+        )
+        self.assertLess(quick_connect, password_fallback)
+
+    def test_tv_settings_flow_navigates_the_current_category_panes(self) -> None:
+        flow = (REGRESSION_FLOWS_DIR / "10_tv_settings_navigation.yaml").read_text()
+        open_settings = flow.index('visible: "Settings"')
+        repeat_start = flow.index("- repeat:", open_settings)
+        repeat_end = flow.index('- extendedWaitUntil:', repeat_start)
+        rail_navigation = flow[repeat_start:repeat_end]
+        self.assertIn("times: 24", rail_navigation)
+        self.assertIn("while:", rail_navigation)
+        self.assertIn("notVisible:", rail_navigation)
+        self.assertEqual(rail_navigation.count('pressKey: "Remote Dpad Down"'), 1)
+        self.assertNotIn('pressKey: "Remote Dpad Center"', rail_navigation)
+        self.assertIn('focused: true', rail_navigation)
+        self.assertIn('pressKey: "Remote Dpad Center"', flow[repeat_end:])
+        for label in (
+            "(?s)^Playback.*",
+            "(?s)^Servers and connections.*",
+            "(?s)^Services and accounts.*",
+        ):
+            self.assertIn(f'text: "{label}"', flow)
+        for label in (
+            "(?s)^When I press Play.*",
+            "(?s)^Quality at home.*",
+            "Maestro Movies",
+            "(?s)^Maestro Shows.*",
+            "(?s)^Seerr requests.*",
+            "(?s)^MyAnimeList.*",
+        ):
+            self.assertIn(f'"{label}"', flow)
+        self.assertEqual(flow.count('pressKey: "Remote Dpad Right"'), 3)
+        self.assertGreaterEqual(flow.count('- pressKey: "back"'), 5)
+        self.assertNotIn('tapOn:', flow)
+        self.assertNotIn('inputText:', flow)
+
+    def test_music_flow_matches_artist_cards_with_runtime_labels(self) -> None:
+        flow = (ROOT_DIR / ".maestro/real_flows/02_music_browse.yaml").read_text()
+        self.assertEqual(flow.count('visible: "(?s)^Maestro Artist.*"'), 2)
+
+    def test_auth_flow_waits_for_the_server_form_back_transition(self) -> None:
+        flow = (ROOT_DIR / ".maestro/flows/01_auth.yaml").read_text()
+        choice = '(?s)^Connect to Jellyfin.*'
+        entry = flow[
+            flow.index(f'assertVisible: "{choice}"') : flow.index(
+                'visible: "(?s)^Server URLs.*"'
+            )
+        ]
+        self.assertIn("maxRetries: 1", entry)
+        self.assertIn(f'tapOn: "{choice}"', entry)
+        self.assertIn('visible: "Add Jellyfin server"', entry)
+        self.assertIn('visible: "(?s)^Server address.*"', flow)
+        back = flow.index('text: "Back"\n          leftOf: "Add Jellyfin server"')
+        animation_wait = flow.index("waitForAnimationToEnd:", back)
+        home_assertion = flow.index('visible: "(?s)^(?:Sign in with Plex|Plex).*"', animation_wait)
+        self.assertLess(back, animation_wait)
+        self.assertLess(animation_wait, home_assertion)
+        self.assertIn('timeout: 10000', flow[home_assertion:])
+
+    def test_ipad_auth_flow_waits_for_the_server_form_back_transition(self) -> None:
+        flow = (ROOT_DIR / ".maestro/ios/01_auth_ipad.yaml").read_text()
+        back = flow.index('    text: "Back"\n    leftOf: "Add Jellyfin server"')
+        animation_wait = flow.index("waitForAnimationToEnd:", back)
+        home_wait = flow.index('visible: "Sign in with Plex"', animation_wait)
+
+        self.assertLess(back, animation_wait)
+        self.assertLess(animation_wait, home_wait)
+        self.assertIn("timeout: 10000", flow[home_wait:])
+
+    def test_ipad_auth_flow_waits_for_form_before_optional_keyboard_dismissal(self) -> None:
+        flow = (ROOT_DIR / ".maestro/ios/01_auth_ipad.yaml").read_text()
+        entry = flow[
+            flow.index('assertVisible: "Connect to Jellyfin"') : flow.index(
+                'assertVisible: "(?s)Server URLs.*"'
+            )
+        ]
+        self.assertIn('tapOn: "Connect to Jellyfin"', entry)
+        self.assertIn('visible: "Add Jellyfin server"', entry)
+        connect = entry.index('tapOn: "Connect to Jellyfin"')
+        form_wait = entry.index('visible: "Add Jellyfin server"', connect)
+        hide_keyboard = entry.index('text: "Hide keyboard"', form_wait)
+        self.assertLess(connect, hide_keyboard)
+        self.assertLess(form_wait, hide_keyboard)
+        self.assertIn("optional: true", entry[hide_keyboard:])
+        self.assertNotIn("- hideKeyboard", entry)
+        self.assertNotIn("maxRetries:", entry)
+        self.assertIn('leftOf: "Add Jellyfin server"', flow)
+        self.assertIn('above: "Find server"', flow)
+
+    def test_logout_flow_matches_the_current_confirmation_copy(self) -> None:
+        flow = (ROOT_DIR / ".maestro/flows/08_logout.yaml").read_text()
+        confirmation = "Log out of all profiles on this device?"
+        self.assertEqual(flow.count(confirmation), 2)
+        self.assertNotIn("Are you sure you want to log out?", flow)
+        self.assertIn('visible: "(?s)^(?:Sign in with Plex|Plex).*"', flow)
+        self.assertIn(confirmation, (ROOT_DIR / "lib/i18n/en.i18n.json").read_text())
 
     def test_basic_defaults(self) -> None:
         config = run_maestro.parse_config([], {})
@@ -135,6 +438,24 @@ class ParseConfigTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def test_tv_remote_regressions_are_qualified_only_in_the_tv_group(self) -> None:
+        tv_remote_flows = {
+            ".maestro/regression_flows/03_tv_library_focus.yaml",
+            ".maestro/regression_flows/04_tv_player_keys.yaml",
+            ".maestro/regression_flows/05_tv_next_episode_back.yaml",
+            ".maestro/regression_flows/10_tv_settings_navigation.yaml",
+        }
+
+        android_15 = _registered_regression_flows(
+            {"android-15": run_maestro_ci.GROUPS["android-15"]}
+        )
+        android_tv = _registered_regression_flows(
+            {"android-tv-device": run_maestro_ci.GROUPS["android-tv-device"]}
+        )
+
+        self.assertTrue(tv_remote_flows.isdisjoint(android_15))
+        self.assertSetEqual(android_tv, tv_remote_flows)
+
     def test_basic_routes_offline_only_flow_to_its_dedicated_ci_recipe(self) -> None:
         command = run_maestro.MaestroRunner(run_maestro.parse_config(["basic"], {})).maestro_command()
         self.assertIn("--exclude-tags", command)
@@ -205,6 +526,35 @@ class CommandTests(unittest.TestCase):
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_fixture_container_names_are_unique_and_docker_errors_are_reported(self) -> None:
+        config = run_maestro.parse_config([], {})
+        runners = [run_maestro.MaestroRunner(config), run_maestro.MaestroRunner(config)]
+        starts = [
+            subprocess.CompletedProcess(["docker", "run"], 0, stdout="fixture-one\n"),
+            subprocess.CompletedProcess(["docker", "run"], 0, stdout="fixture-two\n"),
+        ]
+
+        with patch.object(run_maestro, "_run_checked", side_effect=starts) as start:
+            for runner in runners:
+                runner._start_jellyfin()
+
+        names = [
+            call.args[0][call.args[0].index("--name") + 1]
+            for call in start.call_args_list
+        ]
+        self.assertNotEqual(names[0], names[1])
+        prefix = f"plezy-maestro-jellyfin-{config.jellyfin_port}-"
+        self.assertTrue(all(name.startswith(prefix) for name in names))
+
+        failure = subprocess.CalledProcessError(
+            125,
+            ["docker", "run"],
+            stderr="Docker container name is already in use",
+        )
+        with patch.object(run_maestro, "_run_checked", side_effect=failure):
+            with self.assertRaisesRegex(run_maestro.RunnerError, "already in use"):
+                runners[0]._start_jellyfin()
+
     def test_runner_failure_collects_diagnostics_and_cleans_up(self) -> None:
         config = run_maestro.parse_config([], {})
         with patch.object(run_maestro, "MaestroRunner") as runner_type:
@@ -216,6 +566,49 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(exit_status, 1)
         runner.collect_failure_diagnostics.assert_called_once_with(1)
         runner.cleanup.assert_called_once_with()
+
+    def test_opted_in_android_failure_collects_last_anr_and_trace_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            config = replace(
+                run_maestro.parse_config(["--device", "emulator-5566"], {}),
+                diagnostics_dir=Path(temporary),
+            )
+            runner = run_maestro.MaestroRunner(config)
+            with (
+                patch.dict(run_maestro.os.environ, {"MAESTRO_CAPTURE_ANR_TRACE": "true"}),
+                patch.object(runner, "_write_command_output") as write_output,
+                patch.object(
+                    run_maestro.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(
+                        ["adb", "root"], 0, stdout="restarting adbd as root\n", stderr=""
+                    ),
+                ) as run_command,
+                patch.object(runner, "_adb_run") as adb_run,
+                patch.object(run_maestro, "safe_urlopen", side_effect=OSError("offline")),
+                patch.object(run_maestro.shutil, "which", return_value=None),
+            ):
+                runner.collect_failure_diagnostics(1)
+
+        commands = [call.args[0] for call in write_output.call_args_list]
+        self.assertIn(("adb", "-s", "emulator-5566", "shell", "dumpsys", "activity", "lastanr"), commands)
+        self.assertIn(
+            ("adb", "-s", "emulator-5566", "shell", "dumpsys", "activity", "exit-info", run_maestro.APP_ID),
+            commands,
+        )
+        self.assertIn(
+            (
+                "adb",
+                "-s",
+                "emulator-5566",
+                "pull",
+                "/data/anr",
+                f"{temporary}/device-anr",
+            ),
+            commands,
+        )
+        self.assertEqual(run_command.call_args.args[0], ("adb", "-s", "emulator-5566", "root"))
+        adb_run.assert_called_once_with("wait-for-device", check=False, timeout=60)
 
     def test_image_build_retries_once(self) -> None:
         config = replace(run_maestro.parse_config(["build-image"], {}), jellyfin_build_attempts=2)
@@ -253,7 +646,20 @@ class LifecycleTests(unittest.TestCase):
 
 
 class CiGroupTests(unittest.TestCase):
-    def test_android_15_group_runs_every_suite_after_failure(self) -> None:
+    def test_android_15_group_can_stop_after_first_failed_suite(self) -> None:
+        expected_runs = len(run_maestro_ci.GROUPS["android-15"])
+        statuses = [0, 1, *([0] * (expected_runs - 2))]
+
+        with (
+            patch.object(run_maestro_ci.run_maestro, "main", side_effect=statuses) as run,
+            redirect_stdout(io.StringIO()),
+        ):
+            exit_status = run_maestro_ci.run_group("android-15", fail_fast=True)
+
+        self.assertEqual(exit_status, 1)
+        self.assertEqual(run.call_count, 2)
+
+    def test_android_15_group_continues_after_failure_without_fail_fast(self) -> None:
         expected_runs = len(run_maestro_ci.GROUPS["android-15"])
         statuses = [0, 1, *([0] * (expected_runs - 2))]
 
@@ -367,6 +773,15 @@ class CiGroupTests(unittest.TestCase):
         self.assertEqual(
             [invocation.args[0] for invocation in run.call_args_list], list(recipes)
         )
+
+    def test_ios_auth_flow_allows_slow_simulator_startup(self) -> None:
+        workflow = (ROOT_DIR / ".github/workflows/ios-interactive-qa.yml").read_text()
+        start = workflow.index("- name: Run the iOS authentication and server-choice flow")
+        end = workflow.index("- name: Create and install the iPad simulator app", start)
+        flow_step = workflow[start:end]
+
+        self.assertIn("timeout-minutes: 20", flow_step)
+        self.assertIn('MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"', flow_step)
 
     def test_group_stops_after_interruption(self) -> None:
         with (

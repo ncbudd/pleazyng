@@ -1,0 +1,19 @@
+appId: org.snapetech.pleazyng
+---
+- runFlow:
+    when:
+      notVisible: "(?s)^.*Audio & Subtitles$"
+    commands:
+      - extendedWaitUntil:
+          visible: "(?s)^(?:Show|Hide) playback controls$"
+          timeout: 15000
+      - runFlow:
+          when:
+            visible: "Show playback controls"
+          commands:
+            - tapOn:
+                text: "Show playback controls"
+                waitToSettleTimeoutMs: 0
+            - extendedWaitUntil:
+                visible: "Hide playback controls"
+                timeout: 5000

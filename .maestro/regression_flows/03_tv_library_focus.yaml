@@ -22,17 +22,16 @@ tags:
 - pressKey: "Remote Dpad Up"
 - pressKey: "Remote Dpad Right"
 - pressKey: "Remote Dpad Right"
-# Wait for the row before opening the sheet so occlusion is tested against the
-# grid, not an absent or stale match.
+# Wait for the initial focused card before moving into the alphabet rail.
 - extendedWaitUntil:
     visible: "(?s).*Alpha Archive.*"
     timeout: 15000
+# Reopen and close the first card before testing the rail. This restores focus
+# to a known first-column item after the Browse and library route transitions.
 - pressKey: "Remote Dpad Center"
 - extendedWaitUntil:
     visible: "Title"
     timeout: 10000
-# The grid remains mounted under the Stack; BlockSemantics is required for
-# occluded rows to disappear from Maestro's accessibility tree.
 - assertNotVisible: "(?s).*Alpha Archive.*"
 - pressKey: "Remote Dpad Center"
 - pressKey: "Remote Dpad Left"
@@ -43,14 +42,31 @@ tags:
 - extendedWaitUntil:
     visible: "(?s).*Alpha Archive.*"
     timeout: 15000
+# The number of poster columns changes with the device viewport. Keep moving
+# right until the selected A confirms focus has entered the alphabet rail.
 - repeat:
-    times: 8
+    times: 24
+    while:
+      notVisible:
+        text: "A"
+        focused: true
     commands:
       - pressKey: "Remote Dpad Right"
+- extendedWaitUntil:
+    visible:
+      text: "A"
+      focused: true
+    timeout: 15000
+# The rail is at A after returning to the first result, so M is 12 steps down.
 - repeat:
-    times: 13
+    times: 12
     commands:
       - pressKey: "Remote Dpad Down"
+- extendedWaitUntil:
+    visible:
+      text: "M"
+      focused: true
+    timeout: 15000
 - extendedWaitUntil:
     visible: "(?s).*Mike Matrix.*"
     timeout: 15000
@@ -60,13 +76,25 @@ tags:
     commands:
       - pressKey: "Remote Dpad Down"
 - extendedWaitUntil:
+    visible:
+      text: "Z"
+      focused: true
+    timeout: 15000
+- extendedWaitUntil:
     visible: "(?s).*Zulu Zone.*"
     timeout: 15000
 - assertNotVisible: "(?s).*Mike Matrix.*"
+- assertNotVisible: "0 selected"
 - pressKey: "Remote Dpad Left"
+- assertNotVisible: "0 selected"
+- assertVisible: "Select items"
+# This activation must open the focused movie's details, not start bulk select.
 - pressKey: "Remote Dpad Center"
 - extendedWaitUntil:
-    visible: "Play"
+    visible: "Title"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(?s).*Play.*"
     timeout: 15000
 - assertVisible: "(?s).*Zulu Zone.*"
 - pressKey: "back"

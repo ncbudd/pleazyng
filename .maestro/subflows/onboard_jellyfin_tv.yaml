@@ -15,9 +15,9 @@ appId: org.snapetech.pleazyng
           text: "Wait"
           optional: true
       - extendedWaitUntil:
-          visible: "Connect to Jellyfin"
+          visible: "(?s)^Connect to Jellyfin.*"
           timeout: 30000
-- tapOn: "Connect to Jellyfin"
+- tapOn: "(?s)^Connect to Jellyfin.*"
 - extendedWaitUntil:
     visible: "Add Jellyfin server"
     timeout: 10000
@@ -38,7 +38,7 @@ appId: org.snapetech.pleazyng
     commands:
       - tapOn: "Allow HTTP"
 - extendedWaitUntil:
-    visible: "Discover"
+    visible: "(?s)^(?:Discover|Home|Recently Added.*)$"
     timeout: 30000
 - tapOn: "M"
 - tapOn:
@@ -46,13 +46,12 @@ appId: org.snapetech.pleazyng
     below:
       text: "Profiles"
 - extendedWaitUntil:
-    visible: "(?s)^Appearance.*"
+    visible: "(?s)^General.*"
     timeout: 10000
-- tapOn: "(?s)^Appearance.*"
-- swipe:
-    start: 50%, 85%
-    end: 50%, 25%
-    duration: 500
+- tapOn: "(?s)^General.*"
+- scrollUntilVisible:
+    element: "(?s)^Force TV mode.*"
+    direction: DOWN
 - tapOn: "(?s)^Force TV mode.*"
 - extendedWaitUntil:
     visible:

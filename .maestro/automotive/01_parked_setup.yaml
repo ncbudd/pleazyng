@@ -1,0 +1,21 @@
+appId: org.snapetech.pleazyng
+name: Automotive parked account setup
+tags:
+  - e2e
+  - automotive
+  - onboarding
+---
+# The app has no launcher activity on Automotive. The workflow opens the
+# exported APPLICATION_PREFERENCES activity while the emulator is parked.
+- extendedWaitUntil:
+    visible: "(?s)^(?:Sign in with Plex|Wait).*"
+    timeout: 30000
+- assertVisible: "Show QR Code"
+- assertVisible: "(?s)^Connect to Jellyfin.*"
+- tapOn: "(?s)^Connect to Jellyfin.*"
+- extendedWaitUntil:
+    visible: "Add Jellyfin server"
+    timeout: 15000
+- assertVisible: "Find server"
+- tapOn: "Back"
+- assertVisible: "(?s)^(?:Sign in with Plex|Plex).*"

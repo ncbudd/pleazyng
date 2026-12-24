@@ -1,22 +1,127 @@
 name: Android foldable qualification
+run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.target || 'all' }}:${{ inputs.source_sha || 'release-apk' }}
 on:
+  workflow_call:
+    inputs:
+      release_run:
+        description: Build workflow run ID containing the Android x86_64 release APK
+        type: string
+        required: true
+      target:
+        description: Select a Fold, TV, Fire Tablet, universal Pixel Tablet, Automotive build form, iOS, iOS CocoaPods lock qualification, or legacy Android API 28 lane, or all device lanes.
+        type: string
+        required: false
+        default: all
+      source_sha:
+        description: Build the full interaction-test APK from this exact source commit; the release APK still runs posture smoke.
+        type: string
+        required: false
+        default: ''
+      flow_path:
+        description: Optional single .maestro flow path for the Fold or universal Pixel Tablet lane.
+        type: string
+        required: false
+        default: ''
+      ios_app_run_id:
+        description: Reuse a verified iOS simulator app checkpoint from a completed source-QA run.
+        type: string
+        required: false
+        default: ''
+      ios_app_run_attempt:
+        description: Attempt that produced the reusable iOS simulator app checkpoint.
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
     inputs:
       release_run:
         description: Build workflow run ID containing the Android x86_64 release APK
         type: string
         required: true
+      target:
+        description: Select a Fold, TV, Fire Tablet, universal Pixel Tablet, Automotive, iOS, or iOS CocoaPods lock lane, or all device lanes.
+        type: choice
+        options:
+          - all
+          - fold
+          - firetv
+          - tablet
+          - tablet-universal
+          - automotive
+          - automotive-universal
+          - automotive-amazon
+          - ios
+          - ios-podfile-lock
+          - android-legacy
+        required: false
+        default: all
+      source_sha:
+        description: Build the full interaction-test APK from this exact source commit; the release APK still runs posture smoke.
+        type: string
+        required: false
+        default: ''
+      flow_path:
+        description: Optional single .maestro flow path for the Fold or universal Pixel Tablet lane.
+        type: string
+        required: false
+        default: ''
+      ios_app_run_id:
+        description: Reuse a verified iOS simulator app checkpoint from a completed source-QA run.
+        type: string
+        required: false
+        default: ''
+      ios_app_run_attempt:
+        description: Attempt that produced the reusable iOS simulator app checkpoint.
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
   actions: read
 jobs:
   fold:
+    if: ${{ inputs.target == 'all' || inputs.target == 'fold' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          log-accepted-android-sdk-licenses: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Load the pinned Flutter version
+        if: ${{ inputs.source_sha != '' }}
+        shell: bash
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+      - name: Set up pinned Flutter for the interaction-test APK
+        if: ${{ inputs.source_sha != '' }}
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          cache-key: "trusted-build-v1-flutter-:os:-:channel:-:version:-:arch:-:hash:"
+          pub-cache: false
+      - name: Install pinned Maestro CLI
+        env:
+          MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl --fail --location --silent --show-error \
+            https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip \
+            --output "$archive"
+          echo "$MAESTRO_SHA256  $archive" | sha256sum --check --status
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/maestro/bin/maestro" --version
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-apk
@@ -25,22 +130,222 @@ jobs:
           run-id: ${{ inputs.release_run }}
       - name: Extract the release APK
         run: tar -xOzf "$RUNNER_TEMP/release-apk/pleazyng-android-x86_64.tar.gz" pleazyng.apk > "$RUNNER_TEMP/pleazyng.apk"
+      - name: Build same-source interaction-test APK
+        if: ${{ inputs.source_sha != '' }}
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]] || {
+            echo "Checked out $(git rev-parse HEAD), expected requested source $SOURCE_SHA." >&2
+            exit 1
+          }
+          python3 scripts/prepare_gradle_repositories.py
+          flutter pub get --enforce-lockfile --no-example
+          flutter build apk --debug --target-platform=android-x64 \
+            --dart-define=PLEZY_MAESTRO_E2E=true \
+            --dart-define=PLEZY_TEXT_INPUT_DIAGNOSTICS=true
+          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/pleazyng-maestro.apk"
       - name: Create a Pixel Fold emulator
         run: |
+          set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           system_image="system-images;android-36;google_apis;x86_64"
           sdkmanager "emulator" "platform-tools" "$system_image"
           echo no | avdmanager create avd -n fold -k "$system_image" -d pixel_fold
-          "$ANDROID_HOME/emulator/emulator" -avd fold -no-window -noaudio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/fold-emulator.log" 2>&1 &
-          adb wait-for-device
-          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          "$ANDROID_HOME/emulator/emulator" -avd fold -no-window -noaudio -no-snapshot -no-boot-anim \
+            -gpu swiftshader_indirect -memory 4096 -cores 4 -partition-size 4096 \
+            > "$RUNNER_TEMP/fold-emulator.log" 2>&1 &
+          echo "MAESTRO_DEVICE_ID=emulator-5554" >> "$GITHUB_ENV"
+          adb -s emulator-5554 wait-for-device
+          timeout 240 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          package_manager_ready=false
+          for attempt in $(seq 1 30); do
+            if timeout 5 adb -s emulator-5554 shell cmd package list packages >/dev/null 2>&1; then
+              package_manager_ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$package_manager_ready" != true ]]; then
+            echo 'Android package manager did not remain ready after boot.' >&2
+            exit 1
+          fi
       - name: Exercise release APK across postures
         run: |
-          adb install "$RUNNER_TEMP/pleazyng.apk"
+          adb -s emulator-5554 install -r --no-streaming "$RUNNER_TEMP/pleazyng.apk"
           python3 scripts/qa/android_fold_smoke.py
+      - name: Build the fixture-backed Jellyfin service
+        run: python3 scripts/maestro/run_maestro.py build-image
+      - name: Uninstall release APK before changing signing identity
+        if: ${{ inputs.source_sha != '' }}
+        run: adb -s emulator-5554 uninstall org.snapetech.pleazyng
+      - name: Run Android interaction coverage on the same-source QA APK
+        env:
+          MAESTRO_APK_PATH: ${{ inputs.source_sha != '' && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
+          MAESTRO_SKIP_BUILD: "true"
+          MAESTRO_SKIP_JELLYFIN_BUILD: "true"
+          MAESTRO_JELLYFIN_PORT: "18096"
+          MAESTRO_FLOW_PATH: ${{ inputs.flow_path }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$MAESTRO_FLOW_PATH" ]]; then
+            if [[ ! "$MAESTRO_FLOW_PATH" =~ ^\.maestro/(flows|regression_flows|media_flows|real_flows)/[A-Za-z0-9_-]+\.yaml$ ]]; then
+              echo 'Focused Maestro flow must be a YAML file directly under a supported .maestro flow directory.' >&2
+              exit 2
+            fi
+            test -f "$MAESTRO_FLOW_PATH"
+            python3 scripts/maestro/run_maestro.py basic --flow "$MAESTRO_FLOW_PATH"
+          else
+            python3 scripts/maestro/run_maestro_ci.py android-15 --fail-fast
+          fi
+      - name: Run destructive profile regressions on the disposable emulator
+        if: ${{ inputs.flow_path == '' }}
+        env:
+          MAESTRO_APK_PATH: ${{ inputs.source_sha != '' && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
+          MAESTRO_SKIP_BUILD: "true"
+          MAESTRO_SKIP_JELLYFIN_BUILD: "true"
+          MAESTRO_JELLYFIN_PORT: "18096"
+        run: python3 scripts/maestro/run_maestro_ci.py profile-regressions --disposable-emulator --fail-fast
       - name: Print emulator diagnostics
         if: failure()
         run: |
+          free -h
+          for file in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max \
+                      /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events; do
+            if [[ -r "$file" ]]; then
+              echo "--- $file"
+              cat "$file"
+            fi
+          done
+          dmesg --ctime 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process|memory cgroup' | tail -40 || true
           tail -100 "$RUNNER_TEMP/fold-emulator.log" || true
-          adb shell cmd device_state print-states || true
-          adb logcat -b crash -d || true
+          timeout --kill-after=5s 15s adb -s emulator-5554 shell cmd device_state print-states \
+            > "$RUNNER_TEMP/device-states.txt" 2>&1 || true
+          if [[ -f scripts/qa/capture_android_emulator_diagnostics.py ]]; then
+            python3 scripts/qa/capture_android_emulator_diagnostics.py \
+              --serial emulator-5554 --output-dir "$RUNNER_TEMP" --prefix fold --include-ui
+          else
+            echo 'Diagnostic helper is absent from the selected product source; using direct ADB capture.'
+            timeout --kill-after=5s 15s adb -s emulator-5554 logcat -d -b crash -t 300 \
+              > "$RUNNER_TEMP/fold-crash-log.txt" 2>&1 || true
+            timeout --kill-after=5s 15s adb -s emulator-5554 exec-out screencap -p \
+              > "$RUNNER_TEMP/fold-failure.png" 2>/dev/null || true
+            timeout --kill-after=5s 15s adb -s emulator-5554 shell uiautomator dump /sdcard/window.xml \
+              >/dev/null 2>&1 || true
+            timeout --kill-after=5s 15s adb -s emulator-5554 pull /sdcard/window.xml \
+              "$RUNNER_TEMP/fold-failure.xml" >/dev/null 2>&1 || true
+          fi
+          tail -100 "$RUNNER_TEMP/fold-crash-log.txt" || true
+      - name: Record release and Maestro APK identities
+        if: always()
+        run: |
+          sha256sum "$RUNNER_TEMP/pleazyng.apk" > "$RUNNER_TEMP/release-apk.sha256"
+          if [[ -f "$RUNNER_TEMP/pleazyng-maestro.apk" ]]; then
+            sha256sum "$RUNNER_TEMP/pleazyng-maestro.apk" > "$RUNNER_TEMP/maestro-apk.sha256"
+          fi
+      - name: Preserve Android interaction evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-release-interaction-evidence
+          path: |
+            build/maestro/**
+            build/maestro-real-jellyfin/**
+            build/maestro-media/**
+            build/maestro-tv/**
+            build/maestro-sheets/**
+            build/maestro-tracks/**
+            build/maestro-i18n/**
+            build/maestro-recovery/**
+            build/maestro-offline/**
+            build/maestro-profile-regressions/**
+            ${{ runner.temp }}/fold-emulator.log
+            ${{ runner.temp }}/device-states.txt
+            ${{ runner.temp }}/fold-crash-log.txt
+            ${{ runner.temp }}/fold-failure.png
+            ${{ runner.temp }}/fold-failure.xml
+            ${{ runner.temp }}/fold-diagnostic-collection.log
+            ${{ runner.temp }}/release-apk.sha256
+            ${{ runner.temp }}/maestro-apk.sha256
+          if-no-files-found: ignore
+          retention-days: 7
+
+  firetv:
+    if: ${{ inputs.target == 'all' || inputs.target == 'firetv' }}
+    name: Amazon Fire TV interactive qualification
+    uses: ./.github/workflows/android-firetv-interactive-qa.yml
+    with:
+      release_run: ${{ inputs.release_run }}
+      source_sha: ${{ inputs.source_sha }}
+    permissions:
+      actions: read
+      contents: read
+
+  android-legacy:
+    if: ${{ inputs.target == 'android-legacy' }}
+    name: Legacy Android API 28 interactive qualification
+    uses: ./.github/workflows/android-legacy-interactive-qa.yml
+    with:
+      release_run: ${{ inputs.release_run }}
+      source_sha: ${{ inputs.source_sha }}
+    permissions:
+      actions: read
+      contents: read
+
+  ios:
+    if: ${{ inputs.target == 'all' || inputs.target == 'ios' }}
+    name: iOS interactive qualification
+    uses: ./.github/workflows/ios-interactive-qa.yml
+    with:
+      release_run: ${{ inputs.release_run }}
+      source_sha: ${{ inputs.source_sha }}
+      source_app_run_id: ${{ inputs.ios_app_run_id }}
+      source_app_run_attempt: ${{ inputs.ios_app_run_attempt }}
+    permissions:
+      actions: read
+      contents: read
+
+  ios-podfile-lock:
+    if: ${{ inputs.target == 'ios-podfile-lock' }}
+    name: iOS CocoaPods lock qualification
+    uses: ./.github/workflows/ios-podfile-lock-qualification.yml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+    permissions:
+      contents: read
+
+  tablet:
+    if: ${{ inputs.target == 'all' || inputs.target == 'tablet' }}
+    name: Amazon Fire Tablet interactive qualification
+    uses: ./.github/workflows/android-tablet-interactive-qa.yml
+    with:
+      release_run: ${{ inputs.release_run }}
+      source_sha: ${{ inputs.source_sha }}
+    permissions:
+      actions: read
+      contents: read
+
+  tablet-universal:
+    if: ${{ inputs.target == 'all' || inputs.target == 'tablet-universal' }}
+    name: Universal Android Pixel Tablet interactive qualification
+    uses: ./.github/workflows/android-universal-tablet-interactive-qa.yml
+    with:
+      release_run: ${{ inputs.release_run }}
+      source_sha: ${{ inputs.source_sha }}
+      flow_path: ${{ inputs.flow_path }}
+    permissions:
+      actions: read
+      contents: read
+
+  automotive:
+    if: ${{ inputs.target == 'all' || inputs.target == 'automotive' || inputs.target == 'automotive-universal' || inputs.target == 'automotive-amazon' }}
+    name: Android Automotive media qualification
+    uses: ./.github/workflows/android-automotive-interactive-qa.yml
+    with:
+      release_run: ${{ inputs.release_run }}
+      variant: ${{ inputs.target == 'automotive-universal' && 'universal' || inputs.target == 'automotive-amazon' && 'amazon' || 'all' }}
+      source_sha: ${{ inputs.source_sha }}
+    permissions:
+      actions: read
+      contents: read

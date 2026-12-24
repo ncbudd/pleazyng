@@ -40,23 +40,42 @@ tags:
 - extendedWaitUntil:
     visible: "(?s)^.*Audio & Subtitles$"
     timeout: 30000
-# The pending pass is wall-clock driven: while playing, the OSD's auto-hide is
-# a real 30s timer in Maestro builds, so waiting for it to disappear observes
-# 30s of wall clock after this pick — past the deadline armed back at open.
+# The pending pass is wall-clock driven: while playing, the Maestro-only OSD
+# stays visible for 90s so slow hosted accessibility reads do not hide controls
+# mid-command. Waiting for it to disappear observes 90s after this pick, past
+# the automatic selection pass's 30s deadline armed back at open.
+- runFlow: ../subflows/reveal_playback_controls.yaml
+- extendedWaitUntil:
+    visible: "(?s)^(?:Play|Pause)$"
+    timeout: 30000
+# Track changes can leave the player running or paused. Normalize to paused
+# first, then resume explicitly so the pending-pass observation always starts
+# with active playback and a fresh OSD window.
 - runFlow:
     when:
-      visible: "Play"
+      visible: "(?s)^Pause$"
     commands:
-      - tapOn: "Play"
+      - tapOn:
+          text: "(?s)^Pause$"
+          waitToSettleTimeoutMs: 0
+      - extendedWaitUntil:
+          visible: "(?s)^Play$"
+          timeout: 15000
 - extendedWaitUntil:
-    visible: "Pause"
+    visible: "(?s)^Play$"
+    timeout: 15000
+- tapOn:
+    text: "(?s)^Play$"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "(?s)^Pause$"
     timeout: 20000
 - extendedWaitUntil:
     notVisible: "(?s)^.*Audio & Subtitles$"
-    timeout: 45000
-# Bring the chrome back.
-- tapOn:
-    point: 50%, 50%
+    timeout: 120000
+# The default click-on-video preference makes a surface tap play/pause. Use the
+# semantic control action so this check specifically reopens the player chrome.
+- runFlow: ../subflows/reveal_playback_controls.yaml
 - extendedWaitUntil:
     visible: "(?s)^.*Audio & Subtitles$"
     timeout: 30000

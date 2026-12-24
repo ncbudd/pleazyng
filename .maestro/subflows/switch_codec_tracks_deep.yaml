@@ -3,10 +3,25 @@ appId: org.snapetech.pleazyng
 - assertVisible: "${AUDIO_TRACK}"
 - tapOn:
     text: "${AUDIO_TRACK}"
-- extendedWaitUntil:
-    visible: "(?s)^.*Audio & Subtitles$"
-    timeout: 90000
-- tapOn: "(?s)^.*Audio & Subtitles$"
+- runFlow:
+    when:
+      notVisible: "${SHEET_MARKER}"
+    commands:
+      # The row marker can disappear while the sheet stays open. Its exact
+      # title distinguishes the open sheet from the longer player-button label.
+      - runFlow:
+          when:
+            notVisible: "(?s)^Audio & Subtitles$"
+          commands:
+            - runFlow:
+                file: reveal_playback_controls.yaml
+            - extendedWaitUntil:
+                visible: "(?s)^.*Audio & Subtitles$"
+                timeout: 15000
+            - tapOn: "(?s)^.*Audio & Subtitles$"
+      - extendedWaitUntil:
+          visible: "${SHEET_MARKER}"
+          timeout: 15000
 - repeat:
     times: 12
     while:
@@ -19,10 +34,35 @@ appId: org.snapetech.pleazyng
 - assertVisible: "${SUBTITLE_TRACK}"
 - tapOn:
     text: "${SUBTITLE_TRACK}"
-- extendedWaitUntil:
-    visible: "(?s)^.*Audio & Subtitles$"
-    timeout: 90000
-- tapOn: "(?s)^.*Audio & Subtitles$"
+- runFlow:
+    when:
+      notVisible: "${SHEET_MARKER}"
+    commands:
+      # The row marker can disappear while the sheet stays open. Its exact
+      # title distinguishes the open sheet from the longer player-button label.
+      - runFlow:
+          when:
+            notVisible: "(?s)^Audio & Subtitles$"
+          commands:
+            - runFlow:
+                file: reveal_playback_controls.yaml
+            - extendedWaitUntil:
+                visible: "(?s)^.*Audio & Subtitles$"
+                timeout: 15000
+            - tapOn: "(?s)^.*Audio & Subtitles$"
+      - extendedWaitUntil:
+          visible: "${SHEET_MARKER}"
+          timeout: 15000
+      - repeat:
+          times: 12
+          while:
+            notVisible: "${SUBTITLE_TRACK}"
+          commands:
+            - swipe:
+                start: 70%, 82%
+                end: 70%, 68%
+                duration: 300
+- assertVisible: "${AUDIO_TRACK}"
 - assertVisible:
     text: "${AUDIO_TRACK}"
     selected: true

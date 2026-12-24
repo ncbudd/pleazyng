@@ -10,7 +10,7 @@ appId: org.snapetech.pleazyng
           permissions:
             all: allow
       - extendedWaitUntil:
-          visible: "(?s)^(?:Connect to Jellyfin|Wait).*"
+          visible: "(?s)^(?:Connect to Jellyfin|Jellyfin or Emby|Wait).*"
           timeout: 30000
       - runFlow:
           when:
@@ -18,39 +18,19 @@ appId: org.snapetech.pleazyng
           commands:
             - tapOn: "Wait"
       - extendedWaitUntil:
-          visible: "Connect to Jellyfin"
+          visible: "(?s)^(?:Connect to Jellyfin|Jellyfin or Emby).*"
           timeout: 30000
-- tapOn: "Connect to Jellyfin"
+- tapOn: "(?s)^(?:Connect to Jellyfin|Jellyfin or Emby).*"
+- runFlow:
+    when:
+      visible: "Which kind of server?"
+    commands:
+      - tapOn: "(?s)^Connect to Jellyfin.*"
 - extendedWaitUntil:
     visible: "Add Jellyfin server"
     timeout: 15000
-- tapOn: "(?s)Server URLs.*"
-- inputText: ${JELLYFIN_URL}
-- tapOn: "Find server"
-# Quick Connect is awkward on a remote and needs another device, so use the
-# username form as fallback.
-- extendedWaitUntil:
-    visible: "(?s)^(?:Username|Cancel)$"
-    timeout: 30000
 - runFlow:
-    when:
-      notVisible: "Username"
-    commands:
-      - tapOn: "Cancel"
+    file: finish_jellyfin_tv_server_form.yaml
 - extendedWaitUntil:
-    visible: "Username"
-    timeout: 20000
-- tapOn: "Username"
-- inputText: "maestro"
-- tapOn: "Password"
-- inputText: "maestro"
-- tapOn: "Sign in"
-- runFlow:
-    when:
-      visible: "Unencrypted connection"
-    commands:
-      - tapOn: "Allow HTTP"
-- extendedWaitUntil:
-    visible:
-      id: "tv_browse_rail_selection"
+    visible: "Recently Added in Maestro Movies"
     timeout: 45000

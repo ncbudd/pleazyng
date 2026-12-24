@@ -12,22 +12,50 @@ tags:
           permissions:
             all: allow
       - extendedWaitUntil:
-          visible: "(?s)^(?:Sign in with Plex|Wait).*"
+          # Phone onboarding names the action "Sign in with Plex". The TV
+          # layout presents the same choice as the shorter "Plex" row.
+          visible: "(?s)^(?:Sign in with Plex|Plex|Wait).*"
           timeout: 30000
       - tapOn:
           text: "Wait"
           optional: true
       - extendedWaitUntil:
-          visible: "Sign in with Plex"
+          visible: "(?s)^(?:Sign in with Plex|Plex).*"
           timeout: 30000
-- assertVisible: "Show QR Code"
-- assertVisible: "Connect to Jellyfin"
-- tapOn: "Connect to Jellyfin"
+- runFlow:
+    when:
+      visible: "Sign in with Plex"
+    commands:
+      - assertVisible: "Show QR Code"
+- assertVisible: "(?s)^Connect to Jellyfin.*"
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn: "(?s)^Connect to Jellyfin.*"
+      - extendedWaitUntil:
+          visible: "Add Jellyfin server"
+          timeout: 10000
+- runFlow:
+    when:
+      visible: "(?s)^Server URLs.*"
+    commands:
+      - assertVisible: "Find server"
+      # Target the page arrow; Android also exposes an IME navigation item named Back.
+      - tapOn:
+          text: "Back"
+          leftOf: "Add Jellyfin server"
+          above: "Find server"
+- runFlow:
+    when:
+      visible: "(?s)^Server address.*"
+    commands:
+      - assertVisible: "(?s)^User name.*"
+      - assertVisible: "(?s)^Password.*"
+      - assertVisible: "(?s)^Connect.*"
+      # The TV form uses system Back instead of a toolbar arrow.
+      - back
+- waitForAnimationToEnd:
+    timeout: 5000
 - extendedWaitUntil:
-    visible: "Add Jellyfin server"
+    visible: "(?s)^(?:Sign in with Plex|Plex).*"
     timeout: 10000
-- assertVisible: "(?s)Server URLs.*"
-- assertVisible: "Find server"
-# Use the route control: hideKeyboard may itself send Back when the IME is absent.
-- tapOn: "Back"
-- assertVisible: "Sign in with Plex"

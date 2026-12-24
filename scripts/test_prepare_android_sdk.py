@@ -303,6 +303,39 @@ class AndroidSdkTests(unittest.TestCase):
                         source,
                     )
 
+    def test_foldable_qualification_sets_up_android_sdkmanager(self):
+        source = (MODULE.ROOT / ".github/workflows/foldable-android.yml").read_text()
+        setup = source.index("uses: android-actions/setup-android@")
+        sdkmanager = source.index('sdkmanager "emulator"', setup)
+        launch = source.index('emulator" -avd fold', sdkmanager)
+        self.assertLess(setup, sdkmanager)
+        self.assertLess(sdkmanager, launch)
+        self.assertIn("cmdline-tools-version: '15859902'", source[setup:sdkmanager])
+
+    def test_foldable_interactive_qa_dispatch_is_independent_of_release(self):
+        foldable = (MODULE.ROOT / ".github/workflows/foldable-android.yml").read_text()
+        self.assertRegex(foldable, r"(?m)^  workflow_call:\n")
+        self.assertRegex(foldable, r"(?m)^  workflow_dispatch:\n")
+        self.assertIn("release_run:", foldable)
+
+        release = (MODULE.ROOT / ".github/workflows/build.yml").read_text()
+        self.assertNotIn("foldable-android.yml", release)
+        self.assertNotIn("qualify-android-foldable", release)
+
+    def test_foldable_workflow_dispatches_the_reusable_firetv_ui_lane(self):
+        foldable = (MODULE.ROOT / ".github/workflows/foldable-android.yml").read_text()
+        firetv = (MODULE.ROOT / ".github/workflows/android-firetv-interactive-qa.yml").read_text()
+        self.assertIn("type: choice", foldable)
+        self.assertIn("- firetv", foldable)
+        self.assertIn("inputs.target == 'all' || inputs.target == 'firetv'", foldable)
+        self.assertIn("uses: ./.github/workflows/android-firetv-interactive-qa.yml", foldable)
+        self.assertRegex(firetv, r"(?m)^  workflow_call:\n")
+        self.assertIn("scripts/qa/test_firetv_emulator.py", firetv)
+        self.assertIn("android-15 --fail-fast", firetv)
+        self.assertIn("android-tv-device --fail-fast", firetv)
+        self.assertIn("profile-regressions", firetv)
+        self.assertIn("--disposable-emulator --fail-fast", firetv)
+
 
 if __name__ == "__main__":
     unittest.main()

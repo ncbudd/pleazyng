@@ -1,19 +1,64 @@
 appId: org.snapetech.pleazyng
 ---
+- assertNotVisible: "Chapters and bookmarks"
+- assertVisible: "${SUBTITLE_TRACK}"
 - assertVisible: "${AUDIO_TRACK}"
 - tapOn:
     text: "${AUDIO_TRACK}"
+# Source-track changes can spend several seconds renegotiating the server
+# stream. Wait for the old sheet row to disappear before deciding whether it
+# needs to be reopened; Maestro's runFlow condition otherwise reads it while
+# the reload is still in progress and skips the reopen path.
 - extendedWaitUntil:
-    visible: "(?s)^.*Audio & Subtitles$"
-    timeout: 90000
-- tapOn: "(?s)^.*Audio & Subtitles$"
+    notVisible: "${SUBTITLE_TRACK}"
+    timeout: 30000
+# Track selection can leave this sheet open on Android. Reopen it only when
+# the selected row has disappeared, or the header toggle would close it.
+- runFlow:
+    when:
+      notVisible: "${SUBTITLE_TRACK}"
+    commands:
+      # The selected row may disappear while the sheet stays open. Its exact
+      # title distinguishes the open sheet from the longer player-button label.
+      - runFlow:
+          when:
+            notVisible: "(?s)^Audio & Subtitles$"
+          commands:
+            - runFlow:
+                file: reveal_playback_controls.yaml
+            - extendedWaitUntil:
+                visible: "(?s)^.*Audio & Subtitles$"
+                timeout: 15000
+            - tapOn: "(?s)^.*Audio & Subtitles$"
+      - extendedWaitUntil:
+          visible: "${SUBTITLE_TRACK}"
+          timeout: 15000
+- assertNotVisible: "Chapters and bookmarks"
 - assertVisible: "${SUBTITLE_TRACK}"
 - tapOn:
     text: "${SUBTITLE_TRACK}"
 - extendedWaitUntil:
-    visible: "(?s)^.*Audio & Subtitles$"
-    timeout: 90000
-- tapOn: "(?s)^.*Audio & Subtitles$"
+    notVisible: "${SUBTITLE_TRACK}"
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible: "${SUBTITLE_TRACK}"
+    commands:
+      # The selected row may disappear while the sheet stays open. Its exact
+      # title distinguishes the open sheet from the longer player-button label.
+      - runFlow:
+          when:
+            notVisible: "(?s)^Audio & Subtitles$"
+          commands:
+            - runFlow:
+                file: reveal_playback_controls.yaml
+            - extendedWaitUntil:
+                visible: "(?s)^.*Audio & Subtitles$"
+                timeout: 15000
+            - tapOn: "(?s)^.*Audio & Subtitles$"
+      - extendedWaitUntil:
+          visible: "${SUBTITLE_TRACK}"
+          timeout: 15000
 - assertVisible:
     text: "${AUDIO_TRACK}"
     selected: true

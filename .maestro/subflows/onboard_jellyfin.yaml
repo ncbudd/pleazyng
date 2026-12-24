@@ -18,43 +18,41 @@ appId: org.snapetech.pleazyng
           commands:
             - tapOn: "Wait"
       - extendedWaitUntil:
-          visible: "Connect to Jellyfin"
+          visible: "(?s)^Connect to Jellyfin.*"
           timeout: 30000
-- tapOn: "Connect to Jellyfin"
+- tapOn: "(?s)^Connect to Jellyfin.*"
 - extendedWaitUntil:
     visible: "Add Jellyfin server"
     timeout: 10000
-- tapOn: "(?s)Server URLs.*"
-- inputText: ${JELLYFIN_URL}
-- tapOn: "Find server"
-- extendedWaitUntil:
-    visible: "Maestro Jellyfin"
-    timeout: 15000
-- tapOn: "Username"
-- inputText: "maestro"
-- tapOn: "Password"
-- inputText: "maestro"
-- pressKey: ENTER
-# This suite signs in only to its disposable local HTTP fixture. Keep the
-# application's consent dialog enabled and accept it as part of onboarding.
 - runFlow:
     when:
-      visible: "Unencrypted connection"
-    commands:
-      - tapOn: "Allow HTTP"
-- retry:
-    maxRetries: 1
+      visible: "(?s)^Server address.*"
     commands:
       - runFlow:
-          when:
-            visible: "Sign in"
-          commands:
-            - tapOn: "Sign in"
+          file: finish_jellyfin_tv_server_form.yaml
+- runFlow:
+    when:
+      visible: "(?s)^Server URLs.*"
+    commands:
+      - tapOn: "(?s)Server URLs.*"
+      - inputText: ${JELLYFIN_URL}
+      - tapOn: "Find server"
+      - extendedWaitUntil:
+          visible: "Maestro Jellyfin"
+          timeout: 15000
+      - tapOn: "Username"
+      - inputText: "maestro"
+      - tapOn: "Password"
+      - inputText: "maestro"
+      - hideKeyboard
+      # This suite signs in only to its disposable local HTTP fixture. Keep the
+      # application's consent dialog enabled and accept it as part of onboarding.
+      - tapOn: "Sign in"
       - runFlow:
           when:
             visible: "Unencrypted connection"
           commands:
             - tapOn: "Allow HTTP"
-      - extendedWaitUntil:
-          visible: "Discover"
-          timeout: 30000
+- extendedWaitUntil:
+    visible: "(?s)^Recently Added.*$"
+    timeout: 30000

@@ -3,20 +3,85 @@ name: Start and exit video playback
 tags:
   - e2e
   - playback
+env:
+  TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}
 ---
+- evalScript: ${output.useTvRemoteNavigation = TV_REMOTE_NAV === "true"}
 - runFlow: ../subflows/ensure_onboarded.yaml
-- tapOn: "(?s)^Libraries.*"
-- tapOn: "Browse"
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - repeat:
+          times: 4
+          while:
+            notVisible: "Search"
+          commands:
+            - pressKey: "Remote Dpad Left"
+            - waitForAnimationToEnd:
+                timeout: 1000
+      - assertVisible: "Search"
+      - tapOn: "Search"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - tapOn: "(?s)^Search.*"
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - extendedWaitUntil:
+          visible: "Search everything"
+          timeout: 10000
+      - tapOn: "Search everything"
+      - inputText: "Maestro"
+      - tapOn: "Search"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - extendedWaitUntil:
+          visible: "Search movies, shows, music..."
+          timeout: 10000
+      - tapOn: "Search movies, shows, music..."
+      - inputText: "Maestro"
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - pressKey: ENTER
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - pressKey: ENTER
 - extendedWaitUntil:
-    visible: "(?s).*Alpha Archive.*"
+    visible: "(?s).*Maestro Movie.*"
     timeout: 15000
-- tapOn: "(?s).*Alpha Archive.*"
+- tapOn: "(?s).*Maestro Movie.*"
 - extendedWaitUntil:
-    visible: "Play"
+    visible: "(?s)^Play.*"
     timeout: 15000
-- tapOn:
-    text: "Play"
-    waitToSettleTimeoutMs: 1000
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - tapOn:
+          text: "(?s)^Play.*"
+          waitToSettleTimeoutMs: 1000
+      - runFlow:
+          when:
+            visible: "(?s)^Play.*"
+          commands:
+            - pressKey: "Remote Dpad Center"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - tapOn:
+          text: "(?s)^Play.*"
+          waitToSettleTimeoutMs: 1000
 - runFlow:
     when:
       platform: iOS
@@ -25,15 +90,38 @@ tags:
           visible: "Video timeline"
           timeout: 20000
       - extendedWaitUntil:
-          visible: "(?s).*Alpha Archive.*\\n0min\\n0:(?:0[1-9]|[1-5][0-9])\\n-.*"
+          visible: "(?s).*Maestro Movie.*\\n0min\\n0:(?:0[1-9]|[1-5][0-9])\\n-.*"
           timeout: 10000
 - runFlow:
     when:
       platform: Android
     commands:
+      - runFlow:
+          when:
+            true: ${output.useTvRemoteNavigation}
+          commands:
+            # TV playback starts with chrome hidden. Confirm that the title and
+            # loading state have left before using Select to reveal the player.
+            - extendedWaitUntil:
+                notVisible: "Overview"
+                timeout: 30000
+            - extendedWaitUntil:
+                notVisible: "Loading video"
+                timeout: 30000
+            - assertNotVisible: "(?s)^(Play|Pause)$"
+            - pressKey: "Remote Dpad Center"
+      - runFlow:
+          when:
+            true: ${!output.useTvRemoteNavigation}
+          commands:
+            - runFlow:
+                when:
+                  visible: "Show playback controls"
+                commands:
+                  - tapOn: "Show playback controls"
       - extendedWaitUntil:
           visible: "Pause"
-          timeout: 20000
+          timeout: 60000
 - runFlow:
     when:
       platform: iOS
@@ -47,10 +135,43 @@ tags:
     when:
       platform: Android
     commands:
-      - back
-      - extendedWaitUntil:
-          notVisible: "Pause"
-          timeout: 10000
-      - extendedWaitUntil:
-          visible: "Overview"
-          timeout: 10000
+      - runFlow:
+          when:
+            true: ${output.useTvRemoteNavigation}
+          commands:
+            # Android TV consumes Back once to hide player chrome; a second
+            # press returns to the title overview.
+            - pressKey: "back"
+            - extendedWaitUntil:
+                notVisible: "(?s)^Pause$"
+                timeout: 10000
+            - assertNotVisible: "Overview"
+            - pressKey: "back"
+            - extendedWaitUntil:
+                visible: "Overview"
+                timeout: 10000
+      - runFlow:
+          when:
+            true: ${!output.useTvRemoteNavigation}
+          commands:
+            - tapOn: "Back"
+            - extendedWaitUntil:
+                visible: "Overview"
+                timeout: 10000
+            - tapOn:
+                text: "(?s)^(?:Play|Resume)$"
+                waitToSettleTimeoutMs: 1000
+            - extendedWaitUntil:
+                visible: "Pause"
+                timeout: 60000
+            # Depending on the player layout, Android Back either exits
+            # directly or first hides the controls. Retry while needed.
+            - back
+            - runFlow:
+                when:
+                  notVisible: "Overview"
+                commands:
+                  - back
+            - extendedWaitUntil:
+                visible: "Overview"
+                timeout: 10000

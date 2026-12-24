@@ -8,13 +8,10 @@ appId: org.snapetech.pleazyng
 - back
 - assertVisible: "(?s)^Appearance.*"
 - tapOn: "(?s)^Video Playback.*"
-- extendedWaitUntil:
-    visible: "(?s)^Player.*"
-    timeout: 10000
 - repeat:
-    times: 12
+    times: 16
     while:
-      notVisible: "(?s)^Subtitle Styling.*"
+      notVisible: "(?s)^Advanced.*"
     commands:
       - swipe:
           start: 50%, 80%
@@ -22,18 +19,25 @@ appId: org.snapetech.pleazyng
           duration: 400
       - waitForAnimationToEnd:
           timeout: 1500
+- assertVisible: "(?s)^Advanced.*"
+- tapOn: "Advanced"
+- scrollUntilVisible:
+    element: "(?s)^Player Backend.*"
+    direction: DOWN
+    timeout: 30000
+    speed: 80
+- assertVisible: "(?s)^Player Backend.*"
+- scrollUntilVisible:
+    element: "(?s)^Subtitle Styling.*"
+    direction: UP
+    timeout: 60000
+    speed: 80
 - assertVisible: "(?s)^Subtitle Styling.*"
-- repeat:
-    times: 12
-    while:
-      notVisible: "(?s)^Seek & Timing.*"
-    commands:
-      - swipe:
-          start: 50%, 80%
-          end: 50%, 40%
-          duration: 400
-      - waitForAnimationToEnd:
-          timeout: 1500
+- scrollUntilVisible:
+    element: "(?s)^Seek & Timing.*"
+    direction: DOWN
+    timeout: 30000
+    speed: 80
 - assertVisible: "(?s)^Seek & Timing.*"
 - back
 - extendedWaitUntil:
@@ -49,41 +53,91 @@ appId: org.snapetech.pleazyng
     timeout: 10000
 - tapOn: "(?s)^Services.*"
 - extendedWaitUntil:
-    visible: "Services"
+    visible: "Connectors"
     timeout: 10000
-- assertVisible: "(?s)^Files and books.*"
-- assertVisible: "(?s)^Podcasts.*"
-- scrollUntilVisible:
-    element: "(?s)^Trakt.*"
-    direction: DOWN
-- assertVisible: "(?s)^Trakt.*"
-- scrollUntilVisible:
-    element: "(?s)^MyAnimeList.*"
-    direction: DOWN
-- assertVisible: "(?s)^MyAnimeList.*"
-- scrollUntilVisible:
-    element: "(?s)^AniList.*"
-    direction: DOWN
-- assertVisible: "(?s)^AniList.*"
-- scrollUntilVisible:
-    element: "(?s)^Simkl.*"
-    direction: DOWN
-- assertVisible: "(?s)^Simkl.*"
-- scrollUntilVisible:
-    element: "(?s)^MDBList.*"
-    direction: DOWN
-- assertVisible: "(?s)^MDBList.*"
-- scrollUntilVisible:
-    element: "(?s)^Seerr.*"
-    direction: DOWN
-- assertVisible: "(?s)^Seerr.*"
-- scrollUntilVisible:
-    element: "(?s)^Cloud & add-on streaming.*"
-    direction: DOWN
-- assertVisible: "(?s)^Cloud & add-on streaming.*"
-- scrollUntilVisible:
-    element: "(?s)^Hardcover.*"
-    direction: DOWN
-- assertVisible: "(?s)^Hardcover.*"
+- assertVisible: "(?s)^Servers & live TV.*"
+- assertVisible: "(?s)^Files & storage.*"
+- assertVisible: "(?s)^Reading & audio.*"
+- assertVisible: "(?s)^Tracking & requests.*"
+- assertVisible: "(?s)^Games.*"
+- assertVisible: "(?s)^Cloud streaming.*"
+- assertVisible: "(?s)^Connected.*Jellyfin.*"
+- tapOn: "Files & storage"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), WebDAV / Nextcloud$"
+- tapOn: "Reading & audio"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), Audiobookshelf$"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), Podcasts$"
+- tapOn: "Tracking & requests"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), Trakt$"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), MyAnimeList$"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), Seerr$"
+- tapOn: "Games"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), Games$"
+- tapOn: "Cloud streaming"
+- assertVisible: "(?s)^.*?, (?:Add|Connect|Open|Manage|Set up|View requirements), Stremio-compatible add-ons$"
+- tapOn: "Servers & live TV"
+- assertVisible: "(?s)^Connected.*Jellyfin.*"
+- tapOn: "Service settings"
+- extendedWaitUntil:
+    visible: "(?s)^Service settings.*"
+    timeout: 10000
+- assertVisible: "(?s)^User-hosted relay.*"
+- assertVisible: "(?s)^Linked catalog titles.*"
+- tapOn: "(?s)^Linked catalog titles.*"
+- extendedWaitUntil:
+    visible: "No matches found"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: "(?s)^Service settings.*"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: "(?s)^Connectors.*"
+    timeout: 10000
+- tapOn: "Games"
+- tapOn: "(?s)^.*?, Open, Games$"
+- extendedWaitUntil:
+    visible: "(?s)^Games.*"
+    timeout: 15000
+- assertVisible: "Bring your games together"
+- assertVisible: "Find computers"
+- tapOn: "Game connections"
+- extendedWaitUntil:
+    visible: "Your computers"
+    timeout: 10000
+- assertVisible: "Your computers"
+- assertVisible: "Find computers"
+- tapOn: "Add computer"
+- assertVisible: "Computer name"
+- assertVisible: "IP address or hostname"
+- assertVisible: "Service port"
+- assertVisible: "MAC address (optional)"
+- assertVisible: "Save computer"
+- assertVisible: "Cancel"
+- tapOn: "Save computer"
+- assertVisible: "Enter a valid hostname or IP address, without a URL, and a port from 1 to 65534."
+- tapOn:
+    text: "(?s)^Streaming service.*Sunshine / Moonlight$"
+- assertVisible: "Steam Remote Play"
+- tapOn: "Steam Remote Play"
+- tapOn: "Cancel"
+- assertVisible: "Your computers"
+- back
+- extendedWaitUntil:
+    visible: "(?s)^Games.*"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: "(?s)^Connectors.*"
+    timeout: 10000
+- tapOn: "Service settings"
+- extendedWaitUntil:
+    visible: "(?s)^Service settings.*"
+    timeout: 10000
+- tapOn: "(?s)^Show Games for this profile.*"
+- back
+- assertVisible: "Connectors"
 - back
 - assertVisible: "(?s)^Services.*"
+- runFlow: settings_search_destinations.yaml

@@ -12,9 +12,9 @@ tags:
 # the language preference persists and affects every later selector.
 - runFlow: ../subflows/onboard_jellyfin.yaml
 - runFlow: ../subflows/open_settings.yaml
-- tapOn: "(?s)^Appearance.*"
+- tapOn: "(?s)^General.*"
 - extendedWaitUntil:
-    visible: "(?s).*Theme.*"
+    visible: "(?s)^Language.*"
     timeout: 15000
 - tapOn: "(?s)^Language.*"
 - extendedWaitUntil:
@@ -46,7 +46,7 @@ tags:
 - assertVisible: "(?s)^İndirmeler.*"
 - assertVisible: "Keşfet"
 - assertNotVisible: "(?s)^Libraries.*"
-- assertNotVisible: "Discover"
+- assertNotVisible: "(?s)^(?:Discover|Home|Recently Added.*)$"
 # Restore English before leaving the device; the locale preference outlives launchApp.
 - repeat:
     times: 3
@@ -65,9 +65,9 @@ tags:
     timeout: 15000
 - assertVisible: "(?s)^Servisler.*"
 - assertVisible: "(?s)^Video Oynatma.*"
-- tapOn: "(?s)^Görünüm.*"
+- tapOn: "(?s)^Genel.*"
 - extendedWaitUntil:
-    visible: "(?s).*Tema.*"
+    visible: "(?s)^Dil.*"
     timeout: 15000
 - tapOn: "(?s)^Dil.*"
 - extendedWaitUntil:
@@ -75,7 +75,7 @@ tags:
     timeout: 10000
 - tapOn: "English"
 - extendedWaitUntil:
-    visible: "(?s)^Libraries.*"
+    visible: "(?s)^(?:Libraries|Recently Added.*)$"
     timeout: 30000
-- assertVisible: "Discover"
+- assertVisible: "(?s)^(?:Discover|Home|Recently Added.*)$"
 - assertNotVisible: "(?s)^Kitaplıklar.*"
