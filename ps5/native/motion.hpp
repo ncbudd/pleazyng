@@ -31,7 +31,7 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
     int pitch=(f->width+15)/16,ten=f->format==AV_PIX_FMT_YUV420P10LE;
     float divisor=ten?1024.f:256.f;
     for(int row=top;row<end;row++){
-        float *input=plz_anvil_row(&r->net,0,row)+(side<0?0:3);
+        float *input=side<0?plz_anvil_write_row(&r->net,0,row,6):plz_anvil_row(&r->net,0,row)+3;
         for(int col=0;col<r->net.w;col++){
             int x=plz_reflect(col,f->width),y=plz_reflect(row,f->height);
             plz_flow v=r->field[(y/16)*pitch+x/16];
@@ -127,29 +127,38 @@ static void plz_commit_pair(void *arg,int job,int jobs){
     }
 }
 
-static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m){
+enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE};
+
+static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m,int64_t deadline){
     const int w=m->width,h=m->height,pw=(w+15)&~15,ph=(h+15)&~15;
-    if(!plz_anvil_size(&r->net,pw,ph))return 0;
+    if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
+    if(!plz_anvil_size(&r->net,pw,ph))return PLZ_REFINE_UNAVAILABLE;
+    if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
     av_fast_malloc(&r->delta,&r->capacity,(size_t)w*h*3/2*sizeof(*r->delta));
-    if(!r->delta)return 0;
+    if(!r->delta)return PLZ_REFINE_UNAVAILABLE;
     int full=b->color_range==AVCOL_RANGE_JPEG,scale=b->format==AV_PIX_FMT_YUV420P10LE?4:1;
     int hd=b->colorspace==AVCOL_SPC_BT709 || (b->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720);
     float kr=hd?.2126f:.299f,kb=hd?.0722f:.114f,yscale=full?255:219,cscale=full?255:224;
     plz_refine_job job={.r=r,.a=a,.b=b,.m=m,.kr=kr,.kb=kb,.yscale=yscale,.cscale=cscale,
                         .black=full?0:16,.scale=scale};
     for(int step=1;step<=r->net.steps;step++){
+        if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
         const int *begin=r->net.stop[step-1],*end=r->net.stop[step];
         job.first=begin[0];job.count=end[0]-job.first;
         plz_anvil_phase(&r->net,plz_prepare_pair,&job,job.count);
-        plz_anvil_run(&r->net,step);
+        if(!plz_anvil_run(&r->net,step,deadline) || plz_anvil_expired(deadline))
+            return PLZ_REFINE_DEADLINE;
         int last=r->net.output;
         job.first=begin[last];
         job.count=((end[last]<h?end[last]:h)-job.first)/2;
         plz_anvil_phase(&r->net,plz_residual,&job,job.count);
-        for(int i=0;i<8;i++)if(job.invalid[i])return 0;
+        for(int i=0;i<8;i++)if(job.invalid[i])return PLZ_REFINE_UNAVAILABLE;
     }
+    // Commit all planes together. An interrupted graph leaves the
+    // confidence midpoint untouched and its scratch is reused next time.
+    if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
     plz_anvil_phase(&r->net,plz_commit_pair,&job,h/2);
-    return 1;
+    return PLZ_REFINE_APPLIED;
 }
 
 typedef struct {
@@ -161,7 +170,7 @@ typedef struct {
 
 typedef struct {
     plz_flow_job work;
-    int enabled, queued, anvil_used, quality;
+    int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality;
     AVSliceThread *workers;
     plz_refinement *refine;
     AVFrame *previous,*middle;
@@ -176,7 +185,7 @@ static void plz_motion_reset(plz_motion *s){
         av_free(s->refine->delta);
         av_freep(&s->refine);
     }
-    s->queued=s->anvil_used=0;
+    s->queued=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=0;
 }
 
 static unsigned plz_weight(int zero,int best,int second,int motion){
@@ -301,8 +310,8 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
     ctx->tiles[job]=tiles;ctx->poor[job]=poor;
 }
 
-static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts){
-    s->anvil_used=0;
+static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t started){
+    s->anvil_used=s->anvil_deadline=0;
     if(!s->enabled)return 0;
     if(pts==AV_NOPTS_VALUE || (b->format!=AV_PIX_FMT_YUV420P && b->format!=AV_PIX_FMT_YUV420P10LE) ||
        b->width>4096 || b->height>2160 || b->width<32 || b->height<32 ||
@@ -315,7 +324,11 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts){
     int ok=0;
     if(!a || !s->previous || a->format!=b->format || a->color_trc!=b->color_trc ||
        a->color_range!=b->color_range || a->colorspace!=b->colorspace || a->width!=b->width || a->height!=b->height || pts<=prev ||
-       (uint64_t)pts-(uint64_t)prev<32000 || (uint64_t)pts-(uint64_t)prev>51000)goto done;
+       (uint64_t)pts-(uint64_t)prev<32000 || (uint64_t)pts-(uint64_t)prev>51000){
+        s->anvil_cooldown=0;
+        goto done;
+    }
+    const int64_t deadline=started?started+(pts-prev):0;
     AVFrame *m=s->middle;
     if(!m || m->format!=b->format || m->width!=b->width || m->height!=b->height){
         av_frame_free(&s->middle);s->middle=m=av_frame_alloc();
@@ -325,13 +338,14 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts){
     }
     m->colorspace=b->colorspace;m->color_range=b->color_range;
     m->color_trc=b->color_trc;m->pts=prev+(pts-prev)/2;
-    if(s->quality && !s->refine)s->refine=av_mallocz(sizeof(*s->refine));
-    plz_refinement *r=s->quality?s->refine:NULL;
+    const int try_anvil=s->quality && !s->anvil_cooldown &&
+        b->color_trc!=AVCOL_TRC_SMPTE2084 && b->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
+        b->colorspace!=AVCOL_SPC_BT2020_NCL && b->colorspace!=AVCOL_SPC_BT2020_CL;
+    if(try_anvil && !s->refine && !plz_anvil_expired(deadline))
+        s->refine=av_mallocz(sizeof(*s->refine));
     // Both ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
-    if(b->color_trc==AVCOL_TRC_SMPTE2084 || b->color_trc==AVCOL_TRC_ARIB_STD_B67 ||
-       b->colorspace==AVCOL_SPC_BT2020_NCL || b->colorspace==AVCOL_SPC_BT2020_CL)r=NULL;
-    s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=r};
+    s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL};
     if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,4);
     if(s->workers)avpriv_slicethread_execute(s->workers,8,0);
     else plz_motion_rows(&s->work,0,0,1,1);
@@ -339,10 +353,17 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts){
     for(int i=0;i<8;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.
     ok=tiles && poor*3<tiles;
-    if(ok && r){
+    if(ok && s->anvil_cooldown)--s->anvil_cooldown;
+    if(ok && try_anvil){
+        int result=PLZ_REFINE_UNAVAILABLE;
         int medium=s->quality==2;
-        if(plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
-            s->anvil_used=plz_refine(r,a,b,m);
+        plz_refinement *r=s->refine;
+        if(plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
+        else if(r && plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
+            result=plz_refine(r,a,b,m,deadline);
+        s->anvil_used=result==PLZ_REFINE_APPLIED;
+        s->anvil_deadline=result==PLZ_REFINE_DEADLINE;
+        if(s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline)))s->anvil_cooldown=24;
     }
 done:
     av_frame_free(&a);return ok;

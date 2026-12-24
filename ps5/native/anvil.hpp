@@ -31,6 +31,7 @@ typedef struct {int offset,pitch,height,lines;} plz_lines;
 typedef struct {
     float *model,*arena,*transforms,*scratch,*win[48];
     const plz_layer *layer;
+    int64_t deadline;
     AVSliceThread *pool;
     void (*phase)(void*,int,int);
     void *phase_data;
@@ -47,12 +48,25 @@ static inline float *plz_anvil_row(plz_anvil *a,int id,int y){
     return a->arena+b->offset+row*b->pitch;
 }
 
+// Producers initialize only the halo of each row they write. The planner
+// keeps its interior live until all consumers have used it.
+static inline float *plz_anvil_write_row(plz_anvil *a,int id,int y,int channels){
+    float *row=plz_anvil_row(a,id,y);
+    memset(row,0,channels*sizeof(*row));
+    memset(row+a->lines[id].pitch-channels,0,channels*sizeof(*row));
+    return row;
+}
+
 static void plz_anvil_free(plz_anvil *a){
     if(a->pool)avpriv_slicethread_free(&a->pool);
     av_free(a->transforms);av_free(a->arena);av_free(a->model);*a=(plz_anvil){0};
 }
 
 #include "winograd.hpp"
+
+static int plz_anvil_expired(int64_t deadline){
+    return deadline && av_gettime_relative()>=deadline;
+}
 
 // Each worker owns complete rows and accumulates four spatial positions
 // by sixteen output channels. For a transpose convolution each subpixel
@@ -69,13 +83,16 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
     int begin=start+nrows*job/jobs,end=start+nrows*(job+1)/jobs;
     if(a->win[l->dst-1] && !(w&1)){
         int pairs=nrows/2;
-        for(int i=pairs*job/jobs;i<pairs*(job+1)/jobs;i++)
+        for(int i=pairs*job/jobs;i<pairs*(job+1)/jobs;i++){
+            if(plz_anvil_expired(a->deadline))return;
             plz_tile_pair(a,l,start+i*2,thread);
+        }
         if(!(nrows&1) || job)return;
         begin=start+nrows-1;end=begin+1;
     }
     for(int y=begin;y<end;y++){
-        float *dst=plz_anvil_row(a,l->dst,y)+oc;
+        if(plz_anvil_expired(a->deadline))return;
+        float *dst=plz_anvil_write_row(a,l->dst,y,oc)+oc;
         const float *skip=l->skip<0?NULL:plz_anvil_row(a,l->skip,y)+oc;
         if(l->k==1){
             const float *in=plz_anvil_row(a,l->src,y)+ic;
@@ -224,16 +241,22 @@ static int plz_anvil_size(plz_anvil *a,int w,int h){
     if(total>(512u<<20)/sizeof(float))return 0;
     av_fast_malloc(&a->arena,&a->capacity,total*sizeof(float));
     if(!a->arena)return 0;
-    memset(a->arena,0,total*sizeof(float));
+    // Keep one immutable zero row for out-of-picture reads. Initialize
+    // other rows on first use so a resize does not touch the full arena.
+    for(int i=0;i<=s->count;i++){
+        const plz_lines *lines=&a->lines[i];
+        memset(a->arena+lines->offset,0,(size_t)lines->pitch*sizeof(float));
+    }
     a->w=w;a->h=h;a->output=s->count;
     return 1;
 }
 
-static void plz_anvil_run(plz_anvil *a,int step){
-    a->step=step;
+static int plz_anvil_run(plz_anvil *a,int step,int64_t deadline){
+    a->step=step;a->deadline=deadline;
     for(int i=0;i<a->spec->count;i++){
         int n=a->stop[step][i+1]-a->stop[step-1][i+1];
         if(!n)continue;
+        if(plz_anvil_expired(deadline))return 0;
         a->layer=&a->bound[i];
         // Transformed convolutions use two rows per job and one private
         // scratch area per worker. The original direct kernel handles an
@@ -242,5 +265,6 @@ static void plz_anvil_run(plz_anvil *a,int step){
         if(a->pool && jobs>=2)avpriv_slicethread_execute(a->pool,jobs,0);
         else plz_anvil_rows(a,0,0,1,1);
     }
+    return !plz_anvil_expired(deadline);
 }
 static int plz_reflect(int x,int n){return x<n?x:2*n-2-x;}

@@ -329,7 +329,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     }
 }
 
-static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent){
+static int plz_fel_pair_valid(const AVFrame *b,const AVFrame *e){
     if(!b || !e || e->width<=0 || e->height<=0 || e->width>4096 || e->height>2160 ||
        e->decode_error_flags || (e->flags&AV_FRAME_FLAG_CORRUPT) ||
        b->width<=0 || b->height<=0 || b->format!=AV_PIX_FMT_YUV420P10LE || e->format!=b->format ||
@@ -340,13 +340,15 @@ static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetad
            e->linesize[i]<2*(e->width>>!!i) ||
            (((uintptr_t)b->data[i]|(uintptr_t)e->data[i]|b->linesize[i]|e->linesize[i])&1))return 0;
     }
+    if(b->width==e->width && b->height==e->height)return 1;
+    return b->width==e->width*2 && b->height==e->height*2 && !((e->width|e->height)&1);
+}
+
+static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent){
+    if(!plz_fel_pair_valid(b,e))return 0;
     plz_curve *t=av_malloc(sizeof(*t)*3);
     if(!t || !plz_fel_tables(md,t)){av_free(t);return 0;}
     int ok=0;
-    if(b->width!=e->width || b->height!=e->height){
-        if(b->width!=e->width*2 || b->height!=e->height*2)goto done;
-        if((e->width|e->height)&1)goto done;
-    }
     if(av_frame_make_writable(b)<0)goto done;
     int fast=t[0].plain && !t[1].plain && !t[2].plain;
     for(int c=0;c<3;c++){
@@ -371,8 +373,9 @@ static inline int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetad
 
 #include "dv_output.h"
 static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,int64_t pts){
-    if(!b || !e || pts==AV_NOPTS_VALUE || e->pts!=pts || b->width<2 || b->width>4096 ||
-       b->height<2 || b->height>2160)return 0;
+    // Leave the carrier test armed until a valid timestamp-matched pair
+    // arrives. Invalid surfaces also skip the full-resolution allocation.
+    if(!e || pts==AV_NOPTS_VALUE || e->pts!=pts || !plz_fel_pair_valid(b,e))return 0;
     if(!pleazyng_dv_claim())return plz_compose(f,b,e,md);
     uint16_t *full=av_malloc((size_t)b->width*b->height*3);
     int composed=plz_compose_planes(f,b,e,md,full);

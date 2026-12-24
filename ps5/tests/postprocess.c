@@ -53,8 +53,9 @@ int main(int argc,char **argv){
     assert(argc==2);model_path=argv[1];
     plz_post timed={.motion={.quality=1},.midpoint_us=40000,.interval_us=41667};
     plz_measure(&timed,3840,2160);
-    timed.midpoint_us=50000;plz_measure(&timed,3840,2160);
+    timed.midpoint_us=50000;timed.motion.anvil_deadline=1;plz_measure(&timed,3840,2160);
     assert(timed.metrics.frames==2 && timed.metrics.late==1 && timed.metrics.maximum==50000);
+    assert(timed.metrics.aborted==1);timed.motion.anvil_deadline=0;
     assert(timed.metrics.total==90000 && timed.metrics.budget==83334);
     timed.motion.quality=2;plz_measure(&timed,3840,2160);assert(timed.metrics.frames==1);
     plz_measure(&timed,1920,1080);assert(timed.metrics.frames==1 && timed.metrics.width==1920);
@@ -76,7 +77,8 @@ int main(int argc,char **argv){
     assert(plz_post_frame(&p,&frame,f));
     assert(p.midpoint_us>=0 && p.interval_us==40000);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
-    assert(p.motion.anvil_used==((av_get_cpu_flags()&required)==required));
+    if(!p.motion.anvil_deadline)
+        assert(p.motion.anvil_used==((av_get_cpu_flags()&required)==required));
     int fine=0;
     for(int y=0;y<f->height;y++){
         const uint16_t *line=(const uint16_t*)(frame.planes[0]+y*frame.strides[0]);

@@ -122,14 +122,25 @@ inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m){
 }
 
 using Buffer=std::unique_ptr<uint32_t,decltype(&std::free)>;
+struct Scanout {
+    HdmiFrames infoframes;
+    const uint32_t *raster;
+    int width,height;
+    int64_t pts;
+    uint64_t ticket;
+};
+
 struct Transport {
+private:
+    uint64_t serial=0,ticket=0;
+public:
     StandardDvPacketState presented;
     std::optional<StandardDvPacketBatch> pending;
     int64_t pts=INT64_MIN;
     Buffer raster{nullptr,std::free};
     int width=0,height=0;
     void discard(){
-        raster.reset();pending.reset();pts=INT64_MIN;width=height=0;
+        raster.reset();pending.reset();pts=INT64_MIN;width=height=0;ticket=0;
     }
     void reset(){discard();presented={};}
     // The pending raster and signalling belong to the same flip. A
@@ -138,8 +149,16 @@ struct Transport {
         if(!pending || !raster)return {};
         return signal(sink,vic,width,height);
     }
-    bool complete(int64_t time,bool displayed){
-        if(!pending || time!=pts)return false;
+    // Borrowed view for a single flip. Valid until completion,
+    // cancellation, reset, or the next prepare. The backend must stop
+    // using borrowed storage before cancelling or replacing it.
+    std::optional<Scanout> scanout(const Sink& sink,unsigned vic)const{
+        auto info=frames(sink,vic);
+        if(!info)return {};
+        return Scanout{*info,raster.get(),width,height,pts,ticket};
+    }
+    bool complete(uint64_t completed,bool displayed){
+        if(!pending || completed!=ticket)return false;
         if(displayed)presented=std::move(pending->next_state);
         discard();
         return true;
@@ -170,6 +189,9 @@ struct Transport {
                 dest.get()[i]=CarrierPixel(*batch,i,value,(3*hi+lo+2)/4);
             }
         }
+        // A repeated PTS after seek or retry must not alias an old flip.
+        if(++serial==0)++serial;
+        ticket=serial;
         width=w;height=h;pts=time;raster=std::move(dest);pending=std::move(batch);
         return PLZ_DV_PACKED;
     }

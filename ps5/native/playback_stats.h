@@ -5,5 +5,5 @@
 // Shared by the C decoder and C++ diagnostics. All times are microseconds.
 typedef struct {
     int width,height,quality;
-    int64_t latest,interval,frames,late,maximum,total,budget;
+    int64_t latest,interval,frames,late,maximum,total,budget,aborted;
 } plz_anvil_stats;

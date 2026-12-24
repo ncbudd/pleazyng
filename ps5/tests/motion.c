@@ -34,10 +34,10 @@ int main(int argc,char **argv){
     model_path=argv[1];
     AVFrame *a=picture(4),*b=picture(0),*cut=picture(-1);
     plz_motion m={0};
-    assert(!plz_interpolate(&m,a,0) && !m.previous);
+    assert(!plz_interpolate(&m,a,0,0) && !m.previous);
     m.enabled=1;m.quality=1;
-    assert(!plz_interpolate(&m,a,0));
-    assert(plz_interpolate(&m,b,41666));
+    assert(!plz_interpolate(&m,a,0,0));
+    assert(plz_interpolate(&m,b,41666,0));
     assert(m.middle->pts==20833);
     int requires=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     assert(m.anvil_used==((av_get_cpu_flags()&requires)==requires));
@@ -54,22 +54,35 @@ int main(int argc,char **argv){
         AVFrame *reference=av_frame_clone(m.middle);assert(reference);
         if(m.refine->net.pool)avpriv_slicethread_free(&m.refine->net.pool);
         av_frame_free(&m.previous);av_frame_free(&m.middle);
-        assert(!plz_interpolate(&m,a,0));
-        assert(plz_interpolate(&m,b,41666) && m.anvil_used);
+        assert(!plz_interpolate(&m,a,0,0));
+        assert(plz_interpolate(&m,b,41666,0) && m.anvil_used);
         for(int c=0;c<3;c++)for(int y=0;y<(b->height>>!!c);y++)
             assert(!memcmp(m.middle->data[c]+y*m.middle->linesize[c],
                            reference->data[c]+y*reference->linesize[c],b->width>>!!c));
         av_frame_free(&reference);
     }
-    assert(!plz_interpolate(&m,cut,83332));
-    assert(!plz_interpolate(&m,b,100000));
-    assert(!plz_interpolate(&m,b,3000000));
-    assert(!plz_interpolate(&m,b,AV_NOPTS_VALUE) && !m.previous);
+    assert(!plz_interpolate(&m,cut,83332,0));
+    assert(!plz_interpolate(&m,b,100000,0));
+    assert(!plz_interpolate(&m,b,3000000,0));
+    assert(!plz_interpolate(&m,b,AV_NOPTS_VALUE,0) && !m.previous);
     plz_motion_reset(&m);
     assert(!m.refine && !m.anvil_used);
+    plz_motion base={.enabled=1};
+    assert(!plz_interpolate(&base,a,0,0));
+    assert(!plz_interpolate(&m,a,0,0));
+    assert(plz_interpolate(&base,b,41666,0));
+    assert(plz_interpolate(&m,b,41666,av_gettime_relative()-100000));
+    assert(!m.anvil_used && m.anvil_deadline && m.anvil_cooldown==24);
+    for(int c=0;c<3;c++)for(int y=0;y<(b->height>>!!c);y++)
+        assert(!memcmp(m.middle->data[c]+y*m.middle->linesize[c],
+                       base.middle->data[c]+y*base.middle->linesize[c],b->width>>!!c));
+    assert(plz_interpolate(&m,a,83332,0));
+    assert(!m.anvil_used && !m.anvil_deadline && m.anvil_cooldown==23);
+    plz_motion_reset(&base);
+    plz_motion_reset(&m);
     model_path="/dev/null";
-    assert(!plz_interpolate(&m,a,0));
-    assert(plz_interpolate(&m,b,41666) && !m.anvil_used);
+    assert(!plz_interpolate(&m,a,0,0));
+    assert(plz_interpolate(&m,b,41666,0) && !m.anvil_used);
     plz_motion_reset(&m);
     av_frame_free(&a);av_frame_free(&b);av_frame_free(&cut);
 }

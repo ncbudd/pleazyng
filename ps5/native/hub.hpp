@@ -173,10 +173,10 @@ struct Hub {
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
             add(string(sample.quality==2?"ANVIL-M  ":"ANVIL-S  ")+std::to_string(sample.width)+" x "+std::to_string(sample.height),
                 ms(sample.latest)+" per midpoint  /  "+ms(sample.interval)+" source interval",
-                sample.latest>sample.interval?"Late":"In budget",refresh);
-            add("ANVIL timing",ms(sample.total/sample.frames)+" average  /  "+ms(sample.maximum)+" slowest",
-                std::to_string(sample.late)+" late of "+std::to_string(sample.frames),refresh);
-        }else add("ANVIL","No full model midpoint measured this session","",refresh);
+                sample.latest>sample.interval?"Over budget":"Within budget",refresh);
+            add("ANVIL timing",ms(sample.total/sample.frames)+" average per attempt  /  "+ms(sample.maximum)+" slowest",
+                std::to_string(sample.aborted)+" stopped  /  "+std::to_string(sample.late)+" late of "+std::to_string(sample.frames),refresh);
+        }else add("ANVIL","No model attempts measured this session","",refresh);
         bool found=false;
         for(int i=0;i<4;i++){
             auto s=mosaic.stats(i);
@@ -253,7 +253,7 @@ struct Hub {
             if(!o){page.hint="Unable to prepare measurements";return;}
             cJSON_AddItemToObject(root.get(),"anvil",o);
             number(o,"quality",a.quality);number(o,"width",a.width);number(o,"height",a.height);
-            number(o,"frames",a.frames);number(o,"late",a.late);number(o,"slowestUs",a.maximum);
+            number(o,"frames",a.frames);number(o,"aborted",a.aborted);number(o,"late",a.late);number(o,"slowestUs",a.maximum);
             number(o,"totalUs",a.total);number(o,"budgetUs",a.budget);
         }
         for(int i=0;i<4;i++){

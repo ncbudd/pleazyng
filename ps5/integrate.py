@@ -608,8 +608,8 @@ static atomic_int plz_fel_auto=1;''')
             const AVFrame *sw=v->backend==EVO_VDEC_BACKEND_NATIVE?NULL:v->frames[v->frame_idx];
             if(plz_post_frame(&v->post,out,sw)){
                 atomic_fetch_add(&plz_generated,1);
-                if(v->post.motion.anvil_used){
-                    atomic_fetch_add(&plz_anvil_frames,1);
+                if(v->post.motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
+                if(v->post.motion.anvil_used || v->post.motion.anvil_deadline){
                     if(!atomic_flag_test_and_set(&plz_sampling)){
                         plz_anvil_measurement=v->post.metrics;
                         atomic_flag_clear(&plz_sampling);

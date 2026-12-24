@@ -67,6 +67,7 @@ PLZ_WIDE static void plz_tile_pair(plz_anvil *a,const plz_layer *l,int y,int wor
     int c=l->ic,w=l->w;
     const float *bias=a->model+l->weights;
     float *src=a->scratch+worker*2*PLZ_PATCH,*dst=src+PLZ_PATCH;
+    float *output[]={plz_anvil_write_row(a,l->dst,y,c),plz_anvil_write_row(a,l->dst,y+1,c)};
     const float *rows[4];
     for(int r=0;r<4;r++)rows[r]=plz_anvil_row(a,l->src,y-1+r);
     for(int x=0;x<w;x+=PLZ_TILES*2){
@@ -115,7 +116,7 @@ PLZ_WIDE static void plz_tile_pair(plz_anvil *a,const plz_layer *l,int y,int wor
             }
             for(int r=0;r<2;r++){
                 int at=(x+2*tile+1)*c+o;
-                float *out=plz_anvil_row(a,l->dst,y+r)+at;
+                float *out=output[r]+at;
                 const float *skip=l->skip>=0?plz_anvil_row(a,l->skip,y+r)+at:NULL;
                 for(int col=0;col<2;col++){
                     __m256 v=r?t[col][1]-t[col][2]-t[col][3]:t[col][0]+t[col][1]+t[col][2];
