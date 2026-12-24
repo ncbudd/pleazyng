@@ -172,8 +172,8 @@ struct Hub {
         if(pleazyng_anvil_sample(&sample)){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
             add(string(sample.quality==2?"ANVIL-M  ":"ANVIL-S  ")+std::to_string(sample.width)+" x "+std::to_string(sample.height),
-                ms(sample.latest)+" per midpoint  /  "+ms(sample.interval)+" source interval",
-                sample.latest>sample.interval?"Over budget":"Within budget",refresh);
+                ms(sample.latest)+" last attempt  /  "+ms(sample.interval)+" source interval",
+                sample.latest>sample.interval?"Late":"In budget",refresh);
             add("ANVIL timing",ms(sample.total/sample.frames)+" average per attempt  /  "+ms(sample.maximum)+" slowest",
                 std::to_string(sample.aborted)+" stopped  /  "+std::to_string(sample.late)+" late of "+std::to_string(sample.frames),refresh);
         }else add("ANVIL","No model attempts measured this session","",refresh);

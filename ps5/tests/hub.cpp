@@ -128,7 +128,7 @@ extern "C" int pleazyng_last_display(int* range,int* w,int* h){
 }
 extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
     if(!displayMode)return 0;
-    *v={3840,2160,2,5000000,41666,3,1,5000000,5080000,124998,0};return 1;
+    *v={3840,2160,2,5000000,41666,3,1,5000000,5080000,124998,1};return 1;
 }
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
@@ -450,7 +450,7 @@ int main(int argc,char** argv){
         displayMode=1;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[0].detail=="HDR10" && view.page.rows[5].badge=="Late");
         assert(view.page.rows[5].label=="ANVIL-M  3840 x 2160");
-        assert(view.page.rows[6].badge=="0 stopped  /  1 late of 3");
+        assert(view.page.rows[6].badge=="1 stopped  /  1 late of 3");
         assert(view.page.rows[3].label=="Test Dolby Vision carrier");
         view.page.pos=3;view.input(evo::PadButtons::Cross);
         assert(dvReport.state==PLZ_DV_ARMED && view.page.rows[4].badge=="Unavailable");
@@ -466,7 +466,9 @@ int main(int argc,char** argv){
         auto raw=plz::readSmall("pleazyng-playback.json",4096);
         assert(raw.find("SECRET_TOKEN")==std::string::npos && raw.find("private")==std::string::npos);
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
-        assert(plz::prop(plz::prop(saved.get(),"anvil"),"late")->valueint==1);
+        auto anvil=plz::prop(saved.get(),"anvil");
+        assert(plz::prop(anvil,"late")->valueint==1);
+        assert(plz::prop(anvil,"aborted")->valueint==1);
         assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
         assert(plz::prop(saved.get(),"dvCarrierPackets")->valueint==2);
         auto signals=plz::prop(saved.get(),"dvInfoFrames");
