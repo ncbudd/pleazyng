@@ -65,6 +65,27 @@ def plex_home(app):
         old='snprintf(it->id, sizeof it->id,\n'+indent+'"'+fmt+'", '+params+');'
         fail="continue;" if params.startswith("ctx->") else "{p=tag_end+1;continue;}"
         replace(source,old,"if(!plz_media_id(it->id,sizeof it->id,"+values+"))"+fail)
+    # Tracks carry their own provider IDs. Album and artist directories
+    # still use the ordinary Plex metadata children endpoint.
+    replace(source,'                   !memcmp(tag, "<Video", 6)) {',
+            '                   (!memcmp(tag, "<Video", 6) || !memcmp(tag, "<Track", 6))) {')
+    replace(source,'if(!plz_media_id(it->id,sizeof it->id,"video",server_index,key))',
+            'if(!plz_media_id(it->id,sizeof it->id,tag[1]==\'T\'?"track":"video",server_index,key))')
+    replace(source,'            it->kind = EVO_MEDIA_VIDEO;\n            it->is_folder = 0;', """            it->kind = tag[1]=='T'?EVO_MEDIA_AUDIO:EVO_MEDIA_VIDEO;
+            if(it->kind==EVO_MEDIA_AUDIO){
+                char artist[128]={0},album[128]={0};
+                plex_xml_attribute(tag+prefix_len,tag_end,"grandparentTitle",artist,sizeof artist);
+                plex_xml_attribute(tag+prefix_len,tag_end,"parentTitle",album,sizeof album);
+                if(!*artist)plex_xml_attribute(tag+prefix_len,tag_end,"originalTitle",artist,sizeof artist);
+                snprintf(it->subtitle,sizeof it->subtitle,"%s%s%s",artist,*artist && *album?" · ":"",album);
+            }
+            it->is_folder = 0;""")
+    data=source.read_text()
+    needle='plex_parse_media_id(item_id, "video:",'
+    if data.count(needle)!=2:raise ValueError("Review Plex playback and timeline")
+    source.write_text(data.replace(needle,'plz_plex_playable(item_id,'))
+    replace(source,'if (plex_parse_media_id(id, "video:", server_index, key, cap))',
+            'if (plz_plex_playable(id, server_index, key, cap))')
     # Discovery may have reordered the servers while a request was in flight.
     # Re-bind callbacks by server identity, dropping replies for removed servers.
     data=source.read_text()
@@ -479,6 +500,11 @@ extern "C" void pleazyng_background(){
     auto &h=plz::hub();h.syncTick();
     auto &app=evo::Application::getInstance();
     h.partyTick(app.getPlaybackController(),app.isPlaybackStarting());
+    h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
+}
+extern "C" bool pleazyng_queue_finished(){
+    auto &h=plz::hub();
+    return h.party.bound || h.musicFinished();
 }
 extern "C" bool pleazyng_room_input(evo::IPlaybackController *player,double target){
     return plz::hub().partyInput(player,target);
@@ -489,6 +515,11 @@ extern "C" void pleazyng_stop_background(){
     controller=app / 'core/src/services/PlaybackController.cpp'
     replace(controller,'#include "evo/services/PlaybackController.hpp"','''#include "evo/services/PlaybackController.hpp"
 extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
+    screen=app / 'core/src/screens/PlayerScreen.cpp'
+    replace(screen,'#include "evo/screens/PlayerScreen.hpp"','''#include "evo/screens/PlayerScreen.hpp"
+extern "C" bool pleazyng_queue_finished();''')
+    replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',
+            '        const bool finished = playback_finished(playback->getPositionSeconds(), now) && !pleazyng_queue_finished();')
     replace(controller,'    setPaused(!isPaused());','    if(!pleazyng_room_input(this,-1))setPaused(!isPaused());')
     replace(controller,'    pb_scrub_hold = 0;\n    seekTo(target);',
             '    pb_scrub_hold = 0;\n    if(!pleazyng_room_input(this,target))seekTo(target);\n    else pp_playback_resume(&g_pp_pb);')

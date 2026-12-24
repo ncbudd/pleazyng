@@ -42,6 +42,15 @@ int main(){
             }
         }
     }
+    // A single chroma row supplies both edges of a two-line input.
+    f.height=2;
+    assert(plz::rgba10::render(f,out.data()+1,SWS_CS_ITU709,false));
+    for(int c=1;c<3;c++)for(int row=1;row<h/2;row++)
+        std::fill_n(plane[c].begin()+row*(w/2+5),w/2,uint16_t(0));
+    std::vector<uint32_t> tiny(w*2+2);
+    assert(plz::rgba10::render(f,tiny.data()+1,SWS_CS_ITU709,false));
+    assert(!tiny.front() && !tiny.back() && std::equal(tiny.begin()+1,tiny.end()-1,out.begin()+1));
+    f.height=h;
     f.width=94;
     assert(!plz::rgba10::render(f,out.data(),SWS_CS_ITU709,false));
     f.width=w;f.linesize[2]=1;

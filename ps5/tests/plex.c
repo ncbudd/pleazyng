@@ -28,7 +28,9 @@ int evo_net_request_async(const char *method,const char *url,const char *post,co
         cb(1,204,"",0,user);return 0;
     }
     assert(xml);
-    const char *response=strstr(url,"/library/metadata/42")?
+    const char *response=strstr(url,"/library/metadata/777")?
+        "<MediaContainer><Track><Media container=\"flac\" audioCodec=\"flac\" bitrate=\"950\"><Part size=\"456\" key=\"/library/parts/77/file\"/></Media></Track></MediaContainer>":
+        strstr(url,"/library/metadata/42")?
         "<MediaContainer><Video><Media width=\"1280\" height=\"720\"><Part key=\"/library/parts/12/file\"/></Media>"
         "<Media width=\"3840\" height=\"2160\" videoCodec=\"hevc\"><Part key=\"/library/parts/13/file\"/></Media>"
         "</Video></MediaContainer>":
@@ -51,6 +53,10 @@ static void choice(int ok,const evo_stream_choice_t *out,int count,void *arg){
     assert(ok && count==2 && out->width==3840 && out->height==2160 && out[1].width==1280);
     assert(strstr(out->url,"/parts/13/file") && strstr(out[1].url,"/parts/12/file"));
     ++finished;
+}
+static void track(int ok,const evo_stream_choice_t *out,int count,void *arg){
+    assert(ok && count==1 && !strcmp(out->audio_codec,"flac") && out->size_bytes==456);
+    assert(strstr(out->url,"/parts/77/file") && strstr(out->label,"950 kbps"));++finished;
 }
 static void changed(int ok,const char *msg,void *arg){assert(ok);++finished;}
 int main(void){
@@ -99,6 +105,15 @@ int main(void){
     assert(pleazyng_plex_album("first",base,sizeof base,auth,sizeof auth));
     assert(!strcmp(base,"https://plex.example") && !strcmp(auth,"X-Plex-Token: example"));
     assert(!pleazyng_plex_album("other",base,sizeof base,auth,sizeof auth));
+    const char *album="<MediaContainer><Track title=\"One\" grandparentTitle=\"Artist\" parentTitle=\"Album\""
+        " duration=\"153000\" ratingKey=\"777\"/><TrackList ratingKey=\"125\" title=\"Ignore\"/></MediaContainer>";
+    evo_provider_item_t songs[2];
+    assert(plex_parse_xml_media(album,strlen(album),0,songs,2)==1 && songs[0].kind==EVO_MEDIA_AUDIO);
+    assert(!strcmp(songs[0].id,"track:@first:777") && !strcmp(songs[0].subtitle,"Artist · Album") && songs[0].duration_sec==153);
+    expected="/library/metadata/777";
+    assert(!p->resolve(songs[0].id,track,NULL) && finished==11);
+    assert(pleazyng_plex_download(songs[0].id,"https://plex.example/library/parts/77/file"));
     plex_servers[0].allow_download=0;
+    assert(!pleazyng_plex_download(songs[0].id,NULL));
     assert(!pleazyng_plex_download("video:@first:42",NULL));
 }

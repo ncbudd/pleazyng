@@ -19,12 +19,17 @@ int pleazyng_plex_album(const char *id,char *base,size_t n,char *auth,size_t cap
     return a>0 && (size_t)a<n && b>0 && (size_t)b<cap;
 }
 
+static int plz_plex_playable(const char *id,int *index,char *key,size_t cap){
+    return plex_parse_media_id(id,"video:",index,key,cap) ||
+           plex_parse_media_id(id,"track:",index,key,cap);
+}
+
 // Require permission from the same account and server at resolution time.
 int pleazyng_plex_download(const char *id,const char *url){
     int index;
     char key[80];
-    if(!plex_signed_in() || !id || strncmp(id,"video:@",7) ||
-       !plex_parse_media_id(id,"video:",&index,key,sizeof key))return 0;
+    if(!plex_signed_in() || !id || (strncmp(id,"video:@",7) && strncmp(id,"track:@",7)) ||
+       !plz_plex_playable(id,&index,key,sizeof key))return 0;
     const plex_server_t *server=&plex_servers[index];
     if(!server->allow_download || strncmp(server->uri,"https://",8))return 0;
     if(!url)return 1;
@@ -41,7 +46,8 @@ static void plz_plex_collect(int ok,const evo_provider_item_t *items,int count,i
         s->more|=more;
         for(int i=0;items && i<count && s->count<EVO_PROVIDER_PAGE_MAX;i++){
             const char *key=items[i].id;
-            if(strncmp(key,"video:",6) && strncmp(key,"show:",5) && strncmp(key,"season:",7))continue;
+            if(strncmp(key,"video:",6) && strncmp(key,"show:",5) && strncmp(key,"season:",7) &&
+               strncmp(key,"track:",6) && strncmp(key,"folder:",7))continue;
             int j=0;
             for(;j<s->count;j++)if(!strcmp(key,s->items[j].id))break;
             if(j==s->count)s->items[s->count++]=items[i];
@@ -104,7 +110,7 @@ static int plz_plex_watch(const char *id,const char *action,evo_provider_done_cb
     char key[64],url[800],auth[1200];
     if(!done || !action || !plex_signed_in() ||
        (strcmp(action,"played") && strcmp(action,"unplayed")) ||
-       (!plex_parse_media_id(id,"video:",&server,key,sizeof key) &&
+       (!plz_plex_playable(id,&server,key,sizeof key) &&
         !plex_parse_media_id(id,"show:",&server,key,sizeof key)))return -1;
     const plex_server_t *host=&plex_servers[server];
     int n=snprintf(url,sizeof url,"%s/:/%sscrobble?key=%s&identifier=com.plexapp.plugins.library",
@@ -147,6 +153,9 @@ static int plz_plex_editions(const char *body,size_t len,int server,evo_stream_c
         memmove(out+at+1,out+at,(size_t)(count-at-1)*sizeof *out);
         if(area>0)snprintf(edition.label,sizeof edition.label,"%d x %d  %s  %s",
                            edition.width,edition.height,edition.video_codec,edition.container);
+        else if(*edition.audio_codec)
+            snprintf(edition.label,sizeof edition.label,"%s  %s  %lld kbps",edition.audio_codec,edition.container,
+                     (long long)(edition.bitrate_bps/1000));
         out[at]=edition;
     }
     return count;

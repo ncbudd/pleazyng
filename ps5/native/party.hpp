@@ -106,14 +106,14 @@ struct Party {
         socket.closeSoon();state=Off;dirty=true;room={};token.clear();peer.clear();requested.clear();
         selected.reset();pending.reset();bound=false;notice=reason;offset=0;previousStatus.clear();
     }
-    void connect(Millis t){
+    void openRelay(Millis t){
         state=Connecting;deadline=t+15000;announced=false;latency=-1;shift=0;opening=0;nextPing=0;
         pingId=0;sent.clear();samples.clear();lastPong=t;dirty=true;
         if(!socket.open(relay.host,relay.port,relay.path))leave("Wait for the previous connection to close.");
     }
     void begin(const string& display,const string& join,const Relay& server){
         if(state!=Off || !validText(display,32) || server.host.empty() || (!join.empty() && code(join)!=join))return;
-        name=display;requested=join;relay=server;retryEnd=0;notice="Connecting…";connect(now());
+        name=display;requested=join;relay=server;retryEnd=0;notice="Connecting…";openRelay(now());
     }
     void handshake(){
         auto m=message(!token.empty()?"resume":requested.empty()?"create":"join");
@@ -240,7 +240,7 @@ struct Party {
         if(state==Off)return false;
         if(state==Retry){
             if(t>retryEnd)leave("The room could not be reached.");
-            else if(t>=retryAt && socket.finished())connect(t);
+            else if(t>=retryAt && socket.finished())openRelay(t);
             return false;
         }
         if(socket.ready() && t>=nextPing){

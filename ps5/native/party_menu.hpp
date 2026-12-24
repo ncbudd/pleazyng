@@ -108,7 +108,7 @@
     }
     void partyAction(TitlePtr item){
         if(party.state!=Party::Online || item->live || item->folder || item->duration<=0 ||
-            item->duration>Party::maximum/1000 || item->id.rfind("a:",0)==0 || !Party::validText(item->title,512) ||
+            item->duration>Party::maximum/1000 || item->id.rfind("track:",0)==0 || item->id.rfind("a:",0)==0 || !Party::validText(item->title,512) ||
             item->title.find("://")!=string::npos)return;
         auto epoch=party.room.epoch;
         auto code=party.room.code;

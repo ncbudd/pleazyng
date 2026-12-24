@@ -385,6 +385,56 @@ static void dashboardChecks(){
     assert(!h.dashboard && h.rail());
     server=original;rowLimit=0;
 }
+static void musicChecks(){
+    using namespace plz;
+    Hub h;h.home();
+    auto click=[&](string label){
+        auto &rows=h.page.rows;
+        auto it=std::find_if(rows.begin(),rows.end(),[&](auto &r){return r.label==label;});
+        assert(it!=rows.end());h.page.pos=int(it-rows.begin());h.input(evo::PadButtons::Cross);
+    };
+    click("Music");
+    std::ofstream("Music/10.flac")<<"file10";std::ofstream("Music/2.flac")<<"file2";
+    assert(!h.musicPath("./Music/../2.flac",false) && !h.musicPath("https://invalid/audio.mp3",false));
+    assert(!h.musicPath("/mnt/usb0/.hidden/work.mp3",false));
+    click("Console");click("Play all");
+    assert(h.music.queue.size()==2 && h.music.queue[0].title=="2.flac");
+    struct Player {
+        struct Source {string provider,item_id;} source;
+        bool isActive(){return true;}
+        bool isLiveSource(){return false;}
+        string getCurrentFilePath(){return evo::Application::getInstance().played;}
+        Source& getSource(){return source;}
+    } player;
+    h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==1);
+    assert(h.musicFinished() && h.music.index==1 && player.getCurrentFilePath()=="./Music/10.flac");
+    h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==2);
+    assert(h.musicFinished() && h.music.index==1);h.back();
+    click("Play queue");click("Repeat queue");assert(h.musicFinished() && h.music.index==0);
+    click("10.flac");click("Move up");assert(h.music.index==1 && h.music.queue.front().title=="10.flac");
+    click("Save as playlist");assert(kb);kb("Favorites",context);kb=nullptr;h.update();
+    assert(h.music.lists.at("Favorites").size()==2);
+    click("Clear queue");assert(!h.musicFinished());h.back();
+    click("Playlists");click("Favorites");click("Play all");
+    assert(player.getCurrentFilePath()=="./Music/10.flac");
+    click("10.flac");click("Remove");assert(h.music.lists.at("Favorites").size()==1);
+    auto t=std::make_shared<TitleItem>();t->provider="plex";t->id="track:@first:777";t->title="Plex track";
+    h.titleScreen(t);click("Add to queue");h.back();
+    t->provider="jellyfin";t->id="a:1234";t->title="Jellyfin track";
+    h.titleScreen(t);click("Add to queue");h.back();
+    assert(h.music.queue.size()==4 && h.startSong(2));
+    assert(evo::ProviderHostScreen::promoted=="evo://plex/track:@first:777");
+    player.source={"plex","track:@first:777"};h.musicTick(&player,false);
+    assert(h.music.bound && h.musicFinished() && evo::ProviderHostScreen::promoted=="evo://jellyfin/a:1234");
+    player.source={"jellyfin","a:1234"};h.musicTick(&player,false);assert(h.music.bound);
+    player.source.item_id="i:other";h.musicTick(&player,false);assert(!h.musicFinished());
+    switchedAccount=true;assert(!h.startSong(3));switchedAccount=false;
+    Hub restored;restored.loadMusic();
+    assert(restored.music.queue.size()==4 && restored.music.lists.at("Favorites").size()==1 && restored.music.repeat);
+    auto raw=readSmall("pleazyng-music.json",65536);
+    for(auto value:{"example.org","Authorization","X-Plex","MediaBrowser","https://","sample"})assert(raw.find(value)==string::npos);
+    std::remove("Music/10.flac");std::remove("Music/2.flac");std::remove("pleazyng-music.json");
+}
 #include "party.cpp"
 int main(int argc,char** argv){
     if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
@@ -511,7 +561,7 @@ int main(int argc,char** argv){
     assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
-    dashboardChecks();discoveryChecks();
+    dashboardChecks();discoveryChecks();musicChecks();
     h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     h.input(PadButtons::Up);assert(h.page.rows[h.page.pos].label=="Search");

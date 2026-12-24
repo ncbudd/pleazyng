@@ -35,16 +35,22 @@ PLZ_AVX2 inline __m256i load(const uint8_t *p,int black){
 }
 // Bicubic reconstruction at the two quarter-sample phases (B=0,C=0.6).
 // Clamping row indices replicates the edges, including a two-line frame.
-PLZ_AVX2 inline __m256i chroma(const AVFrame& f,int plane,int x,int y){
-    int row=y/2,d=(y&1)?1:-1;
+struct ChromaPair {__m256i even,odd;};
+// Adjacent output lines use the same center value. Reuse it and the
+// neighboring chroma loads without changing rounding or reconstruction.
+PLZ_AVX2 inline ChromaPair chroma(const AVFrame& f,int plane,int x,int row){
     const uint8_t *p=f.data[plane]+x;
-    int stride=f.linesize[plane],last=f.height/2-1;
-    __m256i a=load(p+std::clamp(row-d,0,last)*stride,512);
-    __m256i b=load(p+row*stride,512);
-    __m256i c=load(p+std::clamp(row+d,0,last)*stride,512);
-    __m256i e=load(p+std::clamp(row+2*d,0,last)*stride,512);
-    return _mm256_add_epi16(_mm256_add_epi16(mul(a,-2765),mul(b,28570)),
-                            _mm256_add_epi16(mul(c,7885),mul(e,-922)));
+    const auto stride=int64_t(f.linesize[plane]);
+    int last=f.height/2-1;
+    auto prev=load(p+std::max(row-1,0)*stride,512);
+    auto next=load(p+std::min(row+1,last)*stride,512);
+    auto center=mul(load(p+row*stride,512),28570);
+    auto before=mul(load(p+std::max(row-2,0)*stride,512),-922);
+    auto after=mul(load(p+std::min(row+2,last)*stride,512),-922);
+    return {
+        _mm256_add_epi16(_mm256_add_epi16(mul(next,-2765),center),_mm256_add_epi16(mul(prev,7885),before)),
+        _mm256_add_epi16(_mm256_add_epi16(mul(prev,-2765),center),_mm256_add_epi16(mul(next,7885),after))
+    };
 }
 PLZ_AVX2 inline __m256i channel(__m256i left,__m256i right,__m256i color){
     // Arrange pairs 0..3,8..11 in left, 4..7,12..15 in right.
@@ -52,26 +58,30 @@ PLZ_AVX2 inline __m256i channel(__m256i left,__m256i right,__m256i color){
     __m256i b=_mm256_add_epi16(right,_mm256_unpackhi_epi16(color,color));
     return _mm256_packus_epi16(_mm256_srai_epi16(a,5),_mm256_srai_epi16(b,5));
 }
+PLZ_AVX2 inline void line32(const uint8_t *line,int x,__m256i u,__m256i v,uint32_t *out,const Matrix& m){
+    const auto l=_mm256_add_epi16(mul(load(line+x*2,m.black),m.y),_mm256_set1_epi16(16));
+    const auto r=_mm256_add_epi16(mul(load(line+x*2+32,m.black),m.y),_mm256_set1_epi16(16));
+    auto a=_mm256_permute2x128_si256(l,r,0x20),b=_mm256_permute2x128_si256(l,r,0x31);
+    auto red=channel(a,b,mul(v,m.rv));
+    auto green=channel(a,b,_mm256_add_epi16(mul(u,m.gu),mul(v,m.gv)));
+    auto blue=channel(a,b,mul(u,m.bu)),alpha=_mm256_set1_epi8(-1);
+    auto rg0=_mm256_unpacklo_epi8(red,green),rg1=_mm256_unpackhi_epi8(red,green);
+    auto ba0=_mm256_unpacklo_epi8(blue,alpha),ba1=_mm256_unpackhi_epi8(blue,alpha);
+    auto p0=_mm256_unpacklo_epi16(rg0,ba0),p1=_mm256_unpackhi_epi16(rg0,ba0);
+    auto p2=_mm256_unpacklo_epi16(rg1,ba1),p3=_mm256_unpackhi_epi16(rg1,ba1);
+    auto *dst=reinterpret_cast<__m256i*>(out+x);
+    _mm256_storeu_si256(dst+0,_mm256_permute2x128_si256(p0,p1,0x20));
+    _mm256_storeu_si256(dst+1,_mm256_permute2x128_si256(p2,p3,0x20));
+    _mm256_storeu_si256(dst+2,_mm256_permute2x128_si256(p0,p1,0x31));
+    _mm256_storeu_si256(dst+3,_mm256_permute2x128_si256(p2,p3,0x31));
+}
 PLZ_AVX2 inline void convert(const AVFrame& f,uint32_t *out,const Matrix& m){
-    for(int y=0;y<f.height;y++){
-        auto *line=f.data[0]+y*f.linesize[0];
+    for(int y=0;y<f.height;y+=2){
+        auto *line=f.data[0]+int64_t(y)*f.linesize[0];
         for(int x=0;x<f.width;x+=32){
-            const auto u=chroma(f,1,x,y),v=chroma(f,2,x,y);
-            const auto l=_mm256_add_epi16(mul(load(line+x*2,m.black),m.y),_mm256_set1_epi16(16));
-            const auto r=_mm256_add_epi16(mul(load(line+x*2+32,m.black),m.y),_mm256_set1_epi16(16));
-            auto a=_mm256_permute2x128_si256(l,r,0x20),b=_mm256_permute2x128_si256(l,r,0x31);
-            auto red=channel(a,b,mul(v,m.rv));
-            auto green=channel(a,b,_mm256_add_epi16(mul(u,m.gu),mul(v,m.gv)));
-            auto blue=channel(a,b,mul(u,m.bu)),alpha=_mm256_set1_epi8(-1);
-            auto rg0=_mm256_unpacklo_epi8(red,green),rg1=_mm256_unpackhi_epi8(red,green);
-            auto ba0=_mm256_unpacklo_epi8(blue,alpha),ba1=_mm256_unpackhi_epi8(blue,alpha);
-            auto p0=_mm256_unpacklo_epi16(rg0,ba0),p1=_mm256_unpackhi_epi16(rg0,ba0);
-            auto p2=_mm256_unpacklo_epi16(rg1,ba1),p3=_mm256_unpackhi_epi16(rg1,ba1);
-            auto *dst=reinterpret_cast<__m256i*>(out+y*f.width+x);
-            _mm256_storeu_si256(dst+0,_mm256_permute2x128_si256(p0,p1,0x20));
-            _mm256_storeu_si256(dst+1,_mm256_permute2x128_si256(p2,p3,0x20));
-            _mm256_storeu_si256(dst+2,_mm256_permute2x128_si256(p0,p1,0x31));
-            _mm256_storeu_si256(dst+3,_mm256_permute2x128_si256(p2,p3,0x31));
+            const auto u=chroma(f,1,x,y/2),v=chroma(f,2,x,y/2);
+            line32(line,x,u.even,v.even,out+y*f.width,m);
+            line32(line+f.linesize[0],x,u.odd,v.odd,out+(y+1)*f.width,m);
         }
     }
 }

@@ -13,6 +13,7 @@
 #include <ctime>
 #include <set>
 #include <deque>
+#include <random>
 #include <openssl/sha.h>
 #include "party_socket.hpp"
 #include "evo_data_path.h"
@@ -97,7 +98,7 @@ struct Browse {
 };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false;
-    string downloadsDir{},albumSource{},albumBase{};
+    string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
 };
 struct Hub {
@@ -291,7 +292,7 @@ struct Hub {
         page={title,hint,{},0};++generation;busy=false;
     }
     void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={}) {
-        if(page.rows.size()<1500)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind)});
+        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind)});
     }
     void back(){
         cancelPairing();
@@ -421,6 +422,7 @@ struct Hub {
 #include "download.hpp"
 #include "auto_download.hpp"
 #include "party_menu.hpp"
+#include "music.hpp"
 #include "live.hpp"
 #include "photos.hpp"
 #include "reader.hpp"
@@ -581,6 +583,16 @@ struct Hub {
         std::sort(files.begin(),files.end(),natural);
         show(path.substr(path.rfind('/')+1),mixed?"Cross opens a file. Options removes a saved copy.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
         if(mixed)page.downloadsDir=path;
+        if(audio && !mixed && !files.empty()){
+            loadMusic();page.audioDirectory=path;
+            auto songs=std::make_shared<vector<Song>>();
+            for(auto &name:files){
+                Song song{path+"/"+name,name,{}};
+                if(safeSong(song))songs->push_back(song);
+            }
+            groupActions(songs);
+            if(!songs->empty())page.hint="Cross plays a track. Options opens queue and playlist actions.";
+        }
         if(mixed && path==evo_data_path("Downloads"))
             add("Automatic downloads","Manage rules and check for new episodes","",[this]{downloadRules();});
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,mixed]{folder(path+"/"+name,audio,mixed);});
@@ -590,7 +602,7 @@ struct Hub {
             bool resume=playable?recent_lookup(full.c_str())>0:positions.count(full)>0;
             add(name,resume?"Continue":"Open",extension(name),[this,full,name,playable]{
                 if(playable)play(full,name);else readBook(full,name);
-            },{},nullptr,mixed?"Download":"");
+            },{},nullptr,mixed?"Download":audio?"Track":"");
         }
     }
     void readBook(const string& path,const string& title){
@@ -722,7 +734,7 @@ struct Hub {
                 add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
                 add("Photos and home videos","Start a slideshow or play a video","",[this]{photoSources();});
                 add("Podcasts","Subscriptions and episodes","",[this]{podcasts();});
-                add("Music","Browse albums and tracks on console or USB","",[this]{shelf("Music",true);});
+                add("Music","Browse albums and tracks on console or USB","",[this]{musicHome();});
                 add("Audiobooks","Local audio and saved positions","",[this]{shelf("Audiobooks",true);});
                 add("Books","Read EPUB, PDF and text files","",[this]{shelf("Books",false);});
                 add("Comics","Read image archives","CBZ, CB7, CBR",[this]{shelf("Comics",false);});
@@ -737,7 +749,7 @@ struct Hub {
             });
             if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
             if(id=="profile")add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
-            if(id=="music")add("Music","Albums and songs on this console or USB","icon_speaker",[this]{shelf("Music",true);});
+            if(id=="music")add("Music","Albums, playlists, servers and the play queue","icon_speaker",[this]{musicHome();});
             if(id=="find-next")add("Find your next","Choose something to watch","icon_sparkles",[this]{findNext();});
             if(id=="saved-picks")add("Saved picks","Your list on this console","icon_favorites",[this]{savedPicks();});
             if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{connectors();});
@@ -775,6 +787,17 @@ struct Hub {
         }
         if(keys & PadButtons::Circle){back();return true;}
         if(busy)return true;
+        if(!reading && !mosaic.active && (keys&PadButtons::Options) && size_t(page.pos)<page.rows.size() &&
+           (page.rows[page.pos].kind=="Track" || (page.rows[page.pos].kind=="Download" && audible(extension(page.rows[page.pos].label))))){
+            auto row=page.rows[page.pos];
+            string dir=page.downloadsDir.empty()?page.audioDirectory:page.downloadsDir;
+            show(row.label,"Queue and playlist actions");
+            loadMusic();songActions({dir+"/"+row.label,row.label,{}});
+            if(row.kind=="Download")add("Remove download","Delete the saved copy","",[this,dir,row]{
+                back();removeDownload(dir,row.label);
+            });
+            return true;
+        }
         if(!reading && !mosaic.active && !page.downloadsDir.empty() && (keys&PadButtons::Options) &&
            size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download"){
             removeDownload(page.downloadsDir,page.rows[page.pos].label);return true;

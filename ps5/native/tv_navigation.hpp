@@ -92,6 +92,10 @@
             add("Retry","Refresh all connected sources","",[this]{back();openHome(!page.homeFeed);});
             add("Manage connections","Sign in or change server settings","",[this]{connectors();});
         }});
+        if(music.bound && music.index<music.queue.size())
+            libraryLinks.push_back({"Now playing  ·  "+music.queue[music.index].title,"","icon_speaker",[this]{
+                section=tabIndex("music");trackList("");
+            }});
         overlay=true;railCursor=drawerPosition(section);
     }
     void activateTab(int i){

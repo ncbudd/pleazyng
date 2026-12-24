@@ -26,14 +26,14 @@
         if(id.rfind("plz:resume:srv:",0)==0)return safeId(id.substr(15));
         auto p=id.find(":@");
         if(p==string::npos || (id.substr(0,p)!="show" && id.substr(0,p)!="season" &&
-            id.substr(0,p)!="video" && id.substr(0,p)!="folder" && id.substr(0,p)!="lib"))return {};
+            id.substr(0,p)!="video" && id.substr(0,p)!="track" && id.substr(0,p)!="folder" && id.substr(0,p)!="lib"))return {};
         auto end=id.find(':',p+2);
         if(end==string::npos || !decimalId(id.substr(end+1)))return {};
         return safeId(id.substr(p+2,end-p-2));
     }
     static bool ruleFolder(const string& provider,const string& id){
         if(id.empty() || id.size()>255)return false;
-        if(provider=="plex")return id.rfind("video:",0)!=0 && !plexScope(id).empty();
+        if(provider=="plex")return id.rfind("video:",0)!=0 && id.rfind("track:",0)!=0 && !plexScope(id).empty();
         if(provider!="jellyfin" && provider!="emby")return false;
         if(id=="v:resume")return true;
         if(id.rfind("ser:",0)==0 || id.rfind("fol:",0)==0)return !safeId(id.substr(4)).empty();
@@ -190,7 +190,10 @@
             d.pending.push_back({r.id,0,{},{}});d.visited.insert(r.id);d.remaining=r.count;
         }
         const auto &r=d.rules[d.next-1];
-        if(r.identity!=ruleIdentity(r)){++d.errors;d.remaining=0;return;}
+        // Resolving a stable Plex folder also refreshes the resource list on
+        // cold start. Validate the owner before any media transfer.
+        bool cold=r.provider=="plex" && !d.pages && ruleIdentity(r).empty();
+        if(!cold && r.identity!=ruleIdentity(r)){++d.errors;d.remaining=0;return;}
         auto task=std::move(d.pending.front());d.pending.pop_front();
         worker.delivered=Delivery::Failed;d.waiting=true;
         if(task.item){--d.remaining;worker.downloadTitle(task.item);}

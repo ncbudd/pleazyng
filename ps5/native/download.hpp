@@ -21,7 +21,7 @@
         startTransfer(e.url,e.title,episodeFormat(e),e.bytes,"",false);
     }
     static bool canDownload(const TitleItem& item){
-        if(item.provider=="plex")return item.id.rfind("video:@",0)==0;
+        if(item.provider=="plex")return item.id.rfind("video:@",0)==0 || item.id.rfind("track:@",0)==0;
         return (item.provider=="jellyfin" || item.provider=="emby") &&
                (item.id.rfind("i:",0)==0 || item.id.rfind("a:",0)==0) &&
                !safeId(item.id.substr(2)).empty();
@@ -79,7 +79,8 @@
                 if(ok && options)for(int i=0;i<count;i++){
                     auto &c=options[i];
                     auto ext=extension(string(".")+c.container);
-                    if(c.fallback || c.needs_resolver || !videoFile(ext) || c.width<0 || c.height<0 ||
+                    bool audio=task->item->id.rfind("track:@",0)==0;
+                    if(c.fallback || c.needs_resolver || !(audio?audible(ext):videoFile(ext)) || c.width<0 || c.height<0 ||
                        !pleazyng_plex_download(task->item->id.c_str(),c.url))continue;
                     PartAccess candidate;
                     if(!candidate.bind("plex",c.url,c.headers,c.size_bytes,evo_net_http_get_sync))continue;

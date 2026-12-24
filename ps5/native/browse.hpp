@@ -96,6 +96,7 @@
         if(!b || history.size()>=40)return;
         string folderTitle=page.title;
         show("Sort and filter","Applies to the loaded results. L2 and R2 switch media types.");
+        browseSongs(history.back().rows);
         if(b->provider=="plex" && b->parent.rfind("srv:",0)==0)
             autoAction("plex","plz:resume:"+b->parent,"Continue watching on "+folderTitle);
         else autoAction(b->provider,b->parent,folderTitle);

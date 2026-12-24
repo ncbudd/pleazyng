@@ -132,6 +132,7 @@
         }
         if(!item->folder && !item->live && canDownload(*item))
             add("Download","Save the original file on this console","",[this,item]{downloadTitle(item);});
+        musicActions(item);
         partyAction(item);
         pickAction(item);
         if(src && src->item_action && !item->live){

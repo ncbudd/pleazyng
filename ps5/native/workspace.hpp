@@ -13,7 +13,7 @@
     static bool restorable(const string& source){
         string provider,item;
         if(!splitSource(source,provider,item) || item.size()>120)return false;
-        if(provider=="plex" && item.rfind("video:",0)==0){
+        if(provider=="plex" && (item.rfind("video:",0)==0 || item.rfind("track:",0)==0)){
             auto colon=item.find(':',6);
             if(colon==string::npos || colon<=6 || colon+1>=item.size() ||
                item.find_first_not_of("0123456789",colon+1)!=string::npos)return false;
