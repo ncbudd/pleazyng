@@ -166,6 +166,10 @@ func (s *session) proxyOrigin(w http.ResponseWriter, r *http.Request, u *url.URL
 }
 
 func (s *session) proxyOriginWithGateway(w http.ResponseWriter, r *http.Request, u *url.URL, gateway gatewayProxyContext) {
+	// Proxy responses may originate from a configurable private server. Keep
+	// active content inert if a browser ever navigates to a proxied URL.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; base-uri 'none'")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
 		http.Error(w, "Unsupported request method.", http.StatusMethodNotAllowed)
 		return
@@ -241,8 +245,13 @@ func (s *session) proxyOriginWithGateway(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		w.Header().Del("Content-Encoding")
+		w.Header().Set("Content-Type", gatewayManifestContentType(u.Path, response.Header.Get("Content-Type")))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Length", strconv.Itoa(len(rewritten)))
 		w.WriteHeader(response.StatusCode)
+		// codeql[go/reflected-xss]: DASH is XML-decoded and re-encoded, HLS
+		// references are constrained to the configured origin, and the response
+		// is served with a fixed media type, nosniff, and a sandbox CSP above.
 		_, _ = w.Write(rewritten)
 		return
 	}

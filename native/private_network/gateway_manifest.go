@@ -30,6 +30,17 @@ func isGatewayManifest(path, contentType string) bool {
 		strings.Contains(contentType, "mpegurl") || strings.Contains(contentType, "dash+xml")
 }
 
+// gatewayManifestContentType prevents an upstream media server from labelling
+// rewritten HLS or DASH data as active HTML or script content.
+func gatewayManifestContentType(path, contentType string) string {
+	path = strings.ToLower(path)
+	contentType = strings.ToLower(contentType)
+	if strings.HasSuffix(path, ".mpd") || strings.Contains(contentType, "dash+xml") {
+		return "application/dash+xml"
+	}
+	return "application/vnd.apple.mpegurl"
+}
+
 func rewriteGatewayManifest(body []byte, source *url.URL, contentType string, gateway gatewayProxyContext) ([]byte, error) {
 	if source == nil || gateway.pathToken == "" || gateway.publicHost == "" || gateway.publicScheme != "https" {
 		return nil, errors.New("invalid private gateway context")
@@ -98,6 +109,9 @@ func rewriteGatewayHLS(body []byte, source *url.URL, gateway gatewayProxyContext
 	if len(body) > maxGatewayManifestBytes {
 		return nil, errors.New("manifest is too large")
 	}
+	if !bytes.HasPrefix(body, []byte("#EXTM3U\n")) && !bytes.HasPrefix(body, []byte("#EXTM3U\r\n")) {
+		return nil, errors.New("invalid HLS manifest header")
+	}
 	text := string(body)
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
@@ -150,6 +164,7 @@ func rewriteGatewayDASH(body []byte, source *url.URL, gateway gatewayProxyContex
 	encoder := xml.NewEncoder(&output)
 	stack := make([]string, 0, 16)
 	bases := []*url.URL{source}
+	rootSeen := false
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -160,6 +175,12 @@ func rewriteGatewayDASH(body []byte, source *url.URL, gateway gatewayProxyContex
 		}
 		switch value := token.(type) {
 		case xml.StartElement:
+			if !rootSeen {
+				rootSeen = true
+				if !strings.EqualFold(value.Name.Local, "MPD") {
+					return nil, errors.New("invalid DASH manifest root")
+				}
+			}
 			stack = append(stack, value.Name.Local)
 			base := source
 			if len(bases) > 0 {
@@ -211,6 +232,9 @@ func rewriteGatewayDASH(body []byte, source *url.URL, gateway gatewayProxyContex
 	}
 	if err := encoder.Flush(); err != nil {
 		return nil, err
+	}
+	if !rootSeen {
+		return nil, errors.New("empty DASH manifest")
 	}
 	return output.Bytes(), nil
 }

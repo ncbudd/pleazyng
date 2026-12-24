@@ -4,6 +4,14 @@ import '../mpv/mpv.dart';
 import '../mpv/player/platform/player_android.dart';
 import '../utils/app_logger.dart';
 
+const Duration _ordinaryPlaybackOpenDeadline = Duration(seconds: 30);
+const Duration _transcodingPlaybackOpenDeadline = Duration(seconds: 90);
+
+/// Lets server-side HLS transcodes produce their first segment while keeping
+/// ordinary playback opens on the shorter no-progress budget.
+Duration playbackOpenDeadlineFor({required bool isTranscoding}) =>
+    isTranscoding ? _transcodingPlaybackOpenDeadline : _ordinaryPlaybackOpenDeadline;
+
 /// Whose load-scoped signals describe the file one playback attempt opens.
 enum _OpenSignalSource {
   /// mpv everywhere, including Android once its fallback core owns the file.
@@ -88,7 +96,7 @@ class PlaybackOpenOutcome {
   }
 
   final _OpenSignalSource _source;
-  final Duration? _deadline;
+  Duration? _deadline;
   final void Function()? _onDeadline;
   final List<StreamSubscription<void>> _subscriptions = [];
   final Completer<bool> _primaryMediaReady = Completer<bool>();
@@ -133,6 +141,18 @@ class PlaybackOpenOutcome {
 
   /// The load itself failed (`end-file reason=error` for this attempt's file).
   bool get failed => _failed;
+
+  /// Current no-progress budget for this open. It can be extended after
+  /// resolving a server-side transcode route.
+  Duration? get deadline => _deadline;
+
+  /// Updates the open budget and restarts its timer if the backend already
+  /// started this load.
+  void setDeadline(Duration? deadline) {
+    if (_deadline == deadline) return;
+    _deadline = deadline;
+    if (_loadStarted && !_failed && _abortReason == null) _restartDeadline();
+  }
 
   bool get isAborted => _abortReason != null;
 
@@ -212,10 +232,11 @@ class PlaybackOpenOutcome {
   void _onStreamsClosed() => abort('player streams closed');
 
   void _restartDeadline() {
+    _deadlineTimer?.cancel();
+    _deadlineTimer = null;
     if (_videoOutputStarted.isCompleted) return;
     final deadline = _deadline;
     if (deadline == null) return;
-    _deadlineTimer?.cancel();
     _deadlineTimer = Timer(deadline, () {
       abort('no load progress for ${deadline.inSeconds}s');
       _onDeadline?.call();

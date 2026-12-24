@@ -81,7 +81,8 @@ openssl req -new -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -addext subje
   -days 1 -keyout "$tmp/https/key.pem" -out "$tmp/https/root.pem" 2>/dev/null
 gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
   -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" ps5/tests/transport.c \
-  "$player/addons/src/evo_net.c" "$player/src/evo_error.c" "$tmp/json.o" -lpthread -lssl -lcrypto -lm -o "$tmp/https/transport"
+  ps5/tests/private_gateway_stub.c "$player/addons/src/evo_net.c" "$player/src/evo_error.c" "$tmp/json.o" \
+  -lpthread -lssl -lcrypto -lm -o "$tmp/https/transport"
 fixture=$(realpath ps5/tests/transport.py)
 (cd "$tmp/https" && python3 "$fixture")
 if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 || ${PLEAZYNG_LIVE_PLEX:-0} == native ]]; then
@@ -89,7 +90,7 @@ if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 || ${PLEAZYNG_LIVE_PLEX:-0} == native ]]; th
   transport=(-lcurl)
   if [[ $PLEAZYNG_LIVE_PLEX == native ]]; then
     cp "$player/assets/certs/cacert.pem" "$tmp/live/cacert.pem"
-    transport=(-DPLZ_LIVE_NATIVE -DEVO_NET_CA_BUNDLE='"cacert.pem"' "$player/addons/src/evo_net.c"
+    transport=(-DPLZ_LIVE_NATIVE -DEVO_NET_CA_BUNDLE='"cacert.pem"' ps5/tests/private_gateway_stub.c "$player/addons/src/evo_net.c"
       "$player/src/evo_error.c" -lpthread -lssl -lcrypto)
   fi
   gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$player/addons/src" "${flags[@]}" \

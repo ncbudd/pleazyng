@@ -673,7 +673,7 @@ class _OpenMediaScreenState extends State<OpenMediaScreen> {
             helperText: t.universalMedia.addressHelp,
             helperMaxLines: 3,
           ),
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(() => _failure = null),
         ),
         const SizedBox(height: 12),
         FocusableTextFormField(
@@ -729,7 +729,7 @@ class _OpenMediaScreenState extends State<OpenMediaScreen> {
                 label: Text(t.universalMedia.saveFavorite),
               ),
             FilledButton.icon(
-              onPressed: _busy ? null : _openStream,
+              onPressed: _busy || _url.text.trim().isEmpty ? null : _openStream,
               icon: const AppIcon(Symbols.play_arrow_rounded, fill: 1),
               label: Text(t.universalMedia.playNow),
             ),
@@ -754,6 +754,7 @@ class _OpenMediaScreenState extends State<OpenMediaScreen> {
           helperText: t.universalMedia.playlistAddressHelp,
           helperMaxLines: 3,
         ),
+        onChanged: (_) => setState(() => _failure = null),
       ),
       if (Uri.tryParse(_url.text.trim())?.scheme.toLowerCase() == 'http')
         SwitchListTile(
@@ -776,7 +777,7 @@ class _OpenMediaScreenState extends State<OpenMediaScreen> {
             label: Text(t.universalMedia.choosePlaylist),
           ),
           FilledButton.icon(
-            onPressed: _busy ? null : _openNetworkPlaylist,
+            onPressed: _busy || _url.text.trim().isEmpty ? null : _openNetworkPlaylist,
             icon: const AppIcon(Symbols.play_arrow_rounded, fill: 1),
             label: Text(t.universalMedia.openPlaylist),
           ),
@@ -909,7 +910,12 @@ class _OpenMediaScreenState extends State<OpenMediaScreen> {
                       if (_desktopMpvAvailable)
                         DropdownMenuItem(value: _OpenChoice.disc, child: Text(t.universalMedia.discs)),
                     ],
-                    onChanged: _busy ? null : (value) => setState(() => _choice = value ?? _choice),
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() {
+                            _choice = value ?? _choice;
+                            _failure = null;
+                          }),
                   ),
                   const SizedBox(height: 20),
                   _choiceBody(),

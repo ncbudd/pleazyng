@@ -60,7 +60,11 @@ func TestGatewayTLSAuthenticatesAndForwardsOnlyPairedRoute(t *testing.T) {
 		forwardedPath = r.URL.RequestURI()
 		leakedGatewayToken = r.Header.Get(gatewayHeader)
 		if r.URL.Path == "/stream.m3u8" {
-			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			if r.URL.Query().Get("unsafe-content-type") == "1" {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			} else {
+				w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			}
 			_, _ = io.WriteString(w, "#EXTM3U\nsegment.ts?auth=server-secret\n")
 			return
 		}
@@ -148,6 +152,11 @@ func TestGatewayTLSAuthenticatesAndForwardsOnlyPairedRoute(t *testing.T) {
 		t.Fatalf("gateway response status=%d body=%q range=%q path=%q leaked=%q", response.StatusCode, body,
 			response.Header.Get("Content-Range"), forwardedPath, leakedGatewayToken)
 	}
+	if response.Header.Get("X-Content-Type-Options") != "nosniff" ||
+		response.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'; base-uri 'none'" {
+		t.Fatalf("gateway response lacks active-content protections: nosniff=%q csp=%q",
+			response.Header.Get("X-Content-Type-Options"), response.Header.Get("Content-Security-Policy"))
+	}
 
 	manifestRequest, err := http.NewRequest(http.MethodGet, base+"stream.m3u8", nil)
 	if err != nil {
@@ -164,8 +173,30 @@ func TestGatewayTLSAuthenticatesAndForwardsOnlyPairedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	if manifestResponse.StatusCode != http.StatusOK || !strings.Contains(string(manifest), base+"segment.ts") ||
-		!strings.Contains(string(manifest), "auth=server-secret") {
+		!strings.Contains(string(manifest), "auth=server-secret") ||
+		manifestResponse.Header.Get("Content-Type") != "application/vnd.apple.mpegurl" ||
+		manifestResponse.Header.Get("X-Content-Type-Options") != "nosniff" ||
+		manifestResponse.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'; base-uri 'none'" {
 		t.Fatalf("manifest was not confined to gateway: status=%d body=%q", manifestResponse.StatusCode, manifest)
+	}
+	unsafeTypeRequest, err := http.NewRequest(http.MethodGet, base+"stream.m3u8?unsafe-content-type=1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsafeTypeRequest.Header.Set(gatewayHeader, data["gatewayToken"].(string))
+	unsafeTypeResponse, err := client.Do(unsafeTypeRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, unsafeTypeResponse.Body)
+	unsafeTypeResponse.Body.Close()
+	if unsafeTypeResponse.StatusCode != http.StatusOK ||
+		unsafeTypeResponse.Header.Get("Content-Type") != "application/vnd.apple.mpegurl" ||
+		unsafeTypeResponse.Header.Get("X-Content-Type-Options") != "nosniff" ||
+		unsafeTypeResponse.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'; base-uri 'none'" {
+		t.Fatalf("upstream active content type escaped manifest route: status=%d type=%q nosniff=%q",
+			unsafeTypeResponse.StatusCode, unsafeTypeResponse.Header.Get("Content-Type"),
+			unsafeTypeResponse.Header.Get("X-Content-Type-Options"))
 	}
 	segmentURL := strings.TrimSpace(strings.TrimPrefix(string(manifest), "#EXTM3U\n"))
 	segmentRequest, err := http.NewRequest(http.MethodGet, segmentURL, nil)
@@ -193,6 +224,9 @@ func TestGatewayManifestRejectsCrossOriginChildren(t *testing.T) {
 	if _, err := rewriteGatewayManifest([]byte("#EXTM3U\nhttps://cdn.example/segment.ts\n"), source, "application/vnd.apple.mpegurl", gateway); err == nil {
 		t.Fatal("cross-origin media URI escaped the private gateway")
 	}
+	if _, err := rewriteGatewayManifest([]byte("<html><script>alert(1)</script></html>"), source, "text/html", gateway); err == nil {
+		t.Fatal("HTML was accepted as an HLS manifest")
+	}
 }
 
 func TestGatewayManifestRewritesDASHChildren(t *testing.T) {
@@ -205,6 +239,9 @@ func TestGatewayManifestRewritesDASHChildren(t *testing.T) {
 	got, err := rewriteGatewayManifest(body, source, "application/dash+xml", gateway)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := rewriteGatewayManifest([]byte(`<html><script>alert(1)</script></html>`), source, "text/html", gateway); err == nil {
+		t.Fatal("HTML was accepted as a DASH manifest")
 	}
 	text := string(got)
 	for _, want := range []string{"https://192.168.1.2:44221/opaque/video/dash/", "https://192.168.1.2:44221/opaque/video/dash/$Number$.m4s", "https://192.168.1.2:44221/opaque/video/dash/init.mp4"} {

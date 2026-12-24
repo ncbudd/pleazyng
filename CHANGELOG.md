@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Allow slow server-side HLS transcodes 90 seconds to produce their first segment.
+- Read podcast policies from persisted subscriptions during source-list refreshes and accept RSS catalogs up to a bounded 24 MiB.
+- Keep RomM and external-access text fields alive through dialog teardown, clear stale source-form validation when switching kinds, and show a required-password message for new BookOrbit sources.
+- Clear stale Open Media errors when the mode or address changes and distinguish an empty podcast library from a search with no matches.
+- Keep the source-player seek input alive through dialog dismissal after applying a valid time.
+- Align the interactive codec-track waits with the 90-second startup budget for slow HLS transcodes.
+- Restore TV back navigation for auto-download and onboarding pages, keep profile providers in TV side drawers, and refresh Stremio catalogs when add-ons change.
+- Skip unchanged locale effects during bulk settings updates and disable Open Media actions until an address is entered.
+- Add `nosniff` and a sandbox content policy to private media proxy responses; keep diagnostic log downloads on the standard content-serving path.
+
 - Add more sources or import files from populated reading shelves. Scan new connections and refresh compatible sources across the shelf while keeping cached publications available.
 
 - Open Podcasts from the sidebar before setup. Add individual feeds, import subscriptions in bulk, and combine episodes from RSS and multiple Audiobookshelf servers in one library.

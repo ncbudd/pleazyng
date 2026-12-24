@@ -5,14 +5,14 @@ appId: org.snapetech.pleazyng
     text: "${AUDIO_TRACK}"
 - extendedWaitUntil:
     visible: "(?s)^.*Audio & Subtitles$"
-    timeout: 30000
+    timeout: 90000
 - tapOn: "(?s)^.*Audio & Subtitles$"
 - assertVisible: "${SUBTITLE_TRACK}"
 - tapOn:
     text: "${SUBTITLE_TRACK}"
 - extendedWaitUntil:
     visible: "(?s)^.*Audio & Subtitles$"
-    timeout: 30000
+    timeout: 90000
 - tapOn: "(?s)^.*Audio & Subtitles$"
 - assertVisible:
     text: "${AUDIO_TRACK}"

@@ -74,6 +74,11 @@ void main() {
   setUp(() => player = _StreamPlayer());
   tearDown(() => player.close());
 
+  test('server transcodes get longer to produce their first HLS segment', () {
+    expect(playbackOpenDeadlineFor(isTranscoding: false), const Duration(seconds: 30));
+    expect(playbackOpenDeadlineFor(isTranscoding: true), const Duration(seconds: 90));
+  });
+
   test('a load-scoped end-file error settles every waiter false without throwing', () async {
     final outcome = PlaybackOpenOutcome.armForTesting(player);
 
@@ -383,6 +388,45 @@ void main() {
       // it raises cannot race a waiter that would otherwise resume.
       expect(deadlines, 1);
       expect(async.nonPeriodicTimerCount, 0);
+    });
+  });
+
+  test('a resolved server transcode can extend the deadline before the load starts', () {
+    fakeAsync((async) {
+      var deadlines = 0;
+      final outcome = PlaybackOpenOutcome.armForTesting(
+        player,
+        deadline: const Duration(seconds: 30),
+        onDeadline: () => deadlines++,
+      );
+      outcome.setDeadline(playbackOpenDeadlineFor(isTranscoding: true));
+
+      player.started.add(null);
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 89));
+      expect(outcome.isAborted, isFalse);
+      async.elapse(const Duration(seconds: 1));
+      expect(outcome.isAborted, isTrue);
+      expect(deadlines, 1);
+    });
+  });
+
+  test('clearing a deadline cancels an active no-progress timer', () {
+    fakeAsync((async) {
+      var deadlines = 0;
+      final outcome = PlaybackOpenOutcome.armForTesting(
+        player,
+        deadline: const Duration(seconds: 30),
+        onDeadline: () => deadlines++,
+      );
+      player.started.add(null);
+      async.flushMicrotasks();
+      outcome.setDeadline(null);
+
+      async.elapse(const Duration(minutes: 2));
+
+      expect(outcome.isAborted, isFalse);
+      expect(deadlines, 0);
     });
   });
 

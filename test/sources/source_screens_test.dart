@@ -535,6 +535,82 @@ void main() {
     await capture(tester, 'onedrive-setup-light');
   });
 
+  testWidgets('Open media clears validation errors when the mode or address changes', (tester) async {
+    await pump(tester, const OpenMediaScreen(), MonoPalette.dark, const Size(390, 844));
+
+    final playNow = find.widgetWithText(FilledButton, t.universalMedia.playNow);
+    expect(tester.widget<FilledButton>(playNow).onPressed, isNull);
+    await tester.tap(playNow);
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceErrorMessage), findsNothing);
+
+    await tester.enterText(find.byType(TextField).first, 'not a media address');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(playNow).onPressed, isNotNull);
+    await tester.tap(playNow);
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceErrorMessage), findsOneWidget);
+
+    await tester.tap(find.text(t.universalMedia.stream).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.universalMedia.files).last);
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceErrorMessage), findsNothing);
+
+    await tester.tap(find.text(t.universalMedia.files).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.universalMedia.playlist).last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    final openPlaylist = find.widgetWithText(FilledButton, t.universalMedia.openPlaylist);
+    expect(tester.widget<FilledButton>(openPlaylist).onPressed, isNull);
+    await tester.tap(openPlaylist);
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceErrorMessage), findsNothing);
+
+    await tester.enterText(find.byType(TextField).first, 'not a playlist address');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(openPlaylist).onPressed, isNotNull);
+    await tester.tap(openPlaylist);
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceErrorMessage), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'https://radio.example/stations.m3u');
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceErrorMessage), findsNothing);
+    expect(tester.widget<FilledButton>(openPlaylist).onPressed, isNotNull);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(openPlaylist).onPressed, isNull);
+  });
+
+  testWidgets('switching source kinds clears validation from replaced fields', (tester) async {
+    await pump(
+      tester,
+      const AddSourceScreen(initialKind: FileSourceKind.local),
+      MonoPalette.dark,
+      const Size(1200, 900),
+    );
+
+    tester.state<FormState>(find.byType(Form).first).validate();
+    await tester.pumpAndSettle();
+    final localFolderRequired = t.sourceSetup.fieldRequired(label: t.fileSources.root);
+    expect(find.text(localFolderRequired), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<FileSourceKind>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(sourceKindName(FileSourceKind.smb)).last);
+    await tester.pumpAndSettle();
+
+    expect(find.text(localFolderRequired), findsNothing);
+    expect(find.text(t.fileSources.smbEndpointInvalid), findsNothing);
+    tester.state<FormState>(find.byType(Form).first).validate();
+    await tester.pumpAndSettle();
+    expect(find.text(t.fileSources.smbEndpointInvalid), findsOneWidget);
+    expect(find.text(localFolderRequired), findsNothing);
+  });
+
   testWidgets('S3 folder guidance is hidden from SFTP and WebDAV forms', (tester) async {
     await pump(
       tester,

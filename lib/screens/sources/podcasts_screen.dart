@@ -35,6 +35,8 @@ import 'source_widgets.dart';
 import 'source_video_navigation.dart';
 import 'sources_screen.dart';
 
+String podcastEmptyStateMessage({required bool hasQuery}) => hasQuery ? t.podcasts.noResults : t.podcasts.empty;
+
 class PodcastsScreen extends StatefulWidget {
   const PodcastsScreen({
     super.key,
@@ -690,7 +692,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
             ),
       ],
       serversHint: t.podcasts.serverHelp,
-      emptyText: (_shows ? query.isNotEmpty : narrowed) ? t.podcasts.noResults : t.podcasts.empty,
+      emptyText: podcastEmptyStateMessage(hasQuery: _shows ? query.isNotEmpty : narrowed),
       showEmpty:
           (!showSetup || narrowed) &&
           !_loading &&
@@ -724,6 +726,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
   Widget build(BuildContext context) {
     final sources = context.watch<SourceController>();
     final query = _search.text.trim().toLowerCase();
+    final narrowed = _status != PublicationStatus.all || _offlineOnly || _oldest || query.isNotEmpty;
     final visible = organizePublications(
       _episodes
           .where(
@@ -922,7 +925,10 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
                     child: SourceErrorMessage(message: sourceFailureText(_error!)),
                   ),
                 if (!showSetup && !_loading && (_shows ? shows.isEmpty : visible.isEmpty))
-                  Padding(padding: const EdgeInsets.only(top: 16), child: Text(t.podcasts.empty)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Text(podcastEmptyStateMessage(hasQuery: _shows ? query.isNotEmpty : narrowed)),
+                  ),
                 if (_shows && servers.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Text(t.podcasts.serverHelp),

@@ -570,6 +570,9 @@ func (w *abuseResponseWriter) Write(data []byte) (int, error) {
 	if !w.wrote {
 		w.WriteHeader(http.StatusOK)
 	}
+	// codeql[go/reflected-xss]: This wrapper preserves endpoint bytes so it can
+	// account for implicit status writes. Endpoints that return user-originated
+	// data use JSON, escaped templates, or nosniff binary attachments/images.
 	return w.ResponseWriter.Write(data)
 }
 
