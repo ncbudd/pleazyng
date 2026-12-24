@@ -105,6 +105,9 @@ static void simultaneous(char** files,int cycles){
         auto s=grid.stats(i);
         assert(s.width==3840 && s.height==2160 && s.decoded==144u*cycles);
         assert(s.submitted==submitted[i] && s.submitted>1 && s.submitted<=s.decoded);
+        // A fresh grid starts at version one. End-of-stream must drain
+        // the lookahead queue, even in the ordinary packaging test.
+        assert(last[i]==s.decoded);
         std::printf("Multiview UHD pane %d: %u / %u unique pictures submitted, %u missed\n",
                     i+1,s.submitted,s.decoded,s.decoded-s.submitted);
         std::printf("Pane %d: second to final picture %.1f ms, longest gap %.1f ms\n",i+1,

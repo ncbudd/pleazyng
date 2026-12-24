@@ -109,6 +109,8 @@ class Mosaic {
             }
             --queued;head=(head+1)%depth;present=true;++version;visited.notify_one();
         }
+        // At EOF and before an immediate publication, release every queued
+        // picture in order. For normal lookahead only free one queue slot.
         void drainNext(std::unique_lock<std::mutex>& guard,unsigned keep=0){
             while(queued>keep && !stop){
                 auto& next=at(0);
@@ -116,7 +118,7 @@ class Mosaic {
                 long long delay=next.due-t;
                 if(delay<=0 && viewed!=version)
                     delay=std::min(lastVisit+160,next.due+1500)-t;
-                if(delay<=0){publishNext();break;}
+                if(delay<=0){publishNext();continue;}
                 visited.wait_for(guard,std::chrono::milliseconds(delay));
             }
         }
