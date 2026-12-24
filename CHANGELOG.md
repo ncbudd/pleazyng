@@ -16,6 +16,7 @@
 - Pass 62 focused supporter UI and service tests for lifetime offers, restore, tip gating and Apple trial disclosure; keep these separate from live App Store sandbox qualification.
 - Route Android billing sandbox compilation and packaging through the capacity-selected local JIT runner, and fail closed when private capacity is unavailable.
 - Bound the Play billing qualification bundle to arm64 and x64 so its AOT compilers fit the local JIT memory envelope.
+- Bootstrap the pinned Rust launcher for Android MilkRust staging and align sandbox native ABIs with the arm64/x64 qualification bundle.
 
 - Use an available PS5 hardware decoder for a seekable UHD AVC or HEVC pane. Recover through FFmpeg from the last playback position on decoder failure. Keep other panes at their source size and report the decoder used.
 

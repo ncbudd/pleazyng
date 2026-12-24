@@ -241,6 +241,13 @@ val requestedFelAbis = providers.gradleProperty("plezyngFelAbis").orNull?.split(
     }
   }
 val mpvAbis = requestedFelAbis ?: allMpvAbis
+val requestedMilkRustAbis = providers.gradleProperty("pleazyngMilkRustAbis").orNull?.split(',')?.map(String::trim)
+  ?.also { abis ->
+    if (abis.isEmpty() || abis.any { it !in allMpvAbis } || abis.distinct().size != abis.size) {
+      throw GradleException("pleazyngMilkRustAbis must be a comma-separated subset of ${allMpvAbis.joinToString()}")
+    }
+  }
+val milkRustAbis = requestedMilkRustAbis ?: mpvAbis
 if (!mpvVerificationFile.readText().contains("<sha256 value=\"${mpvAar.getValue("checksum")}\"")) {
   throw GradleException(
     "$mpvVerificationFile doesn't check mpv-android against $mpvLockFile's sha256; run scripts/set_native_revision.sh"
@@ -1636,7 +1643,7 @@ val stageMilkRustRuntime by tasks.registering(Exec::class) {
       ?: throw GradleException("The pinned Android SDK is required for MilkRust")
     commandLine(
       "python3", "scripts/visualizer/build_runtime.py", "--platform", "android",
-      "--architectures", mpvAbis.joinToString(","),
+      "--architectures", milkRustAbis.joinToString(","),
       "--ndk", File(sdkRoot, "ndk/29.0.14206865").absolutePath,
       "--output", "build/visualizer-native"
     )

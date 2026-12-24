@@ -138,6 +138,13 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             steps['Configure Java and Gradle for the private runner proxy']['run'],
             'python3 scripts/prepare_android_sdk.py proxy',
         )
+        rust_launcher = steps['Install pinned Rust launcher for Android runtime staging']
+        self.assertIn('rustup_version=1.29.3', rust_launcher['run'])
+        self.assertIn('rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55',
+                      rust_launcher['run'])
+        self.assertIn("matrix.variant != 'automotive'", rust_launcher['if'])
+        self.assertLess(android['steps'].index(rust_launcher),
+                        android['steps'].index(steps['Build signed Android App Bundle']))
         self.assertIn("play_billing_sandbox == 'true'", steps['Build signed Android App Bundle']['if'])
         self.assertIn("steps.android-signing.outputs.configured == 'true'",
                       steps['Build signed Android App Bundle']['if'])
@@ -145,6 +152,10 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn('TARGET_PLATFORM_ARGS=()', bundle_run)
         self.assertIn('play_billing_sandbox }}" == "true"', bundle_run)
         self.assertIn('TARGET_PLATFORM_ARGS+=(--target-platform=android-arm64,android-x64)', bundle_run)
+        self.assertIn('export ORG_GRADLE_PROJECT_pleazyngMilkRustAbis="arm64-v8a,x86_64"', bundle_run)
+        gradle = (ROOT / 'android/app/build.gradle.kts').read_text()
+        self.assertIn('providers.gradleProperty("pleazyngMilkRustAbis")', gradle)
+        self.assertIn('"--architectures", milkRustAbis.joinToString(",")', gradle)
         self.assertIn('"${TARGET_PLATFORM_ARGS[@]}"', bundle_run)
 
         package = workflow['jobs']['build-android']

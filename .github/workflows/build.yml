@@ -1204,6 +1204,30 @@ jobs:
         if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation' || needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox') && runner.environment == 'github-hosted' }}
         run: python3 scripts/prepare_android_sdk.py install --direct-egress
 
+      - name: Install pinned Rust launcher for Android runtime staging
+        if: ${{ (needs.validate-trusted-ref.outputs.mode == 'release' || needs.validate-trusted-ref.outputs.mode == 'android-validation' || needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox') && matrix.variant != 'automotive' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup_version=1.29.3
+          rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+          rustup_root="$RUNNER_TEMP/pleazyng-rustup-bootstrap"
+          cargo_home="$rustup_root/cargo"
+          rustup_home="$rustup_root/rustup"
+          installer="$rustup_root/rustup-init"
+          mkdir -p "$cargo_home" "$rustup_home"
+          curl --fail --show-error --silent --location --retry 3 \
+            "https://static.rust-lang.org/rustup/archive/$rustup_version/x86_64-unknown-linux-gnu/rustup-init" \
+            --output "$installer"
+          echo "$rustup_sha256  $installer" | sha256sum --check --status
+          chmod +x "$installer"
+          RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
+            "$installer" -y --no-modify-path --profile minimal \
+              --default-toolchain none --default-host x86_64-unknown-linux-gnu
+          echo "$cargo_home/bin" >> "$GITHUB_PATH"
+          export PATH="$cargo_home/bin:$PATH"
+          RUSTUP_HOME="$rustup_home" rustup --version
+
       - name: Set up private-network Go toolchain
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -1349,6 +1373,9 @@ jobs:
             # This qualification-only bundle keeps emulator and handset ABIs
             # while avoiding a third concurrent Flutter AOT compiler on JIT guests.
             TARGET_PLATFORM_ARGS+=(--target-platform=android-arm64,android-x64)
+            # Keep the MilkRust and native-library staging ABI set aligned with
+            # the same two-ABI qualification bundle.
+            export ORG_GRADLE_PROJECT_pleazyngMilkRustAbis="arm64-v8a,x86_64"
           fi
           python3 scripts/run_android_build.py flutter --verbose build appbundle --release "${TARGET_PLATFORM_ARGS[@]}" ${{ env.RELEASE_DART_DEFINES }} --dart-define=ENABLE_UPDATE_CHECK=false --dart-define=SUPPORTER_MODE=iap --dart-define=REVIEW_ACCESS_PUBLIC_KEY="$REVIEW_ACCESS_PUBLIC_KEY" --obfuscate --split-debug-info=debug-info/android-play
           cp build/app/outputs/bundle/release/app-release.aab pleazyng-android-play.aab
