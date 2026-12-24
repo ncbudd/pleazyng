@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -153,10 +154,18 @@ func (s *session) proxyReverse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := &url.URL{Scheme: s.scheme, Host: s.addr, Path: path, RawQuery: r.URL.RawQuery}
+	if gateway, ok := r.Context().Value(gatewayProxyContextKey{}).(gatewayProxyContext); ok {
+		s.proxyOriginWithGateway(w, r, u, gateway)
+		return
+	}
 	s.proxyOrigin(w, r, u)
 }
 
 func (s *session) proxyOrigin(w http.ResponseWriter, r *http.Request, u *url.URL) {
+	s.proxyOriginWithGateway(w, r, u, gatewayProxyContext{})
+}
+
+func (s *session) proxyOriginWithGateway(w http.ResponseWriter, r *http.Request, u *url.URL, gateway gatewayProxyContext) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
 		http.Error(w, "Unsupported request method.", http.StatusMethodNotAllowed)
 		return
@@ -181,6 +190,9 @@ func (s *session) proxyOrigin(w http.ResponseWriter, r *http.Request, u *url.URL
 		for _, value := range values {
 			req.Header.Add(name, value)
 		}
+	}
+	if gateway.pathToken != "" {
+		req.Header.Set("Accept-Encoding", "identity")
 	}
 	req.Host = s.addr
 	transport := &http.Transport{
@@ -212,6 +224,28 @@ func (s *session) proxyOrigin(w http.ResponseWriter, r *http.Request, u *url.URL
 			w.Header().Set(name, value)
 		}
 	}
+	if gateway.pathToken != "" && r.Method == http.MethodGet && response.StatusCode >= 200 && response.StatusCode < 300 &&
+		isGatewayManifest(u.Path, response.Header.Get("Content-Type")) {
+		body, readErr := io.ReadAll(io.LimitReader(response.Body, maxGatewayManifestBytes+1))
+		if readErr != nil || len(body) > maxGatewayManifestBytes {
+			http.Error(w, "Private media manifest is too large.", http.StatusBadGateway)
+			return
+		}
+		source := response.Request.URL
+		if source == nil {
+			source = u
+		}
+		rewritten, rewriteErr := rewriteGatewayManifest(body, source, response.Header.Get("Content-Type"), gateway)
+		if rewriteErr != nil {
+			http.Error(w, "Private media manifest references an unavailable server.", http.StatusBadGateway)
+			return
+		}
+		w.Header().Del("Content-Encoding")
+		w.Header().Set("Content-Length", strconv.Itoa(len(rewritten)))
+		w.WriteHeader(response.StatusCode)
+		_, _ = w.Write(rewritten)
+		return
+	}
 	w.WriteHeader(response.StatusCode)
 	if r.Method != http.MethodHead {
 		_, _ = io.Copy(w, response.Body)
@@ -220,7 +254,7 @@ func (s *session) proxyOrigin(w http.ResponseWriter, r *http.Request, u *url.URL
 
 func blockedProxyHeader(name string) bool {
 	switch strings.ToLower(name) {
-	case "host", "connection", "proxy-connection", "proxy-authorization", "proxy-authenticate", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "origin", "cookie":
+	case "host", "connection", "proxy-connection", "proxy-authorization", "proxy-authenticate", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "origin", "cookie", "x-pleazyng-gateway":
 		return true
 	default:
 		return false

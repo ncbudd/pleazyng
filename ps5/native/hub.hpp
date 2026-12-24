@@ -23,6 +23,8 @@
 #include "evo_net.h"
 #include "evo_provider.h"
 #include "cJSON.h"
+#include "private_gateway.hpp"
+#include "qrcodegen.h"
 extern "C" {
 #include <libavutil/base64.h>
 }
@@ -59,6 +61,7 @@ namespace plz {
 using namespace evo;
 using Action=std::function<void()>;
 using Json=std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
+inline PrivateGateway& privateGateway(){static PrivateGateway gateway;return gateway;}
 inline cJSON* prop(cJSON* item,const char* name){
     return item ? cJSON_GetObjectItemCaseSensitive(item,name) : nullptr;
 }
@@ -111,6 +114,9 @@ struct Hub {
     // the previous screen's callbacks, including a late sign-in response.
     unsigned generation=0;
     bool visible=false, busy=false,loaded=false;
+    string privatePairCode;
+    vector<uint32_t> privateQr;
+    int privateQrSize=0;
     Page page;
     vector<Page> history;
     std::function<void(string)> submit;
@@ -400,6 +406,7 @@ struct Hub {
         if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
     }
     void leave(){
+        if(!privatePairCode.empty())cancelPrivatePairing();
         closeTools();
         if(mosaic.reading)mosaic.close();
         if(game.live() || mosaic.active || reading || sensitive || pcMenu)back();
@@ -418,6 +425,7 @@ struct Hub {
     void update(){
         pollPairing();
         if(party.dirty && page.partyMenu && !submit && !evo_keyboard_is_open())partyMenu(false);
+        pollPrivatePairing();
         if(refreshHome){
             refreshHome=false;
             if(page.homeFeed && visible)openHome(false);
@@ -845,6 +853,7 @@ struct Hub {
                         if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
                     });
                     add("Pleazyng account","Account and lifetime access","",[this]{account();});
+                    add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
                 });
             }
         }
@@ -852,6 +861,10 @@ struct Hub {
     }
     bool input(uint32_t keys){
         if(game.live())return true;
+        if(!privatePairCode.empty()){
+            if(keys&PadButtons::Circle)cancelPrivatePairing();
+            return true;
+        }
         if(evo_keyboard_is_open())return true;
         if(auto p=pairing.provider){
             if(keys&PadButtons::Circle)back();
@@ -1008,8 +1021,81 @@ struct Hub {
         syncGallery();
         inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
+        if(!privatePairCode.empty())drawPrivateQr(fb,w,h);
         inList=false;
+    }
+
+    void privateConnection(){
+        show("Private connection","WireGuard, Tailscale, Headscale or Tailcat stays active on Pleazyng on your phone.",false);
+        if(privateGateway().hasProfile()){
+            add("Saved route",privateGateway().savedOrigin(),"Encrypted",[]{});
+            add("Pair a different server","Scan this console from Private Connections on your phone","",[this]{startPrivatePairing();});
+            add("Forget saved route","Remove the encrypted console copy","",[this]{
+                privateGateway().forget();privateConnection();page.hint="The paired route was forgotten.";
+            });
+        }else if(privateGateway().hasRecord()){
+            add("Saved route is locked","Private requests are blocked until the saved route is repaired","Repair needed",[]{});
+            add("Forget locked route","Remove the damaged encrypted copy before pairing again","",[this]{
+                privateGateway().forget();privateConnection();page.hint="The locked route was forgotten.";
+            });
+        }else{
+            add("Pair with your phone","Open Private Connections, scan this console's code, and choose a saved route","",[this]{startPrivatePairing();});
+        }
+        add("Back","Return to Settings","",[this]{back();});
+    }
+
+    void startPrivatePairing(){
+        privatePairCode=privateGateway().beginPairing();
+        privateQr.clear();privateQrSize=0;
+        if(privatePairCode.empty()){
+            privateConnection();page.hint=privateGateway().status();return;
+        }
+        uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(20)];
+        uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(20)];
+        if(!qrcodegen_encodeText(privatePairCode.c_str(),temp,qr,qrcodegen_Ecc_MEDIUM,
+            qrcodegen_VERSION_MIN,20,qrcodegen_Mask_AUTO,true)){
+            privateGateway().cancelPairing();privatePairCode.clear();
+            privateConnection();page.hint="Could not draw a pairing code. Try again.";return;
+        }
+        const int modules=qrcodegen_getSize(qr), box=440, scale=box/(modules+8);
+        if(scale<2){privateGateway().cancelPairing();privatePairCode.clear();privateConnection();page.hint="Pairing code is too dense to scan.";return;}
+        privateQrSize=box;privateQr.assign(size_t(box)*box,0xffffffffu);
+        const int start=(box-modules*scale)/2;
+        for(int y=0;y<modules;y++)for(int x=0;x<modules;x++)if(qrcodegen_getModule(qr,x,y))
+            for(int py=0;py<scale;py++)for(int px=0;px<scale;px++)
+                privateQr[size_t(start+y*scale+py)*box+start+x*scale+px]=0xff000000u;
+        string id=privateGateway().pairingId();
+        string shortId=id.size()>=8?id.substr(0,4)+"-"+id.substr(4,4):"";
+        show("Pair private connection","Scan with Pleazyng on your phone. Compare code "+shortId+" on both screens before sharing. It expires in three minutes.",false);
+        add("Cancel pairing","Close this one-time code","",[this]{cancelPrivatePairing();});
+    }
+
+    void cancelPrivatePairing(){
+        privateGateway().cancelPairing();privatePairCode.clear();privateQr.clear();privateQrSize=0;
+        privateConnection();page.hint="Pairing cancelled.";
+    }
+
+    void pollPrivatePairing(){
+        if(privatePairCode.empty())return;
+        if(privateGateway().pending()){page.hint=privateGateway().status();return;}
+        string state=privateGateway().status();
+        privatePairCode.clear();privateQr.clear();privateQrSize=0;
+        privateConnection();page.hint=state;
+    }
+
+    void drawPrivateQr(uint32_t* fb,int width,int height){
+        if(!fb || privateQrSize<=0 || privateQr.size()!=size_t(privateQrSize)*privateQrSize ||
+           width<privateQrSize || height<privateQrSize)return;
+        const int left=width-privateQrSize-72, top=(height-privateQrSize)/2;
+        if(left<0 || top<0)return;
+        for(int y=0;y<privateQrSize;y++)
+            std::copy_n(privateQr.data()+size_t(y)*privateQrSize,privateQrSize,fb+size_t(top+y)*width+left);
     }
 };
 inline Hub& hub(){static Hub instance;return instance;}
+}
+
+extern "C" int pleazyng_private_gateway_route(const char* url,char* mapped,size_t mappedSize,
+                                                char* token,size_t tokenSize,char* ca,size_t caSize){
+    return plz::privateGateway().route(url,mapped,mappedSize,token,tokenSize,ca,caSize);
 }

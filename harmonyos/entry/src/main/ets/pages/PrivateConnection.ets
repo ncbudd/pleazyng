@@ -139,7 +139,7 @@ export class PrivateConnection {
         throw new Error('Saved Headscale control address is unsafe.');
     }
     const server = new URL(parsed.address);
-    if (server.protocol !== 'https:' || server.username || server.password || server.search || server.hash)
+    if ((server.protocol !== 'https:' && server.protocol !== 'http:') || server.username || server.password || server.search || server.hash)
       throw new Error('Saved private profile has an unsafe server address.');
     return parsed;
   }
@@ -166,8 +166,11 @@ export class PrivateConnection {
         throw new Error('Headscale control addresses must use a clean HTTPS URL.');
     }
     const config = provider === 'Tailcat' ? profile.config.trim() : profile.config;
+    if ((server.protocol !== 'https:' && server.protocol !== 'http:') || server.username || server.password || server.search || server.hash)
+      throw new Error('Private server addresses must use a clean HTTP or HTTPS origin.');
     const result = await this.request({
-      op: 'start', provider: provider, host: server.hostname, port: server.port || '443', scheme: 'https',
+      op: 'start', provider: provider, host: server.hostname, port: server.port || (server.protocol === 'https:' ? '443' : '80'),
+      scheme: server.protocol.slice(0, -1),
       config: config, control: profile.control.trim(), state: profile.state, proxy: true
     });
     if (typeof result.token !== 'string' || result.token.length < 16 || result.token.length > 128 ||

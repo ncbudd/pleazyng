@@ -65,6 +65,7 @@ class PrivateRoute {
   Future<Json>? _opening;
   String? token;
   int? port;
+  bool gatewayShared = false;
   final _sockets = <Socket>{};
   bool get tail => provider == 'Tailscale';
   Json toJson() => {
@@ -111,6 +112,7 @@ class PrivateRoute {
   Future<void> stop() async {
     final old = _opening;
     enabled = false;
+    gatewayShared = false;
     _opening = null;
     for (final s in _sockets) {
       s.destroy();
@@ -129,6 +131,38 @@ class PrivateRoute {
       port = null;
     }
     await engine({'op': 'stop', 'token': id});
+  }
+
+  Future<void> shareWithClient(String pairingCode) async {
+    if (!enabled) throw const SocketException('Resume this private connection before sharing it.');
+    final route = await start();
+    final gateway = await engine({'op': 'share', 'token': route['token'], 'gatewayHost': ''});
+    final gatewayUrl = gateway['gateway'];
+    final gatewayToken = gateway['gatewayToken'];
+    final gatewayCa = gateway['gatewayCA'];
+    if (gatewayUrl is! String || gatewayToken is! String || gatewayCa is! String) {
+      throw const FormatException('Could not prepare a secure local connection.');
+    }
+    await engine({
+      'op': 'gateway-pair',
+      'token': pairingCode,
+      'routeToken': route['token'],
+      'gatewayURL': gatewayUrl,
+      'gatewayToken': gatewayToken,
+      'gatewayCA': gatewayCa,
+      'server': url.toString(),
+    });
+    gatewayShared = true;
+  }
+
+  Future<void> stopSharing() async {
+    final id = token;
+    if (id == null || !gatewayShared) {
+      gatewayShared = false;
+      return;
+    }
+    await engine({'op': 'unshare', 'token': id});
+    gatewayShared = false;
   }
 
   ConnectionTask<Socket> connect(Uri uri) {

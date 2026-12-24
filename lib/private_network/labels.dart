@@ -67,6 +67,41 @@ enum PrivateLabel {
   open("Open a file or QR image", "Ouvrir un fichier ou une image QR"),
   phone("Set up using my phone", "Configurer avec mon téléphone"),
   phoneHint("Receive a WireGuard setup over Tailcat", "Recevoir une configuration WireGuard via Tailcat"),
+  clientPairTitle("Pair this TV or console", "Associer ce téléviseur ou cette console"),
+  clientPairFound(
+    "Device found. Check its short code, then choose the saved connection to use.",
+    "Appareil trouvé. Vérifiez son code, puis choisissez la connexion enregistrée à utiliser.",
+  ),
+  clientPairCancel("Cancel device pairing", "Annuler l’association de l’appareil"),
+  clientPairWaiting("Your TV or console is waiting", "Votre téléviseur ou console attend"),
+  clientPairCheck(
+    "Compare code @ on the TV or console, then choose a saved route. It expires after three minutes.",
+    "Comparez le code @ sur le téléviseur ou la console, puis choisissez une connexion enregistrée. Il expire dans trois minutes.",
+  ),
+  clientPairSaved(
+    "Save this connection, then pair code @ from the connection list.",
+    "Enregistrez cette connexion, puis associez le code @ depuis la liste des connexions.",
+  ),
+  clientPairConfirm("Share @ with this device?", "Partager @ avec cet appareil ?"),
+  clientPairAction("Pair device", "Associer l’appareil"),
+  clientPairCode(
+    "Check that the device shows pairing code @ before sharing.",
+    "Vérifiez que l’appareil affiche le code d’association @ avant le partage.",
+  ),
+  clientPairAccess(
+    "It will get access to @ through this phone while the private connection is active.",
+    "Il aura accès à @ via ce téléphone tant que la connexion privée reste active.",
+  ),
+  clientPairTrust(
+    "Keep Pleazyng running and pair only on a network you trust.",
+    "Laissez Pleazyng ouvert et associez uniquement sur un réseau de confiance.",
+  ),
+  clientPairReady(
+    "Device paired. Keep Pleazyng open on this phone while watching.",
+    "Appareil associé. Gardez Pleazyng ouvert sur ce téléphone pendant la lecture.",
+  ),
+  clientPairStop("Stop device sharing", "Arrêter le partage avec l’appareil"),
+  clientPairStopped("Device sharing stopped.", "Le partage avec l’appareil est arrêté."),
   another("Send to another device", "Envoyer à un autre appareil"),
   anotherHint("Use a one-time pairing code", "Utiliser un code de jumelage à usage unique"),
   tailnet("Tailscale or Headscale", "Tailscale ou Headscale"),

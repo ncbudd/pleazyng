@@ -5,8 +5,10 @@ const pageSize = 40;
 
 export async function connect(provider, address, username, password, privateProxy = "") {
   const url = new URL(address.trim());
-  if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href))
+  if (!new Set(["http:", "https:"]).has(url.protocol) || url.username || url.password || /[?#]/.test(url.href) ||
+      (url.protocol === "http:" && !privateProxy))
     throw new Error("Invalid server");
+  const serverPath = url.pathname.replace(/\/+$/, "");
   let base = url.href.replace(/\/+$/, "");
   if (privateProxy) {
     const route = new URL(privateProxy);
@@ -16,7 +18,7 @@ export async function connect(provider, address, username, password, privateProx
       throw new Error("Invalid private route");
     // Every API and media request uses this loopback capability. There is no
     // direct-network fallback if the native tunnel stops or rejects a request.
-    base = route.href.replace(/\/$/, "");
+    base = route.href.replace(/\/$/, "") + serverPath;
   }
   const plex = provider === "Plex";
   const device = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
@@ -284,9 +286,9 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       let profileToRemember;
       if (privateProvider.value !== "" && (privateConfig.value.trim() || privateProvider.value !== "WireGuard")) {
         const server = new URL(address.value.trim());
-        if (server.protocol !== "https:" || server.username || server.password || server.search || server.hash)
-          throw new Error("Private media servers must use an HTTPS origin.");
-        const port = server.port || "443";
+        if (!new Set(["http:", "https:"]).has(server.protocol) || server.username || server.password || server.search || server.hash)
+          throw new Error("Private media servers must use an HTTP or HTTPS origin.");
+        const port = server.port || (server.protocol === "https:" ? "443" : "80");
         profileToRemember = {
           version: 1,
           provider: privateProvider.value,
@@ -297,7 +299,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
             formSavedProfile.control === privateControl.value.trim() && formSavedProfile.config === privateConfig.value.trim()
             ? formSavedProfile.state : "",
         };
-        const routeKey = [server.hostname, port, privateProvider.value, privateControl.value.trim()].join("|");
+        const routeKey = [server.protocol, server.hostname, port, privateProvider.value, privateControl.value.trim()].join("|");
         if (privateToken) {
           if (routeKey !== privateRouteKey || privateConfig.value.trim() !== privateRouteConfig)
             throw new Error("Cancel this sign-in before changing the private server or provider.");
@@ -318,7 +320,8 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
           if (isTail && privateControl.value && !/^https:\/\//i.test(privateControl.value.trim())) throw new Error("Headscale control URLs must use HTTPS.");
           const result = JSON.parse(await privateRequest({
             op:"start", provider:privateProvider.value === "Tailcat" ? "Tailcat" : isTail ? "Tailscale" : "WireGuard",
-            control:privateControl.value.trim(), state:profileToRemember.state, host:server.hostname, port, scheme:"https", config, proxy:true,
+            control:privateControl.value.trim(), state:profileToRemember.state, host:server.hostname, port,
+            scheme:server.protocol.slice(0, -1), config, proxy:true,
           }));
           if (result.error || typeof result.proxy !== "string" || typeof result.token !== "string")
             throw new Error("Private connection could not start.");
@@ -357,7 +360,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       privateProxy = privateRouteKey = "";
       privateRouteConfig = "";
       busy(false);
-      message.textContent = "Sign-in failed. Check the HTTPS server address and credentials.";
+      message.textContent = "Sign-in failed. Check the server address, private route and credentials.";
       address.focus();
     } finally {
       secret.value = "";

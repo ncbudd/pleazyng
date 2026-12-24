@@ -39,6 +39,7 @@ class PlatformPackageGateTests(unittest.TestCase):
         (source / "manifest").write_text(
             "title=Pleazyng\nmajor_version=0\nminor_version=1\nbuild_version=0\n"
         )
+        shutil.copyfile(ROOT / "roku/THIRD_PARTY_NOTICES.md", source / "THIRD_PARTY_NOTICES.md")
         (source / "source/config.brs").write_text(
             'function RokuBillingOrigin() as string\n'
             'return "https://billing.pleazyng.app"\nend function\n'
@@ -63,7 +64,7 @@ class PlatformPackageGateTests(unittest.TestCase):
             self.assertEqual(package.read("manifest"),
                              b"title=Pleazyng\nmajor_version=3\nminor_version=0\nbuild_version=59\n")
             self.assertEqual(set(package.namelist()),
-                             {"manifest", "components/main.xml", "source/config.brs"})
+                             {"manifest", "THIRD_PARTY_NOTICES.md", "components/main.xml", "source/config.brs"})
 
     def test_roku_oversized_custom_name_does_not_replace_previous_package_or_report(self):
         source = self.roku_source()

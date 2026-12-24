@@ -71,6 +71,9 @@ g++ -std=c++17 -pthread -I"$player/media/src" -I"$player/media/include" -I"$play
   ps5/tests/direct.cpp "${media[@]}" -o "$tmp/direct-test"
 (cd "$tmp" && ./direct-test)
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
+g++ -std=c++17 -Wall -Wextra -Werror -I"$player/include" -I"$player/core/include" -I"$player/addons/include" \
+  ps5/tests/private_gateway.cpp "$tmp/json.o" -lcrypto -pthread -o "$tmp/private-gateway"
+"$tmp/private-gateway"
 gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex.c "$tmp/json.o" -lm -o "$tmp/plex"
 "$tmp/plex"
 mkdir "$tmp/https"
@@ -108,7 +111,8 @@ gcc -O1 -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections "${flag
 gcc -std=gnu11 -ffunction-sections -fdata-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
     -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" -c "$player/addons/src/evo_net.c" -o "$tmp/room-net.o"
 objcopy -G evo_net_connect_list -G evo_net_get_ssl_ctx "$tmp/room-net.o"
-g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "$tmp/room-net.o" -Wl,--gc-sections -lssl "${flags[@]}" "${media[@]}" -o "$tmp/controller"
+gcc -std=c11 -I"$player/ui/include" -c "$player/ui/src/qrcodegen.c" -o "$tmp/qrcodegen.o"
+g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "$tmp/room-net.o" "$tmp/qrcodegen.o" -Wl,--gc-sections -lssl "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 room_fixture=$(realpath ps5/tests/party.py)
 (cd "$tmp/https" && python3 "$room_fixture" "$tmp/controller")
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"

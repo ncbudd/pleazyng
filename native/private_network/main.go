@@ -38,6 +38,12 @@ type session struct {
 	listener          net.Listener
 	proxyListener     net.Listener
 	proxyServer       *http.Server
+	shareListener     net.Listener
+	shareServer       *http.Server
+	shareToken        string
+	sharePath         string
+	shareCertificate  string
+	shareMu           sync.RWMutex
 	dial              func(context.Context, string, string) (net.Conn, error)
 	stop              func()
 	store             vaultStore
@@ -49,14 +55,18 @@ type session struct {
 var sessions sync.Map
 
 type request struct {
-	Op, Host, Port, Config, Token, State, Image, Dir, Address, Name, Control, Provider, Scheme string
-	Width, Height                                                                              int
-	Proxy                                                                                      bool
+	Op, Host, Port, Config, Token, State, Image, Dir, Address, Name, Control, Provider, Scheme, GatewayHost string
+	GatewayURL, GatewayToken, GatewayCA, Server                                                             string
+	RouteToken                                                                                              string
+	Width, Height                                                                                           int
+	Proxy, Gateway                                                                                          bool
 }
 type result map[string]any
 
 func (s *session) close() {
-	s.cancel()
+	if s.cancel != nil {
+		s.cancel()
+	}
 	if s.listener != nil {
 		s.listener.Close()
 	}
@@ -66,6 +76,16 @@ func (s *session) close() {
 	if s.proxyListener != nil {
 		s.proxyListener.Close()
 	}
+	s.shareMu.Lock()
+	if s.shareServer != nil {
+		s.shareServer.Close()
+	}
+	if s.shareListener != nil {
+		s.shareListener.Close()
+	}
+	s.shareServer, s.shareListener = nil, nil
+	s.shareToken, s.sharePath, s.shareCertificate = "", "", ""
+	s.shareMu.Unlock()
 	if s.stop != nil {
 		s.stop()
 	}
@@ -173,6 +193,13 @@ func decodeImage(img image.Image) (result, error) {
 	if strings.HasPrefix(qr.GetText(), pairPrefix) {
 		return result{"code": qr.GetText()}, nil
 	}
+	if strings.HasPrefix(qr.GetText(), clientPairPrefix) {
+		code, err := parseClientPairCode(qr.GetText())
+		if err != nil {
+			return nil, err
+		}
+		return result{"gatewayPair": qr.GetText(), "gatewayID": code.ID}, nil
+	}
 	if _, e = parse(qr.GetText()); e != nil {
 		return nil, e
 	}
@@ -182,6 +209,17 @@ func run(r request) (result, error) {
 	switch r.Op {
 	case "receive", "send", "poll", "cancel":
 		return pair(r)
+	case "gateway-pair":
+		if v, ok := sessions.Load(r.RouteToken); ok {
+			return pairGateway(r, v.(*session))
+		}
+		return nil, errors.New("Private connection is no longer active.")
+	case "gateway-preview":
+		code, err := parseClientPairCode(r.Token)
+		if err != nil {
+			return nil, err
+		}
+		return result{"id": code.ID}, nil
 	case "qr":
 		return decode(r.Image, r.Width, r.Height)
 	case "start":
@@ -236,10 +274,41 @@ func run(r request) (result, error) {
 			}
 			out["proxy"] = "http://127.0.0.1:" + strconv.Itoa(proxyPort) + "/" + s.token + "/"
 		}
+		if r.Gateway {
+			shared, err := s.startGateway(r.GatewayHost)
+			if err != nil {
+				sessions.Delete(s.token)
+				s.close()
+				return nil, err
+			}
+			for key, value := range shared {
+				out[key] = value
+			}
+		}
 		return out, nil
 	case "stop":
 		if v, ok := sessions.LoadAndDelete(r.Token); ok {
 			v.(*session).close()
+		}
+		return result{}, nil
+	case "share":
+		if v, ok := sessions.Load(r.Token); ok {
+			return v.(*session).startGateway(r.GatewayHost)
+		}
+		return nil, errors.New("Private connection is no longer active.")
+	case "unshare":
+		if v, ok := sessions.Load(r.Token); ok {
+			s := v.(*session)
+			s.shareMu.Lock()
+			if s.shareServer != nil {
+				_ = s.shareServer.Close()
+			}
+			if s.shareListener != nil {
+				_ = s.shareListener.Close()
+			}
+			s.shareServer, s.shareListener = nil, nil
+			s.shareToken, s.sharePath, s.shareCertificate = "", "", ""
+			s.shareMu.Unlock()
 		}
 		return result{}, nil
 	case "status":

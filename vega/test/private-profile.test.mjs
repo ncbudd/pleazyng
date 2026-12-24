@@ -21,10 +21,23 @@ test("accepts a versioned encrypted-storage profile after native decryption", ()
   });
 });
 
+test("accepts HTTP media origins only as private-route profile data", () => {
+  const result = parsePrivateProfile(JSON.stringify({
+    version: 1,
+    provider: "WireGuard",
+    address: "http://media.example:8096/jellyfin",
+    control: "",
+    config: "[Interface]\nPrivateKey = hidden\n",
+    state: "",
+  }));
+  assert.equal(result?.address, "http://media.example:8096/jellyfin");
+});
+
 test("rejects profiles that could send the route to an unsafe or invalid origin", () => {
   const base = {version: 1, provider: "Tailcat", control: "", config: "tc-address"};
   for (const address of [
     "http://media.example",
+    "ftp://media.example",
     "https://user:pass@media.example",
     "https://media.example/?token=secret",
     "https://media.example/#fragment",

@@ -10,7 +10,7 @@ export function parsePrivateProfile(value) {
         typeof (profile.state ?? "") !== "string" || profile.config.length > 60000 ||
         profile.state.length > 50000 || (profile.provider === "WireGuard" && !profile.config.trim())) return null;
     const url = new URL(profile.address);
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
+    if (!new Set(["http:", "https:"]).has(url.protocol) || url.username || url.password || url.search || url.hash) return null;
     return {
       version: 1,
       provider: profile.provider,

@@ -32,7 +32,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
       name = TextEditingController(),
       secret = TextEditingController(),
       control = TextEditingController();
-  String? provider, notice, qr, pairCode;
+  String? provider, notice, qr, pairCode, clientPairCode, clientPairId;
   bool busy = false, reveal = false, cancelled = false;
   PrivateRoute? editing;
 
@@ -49,7 +49,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
     if (mounted) setState(fn);
   }
 
-  void reset([String? kind, PrivateRoute? route]) {
+  void reset({String? kind, PrivateRoute? route, bool keepClientPair = false}) {
     editing = route;
     provider = kind;
     address.text = route?.url.toString() ?? '';
@@ -59,6 +59,10 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
     reveal = false;
     notice = null;
     pairCode = null;
+    if (!keepClientPair) {
+      clientPairCode = null;
+      clientPairId = null;
+    }
   }
 
   Future<void> work(Future<void> Function() action) async {
@@ -82,6 +86,12 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
     }
   }
 
+  String _pairDisplay(String value) {
+    final normalized = value.toUpperCase();
+    if (normalized.length < 8) return normalized;
+    return '${normalized.substring(0, 4)}-${normalized.substring(4, 8)}';
+  }
+
   Future<void> importFile() async {
     final file = (await FilePickerService.instance.pickFiles(withReadStream: true))?.files.single;
     if (file == null || !mounted) return;
@@ -100,23 +110,35 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
     } else {
       if (raw.length > 65536) throw const FormatException('Choose a WireGuard file or a PNG or JPEG QR image.');
       final text = utf8.decode(raw, allowMalformed: true).trim();
-      data = text.startsWith('pleazyng-pair-v1:') ? {'code': text} : {'config': text};
+      data = text.startsWith('pleazyng-pair-v1:')
+          ? {'code': text}
+          : text.startsWith('pleazyng-client-gateway-v1:')
+          ? {'gatewayPair': text}
+          : {'config': text};
     }
     if (!mounted) return;
-    accept(data);
+    await accept(data);
   }
 
   Future<void> scan() async {
     final result = await Navigator.push<Json>(context, MaterialPageRoute(builder: (_) => const PrivateScanner()));
-    if (result != null && mounted) accept(result);
+    if (result != null && mounted) await accept(result);
   }
 
-  void accept(Json data) {
-    if (data['code'] != null) {
-      reset('WireGuard');
+  Future<void> accept(Json data) async {
+    if (data['gatewayPair'] is String) {
+      final code = data['gatewayPair'] as String;
+      final preview = data['gatewayID'] is String ? data : await engine({'op': 'gateway-preview', 'token': code});
+      if (!mounted) return;
+      reset();
+      clientPairCode = code;
+      clientPairId = preview['gatewayID'] as String? ?? preview['id'] as String?;
+      notice = privateLabel(context, PrivateLabel.clientPairFound);
+    } else if (data['code'] != null) {
+      reset(kind: 'WireGuard');
       pairCode = data['code'] as String;
     } else {
-      if (provider != 'WireGuard') reset('WireGuard');
+      if (provider != 'WireGuard') reset(kind: 'WireGuard', keepClientPair: clientPairCode != null);
       secret.text = data['config'] as String;
       notice = privateLabel(context, PrivateLabel.loaded);
     }
@@ -136,7 +158,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
         final result = await engine({'op': 'poll', 'token': data['id']});
         if (result.isEmpty) continue;
         if (!mounted || cancelled) return;
-        reset('WireGuard');
+        reset(kind: 'WireGuard', keepClientPair: clientPairCode != null);
         address.text = result['address'] as String;
         name.text = result['name'] as String;
         secret.text = result['config'] as String;
@@ -190,7 +212,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
         'token': pairCode,
       });
       if (mounted) {
-        reset();
+        reset(keepClientPair: clientPairCode != null);
         notice = privateLabel(context, PrivateLabel.sent);
       }
       return;
@@ -249,7 +271,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
       await PrivateNetworks.save(r);
       saved = true;
       if (mounted) {
-        reset();
+        reset(keepClientPair: clientPairCode != null);
         notice = privateLabel(context, PrivateLabel.saved, r.url);
       }
     } finally {
@@ -277,13 +299,17 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
 
   @override
   Widget build(BuildContext context) {
+    final pairReadyNotice = privateLabel(context, PrivateLabel.clientPairReady);
+    final pairStoppedNotice = privateLabel(context, PrivateLabel.clientPairStopped);
     final canScan =
         (Platform.isIOS || Platform.isAndroid) && !PlatformDetector.isTV() && !PlatformDetector.isAutomotive();
     final kind = provider;
     return Scaffold(
       appBar: AppBar(
         title: Text(kind ?? privateLabel(context, PrivateLabel.title)),
-        leading: kind != null && !busy ? BackButton(onPressed: () => setState(reset)) : null,
+        leading: kind != null && !busy
+            ? BackButton(onPressed: () => setState(() => reset(keepClientPair: clientPairCode != null)))
+            : null,
       ),
       body: Center(
         child: ConstrainedBox(
@@ -317,6 +343,25 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
               if (PrivateNetworks.locked)
                 Text(privateLabel(context, PrivateLabel.locked))
               else if (!busy && kind == null) ...[
+                if (clientPairCode != null)
+                  Card(
+                    child: ListTile(
+                      leading: const AppIcon(Symbols.tv_rounded),
+                      title: Text(privateLabel(context, PrivateLabel.clientPairTitle)),
+                      subtitle: Text(
+                        privateLabel(
+                          context,
+                          PrivateLabel.clientPairCheck,
+                          clientPairId == null ? 'on the device' : _pairDisplay(clientPairId!),
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: privateLabel(context, PrivateLabel.clientPairCancel),
+                        onPressed: () => setState(() => reset()),
+                        icon: const AppIcon(Symbols.close_rounded),
+                      ),
+                    ),
+                  ),
                 for (final r in PrivateNetworks.routes.values)
                   Card(
                     child: Column(
@@ -325,7 +370,8 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
                           Symbols.lock_rounded,
                           r.name,
                           '${r.provider} · ${r.enabled ? privateLabel(context, PrivateLabel.automatic) : privateLabel(context, PrivateLabel.paused)}\n${r.url}',
-                          () => setState(() => reset(r.provider, r)),
+                          () =>
+                              setState(() => reset(kind: r.provider, route: r, keepClientPair: clientPairCode != null)),
                         ),
                         if (widget.signIn && r.enabled)
                           Wrap(
@@ -358,6 +404,32 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
                                   if (context.mounted) notice = privateLabel(context, PrivateLabel.success, r.provider);
                                 }),
                                 child: Text(privateLabel(context, PrivateLabel.test)),
+                              ),
+                            if (r.enabled && clientPairCode != null)
+                              TextButton(
+                                onPressed: () => work(() async {
+                                  if (!await confirm(
+                                    privateLabel(context, PrivateLabel.clientPairConfirm, r.name),
+                                    '${privateLabel(context, PrivateLabel.clientPairCode, clientPairId == null ? 'shown on its screen' : _pairDisplay(clientPairId!))}\n${privateLabel(context, PrivateLabel.clientPairAccess, r.url.host)}\n${privateLabel(context, PrivateLabel.clientPairTrust)}',
+                                    privateLabel(context, PrivateLabel.sendSetup),
+                                  )) {
+                                    return;
+                                  }
+                                  await r.shareWithClient(clientPairCode!);
+                                  if (mounted) {
+                                    setState(() => reset());
+                                    notice = pairReadyNotice;
+                                  }
+                                }),
+                                child: Text(privateLabel(context, PrivateLabel.clientPairAction)),
+                              ),
+                            if (r.gatewayShared)
+                              TextButton(
+                                onPressed: () => work(() async {
+                                  await r.stopSharing();
+                                  if (mounted) notice = pairStoppedNotice;
+                                }),
+                                child: Text(privateLabel(context, PrivateLabel.clientPairStop)),
                               ),
                             TextButton(
                               onPressed: () => work(() async {
@@ -410,7 +482,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
                         'Copy the pairing code first, or choose Open a file or QR image and select a photo of the code.',
                       );
                     }
-                    reset('WireGuard');
+                    reset(kind: 'WireGuard');
                     pairCode = text;
                   }),
                 ),
@@ -418,21 +490,40 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
                   Symbols.hub_rounded,
                   privateLabel(context, PrivateLabel.tailnet),
                   privateLabel(context, PrivateLabel.tailnetHint),
-                  () => setState(() => reset('Tailscale')),
+                  () => setState(() => reset(kind: 'Tailscale', keepClientPair: clientPairCode != null)),
                 ),
                 option(
                   Symbols.link_rounded,
                   'Tailcat',
                   privateLabel(context, PrivateLabel.catHint),
-                  () => setState(() => reset('Tailcat')),
+                  () => setState(() => reset(kind: 'Tailcat', keepClientPair: clientPairCode != null)),
                 ),
                 option(
                   Symbols.tune_rounded,
                   'WireGuard',
                   privateLabel(context, PrivateLabel.edit),
-                  () => setState(() => reset('WireGuard')),
+                  () => setState(() => reset(kind: 'WireGuard', keepClientPair: clientPairCode != null)),
                 ),
               ] else if (!busy) ...[
+                if (clientPairCode != null)
+                  Card(
+                    child: ListTile(
+                      leading: const AppIcon(Symbols.tv_rounded),
+                      title: Text(privateLabel(context, PrivateLabel.clientPairWaiting)),
+                      subtitle: Text(
+                        privateLabel(
+                          context,
+                          PrivateLabel.clientPairSaved,
+                          clientPairId == null ? 'shown on the device' : _pairDisplay(clientPairId!),
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: privateLabel(context, PrivateLabel.clientPairCancel),
+                        onPressed: () => setState(() => reset()),
+                        icon: const AppIcon(Symbols.close_rounded),
+                      ),
+                    ),
+                  ),
                 Text(
                   pairCode != null ? privateLabel(context, PrivateLabel.newSetup) : 'Always use $kind for this server',
                   style: Theme.of(context).textTheme.titleLarge,

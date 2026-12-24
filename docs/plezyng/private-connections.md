@@ -8,7 +8,9 @@ This guide describes the source implementation for [Pleazyng #376](https://githu
 
 Private Connections is integrated into the Flutter app on Android (including Android TV and Fire OS), Linux, Windows, macOS, iPhone/iPad, Apple TV, Samsung Tizen and LG webOS. The exact onboarding tools depend on the device: camera scanning is for supported phones and tablets; a TV can import a configuration or image, or receive setup from a phone. Build and device qualification is tracked separately for each platform in the [maintainer evidence table](../maintainers/private-connections.md).
 
-The independent Vega and HarmonyOS clients support WireGuard, Tailscale/Headscale and Tailcat routes. Both accept pasted WireGuard config or a QR image and can pair Tailcat from a one-time phone QR. Vega stores the profile with its app-private keystore; HarmonyOS seals it using HUKS AES-GCM. On a later launch, each client loads its saved server and route details into its sign-in form. Media account credentials are not saved. HarmonyOS still needs SDK and device qualification. PlayStation 5 and Roku still need supported request and native-player route integrations; their setup and networking remain separate from Flutter, Vega and HarmonyOS.
+The independent Vega and HarmonyOS clients support WireGuard, Tailscale/Headscale and Tailcat routes. Both accept pasted WireGuard config or a QR image and can pair Tailcat from a one-time phone QR. Vega stores the profile with its app-private keystore; HarmonyOS seals it using HUKS AES-GCM. On a later launch, each client loads its saved server and route details into its sign-in form. Media account credentials are not saved. HarmonyOS still needs SDK and device qualification.
+
+The native Roku and PS5 clients can use any of those route types through a paired phone. The phone keeps the selected connection active and shares one HTTP or HTTPS media-server origin through a short-lived local gateway. Roku encrypts the paired gateway record with device-scoped crypto; PS5 encrypts it with AES-GCM in title-private app data. Neither client receives the phone's WireGuard key or tailnet state. Pair both devices on the same local network, then keep Pleazyng running on the phone while the TV or console uses that server. The phone-to-device link uses authenticated HTTPS; the selected private route protects the phone-to-server hop. This is a media-server route, not a device-wide VPN. Both implementations still need physical-device playback qualification; details are in the [separate-client status](../maintainers/private-connections-separate-clients.md).
 
 ## What you need
 
@@ -23,6 +25,7 @@ Ask for the full **server address** including the port and any path. For example
 | A Headscale server URL | **Tailscale or Headscale**, then fill in the Headscale URL |
 | A private Tailcat listener address beginning with tc | **Tailcat** |
 | A TV with no camera or file browser | **Set up using my phone** on the TV |
+| A Roku or PS5 with no VPN setup screen | Open **Private connection** there, then scan its one-time code in Private Connections on your phone |
 
 A WireGuard QR contains a private key. Scan it inside Pleazyng. Avoid online QR readers, shared photo albums and public issue reports. Only use setup details from someone you trust.
 
@@ -38,18 +41,20 @@ Each saved hostname or IP gets one route across the app on this device. Use diff
 
 This is a device setting shared across local profiles. Only configure it on a trusted device. Anyone with access to connection editing can reveal the imported configuration. A children's profile is not a separate device security boundary.
 
-## Set up a television with a phone
+## Connect Roku or PS5 to a phone route
 
-Both devices need a Pleazyng build with Private connections. This flow sends one WireGuard configuration. It works without giving the phone the TV’s media password.
+Roku and PS5 do not run another copy of the VPN. Their pairing gives the device a short-lived local route to one saved server through Pleazyng on your phone. The phone and TV or console must share a local network during pairing and playback. The media server can use HTTP or HTTPS; the phone-to-device gateway is always authenticated HTTPS, and the selected private route carries requests from the phone to the server.
 
-1. Ask the administrator for a **fresh WireGuard file for the television**. Reusing the phone's own key can make the two devices interrupt one another.
-2. On the television choose **Set up using my phone**. Leave the code on screen. It expires after three minutes. Treat it like a password.
-3. On the phone choose **Private connections → Scan a QR code** and aim at the TV. The phone should now say **Set up another device**. You can also open an image of the TV code. If you already copied its text, **Send to another device** reads it from the clipboard.
-4. On the phone choose the TV’s file or scan the separate WireGuard QR. Enter the media address and a friendly name. Double-check that the pairing code came from your TV. Confirm **Send**.
-5. Check the proposed setup on the TV. **Show and edit details** reveals the key as well as the network settings. Select **Test and save** only if you trust the sender. Finish media sign-in on the TV.
-6. If you scanned the wrong display, cancel and start a new session. If you already sent the file to the wrong person, ask the administrator to revoke that peer and issue a new one.
+1. On Roku choose **Pair a private connection from your phone**. On PS5 open **Settings → Private connection → Pair with your phone**.
+2. Keep the one-time QR code visible. It expires after three minutes.
+3. On the phone open **Private connections → Scan a QR code**. Scan the TV or console code.
+4. Compare the short pairing code on the TV or console with the code shown on your phone. Choose the saved connection that reaches this media server and tap **Pair device** only when the codes match.
+5. The TV or console confirms that it saved the encrypted route. Sign in to Jellyfin, Emby or Plex on that device as usual.
+6. Leave Pleazyng open on the phone and keep the selected private connection active while watching. If the phone app or route stops, playback fails closed; it does not switch that server to direct network access.
 
-The TV pairing code identifies a temporary Tailcat receiver. It does not contain the TV's saved WireGuard key. The configuration travels through the encrypted connection to the receiver. A successful send acknowledges receipt only. The TV owner still decides whether to use it. This flow requires network access for Tailcat bootstrap and may use a relay. There is no browser upload page.
+The QR code contains only a one-use local pairing address and key. The short code helps you confirm that the phone is pairing with the device in front of you. The phone encrypts the gateway profile before sending it. Roku or PS5 stores the paired server, local gateway address, gateway token and certificate; it does not receive the phone's VPN private key, Tailscale identity or Tailcat configuration. Start a new pairing if the phone's gateway changes or the saved connection is forgotten.
+
+Other Flutter TV clients can still use **Set up using my phone** to receive their platform's supported configuration. That is a separate flow from the Roku and PS5 companion gateway.
 
 ## WireGuard for administrators
 
@@ -127,3 +132,7 @@ Tailcat removes the Tailscale account and coordination-server requirement for th
 | Playback fails after login | Test Direct Play, then transcoding. Check whether the playlist redirects to another origin. Private playback rejects such redirects. |
 
 For support, share the platform, app version, connection type, failing step and the displayed error. Omit QR codes, URLs with tokens, Tailcat addresses, configurations, account details and private network identifiers.
+
+## Upstream sources
+
+Pleazyng issue [#376](https://github.com/snapetech-org/pleazyng/issues/376) requested this downstream feature. The PS5 request integration uses the source-patched networking surface from the upstream [EVO Player v0.14.5 release](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/3d7804bf9cd7b08857f9b75057950193ef70df48) authored by [@enigmaticrex](https://github.com/enigmaticrex) in [@sainsaji's project](https://github.com/sainsaji/EVO-PLAYER-PS5); Pleazyng independently adapted the exact-origin phone-gateway route. Roku pairing uses the [BrightScript QR encoder](https://github.com/paramount-engineering/QR-Code-generator-brightscript) from Paramount Engineering, derived from [Project Nayuki's generator](https://github.com/nayuki/QR-Code-generator), with its debug output removed. See [UPSTREAM_ATTRIBUTION.md](../../UPSTREAM_ATTRIBUTION.md) and the [Roku third-party notices](../../roku/THIRD_PARTY_NOTICES.md).

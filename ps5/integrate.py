@@ -213,14 +213,50 @@ def integrate(app):
     # Authenticated calls require a verified, fresh connection, even on a LAN.
     # Do not share a previously unverified socket or follow a redirect with credentials.
     net = app / "addons/src/evo_net.c"
-    replace(net, "    int redirect_count = 0;", """    int private_request = 0;
+    replace(net, "    int redirect_count = 0;", """    extern int pleazyng_private_gateway_route(const char*,char*,size_t,char*,size_t,char*,size_t);
+    char private_gateway_url[EVO_NET_MAX_URL] = {0};
+    char private_gateway_token[129] = {0};
+    char private_gateway_ca[8193] = {0};
+    int private_gateway_route = pleazyng_private_gateway_route(url, private_gateway_url,
+        sizeof private_gateway_url, private_gateway_token, sizeof private_gateway_token,
+        private_gateway_ca, sizeof private_gateway_ca);
+    if (private_gateway_route < 0) return EVO_NET_ERR_INVALID_URL;
+    if (private_gateway_route > 0) strcpy(current_url, private_gateway_url);
+    int private_request = private_gateway_route > 0;
     for (int i = 0; headers && i < header_count; ++i)
         if (headers[i] && !strcmp(headers[i], "X-Pleazyng-Private: 1")) private_request = 1;
     int redirect_count = 0;""")
+    replace(net, "/* A host on the home network: its certificate is not checked (see above). */", """static int tls_load_gateway_ca(SSL *ssl, const char *pem)
+{
+    if (!ssl || !pem || !pem[0] || strlen(pem) > 8192) return 0;
+    BIO *bio = BIO_new_mem_buf(pem, (int)strlen(pem));
+    X509 *cert = bio ? PEM_read_bio_X509(bio, NULL, NULL, NULL) : NULL;
+    X509_STORE *store = X509_STORE_new();
+    int ok = cert && store && X509_check_ca(cert) > 0 && X509_STORE_add_cert(store, cert) == 1 &&
+        SSL_set1_verify_cert_store(ssl, store) == 1;
+    X509_free(cert);
+    X509_STORE_free(store);
+    if (bio) BIO_free(bio);
+    if (!ok) ERR_clear_error();
+    return ok;
+}
+
+/* A host on the home network: its certificate is not checked (see above). */""")
     replace(net, "const int ka = keepalive_on();", """if (private_request && !is_https) return EVO_NET_ERR_INVALID_URL;
         const int ka = !private_request && keepalive_on();""")
-    replace(net, "g_tls_verify && !tls_host_is_local(host)", "g_tls_verify && (private_request || !tls_host_is_local(host))")
+    replace(net, "if (!ctx || !g_tls_verify) {", "if (!ctx || (!g_tls_verify && private_gateway_route <= 0)) {")
+    replace(net, "const int verify = g_tls_verify && !tls_host_is_local(host);", """const int custom_gateway_ca = private_gateway_route > 0 && tls_load_gateway_ca(ssl, private_gateway_ca);
+            if (private_gateway_route > 0 && !custom_gateway_ca) {
+                SSL_free(ssl); close(sock); return EVO_NET_ERR_SSL_CONN;
+            }
+            const int verify = custom_gateway_ca || (g_tls_verify && (private_request || !tls_host_is_local(host)));""")
     replace(net, "tls_session_resume(ssl, host, port);", "if (!private_request) tls_session_resume(ssl, host, port);")
+    replace(net, "        if (!build_err) {\n            if (dynbuf_append(&req_buf, \"\\r\\n\", 2) != 0)", """        if (!build_err && private_gateway_route > 0) {
+            if (dynbuf_append_fmt(&req_buf, "X-Pleazyng-Gateway: %s\\r\\n", private_gateway_token) != 0)
+                build_err = 1;
+        }
+        if (!build_err) {
+            if (dynbuf_append(&req_buf, "\\r\\n", 2) != 0)""")
     replace(net, "            size_t loc_len = 0;", """            if (private_request) {
                 free(buf);
                 return EVO_NET_ERR_REDIRECTS;
