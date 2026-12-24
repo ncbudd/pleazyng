@@ -12,6 +12,8 @@ The independent Vega and HarmonyOS clients support WireGuard, Tailscale/Headscal
 
 The native Roku and PS5 clients can use any of those route types through a paired phone. The phone keeps the selected connection active and shares one HTTP or HTTPS media-server origin through a short-lived local gateway. Roku encrypts the paired gateway record with device-scoped crypto; PS5 encrypts it with AES-GCM in title-private app data. Neither client receives the phone's WireGuard key or tailnet state. Pair both devices on the same local network, then keep Pleazyng running on the phone while the TV or console uses that server. The phone-to-device link uses authenticated HTTPS; the selected private route protects the phone-to-server hop. This is a media-server route, not a device-wide VPN. Both implementations still need physical-device playback qualification; details are in the [separate-client status](../maintainers/private-connections-separate-clients.md).
 
+There is no standalone Pleazyng media client for a web browser in this repository. The browser streaming gateway is a service path, not a browser edition of the media app, so Private Connections is not available there.
+
 ## What you need
 
 Ask for the full **server address** including the port and any path. For example, `http://10.44.0.1:8096` points at Jellyfin on a private network. Ask separately for your normal media sign-in. The private connection gets you to the server. Your media account determines what you can watch.

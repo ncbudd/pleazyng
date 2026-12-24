@@ -100,7 +100,7 @@
 - Keep each source shelf focused on its media type, handle inline OPDS covers, and clarify when S3 and Podcast Index credentials are needed.
 - Explain invalid game links and public library addresses. Prevent saving a channel group with a blank name.
 - Fix Moonlight and Steam compilation on older Tizen toolchains and select the correct Android visualizer toolchain on macOS.
-- Set up a private server before sign-in with WireGuard, Tailscale, Headscale or Tailcat. Save connections on this device, scan a QR code or send a WireGuard setup to a TV. See the [setup guide](docs/plezyng/private-connections.md) for platform availability.
+- Set up a private server before sign-in with WireGuard, Tailscale, Headscale or Tailcat. Save connections on this device, scan a QR code or send a WireGuard setup to a TV. The browser streaming gateway is a service endpoint; this repository has no standalone browser media client. See the [setup guide](docs/plezyng/private-connections.md) for platform availability.
 - Make desktop search use a native text field, add sidebar and profile-panel close controls, and show clear back buttons on detail and Find your next screens. Keep Music inside the expandable Libraries group and improve desktop sign-in readability.
 - Put desktop sign-in choices on a solid surface so their labels stay readable over the welcome artwork.
 - Show Jellyfin and Emby separately alongside Plex on TV, Roku and HarmonyOS. Vega now supports server sign-in, the public Jellyfin demo and direct video playback from a library.
