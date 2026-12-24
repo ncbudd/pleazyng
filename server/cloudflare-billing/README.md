@@ -126,21 +126,22 @@ user accounts.
   `buy` purchase option active across 174 countries or regions, with prices
   generated from the suggested US base tiers. The Worker rollout remains
   disabled, so product activation alone does not expose a purchase flow.
-- Apple sandbox purchase and tip qualification remain outstanding. Visible
-  Google Play sandbox trials qualified the native lifetime purchase, all three
-  consumable tips, the app-account claim, and the emulated cross-device restore;
-  see the dated results below. No app release has been made for tips.
-- Apple’s App Store sandbox cannot be signed into from an iOS Simulator. Xcode
-  StoreKit Testing can exercise local products and transactions on a Simulator,
-  but Xcode signs those transactions and they do not qualify the App Store
-  server and sandbox Worker round trip. Under the emulator-only test scope, that
-  Apple server qualification remains outstanding; see [Apple’s sandbox setup](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
+- Apple sandbox purchase and tip qualification remain outstanding. Apple
+  supports App Store sandbox transactions in iOS Simulator using configured
+  App Store Connect products, a development-signed app, and a Sandbox Apple
+  Account from the same developer program. Those transactions do not charge
+  and can exercise app-to-server verification through the sandbox. Xcode
+  StoreKit Testing is a separate local, offline environment; it can verify UI
+  and local transaction handling but does not qualify the App Store server and
+  sandbox Worker round trip. See [Apple’s sandbox setup](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
   and [StoreKit testing guidance](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox).
 - The visible iOS Simulator was used only to inspect startup on an older
-  v3.0.61/code 222 app from source `36d47b1b`; it was not the current v3.0.63
-  Store build and no Apple billing transaction was attempted there. The
-  v3.0.63 local StoreKit UI workflow did not start because GitHub assigned no
-  runner (`runner_id: 0` in run `51380134271`).
+  v3.0.61/code 222 app from source `36d47b1b`; it was not a current tip
+  qualification build and no Apple billing transaction was attempted there.
+  The v3.0.63 local StoreKit UI workflow did not start because GitHub assigned
+  no runner (`runner_id: 0` in run `51380134271`). This does not block using
+  Apple’s App Store sandbox on the Simulator; build a current development app
+  with `BILLING_SANDBOX=true` and the temporary test pass described below.
 - The checked production Worker has no `BILLING_ROLLOUT` binding. Its public
   capabilities and tip endpoints return 404, so it remains fail-closed. Recover
   the exact current rollout map from the approved secret record before making
@@ -282,11 +283,12 @@ account before testing.
 The workflow's `mode=play-billing-sandbox` currently produces a signed release
 AAB. Release builds intentionally ignore `BILLING_SANDBOX` and use the
 production host, so that artifact is not a sandbox purchase build. For local
-qualification, build a debug APK with `BILLING_SANDBOX=true` and a temporary
-64-character `BILLING_TEST_PASS` whose SHA-256 matches the isolated Worker's
-`TEST_HASH`. Supply the values with `--dart-define-from-file` from a mode-0600
-file under task scratch. Never upload that APK or defines file; remove both
-after the trial. The local command is:
+qualification, build a debug Android APK or iOS Simulator app with
+`BILLING_SANDBOX=true` and a temporary 64-character `BILLING_TEST_PASS` whose
+SHA-256 matches the isolated Worker's `TEST_HASH`. Supply the values with
+`--dart-define-from-file` from a mode-0600 file under task scratch. Never
+upload the debug app or defines file; remove both after the trial. The Android
+command is:
 
 ```bash
 python3 scripts/run_android_build.py flutter build apk --debug \
@@ -299,6 +301,25 @@ python3 scripts/run_android_build.py flutter build apk --debug \
 `{"BILLING_SANDBOX":true,"BILLING_TEST_PASS":"<temporary 64-hex pass>"}`.
 The Worker's `TEST_HASH` must be SHA-256 of that pass. Keep the production app
 release and `BILLING_ROLLOUT` closed.
+
+For iOS Simulator, use the same isolated defines with a debug build:
+
+```bash
+flutter build ios --simulator --debug \
+  --no-pub \
+  --dart-define=SUPPORTER_MODE=iap \
+  --dart-define=ENABLE_UPDATE_CHECK=false \
+  --dart-define-from-file="$BILLING_DART_DEFINES"
+```
+
+Use a Sandbox Apple Account created for this app's Apple Developer Program.
+Follow Apple's Simulator sandbox sign-in flow in Settings → Developer after
+the development-signed app first attempts a purchase. Keep Xcode code signing
+enabled and select the existing development team; an ad-hoc or unsigned
+Simulator build cannot qualify App Store sandbox verification. No TestFlight
+build, alpha tester group, or production rollout is needed. Do not sign out an
+existing production Apple account as part of this trial; stop and preserve its
+session if the Simulator requires that change.
 
 ### Emulator trial result — 2026-12-19
 
