@@ -26,6 +26,7 @@ on:
       - 'lib/ng/tv/theme/ng_obsidian.dart'
       - 'lib/ng/tv/theme/ng_tokens.dart'
       - 'lib/ng/tv/shell/ng_rail_entries.dart'
+      - 'lib/ng/tv/library/ng_library_view.dart'
       - '.github/workflows/build-ps5.yml'
 
 permissions:
@@ -52,6 +53,7 @@ jobs:
             lib/navigation
             lib/ng/tv/theme
             lib/ng/tv/shell
+            lib/ng/tv/library
             server/cmd/steam-player
             scripts
       - name: Check for append-only recovery

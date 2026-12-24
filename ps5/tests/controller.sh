@@ -28,6 +28,8 @@ ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=s=3840x2160:r=24' -f lavfi -i 'si
     -x265-params 'pools=4:frame-threads=2:log-level=error' "$tmp/moving-main10.mp4"
 printf '%s\n' 'Moving 4K HEVC Main10, four independent decoders'
 "$tmp/gpu-alloc" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4" "$tmp/moving-main10.mp4"
+printf '%s\n' 'Mixed 4K AVC and HEVC Main10, four independent decoders'
+"$tmp/gpu-alloc" "$tmp/uhd-red.mp4" "$tmp/moving-main10.mp4" "$tmp/uhd-blue.mp4" "$tmp/moving-main10.mp4"
 # Optional longer stress run with four different encodes, tones and files.
 if [[ ${PLEAZYNG_UHD_CYCLES:-1} != 1 ]]; then
   cycles=$PLEAZYNG_UHD_CYCLES
@@ -79,7 +81,7 @@ gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex.c "$tmp/json.
 mkdir "$tmp/https"
 openssl req -new -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -days 1 -keyout "$tmp/https/key.pem" -out "$tmp/https/root.pem" 2>/dev/null
-gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
+gcc -std=gnu11 -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -Wl,--gc-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
   -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" ps5/tests/transport.c \
   ps5/tests/private_gateway_stub.c "$player/addons/src/evo_net.c" "$player/src/evo_error.c" "$tmp/json.o" \
   -lpthread -lssl -lcrypto -lm -o "$tmp/https/transport"

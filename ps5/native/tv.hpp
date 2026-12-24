@@ -30,8 +30,7 @@ struct Appearance {
     int density=3;
     bool solid=false,still=false,clock=true,badges=true;
     float scale()const{
-        constexpr float sizes[]={.82f,.91f,1.f,1.1f,1.2f};
-        return sizes[std::clamp(density,1,5)-1];
+        return posterScales[std::clamp(density,1,5)-1];
     }
 };
 struct GridLayout {

@@ -12,10 +12,10 @@ static int plz_size_mul(size_t a,size_t b,size_t *out){
     *out=a*b;
     return 1;
 }
-// The direct kernel is faster on the first 16-channel stage. Use tile
-// transforms only where enough channels share each transform.
+// Use tile transforms on the full-width 16-channel residual stages as
+// well as the wider stages. The asymmetric 6-to-16 input stays direct.
 static int plz_tiled(const plz_layer *l){
-    return l->k==3 && l->stride==1 && l->ic==l->oc && l->ic>=32 &&
+    return l->k==3 && l->stride==1 && l->ic==l->oc && l->ic>=16 &&
            l->ic<=PLZ_MAX_FEATURES && !(l->ic%16);
 }
 static void plz_winograd_weights(plz_anvil *a){

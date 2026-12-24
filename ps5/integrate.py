@@ -213,6 +213,7 @@ def integrate(app):
     # Authenticated calls require a verified, fresh connection, even on a LAN.
     # Do not share a previously unverified socket or follow a redirect with credentials.
     net = app / "addons/src/evo_net.c"
+    replace(net, "#include <openssl/x509_vfy.h>", "#include <openssl/x509_vfy.h>\n#include <openssl/x509v3.h>")
     replace(net, "    int redirect_count = 0;", """    extern int pleazyng_private_gateway_route(const char*,char*,size_t,char*,size_t,char*,size_t);
     char private_gateway_url[EVO_NET_MAX_URL] = {0};
     char private_gateway_token[129] = {0};

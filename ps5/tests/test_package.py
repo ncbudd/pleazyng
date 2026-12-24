@@ -38,7 +38,9 @@ class Package(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "tv_tokens.hpp"
             tv.generate(out)
-            self.assertNotIn("cardGap=0.0f", out.read_text())
+            generated = out.read_text()
+            self.assertNotIn("cardGap=0.0f", generated)
+            self.assertIn("posterScales[]={0.82f,0.91f,1.0f,1.1f,1.2f};", generated)
 
     def test_report_privacy(self):
         script = r"""

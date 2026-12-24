@@ -96,6 +96,8 @@ int main(int argc,char **argv){
         assert(!plz_anvil_open(&a,i?&plz_m:&plz_s,argv[2-i]));
         assert(plz_anvil_open(&a,i?&plz_m:&plz_s,argv[i+1]));
         assert(a.transforms && a.scratch);
+        // Both graphs have a full-width 16-to-16 stage after the input.
+        assert(a.spec->layers[1].ic==16 && a.spec->layers[1].oc==16 && a.win[1]);
         for(int j=0;j<a.spec->count;j++)
             assert((a.win[j]!=NULL)==plz_tiled(&a.spec->layers[j]));
         assert(!plz_anvil_size(&a,102,94));
