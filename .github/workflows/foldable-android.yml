@@ -1,5 +1,5 @@
 name: Android foldable qualification
-run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.target || 'all' }}:${{ inputs.source_sha || github.sha }}
+run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.target || 'all' }}:${{ inputs.build_source && github.sha || 'release-apk' }}
 on:
   workflow_call:
     inputs:
@@ -12,11 +12,11 @@ on:
         type: string
         required: false
         default: all
-      source_sha:
-        description: Build the full interaction-test APK from this exact source commit; the release APK still runs posture smoke.
-        type: string
+      build_source:
+        description: Build the full interaction-test APK from this workflow's exact commit; the release APK still runs posture smoke.
+        type: boolean
         required: false
-        default: ''
+        default: false
       flow_path:
         description: Optional single .maestro flow path for the Fold or universal Pixel Tablet lane.
         type: string
@@ -38,6 +38,11 @@ on:
         description: Build workflow run ID containing the Android x86_64 release APK
         type: string
         required: true
+      build_source:
+        description: Build interaction-test apps from this workflow's exact commit.
+        type: boolean
+        required: false
+        default: false
       target:
         description: Select a Fold, TV, Fire Tablet, universal Pixel Tablet, Automotive, iOS, or iOS CocoaPods lock lane, or all device lanes.
         type: choice
@@ -81,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.source_sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
@@ -92,11 +97,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Load the pinned Flutter version
-        if: ${{ inputs.source_sha != '' }}
+        if: ${{ inputs.build_source }}
         shell: bash
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
       - name: Set up pinned Flutter for the interaction-test APK
-        if: ${{ inputs.source_sha != '' }}
+        if: ${{ inputs.build_source }}
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
@@ -126,9 +131,9 @@ jobs:
       - name: Extract the release APK
         run: tar -xOzf "$RUNNER_TEMP/release-apk/pleazyng-android-x86_64.tar.gz" pleazyng.apk > "$RUNNER_TEMP/pleazyng.apk"
       - name: Build same-source interaction-test APK
-        if: ${{ inputs.source_sha != '' }}
+        if: ${{ inputs.build_source }}
         env:
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]] || {
@@ -173,11 +178,11 @@ jobs:
       - name: Build the fixture-backed Jellyfin service
         run: python3 scripts/maestro/run_maestro.py build-image
       - name: Uninstall release APK before changing signing identity
-        if: ${{ inputs.source_sha != '' }}
+        if: ${{ inputs.build_source }}
         run: adb -s emulator-5554 uninstall org.snapetech.pleazyng
       - name: Run Android interaction coverage on the same-source QA APK
         env:
-          MAESTRO_APK_PATH: ${{ inputs.source_sha != '' && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
+          MAESTRO_APK_PATH: ${{ inputs.build_source && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
           MAESTRO_SKIP_BUILD: "true"
           MAESTRO_SKIP_JELLYFIN_BUILD: "true"
           MAESTRO_JELLYFIN_PORT: "18096"
@@ -197,7 +202,7 @@ jobs:
       - name: Run destructive profile regressions on the disposable emulator
         if: ${{ inputs.flow_path == '' }}
         env:
-          MAESTRO_APK_PATH: ${{ inputs.source_sha != '' && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
+          MAESTRO_APK_PATH: ${{ inputs.build_source && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
           MAESTRO_SKIP_BUILD: "true"
           MAESTRO_SKIP_JELLYFIN_BUILD: "true"
           MAESTRO_JELLYFIN_PORT: "18096"
@@ -272,7 +277,7 @@ jobs:
     uses: ./.github/workflows/android-firetv-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.build_source && github.sha || '' }}
     permissions:
       actions: read
       contents: read
@@ -283,7 +288,7 @@ jobs:
     uses: ./.github/workflows/android-legacy-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.build_source && github.sha || '' }}
     permissions:
       actions: read
       contents: read
@@ -294,7 +299,7 @@ jobs:
     uses: ./.github/workflows/ios-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.build_source && github.sha || '' }}
       source_app_run_id: ${{ inputs.ios_app_run_id }}
       source_app_run_attempt: ${{ inputs.ios_app_run_attempt }}
     permissions:
@@ -306,7 +311,7 @@ jobs:
     name: iOS CocoaPods lock qualification
     uses: ./.github/workflows/ios-podfile-lock-qualification.yml
     with:
-      source_sha: ${{ inputs.source_sha || github.sha }}
+      source_sha: ${{ github.sha }}
     permissions:
       contents: read
 
@@ -316,7 +321,7 @@ jobs:
     uses: ./.github/workflows/android-tablet-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.build_source && github.sha || '' }}
     permissions:
       actions: read
       contents: read
@@ -327,7 +332,7 @@ jobs:
     uses: ./.github/workflows/android-universal-tablet-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.build_source && github.sha || '' }}
       flow_path: ${{ inputs.flow_path }}
     permissions:
       actions: read
@@ -340,7 +345,7 @@ jobs:
     with:
       release_run: ${{ inputs.release_run }}
       variant: ${{ inputs.target == 'automotive-universal' && 'universal' || inputs.target == 'automotive-amazon' && 'amazon' || 'all' }}
-      source_sha: ${{ inputs.source_sha }}
+      source_sha: ${{ inputs.build_source && github.sha || '' }}
     permissions:
       actions: read
       contents: read

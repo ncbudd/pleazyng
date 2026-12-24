@@ -101,7 +101,7 @@ jobs:
         self.assertTrue(any("pull_request_target" in error for error in target_errors))
         self.assertTrue(any("workflow_run" in error for error in run_errors))
 
-    def test_manual_apple_qualification_does_not_accept_an_arbitrary_source_sha(self) -> None:
+    def test_apple_qualification_uses_only_the_selected_workflow_commit(self) -> None:
         for relative in (
             Path(".github/workflows/foldable-android.yml"),
             Path(".github/workflows/ios-podfile-lock-qualification.yml"),
@@ -123,7 +123,11 @@ jobs:
         podfile_lock = (ROOT / ".github/workflows/ios-podfile-lock-qualification.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("ref: ${{ inputs.source_sha || github.sha }}", foldable)
+        self.assertNotIn("inputs.source_sha", foldable)
+        self.assertRegex(foldable, r"(?ms)^  workflow_call:\s*\n.*?^      build_source:\s*\n.*?^        type: boolean$")
+        self.assertRegex(foldable, r"(?ms)^  workflow_dispatch:\s*\n.*?^      build_source:\s*\n.*?^        type: boolean$")
+        self.assertIn("source_sha: ${{ inputs.build_source && github.sha || '' }}", foldable)
+        self.assertIn("ref: ${{ github.sha }}", foldable)
         self.assertIn("ref: ${{ inputs.source_sha || github.sha }}", podfile_lock)
 
     def test_approved_binary_publisher_is_pinned_and_edits_require_review(self) -> None:

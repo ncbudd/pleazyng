@@ -17,7 +17,7 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
         self.assertIn("- ios", dispatcher)
         self.assertIn("inputs.target == 'ios'", dispatcher)
         self.assertIn("uses: ./.github/workflows/ios-interactive-qa.yml", dispatcher)
-        self.assertIn("source_sha: ${{ inputs.source_sha }}", dispatcher)
+        self.assertIn("source_sha: ${{ inputs.build_source && github.sha || '' }}", dispatcher)
         self.assertNotIn("source_app_run_id:", firetv)
         self.assertNotIn("source_app_run_attempt:", firetv)
         self.assertIn("source_app_run_id: ${{ inputs.ios_app_run_id }}", ios)

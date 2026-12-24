@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Restrict Apple source qualification to the workflow-selected commit so manual dispatch cannot supply an arbitrary commit SHA to privileged cached builds.
 - Keep native Caldera private-LAN connections on the selected peer when an app-level HTTP proxy is configured.
 - Set the Vega private-network TurboModule CMake policy floor required by pinned SDK policies CMP0095 and CMP0099.
 - Avoid calling setState during Wi-Fi transfer cleanup when the screen is being disposed.
