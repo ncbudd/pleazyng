@@ -69,3 +69,42 @@ For a full checkout the optional `PLZ_COMPARE_LINUX` test in `ps5/tests/dv_outpu
 An optional binary EDID capture named `hdmi-edid.bin` in the app data folder adds a saved-display row to Playback diagnostics. This is offline analysis. It does not choose a live video mode. The parser validates the base block, each extension checksum, CTA block boundaries, unambiguous Dolby capabilities, RGB quantization selection and explicitly listed timings. An eligible standard tunnel needs a matching full-size raster. With a packed frame, Save measurements includes candidate AVI and Dolby vendor InfoFrames in `dvInfoFrames` for the compatible timings. The export omits the EDID, display serial and picture. The `dvEdidCapture` codes are 0 missing, 1 invalid, 2 no Dolby block, 3 legacy, 4 low-latency only, 5 no selectable RGB range and 6 Standard.
 
 The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit picture. A physical output backend must verify live sink and timing, submit both InfoFrames and the byte-exact raster together with no static HDR packet, overlays, colour transforms or dithering, and acknowledge the corresponding flip. Invalidate pending state on unplug, seek or mode change. Retire the raster only after the backend releases its view, and acknowledge the flip ticket because a retry or seek can reuse its PTS. A saved EDID, packets, or accepted software submission cannot confirm the HDMI signal.
+
+### ANVIL GPU graph and shader artifacts
+
+The compute shader in `ps5/shaders/anvil.comp` runs both complete packed
+graphs. It supports the padded 3 × 3 convolutions, stride-two downsampling,
+2 × 2 transpose convolutions, residual adds, ReLU and the final 1 × 1
+projection. The GPU harness retains each intermediate through its final
+consumer, including the long skips. The shader tiles input and weights in
+workgroup memory and uses float32 accumulation.
+
+Run `bash ps5/tests/anvil_gpu.sh` on a Linux host with a hardware OpenGL 4.3
+EGL render node and the EGL/GL development headers. Set
+`PLZ_ANVIL_RENDER_NODE` to select an exact DRM render node. The test verifies
+both pinned graphs against the same ONNX reference as the CPU test at
+102 × 94, 1080p and 4K. It times the GPU graph after uploading the model and
+input. Video alignment, upload, readback, synchronization with playback and
+the console are separate qualification steps.
+
+To build the offline PlayStation compute artifact on Linux x86-64, run:
+
+```bash
+bash ps5/build_anvil_psbc.sh /path/to/build
+bash ps5/compile_anvil_agc.sh /path/to/build/openagc-psbc/psbc /path/to/artifacts
+```
+
+The first command builds the pinned OpenAGC compiler and applies the
+included Linux host corrections. It needs Git, GNU Make, C/C++ compilers,
+Python 3, Mako and PyYAML. The second command needs glslang and SPIRV-Tools
+and writes SPIR-V, the gfx1013 binary, compiler reflection and checksums.
+The GPU workgroup is 16 × 4 × 1 with four storage buffers and a 48-byte
+parameter block. The pinned compiler CLI uses address window 2. A native
+consumer must validate the reflection and its address window against the
+active device before dispatch. This artifact is a qualification input.
+PS5 playback still uses its deadline-aware CPU path.
+
+The compiler and reflection API come from
+[OpenAGC PSBC](https://github.com/OpenAGC/openagc-psbc/tree/7a6974f8d143e6cec561cbc418527604336082d2).
+The expected runtime ABI comes from
+[OpenAGC](https://github.com/OpenAGC/OpenAGC/tree/3c7e8072f0d7684e930454794fd5c02056946d73).

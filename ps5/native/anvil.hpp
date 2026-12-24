@@ -16,11 +16,7 @@ extern int avpriv_slicethread_create(AVSliceThread **,void *,void (*)(void *,int
 extern void avpriv_slicethread_free(AVSliceThread **);
 extern void avpriv_slicethread_execute(AVSliceThread *,int,int);
 
-typedef struct {int src,skip,dst,relu,w,h,ic,oc,k,stride,weights;} plz_layer;
-typedef struct {
-    const plz_layer *layers;
-    int count,floats;
-} plz_spec;
+#include "anvil_spec.h"
 #include "anvil_graph.hpp"
 // Drive the graph with complete rows at the original width. Each producer
 // runs once per output row. Keep its rows until the last direct consumer
