@@ -312,6 +312,16 @@ void main() {
     await tester.pump();
     expect(find.text('Nothing to play yet'), findsOneWidget);
   });
+
+  testWidgets('an empty For you offers the albums: one press goes to the Albums tab', (tester) async {
+    await pump(tester, FakeHomeSource(const NgMusicHomeSnapshot()), FakeHomeActions());
+    final albums = find.byKey(const ValueKey('music-empty-albums'));
+    expect(albums, findsOneWidget);
+    await tester.tap(albums);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Nothing to play yet'), findsNothing);
+    expect(find.text('Open the music library'), findsOneWidget, reason: 'the Albums tab');
+  });
 }
 
 /// M1: Music is a rail destination. The frame draws the rail beside the page; the entry is the current one.
