@@ -1653,7 +1653,14 @@ class SettingsService extends BaseSharedPreferencesService {
   ]);
   static final displaySwitchDelay = IntPref('display_switch_delay', transform: (v) => v.clamp(0, 10));
 
-  static ThemeMode _tvAwareThemeModeDefault() => PlatformDetector.isTV() ? ThemeMode.oled : ThemeMode.system;
+  /// TVs start on the OLED theme. Phones and tablets start dark: the app is built around artwork on a dark page,
+  /// and the light theme washes it out. Desktops follow the system. The viewer's own choice always wins.
+  static ThemeMode _tvAwareThemeModeDefault() {
+    if (PlatformDetector.isTV()) return ThemeMode.oled;
+    final handheld = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    return handheld ? ThemeMode.dark : ThemeMode.system;
+  }
+
   static const themeMode = EnumPref<ThemeMode>(
     'theme_mode',
     values: ThemeMode.values,
