@@ -93,6 +93,7 @@ import 'ng_menu_panel.dart';
 import 'ng_rail_entries.dart';
 import 'ng_shell_rules.dart';
 import 'ng_shell_frame.dart';
+import 'ng_shell_pages.dart';
 
 /// The [UiHooks.tvShell] builder: the new TV shell in place of MainScreen.
 Widget? buildNgTvShell(BuildContext context, TvShellRequest request) => NgTvShell(
@@ -1386,29 +1387,10 @@ class NgTvShellState extends State<NgTvShell>
   }
 
   Widget _buildPages() {
-    final pages = _buildTabPages();
-    if (!_musicMounted) return pages;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ExcludeFocus(
-          excluding: _musicShown,
-          child: Offstage(
-            offstage: _musicShown,
-            child: TickerMode(enabled: !_musicShown, child: pages),
-          ),
-        ),
-        ExcludeFocus(
-          excluding: !_musicShown,
-          child: Offstage(
-            offstage: !_musicShown,
-            child: TickerMode(
-              enabled: _musicShown,
-              child: NgMusicHomeScreen(key: _musicKey, embedded: true),
-            ),
-          ),
-        ),
-      ],
+    return NgShellPages(
+      pages: _buildTabPages(),
+      music: _musicMounted ? NgMusicHomeScreen(key: _musicKey, embedded: true) : null,
+      musicShown: _musicShown,
     );
   }
 

@@ -27,6 +27,7 @@
 - Trim the TV movie and show pages to Play, Trailer, Shuffle and More; Download, Watchlist, Add to, Request and Extras stay in More. Unwatched counts on posters are off by default on TV, with a switch in Settings > Appearance. A Next Up row of fewer than four cards joins Continue Watching.
 - Show the newest movies beside the TV search keyboard before anything is typed, and slide a long title under the highlighted poster so look-alike names can be told apart.
 - Give Connectors and the Explore title page the TV design, name the Games header buttons, and fix small player labels (chapter names, subtitle formats, the next-episode switch on films). TV messages now sit at the bottom of the page and move up only over player controls.
+- Fix the TV Music page ignoring the remote the first time it opened from another page, and the Games header buttons being out of the remote's reach.
 - On phones and tablets, fill the Home and title-page toolbar once the page scrolls under it, hide the carousel arrows without a mouse, and start on the dark theme.
 
 - Add more sources or import files from populated reading shelves. Scan new connections and refresh compatible sources across the shelf while keeping cached publications available.
