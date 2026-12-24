@@ -4113,7 +4113,8 @@ def main() -> int:
                 prepare_homebrew_cask=args.prepare_homebrew_cask, candidate_ref=candidate_ref,
                 tvos_runner_pool=tvos_pool, macos_runner_pool=apple_pool, ios_runner_pool=ios_pool,
                 private_apple_signing_unavailable=private_apple_signing_unavailable,
-                allow_private_apple_retry=False)
+                allow_private_apple_retry=False,
+                runner_acquisition_retry_of=args.retry_runner_acquisition_of)
             ci = {"databaseId": captured["databaseId"]}
             progress["release_run"] = captured["databaseId"]
             progress["ci_mode"] = "embedded"

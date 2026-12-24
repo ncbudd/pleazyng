@@ -69,6 +69,31 @@ class CorePublicationTests(unittest.TestCase):
         )
         self.assertEqual(result, run)
 
+    def test_frozen_capture_forwards_hosted_runner_retry_identity(self):
+        with tempfile.TemporaryDirectory() as scratch, contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(sys, "argv", [
+                "release", "--version", "3.0.31", "--retry-runner-acquisition-of", "47",
+                "--scratch", scratch,
+            ]))
+            stack.enter_context(patch.object(release, "command", return_value=subprocess.CompletedProcess([], 0, "a" * 40, "")))
+            stack.enter_context(patch.object(release, "validate_source_metadata"))
+            stack.enter_context(patch.object(release, "existing_release_tag_commit", return_value="a" * 40))
+            stack.enter_context(patch.object(release, "create_plezy_worktree", return_value=Path(scratch) / "pleazyng-main"))
+            stack.enter_context(patch.object(
+                release, "ensure_candidate_tag", return_value="v3.0.31-candidate." + "a" * 40,
+            ))
+            stack.enter_context(patch.object(release, "ensure_frozen_release_source"))
+            build = stack.enter_context(patch.object(
+                release, "ensure_release",
+                side_effect=[{"databaseId": 98}, release.ReleaseError("stop after capture")],
+            ))
+
+            with self.assertRaisesRegex(release.ReleaseError, "stop after capture"):
+                release.main()
+
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual(build.call_args_list[0].kwargs["runner_acquisition_retry_of"], 47)
+
     def test_channel_delivery_reuses_successful_attempt_from_an_older_publisher_revision(self):
         tag = "v3.0.1"
         title = f"action:publish-snap:pool:public:tag:{tag}:channel:stable"
