@@ -162,6 +162,9 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,int w,int h
     GLuint query=0;
     glGenQueries(1,&query);
     GLuint64 elapsed=0;
+    const bool profile=std::getenv("PLZ_ANVIL_PROFILE")!=nullptr;
+    std::vector<GLuint> timestamps(profile?spec.count+1:0);
+    if(profile)glGenQueries(timestamps.size(),timestamps.data());
     for(int repetition=0;repetition<2;repetition++){
         glFinish();
         glBeginQuery(GL_TIME_ELAPSED,query);
@@ -174,15 +177,31 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,int w,int h
             glUniform4i(inputShape,src.w,src.h,src.channels,src.blocks());
             glUniform4i(outputShape,dst.w,dst.h,dst.channels,dst.blocks());
             glUniform4i(layerAttrs,layer.k,layer.stride,layer.weights,(layer.skip>=0?1:0)|(layer.relu?2:0));
+            if(profile && repetition==1)glQueryCounter(timestamps[i],GL_TIMESTAMP);
             glDispatchCompute((dst.w+63)/64,dst.h,(dst.channels+15)/16);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
         }
         glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+        if(profile && repetition==1)glQueryCounter(timestamps.back(),GL_TIMESTAMP);
         glEndQuery(GL_TIME_ELAPSED);
         glGetQueryObjectui64v(query,GL_QUERY_RESULT,&elapsed);
         require(glGetError()==GL_NO_ERROR,"ANVIL GPU dispatch failed");
     }
     glDeleteQueries(1,&query);
+    if(profile){
+        GLuint64 previous=0;
+        glGetQueryObjectui64v(timestamps.front(),GL_QUERY_RESULT,&previous);
+        for(int i=0;i<spec.count;i++){
+            GLuint64 end=0;
+            glGetQueryObjectui64v(timestamps[i+1],GL_QUERY_RESULT,&end);
+            const auto &layer=spec.layers[i];
+            const auto &dst=tensors[layer.dst];
+            std::printf("ANVIL-%c %dx%d layer %02d k%d s%d %d→%d %dx%d %.3f ms\n",
+                        model,w,h,i+1,layer.k,layer.stride,layer.ic,layer.oc,dst.w,dst.h,(end-previous)/1e6);
+            previous=end;
+        }
+        glDeleteQueries(timestamps.size(),timestamps.data());
+    }
     const auto &output=tensors.back();
     std::vector<float> result(output.bytes()/sizeof(float));
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,slots[output.slot].buffer);

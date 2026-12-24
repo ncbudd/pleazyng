@@ -77,7 +77,9 @@ graphs. It supports the padded 3 × 3 convolutions, stride-two downsampling,
 2 × 2 transpose convolutions, residual adds, ReLU and the final 1 × 1
 projection. The GPU harness retains each intermediate through its final
 consumer, including the long skips. The shader tiles input and weights in
-workgroup memory and uses float32 accumulation.
+workgroup memory and uses float32 accumulation. Stride-one convolutions
+reuse one input span for all three horizontal taps. Transpose convolutions
+share input loads between neighboring output pixels.
 
 Run `bash ps5/tests/anvil_gpu.sh` on a Linux host with a hardware OpenGL 4.3
 EGL render node and the EGL/GL development headers. Set
@@ -85,7 +87,9 @@ EGL render node and the EGL/GL development headers. Set
 both pinned graphs against the same ONNX reference as the CPU test at
 102 × 94, 1080p and 4K. It times the GPU graph after uploading the model and
 input. Video alignment, upload, readback, synchronization with playback and
-the console are separate qualification steps.
+the console are separate qualification steps. Set `PLZ_ANVIL_PROFILE=1`
+to print per-layer GPU timestamps when diagnosing a slow graph. Use the
+default run for whole-graph timing comparisons.
 
 To build the offline PlayStation compute artifact on Linux x86-64, run:
 
