@@ -79,7 +79,7 @@ capacity observation was expired. The MacBook tailnet peer did not answer at
 15:43 UTC. A full release workflow, run `52328513387`, started at 15:41 UTC;
 at 15:46 UTC it held both KSPLD0 Linux JIT slots, which cannot run Xcode. No
 additional billing build was dispatched while those slots were occupied. The
-The shared Agent VM MCP status check failed at 15:36 UTC and its screenshot
+shared Agent VM MCP status check failed at 15:36 UTC and its screenshot
 retry failed at 15:51 UTC, so no Play or App Store UI was opened or changed
 that day.
 
