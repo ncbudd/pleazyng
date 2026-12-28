@@ -1851,13 +1851,14 @@ class MpvPlayerCore private constructor(
     val wantsP7Fel = GpuVoPolicy.wantsP7FelReconstruction(
       dvProfile = profile,
       conversionMode = mode,
-      experimentalEnabled = experimentalDolbyVision
+      experimentalEnabled = experimentalDolbyVision,
+      outputAllowed = dvOutputAllowed
     )
     // `vf add` may accept the generic format filter even when this process
     // loaded the compatibility engine. Only the paired engine advertises the
     // decoder/composer path needed to make that request useful.
     val felActive = configureP7FelFilter(p, wantsP7Fel && felEngineAvailable)
-    val needsP7Fel = GpuVoPolicy.p7FelRouteActive(profile, mode, experimentalDolbyVision, felActive)
+    val needsP7Fel = wantsP7Fel && felActive && felEngineAvailable
     val needsP5Reshape = profile == 5L &&
       GpuVoPolicy.needsDvReshaping(
         dvProfile = profile,
@@ -1919,6 +1920,8 @@ class MpvPlayerCore private constructor(
     } catch (error: Exception) {
       Log.i(TAG, "P7 FEL filter ${if (enabled) "unavailable" else "could not be removed"}: ${error.message}")
       emitLog("info", "dv-fel-filter", "active=$p7FelFilterActive requested=$enabled result=failed")
+      // Do not pretend the requested base-only graph replaced an active filter.
+      if (!enabled && !dvOutputAllowed) throw error
       p7FelFilterActive
     }
   }
@@ -1956,22 +1959,24 @@ class MpvPlayerCore private constructor(
     val wantsP7Fel = GpuVoPolicy.wantsP7FelReconstruction(
       dvProfile = profile,
       conversionMode = mode,
-      experimentalEnabled = experimentalDolbyVision
+      experimentalEnabled = experimentalDolbyVision,
+      outputAllowed = dvOutputAllowed
     )
     // Match the hardware-decoded path above: filter acceptance by itself does
     // not prove that the loaded engine can pair and compose Profile 7 layers.
     val felActive = configureP7FelFilter(p, wantsP7Fel && felEngineAvailable)
-    val needsP7Fel = GpuVoPolicy.p7FelRouteActive(profile, mode, experimentalDolbyVision, felActive)
+    val needsP7Fel = wantsP7Fel && felActive && felEngineAvailable
     val needsP5Reshape = profile == 5L && GpuVoPolicy.softwareDecodeNeedsDvReshaping(profile, mode, hwdecCurrent = "no")
     val needs = needsP5Reshape || needsP7Fel
-    if (needsP7Fel) {
+    // Reset stale native/paired options even if the new file uses the same vo.
+    if (profile == 7L || profile == 8L || !dvOutputAllowed || needsP5Reshape || profile == null) {
       writeDvDecoderOptions(
         GpuVoPolicy.dvDecoderOptions(
           mode,
           routing.displaySupportsDv,
           profile,
           canPlayP5Natively = false,
-          felEngine = true
+          felEngine = needsP7Fel
         )
       )
     }

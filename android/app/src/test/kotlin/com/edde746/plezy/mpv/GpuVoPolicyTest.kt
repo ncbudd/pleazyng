@@ -16,6 +16,16 @@ import org.junit.Test
  * the reshaping path the only vo that composites RPU metadata (#1902).
  */
 class GpuVoPolicyTest {
+  @Test fun forcedBaseIsAuthoritativeAndDoesNotDisableP5Reshaping() {
+    val forced = GpuVoPolicy.dvRouting("native", true, false)
+    assertFalse(GpuVoPolicy.wantsP7FelReconstruction(7L, forced.conversionMode, true, outputAllowed = false))
+    val options = GpuVoPolicy.dvDecoderOptions(forced.conversionMode, forced.displaySupportsDv, 7L, false)
+    assertFalse(options.dolbyVision)
+    assertEquals("strip", options.p7Mode)
+    assertTrue(GpuVoPolicy.needsDvReshaping(5L, forced.conversionMode, forced.allowNativeP5))
+    assertTrue(GpuVoPolicy.wantsP7FelReconstruction(7L, "auto", true, outputAllowed = true))
+  }
+
   @Test fun felEngineRoutesP7ThroughSoftwareAndPreservesEnhancement() {
     assertFalse(GpuVoPolicy.hasFelEngine(null))
     assertFalse(GpuVoPolicy.hasFelEngine("mpv 0.41"))

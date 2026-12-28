@@ -87,6 +87,37 @@ class DoviConvertingTrackOutputTest {
     assertTrue(messages.none { it.startsWith("Bad supplemental sample") })
   }
 
+  @Test fun formatSwitchRewritesEachDescriptionAndStopsAtSingleLayer() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    repeat(2) { activateProfile7(output) }
+    assertEquals(listOf(MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H265), track.formats.map { it.sampleMimeType })
+    val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvh1.08.06").build()
+    output.format(single)
+    assertEquals(single, track.formats.last())
+    val rpu = byteArrayOf(0, 0, 0, 1, 124, 1, 4)
+    feed(output, rpu, 0)
+    assertArrayEquals(rpu, track.samples.single())
+  }
+
+  @Test fun lengthPrefixCollisionAndEncryptedSamples() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    activateProfile7(output)
+    for (size in listOf(255, 256, 300, 511, 512)) {
+      val sample = ByteArray(size + 4) { 0x45 }
+      writeInt32Be(sample, 0, size)
+      sample[4] = 126
+      sample[5] = 1
+      feed(output, sample, 0)
+    }
+    assertTrue(track.samples.isEmpty())
+    org.junit.Assert.assertThrows(androidx.media3.common.ParserException::class.java) {
+      feed(output, byteArrayOf(0, 0, 0, 1, 126, 1), C.BUFFER_FLAG_ENCRYPTED)
+    }
+    assertTrue(track.samples.isEmpty())
+  }
+
   private fun activateProfile7(output: TrackOutput) {
     output.format(
       Format.Builder()
@@ -120,7 +151,8 @@ class DoviConvertingTrackOutputTest {
     val samples = mutableListOf<ByteArray>()
     private val pending = ByteArrayOutputStream()
 
-    override fun format(format: Format) = Unit
+    val formats = mutableListOf<Format>()
+    override fun format(format: Format) { formats.add(format) }
 
     override fun sampleData(
       input: DataReader,

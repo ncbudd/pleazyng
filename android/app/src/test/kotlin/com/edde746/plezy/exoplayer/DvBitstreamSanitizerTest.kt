@@ -10,6 +10,26 @@ class DvBitstreamSanitizerTest {
 
   private val sanitizer = DvBitstreamSanitizer()
 
+  @Test fun stripsOnlyDynamicMessageInEitherOrderWithEscapesAndExtendedSizes() {
+    val plus = hex("0407b5003c00010401")
+    val other = hex("0404b500000301") + hex("ff01ff01") + ByteArray(256) { 0x45 }
+    val tail = byteArrayOf(0x80.toByte())
+    for (type in listOf(39, 40)) {
+      for (messages in listOf(other + plus, plus + other, plus + other + plus)) {
+        val data = bufferOf(annexBNal(type, messages + tail))
+        assertEquals(1, sanitizer.sanitize(data, true, false))
+        assertArrayEquals(annexBNal(type, other + tail), remainingBytes(data))
+      }
+    }
+  }
+
+  @Test fun malformedSecondMessageDoesNotCorruptTheFirst() {
+    val original = annexBNal(39, hex("0407b5003c00010401048955"))
+    val data = bufferOf(original)
+    assertEquals(0, sanitizer.sanitize(data, true, false))
+    assertArrayEquals(original, remainingBytes(data))
+  }
+
   @Test
   fun stripsHdr10PlusPrefixSeiBetweenVclNals() {
     val vcl1 = annexBNal(1, byteArrayOf(0x01, 0x02))

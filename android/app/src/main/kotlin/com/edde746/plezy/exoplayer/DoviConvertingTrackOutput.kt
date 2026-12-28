@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.ParserException
 import androidx.media3.extractor.TrackOutput
 
 /**
@@ -72,60 +73,66 @@ class DoviConvertingTrackOutput(
   private var totalRpuConversionTimeUs = 0L
   private var totalSampleProcessingTimeUs = 0L
   private var loggedSupplementalWrapper = false
-  private var loggedEncryptedSupplementalPassthrough = false
   private var outputIsProcessed = false
 
   override fun format(format: Format) {
-    if (!conversionActive) {
-      val codecs = format.codecs
-      if (isDvProfile7Codec(codecs)) {
-        val codecString = codecs ?: ""
-        conversionActive = true
-        logInfo("DV Profile 7 detected ($codecString), mode=$dvMode")
-        when (dvMode) {
-          DvConversionMode.DV81 -> logInfo("DV81: Kodi-style libdovi conversion (convert RPU type 62, drop EL type 63)")
-          DvConversionMode.HEVC_STRIP -> logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")
-          else -> Unit
-        }
-        logInfo(
-          "Original format: mime=${format.sampleMimeType}, codecs=$codecString, " +
-            "initData=${format.initializationData.size} entries " +
-            "(${format.initializationData.mapIndexed { i, d -> "$i:${d.size}B" }.joinToString()})"
-        )
-        val strippedInitializationData = stripInitializationData(format.initializationData)
-
-        val newFormat = when (dvMode) {
-          DvConversionMode.DV81 -> {
-            // Parse DV level from codec string: "dvhe.07.06" → 6
-            val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
-            val newCodecs = "dvhe.08.%02d".format(level)
-            val dvConfigRecord = buildDv81ConfigRecord(level)
-            logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
-
-            format.buildUpon()
-              .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
-              .setCodecs(newCodecs)
-              .setInitializationData(strippedInitializationData + dvConfigRecord)
-              .build()
-          }
-          else -> {
-            // HEVC_STRIP: present as plain HEVC
-            logInfo("HEVC_STRIP: rewriting to video/hevc")
-            format.buildUpon()
-              .setSampleMimeType(MimeTypes.VIDEO_H265)
-              .setCodecs(null)
-              .setInitializationData(strippedInitializationData)
-              .build()
-          }
-        }
-
-        logInfo(
-          "Rewritten format: mime=${newFormat.sampleMimeType}, " +
-            "codecs=${newFormat.codecs}, initData=${newFormat.initializationData.size} entries"
-        )
-        delegate.format(newFormat)
-        return
+    // A new period can change profile, DRM and codec initialization data.
+    // Never associate bytes from the previous sample description with it.
+    resetBufferedData()
+    conversionActive = false
+    outputIsProcessed = false
+    if (format.drmInitData != null || dvMode == DvConversionMode.DISABLED) {
+      delegate.format(format)
+      return
+    }
+    val codecs = format.codecs
+    if (isDvProfile7Codec(codecs)) {
+      val codecString = codecs ?: ""
+      conversionActive = true
+      logInfo("DV Profile 7 detected ($codecString), mode=$dvMode")
+      when (dvMode) {
+        DvConversionMode.DV81 -> logInfo("DV81: Kodi-style libdovi conversion (convert RPU type 62, drop EL type 63)")
+        DvConversionMode.HEVC_STRIP -> logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")
+        else -> Unit
       }
+      logInfo(
+        "Original format: mime=${format.sampleMimeType}, codecs=$codecString, " +
+          "initData=${format.initializationData.size} entries " +
+          "(${format.initializationData.mapIndexed { i, d -> "$i:${d.size}B" }.joinToString()})"
+      )
+      val strippedInitializationData = stripInitializationData(format.initializationData)
+
+      val newFormat = when (dvMode) {
+        DvConversionMode.DV81 -> {
+          // Parse DV level from codec string: "dvhe.07.06" → 6
+          val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
+          val newCodecs = "dvhe.08.%02d".format(level)
+          val dvConfigRecord = buildDv81ConfigRecord(level)
+          logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
+
+          format.buildUpon()
+            .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+            .setCodecs(newCodecs)
+            .setInitializationData(strippedInitializationData + dvConfigRecord)
+            .build()
+        }
+        else -> {
+          // HEVC_STRIP: present as plain HEVC
+          logInfo("HEVC_STRIP: rewriting to video/hevc")
+          format.buildUpon()
+            .setSampleMimeType(MimeTypes.VIDEO_H265)
+            .setCodecs(null)
+            .setInitializationData(strippedInitializationData)
+            .build()
+        }
+      }
+
+      logInfo(
+        "Rewritten format: mime=${newFormat.sampleMimeType}, " +
+          "codecs=${newFormat.codecs}, initData=${newFormat.initializationData.size} entries"
+      )
+      delegate.format(newFormat)
+      return
     }
     delegate.format(format)
   }
@@ -139,12 +146,9 @@ class DoviConvertingTrackOutput(
   override fun transformSample(inputLength: Int, flags: Int): Int {
     val processStartNs = System.nanoTime()
     if ((flags and C.BUFFER_FLAG_ENCRYPTED) != 0) {
-      outputIsProcessed = false
-      if (!loggedEncryptedSupplementalPassthrough && (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) != 0) {
-        loggedEncryptedSupplementalPassthrough = true
-        logWarn("Encrypted supplemental sample encountered, passing raw sample")
-      }
-      return if (inputLength == 0) -1 else inputLength
+      throw ParserException.createForUnsupportedContainerFeature(
+        "Encrypted sample after a Dolby Vision format rewrite"
+      )
     }
 
     return try {
@@ -158,8 +162,8 @@ class DoviConvertingTrackOutput(
       }
     } catch (e: Exception) {
       outputIsProcessed = false
-      logError("NAL processing failed, passing raw sample", e)
-      if (inputLength == 0) -1 else inputLength
+      logError("Dolby Vision sample rewrite failed", e)
+      throw ParserException.createForMalformedContainer("Invalid Dolby Vision access unit", e)
     }
   }
 
@@ -234,20 +238,13 @@ class DoviConvertingTrackOutput(
       return
     }
 
-    // Auto-detect: Annex B starts with 00 00 00 01 or 00 00 01
-    val isAnnexB = (
-      dataLen >= 4 &&
-        inputBuffer[dataOffset] == 0.toByte() &&
-        inputBuffer[dataOffset + 1] == 0.toByte() &&
-        inputBuffer[dataOffset + 2] == 0.toByte() &&
-        inputBuffer[dataOffset + 3] == 1.toByte()
-      ) ||
-      (
-        dataLen >= 3 &&
-          inputBuffer[dataOffset] == 0.toByte() &&
-          inputBuffer[dataOffset + 1] == 0.toByte() &&
-          inputBuffer[dataOffset + 2] == 1.toByte()
-        )
+    // A 256..511 byte length shares its first three bytes with Annex B.
+    // Trust lengths only if every HEVC header is valid and the chain covers
+    // exactly the main sample, excluding any Media3 supplemental payload.
+    val isAnnexB = !validLengthChain(dataOffset, dataLen) &&
+      inputBuffer[dataOffset].toInt() == 0 && inputBuffer[dataOffset + 1].toInt() == 0 &&
+      (inputBuffer[dataOffset + 2].toInt() == 1 ||
+        (inputBuffer[dataOffset + 2].toInt() == 0 && inputBuffer[dataOffset + 3].toInt() == 1))
 
     if (sampleCount == 0L) {
       logDebug(
@@ -257,6 +254,18 @@ class DoviConvertingTrackOutput(
     }
 
     if (isAnnexB) processAnnexBNals(dataOffset, dataLen) else processLengthPrefixedNals(dataOffset, dataLen)
+  }
+
+  private fun validLengthChain(offset: Int, length: Int): Boolean {
+    val end = offset + length
+    var pos = offset
+    while (end - pos >= 6) {
+      val size = readInt32BE(inputBuffer, pos)
+      if (size < 2 || size > end - pos - 4 ||
+        inputBuffer[pos + 4].toInt() < 0 || (inputBuffer[pos + 5].toInt() and 7) == 0) return false
+      pos += size + 4
+    }
+    return pos == end
   }
 
   /** Process Annex B formatted NAL units (MKV path). Scans inline, no list allocation. */
@@ -369,12 +378,7 @@ class DoviConvertingTrackOutput(
         ((inputBuffer[pos + 2].toInt() and 0xFF) shl 8) or
         (inputBuffer[pos + 3].toInt() and 0xFF)
 
-      if (nalLen <= 0 || pos + 4 + nalLen > dataEnd) {
-        if (sampleCount < 5) {
-          logWarn("Bad NAL length $nalLen at pos ${pos - dataOffset} (data.size=$dataLen)")
-        }
-        break
-      }
+      require(nalLen >= 2 && nalLen <= dataEnd - pos - 4) { "Invalid HEVC NAL length $nalLen" }
 
       val nalStart = pos + 4
       val action = processNalInline(nalStart, nalLen)
@@ -404,6 +408,7 @@ class DoviConvertingTrackOutput(
 
       pos += 4 + nalLen
     }
+    require(pos == dataEnd) { "Truncated HEVC length field" }
 
     sampleCount++
     if (sampleCount <= 3 || (sampleCount % 500 == 0L)) {

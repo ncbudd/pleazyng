@@ -227,7 +227,8 @@ final class SystemVideoPlugin: NSObject, FlutterPlatformViewFactory {
     // Apple's backward-compatible P8 formats use a Main 10 hvc1 sample
     // entry with supplemental DV metadata. The OS gate distinguishes P8.1
     // from systems that recognize only the underlying HEVC or HDR10 stream.
-    if accepts("dvh1.08.06") || accepts("hvc1.2.4.L120.B0") {
+    // Plain hvc1 support establishes only base-layer decode.
+    if accepts("dvh1.08.06") || accepts("dvh1.08.04") {
       ids.append(4)
       #if os(tvOS)
         ids.append(1)

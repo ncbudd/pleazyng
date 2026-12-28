@@ -40,7 +40,7 @@ class DvBitstreamSanitizer {
   /**
    * Scans `[position, limit)` of [data] for Annex B NAL units and removes the selected
    * metadata NALs by compacting the buffer in place and reducing its limit. The position
-   * is left unchanged. Returns the number of NAL units stripped.
+   * is left unchanged. Returns the number of NAL units changed or stripped.
    *
    * A sample with no start codes at all is left untouched: it cannot contain the
    * targeted NALs, and emptying it would only confuse the decoder.
@@ -80,7 +80,7 @@ class DvBitstreamSanitizer {
         if (nalStartIndex >= 0) {
           // Complete NAL unit (including its start code) from nalStartIndex to i.
           val nalDataStart = nalStartIndex + startCodeLen
-          val nalEnd = i
+          var nalEnd = i
           var strip = false
 
           if (nalEnd - nalDataStart >= 2) {
@@ -88,8 +88,15 @@ class DvBitstreamSanitizer {
             val nalUnitType = (buf[nalDataStart].toInt() and 0x7E) shr 1
             strip = when (nalUnitType) {
               NAL_TYPE_UNSPEC62, NAL_TYPE_UNSPEC63 -> stripDvRpu
-              NAL_TYPE_PREFIX_SEI, NAL_TYPE_SUFFIX_SEI ->
-                stripHdr10PlusSei && isHdr10PlusSeiNalUnit(buf, nalDataStart + 2, nalEnd)
+              NAL_TYPE_PREFIX_SEI, NAL_TYPE_SUFFIX_SEI -> {
+                if (stripHdr10PlusSei) {
+                  val end = withoutHdr10Plus(buf, nalDataStart + 2, nalEnd)
+                  if (end != nalEnd && firstModified < 0) firstModified = writeLen
+                  if (end in 1 until nalEnd) strippedCount++
+                  nalEnd = end
+                }
+                nalEnd == 0
+              }
               else -> false
             }
           }
@@ -124,44 +131,71 @@ class DvBitstreamSanitizer {
     return strippedCount
   }
 
-  /**
-   * Returns whether the SEI RBSP (starting after the 2-byte HEVC NAL header) begins with an
-   * HDR10+ message: user_data_registered_itu_t_t35 with country code 0xB5 (United States),
-   * provider code 0x003C (Samsung), and application identifier 4 (ST 2094-40). The oriented
-   * code and application version may vary across Samsung releases, including hybrid HDR10+
-   * messages with oriented code 0x0010 (#3062). A complete seven-byte identifier is still
-   * required; malformed/truncated data returns false so the NAL is kept.
-   */
-  private fun isHdr10PlusSeiNalUnit(buf: ByteArray, rbspStart: Int, nalEnd: Int): Boolean {
-    var pos = rbspStart
-    if (pos >= nalEnd) return false
+  private var rbsp = ByteArray(1024)
 
-    // SEI payload type: accumulated 0xFF bytes plus the final byte.
-    var payloadType = 0
-    while (pos < nalEnd) {
-      val b = buf[pos++].toInt() and 0xFF
-      payloadType += b
-      if (b != 0xFF) break
+  // Examine the complete RBSP before touching the input. A malformed message
+  // preserves the original NAL, including earlier valid messages.
+  private fun withoutHdr10Plus(buf: ByteArray, start: Int, end: Int): Int {
+    if (end - start < 9) return end
+    if (rbsp.size < end - start) rbsp = ByteArray(end - start)
+    var size = 0
+    var zeros = 0
+    for (i in start until end) {
+      val b = buf[i].toInt() and 255
+      if (zeros >= 2 && b == 3) {
+        if (i + 1 == end || (buf[i + 1].toInt() and 255) > 3) return end
+        zeros = 0
+        continue
+      }
+      rbsp[size++] = buf[i]
+      zeros = if (b == 0) zeros + 1 else 0
     }
-
-    // SEI payload size, same encoding.
-    var payloadSize = 0
-    while (pos < nalEnd) {
-      val b = buf[pos++].toInt() and 0xFF
-      payloadSize += b
-      if (b != 0xFF) break
+    var pos = 0
+    var kept = 0
+    var removed = false
+    while (pos < size) {
+      val first = pos
+      if (rbsp[pos] == 0x80.toByte() && (pos + 1 until size).all { rbsp[it] == 0.toByte() }) break
+      var type = 0L
+      var length = 0L
+      do {
+        if (pos == size) return end
+        val value = rbsp[pos++].toInt() and 255
+        type += value
+      } while (value == 255)
+      do {
+        if (pos == size) return end
+        val value = rbsp[pos++].toInt() and 255
+        length += value
+      } while (value == 255)
+      if (length > size - pos) return end
+      val hdr = type == SEI_PAYLOAD_TYPE_ITU_T_T35.toLong() && length >= 7 &&
+        rbsp[pos] == 0xb5.toByte() && rbsp[pos + 1].toInt() == 0 &&
+        rbsp[pos + 2].toInt() == 0x3c && rbsp[pos + 5].toInt() == 4
+      pos += length.toInt()
+      if (hdr) {
+        removed = true
+      } else {
+        System.arraycopy(rbsp, first, rbsp, kept, pos - first)
+        kept += pos - first
+      }
     }
-
-    if (payloadType != SEI_PAYLOAD_TYPE_ITU_T_T35 || payloadSize < 7 || pos + 7 > nalEnd) {
-      return false
+    if (!removed) return end
+    if (kept == 0) return 0
+    // Removing a whole SEI message frees at least nine bytes, enough for
+    // rbsp_trailing_bits and an emulation-prevention byte at the new join.
+    rbsp[kept++] = 0x80.toByte()
+    zeros = 0
+    var out = start
+    for (i in 0 until kept) {
+      val b = rbsp[i].toInt() and 255
+      if (zeros == 2 && b <= 3) {
+        buf[out++] = 3
+        zeros = 0
+      }
+      buf[out++] = rbsp[i]
+      zeros = if (b == 0) zeros + 1 else 0
     }
-
-    // The identifier bytes (B5 00 3C xx xx 04 <version>) cannot contain the 0x000003 emulation
-    // prevention pattern, so they can be read without RBSP unescaping.
-    val countryCode = buf[pos].toInt() and 0xFF
-    val providerCode = ((buf[pos + 1].toInt() and 0xFF) shl 8) or (buf[pos + 2].toInt() and 0xFF)
-    val appIdentifier = buf[pos + 5].toInt() and 0xFF
-
-    return countryCode == 0xB5 && providerCode == 0x003C && appIdentifier == 4
+    return out
   }
 }

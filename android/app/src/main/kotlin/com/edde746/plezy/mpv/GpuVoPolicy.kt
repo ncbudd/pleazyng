@@ -37,8 +37,9 @@ internal object GpuVoPolicy {
   fun wantsP7FelReconstruction(
     dvProfile: Long?,
     conversionMode: String,
-    experimentalEnabled: Boolean = true
-  ): Boolean = experimentalEnabled && dvProfile == 7L && conversionMode == "auto"
+    experimentalEnabled: Boolean = true,
+    outputAllowed: Boolean = true
+  ): Boolean = outputAllowed && experimentalEnabled && dvProfile == 7L && conversionMode == "auto"
 
   /** Reconstruction still requires an accepted filter; bundling proves no output quality. */
   fun p7FelRouteActive(
