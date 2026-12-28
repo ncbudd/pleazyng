@@ -24,6 +24,7 @@ GPU_MODEL_FILES = ("anvil-s.bin", "anvil-m.bin")
 GPU_ASSET_PATHS = GPU_PATHS | {"assets/pleazyng/" + name for name in GPU_MODEL_FILES}
 REQUIRED = {
     *GPU_PATHS, "assets/licenses/pleazyng/OpenAGC-LICENSE",
+    "assets/licenses/pleazyng/PRIVACY.md",
     "assets/pleazyng/pdfium.wasm", "assets/licenses/pleazyng/pdfium-LICENSE.md",
     "assets/licenses/pleazyng/pdfium-THIRD_PARTY_NOTICES.md", "assets/licenses/pleazyng/wasm3-LICENSE",
     "steam.bin", "moonlight.bin", "assets/fonts/inter-regular.huifont",
@@ -94,7 +95,7 @@ def source_bundle(tree, target):
         for file in ("assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
                      "assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx", "assets/motion_models/manifest.json",
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",
-                     "lib/ng/tv/library/ng_library_view.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "pubspec.yaml"):
+                     "lib/ng/tv/library/ng_library_view.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "PRIVACY.md", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
 
 
@@ -117,6 +118,7 @@ def verify_source(path, version):
                 "streaming/steam-source.tar.gz", "streaming/" + MOON_SOURCE["name"],
                 "pleazyng/ps5/streaming.py", "player/" + FFMPEG, "player/projects/evoplayer/include/pleazyng_home.hpp",
                 "player/projects/evoplayer/VERSION", "player/projects/evoplayer/assets/web/log.html",
+                "pleazyng/PRIVACY.md",
                 "player/projects/evoplayer/core/src/screens/LaunchScreen.cpp",
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
@@ -127,6 +129,7 @@ def verify_source(path, version):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     required.update("player/projects/evoplayer/" + name for name in GPU_PATHS)
     required.add("player/projects/evoplayer/assets/licenses/pleazyng/OpenAGC-LICENSE")
+    required.add("player/projects/evoplayer/assets/licenses/pleazyng/PRIVACY.md")
     required.update({"pleazyng/ps5/" + name for name in (
         "shaders/anvil.comp", "openagc-psbc-linux.patch", "build_anvil_psbc.sh",
         "compile_anvil_agc.sh", "tests/anvil_agc.sh", "tests/anvil_agc.cpp",

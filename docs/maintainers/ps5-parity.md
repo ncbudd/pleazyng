@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted motion/contrast controls, a stronger poster focus outline and system/12-hour/24-hour clock formats are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted motion/contrast controls, a stronger poster focus outline and system/12-hour/24-hour clock formats are present. Help includes a local credential-redacted activity log; About includes the packaged privacy policy, licenses and project notices. | The native guide does not cover the full Flutter settings catalog. Language, text size, parental controls, notifications, backup/update and editable remote settings remain open. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -57,9 +57,13 @@ tests. Keep device-only qualifications in the console acceptance section of
   clock formats. Native equivalents remain open for Flutter's Language, text size,
   Parental, Notifications,
   System backup/update and editable remote-control settings. The native Help
-  and About pages cover controller basics, playback diagnostics, application
-  and player identity, diagnostic privacy and the Dolby Vision limitation;
-  detailed content parity with Flutter remains open.
+  pages cover controller basics, playback diagnostics and recent local activity;
+  the viewer reapplies the embedded player's credential redactor to older log
+  lines before display.
+  About provides the packaged privacy policy, licenses and project notices along
+  with application/player identity, diagnostic privacy and the Dolby Vision
+  limitation. Connection testing, log upload, problem reporting and settings
+  reset still lack equivalent native workflows.
 - **File and book sources:** Flutter lists SMB, NFS, FTP, SFTP, WebDAV,
   Nextcloud, S3-compatible and Google Drive/OneDrive/Dropbox sources plus public
   library integrations. Native guidance covers console/USB files and remote

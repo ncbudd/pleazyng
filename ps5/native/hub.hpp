@@ -18,6 +18,7 @@
 #include <random>
 #include <openssl/sha.h>
 #include "party_socket.hpp"
+#include "evo_boot_log.h"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -78,6 +79,17 @@ inline string readSmall(const string& path,size_t max) {
     long n=std::ftell(file.get());
     if(n<=0 || (size_t)n>max || std::fseek(file.get(),0,SEEK_SET))return {};
     string data((size_t)n,0);
+    if(std::fread(data.data(),1,data.size(),file.get())!=data.size())return {};
+    return data;
+}
+inline string readTail(const string& path,size_t max) {
+    Archive::File file(std::fopen(path.c_str(),"rb"),std::fclose);
+    if(!file || std::fseek(file.get(),0,SEEK_END))return {};
+    long end=std::ftell(file.get());
+    if(end<=0)return {};
+    long start=end>static_cast<long>(max)?end-static_cast<long>(max):0;
+    if(std::fseek(file.get(),start,SEEK_SET))return {};
+    string data(static_cast<size_t>(end-start),0);
     if(std::fread(data.data(),1,data.size(),file.get())!=data.size())return {};
     return data;
 }
@@ -349,6 +361,97 @@ struct Hub {
         add("Search","Search finds server titles and supported files on this console.","Libraries",[]{});
         add("Multiview","Select two to four sources. Triangle changes layout; Square pins audio; R3 mutes.","Playback",[]{});
         add("Playback diagnostics","View decoder, display, FEL, ANVIL and Multiview measurements.","Settings",[this]{playbackDiagnostics();});
+        add("Activity log","Read recent credential-redacted player entries stored locally. Nothing is uploaded.","Privacy",[this]{activityLog();});
+    }
+    void activityLog(){
+        show("Activity log","Recent local entries. This page does not send or save a copy.");
+        string data=readTail("/mnt/usb0/evo.log",64u*1024);
+        if(data.empty())data=readTail(evo_data_path("evo.log"),64u*1024);
+        if(data.empty()){
+            add("No activity log","The player has not opened a writable log yet.","Local",[]{});
+            return;
+        }
+        vector<string> lines;
+        size_t at=0;
+        while(at<data.size()){
+            size_t end=data.find('\n',at);
+            if(end==string::npos)end=data.size();
+            string line=data.substr(at,end-at);
+            if(!line.empty() && line.back()=='\r')line.pop_back();
+            if(!line.empty()){
+                evo_log_redact(line.data(),line.size()+1);
+                line.resize(std::strlen(line.c_str()));
+                lines.push_back(std::move(line));
+            }
+            at=end+1;
+        }
+        const size_t first=lines.size()>96?lines.size()-96:0;
+        for(size_t i=first;i<lines.size();i++)add(lines[i],"","",[]{});
+    }
+    void legalDocument(const string& title,const string& path){
+        show(title,"Read-only text included with this PS5 package");
+        string data=readSmall(path,128u*1024);
+        if(data.empty()){
+            add("Document unavailable","This file is not present in the installed package.","Package",[]{});
+            return;
+        }
+        size_t at=0;
+        while(at<data.size() && page.rows.size()<1500){
+            size_t end=data.find('\n',at);
+            if(end==string::npos)end=data.size();
+            string line=data.substr(at,end-at);
+            if(!line.empty() && line.back()=='\r')line.pop_back();
+            while(!line.empty() && (line.front()==' ' || line.front()=='\t'))line.erase(line.begin());
+            if(!line.empty()){
+                while(line.size()>96){
+                    size_t split=line.rfind(' ',96);
+                    if(split==string::npos || split<48)split=96;
+                    add(line.substr(0,split),"","",[]{});
+                    line.erase(0,split);
+                    while(!line.empty() && line.front()==' ')line.erase(line.begin());
+                }
+                if(!line.empty())add(std::move(line),"","",[]{});
+            }
+            at=end+1;
+        }
+        if(page.rows.empty())add("This document is empty","","",[]{});
+    }
+    void licenses(){
+        static const string root="/app0/assets/licenses/pleazyng";
+        show("Open-source licenses","Notices included in this PS5 package");
+        DIR* dir=opendir(root.c_str());
+        if(!dir){add("License files unavailable","The installed package did not expose its notice folder.","Package",[]{});return;}
+        vector<string> names;
+        auto collect=[&](const string& folder,const string& prefix){
+            DIR* child=opendir(folder.c_str());
+            if(!child)return;
+            while(auto* entry=readdir(child)){
+                string name=entry->d_name;
+                if(name=="." || name==".." || name=="PRIVACY.md" || name=="components.json")continue;
+                string path=folder+"/"+name;
+                struct stat st{};
+                if(lstat(path.c_str(),&st)!=0 || !S_ISREG(st.st_mode))continue;
+                if(name.find("LICENSE")==string::npos && name.find("NOTICE")==string::npos &&
+                   name!="GPL-3.0")continue;
+                names.push_back(prefix+name);
+            }
+            closedir(child);
+        };
+        collect(root,"");
+        while(auto* entry=readdir(dir)){
+            string name=entry->d_name;
+            if(name=="." || name=="..")continue;
+            string path=root+"/"+name;
+            struct stat st{};
+            if(lstat(path.c_str(),&st)==0 && S_ISDIR(st.st_mode) && name!=".")
+                collect(path,name+"/");
+        }
+        closedir(dir);
+        std::sort(names.begin(),names.end());
+        if(names.empty()){add("No license files found","","Package",[]{});return;}
+        for(const auto& name:names)add(name,"View the packaged license or notice","",[this,name]{
+            legalDocument(name,"/app0/assets/licenses/pleazyng/"+name);
+        });
     }
     void about(){
         show("About Pleazyng","Native PS5 homebrew client");
@@ -360,6 +463,13 @@ struct Hub {
 #endif
         add("Playback diagnostics","Measurements stay on this console until you choose Save measurements.","Privacy",
             [this]{playbackDiagnostics();});
+        add("Privacy policy","Read the policy bundled with this PS5 package","Privacy",[this]{
+            legalDocument("Privacy policy","/app0/assets/licenses/pleazyng/PRIVACY.md");
+        });
+        add("Open-source licenses","Read the licenses and notices bundled with this package","Legal",[this]{licenses();});
+        add("Project notices","See the native client, engine and component credits","Credits",[this]{
+            legalDocument("Project notices","/app0/assets/licenses/pleazyng/NOTICE");
+        });
         add("Dolby Vision HDMI","Native signalling is not available through the current VideoOut interface.","Unfinished",[]{});
     }
     void save(){

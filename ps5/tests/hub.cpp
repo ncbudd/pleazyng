@@ -700,12 +700,43 @@ int main(int argc,char** argv){
                                               restored.appearance.strongFocus);}
     h.back();assert(h.page.title=="Settings");
     click("Help");
-    assert(h.page.title=="Help" && h.page.rows.size()==6);
+    assert(h.page.title=="Help" && h.page.rows.size()==7);
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Activity log";}));
+    {
+        std::ofstream log("evo.log",std::ios::binary);
+        for(int i=0;i<100;i++){
+            if(i==99)log<<"entry 99 https://media.example/item?token=stale-secret&view=1\n";
+            else log<<"entry "<<i<<'\n';
+        }
+    }
+    click("Activity log");
+    assert(h.page.title=="Activity log" && h.page.rows.size()==96);
+    assert(h.page.rows.front().label=="entry 4" && h.page.rows.back().label==
+           "entry 99 https://media.example/item?token=***&view=1");
+    std::remove("evo.log");
+    h.back();assert(h.page.title=="Help");
     h.back();assert(h.page.title=="Settings");
     click("About");
     assert(h.page.title=="About Pleazyng" && h.page.rows[0].badge=="PS5" && h.page.rows[0].detail=="PPSA98637");
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Playback diagnostics";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Privacy policy";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Open-source licenses";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Project notices";}));
+    click("Privacy policy");assert(h.page.title=="Privacy policy" && !h.page.rows.empty());
+    h.back();assert(h.page.title=="About Pleazyng");
+    {
+        const std::string longLine(120,'x');
+        std::ofstream notice("notice-fixture.txt",std::ios::binary);
+        notice<<"# Privacy\n  First line\n"<<longLine<<"\n\n";
+        notice.close();
+        h.legalDocument("Fixture","notice-fixture.txt");
+        assert(h.page.title=="Fixture" && h.page.rows.size()==4);
+        assert(h.page.rows[0].label=="# Privacy" && h.page.rows[1].label=="First line");
+        assert(h.page.rows[2].label==std::string(96,'x') && h.page.rows[3].label==std::string(24,'x'));
+        std::remove("notice-fixture.txt");
+        h.back();assert(h.page.title=="About Pleazyng");
+    }
     h.back();assert(h.page.title=="Settings");h.home();
     click("Find your next");click("Saved picks");assert(h.picks.empty());h.back();h.back();
     {

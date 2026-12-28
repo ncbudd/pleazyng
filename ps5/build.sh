@@ -67,6 +67,7 @@ for file in LICENSE.md THIRD_PARTY_NOTICES.md; do
   git -C "$scratch/pdfium" show "FETCH_HEAD:$file" > "$assets/licenses/pleazyng/pdfium-$file"
 done
 cp "$tree/third_party/wasm3/LICENSE" "$assets/licenses/pleazyng/wasm3-LICENSE"
+cp PRIVACY.md "$assets/licenses/pleazyng/PRIVACY.md"
 cp ps5/pdf.sh "$tree/scripts/pleazyng-pdf.sh"
 cp ps5/pdf_host.c "$tree/scripts/pleazyng-pdf-host.c"
 mkdir -p "$tree/scripts/pleazyng-direct"
