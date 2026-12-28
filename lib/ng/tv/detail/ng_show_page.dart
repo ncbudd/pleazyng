@@ -20,6 +20,7 @@ import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scroll.dart';
 import 'ng_detail_title.dart';
 import 'ng_first_focus.dart';
 import 'ng_synopsis.dart';
@@ -216,14 +217,12 @@ class _NgShowPageState extends State<NgShowPage> {
                     child: NgDetailBackdrop(item: _c.item, size: size, tone: NgDetailTone.show),
                   ),
                   Positioned.fill(child: NgDetailScrimLayer(controller: _scrim)),
-                  AnimatedPositioned(
-                    duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
-                    curve: NgKit.ease,
-                    left: 0,
-                    top: _lowerFocused ? -_lowerShift(size, tokens) : 0,
-                    width: size.width,
-                    height: size.height + _maxLowerShift(size, tokens) + 40,
-                    child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
+                  Positioned.fill(
+                    child: NgDetailScroll(
+                      height: size.height + _maxLowerShift(size, tokens),
+                      focusOffset: _lowerFocused ? _lowerShift(size, tokens) : 0,
+                      children: _content(context, size, tokens),
+                    ),
                   ),
                   NgDetailTopFade(controller: _scrim),
                   const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),

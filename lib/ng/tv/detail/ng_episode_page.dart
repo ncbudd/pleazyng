@@ -23,6 +23,7 @@ import '../widgets/ng_surfaces.dart' show NgFormatTag;
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scroll.dart';
 import 'ng_tracks_line.dart';
 import 'ng_detail_scrim.dart';
 import 'ng_more_panel.dart';
@@ -208,7 +209,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
                       ),
                     ),
                     Positioned.fill(child: NgDetailScrimLayer(controller: _scrim)),
-                    ..._content(context, size, tokens),
+                    Positioned.fill(child: _content(context, size, tokens)),
                     const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
                   ],
                 ),
@@ -239,7 +240,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
   static bool _sharesResolution(List<NgVersionOption> options, NgVersionOption o) =>
       !o.stereo3d && options.where((x) => !x.stereo3d && x.resolutionWord == o.resolutionWord).length > 1;
 
-  List<Widget> _content(BuildContext context, Size size, NgTokens tokens) {
+  Widget _content(BuildContext context, Size size, NgTokens tokens) {
     final item = _c.item;
     final options = _c.options;
     final start = _start();
@@ -337,110 +338,119 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       shadows: const [Shadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 2))],
     );
     final titleWidth = math.min(NgEpisodeLayout.titleWidth, size.width - 2 * NgMovieLayout.left);
-    return [
-      Positioned(
-        key: const ValueKey('title'),
-        left: NgMovieLayout.left,
-        top: dy,
-        height: NgEpisodeLayout.titleBottom,
-        width: titleWidth,
-        child: Align(alignment: Alignment.bottomLeft, child: _title(tokens, titleStyle, titleWidth)),
-      ),
-      Positioned(
-        key: const ValueKey('meta'),
-        left: NgMovieLayout.left,
-        top: NgEpisodeLayout.metaTop + dy,
-        right: NgMovieLayout.right,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: NgFactsLine(
-            _facts(),
-            badges: {if ((item.contentRating ?? '').isNotEmpty) _facts().length - (item.year != null ? 2 : 1)},
-            trailing: _badges(start),
-          ),
-        ),
-      ),
-      if ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item))
+    // The focused episode can also show two lines of plot under its title and runtime.
+    final bottom = NgEpisodeLayout.cardsTop + below + dy + NgEpisodeCard.size.height + 96;
+    final height = others.isEmpty
+        ? size.height
+        : math.max(size.height, bottom + (castShown ? NgEpisodeLayout.castTitleFromBottom : 0));
+    return NgDetailScroll(
+      height: height,
+      focusOffset: 0,
+      children: [
         Positioned(
-          key: const ValueKey('synopsis'),
+          key: const ValueKey('title'),
           left: NgMovieLayout.left,
-          top: NgEpisodeLayout.synopsisTop + dy,
-          width: NgMovieLayout.synopsisWidth,
-          child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(12.5, 18, tokens.textBody)),
+          top: dy,
+          height: NgEpisodeLayout.titleBottom,
+          width: titleWidth,
+          child: Align(alignment: Alignment.bottomLeft, child: _title(tokens, titleStyle, titleWidth)),
         ),
-      // The quiet audio and subtitles line, in the gap under the synopsis (two lines at most).
-      Positioned(
-        key: const ValueKey('tracks'),
-        left: NgMovieLayout.left,
-        top: NgEpisodeLayout.synopsisTop + dy + ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item) ? 46 : 0),
-        right: NgMovieLayout.right,
-        child: NgTracksLine(item: item, actions: widget.actions, mediaIndex: _start()?.mediaIndex),
-      ),
-      Positioned(
-        key: const ValueKey('tiles'),
-        right: NgMovieLayout.right,
-        left: NgMovieLayout.controlLeft,
-        top: NgEpisodeLayout.tilesTop + dy,
-        child: _scrim.markAction(
-          'tiles',
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              tiles,
-              if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), Flexible(child: pills)],
-            ],
-          ),
-        ),
-      ),
-      if (!inline)
         Positioned(
-          key: const ValueKey('pills'),
+          key: const ValueKey('meta'),
+          left: NgMovieLayout.left,
+          top: NgEpisodeLayout.metaTop + dy,
           right: NgMovieLayout.right,
-          left: NgMovieLayout.controlLeft,
-          top: NgEpisodeLayout.tilesTop + dy + NgMovieLayout.mainRow + ngDetailPillGap,
-          child: _scrim.markAction('pills', pills),
-        ),
-      if (others.isNotEmpty) ...[
-        Positioned(
-          key: const ValueKey('more-title'),
-          left: NgMovieLayout.left,
-          top: NgEpisodeLayout.rowTitleTop + below + dy,
-          child: NgRowTitle(_moreTitle()),
-        ),
-        Positioned(
-          key: const ValueKey('more'),
-          left: 0,
-          top: NgEpisodeLayout.cardsTop + below - 12 + dy,
-          width: size.width,
-          height: NgEpisodeCard.size.height + 54 + 24,
-          child: _moreRow(context, others),
-        ),
-      ],
-      if (castShown) ...[
-        Positioned(
-          key: const ValueKey('cast-title'),
-          left: NgMovieLayout.left,
-          top: size.height - NgEpisodeLayout.castTitleFromBottom,
-          child: NgRowTitle(t.ng.s3c.detail.cast),
-        ),
-        Positioned(
-          key: const ValueKey('cast'),
-          left: 0,
-          top: size.height - NgEpisodeLayout.castFromBottom,
-          width: size.width,
-          height: NgPersonTile.photo + 5 + 30 + 8,
-          child: NgRowHold(
-            child: NgCastRow(
-              people: _c.people,
-              serverId: item.serverId,
-              controller: _castScroll,
-              canvasWidth: size.width,
-              onOpen: (p) => widget.actions.openPerson(context, item, p),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: NgFactsLine(
+              _facts(),
+              badges: {if ((item.contentRating ?? '').isNotEmpty) _facts().length - (item.year != null ? 2 : 1)},
+              trailing: _badges(start),
             ),
           ),
         ),
+        if ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item))
+          Positioned(
+            key: const ValueKey('synopsis'),
+            left: NgMovieLayout.left,
+            top: NgEpisodeLayout.synopsisTop + dy,
+            width: NgMovieLayout.synopsisWidth,
+            child: NgFitLines(item.summary!, maxLines: 2, style: NgKit.text(12.5, 18, tokens.textBody)),
+          ),
+        // The quiet audio and subtitles line, in the gap under the synopsis (two lines at most).
+        Positioned(
+          key: const ValueKey('tracks'),
+          left: NgMovieLayout.left,
+          top: NgEpisodeLayout.synopsisTop + dy + ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item) ? 46 : 0),
+          right: NgMovieLayout.right,
+          child: NgTracksLine(item: item, actions: widget.actions, mediaIndex: _start()?.mediaIndex),
+        ),
+        Positioned(
+          key: const ValueKey('tiles'),
+          right: NgMovieLayout.right,
+          left: NgMovieLayout.controlLeft,
+          top: NgEpisodeLayout.tilesTop + dy,
+          child: _scrim.markAction(
+            'tiles',
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                tiles,
+                if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), Flexible(child: pills)],
+              ],
+            ),
+          ),
+        ),
+        if (!inline)
+          Positioned(
+            key: const ValueKey('pills'),
+            right: NgMovieLayout.right,
+            left: NgMovieLayout.controlLeft,
+            top: NgEpisodeLayout.tilesTop + dy + NgMovieLayout.mainRow + ngDetailPillGap,
+            child: _scrim.markAction('pills', pills),
+          ),
+        if (others.isNotEmpty) ...[
+          Positioned(
+            key: const ValueKey('more-title'),
+            left: NgMovieLayout.left,
+            top: NgEpisodeLayout.rowTitleTop + below + dy,
+            child: NgRowTitle(_moreTitle()),
+          ),
+          Positioned(
+            key: const ValueKey('more'),
+            left: 0,
+            top: NgEpisodeLayout.cardsTop + below - 12 + dy,
+            width: size.width,
+            height: NgEpisodeCard.size.height + 54 + 24,
+            child: _moreRow(context, others),
+          ),
+        ],
+        if (castShown) ...[
+          Positioned(
+            key: const ValueKey('cast-title'),
+            left: NgMovieLayout.left,
+            top: height - NgEpisodeLayout.castTitleFromBottom,
+            child: NgRowTitle(t.ng.s3c.detail.cast),
+          ),
+          Positioned(
+            key: const ValueKey('cast'),
+            left: 0,
+            top: height - NgEpisodeLayout.castFromBottom,
+            width: size.width,
+            height: NgPersonTile.photo + 5 + 30 + 8,
+            child: NgRowHold(
+              child: NgCastRow(
+                people: _c.people,
+                serverId: item.serverId,
+                controller: _castScroll,
+                canvasWidth: size.width,
+                onOpen: (p) => widget.actions.openPerson(context, item, p),
+              ),
+            ),
+          ),
+        ],
       ],
-    ];
+    );
   }
 
   /// The title: the show's clear logo with the episode's name under it (as the show page names the show), else the

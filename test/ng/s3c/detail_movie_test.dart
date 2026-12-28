@@ -1,11 +1,14 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_rating.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/widgets/media_scroll_behavior.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
@@ -48,7 +51,10 @@ Future<void> _pumpMovie(
   );
   await pumpCanvas(
     tester,
-    NgDetailPage(item: fixture.item, source: fixture.source, actions: actions ?? FakeDetailActions()),
+    ScrollConfiguration(
+      behavior: const MediaScrollBehavior(),
+      child: NgDetailPage(item: fixture.item, source: fixture.source, actions: actions ?? FakeDetailActions()),
+    ),
     canvas: canvas,
     golden: golden,
   );
@@ -402,6 +408,31 @@ void main() {
       await tester.tap(find.text(t.ng.s3c.detail.compare));
       await tester.pumpAndSettle();
       expect(find.text(t.ng.s3c.detail.whenPlay), findsOneWidget);
+    });
+
+    testWidgets('wheel over related movies reveals dates, then mouse arrows reach the last movie and back', (
+      tester,
+    ) async {
+      await _pumpMovie(tester, movieVersions());
+      final related = find.byKey(const ValueKey('related'));
+      final focus = FocusManager.instance.primaryFocus;
+      final onPoster = tester.getTopLeft(related) + const Offset(260, 50);
+      expect(onPoster.dy, lessThan(boardCanvas.height * 2));
+      await tester.sendEventToBinding(PointerScrollEvent(position: onPoster, scrollDelta: const Offset(0, 600)));
+      await tester.pumpAndSettle();
+      Finder year(int y) => find.descendant(of: related, matching: find.textContaining('$y'));
+      expect(tester.getRect(year(2000)).bottom, lessThan(boardCanvas.height * 2));
+      expect(FocusManager.instance.primaryFocus, focus);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(related));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: related, matching: find.byIcon(Symbols.chevron_right_rounded)));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(year(2009)).right, lessThan(boardCanvas.width * 2));
+      await tester.tap(find.descendant(of: related, matching: find.byIcon(Symbols.chevron_left_rounded)));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(year(2000)).left, greaterThan(0));
     });
 
     testWidgets('equal-quality copies in identically named libraries identify their own servers', (tester) async {

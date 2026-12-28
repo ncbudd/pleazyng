@@ -20,11 +20,13 @@ import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../parts/ng_fit_lines.dart';
+import '../../../widgets/media_scroll_behavior.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_compare_sheet.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scroll.dart';
 import 'ng_detail_title.dart';
 import 'ng_synopsis.dart';
 import '../kit/ng_row_hold.dart';
@@ -297,6 +299,8 @@ class _NgMoviePageState extends State<NgMoviePage> {
 
   Widget _page(BuildContext context, Size size) {
     final tokens = NgTokens.of(context);
+    // Lay out the actions first. A wrapped row changes the bottom of the page.
+    final content = _content(context, size, tokens);
     final shift = _relatedFocused ? _relatedShift(size, tokens) : 0.0;
     return _scrim.wrap(
       ColoredBox(
@@ -308,14 +312,12 @@ class _NgMoviePageState extends State<NgMoviePage> {
               child: NgDetailBackdrop(item: _c.item, size: size),
             ),
             Positioned.fill(child: NgDetailScrimLayer(controller: _scrim)),
-            AnimatedPositioned(
-              duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
-              curve: NgKit.ease,
-              left: 0,
-              top: -shift,
-              width: size.width,
-              height: size.height + _maxShift(size, tokens) + 40,
-              child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
+            Positioned.fill(
+              child: NgDetailScroll(
+                height: size.height + _maxShift(size, tokens),
+                focusOffset: shift,
+                children: content,
+              ),
             ),
             NgDetailTopFade(controller: _scrim),
             const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
@@ -989,25 +991,28 @@ class _NgCastRowState extends State<NgCastRow> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        ListView.builder(
-          controller: widget.controller,
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
-          itemExtent: NgPersonTile.pitch,
-          itemCount: widget.people.length,
-          itemBuilder: (context, i) {
-            final p = widget.people[i];
-            return Align(
-              alignment: Alignment.topLeft,
-              child: NgPersonTile(
-                key: ValueKey('ng-person-$i'),
-                person: p,
-                serverId: widget.serverId,
-                onPressed: p.id == null ? null : () => widget.onOpen(p),
-              ),
-            );
-          },
+        MediaRowInsets(
+          right: widget.canvasWidth * .08,
+          child: ListView.builder(
+            controller: widget.controller,
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.only(left: NgMovieLayout.left, right: NgMovieLayout.right),
+            itemExtent: NgPersonTile.pitch,
+            itemCount: widget.people.length,
+            itemBuilder: (context, i) {
+              final p = widget.people[i];
+              return Align(
+                alignment: Alignment.topLeft,
+                child: NgPersonTile(
+                  key: ValueKey('ng-person-$i'),
+                  person: p,
+                  serverId: widget.serverId,
+                  onPressed: p.id == null ? null : () => widget.onOpen(p),
+                ),
+              );
+            },
+          ),
         ),
         Positioned(
           right: 0,

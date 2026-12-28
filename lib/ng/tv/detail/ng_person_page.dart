@@ -579,48 +579,52 @@ class _NgPersonPageState extends State<NgPersonPage> {
                 _scroll.position.pointerScroll(event.scrollDelta.dy);
               });
             },
-            child: GridView.builder(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              // Poster coordinates, captions and left/right remote keys use the same physical axis.
-              reverse: Directionality.of(context) == TextDirection.rtl,
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.only(
-                left: NgPersonLayout.rowLeft,
-                right: NgPersonLayout.rowEndPad,
-                top: 12,
-                bottom: 12,
+            // This grid has permanent paging buttons above it.
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: GridView.builder(
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                // Poster coordinates, captions and left/right remote keys use the same physical axis.
+                reverse: Directionality.of(context) == TextDirection.rtl,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.only(
+                  left: NgPersonLayout.rowLeft,
+                  right: NgPersonLayout.rowEndPad,
+                  top: 12,
+                  bottom: 12,
+                ),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _rows,
+                  crossAxisSpacing: NgPersonLayout.rowGap,
+                  mainAxisExtent: NgPersonLayout.pitch,
+                ),
+                itemCount: shown.length,
+                itemBuilder: (context, i) {
+                  final title = shown[i];
+                  final key = title.item.globalKey;
+                  final x = NgPersonLayout.rowLeft + (i ~/ _rows) * NgPersonLayout.pitch - offset;
+                  // A card cut by the screen edge (the ninth on the board), or one scrolled out on the left.
+                  final peek = x + NgPersonLayout.poster.width > size.width + 1 || x < NgPersonLayout.rowLeft - 1;
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: _PersonPoster(
+                      key: ValueKey('ng-person-title-$key'),
+                      title: title,
+                      sharedTitle: _c.sharedTitle(title.item),
+                      focusNode: _posterNode(key),
+                      autofocus: i == 0,
+                      peek: peek,
+                      rowFocused: _rowFocused,
+                      onFocused: () => setState(() {
+                        _focusedKey = key;
+                        _lastKey = key;
+                      }),
+                      onPressed: () => _open(context, title),
+                    ),
+                  );
+                },
               ),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: _rows,
-                crossAxisSpacing: NgPersonLayout.rowGap,
-                mainAxisExtent: NgPersonLayout.pitch,
-              ),
-              itemCount: shown.length,
-              itemBuilder: (context, i) {
-                final title = shown[i];
-                final key = title.item.globalKey;
-                final x = NgPersonLayout.rowLeft + (i ~/ _rows) * NgPersonLayout.pitch - offset;
-                // A card cut by the screen edge (the ninth on the board), or one scrolled out on the left.
-                final peek = x + NgPersonLayout.poster.width > size.width + 1 || x < NgPersonLayout.rowLeft - 1;
-                return Align(
-                  alignment: Alignment.topLeft,
-                  child: _PersonPoster(
-                    key: ValueKey('ng-person-title-$key'),
-                    title: title,
-                    sharedTitle: _c.sharedTitle(title.item),
-                    focusNode: _posterNode(key),
-                    autofocus: i == 0,
-                    peek: peek,
-                    rowFocused: _rowFocused,
-                    onFocused: () => setState(() {
-                      _focusedKey = key;
-                      _lastKey = key;
-                    }),
-                    onPressed: () => _open(context, title),
-                  ),
-                );
-              },
             ),
           );
         },
