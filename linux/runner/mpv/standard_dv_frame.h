@@ -24,12 +24,20 @@ class StandardDvFrameAdapter {
   void Presented(PreparedStandardDvFrame frame);
   void Reset();
 
+  // Unique pictures acknowledged by the presenter within this lease.
+  // Redraws and uncommitted candidates never advance these counters.
+  uint64_t pictures() const { return pictures_; }
+  uint64_t fel_pictures() const { return fel_pictures_; }
+
  private:
   std::optional<PreparedStandardDvFrame> Prepare(
       const pleazyng_standard_dv_frame& frame, bool require_fel, const pleazyng_standard_dv_block* blocks,
       size_t block_count) const;
   uint64_t sequence_ = 0;
   int64_t pts_ns_ = 0;
+  uint64_t pictures_ = 0;
+  uint64_t fel_pictures_ = 0;
+  bool last_fel_ = false;
   StandardDvPacketState metadata_;
 };
 

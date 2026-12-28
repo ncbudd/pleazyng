@@ -1,6 +1,6 @@
 # Linux embedded Dolby Vision and HDMI status
 
-**Current status as of December 11, 2026.** Dolby Vision playback, FEL reconstruction and
+**Current status as of December 28, 2026.** Dolby Vision playback, FEL reconstruction and
 automatic compatibility recovery stay inside Pleazyng's embedded player. The
 external CB1/Kodi handoff and its packaged addon, Unix-socket bridge and systemd
 integration have been removed. Existing third-party installations are not
@@ -8,12 +8,29 @@ modified by this source change.
 
 The internal **Standard Dolby Vision (TV-led) HDMI path** is implemented in
 source for a paired Linux engine and a compatible Wayland DRM lease. Linux
-x86-64 and ARM64 builds pin [published engines containing the frame ABI](https://github.com/snapetech-org/mpv-build/commit/1a1ea518a5f9348c2950449af5afad62f5431e79).
-Both archives match the locked SHA-256 checksums. Testing those binaries on a
-decoded CM 2.9 clip showed that the adapter read the libplacebo reshaping
-buffer instead of the original decoder metadata. The [engine source fix](https://github.com/snapetech-org/mpv-build/commit/9bac1b8972d1989f238f76b427a7b33d0357e704)
-uses the authored side data retained with the decoded picture. Refreshed
-engine archives and physical HDMI qualification remain pending.
+x86-64 and ARM64 builds currently select key `6f53952b5bea` in
+[mpv-build.lock.json](../../mpv-build.lock.json). The lock supplies these
+expected SHA-256 values.
+
+| Archive | Expected SHA-256 |
+| --- | --- |
+| `libmpv-linux-6f53952b5bea-aarch64.tar.zst` | `b3190a75b7781d4ed237560c672d64907c0100f20977cdf159a4b1b4279a1e1e` |
+| `libmpv-linux-6f53952b5bea-x86_64.tar.zst` | `9e97c68862b3f22133d16707bcc1039dbee9593d9cef9a1a3f0b81c14c5b7955` |
+
+The [earlier binaries](https://github.com/snapetech-org/mpv-build/commit/1a1ea518a5f9348c2950449af5afad62f5431e79)
+read a libplacebo reshaping buffer in the CM 2.9 test. The
+[engine source fix](https://github.com/snapetech-org/mpv-build/commit/9bac1b8972d1989f238f76b427a7b33d0357e704)
+uses the authored decoder side data. Repeat the CM 2.9 and 4.0, missing EL,
+subtitle and mode-change tests against each exact locked binary. Hardware
+HDMI qualification remains open.
+
+The runner observes `dv-base-layer-only`. It releases the Standard DV lease
+and rejects outstanding frames when the user or recovery selects that layer.
+`plezyng-dv-output-owner` reports the lease generation, acknowledged unique
+pictures and how many of those pictures carried the producer's FEL composition
+flag. Redraws do not increment either picture counter. Only compare counts
+within the same lease generation. The kernel flip, producer flag, measured
+residual and HDMI capture are separate evidence.
 
 The [paired engine source revision](https://github.com/snapetech-org/mpv-build/commit/87cd82a922e6a00de8850f1d6de3d47396a04105)
 adds the Linux libmpv frame ABI and libplacebo reconstruction entry point.

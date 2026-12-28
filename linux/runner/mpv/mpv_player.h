@@ -563,6 +563,7 @@ class MpvPlayer {
   bool standard_dv_subtitles_off_ = false;
   bool standard_dv_secondary_subtitles_off_ = false;
   bool standard_dv_picture_ready_ = false;
+  bool standard_dv_base_only_ = false;
   mutable std::mutex native_mutex_;
 
   std::atomic<bool> needs_redraw_{false};

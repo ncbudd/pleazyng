@@ -54,12 +54,28 @@ void TestFrameAdapter() {
   std::vector<uint32_t> carrier(kWidth * kHeight);
   assert(adapter.Pack(frame, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size()));
   assert(!adapter.Pack(next, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size()));
+  assert(adapter.pictures() == 0 && adapter.fel_pictures() == 0);
   adapter.Presented(std::move(*candidate));
+  assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
+  auto repeated = adapter.Prepare(frame, true);
+  assert(repeated);
+  adapter.Presented(std::move(*repeated));
+  assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
+  auto changed = frame;
+  changed.flags = 0;
+  assert(!adapter.Prepare(changed, false));
   assert(adapter.Prepare(next, true)->packets.next_state.metadata_id == 1);
   assert(adapter.Prepare(frame, true)->packets.next_state.metadata_id == 0);
   frame.level1[1]++;
   assert(!adapter.Prepare(frame, true));
+  auto plain = next;
+  plain.flags = 0;
+  auto ordinary = adapter.Prepare(plain, false);
+  assert(ordinary);
+  adapter.Presented(std::move(*ordinary));
+  assert(adapter.pictures() == 2 && adapter.fel_pictures() == 1);
   adapter.Reset();
+  assert(adapter.pictures() == 0 && adapter.fel_pictures() == 0);
   assert(adapter.Prepare(next, true)->packets.next_state.metadata_id == 0);
 
   pleazyng_standard_dv_frame_v2 extended{};
