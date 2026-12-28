@@ -21,7 +21,7 @@ def integrate(tree):
                 raise ValueError(f'unexpected pinned MPV HDR anchor in {path}: {old}')
             text = text.replace(old, new)
         staged[target] = text
-    for name in ('hdr_video.c', 'hdr_video.h'):
+    for name in ('hdr_video.c', 'hdr_video.h', 'hdr_transfer.h'):
         shutil.copyfile(source / name, tree / 'video/out' / name)
     for target, text in staged.items():
         target.write_text(text)

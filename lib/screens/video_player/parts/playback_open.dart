@@ -1279,6 +1279,9 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     required String videoUrl,
     required String? nativeTvSourceAudioMetadata,
     required String? originalContainer,
+    DolbyVisionBaseLayer? tvLayer,
+    bool tvBaseOnly = false,
+    bool tvConvertedHdr = false,
     required bool isTranscoding,
     required bool isLocalMedia,
     required bool mediaBrowserAuthentication,
@@ -1352,6 +1355,14 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       if (!shouldContinue()) return const _MediaOpenResult(didOpen: false);
     }
 
+    final tvFallback = player is PlayerSystem && player.playerType == 'tvmpv' && (tvLayer != null || tvConvertedHdr)
+        ? player
+        : null;
+    final tvHdr = tvConvertedHdr || tvLayer == DolbyVisionBaseLayer.hdr10 || tvLayer == DolbyVisionBaseLayer.hlg;
+    final nativeTvHdr =
+        tvFallback != null && tvHdr && PlatformDetector.isTizenBuild() && await tvFallback.supportsNativeTvHdrMotion();
+    if (!shouldContinue()) return const _MediaOpenResult(didOpen: false);
+
     final media = Media(
       videoUrl,
       start: timing.mediaStart,
@@ -1377,6 +1388,14 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
           timelineDuration: timing.timelineDuration,
           timelineOffset: timing.timelineOffset,
           sourceEnd: episodeEnd,
+        );
+      }
+      if (tvFallback != null) {
+        tvFallback.prepareTvVideoFallback(
+          baseAvailable: tvLayer != null,
+          baseOnly: tvBaseOnly || PlatformDetector.isTizenBuild(),
+          hdr: tvHdr,
+          nativeHdrOutput: nativeTvHdr,
         );
       }
       if (nativeTvSourceAudioMetadata != null && player is NativeTvSourceAudioMetadataStager) {
@@ -1769,6 +1788,9 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
         originalContainer: !result.isTranscoding && result.playMethod == 'DirectPlay'
             ? result.selectedVersion?.container
             : null,
+        tvLayer: baseLayer ? compatibleDolbyVisionBaseLayer(displayCriteria) : null,
+        tvBaseOnly: baseLayerOnly,
+        tvConvertedHdr: result.videoOutputRange?.target == DolbyVisionOutputTarget.hdr,
         isTranscoding: result.isTranscoding,
         isLocalMedia: isLocalMedia,
         selectedVersion: result.selectedVersion,

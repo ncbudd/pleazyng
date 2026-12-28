@@ -37,6 +37,41 @@ void main() {
   const channel = MethodChannel('org.snapetech.pleazyng/system_video');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  for (final lg in [true, false]) {
+    test('rejected TV plane retries the selected picture once, then forgets it (LG=$lg)', () async {
+      final player = PlayerSystem('tvmpv');
+      final creates = <Map<dynamic, dynamic>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'create') {
+          creates.add(call.arguments as Map);
+          if (creates.length == 1) throw PlatformException(code: 'plane-unavailable');
+          return 3;
+        }
+        if (call.method == 'state') return {'loaded': true, 'ready': true, 'frame': true};
+        if (call.method == 'tracks') return [];
+        return null;
+      });
+      try {
+        if (lg) player.requireWebOsDolbyVisionOutputForNextOpen();
+        player.prepareTvVideoFallback(baseAvailable: true, baseOnly: !lg, hdr: true, nativeHdrOutput: !lg);
+        await player.open(Media('file:///layered.mkv'), play: false);
+        expect(creates, hasLength(2));
+        expect(creates.first[lg ? 'requireWebOsDolbyVisionOutput' : 'nativeHdrOutput'], true);
+        expect(creates.last['uri'], creates.first['uri']);
+        expect(creates.last['baseLayerOnly'], true);
+        expect(creates.last['nativeHdrOutput'], isNull);
+        expect(creates.last['requireWebOsDolbyVisionOutput'], isNull);
+        expect(player.usingWebOsDolbyVisionPlane, false);
+        await player.open(Media('file:///next.mp4'), play: false);
+        expect(creates, hasLength(3));
+        expect(creates.last['baseLayerOnly'], isNull);
+      } finally {
+        await player.dispose();
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    });
+  }
+
   test('native HDR publishes its plane before dimensions or a first frame exist', () async {
     final rectangles = <Map<dynamic, dynamic>>[];
     final player = PlayerSystem('tvmpv');

@@ -262,7 +262,7 @@ class Session {
   int64_t open(
       const std::string& uri, const std::string& window, bool hardware, const std::string& fonts, bool motion,
       const std::string& preset = "balanced", double start = 0, bool require_ndl = false, bool require_hdr = false,
-      bool hd_detail = false, bool hd_ten = false) {
+      bool hd_detail = false, bool hd_ten = false, bool base_only = false) {
     uri_ = uri;
     fonts_ = fonts;
     hardware_ = hardware;
@@ -273,7 +273,7 @@ class Session {
       auto abi = reinterpret_cast<int (*)()>(dlsym(api_.lib, "mpv_pleazyng_detail_abi"));
       if (!abi || abi() != 1) throw std::runtime_error("HD detail converter unavailable");
     }
-    plane_ = !require_hdr && !motion && hardware && !window.empty() && api_.ndl_acquire && api_.ndl_status &&
+    plane_ = !base_only && !require_hdr && !motion && hardware && !window.empty() && api_.ndl_acquire && api_.ndl_status &&
              api_.ndl_release && api_.ndl_overlay && api_.ndl_acquire(window.c_str());
     if (require_ndl && !plane_) throw std::runtime_error("required LG native Dolby Vision output is unavailable");
     if (require_hdr) {
@@ -311,6 +311,11 @@ class Session {
              {"terminal", "no"},
              {"audio-display", "no"}}) {
       check(api_.set_option_string(core_, option.first.c_str(), option.second.c_str()));
+    }
+    if (base_only) {
+      // Keep mastering metadata and HDR10+ SEI. Disable both RPU mapping
+      // and the enhancement-pair filter in the pinned mpv 0.42 engine.
+      check(api_.set_option_string(core_, "vf", "@plezy-dv-base:format=dolbyvision=no:enhancement-layer=no"));
     }
     if (hd_detail_) {
       // Parallelize YUV conversion before libmpv's software output. On the C6
@@ -770,6 +775,7 @@ class TvMpvPlugin : public flutter::Plugin {
           const auto preset = map.find(Value("motionPreset"));
           const auto require_ndl = map.find(Value("requireWebOsDolbyVisionOutput"));
           const auto hdr = map.find(Value("nativeHdrOutput"));
+          const auto base = map.find(Value("baseLayerOnly"));
           const auto ten = map.find(Value("hdDetail10"));
           const auto detail = map.find(Value("hdDetail"));
           const auto start = map.find(Value("hdStartMs"));
@@ -783,7 +789,7 @@ class TvMpvPlugin : public flutter::Plugin {
               start == map.end() ? 0.0 : start->second.LongValue() / 1000.0,
               require_ndl != map.end() && std::get<bool>(require_ndl->second),
               hdr != map.end() && std::get<bool>(hdr->second), detail != map.end() && std::get<bool>(detail->second),
-              ten != map.end() && std::get<bool>(ten->second));
+              ten != map.end() && std::get<bool>(ten->second), base != map.end() && std::get<bool>(base->second));
           sessions_[id] = std::move(session);
           result->Success(Value(texture));
           return;

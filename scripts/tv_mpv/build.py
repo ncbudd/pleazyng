@@ -160,7 +160,7 @@ def motion_source_key():
     source = HERE.parent.parent / "shared/cpp/motion"
     digest = hashlib.sha256()
     files = [source / name for name in ("opencl_motion.h", "motion_kernels.cl", "motion_kernels.h")]
-    files += [HERE / name for name in ("framerate-opencl.patch", "opencl_blend.h", "video.patch", "hdr_video.c", "hdr_video.h", "install_hdr_video.py", "install_detail.py", "install_ndl.py")]
+    files += [HERE / name for name in ("framerate-opencl.patch", "opencl_blend.h", "video.patch", "hdr_video.c", "hdr_video.h", "hdr_transfer.h", "install_hdr_video.py", "install_detail.py", "install_ndl.py")]
     for path in sorted(files):
         digest.update(path.name.encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()

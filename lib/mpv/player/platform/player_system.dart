@@ -1,4 +1,5 @@
 import '../../../private_network/network.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -45,6 +46,26 @@ class PlayerSystem extends PlayerBase
     _requireWebOsDolbyVisionOutput = true;
   }
 
+  bool _nextBaseOnly = false;
+  bool _nextBaseAvailable = false;
+  bool _nextHdrRecovery = false;
+  bool get usingWebOsDolbyVisionPlane => _activeWebOsDolbyVisionOutputRequired && _texture == -2;
+
+  // Per open. Only stage an identified compatible base layer. A converted
+  // rendition may use a PQ plane but must never inherit the source DV filter.
+  void prepareTvVideoFallback({
+    required bool baseAvailable,
+    required bool baseOnly,
+    required bool hdr,
+    required bool nativeHdrOutput,
+  }) {
+    _nextBaseAvailable = baseAvailable;
+    _nextBaseOnly = baseAvailable && baseOnly;
+    _nextHdrRecovery = hdr;
+    if (_nextBaseOnly || !baseAvailable) _requireWebOsDolbyVisionOutput = false;
+    prepareTvMotion(false, eligible: false, nativeHdrOutput: hdr && nativeHdrOutput);
+  }
+
   bool _nextTvMotion = false;
   bool _nextTvHdrOutput = false;
   bool _tvMotionRequested = false;
@@ -63,9 +84,8 @@ class PlayerSystem extends PlayerBase
 
   static Future<bool> probeNativeTvHdrMotion() async {
     try {
-      return await const MethodChannel(
-            'org.snapetech.pleazyng/system_video',
-          ).invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
+      return await const MethodChannel('org.snapetech.pleazyng/system_video')
+              .invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
           false;
     } on PlatformException {
       return false;
@@ -374,6 +394,10 @@ class PlayerSystem extends PlayerBase
     Duration? timelineDuration,
     Duration timelineOffset = Duration.zero,
   }) {
+    final baseAvailable = _nextBaseAvailable;
+    final baseOnly = _nextBaseOnly;
+    final hdrRecovery = _nextHdrRecovery;
+    _nextBaseAvailable = _nextBaseOnly = _nextHdrRecovery = false;
     final requireNativeDolbyVisionOutput = _requireWebOsDolbyVisionOutput;
     _requireWebOsDolbyVisionOutput = false;
     final generation = _newGeneration();
@@ -383,6 +407,8 @@ class PlayerSystem extends PlayerBase
         !isLive &&
         !motion &&
         !requireNativeDolbyVisionOutput &&
+        !baseAvailable &&
+        !hdrRecovery &&
         !_nextTvHdrOutput &&
         playerType == 'tvmpv' &&
         PlatformDetector.usesNativeTvMedia();
@@ -444,10 +470,8 @@ class PlayerSystem extends PlayerBase
                   : win.WinVideoPlayerController.networkUrl(uri);
               controller.nativeSurface = nativeSurface;
               _windowsEvents = controller.videoEventStream.listen((_) {}, onError: (Object _) {});
-              await Future.any([
-                controller.initialize(),
-                interrupted.future,
-              ]).timeout(const Duration(seconds: 35) - deadline.elapsed);
+              await Future.any([controller.initialize(), interrupted.future])
+                  .timeout(const Duration(seconds: 35) - deadline.elapsed);
               if (!_current(generation)) return;
               if (controller.value.isInitialized) {
                 _texture = controller.value.textureId;
@@ -462,14 +486,23 @@ class PlayerSystem extends PlayerBase
             if (identical(_opening, interrupted)) _opening = null;
           }
         } else {
-          if (playerType == 'tvmpv' && !motion && !detail && hardwareDecoding && PlatformDetector.isWebOSBuild()) {
+          if (playerType == 'tvmpv' &&
+              !baseOnly &&
+              !motion &&
+              !detail &&
+              hardwareDecoding &&
+              PlatformDetector.isWebOSBuild()) {
             try {
               _window = await WebOSVideoPlane.windows.invokeMethod<String>('create', {});
             } on PlatformException {
               /* An unavailable plane can still use a texture. */
             }
           }
-          if (!motion) {
+        }
+        if (!_current(generation)) return;
+        final localBase = baseOnly || (baseAvailable && !requireNativeDolbyVisionOutput && _window == null);
+        try {
+          if (playerType != 'mediafoundation') {
             await _create(
               id,
               uri,
@@ -478,31 +511,42 @@ class PlayerSystem extends PlayerBase
               hdStartMs: detail ? sourcePositionFor(start).inMilliseconds : 0,
               requireNativeOutput: requireNativeDolbyVisionOutput,
               nativeHdrOutput: nativeHdrOutput,
+              baseLayerOnly: localBase,
+              motion: motion,
+              preset: preset,
             );
           }
-        }
-        if (!_current(generation)) return;
-        try {
-          if (motion) await _create(id, uri, motion: true, preset: preset, nativeHdrOutput: nativeHdrOutput);
+          if (!_current(generation)) return;
           await _prepare(
             generation,
             id,
-            canRetry: detail || motion || _texture == -2,
+            canRetry: detail || motion || _texture == -2 || nativeHdrOutput,
             requireNativeOutput: requireNativeDolbyVisionOutput,
           );
           if (motion) _activeTvMotionPreset = preset;
         } catch (_) {
+          final retryLocal = (baseAvailable && !localBase) || (nativeHdrOutput && hdrRecovery);
           if (!_current(generation) ||
-              requireNativeDolbyVisionOutput ||
-              (!motion && _texture != -2 && _texture != -3)) {
+              (!retryLocal && (requireNativeDolbyVisionOutput || (!motion && _texture != -2 && _texture != -3)))) {
             rethrow;
           }
-          // Retry once without the filter. HDR keeps its native 10-bit output;
-          // it must never silently retry through the SDR Flutter texture.
+          // One retry of the same URI inside the same open. Only the
+          // explicitly staged compatibility path can use the SDR mapper.
           await methodChannel.invokeMethod<void>('dispose', {'id': id});
           await _closeWindow();
           if (!_current(generation)) return;
-          await _create(id, uri, nativeSurface: false, nativeHdrOutput: nativeHdrOutput);
+          if (retryLocal) {
+            _activeWebOsDolbyVisionOutputRequired = false;
+            appLogger.i('TV video plane unavailable, decoding the compatible picture locally');
+          }
+          await _create(
+            id,
+            uri,
+            nativeSurface: false,
+            baseLayerOnly: baseAvailable,
+            nativeHdrOutput: nativeHdrOutput && !retryLocal,
+          );
+          if (!_current(generation)) return;
           await _prepare(generation, id);
         }
         if (!_current(generation)) return;
@@ -554,6 +598,7 @@ class PlayerSystem extends PlayerBase
     bool hdDetail10 = false,
     int hdStartMs = 0,
     bool nativeSurface = true,
+    bool baseLayerOnly = false,
     bool motion = false,
     bool requireNativeOutput = false,
     bool nativeHdrOutput = false,
@@ -568,6 +613,7 @@ class PlayerSystem extends PlayerBase
         if (hdDetail && hdStartMs > 0) 'hdStartMs': hdStartMs,
         if (motion) ...{'motion': true, 'motionPreset': preset.name},
         if (nativeHdrOutput) 'nativeHdrOutput': true,
+        if (baseLayerOnly) 'baseLayerOnly': true,
         'nativeSurface': nativeSurface,
         'uri': uri.toString(),
         'hardwareDecoding': hardwareDecoding,

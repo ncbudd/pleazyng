@@ -77,6 +77,8 @@ int main(void) {
     assert(config(&vo, &params) < 0);
     params.p_w = params.p_h = 1;
     params.color.transfer = PL_COLOR_TRC_HLG;
+    assert(config(&vo, &params) == 0);
+    params.color.transfer = PL_COLOR_TRC_BT_1886;
     assert(config(&vo, &params) < 0 && mpv_pleazyng_hdr_status(&identity) == -1);
     params.color.transfer = PL_COLOR_TRC_PQ; params.repr.sys = PL_COLOR_SYSTEM_DOLBYVISION;
     assert(config(&vo, &params) < 0);
@@ -142,10 +144,22 @@ int main(void) {
     assert(control(&vo, VOCTRL_RESET, NULL) == VO_TRUE && references == 0);
     flip(&vo);
     assert(presentations == 34);
+    uint16_t y[] = {64, 721, 940, 721}, uv = 512;
+    image.planes[0] = (uint8_t *)y;
+    image.planes[1] = image.planes[2] = (uint8_t *)&uv;
+    image.stride[0] = 4;
+    image.stride[1] = image.stride[2] = 2;
+    image.params.color.transfer = PL_COLOR_TRC_HLG;
+    // mpv 0.42 retains the metadata allocation after format=dolbyvision=no.
+    image.dovi = (void *)&identity;
+    image.params.no_dovi = true;
     result = -1;
     assert(draw(&vo, &frame));
     flip(&vo);
     assert(presentations == 35 && references == 0 && subtitles == 1);
+    assert(output.pq.data && abs(output.pq.data[1] - 573) <= 1);
+    image.params.no_dovi = false;
+    assert(!draw(&vo, &frame));
     assert(!vo.want_redraw && mpv_pleazyng_hdr_status(&identity) == -1);
     close_output(&vo);
     close_output(&vo);
