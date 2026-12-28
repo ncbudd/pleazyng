@@ -1287,7 +1287,17 @@ jobs:
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: CLANGARM64
-          install: mingw-w64-clang-aarch64-clang
+          install: ""
+
+      - name: Refresh MSYS2 signing keys
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: msys2 -c 'timeout 90 pacman-key --refresh-keys'
+
+      - name: Install Windows ARM64 C compiler
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: msys2 -c "pacman --noconfirm -S --needed --overwrite '*' mingw-w64-clang-aarch64-clang"
 
       - name: Expose ARM64 MinGW Clang to the Go asset hook
         if: matrix.arch == 'arm64'

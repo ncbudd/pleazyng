@@ -40,6 +40,7 @@
 - Skip Android display-rate requests from decoder opens that have been superseded.
 - Validate local ZIP subtitle records and remove abandoned or unused staged subtitle files after player use; isolate same-name shared and dropped files.
 - Keep release dispatch names compatible with shared JIT admission when Apple builds use hosted runners.
+- Refresh MSYS2 signing trust before installing the Windows ARM64 release compiler.
 - Require approved runner-group metadata and a retained selection receipt before resuming private hybrid release jobs.
 - Keep full release runner-acquisition retries on the canonical broker-admitted release title, ignore only their verified failed source attempt, and preserve exact frozen-candidate checks.
 - Let the release controller ignore an exact failed candidate preflight only when all build and release-assembly jobs stayed skipped.
