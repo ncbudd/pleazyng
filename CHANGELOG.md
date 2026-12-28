@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
+- Prevent player teardown from stalling when no temporary subtitle files are retained.
 - Require zero dropped frames in the PS5 four-pane host qualification cases.
 - Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
 - Scope Android Gradle cache keys to Android build inputs so unrelated repository files cannot time out the cache post-step.
