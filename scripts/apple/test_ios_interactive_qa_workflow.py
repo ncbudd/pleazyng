@@ -65,7 +65,7 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
             producer_step,
         )
         self.assertIn('--workflow-sha "$PRODUCER_WORKFLOW_SHA"', producer_step)
-        self.assertNotIn('--workflow-sha "$PRODUCT_SOURCE_SHA"', producer_step)
+        self.assertIn('--product-source-sha "$PRODUCT_SOURCE_SHA"', producer_step)
         self.assertIn('[[ -n "$SOURCE_APP_RUN_ID" && -n "$SOURCE_APP_RUN_ATTEMPT" ]]', workflow)
         iphone_flow = workflow.split(
             "name: Run the complete iPhone Maestro flow suite", maxsplit=1

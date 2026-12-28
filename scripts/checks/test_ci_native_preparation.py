@@ -108,6 +108,16 @@ class NativePreparationOrderTests(unittest.TestCase):
                              f'Build {platform.title()} native reliability tests')
                 self.assertRegex(build, rf'(?m)^\s+{re.escape(binary[1])} [\\`]\s*$')
 
+    def test_windows_native_reliability_builds_the_registered_steam_codec_test(self):
+        workflow = WORKFLOW.read_text()
+        steam = (ROOT / 'native/games/steam/CMakeLists.txt').read_text()
+        target = 'plezy_stream_codec_retry_test'
+        self.assertIn(f'add_executable({target} ', steam)
+        self.assertIn(f'add_test(NAME plezy_stream_codec_retry COMMAND {target})', steam)
+        build = step(job(workflow, 'windows-native-test'),
+                     'Build Windows native reliability tests')
+        self.assertRegex(build, rf'(?m)^\s+{re.escape(target)} [\\`]\s*$')
+
     def test_linux_milkrust_jobs_provide_rustup(self):
         for workflow, lane in (('ci', 'linux-native-test'), ('ci', 'linux-packages'), ('build', 'linux-bundle')):
             body = job((WORKFLOW.parent / f'{workflow}.yml').read_text(), lane)
@@ -171,6 +181,13 @@ class NativePreparationOrderTests(unittest.TestCase):
                 self.assertLess(body.index(refresh), body.index(configure))
                 for match in re.finditer(rf'flutter build {slug}\b', body):
                     self.assertLess(body.index(refresh), match.start())
+
+    def test_apple_swiftpm_refresh_receives_hosted_scratch_scope(self):
+        steps = {item['name']: item for item in yaml.safe_load(APPLE_SUITE.read_text())['runs']['steps']}
+        expected = '${{ steps.scratch.outputs.APPLE_HOSTED_SCRATCH }}'
+        for name in ('Refresh pinned iOS Swift packages', 'Refresh pinned macOS Swift packages'):
+            with self.subTest(step=name):
+                self.assertEqual(steps[name]['env'].get('APPLE_HOSTED_SCRATCH'), expected)
 
     def test_apple_platform_suites_are_independent_and_aggregate_gate_is_required(self):
         jobs = yaml.safe_load(WORKFLOW.read_text())['jobs']
@@ -247,7 +264,20 @@ class NativePreparationOrderTests(unittest.TestCase):
         self.assertIn('command -v xcodegen >/dev/null || brew install xcodegen', tools)
         self.assertIn('command -v git-lfs >/dev/null || brew install git-lfs', tools)
 
-    def test_private_apple_suites_verify_their_selected_sdk_before_allocating_scratch(self):
+    def test_private_apple_scratch_is_cleaned_when_flutter_setup_fails(self):
+        steps = yaml.safe_load(WORKFLOW.read_text())['jobs']['apple-native-suite']['steps']
+        setup = next(index for index, item in enumerate(steps) if item.get('name') == 'Setup Flutter')
+        cleanup = next(index for index, item in enumerate(steps)
+                       if item.get('name') == 'Clean Apple scratch after SDK setup failure')
+        self.assertGreater(cleanup, setup)
+        step_config = steps[cleanup]
+        self.assertIn('always()', step_config['if'])
+        self.assertIn("runner.environment == 'self-hosted'", step_config['if'])
+        self.assertEqual(step_config['env']['APPLE_SCRATCH_JOB'], '${{ matrix.slug }}')
+        self.assertEqual(step_config['env']['APPLE_JIT_JOB_STATUS'], '${{ job.status }}')
+        self.assertIn('bash scripts/cleanup_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB"', step_config['run'])
+
+    def test_apple_suites_verify_their_selected_sdk_before_configuring_native_build_paths(self):
         prepare = yaml.safe_load(APPLE_SUITE.read_text())['runs']['steps'][0]['run']
         probes = """
             xcodebuild() { [[ "$*" == '-version' ]] && echo "Xcode $XCODE_VERSION"; }
@@ -268,8 +298,20 @@ class NativePreparationOrderTests(unittest.TestCase):
                 ('github-hosted', '26.5', '26.5', True),
             ]:
                 with self.subTest(platform=platform, runner=runner, xcode=xcode, sdk=actual_sdk):
+                    task_root = f"/Volumes/p/runs/p12345-1-{slug}"
                     env = dict(RUNNER_ENVIRONMENT=runner, PLATFORM=platform, XCODE_VERSION=xcode,
                                EXPECTED_SDK=sdk, SDK_VERSION=actual_sdk, GITHUB_OUTPUT='/dev/null',
+                               GITHUB_RUN_ID='12345', GITHUB_RUN_ATTEMPT='1',
+                               PLEZYNG_APPLE_TASK_ROOT=task_root,
+                               PLEZYNG_APPLE_TASK_OWNER_FILE=(
+                                   f"/Volumes/p/runs/.plezyng-apple-scratch-p12345-1-{slug}.owner"
+                               ),
+                               PLEZYNG_APPLE_WORKSPACE=task_root,
+                               APPLE_BUILD_DIR=f'/fixture/pleazyng-12345-1-{slug}-xcode/build',
+                               APPLE_SCRATCH_MODE='nfs-intermediates',
+                               APPLE_SOURCE_PACKAGES_DIR=f'{task_root}/build/{slug}/SourcePackages',
+                               APPLE_DERIVED_DATA_PATH=f'{task_root}/DerivedData',
+                               APPLE_RESULT_BUNDLE=f'{task_root}/apple-native-reliability.xcresult',
                                RUNNER_TEMP='/fixture', PUB_CACHE=f'/fixture/apple-native-pub-{slug}')
                     result = subprocess.run(['bash', '-euo', 'pipefail', '-c', probes + prepare],
                                             env=env, capture_output=True, text=True)
@@ -299,7 +341,7 @@ class NativePreparationOrderTests(unittest.TestCase):
         checkout = steps['Check out the exact source for this suite']['run']
         self.assertIn('if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then', checkout)
         self.assertIn('scripts/copy_apple_jit_sources.py "$GITHUB_WORKSPACE" "$SUITE_ROOT" "$GITHUB_SHA"', checkout)
-        self.assertIn('ln -s "$APPLE_LOCAL_BUILD_DIR" "$SUITE_ROOT/build"', checkout)
+        self.assertIn('ln -s "$APPLE_BUILD_DIR" "$SUITE_ROOT/build"', checkout)
         cleanup = steps['Clean Apple build scratch']['run']
         self.assertRegex(cleanup, r'if \[\[ "\$APPLE_HOSTED_SCRATCH" == 1 && [^\n]+\n\s+git worktree remove')
         self.assertIn('bash scripts/cleanup_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB"', cleanup)

@@ -56,7 +56,7 @@ class SourceDatabase extends GeneratedDatabase {
   }
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
   @override
@@ -225,6 +225,11 @@ class SourceDatabase extends GeneratedDatabase {
           'ALTER TABLE subtitle_capture_jobs ADD COLUMN timeline_offset_ms INTEGER NOT NULL DEFAULT 0',
         );
       }
+      if (from < 19) {
+        // OverDrive was removed; erase its profile-scoped sealed patron
+        // credentials from databases upgraded from versions that supported it.
+        await customStatement("DELETE FROM preferences WHERE key='overdrive-account-v1'");
+      }
     },
   );
 
@@ -372,6 +377,24 @@ class SourceRepository {
     }
   }
 
+  /// Reopens an identity after an explicit foreground profile activation.
+  ///
+  /// Plex Home profile IDs are stable across account sign-out and sign-in, so
+  /// a prior deletion fence must not permanently disable freshly configured
+  /// work for that same identity. Work leases and private consent are removed
+  /// by [forgetProfile]; clearing this fence only happens when the active UI
+  /// binds the profile again.
+  Future<void> restoreProfile(String profile) async {
+    final profileHash = sourceDigest(profile.trim());
+    await database.transaction(() async {
+      await database.customStatement('DELETE FROM remote_deleted_profiles WHERE profile = ?', [profile]);
+      await database.customStatement('DELETE FROM subtitle_capture_deleted_profiles WHERE profile_hash = ?', [
+        profileHash,
+      ]);
+    });
+    _removedProfiles.remove(profile);
+  }
+
   Future<void> forgetProfile(String profile) async {
     _removedProfiles.add(profile);
     await database.transaction(() async {
@@ -515,6 +538,10 @@ class SourceRepository {
   }
 
   void _validateSourceEndpoint(FileSource source) {
+    if (source.kind == FileSourceKind.smb) {
+      validateSmbSourceEndpoint(source.endpoint);
+      return;
+    }
     if (const {
       FileSourceKind.webdav,
       FileSourceKind.opds,
@@ -1920,11 +1947,12 @@ class SourceRepository {
     String profile,
     String account, {
     int after = 0,
+    int? through,
   }) async {
     final rows = await database
         .customSelect(
-          "SELECT p.rowid AS row_id,e.payload AS item,p.payload AS progress_value FROM progress p JOIN entries e ON e.profile=p.profile AND e.entry_key=p.entry LEFT JOIN podcast_sync_ack a ON a.profile=p.profile AND a.account=? AND a.key=p.key WHERE p.profile=? AND p.rowid>? AND (CASE WHEN json_valid(e.payload) THEN json_extract(e.payload,'\$.identifiers.podcast') END)='episode' AND (a.revision IS NULL OR a.revision != p.revision) ORDER BY p.rowid LIMIT 500",
-          variables: [Variable(account), Variable(profile), Variable(after)],
+          "SELECT p.rowid AS row_id,e.payload AS item,p.payload AS progress_value FROM progress p JOIN entries e ON e.profile=p.profile AND e.entry_key=p.entry LEFT JOIN podcast_sync_ack a ON a.profile=p.profile AND a.account=? AND a.key=p.key WHERE p.profile=? AND p.rowid>? AND (? IS NULL OR p.rowid<=?) AND (CASE WHEN json_valid(e.payload) THEN json_extract(e.payload,'\$.identifiers.podcast') END)='episode' AND (a.revision IS NULL OR a.revision != p.revision) ORDER BY p.rowid LIMIT 500",
+          variables: [Variable(account), Variable(profile), Variable(after), Variable(through), Variable(through)],
         )
         .get();
     return [
@@ -1935,6 +1963,16 @@ class SourceRepository {
           progress: PublicationProgress.fromJson(sourceMap(jsonDecode(row.read<String>('progress_value')))),
         ),
     ];
+  }
+
+  Future<int> podcastSyncMaxRow(String profile) async {
+    final row = await database
+        .customSelect(
+          'SELECT COALESCE(MAX(rowid),0) AS max_row FROM progress WHERE profile=?',
+          variables: [Variable(profile)],
+        )
+        .getSingle();
+    return row.read<int>('max_row');
   }
 
   Future<Map<String, dynamic>> preference(String profile, String key) async {

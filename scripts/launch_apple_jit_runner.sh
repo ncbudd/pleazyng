@@ -4,13 +4,13 @@ set -euo pipefail
 readonly ORG="snapetech-org"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly RUNNER_GROUP_ID="${APPLE_JIT_RUNNER_GROUP_ID:-8}"
-readonly SSH_TARGET="${APPLE_JIT_SSH_TARGET:-keith@100.64.0.2}"
-readonly SSH_HOST_KEY_ALIAS="${APPLE_JIT_HOST_KEY_ALIAS:-100.64.0.3}"
+readonly SSH_TARGET="${APPLE_JIT_SSH_TARGET:-}"
+readonly SSH_HOST_KEY_ALIAS="${APPLE_JIT_HOST_KEY_ALIAS:-}"
 readonly SERVICE_USER="gha-jit-macos"
 readonly SERVICE_HOME="/Users/gha-jit-macos"
 readonly LOCAL_RUNS_ROOT="$SERVICE_HOME/Library/Caches/gha-jit-macos/runs"
 readonly RUNS_ROOT="$LOCAL_RUNS_ROOT"
-readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-$LOCAL_RUNS_ROOT}"
+readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/p/runs}"
 readonly CACHE_PATH="${APPLE_JIT_RUNNER_CACHE:-$SERVICE_HOME/Library/Caches/gha-jit-macos/runner-cache/actions-runner-osx-arm64-2.338.0.tar.gz}"
 readonly CACHE_SHA256="${APPLE_JIT_RUNNER_CACHE_SHA256:-df4cebda25c86a886ed204e49fee63f5c2e7cec5f447b5c98440a826bbdf9df2}"
 readonly REMOTE_PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -36,6 +36,15 @@ usage() {
 run_id="$1"
 job_id="$2"
 [[ "$run_id" =~ ^[0-9]+$ && "$job_id" =~ ^[0-9]+$ ]] || usage
+
+if [[ -z "$SSH_TARGET" || -z "$SSH_HOST_KEY_ALIAS" ]]; then
+  echo "APPLE_JIT_SSH_TARGET and APPLE_JIT_HOST_KEY_ALIAS must come from owner-managed configuration." >&2
+  exit 1
+fi
+if [[ "$SSH_TARGET" == -* || "$SSH_TARGET" =~ [[:space:]] || "$SSH_HOST_KEY_ALIAS" == -* || "$SSH_HOST_KEY_ALIAS" =~ [[:space:]] ]]; then
+  echo "Apple JIT SSH target and host-key alias must be single SSH operands." >&2
+  exit 1
+fi
 
 for command in gh jq ssh git python3; do
   command -v "$command" >/dev/null || { echo "Required command not found: $command" >&2; exit 1; }
@@ -77,7 +86,7 @@ if [[ "$WORK_RUNS_ROOT" == "$LOCAL_RUNS_ROOT" ]]; then
   workspace_parent="$runner_root"
   workspace_root="$runner_root/_work"
 fi
-if [[ "$run_status" != queued && "$run_status" != in_progress ]]; then
+if [[ "$run_status" != queued && "$run_status" != in_progress && "$run_status" != pending ]]; then
   echo "Run $run_id is $run_status; refusing to add a runner." >&2
   exit 1
 fi
@@ -172,7 +181,7 @@ if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
 fi
 
 free_kib="\$(/bin/df -Pk / | /usr/bin/awk 'NR == 2 {print \$4}')"
-(( free_kib >= 12 * 1024 * 1024 )) || { echo "Apple JIT needs at least 12 GiB free on local APFS for Flutter installation and temporary files." >&2; /bin/df -h / >&2; exit 1; }
+(( free_kib >= 4 * 1024 * 1024 )) || { echo "Apple JIT needs at least 4 GiB free on local APFS for the runner installation; large workspaces and temporary files use verified NFS." >&2; /bin/df -h / >&2; exit 1; }
 [[ -d /Volumes/plezyng-native-build-kspld0 ]]
 short_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/p" {print; exit}')"
 primary_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/plezyng-native-build-kspld0" {print; exit}')"
@@ -269,6 +278,9 @@ if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
   [[ "$WORKSPACE_PARENT" == "$WORK_RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
   [[ ! -e "$WORKSPACE_PARENT" && ! -L "$WORKSPACE_PARENT" ]]
   /bin/mkdir -m 700 -p "$WORKSPACE_ROOT"
+  [[ ! -e "$WORKSPACE_ROOT/_temp" || ( -d "$WORKSPACE_ROOT/_temp" && ! -L "$WORKSPACE_ROOT/_temp" ) ]]
+  /bin/mkdir -m 700 -p "$WORKSPACE_ROOT/_temp"
+  export TMPDIR="$WORKSPACE_ROOT/_temp"
 else
   [[ "$WORKSPACE_PARENT" == "$RUNNER_ROOT" && "$WORKSPACE_ROOT" == "$RUNNER_ROOT/_work" ]]
   /bin/mkdir -m 700 "$WORKSPACE_ROOT"

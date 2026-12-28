@@ -147,6 +147,10 @@ inputs are available, `python3 scripts/resume_release.py RUN_ID` requests a
 failed-jobs retry on the same immutable run. GitHub reruns the affected
 dependents. Console output includes the run URL.
 
+Hybrid recovery accepts private jobs only from `ng-shared-main-jit` and only
+when the run retains an unexpired source-bound runner-selection receipt for the
+corresponding CI, build, or Tizen lane.
+
 If the tag writer fails after **Record qualified source** succeeds, an operator
 with tag permission can verify the saved evidence with
 `python3 scripts/promote_qualified_release.py RUN_ID`. Add `--apply` to create
@@ -317,7 +321,7 @@ Execution failures remain visible for diagnosis.
 Private Apple JIT can run native tests and unsigned packages when a fresh
 receipt reports an admitted Apple slot. Signing and notarization are separate:
 when a signed lane is requested, `release_all_platforms.py` probes
-`APPLE_JIT_SSH_TARGET` over Tailnet SSH. If that signing service is offline,
+the owner-configured `APPLE_JIT_SSH_TARGET` over Tailnet SSH. If that signing service is offline or its SSH configuration is absent,
 the driver sets `private_apple_signing_unavailable=true`, skips signed Store
 IPAs and notarized Homebrew output, and continues unsigned Apple builds and
 ordinary tests on the compatible selected route. The run name and receipt
@@ -703,7 +707,7 @@ the same kspld0 NFS export that is also mounted at
 `/Volumes/plezyng-native-build-kspld0`. The Dart macOS native-asset step rewrites
 dylib install names to absolute workspace paths; the longer mount path exceeded
 the bundled SMB library's Mach-O header padding. The JIT account cannot mount
-shares itself, so the Mac host must provide `/Volumes/p` before dispatch. The mount uses the stable Headscale path `kspld0.tail.snape.local` and client identity `100.64.0.3`; its LaunchDaemon reconnects the existing Tailscale identity and retries every 60 seconds if Tailscale is not ready at startup. The Apple
+shares itself, so the Mac host must provide `/Volumes/p` before dispatch. The mount target and client identity are private owner-managed configuration; verify them against the current owner runbook on the Mac host. Its LaunchDaemon reconnects the existing Tailscale identity and retries every 60 seconds if Tailscale is not ready at startup. The Apple
 scratch preflight checks that `/p` is the expected NFS export and fails before
 checkout or build work if it is absent. Xcode build products remain on local
 APFS; only the task-scoped source workspace and scratch data use NFS. Keep the

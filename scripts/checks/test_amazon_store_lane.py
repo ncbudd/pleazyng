@@ -116,6 +116,25 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
             "automotive": {"apk": Mock(), "version_code": 1000000220},
         }
 
+    def test_vega_vpkg_build_is_not_classified_as_a_fire_tv_apk(self):
+        self.assertIsNone(
+            delivery.existing_binary_profile({
+                "id": "vega-live",
+                "name": "pleazyng-amazon-vega-armv7.vpkg",
+                "versionCode": 222,
+            })
+        )
+        with self.assertRaisesRegex(RuntimeError, "no Vega/VPKG name"):
+            delivery.existing_binary_profile({"id": "unknown", "name": "APK1", "versionCode": 222})
+        self.assertEqual(
+            delivery.existing_binary_profile({
+                "id": "firetv-live",
+                "name": "pleazyng-amazon-firetv.apk",
+                "versionCode": 3219,
+            }),
+            "firetv",
+        )
+
     def amazon_targeting(self, selected_profile=None):
         devices = []
         groups = (("firetv", 102, "Fire TV Stick"), ("tablet", 40, "Fire HD 10"),
@@ -126,7 +145,7 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
                                 "status": "TARGETING" if profile == selected_profile else "NOT_TARGETING"})
         devices[-1]["name"] = "Stellantis Jeep Wagoneer"
         for index, name in enumerate(("Fire TV Stick 4K Select", "Fire TV Stick HD (2nd generation)",
-                                      "Fire TV Stick 4K")):
+                                      "Fire TV Stick 4K", "Fire TV Stick 4K Select")):
             devices.append({"id": f"vega-{index}", "name": name, "status": "DISABLED"})
         return {"amazonDevices": devices, "nonAmazonDevices": [], "otherAndroidDevices": "NOT_TARGETING"}
 
@@ -201,9 +220,9 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         first = self.amazon_targeting_subset("firetv", {"firetv-0"})
         second = self.amazon_targeting_subset("firetv", {"firetv-1"})
         legacy_catalog = [
-            {"id": "legacy-hisense", "name": "Hisense A4NF", "status": "NOT_TARGETING"},
-            {"id": "legacy-echo", "name": "Echo Show 15 (Gen 2)", "status": "NOT_TARGETING"},
-            {"id": "legacy-tcl", "name": "TCL QM64L Premium QD-Mini LED TV", "status": "NOT_TARGETING"},
+            {"id": "legacy-hisense", "name": "Unclassified Device A", "status": "NOT_TARGETING"},
+            {"id": "legacy-echo", "name": "Unclassified Device B", "status": "NOT_TARGETING"},
+            {"id": "legacy-tcl", "name": "Unclassified Device C", "status": "NOT_TARGETING"},
         ]
         first["amazonDevices"].extend(
             [dict(legacy_catalog[0], status="TARGETING"), *legacy_catalog[1:]]
@@ -214,12 +233,14 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         store = Mock()
         store.call.side_effect = [(first, None), (second, None)]
 
+        targeting_cache = {}
         retained = delivery.validate_profile_variants(
-            store, "/edit", [older, newer], "firetv"
+            store, "/edit", [older, newer], "firetv", targeting_cache=targeting_cache
         )
 
         self.assertEqual(retained, {"legacy-hisense", "legacy-echo"})
         self.assertEqual(store.call.call_count, 2)
+        self.assertEqual(targeting_cache, {"tv-old": first, "tv-current": second})
 
         replacement = self.amazon_targeting("firetv")
         replacement["amazonDevices"].extend(legacy_catalog)
@@ -255,6 +276,64 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
 
         self.assertEqual(store.call.call_count, 1)
 
+    def test_catalog_drift_reports_unclassified_device_names_before_writes(self):
+        targeting = self.amazon_targeting("firetv")
+        firetv_devices = [
+            device for device in targeting["amazonDevices"]
+            if delivery.device_profile(device["name"]) == "firetv"
+        ]
+        removed_ids = {device["id"] for device in firetv_devices[:16]}
+        targeting["amazonDevices"] = [
+            device for device in targeting["amazonDevices"] if device["id"] not in removed_ids
+        ]
+        targeting["amazonDevices"].append(
+            {"id": "new-windows", "name": "Windows 11", "status": "NOT_TARGETING"}
+        )
+        store = Mock()
+        store.call.return_value = (targeting, "read-targets")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            r"firetv model catalog changed: expected 102, found 86.*"
+            r"new-windows: Windows 11",
+        ):
+            delivery.validate_profile_variants(
+                store, "/edit", [{"id": "current", "versionCode": 3220}], "firetv"
+            )
+
+        self.assertEqual(store.call.call_count, 1)
+
+    def test_current_amazon_fire_tv_catalog_names_are_classified(self):
+        tv_names = (
+            "Toshiba C350 / Toshiba M550 / Hisense QD6QF / Hisense QD7QF",
+            "Echo Show 16",
+            "Xiaomi TV F 2026 / Xiaomi TV F Pro 2026",
+            "Xiaomi 2K LED/QLED",
+            "Amazon Ember Artline EU",
+            "Panasonic W70B LED 4K TV",
+            "Echo Show 21",
+            "TITA-EU-2K-FOS14-A950",
+            "Insignia 4K FTV (2025)",
+            "Xiaomi 4K60Hz LED/QLED",
+            "Amazon Ember Artline",
+            "Hisense A4NF",
+            "Hisense 4K (2025)",
+            "Echo Show 15 (Gen 2)",
+            "Toshiba G700",
+            "TCL QM64L Premium QD-Mini LED TV",
+        )
+        tablet_names = (
+            "Alexa Tablet 12 Pro",
+            "Alexa Tablet 12 Pro-U",
+            "Alexa Tablet 8, Amazon Kids Tablet 8-U",
+            "Alexa Tablet 11, Amazon Kids Tablet 11",
+            "Alexa Tablet 11, Amazon Kids Tablet 11-U",
+            "Alexa Tablet 8, Amazon Kids Tablet 8",
+        )
+        self.assertTrue(all(delivery.device_profile(name) == "firetv" for name in tv_names))
+        self.assertTrue(all(delivery.device_profile(name) == "tablet" for name in tablet_names))
+        self.assertIsNone(delivery.device_profile("Windows 11"))
+
     def test_three_device_profiles_are_added_in_one_edit(self):
         old = {"id": "previous", "versionCode": 3209}
         firetv = {"id": "previous", "versionCode": 3220}
@@ -269,11 +348,14 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
             item["apk"].stat.return_value.st_size = 50_000
         store = Mock()
         store.call.side_effect = [
-            (None, None), ({"id": "edit"}, "created"), ([old], None),
+            (None, None), ({"id": "edit"}, "created"),
+            ([old, {"id": "vega", "name": "VPKG1", "versionCode": 222}], None),
             (initial, "existing-tv-target"), (old, "old-etag"), (firetv, None), (initial, "tv-target"),
             (None, None), (firetv_targets, None), (tablet, None), (initial, "tablet-target"),
             (None, None), (tablet_targets, None), (automotive, None), (initial, "auto-target"),
-            (None, None), (auto_targets, None), ([firetv, tablet, automotive], None),
+            (None, None), (auto_targets, None),
+            ([firetv, tablet, automotive,
+              {"id": "vega", "name": "pleazyng-vega.vpkg", "versionCode": 222}], None),
             ({"listings": {}}, None), ({"id": "edit"}, "before-validation"),
             ({"id": "edit"}, "validated"), ({"id": "edit"}, None),
         ]
@@ -285,8 +367,9 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         self.assertEqual(calls[-1].args[1:], ("POST", "/edit/commit"))
         self.assertEqual(calls[-1].kwargs["etag"], "validated")
         self.assertEqual(receipt["previous_version_codes"], {"firetv": 3209})
+        self.assertEqual(receipt["ignored_vega_build_numbers"], [222])
         self.assertEqual(receipt["firetv_targeted_devices"], 102)
-        self.assertEqual(receipt["vega_catalog_devices"], 3)
+        self.assertEqual(receipt["vega_catalog_devices"], 4)
         self.assertEqual(receipt["tablet_targeted_devices"], 40)
         self.assertEqual(receipt["automotive_targeted_devices"], 2)
 
@@ -307,6 +390,33 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         self.assertEqual(calls[2].kwargs["payload"], {"fileId": "file"})
         self.assertEqual(calls[4].args[1:], ("DELETE", "/edit/apks/previous"))
         self.assertEqual(calls[6].kwargs, {"payload": targets, "etag": "new-target"})
+
+    def test_large_replacement_reuses_preflight_targeting(self):
+        old = {"id": "old", "versionCode": 3219}
+        updated = {"id": "new", "versionCode": 3220}
+        targeting = self.amazon_targeting("firetv")
+        apk = Mock()
+        apk.stat.return_value.st_size = delivery.LARGE_APK_BYTES + 1
+        store = Mock()
+        store.call.side_effect = [
+            ({"fileId": "upload"}, None),
+            (updated, None),
+            (None, "old-apk-etag"),
+            (None, None),
+            (targeting, "new-target-etag"),
+            (targeting, None),
+        ]
+
+        result = delivery.replace_binary(
+            store, "/edit", old, apk, 3220, existing_targeting=targeting
+        )
+
+        self.assertEqual(result, updated)
+        self.assertNotIn(
+            "read existing targeting",
+            [call.args[0] for call in store.call.call_args_list],
+        )
+        self.assertEqual(store.call.call_count, 6)
 
     def test_open_operator_edit_is_never_modified(self):
         store = Mock()
@@ -341,11 +451,17 @@ class AutomaticAmazonDeliveryTest(unittest.TestCase):
         store.call.side_effect = [
             (None, None), ({"id": "ours"}, "created"),
             ([{"id": "live-firetv", "versionCode": 3221},
+              {"id": "live-vega", "name": "VPKG1", "versionCode": 222},
               {"id": "live-tablet", "versionCode": 500000221},
               {"id": "live-auto", "versionCode": 1000000221}], None),
             ({"id": "ours"}, "latest"), (None, None),
         ]
-        self.assertEqual(delivery.submit(store, self.packages(), "v3.0.61", {}), "already_current_or_newer")
+        receipt = {}
+        self.assertEqual(
+            delivery.submit(store, self.packages(), "v3.0.61", receipt),
+            "already_current_or_newer",
+        )
+        self.assertEqual(receipt["ignored_vega_build_numbers"], [222])
         store.call.assert_called_with("remove task draft", "DELETE", "/ours", etag="latest")
 
     def test_only_missing_required_notes_are_filled(self):

@@ -36,6 +36,131 @@ APPLE_NATIVE_ACTION = ROOT / ".github/actions/apple-native-reliability/action.ym
 
 
 class BuildWorkflowGuardTest(unittest.TestCase):
+    def test_release_ci_reuses_validated_private_apple_route_when_pool_is_automatic(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        macos_route = workflow['jobs']['select-runners']['outputs']['macos_arm64']
+
+        self.assertIn("inputs.apple_runner_pool != 'hosted'", macos_route)
+        self.assertIn("inputs.release_apple_route == 'private'", macos_route)
+        self.assertIn("github.event_name == 'workflow_dispatch'", macos_route)
+
+    def test_failed_preassembly_recovery_retry_keeps_its_guarded_identity(self):
+        workflow = self._workflow()
+        run_name = next(line for line in workflow.splitlines() if line.startswith('run-name:'))
+        self.assertIn("startsWith(inputs.macos_compilation_job_id, 'retry-after:')", run_name)
+        self.assertIn("format(':{0}', inputs.macos_compilation_job_id)", run_name)
+
+    def test_rosetta_candidate_uses_blobless_sparse_checkout(self):
+        jobs = yaml.safe_load(self._workflow())['jobs']
+        steps = jobs['candidate-intel']['steps']
+        checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
+
+        self.assertEqual(checkout['with']['filter'], 'blob:none')
+        self.assertIs(checkout['with']['sparse-checkout-cone-mode'], False)
+        self.assertEqual(
+            set(checkout['with']['sparse-checkout'].splitlines()),
+            {
+                '/native/elf_exports.cmake',
+                '/native/games/romm/',
+                '/scripts/games/',
+                '/shared/process/',
+                '/test/native/',
+            },
+        )
+
+    def test_private_apple_flutter_sdk_uses_verified_nfs_task_storage(self):
+        action = yaml.safe_load(
+            (ROOT / '.github/actions/setup-flutter-apple/action.yml').read_text()
+        )
+        steps = action['runs']['steps']
+        prepare = next(
+            index for index, step in enumerate(steps)
+            if step.get('name') == 'Prepare private Apple scratch before Flutter setup'
+        )
+        flutter_cache = next(
+            index for index, step in enumerate(steps)
+            if step.get('name') == 'Prepare the pinned Flutter SDK in the per-job cache'
+        )
+        self.assertLess(prepare, flutter_cache)
+        prepare_step = steps[prepare]
+        self.assertEqual(
+            prepare_step['if'], "runner.environment == 'self-hosted' && inputs.apple-scratch-job != ''"
+        )
+        self.assertIn('prepare_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB" 20 nfs-intermediates', prepare_step['run'])
+        self.assertIn("format('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk'", steps[flutter_cache]['env']['FLUTTER_CACHE_ROOT'])
+        setup_path = next(step for step in steps if step.get('name') == 'Add cached Flutter SDK to PATH')
+        self.assertIn('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk', setup_path['with']['cache-path'])
+
+        build = yaml.safe_load(self._workflow())['jobs']
+        for job_name, scratch_job in (('build-ios', 'ios'), ('build-tvos', 'tvos'), ('build-macos', 'macos')):
+            setup = next(step for step in build[job_name]['steps'] if step.get('name') == 'Setup Flutter')
+            with self.subTest(job=job_name):
+                self.assertEqual(setup['with']['apple-scratch-job'], scratch_job)
+
+        ci_jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+        ci_setup = next(step for step in ci_jobs['apple-native-suite']['steps'] if step.get('name') == 'Setup Flutter')
+        self.assertEqual(ci_setup['with']['apple-scratch-job'], '${{ matrix.slug }}')
+
+    def test_release_candidate_run_name_includes_store_identity_overrides(self):
+        run_name = next(
+            line for line in self._workflow().splitlines() if line.startswith('run-name:')
+        )
+        self.assertIn(
+            "inputs.apple_store_identity == '' && '' || format(':apple-store:{0}', inputs.apple_store_identity)",
+            run_name,
+        )
+        self.assertIn(
+            "version:{3}{5}:runner-retry-of:{4}",
+            run_name,
+        )
+
+    def test_android_release_models_follow_device_compatible_delivery_profiles(self):
+        gradle = (ROOT / 'android/app/build.gradle.kts').read_text()
+        self.assertIn('automotiveMediaBuild -> supportedAndroidLiteRtUnbundledModelGroups', gradle)
+        self.assertIn('playAiPacksBuild -> supportedAndroidLiteRtUnbundledModelGroups', gradle)
+        self.assertIn('amazonTabletBuild -> setOf("google-tensor", "samsung")', gradle)
+        self.assertIn('else -> emptySet()', gradle)
+
+        steps = {
+            step.get('name'): step
+            for step in yaml.safe_load(self._workflow())['jobs']['android-variant']['steps']
+        }
+        for name in ('Build signed Amazon Appstore APK', 'Build and verify Fire TV emulator APK'):
+            with self.subTest(step=name):
+                self.assertEqual(
+                    steps[name]['env']['PLEZY_LITERT_UNBUNDLED_MODEL_GROUPS'],
+                    'google-tensor,samsung',
+                )
+
+    def test_ps5_archive_is_only_uploaded_and_attested_by_linux_x64(self):
+        jobs = yaml.safe_load(self._workflow())['jobs']
+        ps5 = 'pleazyng-ps5-linux-x64.tar.xz'
+
+        for job_name in ('linux-format', 'linux-format-arm64'):
+            steps = {step.get('name'): step for step in jobs[job_name]['steps']}
+            x64 = steps['Retain x64 portable packages']
+            arm64 = steps['Retain arm64 portable packages']
+            with self.subTest(job=job_name):
+                self.assertEqual(x64['if'], "${{ matrix.arch == 'x64' && matrix.format == 'portable' }}")
+                self.assertIn(ps5, x64['with']['path'])
+                self.assertEqual(arm64['if'], "${{ matrix.arch == 'arm64' && matrix.format == 'portable' }}")
+                self.assertNotIn(ps5, arm64['with']['path'])
+
+        for job_name in ('build-linux', 'assemble-linux-arm64'):
+            steps = {step.get('name'): step for step in jobs[job_name]['steps']}
+            x64 = steps['Upload Linux x64 artifacts']
+            arm64 = steps['Upload Linux arm64 artifacts']
+            generic_attestation = steps['Attest Linux ${{ matrix.arch }} artifacts']
+            ps5_attestation = steps['Attest x64 PS5 Linux archive']
+            with self.subTest(job=job_name):
+                self.assertEqual(x64['if'], "matrix.arch == 'x64'")
+                self.assertIn(ps5, x64['with']['path'])
+                self.assertEqual(arm64['if'], "matrix.arch == 'arm64'")
+                self.assertNotIn(ps5, arm64['with']['path'])
+                self.assertNotIn(ps5, generic_attestation['with']['subject-path'])
+                self.assertEqual(ps5_attestation['if'], "matrix.arch == 'x64'")
+                self.assertEqual(ps5_attestation['with']['subject-path'], ps5)
+
     def test_apple_and_tv_builds_install_go_before_private_network_compilation(self):
         jobs = yaml.safe_load(self._workflow())['jobs']
         apple = '.github/actions/setup-flutter-apple'
@@ -207,6 +332,11 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             verify = package_steps['Verify validation outputs']['run']
             for filename in required:
                 self.assertIn(filename, verify)
+        automotive_manifest = variant_steps['Build and verify Automotive audio APK']['run']
+        self.assertIn(
+            "uses-feature-not-required: name='android.hardware.microphone'",
+            automotive_manifest,
+        )
 
     def test_release_assembly_moonlight_source_uses_checked_out_product_commit(self):
         workflow = yaml.safe_load(self._workflow())
@@ -219,13 +349,11 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             '${{ needs.validate-trusted-ref.outputs.android_source_sha || inputs.recovery_source_sha || github.sha }}',
         )
 
-    def test_failed_preassembly_recovery_retry_has_a_distinct_guarded_run_name(self):
+    def test_full_release_runner_retry_keeps_the_broker_admitted_run_name(self):
         workflow = self._workflow()
         run_name = next(line for line in workflow.splitlines() if line.startswith('run-name:'))
-        self.assertIn("startsWith(inputs.macos_compilation_job_id, 'retry-after:')", run_name)
-        self.assertIn("format(':{0}', inputs.macos_compilation_job_id)", run_name)
-        self.assertIn("inputs.action == 'release' && inputs.mode == 'release'", run_name)
-        self.assertIn("inputs.candidate_ref != '' && format('action:release:pool:{0}:tag:v{1}:runner-retry-of:{2}'", run_name)
+        self.assertIn("inputs.action == 'release' && format('action:{0}:pool:{1}:tag:v{2}'", run_name)
+        self.assertNotIn("format('action:release:pool:{0}:tag:v{1}:runner-retry-of:{2}'", run_name)
         validate = yaml.safe_load(workflow)['jobs']['validate-trusted-ref']
         self.assertEqual(validate['permissions'].get('checks'), 'read')
         request = next(step['run'] for step in validate['steps']
@@ -795,6 +923,20 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
         result = self._run(workflow.replace('-X64BuildDir "build-store-x64"', '-X64BuildDir "build-x64"', 1))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('separate trial/IAP payloads', result.stderr)
+
+    def test_windows_recovery_rebuilds_the_msix_from_fresh_store_payloads(self) -> None:
+        workflow = self._workflow()
+        gate = "(inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'windows-rebuild')"
+        prefix, windows_msix = workflow.split("  windows-msix:\n", 1)
+        self.assertIn(gate, windows_msix)
+
+        changed = prefix + "  windows-msix:\n" + windows_msix.replace(
+            gate, "inputs.reuse_platform_run_id == ''", 1
+        )
+        result = self._run(changed)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Windows packaging must run after optional skipped ancestors', result.stderr)
 
     def test_msix_arm64_does_not_widen_the_direct_installer(self) -> None:
         workflow = self._workflow()
@@ -1447,35 +1589,26 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("owner-only QA build paths", result.stderr)
 
-    def test_private_qa_webos_build_gate_is_owner_scoped_and_nonpublishing(self) -> None:
+    def test_qa_branch_cannot_dispatch_private_webos_validation(self) -> None:
         workflow = self._workflow()
         request = workflow.split("      - name: Resolve release request\n", 1)[1].split(
-            "      - name: Verify hosted tvOS runner-acquisition retry source\n", 1
+            "      - name: Verify hosted tvOS runner-acquisition retry source\\n", 1
         )[0]
         for required in (
             '"$EVENT_NAME" == "workflow_dispatch"',
             '"$ACTOR" == "snapetech"',
             '"$REF_NAME" == qa/*',
             '"$ACTION" == "build"',
-            '"$MODE" == "webos-validation"',
-            '"$RUNNER_POOL" == "private"',
-            '"$INCLUDE_WEBOS_BUILD" == "true"',
+            '"$MODE" == "release"',
+            '"$RUNNER_POOL" == "public"',
+            '"$INCLUDE_WEBOS_BUILD" == "false"',
             '"$INCLUDE_APPLE_STORE_BUILD" == "false"',
             '"$PREPARE_HOMEBREW_CASK" == "false"',
         ):
             with self.subTest(required=required):
                 self.assertIn(required, request)
-        self.assertIn("This manual run builds only the WebOS ARM package", workflow)
-        self.assertIn("No draft release is created.", workflow)
-        start = workflow.index("  build-webos:\n")
-        end = workflow.index("\n  build-tizen:\n", start)
-        webos_job = workflow[start:end]
-        self.assertIn("needs.select-runners.outputs.webos == 'private'", webos_job)
-        authorized_ref = workflow.split("      - name: Require an authorized build ref\n", 1)[1].split(
-            "\n      - name:", 1
-        )[0]
-        self.assertIn("if: ${{ inputs.action == 'build' }}", authorized_ref)
-        self.assertIn("QA_BUILD_ALLOWED", authorized_ref)
+        self.assertNotIn('"$MODE" == "webos-validation" && "$RUNNER_POOL" == "private"', request)
+        self.assertIn("needs.select-runners.outputs.webos == 'private'", workflow)
 
     def test_tizen_qa_tester_package_is_owner_scoped_and_nonpublishing(self) -> None:
         tizen = yaml.safe_load((ROOT / ".github/workflows/tizen.yml").read_text())

@@ -1,11 +1,12 @@
-"""Exercise real cross-process source preparation locking without network I/O."""
+"""Exercise Steam source locking and pinned patch compatibility."""
+import json
 import multiprocessing
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-from prepare_steam import ROOT, apply_patches, preparation_lock, remove_appledouble_sidecars
+from prepare_steam import ROOT, apply_patches, checkout, preparation_lock, remove_appledouble_sidecars
 
 
 def hold(destination, entered, release):
@@ -111,6 +112,29 @@ class SourceLockTest(unittest.TestCase):
             with preparation_lock(destination, timeout=0.1):
                 destination.mkdir()
             self.assertTrue((Path(temporary) / '.steam-prepare.lock').exists())
+
+    def test_ihslib_secret_erasure_patch_is_in_prepared_source_recipe(self):
+        patch = ROOT / 'scripts/games/patches/steam-runtime-secret-erasure.patch'
+        runtime_patches = sorted((ROOT / 'scripts/games/patches').glob('steam-runtime-*.patch'))
+        self.assertIn(patch, runtime_patches)
+        prepare_source = (ROOT / 'scripts/games/prepare_steam.py').read_text()
+        self.assertIn("patch_root.glob('steam-runtime-*.patch')", prepare_source)
+        self.assertIn('digest.update(patch.read_bytes())', prepare_source)
+        self.assertIn("apply_patches(prepared / 'ihslib', ihs_patches)", prepare_source)
+        result = subprocess.run(['git', 'apply', '--numstat', str(patch)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_ihslib_secret_erasure_patch_applies_to_locked_source(self):
+        lock = json.loads((ROOT / 'games-native.lock.json').read_text())
+        specification = lock['steamRuntime']['ihslib']
+        patch = ROOT / 'scripts/games/patches/steam-runtime-secret-erasure.patch'
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'ihslib'
+            checkout(source, specification, recursive_submodules=False)
+            apply_patches(source, [patch])
+            self.assertIn('IHS_SecureZero', (source / 'src/base.c').read_text())
+            self.assertIn('AuthorizationStateClear', (source / 'src/client/authorization.c').read_text())
 
     def test_exception_releases_lock_for_the_next_builder(self):
         with tempfile.TemporaryDirectory() as temporary:

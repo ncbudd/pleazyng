@@ -84,7 +84,7 @@ class AerynosSetupTests(unittest.TestCase):
 
     def test_qa_branch_dispatch_uses_the_dispatched_tooling_revision(self):
         workflow = (ROOT / '.github/workflows/aerynos-qualify.yml').read_text()
-        self.assertIn("github.repository == 'snapetech-org/pleazyng' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/qa/')", workflow)
+        self.assertIn("github.repository == 'snapetech-org/pleazyng' && github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' && startsWith(github.ref, 'refs/heads/qa/')", workflow)
         self.assertIn("ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}", workflow)
         self.assertIn("tooling_sha, 'origin/main'", workflow)
         self.assertIn("tooling_sha != os.environ['GITHUB_SHA']", workflow)

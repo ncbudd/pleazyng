@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -51,6 +52,23 @@ class AppleStoreSourceFilterTest(unittest.TestCase):
         for path in originals:
             self.assertEqual(path.read_bytes(), (ROOT / path.relative_to(self.root)).read_bytes())
 
+    def test_tv_shell_game_hooks_are_removed_without_configured_destinations_file(self):
+        (self.root / DESTINATIONS).unlink()
+
+        originals, receipt = apply_apple_store_source_filter(self.root)
+
+        self.assertEqual({entry["path"] for entry in receipt["files"]}, {*BASE, SHELL, SYSTEM})
+        shell = (self.root / SHELL).read_text()
+        self.assertNotIn("GameLibraryController", shell)
+        self.assertNotIn("RommController", shell)
+        self.assertNotIn("tab:games", shell)
+        self.assertNotIn("NgGamesHost", shell)
+        self.assertFalse((self.root / DESTINATIONS).exists())
+
+        restore_apple_store_source_filter(originals)
+        for path in originals:
+            self.assertEqual(path.read_bytes(), (ROOT / path.relative_to(self.root)).read_bytes())
+
     def test_legacy_layout_without_tv_shell(self):
         shutil.rmtree(self.root / "lib/ng")
         profile = self.root / "lib/navigation/profile_session_screen.dart"
@@ -73,6 +91,29 @@ class AppleStoreSourceFilterTest(unittest.TestCase):
             apply_apple_store_source_filter(self.root)
         for relative in (*BASE, SHELL):
             self.assertEqual((self.root / relative).read_bytes(), (ROOT / relative).read_bytes())
+
+    def test_write_failure_rolls_back_prior_source_changes(self):
+        originals = {
+            self.root / relative: (self.root / relative).read_bytes()
+            for relative in (*BASE, SHELL, SYSTEM, DESTINATIONS)
+        }
+        write_bytes = Path.write_bytes
+        writes = 0
+
+        def fail_once_on_second_write(path, data):
+            nonlocal writes
+            writes += 1
+            if writes == 2:
+                raise OSError("injected source write failure")
+            return write_bytes(path, data)
+
+        with patch.object(Path, "write_bytes", fail_once_on_second_write):
+            with self.assertRaisesRegex(OSError, "injected source write failure"):
+                apply_apple_store_source_filter(self.root)
+
+        self.assertEqual(writes, 2 + len(originals))  # first change, failed write, full rollback
+        for path, original in originals.items():
+            self.assertEqual(path.read_bytes(), original)
 
 
 if __name__ == "__main__":

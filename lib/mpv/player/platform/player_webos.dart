@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:video_player_drm/video_player.dart' as webos_media;
 
+import '../../../private_network/network.dart';
 import '../../../media/webos_playback_profile.dart';
 import '../../../media/pgs_subtitles.dart';
 import '../../../models/audio_channel_limit.dart';
@@ -32,7 +33,7 @@ import 'native_tv_video_framing.dart';
 /// generic Linux MPV backend.
 class PlayerWebOS extends PlayerBase
     with NativeTvVideoFraming
-    implements NativeVisualizationAudioSource, PlayerMediaSessionIdentity {
+    implements NativeVisualizationAudioSource, PlayerMediaSessionIdentity, NativeTvSourceAudioMetadataStager {
   String? hdDetailStatus;
 
   PlayerWebOS({this.audioOnly = false}) : super(listenToNativeEvents: false);
@@ -241,6 +242,8 @@ class PlayerWebOS extends PlayerBase
     WebOSMediaProxy? proxy;
     try {
       final sourceUri = Uri.parse(media.uri);
+      final requiresPrivateRoute =
+          (sourceUri.scheme == 'http' || sourceUri.scheme == 'https') && PrivateNetworks.forUri(sourceUri) != null;
       Uri playerUri;
       if (sourceUri.scheme == 'http' || sourceUri.scheme == 'https') {
         proxy = await WebOSMediaProxy.bind();
@@ -252,6 +255,7 @@ class PlayerWebOS extends PlayerBase
           sourceUri,
           headers: media.headers,
           mediaBrowserAuthentication: media.mediaBrowserAuthentication,
+          requiresPrivateRoute: requiresPrivateRoute,
         );
       } else if (sourceUri.scheme == 'file') {
         playerUri = sourceUri;
@@ -618,9 +622,11 @@ class PlayerWebOS extends PlayerBase
   void _adoptTracks(webos_media.VideoPlayerValue value) {
     final audioRows = value.audioTracks ?? const <Map<String, dynamic>>[];
     final subtitleRows = value.subtitleTracks ?? const <Map<String, dynamic>>[];
-    // Match complete container catalogs by order. A partial LG catalog cannot
-    // safely borrow another track's source format, so leave it unreported.
-    final hints = audioRows.length == _sourceAudioMetadata.length
+    // LG can reorder tracks (for example, by moving the default track first),
+    // and its trackId is not a source-stream identity. Only a one-track catalog
+    // has an unambiguous source descriptor; multi-track metadata stays native
+    // or unreported unless the plugin exposes a stable cross-catalog identity.
+    final hints = audioRows.length == 1 && _sourceAudioMetadata.length == 1
         ? _sourceAudioMetadata
         : const <Map<String, dynamic>>[];
     final descriptors = [
@@ -815,6 +821,7 @@ class PlayerWebOS extends PlayerBase
     if (disposed) {
       return;
     }
+    _pendingSourceAudioMetadata = const [];
     ++_generation;
     final sourceId = _sourceId;
     await _releaseSource();
@@ -1086,7 +1093,7 @@ class PlayerWebOS extends PlayerBase
         break;
       case 'native-tv-source-audio-metadata':
       case 'webos-source-audio-metadata':
-        _pendingSourceAudioMetadata = decodeNativeTvAudioMetadata(value);
+        stageNativeTvSourceAudioMetadata(value);
         break;
       case 'pause':
         if (value == 'yes') {
@@ -1126,6 +1133,12 @@ class PlayerWebOS extends PlayerBase
         // MPV-only tuning properties have no LG media equivalent.
         break;
     }
+  }
+
+  @override
+  void stageNativeTvSourceAudioMetadata(String value) {
+    if (disposed) return;
+    _pendingSourceAudioMetadata = decodeNativeTvAudioMetadata(value);
   }
 
   @override
@@ -1250,6 +1263,7 @@ class PlayerWebOS extends PlayerBase
     if (disposed) {
       return;
     }
+    _pendingSourceAudioMetadata = const [];
     _generation++;
     await _releaseSource();
     surfaceRevision.dispose();

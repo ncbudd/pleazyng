@@ -1,0 +1,121 @@
+# Native PS5 parity with the Flutter client
+
+**Status: in progress.** The native homebrew app and the PS5 Linux package are
+separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
+parity work for the native homebrew app against the Flutter client at
+`9f48643cae75dc82bccf6d8eade83cd9cc9d356e`. Update that baseline when the
+Flutter client advances.
+
+## Completion rule
+
+A native route is not complete just because it appears in the controller
+sidebar. Each shared Flutter workflow needs equivalent user actions, state and
+persistence, supported provider behavior, useful failure and cancellation
+handling, privacy boundaries, and automated coverage. Hardware-dependent
+output, throughput, and controller claims also need console evidence. Keep
+platform-specific features out of the shared parity target when the Flutter
+feature depends on a service that cannot run on PS5; document the reason and
+the nearest supported workflow.
+
+## Current evidence and known gaps
+
+The Flutter target areas come from the current feature list in
+[`README.md`](../../README.md#features), TV rail in
+[`ng_rail_entries.dart`](../../lib/ng/tv/shell/ng_rail_entries.dart), and
+navigation in [`navigation_tabs.dart`](../../lib/navigation/navigation_tabs.dart).
+Native behavior is described in [PS5 guidance](ps5.md),
+[controller qualification](../../ps5/QUALIFICATION.md), and implemented under
+[`ps5/native`](../../ps5/native). Existing route coverage is broad; the feature
+set has not been audited end to end against Flutter behavior.
+
+| Flutter workflow | Native PS5 evidence | Parity state |
+| --- | --- | --- |
+| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). | Route coverage exists; interaction, profile and state parity audit remains open. |
+| Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
+| Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |
+| Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
+| Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. | Player controls and subtitle workflows need parity audit. Physical HDMI signalling remains unavailable through the documented app interface; native DV output is still unverified. |
+| Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
+| Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
+| Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors and account screens are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
+
+This matrix records known evidence, not a parity pass. Replace a row's open
+status only after comparing its Flutter implementation, native behavior and
+tests. Keep device-only qualifications in the console acceptance section of
+[`ps5.md`](ps5.md) and the playback measurements in
+[`QUALIFICATION.md`](../../ps5/QUALIFICATION.md).
+
+### Confirmed gaps from the first source audit
+
+- **Settings:** Flutter TV has 16 settings categories in
+  [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native
+  homebrew menu exposes Appearance, Home layout, Startup, Playback, Player
+  settings, Account and Private connection. No native equivalents were found
+  for Flutter's Language, Parental, Notifications, System backup/update,
+  Help/About or editable remote-control settings.
+- **File and book sources:** Flutter lists SMB, NFS, FTP, SFTP, WebDAV,
+  Nextcloud, S3-compatible and Google Drive/OneDrive/Dropbox sources plus public
+  library integrations. Native guidance covers console/USB files and remote
+  Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf libraries; no native
+  adapters for the other source families were found.
+- **Subtitle tools:** Flutter exposes local speech recognition, translation,
+  cue synchronization, review, revision history and supported server
+  attachment. No matching native PS5 UI or model/runtime integration was found.
+- **Games:** Flutter TV includes the Games library and its settings. The native
+  entry exposes Steam and Sunshine streaming; no native RomM catalog or
+  save-sync workflow was found.
+- **Music:** native PS5 supports local/server albums, playlists, queues and
+  playback. Flutter additionally exposes Subsonic, device handoff, advanced
+  sound controls, visualizer presets and service-specific discovery. No
+  equivalent native workflows were found in the first source scan.
+- **Media conversion:** Flutter's local conversion/remux workflow is described
+  as desktop-only in the README, so it is recorded as a platform exclusion
+  until a PS5-native use case and output contract are defined.
+
+These findings are source-level gaps, not proof that no buried or inherited
+player behavior exists. Before implementing a row, inspect the generated EVO
+player UI and the native provider surface, then add a behavioral regression
+case. Keep platform exclusions explicit instead of calling a different route
+equivalent.
+
+### Carry-over from the PS5 build report
+
+| Area | Current evidence | Exit condition |
+| --- | --- | --- |
+| ANVIL Fast | The 4K CPU path keeps full-resolution motion search and uses a 240 × 144 padded model input. The reported long run averaged 22.41 ms for ANVIL-S Fast and 19.82 ms for ANVIL-M Fast, with deadline misses in both modes. | Integrate a device compute queue into the embedded player, then measure sustained 4K inference and playback cadence on PS5 and PS5 Pro. |
+| ANVIL full resolution | [`motion.hpp`](../../ps5/native/motion.hpp) accepts an optional `plz_compute`, but the production player integration in [`integrate.py`](../../ps5/integrate.py) never assigns it. `GraphQueue` is exercised by the generic host command validator; that validator does not execute the shader. Packaged shader artifacts therefore do not prove a PS5 runtime dispatch. | Add a real player-owned queue and lifetime-safe frame handoff, verify model output against the CPU reference, and qualify the frame deadline on both consoles. |
+| Four-pane multiview | The reported run submitted all 28,800 frames with no drops; two panes exceeded timing limits. [`gpu_alloc.cpp`](../../ps5/tests/gpu_alloc.cpp) requires real-time timing only when `PLEAZYNG_REQUIRE_REALTIME` is set. | Fix the two slow-pane cases and make sustained cadence part of the required acceptance run, then confirm on console. |
+| Profile 7 FEL | All six reconstruction fixtures passed in the report. The downloaded package provenance still says `cross-build only` and `console_tested: false`. | Play and recover Profile 7 FEL on PS5 and PS5 Pro, with layer-use and output diagnostics recorded. |
+| Dolby Vision HDMI | Display replacement detection and stale-flip protection are implemented. The native UI still reports that VideoOut has no Standard Dolby Vision signalling control. | Verify an app-callable native signalling route and sink behavior on hardware before claiming Dolby Vision HDMI output. |
+| Native-client parity | The route inventory above is not a behavioral parity pass. Shared settings, providers, subtitle tools, game catalog and save workflows, and other feature areas remain open. | Complete the workflow matrix against the same Flutter revision, with behavior and persistence tests for each shared workflow and explicit platform exclusions. |
+
+The package retrieved from the successful PS5 workflow is retained as a local
+deliverable, but its provenance is cross-build-only. Do not use package
+integrity, host shader results, or a passing no-drop test as evidence for any
+console-only exit condition in this table.
+
+## Milestones
+
+1. Build a source-backed workflow inventory from Flutter routes, settings,
+   provider capabilities and user-facing feature guides. Record platform-only
+   exclusions and the evidence required for each row.
+2. Close shared navigation, profile, search, browse, library and title-action
+   gaps, including persisted settings and provider failure cases.
+3. Close sources, books, photos, downloads, music, podcasts, Live TV, requests,
+   watch-together and game workflow gaps.
+4. Close playback, subtitle, accessibility, localization, account and
+   diagnostics gaps; include the native ANVIL controls in the same parity
+   review.
+5. Run the PS5 host suite and package checks for each milestone. Complete
+   physical PS5 and PS5 Pro acceptance separately, including decoder choice,
+   4K multiview cadence, audio sync, output signaling and recovery.
+
+## Upstream sources
+
+The native media-client baseline and reusable PS5 UI components were
+independently adapted from the projects credited in
+[`ps5.md`](ps5.md#upstream-sources). Their source authors contributed to those
+upstream projects and are not represented as contributors to or endorsers of
+Pleazyng. The ANVIL implementation and pinned model source are recorded in
+[`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).

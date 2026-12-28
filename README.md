@@ -59,8 +59,8 @@ UI test screenshots from the TV redesign by [ncbudd](https://github.com/ncbudd/p
 
 <table>
   <tr>
-    <td align="center" valign="top"><a href="docs/maintainers/player-mockups/desktop-player-mockup-preview.png"><img src="docs/maintainers/player-mockups/desktop-player-mockup-preview.png" alt="Desktop playback controls" width="210" loading="lazy"></a><br><sub>Desktop playback</sub></td>
-    <td align="center" valign="top"><a href="docs/maintainers/player-mockups/phone-player-mockup-preview.png"><img src="docs/maintainers/player-mockups/phone-player-mockup-preview.png" alt="Landscape phone playback controls" width="210" loading="lazy"></a><br><sub>Phone playback</sub></td>
+    <td align="center" valign="top"><a href="docs/maintainers/player-mockups/desktop-player-mockup-preview.png"><img src="docs/maintainers/player-mockups/desktop-player-mockup-preview.png" alt="Desktop player interface mockup, not a playback capture" width="210" loading="lazy"></a><br><sub>Desktop player mockup</sub></td>
+    <td align="center" valign="top"><a href="docs/maintainers/player-mockups/phone-player-mockup-preview.png"><img src="docs/maintainers/player-mockups/phone-player-mockup-preview.png" alt="Landscape phone player interface mockup, not a playback capture" width="210" loading="lazy"></a><br><sub>Phone player mockup</sub></td>
     <td align="center" valign="top"><a href="docs/maintainers/readme-captures/tablet-dark-player-settings.png"><img src="docs/maintainers/readme-captures/tablet-dark-player-settings.png" alt="Android playback settings with player backend and buffering choices" width="210" loading="lazy"></a><br><sub>Playback settings</sub></td>
   </tr>
   <tr>
@@ -566,7 +566,8 @@ are not counted. **Experimental** and **Partial** describe implemented paths
 with remaining qualification or functionality limits. Plex includes its
 official apps, Plex Media Server, Plexamp and Plex Photos where named.
 Each cell puts its status first, with scope notes in italic parentheses below it.
-See the [comparison notes, sources and remaining gaps](docs/FEATURE_COMPARISON.md).
+See the [comparison notes, sources and remaining gaps](docs/FEATURE_COMPARISON.md)
+and [what Plezy would need before this fork could retire](docs/FORK_RETIREMENT.md).
 
 ### Capabilities outside these clients
 

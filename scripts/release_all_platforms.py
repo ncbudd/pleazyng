@@ -71,8 +71,8 @@ NATIVE_FAILED_RUN_QUEUE_TIMEOUT_SECONDS = 15 * 60
 DISCORD_DISPATCH_ATTEMPTS = 3
 DISCORD_DISPATCH_RETRY_DELAY_SECONDS = 2
 APPLE_JIT_EVIDENCE_ROOT: Path | None = None
-APPLE_JIT_SSH_TARGET = os.environ.get("APPLE_JIT_SSH_TARGET", "keith@100.64.0.2")
-APPLE_JIT_HOST_KEY_ALIAS = os.environ.get("APPLE_JIT_HOST_KEY_ALIAS", "100.64.0.3")
+APPLE_JIT_SSH_TARGET = os.environ.get("APPLE_JIT_SSH_TARGET", "")
+APPLE_JIT_HOST_KEY_ALIAS = os.environ.get("APPLE_JIT_HOST_KEY_ALIAS", "")
 RELEASE_TAG_REUSE_ALLOWLIST = frozenset({
     # Recovery proof and the exact webOS bootstrap regression test are
     # release infrastructure, not changes to the frozen application inputs.
@@ -217,11 +217,11 @@ def gh_json(*args: str) -> object:
 def failed_release_preflight_without_build(run: dict) -> bool:
     """Return true only when a release dispatch failed before any build job ran.
 
-    A release request can be rejected by the tag validator before it creates
-    artifacts. Such a run must not block a corrected request with the same
-    immutable source and release title. Require the exact validator failure
-    and every other job to be skipped; unknown or partial job evidence fails
-    closed.
+    A release request or captured candidate can be rejected by its exact
+    source preflight before it creates artifacts. Such a run must not block a
+    corrected request with the same immutable source and release title.
+    Require one exact preflight step failure and every other job to be skipped;
+    unknown or partial job evidence fails closed.
     """
     run_id = run.get("databaseId")
     if (type(run_id) is not int or run.get("status") != "completed"
@@ -252,15 +252,18 @@ def failed_release_preflight_without_build(run: dict) -> bool:
         job for job in jobs
         if job.get("conclusion") in {"failure", "timed_out", "startup_failure", "action_required", "cancelled"}
     ]
-    if len(failures) != 1 or failures[0].get("name") != "Validate release request" \
-            or failures[0].get("conclusion") != "failure":
+    if len(failures) != 1 or failures[0].get("conclusion") != "failure":
         return False
+    allowed_preflights = {
+        ("Validate release request", "Validate immutable release tag against trusted main"),
+        ("Validate captured source", "Verify candidate source and version before qualification"),
+    }
     failed_steps = [
         step for step in failures[0].get("steps", [])
         if isinstance(step, dict) and step.get("conclusion") == "failure"
     ]
     if (len(failed_steps) != 1
-            or failed_steps[0].get("name") != "Validate immutable release tag against trusted main"):
+            or (failures[0].get("name"), failed_steps[0].get("name")) not in allowed_preflights):
         return False
     allowed_successes = {"Select available compatible runners"}
     successes = [job for job in jobs if job is not failures[0] and job.get("conclusion") == "success"]
@@ -971,6 +974,10 @@ def captured_release_uses_private_ci(
 
 def private_apple_host_reachable() -> bool:
     """Probe the exact tailnet SSH path used by the private Apple JIT launcher."""
+    if (not APPLE_JIT_SSH_TARGET or not APPLE_JIT_HOST_KEY_ALIAS
+            or APPLE_JIT_SSH_TARGET.startswith("-") or APPLE_JIT_HOST_KEY_ALIAS.startswith("-")
+            or any(char.isspace() for char in APPLE_JIT_SSH_TARGET + APPLE_JIT_HOST_KEY_ALIAS)):
+        return False
     try:
         result = subprocess.run(
             ["ssh", "-T", "-o", f"HostKeyAlias={APPLE_JIT_HOST_KEY_ALIAS}",
@@ -1571,14 +1578,15 @@ def ensure_ci(commit_sha: str, *, execution_profile: str = "hybrid", source_ref:
 
 
 def candidate_build_title(
-    version: str, *, private_apple_signing_unavailable: bool = False,
-    apple_store_version: str | None = None, apple_store_build_number: str | None = None,
+    version: str, *, apple_store_version: str | None = None,
+    apple_store_build_number: str | None = None,
 ) -> str:
-    prefix = "apple-signing-unavailable:" if private_apple_signing_unavailable else ""
-    # build.yml's run-name omits apple_store_identity, even though the input
-    # changes the signed package. Match its actual display title and verify the
-    # requested Store steps separately in candidate_complete().
-    return f"{prefix}action:build:pool:hybrid:mode:release:version:{version}"
+    store_identity = (
+        f":apple-store:{apple_store_version}+{apple_store_build_number}"
+        if apple_store_version and apple_store_build_number
+        else ""
+    )
+    return f"action:build:pool:hybrid:mode:release:version:{version}{store_identity}"
 
 
 def candidate_build_runner_retry_title(
@@ -1663,15 +1671,14 @@ def ensure_candidate_build(
         PLEZY_REPO, RELEASE_WORKFLOW, commit_sha, ref="main",
         expected_title=(
             candidate_build_title(
-                version, private_apple_signing_unavailable=private_apple_signing_unavailable,
-                apple_store_version=apple_store_version, apple_store_build_number=apple_store_build_number,
+                version, apple_store_version=apple_store_version,
+                apple_store_build_number=apple_store_build_number,
             ),
             candidate_build_title(
-                version, private_apple_signing_unavailable=private_apple_signing_unavailable,
-                apple_store_version=apple_store_version, apple_store_build_number=apple_store_build_number,
+                version, apple_store_version=apple_store_version,
+                apple_store_build_number=apple_store_build_number,
             ).replace("pool:hybrid", "pool:private"),
-            candidate_build_title(version, private_apple_signing_unavailable=private_apple_signing_unavailable,
-                                  apple_store_version=apple_store_version,
+            candidate_build_title(version, apple_store_version=apple_store_version,
                                   apple_store_build_number=apple_store_build_number).replace("pool:hybrid", "pool:public"),
         ),
     )
@@ -1707,7 +1714,7 @@ def ensure_candidate_build(
                      version, retry_of, apple_store_version=apple_store_version,
                      apple_store_build_number=apple_store_build_number)
                  if retry_of is not None else candidate_build_title(
-                     version, private_apple_signing_unavailable=private_apple_signing_unavailable,
+                     version,
                      apple_store_version=apple_store_version, apple_store_build_number=apple_store_build_number,
                  ))
     existing = (source if retry_of is None else matching_run(
@@ -2052,8 +2059,6 @@ def ensure_release(
             raise ReleaseError("A captured main build requires its exact version/SHA candidate reference.")
         ensure_frozen_release_source(candidate_ref, commit_sha)
     run_title = f"action:release:pool:hybrid:tag:{tag}"
-    if private_apple_signing_unavailable:
-        run_title = f"apple-signing-unavailable:{run_title}"
     # A release that builds webOS or selects Apple capacity needs the admitted
     # hybrid route. The workflow selector chooses private Apple/Linux capacity
     # only from a fresh receipt and keeps compatible hosted fallback.
@@ -2109,7 +2114,9 @@ def ensure_release(
             )
         except RunnerAcquisitionError as error:
             raise ReleaseError(f"The selected retry source is not a verified unacquired Apple run: {error}") from error
-        run_title += f":runner-retry-of:{runner_acquisition_retry_of}"
+        # Keep the visible title in the shared broker's admitted release
+        # format. The verified source run remains explicit in the workflow
+        # input and is checked before any recovery build starts.
     elif not repair and reuse_platform_run_id and rebuild_macos:
         run_title += f":recovery:source:{reuse_platform_run_id}:macos"
     elif not repair and reuse_platform_run_id and reuse_macos_run_id:
@@ -2150,7 +2157,13 @@ def ensure_release(
             ref="main",
             expected_title=(run_title, run_title.replace("pool:hybrid", "pool:private"), run_title.replace("pool:hybrid", "pool:public")),
         )
-        if existing and failed_release_preflight_without_build(existing):
+        if (runner_acquisition_retry_of is not None and existing
+                and existing.get("databaseId") == runner_acquisition_retry_of):
+            # The verified source attempt uses the same broker-admitted title
+            # as its full-matrix retry. It is safe to ignore only this exact
+            # source ID because its unacquired Apple failure was verified above.
+            existing = None
+        elif existing and failed_release_preflight_without_build(existing):
             print(
                 f"Ignoring release run {existing['databaseId']}: the immutable-tag validator failed "
                 "and every build job was skipped; no release artifacts were created.",

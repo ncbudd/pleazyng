@@ -26,6 +26,8 @@ from release_all_platforms import (  # noqa: E402
     ReleaseError,
     await_hosted_retry,
     apple_workflow_route,
+    candidate_build_title,
+    candidate_build_runner_retry_title,
     dispatch,
     ensure_candidate_build,
     ensure_ci,
@@ -44,6 +46,81 @@ from release_all_platforms import (  # noqa: E402
 
 
 class AppleRunnerRoutingTests(unittest.TestCase):
+    def test_store_candidate_title_distinguishes_version_and_build_overrides(self) -> None:
+        base = candidate_build_title("3.0.0")
+        first = candidate_build_title(
+            "3.0.0", apple_store_version="3.0.1", apple_store_build_number="41",
+        )
+        second = candidate_build_title(
+            "3.0.0", apple_store_version="3.0.1", apple_store_build_number="42",
+        )
+
+        self.assertEqual(base, "action:build:pool:hybrid:mode:release:version:3.0.0")
+        self.assertEqual(first, f"{base}:apple-store:3.0.1+41")
+        self.assertEqual(second, f"{base}:apple-store:3.0.1+42")
+        self.assertNotEqual(first, second)
+        self.assertEqual(
+            candidate_build_runner_retry_title(
+                "3.0.0", 99, apple_store_version="3.0.1", apple_store_build_number="41",
+            ),
+            f"{first}:runner-retry-of:99",
+        )
+
+    @patch("release_all_platforms.run_has_successful_job", return_value=True)
+    @patch("release_all_platforms.matching_candidate_build")
+    def test_unavailable_apple_signing_keeps_candidate_workflow_title(
+        self, matching_candidate, _successful_job,
+    ) -> None:
+        successful = {"databaseId": 123, "status": "completed", "conclusion": "success"}
+        matching_candidate.return_value = successful
+
+        result = ensure_candidate_build(
+            "3.0.0", "b" * 40, private_apple_signing_unavailable=True,
+        )
+
+        self.assertIs(result, successful)
+        title = matching_candidate.call_args.kwargs["expected_title"][0]
+        self.assertEqual(title, "action:build:pool:hybrid:mode:release:version:3.0.0")
+        self.assertNotIn("apple-signing-unavailable", title)
+
+    @patch("release_all_platforms.run_has_successful_step", return_value=True)
+    @patch("release_all_platforms.run_has_successful_job", return_value=True)
+    @patch("release_all_platforms.matching_candidate_build")
+    def test_store_candidate_lookup_uses_each_exact_override_identity(
+        self, matching_candidate, _successful_job, _successful_step,
+    ) -> None:
+        successful = {"databaseId": 123, "status": "completed", "conclusion": "success"}
+        matching_candidate.return_value = successful
+        identities = (("3.0.1", "41"), ("3.0.1", "42"))
+
+        for store_version, build_number in identities:
+            self.assertIs(
+                ensure_candidate_build(
+                    "3.0.0",
+                    "b" * 40,
+                    include_apple_store_build=True,
+                    apple_store_version=store_version,
+                    apple_store_build_number=build_number,
+                    tvos_runner_pool="hosted",
+                    macos_runner_pool="hosted",
+                    ios_runner_pool="hosted",
+                ),
+                successful,
+            )
+
+        observed = [entry.kwargs["expected_title"][0] for entry in matching_candidate.call_args_list]
+        self.assertEqual(
+            observed,
+            [
+                candidate_build_title(
+                    "3.0.0", apple_store_version=store_version,
+                    apple_store_build_number=build_number,
+                )
+                for store_version, build_number in identities
+            ],
+        )
+        self.assertNotEqual(*observed)
+
     def test_failed_release_request_preflight_is_ignored_only_when_all_build_jobs_skipped(self) -> None:
         rejected_request = {
             "databaseId": 47066193242,
@@ -82,6 +159,43 @@ class AppleRunnerRoutingTests(unittest.TestCase):
             ],
         }
         self.assertFalse(failed_release_preflight_without_build(wrong_failure))
+
+    def test_failed_candidate_source_preflight_is_ignored_only_when_all_build_jobs_skipped(self) -> None:
+        rejected_candidate = {
+            "databaseId": 51803831487,
+            "status": "completed",
+            "conclusion": "failure",
+            "jobs": [
+                {"name": "Select available compatible runners", "status": "completed", "conclusion": "success"},
+                {"name": "Validate captured source", "status": "completed", "conclusion": "failure",
+                 "steps": [{"name": "Verify candidate source and version before qualification",
+                            "status": "completed", "conclusion": "failure"}]},
+                {"name": "Release CI", "status": "completed", "conclusion": "skipped"},
+                {"name": "Build WebOS TV package (ARMv7)", "status": "completed", "conclusion": "skipped"},
+                {"name": "create-release", "status": "completed", "conclusion": "skipped"},
+            ],
+        }
+        self.assertTrue(failed_release_preflight_without_build(rejected_candidate))
+
+        started_build = {
+            **rejected_candidate,
+            "jobs": [
+                *rejected_candidate["jobs"][:-2],
+                {"name": "Build WebOS TV package (ARMv7)", "status": "completed", "conclusion": "success"},
+                {"name": "create-release", "status": "completed", "conclusion": "skipped"},
+            ],
+        }
+        self.assertFalse(failed_release_preflight_without_build(started_build))
+
+        wrong_candidate_failure = {
+            **rejected_candidate,
+            "jobs": [
+                {"name": "Validate captured source", "status": "completed", "conclusion": "failure",
+                 "steps": [{"name": "Checkout source", "status": "completed", "conclusion": "failure"}]},
+                *rejected_candidate["jobs"][2:],
+            ],
+        }
+        self.assertFalse(failed_release_preflight_without_build(wrong_candidate_failure))
 
     def test_hosted_apple_sidecar_cleanup_is_allowlisted_by_both_tag_guards(self) -> None:
         paths = {
@@ -609,6 +723,22 @@ class ReleaseCIGateManifestTests(unittest.TestCase):
 
 
 class ReleaseCandidateBuildGateTests(unittest.TestCase):
+    @patch("release_all_platforms.ensure_remote_main_sha")
+    @patch("release_all_platforms.dispatch", return_value={"databaseId": 125, "status": "in_progress"})
+    @patch("release_all_platforms.matching_run", return_value=None)
+    def test_unavailable_apple_signing_keeps_release_workflow_title(
+        self, matching_run, dispatch, _ensure_main,
+    ) -> None:
+        ensure_release(
+            "v3.0.64", "c" * 40, include_webos_release=True,
+            private_apple_signing_unavailable=True, start_only=True,
+            tvos_runner_pool="hosted", macos_runner_pool="hosted", ios_runner_pool="hosted",
+        )
+
+        expected_title = "action:release:pool:hybrid:tag:v3.0.64"
+        self.assertEqual(matching_run.call_args.kwargs["expected_title"][0], expected_title)
+        self.assertEqual(dispatch.call_args.kwargs["expected_title"], expected_title)
+
     @patch("release_all_platforms.workflow_runs")
     @patch("release_all_platforms.failed_release_preflight_without_build")
     def test_latest_validation_only_rejection_does_not_hide_active_candidate(
@@ -985,9 +1115,13 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
     @patch("release_all_platforms.dispatch", return_value={
         "databaseId": 49, "status": "queued", "conclusion": None,
     })
-    @patch("release_all_platforms.matching_run", return_value=None)
+    @patch("release_all_platforms.matching_run", return_value={
+        "databaseId": 47,
+        "status": "completed",
+        "conclusion": "cancelled",
+    })
     @patch("release_all_platforms.verify_unacquired_hosted_apple_run", return_value={"run_id": 47})
-    def test_full_hosted_retry_rebuilds_from_exact_candidate_with_unique_identity(
+    def test_full_hosted_retry_rebuilds_from_exact_candidate_with_broker_admitted_title(
         self, verify_tvos, _matching, dispatch, _ensure_main, verify_candidate, _gh_json,
     ) -> None:
         source_sha = "c" * 40
@@ -1013,7 +1147,7 @@ class ReleaseCandidateBuildGateTests(unittest.TestCase):
         self.assertNotIn("reuse_platform_run_id", fields)
         self.assertEqual(
             dispatch.call_args.kwargs["expected_title"],
-            "action:release:pool:hybrid:tag:v3.0.36:runner-retry-of:47",
+            "action:release:pool:hybrid:tag:v3.0.36",
         )
         self.assertEqual(dispatch.call_args.kwargs["expected_sha"], "d" * 40)
 

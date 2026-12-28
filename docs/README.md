@@ -19,6 +19,7 @@ This index points to the main product guides, implementation records, and mainta
 - [BookOrbit](BOOKORBIT.md)
 - [VLC feature parity](VLC_FEATURE_PARITY.md)
 - [Feature comparison](FEATURE_COMPARISON.md)
+- [What Plezy needs before Pleazyng can disappear](FORK_RETIREMENT.md)
 - [Curated extras](features/curated-extras.md)
 - [Provider branding coverage](provider-branding-coverage.md)
 

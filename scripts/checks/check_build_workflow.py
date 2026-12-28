@@ -183,10 +183,10 @@ require(
     "tvOS runner retries must reuse an existing dispatch input within GitHub's input limit",
 )
 require(
-    "inputs.action == 'release' && inputs.mode == 'release'"
-    in text and "runner-retry-of:{2}" in text and "inputs.candidate_ref != ''"
-    in text and "Hosted full-release retry requires the exact frozen candidate" in text,
-    "full runner-acquisition retries must use a unique run title and an exact frozen release candidate",
+    "inputs.action == 'release' && format('action:{0}:pool:{1}:tag:v{2}'"
+    in text and "inputs.candidate_ref != ''" in text
+    and "Hosted full-release retry requires the exact frozen candidate" in text,
+    "full runner-acquisition retries must keep the broker-admitted release title and exact frozen candidate",
 )
 require(
     "allow_private_apple_retry: bool = False" in release_driver_text
@@ -1102,6 +1102,7 @@ require(
     and "needs.validate-trusted-ref.outputs.repackage_windows == 'true'" in package_windows_job
     and "needs.build-windows.result == 'skipped'" in package_windows_job
     and "needs.windows-store-native.result == 'success'" in windows_msix_job
+    and "(inputs.reuse_platform_run_id == '' || inputs.reuse_repaired_run_id == 'windows-rebuild')" in windows_msix_job
     and "always() && !cancelled()" in windows_msix_job
     and "needs.package-windows.result == 'success'" in windows_chocolatey_job
     and "always() && !cancelled()" in windows_chocolatey_job,
@@ -1585,7 +1586,7 @@ require(
     and "contents: read" in captured_ci and "actions: read" in captured_ci
     and "secrets: inherit" not in captured_ci
     and "release_apple_route: ${{ needs.select-runners.outputs.macos_arm64 }}" in captured_ci
-    and "inputs.action == 'release' && inputs.apple_runner_pool == 'private' && inputs.release_apple_route == 'private'" in ci_text
+    and "inputs.action == 'release' && inputs.apple_runner_pool != 'hosted' && inputs.release_apple_route == 'private'" in ci_text
     and "build_linux_packages: false" in captured_ci and "build-linux" in job("record-qualified-source")
     and "execution_profile: hybrid" in captured_ci
     and "github.ref == 'refs/heads/main'" in capture_request
@@ -1693,20 +1694,57 @@ require(
     "Apple CI must use a UTF-8 locale for CocoaPods and Ruby",
 )
 apple_prepare_scratch = named_step(
-    apple_suite, "Prepare local Xcode and SwiftPM scratch"
+    apple_suite, "Prepare NFS SwiftPM and DerivedData scratch"
 )
 require(
-    'bash scripts/prepare_apple_jit_scratch.sh "$project" 20 local-xcode'
+    'bash scripts/prepare_apple_jit_scratch.sh "$project" 20 nfs-intermediates'
     in apple_prepare_scratch
     and "result_bundle=\"$APPLE_RESULT_BUNDLE\"" in apple_suite
     and apple_suite.count('-derivedDataPath "$APPLE_DERIVED_DATA_PATH"') == 4,
-    "Apple CI must keep SwiftPM sources, DerivedData, and results on local APFS",
+    "Apple CI must keep SwiftPM checkouts, DerivedData, and test results on NFS while products stay on APFS",
 )
 apple_scratch_script = (ROOT / "scripts/prepare_apple_jit_scratch.sh").read_text()
+apple_flutter_action = (ROOT / ".github/actions/setup-flutter-apple/action.yml").read_text()
+apple_flutter_prepare = named_step(
+    apple_flutter_action, "Prepare private Apple scratch before Flutter setup"
+)
+apple_flutter_cache = named_step(
+    apple_flutter_action, "Prepare the pinned Flutter SDK in the per-job cache"
+)
+apple_flutter_path = named_step(apple_flutter_action, "Add cached Flutter SDK to PATH")
+require(
+    apple_flutter_action.find("name: Prepare private Apple scratch before Flutter setup")
+    < apple_flutter_action.find("name: Prepare the pinned Flutter SDK in the per-job cache")
+    and "inputs.apple-scratch-job" in apple_flutter_prepare
+    and 'prepare_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB" 20 nfs-intermediates' in apple_flutter_prepare
+    and "/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk" in apple_flutter_cache
+    and "/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk" in apple_flutter_path,
+    "Private Apple jobs must prepare owner-scoped NFS scratch before Flutter SDK download and extraction",
+)
+for apple_job_name, scratch_job in (("build-ios", "ios"), ("build-tvos", "tvos"), ("build-macos", "macos")):
+    apple_setup = named_step(job(apple_job_name), "Setup Flutter")
+    require(
+        f"apple-scratch-job: {scratch_job}" in apple_setup,
+        f"{apple_job_name} must select its own per-job Flutter NFS cache",
+    )
+apple_ci_setup = named_step(job_block(ci_text, "apple-native-suite"), "Setup Flutter")
+require(
+    "apple-scratch-job: ${{ matrix.slug }}" in apple_ci_setup,
+    "Apple native qualification must select its platform-specific Flutter NFS cache",
+)
 apple_scratch_helper_scripts = (
     apple_scratch_script,
     (ROOT / "scripts/cleanup_apple_jit_scratch.sh").read_text(),
     (ROOT / "scripts/clean_appledouble_sidecars.sh").read_text(),
+)
+require(
+    'local_build_dir="$local_xcode_root/build"' in apple_scratch_script
+    and "printf 'APPLE_DERIVED_DATA_PATH=%s/DerivedData\\n' \"$task_root\"" in apple_scratch_script
+    and "printf 'APPLE_SOURCE_PACKAGES_DIR=%s/build/%s/SourcePackages\\n' \"$task_root\" \"$scratch_job\"" in apple_scratch_script
+    and "scratch_mode=nfs-intermediates" in (ROOT / "scripts/cleanup_apple_jit_scratch.sh").read_text()
+    and 'expected_derived_data="/Volumes/p/runs/p${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${platform}/DerivedData"' in (ROOT / "scripts/refresh_apple_spm.sh").read_text()
+    and 'APPLE_HOSTED_SCRATCH:-' in (ROOT / "scripts/refresh_apple_spm.sh").read_text(),
+    "Private Apple runs must keep Xcode intermediates on NFS and products on APFS, with hosted paths local",
 )
 require(
     all('readonly NFS_MOUNT="/Volumes/p"' in script for script in apple_scratch_helper_scripts)
@@ -1722,7 +1760,7 @@ require(
 require(
     "printf 'APPLE_SOURCE_PACKAGES_DIR=%s/%s/SourcePackages\\n' \"$local_build_dir\" \"$scratch_job\"" in apple_scratch_script
     and "/build/${platform}/SourcePackages\"" in (ROOT / "scripts/refresh_apple_spm.sh").read_text(),
-    "Apple SwiftPM checkouts must match Flutter's local build/<platform>/SourcePackages path",
+    "Apple SwiftPM checkouts must match Flutter's run-scoped build/<platform>/SourcePackages path",
 )
 macos_apple_build = named_step(
     apple_suite, "Build application and XCTest bundle"
@@ -1761,11 +1799,11 @@ for apple_job_name, scratch_job in (
         f"{apple_job_name} must use a UTF-8 locale for CocoaPods and Ruby",
     )
     require(
-        f"scripts/prepare_apple_jit_scratch.sh {scratch_job} \"$minimum_free_gib\" local-xcode" in apple_release_job
+        f"scripts/prepare_apple_jit_scratch.sh {scratch_job} \"$minimum_free_gib\" nfs-intermediates" in apple_release_job
         and "minimum_free_gib=40" in apple_release_job
         and 'if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then minimum_free_gib=20; fi' in apple_release_job
         and f"scripts/cleanup_apple_jit_scratch.sh {scratch_job}" in apple_release_job,
-        f"{apple_job_name} must allocate local Xcode state, use runner-appropriate free-space headroom, and clean task-scoped scratch",
+        f"{apple_job_name} must allocate NFS Xcode intermediates and local APFS products, use runner-appropriate headroom, and clean task-scoped scratch",
     )
 for apple_job_name, workspace_label in (
     ("build-ios", "iOS"),
@@ -1773,9 +1811,9 @@ for apple_job_name, workspace_label in (
 ):
     apple_release_job = job(apple_job_name)
     require(
-        'ln -s "$APPLE_LOCAL_BUILD_DIR" "$source_root/build"' in apple_release_job
-        and '"$(cd "$source_root/build" && pwd -P)" == "$APPLE_LOCAL_BUILD_DIR"' in apple_release_job,
-        f"{workspace_label} release Flutter/Xcode build output must resolve to local APFS",
+        'ln -s "$APPLE_BUILD_DIR" "$source_root/build"' in apple_release_job
+        and '"$(cd "$source_root/build" && pwd -P)" == "$APPLE_BUILD_DIR"' in apple_release_job,
+        f"{workspace_label} release products must resolve to local APFS for signing and Gatekeeper",
     )
     stage_step_name = (
         "Stage iOS sources and Git objects on local APFS"
@@ -1783,15 +1821,15 @@ for apple_job_name, workspace_label in (
         else "Stage macOS sources and Git objects on local APFS"
     )
     prepare_step_name = (
-        "Prepare iOS local APFS scratch"
+        "Prepare iOS NFS Xcode intermediates and local APFS products"
         if apple_job_name == "build-ios"
-        else "Prepare macOS local APFS scratch"
+        else "Prepare macOS NFS Xcode intermediates and local APFS products"
     )
     workspace_scratch_job = "ios" if apple_job_name == "build-ios" else "macos"
     prepare_step = named_step(apple_release_job, prepare_step_name)
     stage_step = named_step(apple_release_job, stage_step_name)
     require(
-        f"scripts/prepare_apple_jit_scratch.sh {workspace_scratch_job} \"$minimum_free_gib\" local-xcode" in prepare_step
+        f"scripts/prepare_apple_jit_scratch.sh {workspace_scratch_job} \"$minimum_free_gib\" nfs-intermediates" in prepare_step
         and "minimum_free_gib=40" in prepare_step
         and 'if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then minimum_free_gib=20; fi' in prepare_step
         and apple_release_job.index(prepare_step) < apple_release_job.index(stage_step)
@@ -1912,6 +1950,7 @@ for apple_job_name, workspace_label in (
         and "dot_clean" not in clean_appledouble_script
         and "run_id=$GITHUB_RUN_ID" in clean_appledouble_script
         and "scratch_mode=local-xcode" in clean_appledouble_script
+        and "scratch_mode=nfs-intermediates" in clean_appledouble_script
         and "AppleDouble sidecars remain after cleanup" in clean_appledouble_script,
         "AppleDouble cleanup must delete sidecars only inside the owned NFS task root and verify the result",
     )
@@ -1925,9 +1964,9 @@ for apple_job_name, workspace_label in (
 for apple_job_name in ("build-ios", "build-tvos"):
     apple_release_job = job(apple_job_name)
     require(
-        f'--archive-path "$APPLE_LOCAL_BUILD_DIR/{"ios" if apple_job_name == "build-ios" else "tvos"}-store.xcarchive"' in apple_release_job
-        and f'--derived-data "$APPLE_LOCAL_BUILD_DIR/{"ios" if apple_job_name == "build-ios" else "tvos"}-store-derived-data"' in apple_release_job,
-        f"{apple_job_name} signing archives and DerivedData must stay on local APFS",
+        f'--archive-path "$APPLE_BUILD_DIR/{"ios" if apple_job_name == "build-ios" else "tvos"}-store.xcarchive"' in apple_release_job
+        and f'--derived-data "$APPLE_BUILD_DIR/{"ios" if apple_job_name == "build-ios" else "tvos"}-store-derived-data"' in apple_release_job,
+        f"{apple_job_name} signed archives and exported products must stay on local APFS",
     )
 require(
     "timeout-minutes: 360" in apple_native
@@ -2594,9 +2633,8 @@ require(
     and '"$ACTION" == "build"' in request_resolver
     and '"$RUNNER_POOL" == "public"' in request_resolver
     and '"$INCLUDE_WEBOS_BUILD" == "false"' in request_resolver
-    and '"$MODE" == "webos-validation"' in request_resolver
-    and '"$RUNNER_POOL" == "private"' in request_resolver
-    and '"$INCLUDE_WEBOS_BUILD" == "true"' in request_resolver
+    and '"$MODE" == "release"' in request_resolver
+    and '"$MODE" == "webos-validation" && "$RUNNER_POOL" == "private"' not in request_resolver
     and '"$INCLUDE_APPLE_STORE_BUILD" == "false"' in request_resolver
     and '"$PREPARE_HOMEBREW_CASK" == "false"' in request_resolver
     and 'qa_build_allowed=$QA_BUILD_ALLOWED' in request_resolver

@@ -15,9 +15,9 @@ from urllib.parse import quote, urlencode
 
 STORE = "developer.amazon.com"
 LARGE_APK_BYTES = 300_000_000
-# Amazon's Fire TV tab contains a nested Vega subgroup: 105 total Fire TV
-# entries are 102 Android Fire TV models plus 3 Vega OS models.
-EXPECTED_AMAZON_MODEL_COUNTS = {"firetv": 102, "tablet": 40, "automotive": 2, "vega": 3}
+# Amazon's Fire TV tab contains a nested Vega subgroup: 106 current entries
+# are 102 Android Fire TV models plus 4 Vega OS models.
+EXPECTED_AMAZON_MODEL_COUNTS = {"firetv": 102, "tablet": 40, "automotive": 2, "vega": 4}
 
 
 class AmazonError(RuntimeError):
@@ -129,8 +129,19 @@ def device_profile(name):
         return "vega"
     if any(marker in normalized for marker in ("automotive", "bmw", "stellantis", "wagoneer", "grand cherokee")):
         return "automotive"
+    if any(marker in normalized for marker in (
+        "toshiba c350", "toshiba m550", "hisense qd6qf", "hisense qd7qf",
+        "xiaomi tv f 2026", "xiaomi 2k led/qled", "xiaomi 4k60hz led/qled",
+        "amazon ember artline", "panasonic w70b", "insignia 4k ftv",
+        "hisense a4nf", "hisense 4k (2025)", "echo show 16", "echo show 21",
+        "echo show 15 (gen 2)", "tita eu 2k fos14 a950", "toshiba g700",
+        "tcl qm64l",
+    )):
+        return "firetv"
     if any(marker in normalized for marker in ("fire tv", "firetv", "fire television")):
         return "firetv"
+    if "alexa tablet" in normalized or "amazon kids tablet" in normalized:
+        return "tablet"
     if any(marker in normalized for marker in (
         "kindle fire", "fire hd", "fire max", "fire tablet", "fire 7", "fire 8", "fire 10", "fire kids",
     )):
@@ -138,6 +149,22 @@ def device_profile(name):
     if normalized.startswith("fire "):
         return "tablet"
     return None
+
+
+def catalog_drift_details(devices, counts):
+    observed = ", ".join(f"{name}={count}" for name, count in sorted(counts.items()))
+    unclassified = sorted(
+        f"{device['id']}: {device['name']} (status={device.get('status')})"
+        for device in devices
+        if isinstance(device, dict)
+        and isinstance(device.get("id"), str)
+        and isinstance(device.get("name"), str)
+        and device_profile(device["name"]) is None
+    )
+    detail = "; unclassified device records: " + (
+        " | ".join(unclassified) if unclassified else "none"
+    )
+    return f"observed counts {observed}{detail}"
 
 
 def target_binary(store, edit, apk, profile, receipt, retained_legacy_device_ids=()):
@@ -188,7 +215,8 @@ def target_binary(store, edit, apk, profile, receipt, retained_legacy_device_ids
         if class_counts[category] != expected:
             raise ValueError(
                 f"Amazon's current {category} model catalog changed: expected {expected}, "
-                f"found {class_counts[category]}; review device names before changing targeting"
+                f"found {class_counts[category]}; review device names before changing targeting; "
+                f"{catalog_drift_details(updated['amazonDevices'], class_counts)}"
             )
     store.call(f"set {profile} targeting", "PUT", path, payload=updated, etag=require_etag(etag))
     confirmed, _ = store.call(f"verify {profile} targeting", "GET", path)
@@ -212,13 +240,15 @@ def attach_large_binary(store, edit, file_id):
             time.sleep(delay)
 
 
-def replace_binary(store, edit, old, apk, code):
+def replace_binary(store, edit, old, apk, code, *, existing_targeting=None):
     binary = edit + "/apks" + resource_path(old)
     if apk.stat().st_size <= LARGE_APK_BYTES:
         _, etag = store.call("read APK", "GET", binary)
         updated, _ = store.call("replace APK", "PUT", binary + "/replace", apk=apk, etag=require_etag(etag))
     else:
-        targeting, _ = store.call("read existing targeting", "GET", binary + "/targeting")
+        targeting = existing_targeting
+        if targeting is None:
+            targeting, _ = store.call("read existing targeting", "GET", binary + "/targeting")
         uploaded, _ = store.call("upload large APK", "POST", edit + "/apks/large/upload", apk=apk)
         file_id = uploaded["fileId"]
         if not isinstance(file_id, str) or not file_id:
@@ -248,7 +278,9 @@ def remove_binary_from_draft(store, edit, apk):
 
 def existing_profile_targeting(store, edit, apk, profile):
     path = edit + "/apks" + resource_path(apk) + "/targeting"
-    targeting, _ = store.call("read existing targeting", "GET", path)
+    targeting, _ = store.call(
+        f"read existing targeting for {profile} APK {apk.get('versionCode')}", "GET", path
+    )
     if not isinstance(targeting, dict) or not isinstance(targeting.get("amazonDevices"), list):
         raise ValueError(f"Amazon returned invalid targeting for an existing {profile} APK")
 
@@ -278,22 +310,25 @@ def existing_profile_targeting(store, edit, apk, profile):
         if counts[category] != expected:
             raise ValueError(
                 f"Amazon's current {category} model catalog changed: expected {expected}, "
-                f"found {counts[category]}; review device names before changing targeting"
+                f"found {counts[category]}; review device names before changing targeting; "
+                f"{catalog_drift_details(targeting['amazonDevices'], counts)}"
             )
     for device in targeting.get("nonAmazonDevices", []):
         if not isinstance(device, dict) or device.get("status") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
             raise ValueError(f"Amazon returned invalid non-Amazon targeting for the existing {profile} APK")
     if targeting.get("otherAndroidDevices") not in {"TARGETING", "NOT_TARGETING", "DISABLED"}:
         raise ValueError(f"Amazon returned invalid other-device targeting for the existing {profile} APK")
-    return catalog, targeted, legacy_targeted
+    return catalog, targeted, legacy_targeted, targeting
 
 
-def validate_profile_variants(store, edit, variants, profile):
+def validate_profile_variants(store, edit, variants, profile, targeting_cache=None):
     catalogs = []
     covered = set()
     retained_legacy_device_ids = set()
     for apk in variants:
-        catalog, targeted, legacy_targeted = existing_profile_targeting(store, edit, apk, profile)
+        catalog, targeted, legacy_targeted, targeting = existing_profile_targeting(store, edit, apk, profile)
+        if targeting_cache is not None:
+            targeting_cache[apk["id"]] = targeting
         all_targeted = targeted | legacy_targeted
         if covered.intersection(all_targeted):
             raise RuntimeError(
@@ -337,6 +372,21 @@ def profile_for_version_code(code):
     raise ValueError("Amazon returned an APK outside the supported device-profile ranges")
 
 
+def existing_binary_profile(apk):
+    if not isinstance(apk, dict):
+        raise RuntimeError("Amazon returned an invalid APK record")
+    name = apk.get("name")
+    if isinstance(name, str) and re.search(r"vega|vpkg", name, re.IGNORECASE):
+        return None
+    code = apk.get("versionCode")
+    if type(code) is int and code < 1_000:
+        raise RuntimeError(
+            "Amazon returned an existing binary with a low version code and no Vega/VPKG name; "
+            "refusing to classify it as a Fire OS APK"
+        )
+    return profile_for_version_code(code)
+
+
 def fill_required_release_notes(store, edit, tag):
     listings_path = edit + "/listings"
     result, _ = store.call("list store locales", "GET", listings_path)
@@ -367,9 +417,18 @@ def submit(store, packages, tag, receipt):
         if not isinstance(existing, list) or not existing:
             raise RuntimeError("Amazon returned no existing APKs for the application")
         variants_by_profile = {}
+        vega_build_numbers = []
         for old in existing:
-            profile = profile_for_version_code(old.get("versionCode"))
+            profile = existing_binary_profile(old)
+            if profile is None:
+                if type(old.get("versionCode")) is int:
+                    vega_build_numbers.append(old["versionCode"])
+                continue
             variants_by_profile.setdefault(profile, []).append(old)
+        if vega_build_numbers:
+            receipt["ignored_vega_build_numbers"] = sorted(vega_build_numbers)
+        if not variants_by_profile:
+            raise RuntimeError("Amazon returned no existing Fire OS APKs for the application")
         old_by_profile = {}
         for profile, variants in variants_by_profile.items():
             codes = [item.get("versionCode") for item in variants]
@@ -378,6 +437,10 @@ def submit(store, packages, tag, receipt):
             old_by_profile[profile] = max(variants, key=lambda item: item["versionCode"])
         receipt["previous_version_codes"] = {
             profile: item["versionCode"] for profile, item in old_by_profile.items()
+        }
+        receipt["existing_version_codes"] = {
+            profile: sorted(item["versionCode"] for item in variants)
+            for profile, variants in variants_by_profile.items()
         }
         requested = {profile: item["version_code"] for profile, item in packages.items()}
         if set(packages) != {"firetv", "tablet", "automotive"}:
@@ -392,12 +455,18 @@ def submit(store, packages, tag, receipt):
                 if current_code >= item["version_code"]:
                     raise RuntimeError(f"Amazon {profile} APK is already at or ahead of the requested version")
                 variants = variants_by_profile[profile]
-                retained_legacy_device_ids = validate_profile_variants(store, edit, variants, profile)
+                targeting_cache = {}
+                retained_legacy_device_ids = validate_profile_variants(
+                    store, edit, variants, profile, targeting_cache=targeting_cache
+                )
                 if len(variants) > 1:
                     receipt.setdefault("superseded_version_codes", {})[profile] = sorted(
                         apk["versionCode"] for apk in variants if apk["id"] != old["id"]
                     )
-                updated_apk = replace_binary(store, edit, old, item["apk"], item["version_code"])
+                updated_apk = replace_binary(
+                    store, edit, old, item["apk"], item["version_code"],
+                    existing_targeting=targeting_cache[old["id"]],
+                )
                 for superseded in variants_by_profile[profile]:
                     if superseded["id"] != old["id"]:
                         remove_binary_from_draft(store, edit, superseded)
@@ -408,8 +477,25 @@ def submit(store, packages, tag, receipt):
             else:
                 upload_binary(store, edit, item["apk"], item["version_code"], profile, receipt)
         versions, _ = store.call("verify draft APKs", "GET", edit + "/apks")
-        actual = {profile_for_version_code(item.get("versionCode")): item.get("versionCode") for item in versions}
-        if actual != requested or len(versions) != 3:
+        if not isinstance(versions, list):
+            raise RuntimeError("Amazon returned an invalid draft APK inventory")
+        actual = {}
+        final_vega_build_numbers = []
+        for item in versions:
+            profile = existing_binary_profile(item)
+            if profile is None:
+                code = item.get("versionCode")
+                if type(code) is int:
+                    final_vega_build_numbers.append(code)
+                continue
+            if profile in actual:
+                raise RuntimeError(f"The Amazon draft contains duplicate {profile} APKs")
+            actual[profile] = item["versionCode"]
+        if final_vega_build_numbers:
+            receipt["ignored_vega_build_numbers"] = sorted(
+                set(receipt.get("ignored_vega_build_numbers", [])) | set(final_vega_build_numbers)
+            )
+        if actual != requested:
             raise RuntimeError("The Amazon draft does not contain the three expected device-profile APKs")
         fill_required_release_notes(store, edit, tag)
         _, etag = store.call("read draft before validation", "GET", edit)

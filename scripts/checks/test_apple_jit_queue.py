@@ -65,6 +65,27 @@ def private_release_ci():
 
 
 class AppleQueueTests(unittest.TestCase):
+    def test_standalone_private_apple_launcher_defaults_to_nfs_workspace(self):
+        launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
+        self.assertIn('readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/p/runs}"', launcher)
+        self.assertIn("free_kib >= 4 * 1024 * 1024", launcher)
+        self.assertIn("nfs_free_kib >= 40 * 1024 * 1024", launcher)
+        self.assertIn('export TMPDIR="$WORKSPACE_ROOT/_temp"', launcher)
+
+    def test_private_apple_launcher_uses_the_verified_nfs_workspace(self):
+        with tempfile.TemporaryDirectory(prefix="pleazyng-apple-nfs-queue-test-") as scratch:
+            process = Mock()
+            process.wait.return_value = 0
+            with (
+                patch.dict(os.environ, {"APPLE_JIT_RUNS_ROOT": "/local/apfs/workspaces"}),
+                patch.object(queue.subprocess, "Popen", return_value=process) as launch,
+            ):
+                evidence_run_dir = Path(scratch) / "42"
+                self.assertEqual(queue.launch_job("42", 123, 1, evidence_run_dir), 0)
+            environment = launch.call_args.kwargs["env"]
+            self.assertEqual(environment["APPLE_JIT_RUNS_ROOT"], "/Volumes/p/runs")
+            self.assertEqual(environment["APPLE_JIT_EVIDENCE_DIR"], str(evidence_run_dir))
+
     def test_apple_billing_workflow_keeps_flutter_cache_on_nfs(self):
         workflow = (ROOT / ".github/workflows/apple-billing-sandbox.yml").read_text(encoding="utf-8")
         self.assertIn("PUB_CACHE=%s/pub-cache", workflow)
@@ -398,7 +419,7 @@ class AppleQueueTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='pleazyng-launcher-identity-') as temporary:
             root = Path(temporary)
             gh = root / 'gh'
-            run = {'status': 'completed', 'run_attempt': 1, 'event': 'workflow_dispatch',
+            run = {'status': 'pending', 'run_attempt': 1, 'event': 'workflow_dispatch',
                    'head_branch': 'main', 'head_repository': {'full_name': 'snapetech-org/pleazyng'}}
             gh.write_text('#!/usr/bin/env python3\nimport json,os,sys\n'
                           'args=sys.argv[1:]\n'
@@ -407,14 +428,18 @@ class AppleQueueTests(unittest.TestCase):
                           ' print("snapetech-org/pleazyng")\n'
                           'elif args==["api","repos/snapetech-org/pleazyng/actions/runs/42"]:\n'
                           f' print({json.dumps(json.dumps(run))})\n'
+                          'elif args==["api","repos/snapetech-org/pleazyng/actions/runs/42/jobs?per_page=100"]:\n'
+                          ' print(json.dumps({"jobs":[{"id":123,"status":"completed"}]}))\n'
                           'else:\n raise SystemExit("Unexpected GitHub request: "+repr(args))\n')
             gh.chmod(0o755)
             result = subprocess.run(['bash', str(ROOT / 'scripts/launch_apple_jit_runner.sh'), '42', '123'],
                                     env={**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
-                                         'GH_REPO': 'unrelated/repository'},
+                                         'GH_REPO': 'unrelated/repository',
+                                         'APPLE_JIT_SSH_TARGET': 'runner@apple-host.example',
+                                         'APPLE_JIT_HOST_KEY_ALIAS': 'apple-jit-fixture'},
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
-            self.assertIn('Run 42 is completed; refusing to add a runner.', result.stderr)
+            self.assertIn('Job 123 is completed; only queued jobs can be provisioned.', result.stderr)
             self.assertNotIn('Unexpected GitHub request', result.stderr)
 
     def run_sequence(self, job_lists, launches, *, capacity=None):

@@ -80,7 +80,7 @@ jobs:
       windows_arm64: ${{ steps.select.outputs.windows_arm64 }}
       # GitHub freezes repository variables at dispatch. The receipt may have
       # expired by the time this reusable workflow gets a hosted runner.
-      macos_arm64: ${{ inputs.action == 'release' && inputs.apple_runner_pool == 'private' && inputs.release_apple_route == 'private' && github.repository == 'snapetech-org/pleazyng' && github.actor == 'snapetech' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && 'private' || steps.select.outputs.macos_arm64 }}
+      macos_arm64: ${{ inputs.action == 'release' && inputs.apple_runner_pool != 'hosted' && inputs.release_apple_route == 'private' && github.repository == 'snapetech-org/pleazyng' && github.actor == 'snapetech' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && 'private' || steps.select.outputs.macos_arm64 }}
       webos: ${{ steps.select.outputs.webos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -739,7 +739,29 @@ jobs:
 
       - name: Check Android API compatibility
         working-directory: android
-        run: ./gradlew :app:lintDebug --console=plain -Pplezy.skipAndroidLiteRtProductionAssetsForValidation=true
+        shell: bash
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/android-api-compat-${attempt}.log"
+            ./gradlew :app:lintDebug --console=plain \
+              -Pplezy.skipAndroidLiteRtProductionAssetsForValidation=true 2>&1 \
+              | tee "$log_file"
+            status=${PIPESTATUS[0]}
+            if [[ "$status" -eq 0 ]]; then
+              exit 0
+            fi
+            if ! grep -Eiq 'Could not (GET|download)|Read timed out|Connection reset|Connection timed out|UnknownHostException|Temporary failure in name resolution|No route to host|ProxyError|tunnel.*failed' "$log_file"; then
+              exit "$status"
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              echo "Gradle lint still failed after three attempts because a dependency download could not complete."
+              exit "$status"
+            fi
+            delay=$((attempt * 20))
+            echo "Transient Gradle dependency download failure; retrying the Android API compatibility check in ${delay}s (attempt ${attempt}/3)."
+            sleep "$delay"
+          done
 
       - name: Verify Games embedded manifests and cancellation patches
         run: python3 -m unittest discover -s scripts/games -p 'test_*.py'
@@ -779,7 +801,7 @@ jobs:
     needs: select-runners
     name: Linux native reliability (${{ matrix.sanitizer }})
     if: ${{ (inputs.action != 'ios-motion' && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (inputs.runner_pool == 'public' || inputs.execution_profile != 'hybrid' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))) && (inputs.runner_pool == 'public' || inputs.runner_pool == 'private' || inputs.runner_pool == 'hybrid') && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     runs-on: ${{ matrix.sanitizer == 'thread' && 'ubuntu-24.04' || (needs.select-runners.outputs.linux_x64 == 'private' && fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{2},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-linux-native-test"]}}', github.run_id, strategy.job-index, toJSON('x64'))) || 'ubuntu-24.04') }}
     permissions:
       contents: read
@@ -1002,6 +1024,7 @@ jobs:
         with:
           hosted-xcode-version: '27.x'
           require-duo-sdk: ${{ matrix.slug == 'ios' && 'true' || 'false' }}
+          apple-scratch-job: ${{ matrix.slug }}
           flutter-version: ${{ env.FLUTTER_VERSION }}
       - name: Ensure CMake for the embedded Steam receiver
         shell: bash
@@ -1037,6 +1060,14 @@ jobs:
           defer-older-iphone-smoke: ${{ inputs.action != 'ios-motion' && matrix.slug == 'ios' && runner.environment == 'github-hosted' && 'true' || 'false' }}
         env:
           PUB_CACHE: ${{ runner.temp }}/apple-native-pub-${{ matrix.slug }}
+
+      - name: Clean Apple scratch after SDK setup failure
+        if: ${{ always() && runner.environment == 'self-hosted' && env.PLEZYNG_APPLE_TASK_ROOT != '' }}
+        shell: bash
+        env:
+          APPLE_SCRATCH_JOB: ${{ matrix.slug }}
+          APPLE_JIT_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/cleanup_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB"
 
   apple-native-ios-suite:
     needs: select-runners
@@ -1389,6 +1420,7 @@ jobs:
             pleazyng `
             mpv_property_result_contract_test `
             mpv_player_property_contract_test `
+            plezy_stream_codec_retry_test `
             display_mode_manager_test `
             plezy_vulkan_presenter_lifecycle_test `
             plezy_windows_platform_test `

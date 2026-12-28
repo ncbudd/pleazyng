@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../database/app_database.dart';
+import '../profiles/profile.dart';
 import '../profiles/profile_registry.dart';
 import '../services/connectivity_probe.dart';
 import '../services/storage_service.dart';
@@ -17,6 +18,11 @@ import 'podcast_background_consent.dart';
 
 export 'podcast_background_consent.dart';
 
+/// Legacy metadata-only opt-ins have no exact-feed consent, so they only run
+/// for a known, unprotected local profile.
+bool podcastProfileAllowsLegacyBackground(Profile? localProfile) =>
+    localProfile is LocalProfile && !localProfile.isPinProtected;
+
 /// Explicitly authorized feeds use the same journal/download/notification
 /// pipeline as foreground automation. Legacy opt-ins retain metadata refresh
 /// until the user explicitly saves the explanatory foreground settings dialog.
@@ -25,11 +31,16 @@ Future<void> refreshScheduledPodcasts(DateTime deadline) async {
   await storage.prefs.reloadCache();
   final active = storage.getActiveProfileId();
   if (active == null) return;
+  // Exact consent is bound to this active profile ID, feed, rules and revision;
+  // the worker lease also rejects the durable profile-deletion tombstone. This
+  // lets consented work support PIN-protected and virtual Plex Home profiles
+  // without opening the app profile database on every scheduled pass.
   final sources = await SourceDatabase.open();
   SourceController? controller;
   PodcastWorkLease? legacyLease;
   try {
     final repository = SourceRepository(sources);
+    if (await PodcastWorkLease.profileRemoved(repository, active)) return;
     final feeds = (await repository.sources(active)).where((source) => source.kind == FileSourceKind.podcastRss);
     final eligible = <(FileSource, bool)>[];
     for (final source in feeds) {
@@ -73,12 +84,20 @@ Future<void> refreshScheduledPodcasts(DateTime deadline) async {
     }
     final legacy = eligible.where((item) => !revisions.containsKey(item.$1.id)).toList();
     if (legacy.isEmpty || !DateTime.now().isBefore(deadline)) return;
-    legacyLease = await PodcastWorkLease.acquire(repository, active);
-    if (legacyLease == null) return;
     final profiles = (await AppDatabase.open()).database;
+    Future<bool> legacyProfileIsCurrent() async {
+      await storage.prefs.reloadCache();
+      if (storage.getActiveProfileId() != active) return false;
+      final localProfile = (await ProfileRegistry(
+        profiles,
+      ).list()).where((profile) => profile.id == active).firstOrNull;
+      return podcastProfileAllowsLegacyBackground(localProfile);
+    }
+
     try {
-      final profile = (await ProfileRegistry(profiles).list()).where((p) => p.id == active).firstOrNull;
-      if (profile == null || profile.isPinProtected) return;
+      if (!await legacyProfileIsCurrent()) return;
+      legacyLease = await PodcastWorkLease.acquire(repository, active);
+      if (legacyLease == null) return;
       final connection = await ConnectivityProbe.check();
       final unmetered =
           connection.contains(ConnectivityResult.wifi) || connection.contains(ConnectivityResult.ethernet);
@@ -94,9 +113,10 @@ Future<void> refreshScheduledPodcasts(DateTime deadline) async {
       }
       ready.sort((a, b) => a.$2.compareTo(b.$2));
       for (final (source, _) in ready.take(10)) {
-        await storage.prefs.reloadCache();
         final remaining = deadline.difference(DateTime.now());
-        if (storage.getActiveProfileId() != active || remaining <= Duration.zero || !legacyLease.valid) break;
+        if (remaining <= Duration.zero || !legacyLease.valid || !await legacyProfileIsCurrent()) {
+          break;
+        }
         final adapter = PodcastRssSourceAdapter(
           source,
           SourceTransport(allowHttp: source.options['allowHttp'] == 'true'),
@@ -107,9 +127,9 @@ Future<void> refreshScheduledPodcasts(DateTime deadline) async {
         final key = '$podcastBackgroundStatePrefix${source.id}';
         try {
           final page = await adapter.browse(parent: 'podcast:episodes').timeout(remaining);
-          await storage.prefs.reloadCache();
-          if (storage.getActiveProfileId() != active || !legacyLease.valid) break;
+          if (!legacyLease.valid || !await legacyProfileIsCurrent()) break;
           await sources.transaction(() async {
+            if (!await legacyProfileIsCurrent()) return;
             final policy = await repository.preference(active, '$podcastPolicyPrefix${source.id}');
             if (policy['background'] != true ||
                 !(await repository.sources(active)).any((entry) => entry.id == source.id)) {
@@ -121,7 +141,9 @@ Future<void> refreshScheduledPodcasts(DateTime deadline) async {
           });
         } on Object catch (error) {
           appLogger.d('Scheduled podcast refresh failed for one feed (${error.runtimeType})');
-          if ((await repository.sources(active)).any((entry) => entry.id == source.id)) {
+          if (legacyLease.valid &&
+              await legacyProfileIsCurrent() &&
+              (await repository.sources(active)).any((entry) => entry.id == source.id)) {
             await repository.updatePreferenceAtomically(active, key, (state) {
               return {...state, 'checked': DateTime.now().millisecondsSinceEpoch};
             });

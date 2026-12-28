@@ -41,6 +41,7 @@ class WatchActions {
     MediaItem item, {
     required bool watched,
     bool? offline,
+    Object? copyWatchSyncOperation,
   }) async {
     final isOffline = offline ?? context.read<OfflineModeProvider>().isOffline;
     final serverId = item.serverId;
@@ -48,9 +49,17 @@ class WatchActions {
     if (isOffline && serverId != null) {
       final offlineWatch = context.read<OfflineWatchProvider>();
       if (watched) {
-        await offlineWatch.markAsWatched(serverId: ServerId(serverId), itemId: item.id);
+        await offlineWatch.markAsWatched(
+          serverId: ServerId(serverId),
+          itemId: item.id,
+          copyWatchSyncOperation: copyWatchSyncOperation,
+        );
       } else {
-        await offlineWatch.markAsUnwatched(serverId: ServerId(serverId), itemId: item.id);
+        await offlineWatch.markAsUnwatched(
+          serverId: ServerId(serverId),
+          itemId: item.id,
+          copyWatchSyncOperation: copyWatchSyncOperation,
+        );
       }
       return WatchMarkOutcome.queuedOffline;
     }
@@ -81,6 +90,7 @@ class WatchActions {
       cacheServerId: client.cacheServerId,
       serverAcknowledged: true,
       pendingActionsReconciled: sync != null,
+      copyWatchSyncOperation: copyWatchSyncOperation,
     );
     unawaited(
       watched

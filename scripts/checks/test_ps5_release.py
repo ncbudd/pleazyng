@@ -61,6 +61,20 @@ class PS5Release(unittest.TestCase):
         run = "\n".join(s.get("run", "") for s in format_steps)
         self.assertIn('package-ps5-linux.py "$BUNDLE_DIR"', run)
         name = "pleazyng-ps5-linux-x64.tar.xz"
+        for job in ("linux-format", "build-linux"):
+            paths = [s.get("with", {}).get("path", "") for s in jobs[job]["steps"]]
+            self.assertTrue(any(name in value for value in paths))
+        build_steps = {s.get("name"): s for s in jobs["build-linux"]["steps"]}
+        generic_subjects = next(
+            s["with"]["subject-path"]
+            for s in jobs["build-linux"]["steps"]
+            if "subject-path" in s.get("with", {}) and s.get("name") != "Attest x64 PS5 Linux archive"
+        )
+        self.assertNotIn(name, generic_subjects)
+        ps5_attestation = build_steps["Attest x64 PS5 Linux archive"]
+        self.assertEqual(ps5_attestation["if"], "matrix.arch == 'x64'")
+        self.assertIn("actions/attest-build-provenance@", ps5_attestation["uses"])
+        self.assertEqual(ps5_attestation["with"]["subject-path"], name)
         portable = next(s for s in format_steps
                         if s.get("with", {}).get("name") == "linux-format-${{ matrix.arch }}-portable")
         self.assertIn(name, portable["with"]["path"])
@@ -72,7 +86,7 @@ class PS5Release(unittest.TestCase):
         self.assertIn(name, verify["run"])
         attest = next(s for s in linux_steps if s.get("name") == "Attest x64 PS5 Linux archive")
         self.assertEqual(attest["with"]["subject-path"], name)
-        upload = next(s for s in linux_steps if s.get("name") == "Upload Linux ${{ matrix.arch }} artifacts")
+        upload = next(s for s in linux_steps if s.get("name") == "Upload Linux x64 artifacts")
         self.assertIn(name, upload["with"]["path"])
 
         release_steps = jobs["create-release"]["steps"]

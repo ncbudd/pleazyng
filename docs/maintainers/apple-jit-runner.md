@@ -17,10 +17,32 @@ powered-off signing service suppresses signed Store or notarized outputs while
 unsigned Apple builds and ordinary tests continue on an available compatible
 route.
 
-The private Mac SSH target is `keith@100.64.0.2`; its pinned host key is stored
-under the stable alias `100.64.0.3`. Release preflight and the Apple JIT
-launcher must use both values with strict host-key checking. The old Tailnet
-address must not be used as the connection target.
+The private Mac runner keeps at least 4 GiB free on local APFS for runner
+registration, its local control files and small tool state. Each private
+Apple job uses an owner-verified workspace under `/Volumes/p/runs` on the
+kspld0 NFS export. The broker and launcher require both configured NFS mount
+aliases to reference that same export with at least 40 GiB free. The launcher
+places the runner work directory and its per-job temporary directory on the
+NFS workspace, sets `TMPDIR` there, and keeps runner configuration and
+diagnostics on local APFS. The checksum-verified Flutter SDK archive,
+extraction staging and SDK cache also stay in the per-job NFS directory. Some
+Apple jobs keep a short source checkout under `/private/tmp` because native
+asset tooling needs a short local path; their large build scratch still uses
+NFS. The launcher repeats mount, ownership, write-access, local-space and
+NFS-space checks before it requests a one-time JIT configuration. A missing or
+mismatched NFS mount leaves the Apple job queued and records the capacity
+failure.
+
+The CI Apple job has a separate `always()` cleanup after Flutter setup. Scratch
+is created before native qualification starts, so this step also handles an
+SDK bootstrap failure that prevents the native qualification action from
+running. It uses the same owner receipt and cancellation rules as the build
+jobs.
+
+The authorized private Mac target and pinned host-key alias are kept in the
+owner runbook. Release preflight and the Apple JIT launcher must use those
+owner-managed values with strict host-key checking. Keep host-specific network
+addresses and aliases out of this repository.
 
 Historical context: the v3.0.33 hosted release waited 7h18 for its
 Apple jobs, then the signed iOS job reached its six-hour limit while archiving.
@@ -143,9 +165,15 @@ exit; it is task scratch, not an independently retained source archive. The
 helper refuses modified tracked source or a nonempty destination. Existing task
 ownership checks and AppleDouble checks remain in place.
 
-Swift package resolution also uses the job's local APFS DerivedData path.
-It must not fall back to `~/Library/Developer/Xcode/DerivedData`, where aborted
-jobs previously left build output outside the runner cleanup root.
+Private Apple builds use the run-scoped NFS task root for SwiftPM package
+checkouts, Xcode DerivedData, and `.xcresult` output. The checked-out sources
+and Flutter product directory stay on local APFS; the source workspace's
+`build` symlink points to that exact product directory. This split keeps the
+largest compiler intermediates off the Mac's constrained disk while leaving the
+finished app on APFS for signing and Gatekeeper. Hosted Apple jobs use their
+own disposable local scratch because they have no private NFS mount. Never let
+Xcode fall back to `~/Library/Developer/Xcode/DerivedData`, where aborted jobs
+previously left build output outside the runner cleanup root.
 The launcher also checks default Xcode DerivedData workspace records after the
 job exits. It archives matching logs (and all build products after failure),
 then removes only output belonging to that run and attempt. Other workspaces
@@ -217,9 +245,9 @@ to terminate the copied program before the observer can inspect it.
 The build-only NFS export on kspld0 is configured in
 `/etc/exports.d/plezyng-mpv-build.exports`. Keep its reproducible scratch data on
 `async` writes; `sync` made metadata-heavy workspace copies, Git checkouts and
-DMG staging take many minutes. The authorized Mac client uses Tailscale IP
-`100.64.0.2`; the SSH host key remains pinned under alias `100.64.0.3`. Preserve
-all client, ownership and root-squash options. Update only this export with
+DMG staging take many minutes. The authorized Mac client and pinned SSH
+host-key identity are recorded in the owner runbook. Preserve all client,
+ownership and root-squash options. Update only this export with
 `exportfs -i -o` using the complete existing option list; do not restart active
 runners or reload unrelated exports. This scratch policy permits write
 acknowledgement before stable storage and is not a policy for personal data.
@@ -266,8 +294,9 @@ or the packaged native features.
 ### Check signing before compiling macOS
 
 Gatekeeper assessment must receive the app's canonical local APFS path. The
-normal source workspace is private NFS, and its `build` symlink points to local
-Xcode output. Passing the NFS path to `spctl` fails with `Permission denied`
+source workspace and its `build` symlink resolve to local APFS; private NFS
+holds the SwiftPM checkouts, DerivedData and test results. Passing an NFS path
+to `spctl` fails with `Permission denied`
 even when the caller can read it. A native Mac reproduction with Apple's
 signed Calculator app passed at its direct APFS path, failed through a mode-700
 NFS directory, and passed after `Path.resolve(strict=True)`. The workflow
@@ -358,8 +387,13 @@ It also runs when signing fails before the NFS scratch root exists. For private
 iOS and macOS release builds, the exact pinned commit is fetched from the
 canonical GitHub remote into a short-path local APFS checkout before Flutter or
 Xcode reads the source tree. This avoids traversing the NFS checkout for Git
-metadata or source files. NFS is limited to task-owned shared scratch metadata;
-SwiftPM, DerivedData, archives, and build outputs stay on local APFS.
+metadata or source files. The `nfs-intermediates` mode keeps SwiftPM checkouts,
+DerivedData and test results under the run-owned NFS root. The `build` symlink
+points to a separate run-owned local APFS output directory so finished apps,
+store archives and signing products remain on APFS for signing and Gatekeeper.
+Runner control files, logs and evidence remain local as well. The NFS task root
+and APFS output directory are both allocated and cleaned using the same run,
+attempt, job and immutable source identity.
 
 The 3.0.3 attempt at `63f6d4ca4` compiled the application successfully but failed
 at identity validation; the headless account also lacked the Developer ID
@@ -388,23 +422,28 @@ bash scripts/launch_apple_jit_runner.sh "$run_id" "$job_id"
 
 The launcher checks that the job is queued and has the native Apple labels, that
 there is no other run-scoped Apple JIT runner online or busy, that both NFS
-mounts point to the same export, and that the Mac has at least 12 GiB free on
+mounts point to the same export, and that the Mac has at least 4 GiB free on
 APFS and 40 GiB free on NFS. Flutter installation measures each download and
-extraction peak, retaining 4 GiB locally plus 0.8 GiB for metadata; it does not
-reserve an additional 30 GiB when the build workspace is on NFS.
-The runner control files and diagnostics always stay on local APFS because the
-NFS export does not support the lock file required by GitHub's runner. For a
-large build workspace, invoke the launcher with
-`APPLE_JIT_RUNS_ROOT=/Volumes/p/runs`; the launcher creates the run-scoped
-workspace there and links the runner's `_work` directory to it. It verifies
-both mounts, the export, local APFS free space, and NFS free space before
-creating either directory. Existing local runner directories remain untouched.
+extraction peak on the volume containing the per-job cache (NFS for this
+route), and keeps a 4 GiB base reserve plus a 0.8 GiB safety margin there. It
+does not reserve an additional 30 GiB of local APFS when the build workspace
+is on NFS. The runner control files and diagnostics stay on local APFS because
+the NFS export does not support the lock file required by GitHub's runner. The
+default launcher route creates the run-scoped workspace under `/Volumes/p/runs`
+and links the runner's `_work` directory to it. It verifies both mounts, the
+export, local APFS free space and NFS free space before creating either
+directory. Existing local runner directories remain untouched.
 It verifies the cached runner archive's SHA-256
-before creating a unique per-run, per-job, per-attempt directory. The default
-SSH target is `keith@100.64.0.2`, with strict host-key checking against the
-retained `100.64.0.3` pin. Override `APPLE_JIT_SSH_TARGET` and
+before creating a unique per-run, per-job, per-attempt directory. Provide the
+SSH target and host-key alias through owner-managed configuration, with strict
+host-key checking. On kspld0, keep both variables in the private user-manager
+environment file `~/.config/pleazyng/apple-jit-ssh.env` with owner-only mode
+and source that file before running the release controller interactively. The queued signing service
+loads the same file through its systemd `EnvironmentFile`. Do not put endpoint
+values in this repository. Set `APPLE_JIT_SSH_TARGET` and
 `APPLE_JIT_HOST_KEY_ALIAS` together only when the authorized Mac identity and
-its pinned key change.
+its pinned key change. Missing configuration leaves signing work queued and
+allows unsigned release lanes to continue.
 
 The process must use `./run.sh --jitconfig <encoded-config>`. `config.sh` is for
 persistent runner registration and does not start a JIT runner. The launcher

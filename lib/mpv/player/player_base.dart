@@ -12,6 +12,7 @@ import '../../utils/app_logger.dart';
 import '../../utils/track_label_builder.dart';
 import '../font_loader.dart';
 import '../models.dart';
+import '../../services/player_temporary_subtitle_files.dart';
 import 'mpv_node_decoder.dart';
 import 'platform/webos_media_proxy.dart';
 import 'audio_rendering_mode.dart';
@@ -46,6 +47,32 @@ extension PlayerSubtitleAdvanceSupport on Player {
   bool get canAdvanceSubtitles {
     final player = this;
     return player is! SubtitleAdvanceCapability || (player as SubtitleAdvanceCapability).supportsSubtitleAdvance;
+  }
+}
+
+/// Optional owner for app-staged subtitle files that remain readable by a
+/// player after the import command returns.
+abstract interface class PlayerTemporarySubtitleOwner {
+  Future<void> retainTemporarySubtitleFiles(Iterable<String> paths);
+
+  Future<void> deleteUnretainedTemporarySubtitleFiles(Iterable<String> paths);
+}
+
+extension PlayerTemporarySubtitleOwnerSupport on Player {
+  Future<void> retainTemporarySubtitleFiles(Iterable<String> paths) {
+    final player = this;
+    if (player is PlayerTemporarySubtitleOwner) {
+      return (player as PlayerTemporarySubtitleOwner).retainTemporarySubtitleFiles(paths);
+    }
+    throw UnsupportedError('This player does not own temporary subtitle files.');
+  }
+
+  Future<void> deleteUnretainedTemporarySubtitleFiles(Iterable<String> paths) {
+    final player = this;
+    if (player is PlayerTemporarySubtitleOwner) {
+      return (player as PlayerTemporarySubtitleOwner).deleteUnretainedTemporarySubtitleFiles(paths);
+    }
+    throw UnsupportedError('This player does not own temporary subtitle files.');
   }
 }
 
@@ -168,7 +195,17 @@ abstract class PlayerBase
         AudioEqualizerCapable,
         ParametricEqualizerCapable,
         AudioEffectsCapable,
-        SubtitlePcmTimelineSource {
+        SubtitlePcmTimelineSource,
+        PlayerTemporarySubtitleOwner {
+  final PlayerTemporarySubtitleFiles _temporarySubtitleFiles = PlayerTemporarySubtitleFiles();
+
+  @override
+  Future<void> retainTemporarySubtitleFiles(Iterable<String> paths) => _temporarySubtitleFiles.retain(paths);
+
+  @override
+  Future<void> deleteUnretainedTemporarySubtitleFiles(Iterable<String> paths) =>
+      _temporarySubtitleFiles.deleteUnretained(paths);
+
   @override
   bool get supportsAudioDelay => false;
 
@@ -176,22 +213,39 @@ abstract class PlayerBase
   Future<Media> routePrivateMedia(Media media) async {
     if (PrivateNetworks.routes.isEmpty && !PrivateNetworks.locked) return media;
     final uri = Uri.tryParse(media.uri);
-    if (uri == null || !['http', 'https'].contains(uri.scheme) || PrivateNetworks.forUri(uri) == null) return media;
+    if (uri == null || !['http', 'https'].contains(uri.scheme)) return media;
+    final requiresPrivateRoute = PrivateNetworks.forUri(uri) != null;
+    if (!requiresPrivateRoute) return media;
     final bridge = await (_privateBridge ??= WebOSMediaProxy.bind());
     final local = bridge.register(
       uri,
       headers: media.headers,
       mediaBrowserAuthentication: media.mediaBrowserAuthentication,
       localExtension: uri.path.split('.').last,
+      requiresPrivateRoute: true,
     );
     return media.copyWith(uri: local.toString(), headers: null);
   }
 
-  Future<List<SubtitleTrack>?> routePrivateSubtitles(List<SubtitleTrack>? tracks) async {
+  Future<List<SubtitleTrack>?> routePrivateSubtitles(List<SubtitleTrack>? tracks, {Media? sourceMedia}) async {
     if (tracks == null || PrivateNetworks.routes.isEmpty && !PrivateNetworks.locked) return tracks;
+    final sourceUri = Uri.tryParse(sourceMedia?.uri ?? '');
     return [
       for (final track in tracks)
-        if (track.uri == null) track else track.copyWith(uri: (await routePrivateMedia(Media(track.uri!))).uri),
+        if (track.uri == null)
+          track
+        else
+          track.copyWith(
+            uri: (await routePrivateMedia(
+              Media(
+                track.uri!,
+                mediaBrowserAuthentication:
+                    sourceMedia?.mediaBrowserAuthentication == true &&
+                    sourceUri != null &&
+                    Uri.tryParse(track.uri!)?.origin == sourceUri.origin,
+              ),
+            )).uri,
+          ),
     ];
   }
 
@@ -2230,6 +2284,7 @@ abstract class PlayerBase
       );
     }
     await closeStreamControllers();
+    await _temporarySubtitleFiles.dispose();
   }
 }
 

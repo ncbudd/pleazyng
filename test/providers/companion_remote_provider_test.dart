@@ -20,6 +20,8 @@ import 'package:plezy/services/companion_remote/companion_remote_peer_service.da
 import 'package:plezy/services/companion_remote/lan_discovery_service.dart';
 import 'package:plezy/services/companion_remote/remote_auth_context.dart';
 import 'package:plezy/services/companion_remote/remote_auth_service.dart';
+import 'package:plezy/services/music/music_connect_channel.dart';
+import 'package:plezy/services/music/music_device_session.dart';
 import 'package:plezy/services/music/music_playback_service.dart';
 import 'package:plezy/services/music/music_group_playback.dart';
 import 'package:plezy/services/music/music_group_exchange.dart';
@@ -28,10 +30,12 @@ import 'package:plezy/services/music/music_transfer_snapshot.dart';
 import 'package:plezy/services/music/music_history_reconciliation.dart';
 import 'package:plezy/services/music/music_library_store.dart';
 import 'package:plezy/services/plex_api_cache.dart';
+import 'package:plezy/utils/apple_store_profile.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/prefs.dart';
 import '../test_helpers/profile_stack.dart';
+import '../test_helpers/stub_music_playback_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -165,6 +169,48 @@ void main() {
   });
 
   group('CompanionRemoteProvider — music transfer', () {
+    if (appleStoreRestricted) {
+      test('Apple Store profile still processes companion music commands', () async {
+        final peer = _FakeCompanionRemotePeerService();
+        final harness = await _RemoteHarness.create(_FakePeerFactory([peer]).call);
+        addTearDown(harness.close);
+        final music = _FakeMusicTransferSession();
+        harness.provider.bindMusicSession(music);
+        final fallbackCommands = <RemoteCommandType>[];
+        harness.provider.onCommandReceived = (command) => fallbackCommands.add(command.type);
+
+        await harness.provider.connectToManualHost('192.0.2.30:48634', pairingCode: '0123456789abcdef0123456789abcdef');
+        for (final type in [
+          RemoteCommandType.gameSession,
+          RemoteCommandType.gameCloudSetting,
+          RemoteCommandType.gameAction,
+          RemoteCommandType.gameInventory,
+        ]) {
+          peer.emitCommand(RemoteCommand(type: type));
+        }
+        expect(fallbackCommands, isEmpty);
+
+        peer.emitCommand(
+          const RemoteCommand(type: RemoteCommandType.deviceInfo, data: {'musicTransferVersion': 1, 'name': 'Phone'}),
+        );
+
+        expect(harness.provider.connectedDevice?.name, 'Phone');
+        expect(harness.provider.supportsMusicTransfer, isTrue);
+        final transfer = harness.provider.transferMusicToPeer();
+        final request = peer.sentCommands.last;
+        expect(request.type, RemoteCommandType.musicTransfer);
+        peer.emitCommand(
+          RemoteCommand(
+            type: RemoteCommandType.musicTransfer,
+            data: {'version': 1, 'op': 'result', 'request': request.data!['request'], 'accepted': true},
+          ),
+        );
+        expect(await transfer, MusicTransferResult.completed);
+        peer.emitCommand(const RemoteCommand(type: RemoteCommandType.playPause));
+        expect(fallbackCommands, [RemoteCommandType.playPause]);
+      });
+    }
+
     test('history import requires negotiation and is cancelled by profile-store rebinding', () async {
       final peer = _FakeCompanionRemotePeerService();
       final harness = await _RemoteHarness.create(_FakePeerFactory([peer]).call);
@@ -269,6 +315,63 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(music.acceptCalls, 1);
       expect(peer.sentCommands.last.data?['accepted'], isTrue);
+    });
+
+    test('host stop blocks new music prepares and clears tickets before restart', () async {
+      final oldPeer = _FakeCompanionRemotePeerService();
+      final newPeer = _FakeCompanionRemotePeerService();
+      final stopGate = Completer<void>();
+      final discovery = _FakeLanDiscoveryService(stopGate: stopGate);
+      final harness = await _RemoteHarness.create(
+        _FakePeerFactory([oldPeer, newPeer]).call,
+        discoveryServiceFactory: () => discovery,
+      );
+      addTearDown(() async {
+        if (!stopGate.isCompleted) stopGate.complete();
+        await harness.close();
+      });
+      final music = _ProviderMusicDeviceSession();
+      harness.provider.bindMusicSession(music);
+
+      await harness.provider.startHostServer();
+      oldPeer.emitCommand(const RemoteCommand(type: RemoteCommandType.deviceInfo, data: {'musicConnectVersion': 1}));
+      final queue = music.offerTransfer()!.snapshot.toJson();
+      final prepared = await _requestMusicConnect(oldPeer, {'op': 'prepare', 'queue': queue});
+      expect(prepared?['ok'], isTrue);
+      final oldTicket = prepared?['ticket'];
+      expect(music.prepareCalls, 1);
+
+      final stopping = harness.provider.stopHostServer();
+      await discovery.stopStarted.future;
+      final duringStop = await _requestMusicConnect(oldPeer, {'op': 'prepare', 'queue': queue}, closeImmediately: true);
+      expect(duringStop, isNull);
+      expect(music.prepareCalls, 1);
+
+      stopGate.complete();
+      await stopping;
+      await harness.provider.startHostServer();
+      newPeer.emitCommand(const RemoteCommand(type: RemoteCommandType.deviceInfo, data: {'musicConnectVersion': 1}));
+
+      final staleCommit = await _requestMusicConnect(newPeer, {
+        'op': 'commit',
+        'ticket': oldTicket,
+        'position': 5000,
+        'playing': true,
+      });
+      expect(staleCommit?['ok'], isFalse);
+      expect(music.commitCalls, 0);
+
+      final fresh = await _requestMusicConnect(newPeer, {'op': 'prepare', 'queue': queue});
+      expect(fresh?['ok'], isTrue);
+      final accepted = await _requestMusicConnect(newPeer, {
+        'op': 'commit',
+        'ticket': fresh?['ticket'],
+        'position': 5000,
+        'playing': true,
+      });
+      expect(accepted?['ok'], isTrue);
+      expect(music.commitCalls, 1);
+      harness.provider.unbindMusicSession(music);
     });
   });
 
@@ -1261,11 +1364,21 @@ class _FakeCompanionRemotePeerService extends CompanionRemotePeerService {
 
   int disconnectCalls = 0;
   int disposeCalls = 0;
+  int _authenticationGeneration = 0;
+  bool _transportConnected = false;
+  bool _authenticated = false;
+  void Function(RemoteCommand)? onCommandSent;
   bool _streamsClosed = false;
   bool _serverRunning = false;
 
   @override
   bool get isServerRunning => _serverRunning;
+  @override
+  bool get isConnected => _transportConnected;
+  @override
+  bool get isAuthenticated => _authenticated;
+  @override
+  int get authenticationGeneration => _authenticationGeneration;
 
   bool get hasListeners =>
       _commands.hasListener ||
@@ -1302,6 +1415,9 @@ class _FakeCompanionRemotePeerService extends CompanionRemotePeerService {
     List<RemoteAuthContext> authContexts,
   ) async {
     _serverRunning = true;
+    _transportConnected = true;
+    _authenticated = true;
+    _authenticationGeneration++;
     return (addresses: const ['127.0.0.1:48634'], port: 48634);
   }
 
@@ -1314,6 +1430,9 @@ class _FakeCompanionRemotePeerService extends CompanionRemotePeerService {
     String? authContextId,
     String expectedHostClientId = '',
   }) async {
+    _transportConnected = true;
+    _authenticated = true;
+    _authenticationGeneration++;
     if (!joinStarted.isCompleted) joinStarted.complete();
     final gate = joinGate;
     if (gate != null) await gate.future;
@@ -1344,6 +1463,7 @@ class _FakeCompanionRemotePeerService extends CompanionRemotePeerService {
   @override
   void sendCommand(RemoteCommand command) {
     sentCommands.add(command);
+    onCommandSent?.call(command);
   }
 
   int pingsSent = 0;
@@ -1377,6 +1497,8 @@ class _FakeCompanionRemotePeerService extends CompanionRemotePeerService {
   Future<void> disconnect() async {
     disconnectCalls++;
     _serverRunning = false;
+    _transportConnected = false;
+    _authenticated = false;
     if (!disconnectStarted.isCompleted) disconnectStarted.complete();
     final gate = disconnectGate;
     if (gate != null) await gate.future;
@@ -1474,6 +1596,10 @@ class _GroupMusicSession extends Fake implements MusicGroupSession, MusicPlaybac
 }
 
 class _FakeLanDiscoveryService extends LanDiscoveryService {
+  _FakeLanDiscoveryService({this.stopGate});
+
+  final Completer<void>? stopGate;
+  final Completer<void> stopStarted = Completer<void>();
   bool _broadcasting = false;
   bool _listening = false;
   int stopBroadcastingCalls = 0;
@@ -1499,6 +1625,9 @@ class _FakeLanDiscoveryService extends LanDiscoveryService {
   @override
   Future<void> stopBroadcasting() async {
     stopBroadcastingCalls++;
+    if (!stopStarted.isCompleted) stopStarted.complete();
+    final gate = stopGate;
+    if (gate != null) await gate.future;
     _broadcasting = false;
   }
 
@@ -1537,6 +1666,67 @@ class _FakeMusicTransferSession implements MusicTransferSession {
   Future<bool> finishTransfer(MusicTransferOffer offer) async {
     finishCalls++;
     return true;
+  }
+}
+
+class _ProviderMusicDeviceSession extends _FakeMusicTransferSession implements MusicDeviceSession {
+  final MusicPlaybackService _playback = StubMusicPlaybackService();
+  MusicDevicePlayback? _output;
+  int prepareCalls = 0;
+  int commitCalls = 0;
+
+  @override
+  MusicPlaybackService get playback => _playback;
+
+  @override
+  MusicDevicePlayback? get musicDeviceOutput => _output;
+
+  @override
+  void setMusicDeviceOutput(MusicDevicePlayback? output) => _output = output;
+
+  @override
+  Future<PreparedMusicDeviceTransfer?> prepareMusicDeviceTransfer(
+    MusicTransferSnapshot snapshot, {
+    required bool Function() current,
+    bool allowRemoteOutput = false,
+  }) async {
+    prepareCalls++;
+    if (!current()) return null;
+    return (position, playing) async {
+      if (!current()) return false;
+      commitCalls++;
+      return true;
+    };
+  }
+
+  @override
+  Future<void> resumeFrozenMusicDevice() async {}
+}
+
+Future<MusicConnectMessage?> _requestMusicConnect(
+  _FakeCompanionRemotePeerService peer,
+  Map<String, dynamic> message, {
+  bool closeImmediately = false,
+}) async {
+  late final MusicConnectChannel channel;
+  peer.onCommandSent = (command) {
+    if (command.type == RemoteCommandType.musicConnect) channel.receive(command.data);
+  };
+  channel = MusicConnectChannel(
+    send: (frame) => peer.emitCommand(RemoteCommand(type: RemoteCommandType.musicConnect, data: frame)),
+    handle: (_) async => null,
+    allowed: () => true,
+  );
+  try {
+    final pending = channel.request(message);
+    if (closeImmediately) {
+      channel.close();
+      return await pending;
+    }
+    return await pending.timeout(const Duration(seconds: 1));
+  } finally {
+    channel.close();
+    peer.onCommandSent = null;
   }
 }
 
