@@ -56,6 +56,7 @@ export async function connect(provider, address, username, password, privateProx
   // Keep local finishes scoped to this connection. Server titles and stream
   // URLs stay unchanged, even when a title starts with a check of its own.
   const finished = new Set();
+  const recovery = new WeakMap();
   function video(title, path, played, position, duration) {
     const resuming = position > 0 && !(duration > 0 && position >= duration);
     return {title, path, watched: finished.has(path) || (played && !resuming)};
@@ -67,9 +68,19 @@ export async function connect(provider, address, username, password, privateProx
       const {Metadata = [], totalSize} = (await res.json()).MediaContainer;
       for (const item of Metadata) {
         const part = item.Media?.[0]?.Part?.[0]?.key;
-        if (/^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(part))
-          items.push(video(item.title, part + "?X-Plex-Token=", Number(item.viewCount) > 0,
-            item.viewOffset, item.duration));
+        const valid = path => /^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(path) &&
+          !/^(?:\.|%2e){1,2}$/i.test(path.split("/").pop());
+        if (!valid(part)) continue;
+        const row = video(item.title, part + "?X-Plex-Token=", Number(item.viewCount) > 0,
+          item.viewOffset, item.duration);
+        items.push(row);
+        // A different encode of the same item, never the next file of a stack.
+        const duration = item.Media[0].duration ?? item.duration;
+        if (item.Media[0].Part.length !== 1 || !(duration > 0)) continue;
+        const alternate = item.Media.slice(1).find(m => m.Part?.length === 1 &&
+          valid(m.Part[0].key) && m.Part[0].key !== part && m.container === "mp4" &&
+          m.videoCodec === "h264" && Math.abs((m.duration ?? 0) - duration) <= 1000);
+        if (alternate) recovery.set(row, alternate.Part[0].key + "?X-Plex-Token=");
       }
       return {items, more: totalSize == null ? Metadata.length === pageSize : start + pageSize < totalSize};
     }
@@ -82,6 +93,8 @@ export async function connect(provider, address, username, password, privateProx
       items.push(video([item.SeriesName, item.Name].filter(Boolean).join(" · "),
         "/Videos/" + item.Id + "/stream?Static=true&api_key=",
         data?.Played ?? (data?.PlayCount > 0), data?.PlaybackPositionTicks, item.RunTimeTicks));
+      recovery.set(items.at(-1), "/Videos/" + item.Id + "/master.m3u8?VideoCodec=h264&AudioCodec=aac" +
+        "&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=" + device + "&api_key=");
     }
     return {items, more: start + pageSize < TotalRecordCount};
   }
@@ -96,6 +109,10 @@ export async function connect(provider, address, username, password, privateProx
     stream(item) {
       if (!token || !/^\/(Videos|library\/parts)\//.test(item.path)) throw new Error("Invalid video");
       return base + item.path + encodeURIComponent(token);
+    },
+    fallback(item) {
+      const path = recovery.get(item);
+      return token && path ? base + path + encodeURIComponent(token) : null;
     },
     async logout() {
       finished.clear();
@@ -400,7 +417,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       page.items.forEach((row, index) => {
         if (row.path === item.path) list.options[index].text = optionLabel(item);
       });
-    });
+    }, owner.fallback(item));
     byId("toggle").focus();
   };
 }

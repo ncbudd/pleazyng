@@ -139,7 +139,7 @@ struct Player {
 
   private async open(
     source: string, local: boolean, headers: Record<string, string> = {}, preferSdr: boolean = false,
-    audioOnly: boolean = false, finished?: () => void
+    audioOnly: boolean = false, finished?: () => void, fallback: string = '', resumeMs: number = 0
   ): Promise<void> {
     if (!local && !/^https?:\/\/[^\s/]+/i.test(source)) {
       this.status = 'Enter an HTTP or HTTPS media address.';
@@ -151,11 +151,11 @@ struct Player {
     const enhance = this.superResolution && !audioOnly && !preferSdr;
     let detailRequested = false;
     const retrySdr = (error: BusinessError): boolean => {
-      // The strategy selects a rendition of an adaptive URL. Reopening a
-      // direct file with this flag cannot produce a compatible rendition.
-      if (!this.alive || generation !== this.generation || !preferredHdr || this.elapsedMs > 0 ||
-          error?.code !== 5400106 || !/\.m3u8$/i.test(source.split(/[?#]/)[0])) return false;
-      this.open(source, false, headers, true, audioOnly, finished);
+      if (!this.alive || generation !== this.generation || preferSdr || audioOnly || local ||
+          error?.code !== 5400106) return false;
+      const adaptive = preferredHdr && /\.(m3u8|mpd)$/i.test(source.split(/[?#]/)[0]);
+      if (!fallback && !adaptive) return false;
+      this.open(fallback || source, false, headers, true, false, finished, '', this.elapsedMs);
       return true;
     };
     try {
@@ -185,6 +185,10 @@ struct Player {
             await player.prepare();
           } else if (state === 'prepared') {
             this.duration = Math.max(0, player.duration);
+            if (preferSdr) {
+              this.status = 'Using compatibility playback.';
+              if (resumeMs > 0 && this.duration > resumeMs) player.seek(Math.floor(resumeMs));
+            }
             if (detailRequested) {
               const smaller = player.width > 0 && player.width < 1920 && player.height > 0 && player.height < 1080;
               try {
@@ -331,8 +335,8 @@ struct Player {
               if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.player?.seek(Math.floor(value));
             })
           }
-          LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void) => {
-            this.open(url, false, headers, false, false, finished);
+          LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: string) => {
+            this.open(url, false, headers, false, false, finished, fallback);
           } }).visibility(this.showLibrary ? Visibility.Visible : Visibility.None)
           PodcastBrowser({ onPlay: (address: string, title: string, finished: () => void) => {
             this.podcastTitle = title;

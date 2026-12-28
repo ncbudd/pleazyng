@@ -11,7 +11,7 @@ interface Items { Items: Item[]; TotalRecordCount?: number; }
 interface User { Id: string; }
 interface Login { AccessToken: string; User: User; }
 interface Part { key: string; }
-interface Version { Part: Part[]; }
+interface Version { Part: Part[]; videoCodec?: string; container?: string; duration?: number; }
 interface PlexItem {
   key: string; title: string; type: string; ratingKey?: string; Media?: Version[];
   viewCount?: number; viewOffset?: number; duration?: number; leafCount?: number; viewedLeafCount?: number;
@@ -44,6 +44,7 @@ export class Library {
   private plex: boolean;
   private secret: string = '';
   private userId: string = '';
+  private alternate: Map<string, string> = new Map<string, string>();
   private finished: Set<string> = new Set<string>();
 
   markComplete(entry: Entry): void {
@@ -110,6 +111,18 @@ export class Library {
           entries.push({ id: '/library/sections/' + node.key + '/all', title: node.title, playable: false });
         } else if (node.Media?.length && node.Media[0].Part?.length) {
           const part = node.Media[0].Part[0].key;
+          const duration = node.Media[0].duration ?? node.duration ?? 0;
+          if (duration > 0 && node.Media[0].Part.length === 1) {
+            for (let version of node.Media) {
+              if (version.Part?.length !== 1 || version.container !== 'mp4' || version.videoCodec !== 'h264' ||
+                  Math.abs((version.duration ?? 0) - duration) > 1000) continue;
+              const key = version.Part[0].key;
+              if (key !== part && /^\/library\/parts\/\d+\/\d+\/[\w-]+\.mp4$/i.test(key)) {
+                this.alternate.set(part, key);
+                break;
+              }
+            }
+          }
           if (/^\/library\/parts\//.test(part)) entries.push({ id: part, title: node.title, playable: true, watched: this.finished.has(part) || plexWatched(node) });
         } else if (node.ratingKey && /^\d+$/.test(node.ratingKey)) {
           entries.push({ id: '/library/metadata/' + node.ratingKey + '/children', title: node.title, playable: false, watched: plexWatched(node) });
@@ -132,8 +145,18 @@ export class Library {
     return { entries: entries, more: !!parent && start + size < (data.TotalRecordCount ?? 0) };
   }
 
-  mediaUrl(entry: Entry): string {
-    const address = new URL(this.base + entry.id);
+  fallbackUrl(entry: Entry): string {
+    const other = this.alternate.get(entry.id);
+    if (this.plex) return other ? this.routeUrl(other) : '';
+    if (!/^\/Videos\/[\w-]+\/stream\?static=true$/.test(entry.id)) return '';
+    return this.routeUrl(entry.id.split('/stream?')[0] + '/master.m3u8?VideoCodec=h264&AudioCodec=aac' +
+      '&AllowVideoStreamCopy=false&VideoBitrate=12000000&DeviceId=' + this.device);
+  }
+
+  mediaUrl(entry: Entry): string { return this.routeUrl(entry.id); }
+
+  private routeUrl(path: string): string {
+    const address = new URL(this.base + path);
     if (!this.privateRoute) return address.href;
     return this.privateRoute.proxy + address.pathname.replace(/^\/+/, '') + address.search;
   }

@@ -132,3 +132,26 @@ for (const provider of ["Jellyfin", "Emby"]) {
     assert.deepEqual((await client.videos()).items.map(item => item.watched), [true, false, false, false, true, true]);
   });
 }
+
+test("compatibility encode stays on the private route and expires on logout", async t => {
+  mockServer(t, login, {Items: [{Id: "movie"}], TotalRecordCount: 1}, {});
+  const proxy = "http://127.0.0.1:43123/abcdefghijklmnopqrstuvwxyz/";
+  const client = await connect("Jellyfin", "https://host/media", "alice", "pw", proxy);
+  const {items} = await client.videos();
+  assert.ok(client.fallback(items[0]).startsWith(proxy + "media/Videos/movie/master.m3u8?"));
+  assert.ok(client.fallback(items[0]).includes("AllowVideoStreamCopy=false"));
+  await client.logout();
+  assert.equal(client.fallback(items[0]), null);
+});
+
+test("Plex alternate excludes stacked, foreign and different-length movies", async t => {
+  const version = (key, duration = 90000) => ({container: "mp4", videoCodec: "h264", duration, Part: [{key}]});
+  const part = id => "/library/parts/" + id + "/2/title.mp4";
+  mockServer(t, {MediaContainer:{Metadata:[{title:"Movie", Media:[
+    version(part(1)), version("https://bad/"), version(part(3), 1000),
+    {...version(part(4)), Part: [{key: part(4)}, {key: part(5)}]}, version(part(6)),
+  ]}]}});
+  const client = await connect("Plex", "https://host", "", "secret");
+  const {items} = await client.videos();
+  assert.equal(client.fallback(items[0]), "https://host" + part(6) + "?X-Plex-Token=secret");
+});
