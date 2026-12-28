@@ -52,6 +52,7 @@ import '../services/remote_streams/remote_stream_models.dart';
 import '../services/remote_streams/remote_streaming_provider.dart';
 import '../services/data_aggregation_service.dart';
 import '../services/external_access_directory.dart';
+import '../services/local_watchlist.dart';
 import '../services/settings_service.dart';
 import '../services/video_decode_capabilities.dart';
 import '../models/transcode_quality_preset.dart';
@@ -70,6 +71,7 @@ import '../utils/rating_utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'remote_streams/remote_stream_picker_screen.dart';
 import 'settings/remote_streaming_settings_screen.dart';
+import '../widgets/local_watchlist_action.dart';
 import '../widgets/seerr_title_action.dart';
 import '../widgets/app_bar_back_button.dart';
 import '../widgets/app_icon.dart';
@@ -625,6 +627,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   bool get _hasAccessDirectory => ExternalAccessDirectory.forMediaKind(_item.kind) != null;
 
   bool get _hasActions =>
+      (LocalWatchlist.keyOf(widget.item.toMediaItem()) != null && localWatchlistOf(context) != null) ||
       _watchlistSource != null ||
       _canRequest ||
       _canWatchWithServices ||
@@ -2042,6 +2045,18 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final media = widget.item.toMediaItem();
+    final local = LocalWatchlist.keyOf(media) == null ? null : localWatchlistOf(context, listen: true);
+    if (local == null) return _buildContent(context, media, null);
+    return ListenableBuilder(listenable: local.entries, builder: (context, _) => _buildContent(context, media, local));
+  }
+
+  Widget _buildContent(BuildContext context, MediaItem media, LocalWatchlist? local) {
+    final savedHere = local?.contains(media) ?? false;
+    void toggleLocal() {
+      if (local != null) unawaited(changeLocalWatchlist(context, local, media, saved: !savedHere));
+    }
+
     final item = _item;
     final theme = Theme.of(context);
     final onWatchlist = _isOnWatchlist;
@@ -2103,6 +2118,16 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                   label: t.streaming.watchWithServices,
                   primary: actions.isEmpty,
                   onPressed: () => unawaited(_watchWithServices()),
+                ),
+              );
+            }
+            if (local != null) {
+              actions.add(
+                TvCatalogAction(
+                  id: 'catalog_local_watchlist',
+                  glyph: savedHere ? 'check' : 'plus',
+                  label: localWatchlistLabel(savedHere),
+                  onPressed: toggleLocal,
                 ),
               );
             }
@@ -2306,6 +2331,15 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                                           key: _actionBarKey,
                                           onNavigateDown: _focusSectionBelowActions,
                                           actions: [
+                                            if (local != null)
+                                              FocusableAction(
+                                                debugLabel: 'catalog_local_watchlist',
+                                                icon: savedHere
+                                                    ? Symbols.bookmark_added_rounded
+                                                    : Symbols.bookmark_add_rounded,
+                                                tooltip: localWatchlistLabel(savedHere),
+                                                onPressed: toggleLocal,
+                                              ),
                                             if (_watchlistSource != null)
                                               FocusableAction(
                                                 // Stable identities so the focused binding survives the
@@ -2313,8 +2347,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                                                 // sources and trailer URL arrive at different times).
                                                 debugLabel: 'catalog_watchlist',
                                                 icon: onWatchlist ?? false
-                                                    ? Symbols.bookmark_added_rounded
-                                                    : Symbols.bookmark_add_rounded,
+                                                    ? Symbols.cloud_done_rounded
+                                                    : Symbols.cloud_upload_rounded,
                                                 tooltip: onWatchlist ?? false
                                                     ? t.explore.removeFromWatchlist
                                                     : t.explore.addToWatchlist,

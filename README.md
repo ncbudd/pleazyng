@@ -353,6 +353,8 @@ Set up a private media server before sign-in with WireGuard, Tailscale, Headscal
 - Catalog titles matched back to your own libraries by external ID
 - Seerr — request movies and shows with per-season, 4K, and advanced destination options, and see request status inline
 - [Minimal Requests](docs/SEERRNG_REQUESTS.md) — a native user-only Requests destination for movies, TV seasons, ebooks and audiobooks; SeerrNG provides book discovery/request APIs, with administration kept in its web interface
+- Watchlist sits above Libraries even when empty. Use the bookmark beside Play or the menu’s **On this device** action to save a movie or show for the active profile. The list works offline and downloaded titles can open offline.
+- Filter Watchlist by source or media type, search titles and sort by title or year. Each entry identifies its source. Removing it only affects that copy. On TV, connected account actions remain in **More → Your library**.
 - Watchlist sync — add and remove titles on Plex, Trakt, MyAnimeList, AniList, and Simkl from anywhere in the app
 - Custom MDBList Explore lists and a searchable, region-aware directory of official provider/storefront destinations
 

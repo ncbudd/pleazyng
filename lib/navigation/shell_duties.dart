@@ -733,7 +733,7 @@ mixin ShellDutiesMixin<T extends StatefulWidget> on State<T> implements ShellNav
     receiver.onHome = () {
       final tabs = shellVisibleTabs;
       if (tabs.isEmpty) return;
-      selectShellTab(tabs.first.id);
+      selectShellTab(tabs.homeId);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) focusShellHomeItem();
       });

@@ -584,7 +584,7 @@ class _NgShowPageState extends State<NgShowPage> {
         if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
       ].join(NgCaptions.separator),
       userRating: item.userRating,
-      onPage: {if (_c.trailer != null) 'play_trailer', ...NgTitleShortcuts.onPage},
+      onPage: {if (_c.trailer != null) 'play_trailer', 'local_watchlist', ...NgTitleShortcuts.onPage},
     );
   }
 
@@ -754,6 +754,10 @@ class _NgShowPageState extends State<NgShowPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (NgWatchlistButton.available(context, _c.item)) ...[
+                  NgWatchlistButton(item: _c.item, height: NgShowLayout.mainRow),
+                  const SizedBox(width: ngDetailPillGap),
+                ],
                 if (_c.trailer != null) ...[
                   NgPill(
                     label: s.trailer,

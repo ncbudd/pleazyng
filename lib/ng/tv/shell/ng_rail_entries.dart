@@ -169,6 +169,7 @@ List<NgRailEntry> buildNgRailEntries({
         label: words.nowPlaying,
         icon: words.nowPlayingIcon,
       ),
+    if (visible.contains(NavigationTabId.watchlist)) tab(NavigationTabId.watchlist),
   ];
 
   if (visible.contains(NavigationTabId.libraries)) {

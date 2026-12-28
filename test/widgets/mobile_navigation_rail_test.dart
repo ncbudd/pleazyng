@@ -48,6 +48,10 @@ void main() {
   });
 
   testWidgets('labels follow the nav bar label setting', (tester) async {
+    // Give all destinations enough room to display their labels.
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       wrap(
         MobileNavigationRail(
@@ -72,6 +76,11 @@ void main() {
       ),
     );
     expect(tester.getSize(find.text(t.navigation.libraries)).width, greaterThan(0));
+    expect(tester.getSize(find.text(t.explore.rows.watchlist)).width, greaterThan(0));
+    expect(
+      tester.getTopLeft(find.text(t.explore.rows.watchlist)).dy,
+      lessThan(tester.getTopLeft(find.text(t.navigation.libraries)).dy),
+    );
   });
 
   testWidgets('labels give way on a viewport too short to show every destination', (tester) async {

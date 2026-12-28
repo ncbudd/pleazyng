@@ -1,3 +1,4 @@
+import 'ng_title_shortcuts.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -292,6 +293,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                         primary: true,
                         onPressed: () => unawaited(_play(primaryPlay)),
                       ),
+                    if (NgWatchlistButton.available(context, item)) NgWatchlistButton(item: item, height: 40),
                     if (primaryPlay != null && hasOffset)
                       _OfflinePill(
                         glyph: 'restart',

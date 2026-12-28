@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../profiles/profile.dart';
 import '../utils/log_redaction_manager.dart';
 import 'base_shared_preferences_service.dart';
+import 'settings_service.dart';
 
 enum LibraryPreference { filters, sort, grouping, tab }
 
@@ -620,7 +621,9 @@ class StorageService extends BaseSharedPreferencesService {
   Future<void> clearUserScopedPreferencesForProfile(String profileId) async {
     await MusicRelayStore.removeProfile(profileId);
     await ExtrasStore(profileId).clear();
-    await _clearKeysWithPrefix(_userPrefixForProfileId(profileId));
+    final prefix = _userPrefixForProfileId(profileId);
+    await _clearKeysWithPrefix(prefix);
+    SettingsService.instanceOrNull?.refreshActiveListenables(keyPrefix: prefix);
   }
 
   /// Remove user-scoped prefs for every scope (full logout).
@@ -628,6 +631,7 @@ class StorageService extends BaseSharedPreferencesService {
     await MusicRelayStore.clearAll();
     await ExtrasStore.clearAll();
     await _clearKeysWithPrefix('user_');
+    SettingsService.instanceOrNull?.refreshActiveListenables(keyPrefix: 'user_');
   }
 
   // Private helper methods

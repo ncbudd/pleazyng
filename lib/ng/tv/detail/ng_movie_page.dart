@@ -678,6 +678,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final tokens = NgTokens.of(context);
     final resuming = _start();
     final pills = <Widget>[
+      if (NgWatchlistButton.available(context, _c.item)) NgWatchlistButton(item: _c.item, height: height),
       if (_c.trailer != null)
         NgPill(
           label: s.trailer,
@@ -810,7 +811,13 @@ class _NgMoviePageState extends State<NgMoviePage> {
       copies: copies,
       versionPicks: ngVersionPicks(context, _c.options, _start()),
       userRating: item.userRating,
-      onPage: {if (_c.trailer != null) 'play_trailer', 'watch', 'unwatch', ...NgTitleShortcuts.onPage},
+      onPage: {
+        if (_c.trailer != null) 'play_trailer',
+        'watch',
+        'unwatch',
+        'local_watchlist',
+        ...NgTitleShortcuts.onPage,
+      },
     );
   }
 

@@ -22,10 +22,20 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
   Widget _buildActionButtons(MediaItem metadata) {
     // Tie asynchronous playback prompts to the actionable subtree, not the
     // route's State: a deleted first-route detail intentionally stays mounted.
-    return Builder(builder: (context) => _buildAvailableActionButtons(context, metadata));
+
+    return Builder(
+      builder: (context) {
+        final local = LocalWatchlist.keyOf(metadata) == null ? null : localWatchlistOf(context, listen: true);
+        if (local == null) return _buildAvailableActionButtons(context, metadata);
+        return ListenableBuilder(
+          listenable: local.entries,
+          builder: (context, _) => _buildAvailableActionButtons(context, metadata, local),
+        );
+      },
+    );
   }
 
-  Widget _buildAvailableActionButtons(BuildContext context, MediaItem metadata) {
+  Widget _buildAvailableActionButtons(BuildContext context, MediaItem metadata, [LocalWatchlist? local]) {
     context.watch<SeerrAccountProvider?>();
     final isTv = PlatformDetector.isTV();
     final tvScale = TvLayoutConstants.scaleOf(context);
@@ -472,6 +482,28 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
           _buildWatchedToggleButton(metadata, actionButtonStyle, tvScale, showFocus: state.showFocus),
     );
 
+    final locallySaved = local?.contains(metadata) ?? false;
+    void toggleLocal() {
+      if (local != null && _canUseDetail)
+        unawaited(changeLocalWatchlist(context, local, metadata, saved: !locallySaved));
+    }
+
+    final bookmark = local == null
+        ? null
+        : FocusableAction(
+            debugLabel: 'detail_local_watchlist',
+            onPressed: toggleLocal,
+            builder: (context, state) => iconActionButton(
+              state,
+              onPressed: toggleLocal,
+              icon: AppIcon(
+                locallySaved ? Symbols.bookmark_added_rounded : Symbols.bookmark_add_rounded,
+                fill: locallySaved ? 1 : 0,
+              ),
+              tooltip: localWatchlistLabel(locallySaved),
+            ),
+          );
+
     // Watchlist toggle for the connected catalog sources (Trakt, MAL).
     // Membership reads each source's session snapshot — no per-open API
     // call. Filled when the item is on ANY source's watchlist; with several
@@ -497,7 +529,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
                 state,
                 onPressed: onWatchlist == null ? null : () => unawaited(_handleWatchlistTogglePressed(metadata)),
                 icon: AppIcon(
-                  (onWatchlist ?? false) ? Symbols.bookmark_added_rounded : Symbols.bookmark_add_rounded,
+                  (onWatchlist ?? false) ? Symbols.cloud_done_rounded : Symbols.cloud_upload_rounded,
                   fill: 1,
                 ),
                 tooltip: (onWatchlist ?? false) ? t.explore.removeFromWatchlist : t.explore.addToWatchlist,
@@ -526,6 +558,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
       playAction,
       ?remoteStreamAction,
       ?versionAction,
+      ?bookmark,
       ?trailerAction,
       if (_curatedExtras != null)
         FocusableAction(
@@ -573,14 +606,15 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
 
     List<FocusableAction> compactActionsFor(double maxWidth) {
       if (widget.isOffline) {
-        final compact = <FocusableAction>[playAction, watchedAction];
-        if (maxWidth.isFinite && estimatedRowWidth(compact) > maxWidth) return [playAction];
+        final compact = <FocusableAction>[playAction, ?bookmark, watchedAction];
+        if (maxWidth.isFinite && estimatedRowWidth(compact) > maxWidth) return [playAction, ?bookmark];
         return compact;
       }
 
       final medium = <FocusableAction>[
         playAction,
         ?versionAction,
+        ?bookmark,
         ?remoteStreamAction,
         if (seerrRequestActions.isNotEmpty) seerrRequestActions.first,
         ?downloadAction,
@@ -592,12 +626,15 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
       final compact = <FocusableAction>[
         playAction,
         ?versionAction,
+        ?bookmark,
         ?remoteStreamAction,
         watchedAction,
         ?moreActionsAction,
       ];
       if (estimatedRowWidth(compact) <= maxWidth) return compact;
 
+      final minimal = [playAction, ?versionAction, ?bookmark, ?remoteStreamAction, ?moreActionsAction];
+      if (estimatedRowWidth(minimal) <= maxWidth) return minimal;
       return [playAction, ?versionAction, ?remoteStreamAction, ?moreActionsAction];
     }
 

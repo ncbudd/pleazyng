@@ -20,6 +20,7 @@ import '../services/device_performance.dart';
 import '../services/external_access_directory.dart';
 import '../services/fullscreen_state_manager.dart';
 import '../services/music/music_playback_service.dart';
+import '../services/local_watchlist.dart';
 import '../services/playback_coordinator.dart';
 import '../services/theme_song_controller.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,7 @@ import 'package:plezy/widgets/background_download_warning_banner.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import '../widgets/collapsible_text.dart';
+import '../widgets/local_watchlist_action.dart';
 import '../widgets/rating_bottom_sheet.dart';
 
 import '../focus/dpad_navigator.dart';
