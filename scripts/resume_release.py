@@ -14,6 +14,14 @@ from verify_embedded_release_ci import latest_attempt_jobs, GateError
 REPOSITORY = 'snapetech-org/pleazyng'
 WORKFLOW = '.github/workflows/build.yml'
 PRIVATE_RUNNER_GROUP = 'ng-shared-main-jit'
+PRIVATE_APPLE_RUNNER_GROUP = 'private-apple-builds'
+PRIVATE_APPLE_JOB_NAMES = {
+    'Intel macOS isolation under Rosetta',
+    'build-ios',
+    'build-macos',
+    'Build tvOS developer package (arm64)',
+    FINISH_MAC,
+}
 MAX_ATTEMPTS = 100
 ARTIFACT_PRODUCERS = {
     'android-apk': {'build-android'},
@@ -34,6 +42,13 @@ ARTIFACT_PRODUCERS = {
     'windows-msix': {'package-windows'},
     'windows-chocolatey': {'package-windows'},
 }
+
+
+def approved_private_group(job_name: str) -> str:
+    if (job_name in PRIVATE_APPLE_JOB_NAMES
+            or job_name.startswith('Release CI / Apple native reliability (')):
+        return PRIVATE_APPLE_RUNNER_GROUP
+    return PRIVATE_RUNNER_GROUP
 
 
 def api(path: str) -> dict:
@@ -73,12 +88,14 @@ def inspect_run(run_id: int, *, get=api):
         private_jobs = [
             job for job in newest
             if job.get('runner_group_name') != 'GitHub Actions'
-            and (job.get('runner_name') or job.get('runner_group_name') is not None)
+            and (bool(job.get('runner_name')) or bool(job.get('runner_group_name')))
         ]
-        unexpected_private = sorted(job['name'] for job in private_jobs
-                                    if job.get('runner_group_name') != PRIVATE_RUNNER_GROUP)
+        unexpected_private = sorted(
+            job['name'] for job in private_jobs
+            if job.get('runner_group_name') != approved_private_group(str(job.get('name', '')))
+        )
         if unexpected_private:
-            raise GateError('Hybrid release resume found a runner outside the approved shared JIT group: '
+            raise GateError('Hybrid release resume found a runner outside its approved private runner group: '
                             + ', '.join(unexpected_private))
     failed = sorted((job['name'] for job in newest
                      if job.get('status') == 'completed'
