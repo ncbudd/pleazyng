@@ -2644,6 +2644,14 @@ class PlexClient
     }
   }
 
+  Future<void> stopVideoTranscode(String transcodeSessionId) async {
+    await _getWithFailover(
+      '/video/:/transcode/universal/stop',
+      queryParameters: {'session': transcodeSessionId},
+      timeout: MediaServerTimeouts.plexProbe,
+    );
+  }
+
   /// Remove item from Continue Watching (On Deck) without affecting watch status or progress
   /// This uses the same endpoint Plex Web uses to hide items from Continue Watching
   Future<void> removeFromOnDeck(String ratingKey) async {
@@ -4656,6 +4664,7 @@ class PlexClient
             outputRange = await _verifyDolbyVisionCompatibilityManifest(
               transcodeUrl,
               options.transcodeSessionId!,
+              operation: videoOperation,
               source: data.mediaInfo,
               container: selectedVersion?.container,
               outputTarget: options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr,

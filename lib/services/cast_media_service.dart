@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 
 import '../i18n/strings.g.dart';
+import '../media/dolby_vision_compatibility.dart';
 import '../media/media_item.dart';
 import '../media/media_server_client.dart';
 import '../widgets/app_icon.dart';
@@ -24,8 +25,14 @@ import 'music/music_library_store.dart';
 import 'music/music_device_session.dart';
 import 'music/music_transfer_snapshot.dart';
 import 'multi_server_manager.dart';
+import 'playback_initialization_types.dart';
 import 'playback_report_session.dart';
+import 'plex_client.dart';
 import 'trackers/tracker_coordinator.dart';
+
+class _RejectedCastPart implements Exception {
+  const _RejectedCastPart();
+}
 
 /// Google Cast handoff for server-resolved streams.
 ///
@@ -52,6 +59,7 @@ class CastMediaService extends ChangeNotifier {
   Duration? _partEnd;
   Duration? _duration;
   List<CastVideoPart> _parts = const [];
+  Future<void> Function()? _stopCastEncoder;
   int _partIndex = 0;
   bool _replacingReceiver = false;
   bool _reporting = false;
@@ -605,7 +613,7 @@ class CastMediaService extends ChangeNotifier {
       if (!current()) return null;
       final token = generateSessionIdentifier();
       final initialPosition = source.position();
-      final parts = await prepareCastVideoParts(
+      var parts = await prepareCastVideoParts(
         client: client,
         item: item,
         mediaIndex: mediaIndex,
@@ -655,6 +663,7 @@ class CastMediaService extends ChangeNotifier {
 
       _replacingReceiver = true;
       CastVideoPoint? committed;
+      Future<void> Function()? discardEncoder;
       try {
         if (needsConnection) {
           // A sender controls a single receiver connection. Keep the reporting
@@ -672,7 +681,86 @@ class CastMediaService extends ChangeNotifier {
         if (!current() || key == null || key.device != device.deviceID) throw CastPlaybackException(t.cast.startFailed);
         connection = key;
         opened = true;
-        await _loadVideoQueue(parts, 0, initialPosition, candidate, connection);
+        try {
+          await _loadVideoQueue(parts, 0, initialPosition, candidate, connection);
+        } on _RejectedCastPart {
+          // Only a receiver error for this queue qualifies. Disconnects,
+          // timeouts and another sender's LOAD must never start an encoder.
+          final original = parts.first.target;
+          final info = original.mediaInfo;
+          bool rejectedHere() =>
+              current() &&
+              connected() &&
+              candidateMatches() &&
+              _remote.mediaStatus?.idleReason == GoogleCastMediaIdleReason.error;
+          if (!rejectedHere() ||
+              info == null ||
+              !serverHasDolbyVisionCompatibilityRoute(
+                backend: DolbyVisionSdrBackend.forBackend(client.backend),
+                source: info.displayCriteria,
+              ))
+            rethrow;
+          final encoder = generateSessionIdentifier();
+          final replacement = await client.getPlaybackInitialization(
+            PlaybackInitializationOptions(
+              metadata: item,
+              selectedMediaIndex: mediaIndex,
+              selectedMediaSourceId: mediaSourceId,
+              selectedAudioStreamId: info.audioTracks.where((row) => row.selected).firstOrNull?.id,
+              sessionIdentifier: generateSessionIdentifier(),
+              transcodeSessionId: encoder,
+              startPosition: initialPosition,
+              requestCompatibleDolbyVisionRendition: true,
+              forceServerPlayback: true,
+              forceTranscode: true,
+              forceVideoConversion: true,
+              dolbyVisionOutputTarget: DolbyVisionOutputTarget.sdr,
+            ),
+          );
+          if (replacement.isTranscoding) {
+            discardEncoder = () async {
+              if (!accountCurrent()) return;
+              try {
+                if (client is PlexClient) {
+                  await client.stopVideoTranscode(encoder);
+                } else if (replacement.playSessionId != null) {
+                  final span = original.partTimeline?.current;
+                  await client.reportPlaybackStopped(
+                    itemId: span?.partId ?? item.id,
+                    position: initialPosition - (span?.start ?? Duration.zero),
+                    playSessionId: replacement.playSessionId,
+                  );
+                }
+              } catch (error) {
+                appLogger.d('Cast encoder cleanup failed (${error.runtimeType})');
+              }
+            };
+          }
+          final verified = verifiedCastReplacement(original, replacement);
+          if (verified == null || !rejectedHere()) rethrow;
+          final retryToken = generateSessionIdentifier();
+          final retry = await prepareCastVideoParts(
+            client: client,
+            item: item,
+            mediaIndex: mediaIndex,
+            mediaSourceId: mediaSourceId,
+            position: initialPosition,
+            token: retryToken,
+            selectedSubtitle: source.selectedSubtitle,
+            current: rejectedHere,
+            verifiedFirst: verified,
+          );
+          if (!rejectedHere() || parts.length != retry.length) rethrow;
+          for (var i = 0; i < parts.length; i++) {
+            if (parts[i].start != retry[i].start ||
+                parts[i].end != retry[i].end ||
+                parts[i].target.partTimeline?.current.partId != retry[i].target.partTimeline?.current.partId)
+              rethrow;
+          }
+          candidate.begin(retryToken, accountCurrent);
+          parts = retry;
+          await _loadVideoQueue(parts, 0, initialPosition, candidate, connection);
+        }
         checkCurrent();
         final frozen = await commitPreparedCastVideo(
           source: source,
@@ -719,6 +807,10 @@ class CastMediaService extends ChangeNotifier {
         _activeItem = item;
         _activeClient = client;
         _parts = parts;
+        // MediaBrowser stops via PlaybackReportSession. Plex also owns an
+        // independent transcoder session that must be closed explicitly.
+        _stopCastEncoder = client is PlexClient ? discardEncoder : null;
+        discardEncoder = null;
         _adoptPart(0);
         _duration = parts.first.target.partTimeline?.duration ?? parts.first.end;
         _lastPausedState = null;
@@ -727,6 +819,7 @@ class CastMediaService extends ChangeNotifier {
         return CastVideoPlayback._(this, _ownership.revision, item.displayTitle, device.friendlyName, connection);
       } catch (_) {
         final candidateStopped = !candidateMatches() || await stopCandidate();
+        if (candidateStopped) await discardEncoder?.call();
         if (committed?.playing == true && candidateStopped && source.isCurrent()) await source.restore();
         // A rejected LOAD may leave A running untouched. If the receiver
         // actually displaced A, restore it only on a receiver still ours/idle.
@@ -788,11 +881,16 @@ class CastMediaService extends ChangeNotifier {
     await loadAcknowledgedCastMedia(
       statuses: _remote.mediaStatusStream,
       invalidated: _disconnected(connection),
-      acknowledge: (status) =>
-          status != null &&
-          _statusPart(status) == index &&
-          owner.acknowledgeQueueItem(_ownerToken(status), status.mediaSessionID) &&
-          status.playerState == CastMediaPlayerState.paused,
+      acknowledge: (status) {
+        if (status == null ||
+            _statusPart(status) != index ||
+            !owner.acknowledgeQueueItem(_ownerToken(status), status.mediaSessionID))
+          return false;
+        if (status.playerState == CastMediaPlayerState.idle && status.idleReason == GoogleCastMediaIdleReason.error) {
+          throw const _RejectedCastPart();
+        }
+        return status.playerState == CastMediaPlayerState.paused;
+      },
       load: () => dispatchCastQueue(
         items,
         GoogleCastQueueLoadOptions(startIndex: index, playPosition: offset, repeatMode: GoogleCastMediaRepeatMode.off),
@@ -835,7 +933,7 @@ class CastMediaService extends ChangeNotifier {
       _reportSession = PlaybackReportSession(
         client: client,
         itemId: item.id,
-        playMethod: 'DirectPlay',
+        playMethod: _parts[_partIndex].transcoded ? 'Transcode' : 'DirectPlay',
         playSessionId: _playSessionId,
       );
       if (_ownsReceiver()) unawaited(_reportPosition(_currentItemPosition(), isStopped: false));
@@ -994,7 +1092,8 @@ class CastMediaService extends ChangeNotifier {
         final previous = _reportSession;
         final oldPart = _parts[_partIndex];
         final duration = _duration;
-        final changesServerItem = _activeClient!.backend.usesMediaBrowserApi;
+        final changesServerItem =
+            _activeClient!.backend.usesMediaBrowserApi || oldPart.transcoded != _parts[index].transcoded;
         if (changesServerItem && previous != null && duration != null) {
           final snapshot = PlaybackReportSnapshot(
             state: 'stopped',
@@ -1018,7 +1117,7 @@ class CastMediaService extends ChangeNotifier {
           _reportSession = PlaybackReportSession(
             client: _activeClient!,
             itemId: _activeItem!.id,
-            playMethod: 'DirectPlay',
+            playMethod: _parts[_partIndex].transcoded ? 'Transcode' : 'DirectPlay',
             playSessionId: _playSessionId,
           );
         }
@@ -1063,7 +1162,13 @@ class CastMediaService extends ChangeNotifier {
     try {
       _progressTimer?.cancel();
       _progressTimer = null;
-      if (_ownership.authorized) await _reportPosition(position, isStopped: true);
+      final stopEncoder = _stopCastEncoder;
+      _stopCastEncoder = null;
+      try {
+        if (_ownership.authorized) await _reportPosition(position, isStopped: true);
+      } finally {
+        await stopEncoder?.call();
+      }
       await TrackerCoordinator.instance.stopPlayback();
       _reportSession = null;
       _reporting = false;

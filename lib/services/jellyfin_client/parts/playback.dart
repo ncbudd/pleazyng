@@ -552,6 +552,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
             (originalMediaInfo.displayCriteria?.hasDolbyVision == true && videoOperation != VideoOperation.copy)) {
           outputRange = await _verifyDolbyVisionCompatibilityManifest(
             transcodingUrl,
+            operation: videoOperation,
             itemId: itemId,
             playSessionId: playSessionId,
             position: position - (partTimeline?.current.start ?? Duration.zero),
@@ -646,6 +647,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
   /// the source, while the HLS master declares the actual output range.
   Future<HlsVideoOutputRange> _verifyDolbyVisionCompatibilityManifest(
     String transcodingUrl, {
+    required VideoOperation operation,
     required String itemId,
     required String? playSessionId,
     required Duration position,
@@ -654,6 +656,13 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     required DolbyVisionOutputTarget outputTarget,
   }) async {
     try {
+      if (operation == VideoOperation.copy) {
+        throw DolbyVisionCompatibilityException(
+          t.messages.playbackFailed,
+          source: source.displayCriteria,
+          container: container,
+        );
+      }
       final bytes = await _http.getBytes(
         _withApiKey(transcodingUrl),
         timeout: MediaServerTimeouts.jellyfinProbe,

@@ -7,11 +7,19 @@ extension _PlexConvertedDownloads on PlexClient {
   Future<HlsVideoOutputRange> _verifyDolbyVisionCompatibilityManifest(
     String transcodeUrl,
     String transcodeSessionId, {
+    required VideoOperation operation,
     required MediaSourceInfo? source,
     required String? container,
     required DolbyVisionOutputTarget outputTarget,
   }) async {
     try {
+      if (operation == VideoOperation.copy) {
+        throw DolbyVisionCompatibilityException(
+          t.messages.playbackFailed,
+          source: source?.displayCriteria,
+          container: container,
+        );
+      }
       final bytes = await _http.getBytes(transcodeUrl, timeout: MediaServerTimeouts.plexProbe, maxBytes: 64 * 1024);
       final manifest = utf8.decode(bytes, allowMalformed: false);
       final range = hlsMasterVideoOutputRange(manifest);
@@ -31,11 +39,7 @@ extension _PlexConvertedDownloads on PlexClient {
       );
     } catch (error, stackTrace) {
       try {
-        await _getWithFailover(
-          '/video/:/transcode/universal/stop',
-          queryParameters: {'session': transcodeSessionId},
-          timeout: MediaServerTimeouts.plexProbe,
-        );
+        await stopVideoTranscode(transcodeSessionId);
       } catch (stopError, stopStackTrace) {
         appLogger.d(
           'Failed to stop an unverified Plex Dolby Vision transcode',
