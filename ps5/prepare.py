@@ -157,10 +157,11 @@ def adapt(tree, version):
     { EVO_CL_NEW, "USE SEERR AND CHECK PLEAZYNG LIFETIME ACCESS" },
     { EVO_CL_NEW, "SWITCH AUDIO BETWEEN TWO TO FOUR MULTIVIEW STREAMS" },
     { EVO_CL_NEW, "LAUNCH MOONLIGHT AND STEAM REMOTE PLAY" },
+    { EVO_CL_NEW, "OPEN HELP, ABOUT AND ACCESSIBILITY IN SETTINGS" },
     { EVO_CL_VERSION, "BASED ON EVO PLAYER 0.14.5. OLDER ENTRIES DESCRIBE THE ENGINE." }
 };
 
-''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 9 },' + after)
+''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 10 },' + after)
     notices = app / "assets/licenses/pleazyng"
     notices.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "assets/licenses/ANVIL_MIT_LICENSE.txt", notices / "ANVIL_MIT_LICENSE.txt")

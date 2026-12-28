@@ -85,6 +85,8 @@ The measurements export includes `dvCarrierState` (0 idle, 1 armed, 2 working, 3
 
 **Packed** confirms only the in-memory carrier. The PS5 SDK in this build exposes no documented Standard DV vendor InfoFrame control. The player must not send packed opponent data through generic HDR10 or SDR scanout. Only an actual compatible output driver and a verified HDMI signal at the sink could establish native Dolby Vision output.
 
+A separate firmware-scoped research report by [@Andrea-StartIt](https://github.com/Andrea-StartIt) records a PS5 Pro FW 13.60 investigation and found no known ordinary-app path for sending the required Dolby vendor signaling. The report also distinguishes the licensed Dolby display-management code from decoding the stream's RPU. This is useful context for the current blocker, not an implementation or a universal conclusion about later firmware. See the full source in [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
+
 For a full checkout the optional `PLZ_COMPARE_LINUX` test in `ps5/tests/dv_output.cpp` also links `linux/runner/mpv/standard_dv_carrier.cc` and compares every packed word against the Linux implementation.
 
 ### HDMI packet inspection
@@ -178,3 +180,7 @@ The compiler and reflection API come from
 [OpenAGC PSBC](https://github.com/OpenAGC/openagc-psbc/tree/7a6974f8d143e6cec561cbc418527604336082d2).
 The expected runtime ABI comes from
 [OpenAGC](https://github.com/OpenAGC/OpenAGC/tree/3c7e8072f0d7684e930454794fd5c02056946d73).
+
+## Upstream sources
+
+[@Andrea-StartIt's research report](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/e2d7e7f97d41188d4a4232a61b854751c7470215) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5) discusses Standard Dolby Vision output on PS5 Pro firmware 13.60. It informs the unresolved HDMI investigation and does not establish a shipped implementation, output signal, or conclusion for future firmware. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).

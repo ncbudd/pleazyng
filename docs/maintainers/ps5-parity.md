@@ -54,8 +54,10 @@ tests. Keep device-only qualifications in the console acceptance section of
   Playback, Player settings, Help/About, Account and Private connection.
   Accessibility exposes persisted reduce-motion and contrast controls. Native
   equivalents remain open for Flutter's Language, Parental, Notifications,
-  System backup/update and editable remote-control settings; Help/About content
-  also needs a full parity review.
+  System backup/update and editable remote-control settings. The native Help
+  and About pages cover controller basics, playback diagnostics, application
+  and player identity, diagnostic privacy and the Dolby Vision limitation;
+  detailed content parity with Flutter remains open.
 - **File and book sources:** Flutter lists SMB, NFS, FTP, SFTP, WebDAV,
   Nextcloud, S3-compatible and Google Drive/OneDrive/Dropbox sources plus public
   library integrations. Native guidance covers console/USB files and remote
@@ -96,6 +98,18 @@ The package retrieved from the successful PS5 workflow is retained as a local
 deliverable, but its provenance is cross-build-only. Do not use package
 integrity, host shader results, or a passing no-drop test as evidence for any
 console-only exit condition in this table.
+
+### Planned / not yet shipped: native Dolby Vision HDMI
+
+Pleazyng does not currently send a Standard Dolby Vision HDMI signal. The
+documented VideoOut app interface has no Standard DV vendor InfoFrame control.
+A firmware 13.60 PS5 Pro research report by [@Andrea-StartIt](https://github.com/Andrea-StartIt)
+also found no known ordinary-app route in its test setup. That report scopes
+the open investigation but is not a universal result for later firmware. Keep
+this capability marked unfinished until Pleazyng has an app-callable output
+route and a matching physical sink signal is verified. Do not send packed
+opponent pixels through generic HDR10 or SDR scanout. Full source details are
+recorded in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).
 
 ## Milestones
 

@@ -60,6 +60,7 @@ For hardware verification, start from a signed-out console, request a replacemen
 | Music and Audiobooks | Open the matching console folder or a USB drive, then choose an audio file. Recent playback supplies the resume position. |
 | Books, Comics and Magazines | Open EPUB, PDF, TXT, CBZ, CBR or CB7 from the matching console folder or USB. Left and Right page through a book, Up and Down scroll text, L1 and R1 change chapters or comic pages and Triangle changes text size. Circle saves your position. Square toggles a bookmark and Options opens the reading menu. |
 | Pleazyng account | Select Apple App Store or Google Play. Register, sign in, recover access, check lifetime access, pair a gift, change your password, replace the recovery code, revoke sessions or confirm account deletion. Make purchases through the store. |
+| Settings → Help, About and Accessibility | Help lists controller, search, Multiview and playback diagnostics guidance. About shows the application ID, embedded player version, local diagnostics privacy and unfinished Dolby Vision HDMI status. Accessibility persists Reduce motion and Reduce transparency for this console. |
 | Settings → Playback | Profile 7 uses automatic enhancement by default. Change it here and reopen the video. This page shows reconstructed and fallback frame counts and generated motion frames for the current app session. |
 | Settings → Player settings | Open the player's video, display, track, subtitle and audio options. Verify upscaling and motion smoothing on the intended console and display. |
 
