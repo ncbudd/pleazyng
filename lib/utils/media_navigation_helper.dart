@@ -351,7 +351,7 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (mi.isCatalogItem) {
     final catalogItem = mi.catalogItem;
     if (catalogItem == null) return MediaNavigationResult.unsupported;
-    await navigateToCatalogItem(context, catalogItem);
+    await navigateToCatalogItem(context, catalogItem, onRefresh: () => onRefresh?.call(mi));
     return MediaNavigationResult.navigated;
   }
 
@@ -516,7 +516,7 @@ Future<MediaNavigationResult> navigateToMediaItemDetails(
   if (mi.isCatalogItem) {
     final catalogItem = mi.catalogItem;
     if (catalogItem == null) return MediaNavigationResult.unsupported;
-    await navigateToCatalogItem(context, catalogItem);
+    await navigateToCatalogItem(context, catalogItem, onRefresh: () => onRefresh?.call(mi));
     return MediaNavigationResult.navigated;
   }
 

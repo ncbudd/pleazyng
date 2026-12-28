@@ -25,6 +25,20 @@ MediaItem episode(String server, int number, {int season = 1}) => testMediaItem(
   viewOffsetMs: number * 12000,
 );
 
+class _MissingCopies extends FakeDetailSource {
+  @override
+  Future<MediaItem?> full(MediaItem item) async => switch (item.serverId) {
+    'gone' => null,
+    'slow' => throw Exception('Timeout'),
+    'wrong' => item.copyWith(
+      raw: const {
+        'ProviderIds': {'Tmdb': '2'},
+      },
+    ),
+    _ => item,
+  };
+}
+
 class _Shows extends FakeDetailSource {
   @override
   Future<MediaItem?> onDeck(MediaItem show) async => episode(show.serverId!, show.serverId == 'a' ? 1 : 4);
@@ -61,6 +75,24 @@ void main() {
     controller.syncMatchedCopies([hd]);
     await Future<void>.delayed(Duration.zero);
     expect(controller.options.single.copy.globalKey, hd.globalKey);
+  });
+
+  test('full metadata drops deleted or conflicting copies, keeping temporary failures', () async {
+    final first = movie('primary', 1080).copyWith(
+      raw: const {
+        'ProviderIds': {'Tmdb': '1'},
+      },
+    );
+    final controller = NgDetailController(item: first, source: _MissingCopies());
+    addTearDown(controller.dispose);
+    final matches = [
+      first,
+      for (final id in ['gone', 'slow', 'wrong']) movie(id, 2160),
+    ];
+    controller.syncMatchedCopies(matches);
+    await Future<void>.delayed(Duration.zero);
+    controller.syncMatchedCopies(matches);
+    expect(controller.options.map((o) => o.copy.serverId), ['slow', 'primary']);
   });
 
   test('each show copy uses its own episode and playback offset', () async {

@@ -230,11 +230,22 @@ class NgDetailController extends ChangeNotifier {
     _notify();
   }
 
+  final _rejected = <String>{};
+
   void _replaceCopy(MediaItem copy) {
-    final copies = [
-      for (final c in _group.copies)
-        if (c.item.globalKey == copy.globalKey) TitleCopy(item: copy, role: c.role) else c,
-    ];
+    final ids = ExternalIds.fromMediaMetadata(_item.raw, _item.guid);
+    final copies = <TitleCopy>[];
+    for (final existing in _group.copies) {
+      final current = existing.item.globalKey == copy.globalKey ? copy : existing.item;
+      // Either response can supply IDs that were absent from a summary card.
+      if (current.globalKey != _item.globalKey &&
+          (current.kind != _item.kind || contradicts(ids, ExternalIds.fromMediaMetadata(current.raw, current.guid)))) {
+        _rejected.add(current.globalKey);
+        _otherEpisodes.remove(current.globalKey);
+        continue;
+      }
+      copies.add(identical(current, existing.item) ? existing : TitleCopy(item: current, role: existing.role));
+    }
     _group = TitleGroup(copies);
     _options = ngVersionOptions(_group);
   }
@@ -285,7 +296,7 @@ class NgDetailController extends ChangeNotifier {
   /// Keep full metadata and focus when a second lookup supplies more copies.
   void addMatchedCopies(List<MediaItem> matches) {
     if (_disposed || matches.isEmpty) return;
-    final keys = {for (final copy in _group.copies) copy.item.globalKey};
+    final keys = {..._rejected, for (final copy in _group.copies) copy.item.globalKey};
     final ids = ExternalIds.fromMediaMetadata(_item.raw, _item.guid);
     final added = <TitleCopy>[];
     for (final copy in matches) {
@@ -302,15 +313,24 @@ class NgDetailController extends ChangeNotifier {
       if (isShow) {
         unawaited(_loadShowCopy(copy.item));
       } else {
-        unawaited(_hydrateCopy(copy.item));
+        unawaited(_hydrateCopy(copy));
       }
     }
   }
 
-  Future<void> _hydrateCopy(MediaItem copy) async {
-    final full = await _guard('copy metadata', () => source.full(copy));
-    if (_disposed || full == null || full.globalKey != copy.globalKey) return;
-    _replaceCopy(full);
+  Future<void> _hydrateCopy(TitleCopy candidate) async {
+    // A failed request keeps the last known version. A confirmed missing
+    // item must not remain playable or reappear on the next catalog update.
+    final result = await _guard('copy metadata', () async => (item: await source.full(candidate.item)));
+    if (_disposed || result == null || !_group.copies.contains(candidate)) return;
+    final full = result.item;
+    if (full == null || full.globalKey != candidate.item.globalKey) {
+      _rejected.add(candidate.item.globalKey);
+      _group = TitleGroup(_group.copies.where((copy) => copy != candidate).toList());
+      _options = ngVersionOptions(_group);
+    } else {
+      _replaceCopy(full);
+    }
     _notify();
   }
 

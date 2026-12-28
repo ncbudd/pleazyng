@@ -40,6 +40,7 @@ import 'package:plezy/services/seerr/seerr_constants.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/utils/external_url.dart';
+import 'package:plezy/utils/media_navigation_helper.dart';
 import 'package:plezy/utils/apple_store_profile.dart';
 import 'package:plezy/utils/platform_detector.dart';
 import 'package:plezy/widgets/overlay_sheet.dart';
@@ -358,6 +359,7 @@ Future<void> _pumpDetail(
   List<MediaItem> matches = const [],
   List<MediaServerClient> clients = const [],
   bool pushedRoute = false,
+  bool providerOnly = false,
   CatalogItem item = _item,
   CatalogLibraryMatcher Function(MultiServerProvider multiServer)? matcherBuilder,
   SeerrCatalogSource? seerr,
@@ -403,7 +405,7 @@ Future<void> _pumpDetail(
                     ),
                   ),
                 )
-              : CatalogItemDetailScreen(item: item),
+              : CatalogItemDetailScreen(item: item, providerOnly: providerOnly),
         ),
       ),
     ),
@@ -437,6 +439,23 @@ void main() {
 
   tearDown(() {
     TvDetectionService.debugSetAppleTVOverride(null);
+  });
+
+  testWidgets('card and title taps refresh the originating catalog item only after a change', (tester) async {
+    await _pumpDetail(tester, _FakeCatalogSource());
+    final original = tester.element(find.byType(CatalogItemDetailScreen));
+    final card = _item.toMediaItem();
+    final changes = <MediaItem>[];
+    for (final changed in [false, true]) {
+      final result = changed
+          ? navigateToMediaItemDetails(original, card, onRefresh: changes.add)
+          : navigateToMediaItem(original, card, onRefresh: changes.add);
+      await tester.pumpAndSettle();
+      Navigator.of(original).pop(changed);
+      await tester.pumpAndSettle();
+      await result;
+    }
+    expect(changes, [card]);
   });
 
   testWidgets('the catalog passes reachable library items to the common detail page and recovers from a 404', (
@@ -1333,6 +1352,7 @@ void main() {
         item: trailerItem,
         matches: [_libraryCopy(id: 'copy-1', libraryTitle: 'Movies')],
         clients: [client],
+        providerOnly: true,
       );
 
       expect(client.fetchedIds, ['copy-1']);

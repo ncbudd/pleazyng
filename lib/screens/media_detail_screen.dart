@@ -7,6 +7,10 @@ import '../extras/extras_playback.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import '../media/ids.dart';
+import '../services/title_detail_copies.dart';
+import '../providers/hidden_libraries_provider.dart';
+import '../widgets/title_copy_strip.dart';
+import '../widgets/fold_browser.dart';
 import '../services/remote_streams/remote_stream_models.dart';
 import '../services/remote_streams/remote_streaming_provider.dart';
 import 'remote_streams/remote_stream_picker_screen.dart';
@@ -324,12 +328,20 @@ class MediaDetailScreen extends StatefulWidget {
   final String? initialSeasonId;
   final String? initialEpisodeId;
 
-  /// Server selection and provider details when opened from a catalog.
-  final Widget? catalogControls;
+  /// The catalog already verified these copies, including any season constraint.
+  final List<MediaItem> matchedCopies;
+  final ValueChanged<MediaItem>? onSelectCopy;
+  final VoidCallback? onExplore;
+  final VoidCallback? onUnavailable;
+  final String? availability;
 
   const MediaDetailScreen({
     super.key,
-    this.catalogControls,
+    this.matchedCopies = const [],
+    this.onSelectCopy,
+    this.onExplore,
+    this.onUnavailable,
+    this.availability,
     required this.metadata,
     this.isOffline = false,
     this.initialSeasonIndex,
@@ -2065,7 +2077,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       final metadata = result.item;
 
       if (!_canUseDetail) return;
+      if (metadata == null && widget.onUnavailable != null) {
+        widget.onUnavailable!();
+        return;
+      }
       final base = publish(metadata ?? _metadata, onDeckEpisode: result.onDeckEpisode, onDeckSettled: true);
+      unawaited(_findCopies(base));
 
       if (base.isShow) {
         unawaited(_loadSeasons());
@@ -2779,6 +2796,103 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     });
   }
 
+  final _copyBar = GlobalKey<FocusableActionBarState>();
+  List<MediaItem> _discoveredCopies = const [];
+  int _copyGeneration = 0;
+
+  Future<void> _findCopies(MediaItem item) async {
+    if (widget.isOffline || widget.matchedCopies.isNotEmpty || !(item.isMovie || item.isEpisode || item.isShow)) return;
+    final servers = context.read<MultiServerProvider?>();
+    if (servers == null || servers.onlineServerIds.isEmpty) return;
+    final generation = ++_copyGeneration;
+    try {
+      final copies = await findTitleDetailCopies(
+        item,
+        servers: servers,
+        aggregation: servers.aggregationService,
+        hidden: context.read<HiddenLibrariesProvider?>(),
+        clientFor: (id) => id == null ? null : servers.getClientForServer(ServerId(id)),
+      );
+      if (!_canUseDetail || generation != _copyGeneration || item.globalKey != _metadata.globalKey) return;
+      setState(() => _discoveredCopies = copies);
+    } catch (error, stack) {
+      appLogger.w('Title copy lookup failed', error: error, stackTrace: stack);
+    }
+  }
+
+  void _selectShowCopy(MediaItem copy) {
+    if (!_canUseDetail || copy.globalKey == _metadata.globalKey) return;
+    if (widget.onSelectCopy case final select?) {
+      select(copy);
+      return;
+    }
+    unawaited(
+      FoldBrowserScope.detailNavigator(
+        context,
+      ).push<bool>(mediaDetailRoute(metadata: copy, initialSeasonIndex: widget.initialSeasonIndex)),
+    );
+  }
+
+  Future<void> _playCopy(MediaItem copy, int index) async {
+    if (!_canUseDetail) return;
+    final server = serverIdOrNull(copy.serverId);
+    if (server == null) return;
+    final servers = context.read<MultiServerProvider>();
+    final client = servers.getClientForServer(server);
+    if (client == null || !servers.onlineServerIds.contains(server)) return;
+    final session = client.authenticationSessionId;
+    bool current() =>
+        _canUseDetail &&
+        servers.onlineServerIds.contains(server) &&
+        identical(servers.getClientForServer(server), client) &&
+        client.authenticationSessionId == session;
+    final versions = copy.mediaVersions;
+    final tracks = await choosePlaybackTracksFor(context, copy, mediaIndex: index);
+    if (!mounted || !current() || tracks.cancelled) return;
+    if (versions != null && versions.length > 1) {
+      await saveMediaVersionPreferenceFor(copy, index: index, versions: versions);
+      if (!mounted || !current()) return;
+    }
+    await navigateToVideoPlayerWithRefresh(
+      context,
+      metadata: copy,
+      selectedMediaIndex: index,
+      selectedMediaSourceId: versions != null && versions.length > index ? versions[index].id : null,
+      preferredAudioTrack: tracks.audio,
+      preferredSubtitleTrack: tracks.subtitle,
+      isLaunchCurrent: current,
+      onRefresh: () {
+        unawaited(_refreshWatchState());
+        unawaited(_findCopies(_metadata));
+      },
+    );
+  }
+
+  Widget? _copyStrip(BuildContext context, MediaItem metadata) {
+    if (widget.isOffline) return null;
+    final sources = widget.matchedCopies.isEmpty ? _discoveredCopies : widget.matchedCopies;
+    if (sources.isEmpty && widget.onExplore == null && (metadata.mediaVersions?.length ?? 0) < 2) return null;
+    final servers = context.watch<MultiServerProvider?>();
+    final online = servers?.onlineServerIds.toSet();
+    final hidden = context.watch<HiddenLibrariesProvider?>()?.hiddenLibraryKeys ?? const <String>{};
+    bool visible(MediaItem copy) =>
+        (online == null || online.contains(copy.serverId)) && !hidden.contains(copy.libraryGlobalKey);
+    if (!visible(metadata)) return null;
+    final choices = titleCopyChoices(metadata, sources.where(visible));
+    if (choices.length < 2 && widget.onExplore == null) return null;
+    return TitleCopyStrip(
+      choices: choices,
+      selectedKey: metadata.globalKey,
+      actionBarKey: _copyBar,
+      onPlay: (copy, index) => unawaited(_playCopy(copy, index)),
+      onShow: _selectShowCopy,
+      onExplore: widget.onExplore,
+      availability: widget.availability,
+      onUp: _playButtonFocusNode.requestFocus,
+      onDown: _focusAfterCopyRow,
+    );
+  }
+
   /// Focus the first available section above the primary action row.
   void _focusAboveActionRow() {
     if (PlatformDetector.isTV()) {
@@ -2792,6 +2906,15 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
 
   /// Focus the overview, or the first available content section when there is no overview.
   void _focusBelowActionRow() {
+    final firstCopy = _copyBar.currentState?.firstEnabledFocusNode;
+    if (firstCopy != null) {
+      firstCopy.requestFocus();
+      return;
+    }
+    _focusAfterCopyRow();
+  }
+
+  void _focusAfterCopyRow() {
     final metadata = _metadata;
 
     if (PlatformDetector.isTV()) {
@@ -3851,7 +3974,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                         child: Column(
                           crossAxisAlignment: .start,
                           children: [
-                            if (widget.catalogControls case final controls?) ...[controls, const SizedBox(height: 12)],
+                            if (_copyStrip(context, metadata) case final controls?) ...[
+                              controls,
+                              const SizedBox(height: 12),
+                            ],
                             // Summary
                             if (!isTv && metadata.summary != null && metadata.summary!.isNotEmpty) ...[
                               Text(key: _overviewSectionKey, t.discover.overview, style: sectionTitleStyle),
@@ -3868,7 +3994,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                     duration: const Duration(milliseconds: 200),
                                     curve: Curves.easeOut,
                                   );
-                                  _playButtonFocusNode.requestFocus();
+                                  (_copyBar.currentState?.firstEnabledFocusNode ?? _playButtonFocusNode).requestFocus();
                                 },
                                 onNavigateDown: _focusBelowOverview,
                                 onNavigateLeft: () {},
@@ -4243,6 +4369,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         final summaryLineHeight = summaryFontSize * 1.35;
         final actionHeight = _tvDetailActionSize * scale;
         final actionGap = 16 * scale;
+        final copyStrip = _copyStrip(context, metadata);
+        final copyHeight = copyStrip == null ? 0.0 : TitleCopyStrip.height(context) + 8;
         final hasDescription = description != null && description.isNotEmpty;
         final hasEpisodeTitle = episodeTitle != null && episodeTitle.isNotEmpty;
         final episodeTitleBlockHeight = hasEpisodeTitle ? episodeTitleLineHeight + episodeTitleGap : 0.0;
@@ -4259,6 +4387,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
               episodeTitleBlockHeight +
               metadataLineHeight +
               descriptionHeight +
+              copyHeight +
               actionGap +
               actionHeight;
           final remainingForLogo = availableHeight - reservedHeight;
@@ -4276,6 +4405,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
             episodeTitleBlockHeight +
             metadataLineHeight +
             descriptionHeight +
+            copyHeight +
             actionGap +
             actionHeight;
         final logoWidth = desiredLogoWidth < columnMaxWidth ? desiredLogoWidth : columnMaxWidth;
@@ -4405,6 +4535,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     ),
                     SizedBox(height: actionGap),
                     SizedBox(width: columnMaxWidth, height: actionHeight, child: _buildActionButtons(metadata)),
+                    if (copyStrip != null) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(width: columnMaxWidth, child: copyStrip),
+                    ],
                   ],
                 ),
               ),

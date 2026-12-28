@@ -9,8 +9,9 @@ import '../screens/catalog_item_detail_screen.dart';
 ///
 /// Resolve the catalog identity inside one route. A match uses the normal
 /// library title page, including its watch-state result and Back handling.
-Future<void> navigateToCatalogItem(BuildContext context, CatalogItem item) async {
-  await FoldBrowserScope.detailNavigator(
+Future<void> navigateToCatalogItem(BuildContext context, CatalogItem item, {VoidCallback? onRefresh}) async {
+  final changed = await FoldBrowserScope.detailNavigator(
     context,
   ).push<bool>(MaterialPageRoute<bool>(builder: (_) => CatalogItemDetailScreen(item: item)));
+  if (changed == true && context.mounted) onRefresh?.call();
 }

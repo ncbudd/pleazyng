@@ -356,10 +356,13 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     final settings = SettingsService.instanceOrNull;
     final hidden = context.read<HiddenLibrariesProvider?>()?.hiddenLibraryKeys ?? const <String>{};
     final ranks = rankPlaybackCopies(
-      mergeLibraryCopies(
-        _matches ?? const [],
-        matches,
-      ).where((copy) => !hidden.contains(copy.libraryGlobalKey)).toList(),
+      mergeLibraryCopies(_matches ?? const [], matches)
+          .where(
+            (copy) =>
+                !hidden.contains(copy.libraryGlobalKey) &&
+                (!_unavailable.contains(copy.globalKey) || _verifiedOfflineCopies.contains(copy.globalKey)),
+          )
+          .toList(),
       onlineServerIds: servers.onlineServerIds.toSet(),
       verifiedOfflineKeys: _verifiedOfflineCopies,
       refusedVideoCodecs: {
@@ -2061,6 +2064,13 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   String? _primaryKey;
   final _unavailable = <String>{};
 
+  void _removeUnavailable(MediaItem copy) {
+    if (!mounted || !_unavailable.add(copy.globalKey)) return;
+    // Also remove the fallback control and its focus node. A verified
+    // download remains usable independently of the remote library.
+    _mergeMatches(const []);
+  }
+
   List<MediaItem> _reachableCopies() {
     if (widget.providerOnly ||
         _matches == null ||
@@ -2087,7 +2097,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     if (widget.providerOnly) return null;
     if (_matches == null || (_matches!.isEmpty && _resolvingMatches)) return t.explore.checkingLibrary;
     if (_uncheckedServerIds.isNotEmpty) return t.explore.libraryCheckFailed(n: _uncheckedServerIds.length);
-    if (_matches!.every((m) => _unavailable.contains(m.globalKey))) return t.explore.notInLibrary;
+    if (_matches!.isEmpty) return t.explore.notInLibrary;
     if (_verifiedOfflineCopies.isEmpty && _reachableCopies().isEmpty) return t.messages.serverUnavailableForProfile;
     return null;
   }
@@ -2100,28 +2110,17 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     );
   }
 
-  Widget _mobileLibraryDetail(List<MediaItem> copies) {
+  Widget _nativeLibraryDetail(List<MediaItem> copies) {
     final selected = copies.first;
     return MediaDetailScreen(
       key: ValueKey(selected.globalKey),
       metadata: selected,
       initialSeasonIndex: _item.season?.agreedSeason,
-      catalogControls: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final copy in copies)
-            ChoiceChip(
-              label: Text([copyLocation(context, copy), ?_libraryMatchQuality(copy)].join(' · ')),
-              selected: copy.globalKey == selected.globalKey,
-              onSelected: (select) {
-                if (select) setState(() => _primaryKey = copy.globalKey);
-              },
-            ),
-          ActionChip(label: Text(t.navigation.explore), onPressed: _openProvider),
-          if (_availability case final status?) Text(status),
-        ],
-      ),
+      matchedCopies: copies,
+      onExplore: _openProvider,
+      availability: _availability,
+      onSelectCopy: (copy) => setState(() => _primaryKey = copy.globalKey),
+      onUnavailable: () => _removeUnavailable(selected),
     );
   }
 
@@ -2163,7 +2162,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
       final prior = copies.indexWhere((copy) => copy.globalKey == _primaryKey);
       if (prior > 0) copies.insert(0, copies.removeAt(prior));
       _primaryKey = copies.first.globalKey;
-      if (tvCatalog == null && !PlatformDetector.isTV()) return _mobileLibraryDetail(copies);
+      if (tvCatalog == null) return _nativeLibraryDetail(copies);
     }
     if (tvCatalog != null) {
       return OverlaySheetHost(
@@ -2308,7 +2307,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                 initialSeasonIndex: item.season?.agreedSeason,
                 availability: _availability,
                 onExplore: copies.isEmpty ? null : _openProvider,
-                onUnavailable: (copy) => setState(() => _unavailable.add(copy.globalKey)),
+                onUnavailable: _removeUnavailable,
                 artwork: item.toMediaItem().copyWith(artPath: backdropUrl, clearLogoPath: item.logoUrl),
                 related: [for (final title in _related ?? const <CatalogItem>[]) title.toMediaItem()],
                 providerSections: copies.isNotEmpty

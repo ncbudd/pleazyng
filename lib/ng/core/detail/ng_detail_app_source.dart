@@ -4,15 +4,13 @@ import 'package:provider/provider.dart';
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_item_merge.dart';
-import '../../../media/media_kind.dart';
 import '../../../media/media_rating.dart';
 import '../../../media/media_server_client.dart';
-import '../../../media/title_copies.dart';
+import '../../../services/title_detail_copies.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../providers/hidden_libraries_provider.dart';
 import '../../../services/data_aggregation_service.dart';
-import '../../../utils/external_ids.dart';
 import '../../../utils/provider_extensions.dart';
 import '../library/ng_copy_watch_sync.dart';
 import 'ng_detail_controller.dart';
@@ -47,60 +45,14 @@ class AppDetailSource implements NgDetailSource {
   }
 
   @override
-  Future<List<MediaItem>> copies(MediaItem item) async {
-    final online = servers?.onlineServerIds.toSet();
-    await hidden?.ensureInitialized();
-    final excluded = hidden?.hiddenLibraryKeys ?? const <String>{};
-    bool visible(MediaItem copy) =>
-        (online == null || online.contains(copy.serverId)) && !excluded.contains(copy.libraryGlobalKey);
-    final known = NgCopyRegistry.instance.siblingsOf(item.globalKey).where(visible).toList();
-    final service = aggregation;
-    if (service == null) return known;
-    if (item.kind == MediaKind.show && servers != null) {
-      final result = await service.findByExternalIdsAcrossServers(
-        ExternalIds.fromMediaMetadata(item.raw, item.guid),
-        kind: item.kind,
-        titles: [item.displayTitle],
-        year: item.year,
-        plexGuid: item.guid,
-        serverIds: servers!.expectedServerIds.toSet(),
-      );
-      return [...known, ...result.items.where(visible)];
-    }
-    if (item.kind == MediaKind.episode) {
-      final showId = item.grandparentId;
-      final season = item.parentIndex;
-      final episode = item.index;
-      if (showId == null || season == null || episode == null) return known;
-      final show = await _client(item)?.fetchItem(showId);
-      if (show == null || show.kind != MediaKind.show) return known;
-      final ids = ExternalIds.fromMediaMetadata(show.raw, show.guid);
-      if (!ids.hasCatalogIds && !(show.guid?.startsWith('plex://show/') ?? false)) return known;
-      final result = await service.findTitleCopiesAcrossServers(
-        TitleQuery.episode(
-          showTitle: show.displayTitle,
-          showYear: show.year,
-          showIds: ids,
-          showPlexGuid: show.guid,
-          exactShowOnly: true,
-          season: season,
-          episode: episode,
-          ids: ExternalIds.fromMediaMetadata(item.raw, item.guid),
-        ),
-      );
-      return result.items.where(visible).toList();
-    }
-    if (item.kind != MediaKind.movie) return known;
-    final result = await service.findTitleCopiesAcrossServers(
-      TitleQuery.movie(
-        title: item.title ?? '',
-        year: item.year,
-        ids: ExternalIds.fromMediaMetadata(item.raw, item.guid),
-        plexGuid: item.guid,
-      ),
-    );
-    return [...known, ...result.items.where(visible)];
-  }
+  Future<List<MediaItem>> copies(MediaItem item) => findTitleDetailCopies(
+    item,
+    clientFor: clientFor,
+    aggregation: aggregation,
+    servers: servers,
+    hidden: hidden,
+    registered: NgCopyRegistry.instance.siblingsOf(item.globalKey),
+  );
 
   @override
   Future<List<MediaItem>> related(MediaItem item) async {

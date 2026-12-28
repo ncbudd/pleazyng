@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/focus/focusable_action_bar.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/widgets/title_copy_strip.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/ng/core/detail/ng_episode_controller.dart';
@@ -136,6 +138,70 @@ void main() {
         ? null
         : [boardVersion(id: server, height: height, videoCodec: 'hevc', audioCodec: 'aac', channels: 2)],
   );
+
+  testWidgets('narrow native copy row keeps the selected server and original version index after sorting', (
+    tester,
+  ) async {
+    final first = copy('one', 1080);
+    final second = copy(
+      'two',
+      720,
+    ).copyWith(mediaVersions: [...copy('two', 720).mediaVersions!, ...copy('two', 2160).mediaVersions!]);
+    final options = titleCopyChoices(first, [first, second, second, copy('not-movie', 0, kind: MediaKind.show)]);
+    expect(options.map((o) => '${o.item.serverId}#${o.index}'), ['two#1', 'one#0', 'two#0']);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: TitleCopyStrip(
+              choices: options,
+              selectedKey: first.globalKey,
+              onPlay: (item, index) => log.add('${item.serverId}#$index'),
+              onShow: (_) => fail('Movies must play the selected version'),
+              onExplore: () => log.add('explore'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detail-copy-two:101#1')));
+    final last = find.byKey(const ValueKey('detail-copy-two:101#0'));
+    final bar = tester.state<FocusableActionBarState>(find.byType(FocusableActionBar));
+    bar.requestFocusOnFirst();
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(bar.getFocusNode(2)?.hasFocus, isTrue);
+    expect(tester.getCenter(last).dx, inInclusiveRange(0, 320));
+    await press(tester, LogicalKeyboardKey.select);
+    final provider = find.byKey(const ValueKey('detail-explore'));
+    await tester.ensureVisible(provider);
+    await tester.pumpAndSettle();
+    await tester.tap(provider);
+    expect(log, ['two#1', 'two#0', 'explore']);
+  });
+
+  testWidgets('native show choices open the other server instead of playing a series ID', (tester) async {
+    final first = copy('a', 0, kind: MediaKind.show);
+    final second = copy('b', 0, kind: MediaKind.show);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TitleCopyStrip(
+            choices: titleCopyChoices(first, [second]),
+            selectedKey: first.globalKey,
+            onPlay: (_, _) => fail('A show is not a playable file'),
+            onShow: (item) => log.add(item.globalKey),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detail-copy-b:101#0')));
+    expect(log, ['b:101']);
+  });
 
   testWidgets('catalog movies use the movie page and retain an enriched second server with the same local ID', (
     tester,
