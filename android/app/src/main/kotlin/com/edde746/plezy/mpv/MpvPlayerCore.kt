@@ -1984,22 +1984,16 @@ class MpvPlayerCore private constructor(
     val needsP5Reshape = profile == 5L && GpuVoPolicy.softwareDecodeNeedsDvReshaping(profile, mode, hwdecCurrent = "no")
     val needs = needsP5Reshape || needsP7Fel
     // Reset stale native/paired options even if the new file uses the same vo.
-    if (profile == 7L || profile == 8L || !dvOutputAllowed || needsP5Reshape || profile == null) {
-      writeDvDecoderOptions(
-        GpuVoPolicy.dvDecoderOptions(
-          mode,
-          routing.displaySupportsDv,
-          profile,
-          canPlayP5Natively = false,
-          felEngine = needsP7Fel
-        )
+    writeDvDecoderOptions(
+      GpuVoPolicy.dvDecoderOptions(
+        mode,
+        routing.displaySupportsDv,
+        profile,
+        canPlayP5Natively = false,
+        felEngine = needsP7Fel
       )
-    }
-    val output = when {
-      needs -> "gpu-next"
-      motionProcessingRenderer != null -> motionProcessingRenderer!!
-      else -> initialVideoOutput(hardwareDecoding = false)
-    }
+    )
+    val output = if (needs) "gpu-next" else motionProcessingRenderer ?: initialVideoOutput(hardwareDecoding = false)
     if (output == softwareVideoOutput) return
     val decision = "profile=$profile mode=$mode felEngine=${if (felEngineAvailable) "paired" else "compatibility"} " +
       "felFilter=${if (felActive) "active" else "unavailable"} " +
@@ -3071,32 +3065,37 @@ class MpvPlayerCore private constructor(
           "android-surface-colorspace" to "bt2020-pq", "egl-output-format" to outputFormat,
           "target-trc" to "pq", "target-prim" to "bt.2020"
         )
-        val before = linkedMapOf<String, String>()
-        for (name in desired.keys) {
-          // Do not upgrade a stock engine if its state cannot be restored.
-          before[name] = readProperty(name) ?: return@withLock
-        }
-        val p = player
-        val renderer = if (usesMediaCodecVo) appliedGpuVoTarget else softwareVideoOutput
-        val surface = attachedSurface?.takeIf { it.isValid }
-        val changed = mutableListOf<String>()
-        try {
-          for ((name, setting) in desired) {
-            writeProperty(name, setting)
-            changed.add(name)
-          }
-          if (renderer != null && p != null && surface != null) {
-            rebuildVideoOutput(p) { attachSurfaces(p, surface, null, renderer) }
-          }
-          previousSurfaceOptions = if (outputFormat != null) before else null
-        } catch (e: MpvException) {
-          for (name in changed.asReversed()) writeProperty(name, before.getValue(name))
-          if (renderer != null && p != null && surface != null && changed.size == desired.size) {
-            rebuildVideoOutput(p) { attachSurfaces(p, surface, null, renderer) }
-          }
-          Log.w(TAG, "Restored previous surface after HDR negotiation failed: ${e.message}")
-        }
+        applySurfaceOptions(desired, outputFormat != null)
       }
+    }
+  }
+
+  private suspend fun applySurfaceOptions(desired: Map<String, String>, hdr: Boolean) {
+    val before = linkedMapOf<String, String>()
+    for (name in desired.keys) {
+      // Do not upgrade a stock engine if its state cannot be restored.
+      before[name] = readProperty(name) ?: return
+    }
+    val p = player
+    val renderer = if (usesMediaCodecVo) appliedGpuVoTarget else softwareVideoOutput
+    val surface = attachedSurface?.takeIf { it.isValid }
+    suspend fun reattach() {
+      if (renderer != null && p != null && surface != null) {
+        rebuildVideoOutput(p) { attachSurfaces(p, surface, null, renderer) }
+      }
+    }
+    val changed = mutableListOf<String>()
+    try {
+      for ((name, setting) in desired) {
+        writeProperty(name, setting)
+        changed.add(name)
+      }
+      reattach()
+      previousSurfaceOptions = if (hdr) before else null
+    } catch (e: MpvException) {
+      for (name in changed.asReversed()) writeProperty(name, before.getValue(name))
+      if (changed.size == desired.size) reattach()
+      Log.w(TAG, "Restored previous surface after HDR negotiation failed: ${e.message}")
     }
   }
 

@@ -30,6 +30,14 @@ class DvBitstreamSanitizer {
     const val NAL_TYPE_UNSPEC63 = 63 // DV Enhancement Layer
 
     const val SEI_PAYLOAD_TYPE_ITU_T_T35 = 4
+    const val MIN_T35_BYTES = 7
+    const val MIN_MESSAGE_BYTES = MIN_T35_BYTES + 2
+    const val BYTE_MASK = 0xff
+    const val INITIAL_RBSP_SIZE = 1024
+    const val COUNTRY_US = 0xb5
+    const val HDR_PROVIDER = 0x3c
+    const val HDR_APP_OFFSET = 5
+    const val HDR_APP = 4
 
     const val INITIAL_SCRATCH_SIZE = 256 * 1024
   }
@@ -131,64 +139,82 @@ class DvBitstreamSanitizer {
     return strippedCount
   }
 
-  private var rbsp = ByteArray(1024)
+  private var rbsp = ByteArray(INITIAL_RBSP_SIZE)
+  private var cursor = 0
 
   // Examine the complete RBSP before touching the input. A malformed message
   // preserves the original NAL, including earlier valid messages.
   private fun withoutHdr10Plus(buf: ByteArray, start: Int, end: Int): Int {
-    if (end - start < 9) return end
+    if (end - start < MIN_MESSAGE_BYTES) return end
+    val kept = compactMessages(unescape(buf, start, end))
+    return when {
+      kept < 0 -> end
+      kept == 0 -> 0
+      else -> escape(buf, start, kept)
+    }
+  }
+
+  private fun unescape(buf: ByteArray, start: Int, end: Int): Int {
     if (rbsp.size < end - start) rbsp = ByteArray(end - start)
     var size = 0
     var zeros = 0
     for (i in start until end) {
-      val b = buf[i].toInt() and 255
+      val b = buf[i].toInt() and BYTE_MASK
       if (zeros >= 2 && b == 3) {
-        if (i + 1 == end || (buf[i + 1].toInt() and 255) > 3) return end
+        if (i + 1 == end || (buf[i + 1].toInt() and BYTE_MASK) > 3) return 0
         zeros = 0
-        continue
+      } else {
+        rbsp[size++] = buf[i]
+        zeros = if (b == 0) zeros + 1 else 0
       }
-      rbsp[size++] = buf[i]
-      zeros = if (b == 0) zeros + 1 else 0
     }
-    var pos = 0
+    return size
+  }
+
+  private fun readExtended(size: Int): Long {
+    var field = 0L
+    do {
+      if (cursor == size) return -1
+      val value = rbsp[cursor++].toInt() and BYTE_MASK
+      field += value
+    } while (value == BYTE_MASK)
+    return field
+  }
+
+  private fun isHdrMessage(type: Long, length: Long): Boolean {
+    val t35 = type == SEI_PAYLOAD_TYPE_ITU_T_T35.toLong() && length >= MIN_T35_BYTES
+    val provider = t35 && rbsp[cursor + 1].toInt() == 0 && rbsp[cursor + 2].toInt() == HDR_PROVIDER
+    return provider && rbsp[cursor] == COUNTRY_US.toByte() && rbsp[cursor + HDR_APP_OFFSET].toInt() == HDR_APP
+  }
+
+  private fun compactMessages(size: Int): Int {
+    cursor = 0
     var kept = 0
     var removed = false
-    while (pos < size) {
-      val first = pos
-      if (rbsp[pos] == 0x80.toByte() && (pos + 1 until size).all { rbsp[it] == 0.toByte() }) break
-      var type = 0L
-      var length = 0L
-      do {
-        if (pos == size) return end
-        val value = rbsp[pos++].toInt() and 255
-        type += value
-      } while (value == 255)
-      do {
-        if (pos == size) return end
-        val value = rbsp[pos++].toInt() and 255
-        length += value
-      } while (value == 255)
-      if (length > size - pos) return end
-      val hdr = type == SEI_PAYLOAD_TYPE_ITU_T_T35.toLong() && length >= 7 &&
-        rbsp[pos] == 0xb5.toByte() && rbsp[pos + 1].toInt() == 0 &&
-        rbsp[pos + 2].toInt() == 0x3c && rbsp[pos + 5].toInt() == 4
-      pos += length.toInt()
+    while (cursor < size) {
+      val first = cursor
+      if (rbsp[cursor] == 0x80.toByte() && (cursor + 1 until size).all { rbsp[it] == 0.toByte() }) break
+      val type = readExtended(size)
+      val length = readExtended(size)
+      if (type < 0 || length < 0 || length > size - cursor) return -1
+      val hdr = isHdrMessage(type, length)
+      cursor += length.toInt()
       if (hdr) {
         removed = true
       } else {
-        System.arraycopy(rbsp, first, rbsp, kept, pos - first)
-        kept += pos - first
+        System.arraycopy(rbsp, first, rbsp, kept, cursor - first)
+        kept += cursor - first
       }
     }
-    if (!removed) return end
-    if (kept == 0) return 0
-    // Removing a whole SEI message frees at least nine bytes, enough for
-    // rbsp_trailing_bits and an emulation-prevention byte at the new join.
-    rbsp[kept++] = 0x80.toByte()
-    zeros = 0
+    return if (removed) kept else -1
+  }
+
+  private fun escape(buf: ByteArray, start: Int, kept: Int): Int {
+    rbsp[kept] = 0x80.toByte()
+    var zeros = 0
     var out = start
-    for (i in 0 until kept) {
-      val b = rbsp[i].toInt() and 255
+    for (i in 0..kept) {
+      val b = rbsp[i].toInt() and BYTE_MASK
       if (zeros == 2 && b <= 3) {
         buf[out++] = 3
         zeros = 0

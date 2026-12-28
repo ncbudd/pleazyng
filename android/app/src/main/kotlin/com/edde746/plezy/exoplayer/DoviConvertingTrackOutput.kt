@@ -33,6 +33,10 @@ class DoviConvertingTrackOutput(
 ) : BufferedTransformingTrackOutput(delegate, INITIAL_BUFFER_SIZE) {
 
   companion object {
+    private const val PROFILE_7 = 7
+    private const val PROFILE_8 = 8
+    private const val MAX_INIT_BYTES = 1024L * 1024
+    private const val TEMPORAL_ID_MASK = 7
     private const val TAG = "DoviConvertTrack"
     private const val NAL_TYPE_UNSPEC62 = 62
     private const val NAL_TYPE_UNSPEC63 = 63
@@ -106,8 +110,9 @@ class DoviConvertingTrackOutput(
     data: ByteArray, length: Int, timeUs: Long, flags: Int, cryptoData: TrackOutput.CryptoData?
   ) {
     val analysis = analyzer
-    if (analysis != null && analysis.active && lastAnnexB && length <= 16 * 1024 * 1024 &&
-      cryptoData == null && (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) == 0) {
+    val unwrapped = cryptoData == null && (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) == 0
+    val canAnalyze = lastAnnexB && length <= Hdr10PlusAnalyzer.MAX_BYTES && unwrapped
+    if (analysis != null && analysis.active && canAnalyze) {
       analysis.offer(data.copyOf(length), timeUs, flags)
     } else {
       if (analysis?.active == true) endAnalysis()
@@ -131,11 +136,12 @@ class DoviConvertingTrackOutput(
     }
     val codecs = format.codecs
     val transfer = format.colorInfo?.colorTransfer
-    val compatibleProfile8 = dvMode == DvConversionMode.HEVC_STRIP &&
-      (codecs?.lowercase()?.let { it.startsWith("dvhe.08.") || it.startsWith("dvh1.08.") } == true) &&
-      (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG || transfer == C.COLOR_TRANSFER_SDR)
-    if (isDvProfile7Codec(codecs) || compatibleProfile8) {
-      sourceProfile = if (compatibleProfile8) 8 else 7
+    sourceProfile = when {
+      isDvProfile7Codec(codecs) -> PROFILE_7
+      canStripProfile8(codecs, transfer) -> PROFILE_8
+      else -> null
+    }
+    if (sourceProfile != null) {
       val codecString = codecs ?: ""
       conversionActive = true
       logInfo("Compatible Dolby Vision stream detected ($codecString), mode=$dvMode")
@@ -151,42 +157,9 @@ class DoviConvertingTrackOutput(
       )
       val strippedInitializationData = stripInitializationData(format.initializationData)
 
-      if (generateHdr10Plus && dvMode == DvConversionMode.HEVC_STRIP &&
-        (transfer == C.COLOR_TRANSFER_ST2084 ||
-          (sourceProfile == 7 && (transfer == null || transfer == Format.NO_VALUE))) &&
-        strippedInitializationData.sumOf { it.size.toLong() } in 1L..1048576L) {
-        val init = java.io.ByteArrayOutputStream()
-        strippedInitializationData.forEach { init.write(it) }
-        val csd = init.toByteArray()
-        val fps = format.frameRate
-        analysisFactory = { Hdr10PlusAnalyzer(csd, fps, ::emitClearSample) }
-        analyzer = analysisFactory?.invoke()
-      }
+      configureAnalysis(format.frameRate, transfer, strippedInitializationData)
 
-      val newFormat = when (dvMode) {
-        DvConversionMode.DV81 -> {
-          // Parse DV level from codec string: "dvhe.07.06" → 6
-          val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
-          val newCodecs = "dvhe.08.%02d".format(level)
-          val dvConfigRecord = buildDv81ConfigRecord(level)
-          logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
-
-          format.buildUpon()
-            .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
-            .setCodecs(newCodecs)
-            .setInitializationData(strippedInitializationData + dvConfigRecord)
-            .build()
-        }
-        else -> {
-          // HEVC_STRIP: present as plain HEVC
-          logInfo("HEVC_STRIP: rewriting to video/hevc")
-          format.buildUpon()
-            .setSampleMimeType(MimeTypes.VIDEO_H265)
-            .setCodecs(null)
-            .setInitializationData(strippedInitializationData)
-            .build()
-        }
-      }
+      val newFormat = rewrittenFormat(format, codecString, strippedInitializationData)
 
       logInfo(
         "Rewritten format: mime=${newFormat.sampleMimeType}, " +
@@ -196,6 +169,57 @@ class DoviConvertingTrackOutput(
       return
     }
     delegate.format(format)
+  }
+
+  private fun rewrittenFormat(format: Format, codecString: String, strippedInitializationData: List<ByteArray>): Format {
+    return when (dvMode) {
+      DvConversionMode.DV81 -> {
+        // Parse DV level from codec string: "dvhe.07.06" → 6
+        val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
+        val newCodecs = "dvhe.08.%02d".format(java.util.Locale.ROOT, level)
+        val dvConfigRecord = buildDv81ConfigRecord(level)
+        logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
+
+        format.buildUpon()
+          .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+          .setCodecs(newCodecs)
+          .setInitializationData(strippedInitializationData + dvConfigRecord)
+          .build()
+      }
+      else -> {
+        // HEVC_STRIP: present as plain HEVC
+        logInfo("HEVC_STRIP: rewriting to video/hevc")
+        format.buildUpon()
+          .setSampleMimeType(MimeTypes.VIDEO_H265)
+          .setCodecs(null)
+          .setInitializationData(strippedInitializationData)
+          .build()
+      }
+    }
+  }
+
+  private fun canStripProfile8(codecs: String?, transfer: Int?): Boolean {
+    val tag = codecs?.lowercase().orEmpty()
+    val profile8 = tag.startsWith("dvhe.08.") || tag.startsWith("dvh1.08.")
+    val compatible = when (transfer) {
+      C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR -> true
+      else -> false
+    }
+    return dvMode == DvConversionMode.HEVC_STRIP && profile8 && compatible
+  }
+
+  private fun configureAnalysis(fps: Float, transfer: Int?, init: List<ByteArray>) {
+    val missingTransfer = transfer == null || transfer == Format.NO_VALUE
+    val pq = transfer == C.COLOR_TRANSFER_ST2084 || (sourceProfile == PROFILE_7 && missingTransfer)
+    val valid = init.sumOf { it.size.toLong() } in 1L..MAX_INIT_BYTES
+    val enabled = generateHdr10Plus && dvMode == DvConversionMode.HEVC_STRIP
+    if (enabled && pq && valid) {
+      val bytes = java.io.ByteArrayOutputStream()
+      init.forEach { bytes.write(it) }
+      val csd = bytes.toByteArray()
+      analysisFactory = { Hdr10PlusAnalyzer(csd, fps, ::emitClearSample) }
+      analyzer = analysisFactory?.invoke()
+    }
   }
 
   override val transformEnabled: Boolean
@@ -324,8 +348,9 @@ class DoviConvertingTrackOutput(
     var pos = offset
     while (end - pos >= 6) {
       val size = readInt32BE(inputBuffer, pos)
-      if (size < 2 || size > end - pos - 4 ||
-        inputBuffer[pos + 4].toInt() < 0 || (inputBuffer[pos + 5].toInt() and 7) == 0) return false
+      val validSize = size in 2..(end - pos - 4)
+      if (!validSize || inputBuffer[pos + 4].toInt() < 0 ||
+        (inputBuffer[pos + 5].toInt() and TEMPORAL_ID_MASK) == 0) return false
       pos += size + 4
     }
     return pos == end

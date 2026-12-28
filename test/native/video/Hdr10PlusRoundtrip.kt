@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package com.edde746.plezy.exoplayer
-
+import com.edde746.plezy.exoplayer.Hdr10PlusAnalyzer
 import java.io.File
 
 // Host JNI harness. clip.csv holds FFprobe packet size,position in decode order.

@@ -4541,6 +4541,7 @@ class ExoPlayerCore(private val activity: Activity) :
       }
     }
 
+    val dovi = activeDoviTrackOutput()
     return mapOf(
       // Video metrics
       "videoCodec" to videoFormat?.codecs,
@@ -4643,30 +4644,23 @@ class ExoPlayerCore(private val activity: Activity) :
       "playbackSpeed" to player.playbackParameters.speed,
       "isPlaying" to player.isPlaying,
       "playbackState" to player.playbackState,
-      // DV conversion (query extractor's track output, which is set during extraction)
-      *(
-        activeDoviMkvWrapper?.doviTrackOutput
-          ?: activeDoviMp4Wrapper?.doviTrackOutput
-        ).let { dovi ->
-        arrayOf(
-          "dvConversionActive" to (dovi?.conversionActive == true),
-          "dvConversionMode" to dvMode.name,
-          "hdr10PlusGeneratedSamples" to (activeDoviTrackOutput()?.generatedHdr10PlusFrames ?: 0L),
-          "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"),
-          "dvSourceProfile" to dvPlaybackInfo?.sourceProfile,
-          "dvPlaybackPath" to dvPlaybackInfo?.path,
-          "dvPlaybackReason" to dvPlaybackInfo?.reason,
-          "dvStrippedInitNals" to (dovi?.strippedInitNalCount ?: 0L),
-          "dvStrippedNals" to (dovi?.strippedNalCount ?: 0L),
-          "dvStrippedRpuNals" to (dovi?.strippedRpuNalCount ?: 0L),
-          "dvStrippedElNals" to (dovi?.strippedElNalCount ?: 0L),
-          "dvConvertedRpus" to (dovi?.convertedRpuCount ?: 0L),
-          "dvRpuConversionFailures" to (dovi?.rpuConversionFailureCount ?: 0L),
-          "dvRpuOutputTooSmall" to (dovi?.rpuOutputTooSmallCount ?: 0L),
-          "dvAvgRpuConversionUs" to (dovi?.averageRpuConversionTimeUs ?: 0L),
-          "dvAvgSampleProcessingUs" to (dovi?.averageSampleProcessingTimeUs ?: 0L)
-        )
-      }
+      // Snapshot the selected extractor once per report.
+      "dvConversionActive" to (dovi?.conversionActive == true),
+      "dvConversionMode" to dvMode.name,
+      "hdr10PlusGeneratedSamples" to (dovi?.generatedHdr10PlusFrames ?: 0L),
+      "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"),
+      "dvSourceProfile" to dvPlaybackInfo?.sourceProfile,
+      "dvPlaybackPath" to dvPlaybackInfo?.path,
+      "dvPlaybackReason" to dvPlaybackInfo?.reason,
+      "dvStrippedInitNals" to (dovi?.strippedInitNalCount ?: 0L),
+      "dvStrippedNals" to (dovi?.strippedNalCount ?: 0L),
+      "dvStrippedRpuNals" to (dovi?.strippedRpuNalCount ?: 0L),
+      "dvStrippedElNals" to (dovi?.strippedElNalCount ?: 0L),
+      "dvConvertedRpus" to (dovi?.convertedRpuCount ?: 0L),
+      "dvRpuConversionFailures" to (dovi?.rpuConversionFailureCount ?: 0L),
+      "dvRpuOutputTooSmall" to (dovi?.rpuOutputTooSmallCount ?: 0L),
+      "dvAvgRpuConversionUs" to (dovi?.averageRpuConversionTimeUs ?: 0L),
+      "dvAvgSampleProcessingUs" to (dovi?.averageSampleProcessingTimeUs ?: 0L)
     )
   }
 
