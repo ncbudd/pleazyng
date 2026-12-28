@@ -17,6 +17,43 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
+## Latest execution checkpoint — 2026-12-28 21:07 UTC
+
+The QA branch is pushed through `7ed23d8be`. The product and desktop UI fixes
+are unchanged since `1302323f7`; the latest commit raises the seeded Jellyfin
+first-start timeout from 180 to 600 seconds after a hosted iOS fixture image
+timed out during database migration. The focused Jellyfin tests passed 8/8,
+`sh -n` and `git diff --check` passed, and the commit hooks passed. No local app,
+emulator, browser or desktop window was opened.
+
+Desktop workspace-view run `52379658168` passed native host/window-lifetime
+checks on Linux x64/arm64, Windows x64/arm64 and macOS x64/arm64. This does not
+cover desktop application UI flows. PR checks `52382153966` passed analysis,
+generated-file checks and relay/edge tests; its three Flutter test shards are
+still running. iOS source run `52378307125` is still building its simulator app;
+it has not reached interaction flows.
+
+The full public-pool QA build `52384085220` is queued from app source
+`1302323f7`, with WebOS disabled as required by the branch allowlist. It has no
+platform jobs or artifacts yet. A preceding hybrid-pool request was rejected
+before building because hybrid branch builds are restricted to trusted main or
+the exact release tag. A public-pool retry with WebOS enabled was canceled
+before jobs for the same guard. WebOS remains unqualified: this branch's safe
+full-build path requires WebOS off, and its package build preflights 60 GiB of
+runner scratch. Do not substitute unmeasured hosted capacity or claim a
+WebOS artifact.
+
+Older iOS run `52350718721` built and installed the simulator app but failed
+before UI flows. Its Jellyfin seed process was still applying first-run SQLite
+migrations when the 180-second deadline expired. The retained logs and
+simulator evidence are under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/ci/52350718721-failed-jobs.log`
+and
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/ci/52350718721-artifacts/ios-interaction-evidence-52350628373/`.
+Run `52382265571` also failed during input validation and produced no artifacts.
+The goal remains open pending exact-source iOS interaction results, Android
+device-class flows, package builds, and all platform-specific UI lanes.
+
 ## Latest execution checkpoint — 2026-12-26 04:17 UTC
 
 The QA branch is pushed through `edc86ccf7`. Product fix `a3190a0a9` keeps
